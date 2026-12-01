@@ -207,7 +207,7 @@ OpenRouter alone tells what is left on a key; `framy status` shows it. OpenAI an
 
 ## Runs
 
-A run is one `POST runs` in the vocabulary (`agentapi.RunRequest`): the kind, the model, the prompt, the payer, the fields, the inputs by role and file id, `count`, `continue` and what the agent was shown. The server turns it into the composer's own request (offer, settings, inputs) and from there it is the same job, the same queue, the same free allowance and the same price checks.
+A run is one `POST runs` in the vocabulary (`agentapi.RunRequest`): the kind (optional, the model's own when left out), the model, the prompt, the payer, the fields, the inputs by role and file id, `count`, `continue` and what the agent was shown. The server turns it into the composer's own request (offer, settings, inputs) and from there it is the same job, the same queue, the same free allowance and the same price checks.
 
 - **Count.** At most 6 pictures or 4 videos. Where the model makes several results in one call (`n`), one job makes them, or as few jobs of `n`'s maximum as it takes; where it makes one, each result is a job of the run, as the site's frames are. On the free allowance every result takes a slot, and a run asking more than are left is not free.
 - **Handle.** The run's id is its first job's, and any of its jobs' ids finds it. A job made on the site or in chat is a run of its own (a frame of several models on the site is one run per job), its request written in the vocabulary as far as it maps. Its status sums up its jobs' (`queued`, `running`, `done`, `partial`, `failed`, `cancelled`), its results are numbered from 1 across its jobs, and its charge is the sum of theirs. `wait`, `get`, `again`, `vary`, the sheet and `--continue` all take the run.
