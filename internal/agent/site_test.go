@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -152,6 +154,15 @@ type siteData struct {
 	states map[int64]api.State
 	owners map[int64]int64
 	conts  map[int64]api.Continuation
+	// wake is what the listener does on a change of a job: the API's
+	// Changed, so a stream learns of a change by a wake, not a ping.
+	wake func(job int64)
+	// reads counts the reads of Runs; fail fails that many of the next;
+	// afterRead runs once after the next, as a change that comes between
+	// a read and what follows it.
+	reads     int
+	fail      int
+	afterRead func()
 }
 
 func newSiteData() *siteData {
@@ -194,15 +205,33 @@ func (d *siteData) batch(id int64) []api.State {
 // deleted ones too.
 func (d *siteData) Runs(_ context.Context, user int64, ids []int64) (map[int64]api.Run, error) {
 	d.mu.Lock()
-	defer d.mu.Unlock()
+	d.reads++
+	if d.fail > 0 {
+		d.fail--
+		d.mu.Unlock()
+		return nil, errors.New("the database went away")
+	}
 	var all []api.State
 	for id, st := range d.states {
 		if d.owners[id] == user {
 			all = append(all, st)
 		}
 	}
+	after := d.afterRead
+	d.afterRead = nil
+	d.mu.Unlock()
+	if after != nil {
+		defer after()
+	}
 	slices.SortFunc(all, func(a, b api.State) int { return int(a.ID - b.ID) })
 	return api.GroupRuns(all, ids), nil
+}
+
+// runReads is how many times Runs was read.
+func (d *siteData) runReads() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.reads
 }
 
 // remove deletes a job as the library does: it stays, marked.
@@ -210,8 +239,23 @@ func (d *siteData) remove(id int64) {
 	d.set(id, func(s *api.State) { s.Deleted = true })
 }
 
-// set changes a job as a worker would, its seq bumped.
+// set changes a job as a worker would, its seq bumped, and wakes its
+// streams as the listener would.
 func (d *siteData) set(id int64, change func(*api.State)) {
+	d.mu.Lock()
+	st := d.states[id]
+	change(&st)
+	st.Seq++
+	d.states[id] = st
+	wake := d.wake
+	d.mu.Unlock()
+	if wake != nil {
+		wake(id)
+	}
+}
+
+// quietly changes a job with no notice, as a change no listener saw.
+func (d *siteData) quietly(id int64, change func(*api.State)) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	st := d.states[id]
@@ -263,7 +307,7 @@ func (d *siteData) List(_ context.Context, user int64, f api.Filter) ([]api.Stat
 	defer d.mu.Unlock()
 	var out []api.State
 	for id, st := range d.states {
-		if d.owners[id] == user && st.Status != jobs.Draft && (f.Before == 0 || id < f.Before) {
+		if d.owners[id] == user && st.Status != jobs.Draft && !st.Deleted && (f.Before == 0 || id < f.Before) {
 			out = append(out, st)
 		}
 	}
@@ -283,9 +327,15 @@ func (d *siteData) Continuation(_ context.Context, user, id int64) (api.Continua
 }
 
 // siteLinks presigns every file.
-type siteLinks struct{}
+type siteLinks struct {
+	// calls counts the reads, where it is given.
+	calls *atomic.Int64
+}
 
-func (siteLinks) LinkAll(_ context.Context, _ int64, ids []int64, _ map[int64]string) (map[int64]storage.FileLinks, error) {
+func (l siteLinks) LinkAll(_ context.Context, _ int64, ids []int64, _ map[int64]string) (map[int64]storage.FileLinks, error) {
+	if l.calls != nil {
+		l.calls.Add(1)
+	}
 	out := map[int64]storage.FileLinks{}
 	for _, id := range ids {
 		out[id] = storage.FileLinks{URL: "https://files.test/" + strconv.FormatInt(id, 10)}
@@ -348,6 +398,8 @@ type world struct {
 	keys  *siteKeys
 	allow *siteAllowance
 	store *siteStore
+	// links counts the reads of presigned links.
+	links *atomic.Int64
 	// lastHeader is the header of the last answer.
 	lastHeader http.Header
 }
@@ -356,14 +408,14 @@ func newWorld(t *testing.T) *world {
 	t.Helper()
 	snap, v := fixture(t)
 	models := shownOnly(snap.Models)
-	w := &world{t: t, data: newSiteData(), keys: &siteKeys{}, store: &siteStore{models: models}}
+	w := &world{t: t, data: newSiteData(), keys: &siteKeys{}, store: &siteStore{models: models}, links: new(atomic.Int64)}
 	w.allow = &siteAllowance{usage: free.Usage{
 		Images: free.Meter{Limit: free.ImagesPerWindow, Window: free.ImageWindow},
 		Videos: free.Meter{Limit: free.VideosPerWindow, Window: free.VideoWindow},
 	}}
 	w.queue = &siteQueue{data: w.data}
 	cfg := api.WithData(api.Config{
-		Queue: w.queue, Store: w.store, Keys: w.keys, Allowance: w.allow, Person: person, Links: siteLinks{},
+		Queue: w.queue, Store: w.store, Keys: w.keys, Allowance: w.allow, Person: person, Links: siteLinks{calls: w.links},
 		Revoke: func(context.Context, int64) error { return nil },
 	}, w.data)
 	var err error
@@ -371,6 +423,7 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	t.Cleanup(w.jobs.Close)
+	w.data.wake = w.jobs.Changed
 	wide := web.ClassLimit{IP: web.Bucket{Rate: 1000, Burst: 1000}, Person: web.Bucket{Rate: 1000, Burst: 1000}}
 	if w.site, err = web.New(web.Config{Limits: web.Limits{web.ClassDefault: wide, web.ClassJob: wide, web.ClassUpload: wide}}); err != nil {
 		t.Fatal(err)

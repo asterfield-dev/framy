@@ -3,7 +3,10 @@ package agent
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -320,16 +323,97 @@ func TestListRuns(t *testing.T) {
 	if _, page := list("limit=2&before=" + strconv.FormatInt(page.Before, 10)); !slices.Equal(idsOf(page), []int64{older}) || page.Before != 0 {
 		t.Errorf("%v before %d", idsOf(page), page.Before)
 	}
+	// A limit met by the last run there is has no page after it.
+	if _, page := list("limit=1&before=" + strconv.FormatInt(run.ID, 10)); !slices.Equal(idsOf(page), []int64{older}) || page.Before != 0 {
+		t.Errorf("the last run: %v before %d", idsOf(page), page.Before)
+	}
+	// A run whose first job was deleted is listed at its oldest job left,
+	// with its own id.
+	w.data.remove(run.ID)
+	if _, page := list("limit=2"); !slices.Equal(idsOf(page), []int64{newer, run.ID}) || page.Before != run.Jobs[1].ID || len(page.Runs[1].Jobs) != 2 {
+		t.Errorf("deleted first job: %v before %d", idsOf(page), page.Before)
+	}
 	if _, page := list("status=done"); !slices.Equal(idsOf(page), []int64{older}) {
 		t.Errorf("done: %v", idsOf(page))
 	}
 	if _, page := list("status=failed"); len(page.Runs) != 0 {
 		t.Errorf("failed: %v", idsOf(page))
 	}
-	for _, q := range []string{"status=lost", "limit=51", "limit=0", "before=x"} {
-		if code, _ := list(q); code != http.StatusBadRequest && code != http.StatusUnprocessableEntity {
-			t.Errorf("%s: %d", q, code)
+	for q, want := range map[string]struct {
+		status int
+		code   string
+	}{
+		"status=lost": {http.StatusUnprocessableEntity, agentapi.ErrBadValue},
+		"limit=51":    {http.StatusBadRequest, codeBadRequest},
+		"limit=0":     {http.StatusBadRequest, codeBadRequest},
+		"before=x":    {http.StatusBadRequest, codeBadRequest},
+		"before=0":    {http.StatusBadRequest, codeBadRequest},
+	} {
+		code, body := w.do(http.MethodGet, agentapi.PathPrefix+"runs?"+q, nil)
+		var e agentapi.Error
+		if err := json.Unmarshal(body, &e); err != nil || code != want.status || e.Code != want.code {
+			t.Errorf("%s: %d %s, want %d %s", q, code, body, want.status, want.code)
 		}
+	}
+}
+
+// A list by status tells each run's status from its jobs before it shows
+// one: the runs it passes by cost no links, and a page of jobs is one read
+// of their runs, a batch of several jobs included.
+func TestAListByStatusReadsLittle(t *testing.T) {
+	w := newWorld(t)
+	w.connect(catalog.OpenRouter, keys.Valid)
+	req := agentapi.RunRequest{Model: veo, Prompt: "a hare", Fields: map[string]any{"count": 4}}
+	req.Shown = shownOf(w.quote(agentapi.QuoteRequest{RunRequest: req}).Plan)
+	run := w.started("four", req)
+	done := time.Date(2026, 12, 1, 12, 4, 0, 0, time.UTC)
+	for i, j := range run.Jobs {
+		w.data.set(j.ID, func(s *api.State) {
+			s.Status, s.FinishedAt = jobs.Done, &done
+			s.Results = []api.Result{{ID: 900 + int64(i), ContentType: "video/mp4"}}
+		})
+	}
+	links, reads := w.links.Load(), w.data.runReads()
+	code, body := w.do(http.MethodGet, agentapi.PathPrefix+"runs?status=failed", nil)
+	var out agentapi.Runs
+	if err := json.Unmarshal(body, &out); err != nil || code != http.StatusOK || len(out.Runs) != 0 || out.Before != 0 {
+		t.Fatalf("%d %s", code, body)
+	}
+	if n := w.links.Load() - links; n != 0 {
+		t.Errorf("%d reads of links for runs passed by", n)
+	}
+	if n := w.data.runReads() - reads; n != 1 {
+		t.Errorf("%d reads of runs for one page", n)
+	}
+	code, body = w.do(http.MethodGet, agentapi.PathPrefix+"runs?status=done", nil)
+	out = agentapi.Runs{}
+	if err := json.Unmarshal(body, &out); err != nil || code != http.StatusOK || len(out.Runs) != 1 || out.Runs[0].ID != run.ID || len(out.Runs[0].Results) != 4 {
+		t.Errorf("%d %s", code, body)
+	}
+}
+
+// A page that reads 500 jobs without a run of the status asked ends there,
+// empty, with its cursor; the next page goes on from it.
+func TestAListByStatusStopsAfter500Jobs(t *testing.T) {
+	w := newWorld(t)
+	done := time.Date(2026, 12, 1, 12, 4, 0, 0, time.UTC)
+	job := func(id int64, status jobs.Status) {
+		w.data.add(7, api.State{ID: id, Seq: 1, Status: status, Kind: catalog.Video, Surface: string(jobs.Site),
+			Offer: "openrouter:google/veo-3.1", Model: veo, FinishedAt: &done})
+	}
+	job(19_999, jobs.Failed)
+	for i := range 600 {
+		job(20_000+int64(i), jobs.Done)
+	}
+	code, body := w.do(http.MethodGet, agentapi.PathPrefix+"runs?status=failed", nil)
+	var out agentapi.Runs
+	if err := json.Unmarshal(body, &out); err != nil || code != http.StatusOK || len(out.Runs) != 0 || out.Before != 20_100 {
+		t.Fatalf("%d %s", code, body)
+	}
+	code, body = w.do(http.MethodGet, agentapi.PathPrefix+"runs?status=failed&before="+strconv.FormatInt(out.Before, 10), nil)
+	out = agentapi.Runs{}
+	if err := json.Unmarshal(body, &out); err != nil || code != http.StatusOK || len(out.Runs) != 1 || out.Runs[0].ID != 19_999 || out.Before != 0 {
+		t.Errorf("%d %s", code, body)
 	}
 }
 
@@ -353,14 +437,14 @@ func TestStatus(t *testing.T) {
 	w := newWorld(t)
 	w.connect(catalog.OpenRouter, keys.Valid)
 	usage(w, 2, 1)
-	code, body := w.do(http.MethodGet, agentapi.PathPrefix+"status", nil)
-	var st agentapi.Status
-	if err := json.Unmarshal(body, &st); err != nil || code != http.StatusOK {
-		t.Fatalf("%d %s", code, body)
-	}
-	if st.UserID != 7 || st.Name != "Ada" || st.Pay != agentapi.PayAuto || st.FreeImages.Used != 2 || st.FreeImages.Left != st.FreeImages.Limit-2 ||
-		st.FreeVideos.Used != 1 || st.FreeImages.WindowSeconds <= 0 {
+	st := status(t, w)
+	if st.UserID != 7 || st.Name != "Ada" || st.Pay != agentapi.PayAuto || st.FreeImages == nil || st.FreeImages.Used != 2 ||
+		st.FreeImages.Left != st.FreeImages.Limit-2 || st.FreeVideos == nil || st.FreeVideos.Used != 1 || st.FreeImages.WindowSeconds <= 0 {
 		t.Errorf("%+v", st)
+	}
+	// This server keeps no count of files: they are left out, not zero.
+	if st.Files != nil || st.Bytes != nil {
+		t.Errorf("files %v, bytes %v", st.Files, st.Bytes)
 	}
 	if len(st.Connections) != 1 || st.Connections[0].SpentUSD != 4.25 || st.Connections[0].Spent30d != 1.5 ||
 		st.Connections[0].Last4 != "xope" || st.Connections[0].LeftUSD != nil {
@@ -368,5 +452,187 @@ func TestStatus(t *testing.T) {
 	}
 	if code, _ := w.do(http.MethodGet, agentapi.PathPrefix+"status", nil, "X-Person", ""); code != http.StatusUnauthorized {
 		t.Errorf("nobody: %d", code)
+	}
+	w.agent.cfg.Allowance = nil
+	if code, body := w.do(http.MethodGet, agentapi.PathPrefix+"status", nil); code != http.StatusOK || strings.Contains(string(body), "free_images") {
+		t.Errorf("no allowance: %d %s", code, body)
+	}
+}
+
+func status(t *testing.T, w *world) agentapi.Status {
+	t.Helper()
+	code, body := w.do(http.MethodGet, agentapi.PathPrefix+"status", nil)
+	var st agentapi.Status
+	if err := json.Unmarshal(body, &st); err != nil || code != http.StatusOK {
+		t.Fatalf("%d %s", code, body)
+	}
+	return st
+}
+
+// fakeLeft is OpenRouter's answer about a key.
+type fakeLeft struct {
+	usd   float64
+	ok    bool
+	err   error
+	asked []string
+}
+
+func (f *fakeLeft) Left(_ context.Context, user int64, provider string) (float64, bool, error) {
+	f.asked = append(f.asked, fmt.Sprintf("%d:%s", user, provider))
+	return f.usd, f.ok, f.err
+}
+
+// left_usd is what OpenRouter tells of the person's key, asked at most
+// once a minute for a key, anew for a key replaced, and left out when
+// nothing bounds the key or OpenRouter could not be asked. Another
+// provider's key, and one OpenRouter refused, are not asked about.
+func TestStatusSaysWhatAKeyMayStillSpend(t *testing.T) {
+	w := newWorld(t)
+	w.connect(catalog.OpenRouter, keys.Valid)
+	w.connect(catalog.OpenAI, keys.Valid)
+	left := &fakeLeft{usd: 2.5, ok: true}
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	w.agent.cfg.Left, w.agent.cfg.Now = left, func() time.Time { return now }
+	leftOf := func() *float64 {
+		t.Helper()
+		st := status(t, w)
+		if st.Connections[1].LeftUSD != nil {
+			t.Errorf("OpenAI says what is left: %v", *st.Connections[1].LeftUSD)
+		}
+		return st.Connections[0].LeftUSD
+	}
+	if got := leftOf(); got == nil || *got != 2.5 || !slices.Equal(left.asked, []string{"7:openrouter"}) {
+		t.Fatalf("%v %v", got, left.asked)
+	}
+	now = now.Add(30 * time.Second)
+	if got := leftOf(); got == nil || *got != 2.5 || len(left.asked) != 1 {
+		t.Errorf("within the minute: %v, asked %d times", got, len(left.asked))
+	}
+	left.usd = 1.75
+	now = now.Add(31 * time.Second)
+	if got := leftOf(); got == nil || *got != 1.75 || len(left.asked) != 2 {
+		t.Errorf("after the minute: %v, asked %d times", got, len(left.asked))
+	}
+	w.keys.list[0].Last4 = "new1"
+	if got := leftOf(); got == nil || len(left.asked) != 3 {
+		t.Errorf("a new key: %v, asked %d times", got, len(left.asked))
+	}
+	left.err = errors.New("OpenRouter is down")
+	now = now.Add(time.Minute)
+	if got := leftOf(); got != nil || len(left.asked) != 4 {
+		t.Errorf("an error: %v, asked %d times", got, len(left.asked))
+	}
+	if got := leftOf(); got != nil || len(left.asked) != 4 {
+		t.Errorf("an error is kept for the minute too: %v, asked %d times", got, len(left.asked))
+	}
+	left.err, left.ok = nil, false
+	now = now.Add(time.Minute)
+	if got := leftOf(); got != nil || len(left.asked) != 5 {
+		t.Errorf("a key nothing bounds: %v", got)
+	}
+	w.keys.list[0].Status = keys.Invalid
+	now = now.Add(time.Minute)
+	if got := leftOf(); got != nil || len(left.asked) != 5 {
+		t.Errorf("a refused key was asked about: %v, %d", got, len(left.asked))
+	}
+}
+
+// runEvents reads the stream's runs until want says enough, or the stream
+// ends; the last of each run.
+func runEvents(t *testing.T, ch <-chan block, want func(map[int64]agentapi.Run) bool) (map[int64]agentapi.Run, bool) {
+	t.Helper()
+	last := map[int64]agentapi.Run{}
+	for !want(last) {
+		b, ok := next(t, ch)
+		if !ok {
+			return last, false
+		}
+		if b.event != agentapi.EventRun {
+			continue
+		}
+		var run agentapi.Run
+		if err := json.Unmarshal([]byte(b.data), &run); err != nil {
+			t.Fatal(err)
+		}
+		last[run.ID] = run
+	}
+	return last, true
+}
+
+// A change reaches the stream by the hub's wake, with no ping to find it;
+// an id of another person's or of no job is passed by.
+func TestAStreamWakesOnAChange(t *testing.T) {
+	w := newWorld(t)
+	w.agent.cfg.Ping = time.Hour
+	ids := tenRuns(w)[:2]
+	w.data.add(8, api.State{ID: 9900, Status: jobs.Queued, Surface: string(jobs.Site), Kind: catalog.Video})
+	srv := serve(t, w)
+	resp := open(t, srv, agentapi.PathPrefix+"events?ids="+idList([]int64{ids[0], 9900, ids[1], 404}))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("%d", resp.StatusCode)
+	}
+	ch := blocks(resp)
+	first, _ := runEvents(t, ch, func(m map[int64]agentapi.Run) bool { return len(m) == 2 })
+	if _, ok := first[9900]; ok || first[ids[0]].ID == 0 || first[ids[1]].ID == 0 {
+		t.Fatalf("%v", first)
+	}
+	reads := w.data.runReads()
+	done := time.Date(2026, 12, 1, 12, 2, 0, 0, time.UTC)
+	w.data.set(ids[1], func(s *api.State) { s.Status, s.FinishedAt = jobs.Done, &done })
+	got, _ := runEvents(t, ch, func(m map[int64]agentapi.Run) bool { return m[ids[1]].Status == agentapi.StatusDone })
+	if len(got) != 1 {
+		t.Errorf("a wake sent runs that did not change: %v", got)
+	}
+	// One wake is one read of every run still going.
+	if n := w.data.runReads() - reads; n != 1 {
+		t.Errorf("%d reads for one wake", n)
+	}
+	w.data.set(ids[0], func(s *api.State) { s.Status, s.FinishedAt = jobs.Cancelled, &done })
+	if _, ok := runEvents(t, ch, func(map[int64]agentapi.Run) bool { return false }); ok {
+		t.Error("the stream went on after its runs ended")
+	}
+}
+
+// A change between the stream's first read and its subscription, which no
+// wake reports, is in its first frames.
+func TestAChangeBeforeTheSubscriptionIsSent(t *testing.T) {
+	w := newWorld(t)
+	w.agent.cfg.Ping = time.Hour
+	id := tenRuns(w)[0]
+	done := time.Date(2026, 12, 1, 12, 2, 0, 0, time.UTC)
+	w.data.mu.Lock()
+	w.data.afterRead = func() { w.data.quietly(id, func(s *api.State) { s.Status, s.FinishedAt = jobs.Done, &done }) }
+	w.data.mu.Unlock()
+	srv := serve(t, w)
+	ch := blocks(open(t, srv, agentapi.PathPrefix+"events?ids="+strconv.FormatInt(id, 10)))
+	got, _ := runEvents(t, ch, func(m map[int64]agentapi.Run) bool { return len(m) == 1 })
+	if got[id].Status != agentapi.StatusDone {
+		t.Errorf("%+v", got[id])
+	}
+}
+
+// A read that fails moves nothing: a run that ended meanwhile still sends
+// its last frame on the next read, and the stream ends after it.
+func TestAFailedReadLosesNoRun(t *testing.T) {
+	w := newWorld(t)
+	w.agent.cfg.Ping = time.Hour
+	ids := tenRuns(w)[:2]
+	srv := serve(t, w)
+	ch := blocks(open(t, srv, agentapi.PathPrefix+"events?ids="+idList(ids)))
+	runEvents(t, ch, func(m map[int64]agentapi.Run) bool { return len(m) == 2 })
+	done := time.Date(2026, 12, 1, 12, 2, 0, 0, time.UTC)
+	w.data.mu.Lock()
+	w.data.fail = 1
+	w.data.mu.Unlock()
+	reads := w.data.runReads()
+	w.data.set(ids[0], func(s *api.State) { s.Status, s.FinishedAt = jobs.Done, &done })
+	deadline := time.Now().Add(5 * time.Second)
+	for w.data.runReads() == reads && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	w.data.set(ids[1], func(s *api.State) { s.Status, s.FinishedAt = jobs.Done, &done })
+	got, ok := runEvents(t, ch, func(map[int64]agentapi.Run) bool { return false })
+	if ok || got[ids[0]].Status != agentapi.StatusDone || got[ids[1]].Status != agentapi.StatusDone {
+		t.Errorf("%v %v", ok, got)
 	}
 }
