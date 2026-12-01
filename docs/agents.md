@@ -44,7 +44,7 @@ An agent that needs a picture or a clip today has to know a dozen providers, eac
 | Give to your agent, `/agents`, `/llms.txt` | `internal/web/app` | #76 |
 | Scenario checks with real agents | `docs/agents-evals.md` | #77 |
 
-Package names are a proposal: `internal/agent` holds the server's agent API (routes, the mapping of fields, cards, the payer), `internal/cli` the CLI's code, and `cmd/framy-cli` builds the binary named `framy`. The CLI may import `internal/agentapi` and nothing of the server.
+Package names are a proposal: `internal/agent` holds the server's agent API (routes, the mapping of fields, cards, the payer), `internal/cli` the CLI's code, and `cmd/framy-cli` builds the binary named `framy`. The CLI may import `internal/agentapi`, the skill it carries (`skill/framy`, which imports nothing) and nothing else of the server.
 
 ## Sign-in
 
@@ -253,7 +253,7 @@ Density is the trade the agent makes: a `high` sheet shows more and costs more o
 | `framy again`, `framy vary` | Repeat a run, or with new seeds |
 | `framy sheet` | A sheet on demand |
 | `framy open <run>` | Open the run's page on the site, and print its link |
-| `framy skill install` | Install or update the skill |
+| `framy skill install`, `framy skill show`, `framy skill path` | Install or update the skill, print it, say where it is installed |
 | `framy update` | Replace the binary and the skill with the server's version |
 | `framy doctor` | Check the install, the token, the server, the version, the skill |
 | `framy config` | `get`, `set`, `list`: the default payer, the output folder, the sheet |
@@ -293,7 +293,7 @@ Running a command again is safe when it does nothing twice: it reads, it waits, 
 
 ## The skill
 
-`skill/framy/SKILL.md`, in English, embedded in the binary; `framy skill install` writes it for Claude Code (`~/.claude/skills/framy`), Codex (`~/.codex/skills/framy`) and any other agent (`~/.agents/skills/framy`, or `--dir`), and `framy update` keeps it in step with the binary. It is short and says:
+`skill/framy/SKILL.md`, in English, embedded in the binary (the package `skill/framy`, which the CLI imports); `framy update` keeps it in step with the binary. It follows the Agent Skills format that Claude Code and Codex both read: a folder `framy` with a `SKILL.md` whose frontmatter has `name: framy`, a `description` that says when to use it (at most 1024 characters, no angle brackets) and a `metadata` map with the stamp. It is short, since an agent reads it whole each time, and says:
 
 - when to use framy, and that `framy login` needs the person's confirmation in the browser;
 - the pipeline: `framy status` → `framy pick` or `framy models` → `framy model <id>` → `--dry-run` → the run (`--no-wait` for a long video) → `framy wait` → look at the sheet first, then the files → `again`, `vary`, `--continue` or one field changed → tell the person what was made, where it is, what it cost and who paid;
@@ -303,6 +303,30 @@ Running a command again is safe when it does nothing twice: it reads, it waits, 
 - what each exit code asks of the agent.
 
 The scenario checks of #77 test it on Claude Code and Codex, on dry runs and the free allowance only.
+
+A test reads this document and `internal/agentapi` and fails when the skill names a command that is not in the table of Commands, a flag that is neither in this document nor a field or a role of the vocabulary, or a code that is in neither, and when its table of exit codes lacks one or gives a code another exit. So the skill cannot drift from the contract.
+
+### Install
+
+`framy skill install [--agent claude|codex|agents|all] [--dir <folder>] [--force]` writes `SKILL.md`, stamped with the binary's version in `metadata.framy-version`, into:
+
+| Agent | Folder | By default |
+|:--|:--|:--|
+| `claude` | `~/.claude/skills/framy` (`$CLAUDE_CONFIG_DIR/skills/framy` when that is set) | where `~/.claude` exists |
+| `codex` | `~/.codex/skills/framy` (`$CODEX_HOME/skills/framy` when that is set) | where `~/.codex` exists |
+| `agents` | `~/.agents/skills/framy` | always: the folder any agent of the Agent Skills format reads |
+
+`--agent` names one place (or `all`) and writes it even where the agent's folder does not exist yet. `--dir` writes into exactly that folder, which then holds `SKILL.md`, and goes with no `--agent`. On Windows the home folder is `%USERPROFILE%`.
+
+What it does in each place, and says in the output (`places`, each with `agent`, `path`, `action`, `version`, `was` and a `reason`):
+
+- `installed`: nothing was there.
+- `updated`: a skill with framy's stamp was there and differs from this binary's, whether older or the same version edited (or, with `--force`, any other `SKILL.md`). The file is written whole and replaced at once, so an agent never reads half of it.
+- `up_to_date`: the same file (line ends do not count).
+- `skipped`: the agent's folder is not there (by default only); a `SKILL.md` is there that framy did not write, which is the person's own and is left alone unless `--force`; or a newer skill is there (an older binary does not turn it back, unless `--force`). A skipped place is not a failure: the exit is 0.
+- `failed`: the file could not be written. Any failed place ends the command with `local_error` (exit 1), the places in `extra.places`.
+
+`framy skill show` prints the skill as this binary writes it, for an agent that has no skill folder (`content` in JSON). `framy skill path` lists the places where a skill is installed, with its version and whether framy wrote it (one path a line in text). `framy doctor` reports each installed copy against the binary's version (`framy skill install` is its hint when one is older or missing; a `SKILL.md` framy did not write is the person's and is no problem).
 
 ## Install and updates
 
