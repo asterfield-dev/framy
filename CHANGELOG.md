@@ -20,15 +20,18 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   512 px a cell. The answer says which file and which result of the run
   each cell shows, and the time of a clip's frame, so an agent can look at
   one picture instead of many and name "the third". The sheet is kept as the
-  person's file, counted in their storage and deleted with the account or
-  with any file it shows; the same request finds it again instead of
-  drawing it twice.
+  person's file for 24 hours after it was last asked for, counted in their
+  storage and deleted with the account or with any file it shows; the same
+  request finds it again instead of drawing it twice.
 
 ### Migrations
 
 - `039_sheet.sql`: the file kind `sheet`, and the columns that say what a
-  sheet shows and what was asked for it. A release before it passes sheets
-  by, counts them in storage and deletes them with the account.
+  sheet shows, what was asked for it and when. A release before it passes
+  sheets by, counts them in storage and deletes them with the account; a
+  sheet of a file such a release deletes goes at the next hourly sweep of a
+  release with it. The widened `asset_kind_check` is `NOT VALID`; a later
+  migration validates it.
 
 ## v0.1.0-alpha.11 - 2026-12-01
 

@@ -224,7 +224,8 @@ A contact sheet is one picture an agent looks at instead of many **(owner)**: a 
 - With every run, unless `--sheet none`: `--sheet-frames` (frames of a clip, 9 by default, 4 to 36) and `--sheet-density` (`low`, `mid`, `high`: cells of 192, 320 and 512 px on the long side, `mid` by default). The output names the sheet first: `sheet: ./framy-out/812.sheet.jpg`.
 - A sheet covers the whole run: a picture is a cell, a clip gives its frames, at most 36 cells in all, so a run of 4 clips gives 9 frames of each. Each cell says which result it shows (`result`, the `<n>` of the files) and, for a clip, the time of the frame.
 - By hand, later: `framy sheet <run or file> --frames 16 --density high`, on any result or upload of the person's.
-- Made by the server with the media pipeline's own limits (threads, timeouts, pixel caps), kept as the person's file, and served by a presigned link as results are. `POST /api/agent/v1/sheets` with a run or files, the frames and the density answers the file and the cells.
+- Made by the server with the media pipeline's own limits (threads, timeouts, pixel caps), kept as the person's file, and served by a presigned link as results are. `POST /api/agent/v1/sheets` with a run or files, the frames and the density answers the file and the cells: 201 when it drew the sheet now, 200 when it found it ready. A run with a job still going is 409 `job_active`; one that ended without a file is 422 `no_results`. A sheet that takes too long is 503 `busy`, and asking again finds it once it is drawn.
+- A sheet is a copy for the CLI to download at once: it lives 24 hours after it was last asked for, and the same request later draws it again. It also goes with any file it shows, so its link and id answer 404 once that file is gone: a sheet of an upload no run took goes with the upload after an hour.
 
 Density is the trade the agent makes: a `high` sheet shows more and costs more of its context.
 
