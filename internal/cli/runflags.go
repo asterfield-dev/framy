@@ -295,8 +295,11 @@ func (r *runFlags) prompt(x *Exec) (string, error) {
 	return x.Args[0], nil
 }
 
-// readPromptFile is the text of --prompt-file: a file, or stdin for -,
-// without the line breaks at its end.
+// readPromptFile is the text of --prompt-file, without the line breaks at
+// its end: stdin for -, else anything that is not a folder, a pipe as
+// <(...) or /dev/stdin gives it included. A terminal is refused, since
+// reading it would wait for a person to type; /dev/null is not one, and
+// gives an empty prompt. At most maxPromptBytes are read.
 func (r *runFlags) readPromptFile(x *Exec) (string, error) {
 	path := r.promptFile.text
 	bad := func(format string, a ...any) (string, error) {
@@ -319,8 +322,14 @@ func (r *runFlags) readPromptFile(x *Exec) (string, error) {
 			return bad("%s: %v", path, err)
 		}
 		defer f.Close()
-		if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
-			return bad("%s: not a file", path)
+		info, err := f.Stat()
+		switch {
+		case err != nil:
+			return bad("%s: %v", path, err)
+		case info.IsDir():
+			return bad("%s is a folder; give a file", path)
+		case isTerminal(f):
+			return bad("%s is a terminal; pipe the prompt in with --prompt-file -, or give a file", path)
 		}
 		src = f
 	}

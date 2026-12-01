@@ -164,7 +164,7 @@ The grammar of a run, the same for `framy quote`, `framy image` and `framy video
 - Each field has its flag, and `--field <name>=<value>` sets any field of `GET fields`, one the CLI has no flag for included. A field given twice, by its flag or by `--field`, is `usage` naming it.
 - A field that is true or false has three states: not given, `--sound` for true, `--sound=false` for false. `--sound false`, and the same after any flag that is true or false (`framy models --free false`), is `usage` that says to write `--free=false`.
 - A role's flag takes a local path or `@<file id>` (a local file named with `@` is `./@name`), `--ref` again for each file, and the inputs keep the order of the flags. A local file that is not a picture, a clip or a sound is refused before anything is sent, with the server's own code for it, `bad_request` (exit 2).
-- The prompt is the one argument, or `--prompt-file <path>` (`-` reads stdin), never both. `--` ends the flags, so a prompt that starts with `-` goes after it: `framy quote --model veo-3.1 -- "-1 degrees outside"`. Without it the prompt is an unknown flag, and the error says so.
+- The prompt is the one argument, or `--prompt-file <path>` (`-` reads stdin), never both. `--prompt-file` reads anything but a folder or a terminal, a pipe such as `<(...)` or `/dev/stdin` included, up to 128,000 bytes; `/dev/null` is an empty prompt, which is refused. `--` ends the flags, so a prompt that starts with `-` goes after it: `framy quote --model veo-3.1 -- "-1 degrees outside"`. Without it the prompt is an unknown flag, and the error says so.
 
 Rules of the mapping:
 

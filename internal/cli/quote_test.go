@@ -364,7 +364,7 @@ func TestRunFlagsGrammar(t *testing.T) {
 	}{
 		{[]string{"quote", "a fox", "--model", "wan-3.0", "--prompt-file", pf}, "given twice"},
 		{[]string{"quote", "--model", "wan-3.0", "--prompt-file", filepath.Join(t.TempDir(), "none")}, "no such file"},
-		{[]string{"quote", "--model", "wan-3.0", "--prompt-file", t.TempDir()}, "not a file"},
+		{[]string{"quote", "--model", "wan-3.0", "--prompt-file", t.TempDir()}, "is a folder"},
 		{[]string{"quote", "-", "--model", "wan-3.0"}, "--prompt-file -"},
 	} {
 		e := h.run(tc.args...).failed(t, agentapi.ExitUsage, agentapi.ErrUsage)

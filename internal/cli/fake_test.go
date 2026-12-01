@@ -332,10 +332,11 @@ type harness struct {
 	term   bool
 	goos   string
 	opened []string
-	// stdin is what the command reads on stdin; stdout, when set, takes
-	// the output in place of the result's buffer.
-	stdin  string
-	stdout io.Writer
+	// stdin is what the command reads on stdin, unless stdinFile is set;
+	// stdout, when set, takes the output in place of the result's buffer.
+	stdin     string
+	stdinFile *os.File
+	stdout    io.Writer
 	// noHome runs without $HOME and without the test's folders, as a
 	// sandbox does: the CLI has no folder of its own.
 	noHome bool
@@ -377,9 +378,13 @@ func (h *harness) run(args ...string) result {
 	if h.stdout != nil {
 		stdout = h.stdout
 	}
+	var stdin io.Reader = strings.NewReader(h.stdin)
+	if h.stdinFile != nil {
+		stdin = h.stdinFile
+	}
 	env := Env{
 		Args:       args,
-		Stdin:      strings.NewReader(h.stdin),
+		Stdin:      stdin,
 		Stdout:     stdout,
 		Stderr:     &errb,
 		Getenv:     func(k string) string { return h.env[k] },

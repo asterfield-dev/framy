@@ -100,13 +100,6 @@ func OSEnv(b Build) Env {
 	}
 }
 
-// isTerminal says f is a terminal (a character device): a person reads
-// it. A pipe or a file, which is what an agent's command has, is not.
-func isTerminal(f *os.File) bool {
-	info, err := f.Stat()
-	return err == nil && info.Mode()&os.ModeCharDevice != 0
-}
-
 func (e *Env) fill() {
 	if e.Stdin == nil {
 		e.Stdin = strings.NewReader("")
