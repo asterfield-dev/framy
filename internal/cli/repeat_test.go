@@ -392,6 +392,8 @@ func TestVaryNeverSplitsThePayers(t *testing.T) {
 	if len(h.startsSeen()) != 0 {
 		t.Error("a run started")
 	}
+	// A dry run says so too, rather than a plan that cannot be run.
+	h.run("vary", ids(src)[0], "--count", "2", "--dry-run").failed(t, agentapi.ExitMoney, agentapi.ErrPayerChanged)
 }
 
 // A run refused after others started names the started ones, and the hint

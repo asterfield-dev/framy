@@ -177,6 +177,16 @@ func repeat(ctx context.Context, x *Exec, o *repeatOpts, vary bool) (any, error)
 		}
 	}
 
+	if n > 1 && (one.Payer.Source != plan.Payer.Source || one.Payer.Offer != plan.Payer.Offer || one.Payer.Last4 != plan.Payer.Last4) {
+		// Several runs side by side, where one would be paid by another
+		// source than all of them (the free allowance with fewer slots
+		// than runs): the agent chooses, never the CLI.
+		f := fail(agentapi.ErrPayerChanged, "%d runs would not all be paid by %s, as the plan says: one would be paid by %s; name the payer with --pay",
+			n, payerText(plan.Payer), payerText(one.Payer)).hint("framy status")
+		f.Plan = &plan
+		return nil, f
+	}
+
 	if o.dryRun {
 		card, err := x.DryRunCard(ctx, plan.Model, plan.CardVersion)
 		if err != nil {
@@ -191,15 +201,6 @@ func repeat(ctx context.Context, x *Exec, o *repeatOpts, vary bool) (any, error)
 	// The gate's refusal goes back as it came: it carries the card.
 	if err := x.RequireInspected(ctx, plan.Model, plan.CardVersion); err != nil {
 		return nil, err
-	}
-	if n > 1 && (one.Payer.Source != plan.Payer.Source || one.Payer.Offer != plan.Payer.Offer || one.Payer.Last4 != plan.Payer.Last4) {
-		// Several runs side by side, where one would be paid by another
-		// source than all of them (the free allowance with fewer slots
-		// than runs): the agent chooses, never the CLI.
-		f := fail(agentapi.ErrPayerChanged, "%d runs would not all be paid by %s, as the plan says: one would be paid by %s; name the payer with --pay",
-			n, payerText(plan.Payer), payerText(one.Payer)).hint("framy status")
-		f.Plan = &plan
-		return nil, f
 	}
 	shown := &agentapi.Shown{Source: one.Payer.Source, Offer: one.Payer.Offer, Last4: one.Payer.Last4, USD: one.Estimate.Shown}
 
