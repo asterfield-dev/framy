@@ -59,8 +59,8 @@ const (
 	maxBoxes = 1 << 16
 	// maxTracks is how many tracks are looked at.
 	maxTracks = 64
-	// maxSeconds and maxFPS bound what is plausible; past them a number is
-	// left out.
+	// maxSeconds and maxFPS bound what is plausible for every type
+	// (plausible); past them a number is left out.
 	maxSeconds = 24 * 60 * 60
 	maxFPS     = 1000
 	// maxChunks bounds the chunks of a WAV walked to find its data.
@@ -96,24 +96,43 @@ func Read(path string) (agentapi.FileMeta, error) {
 			iso.apply(&m)
 		}
 	case isWAV(head):
-		if secs := wavSeconds(f, info.Size()); secs > 0 {
-			m.Seconds = round3(secs)
-		}
+		m.Seconds = wavSeconds(f, info.Size())
 	case strings.HasPrefix(m.ContentType, "image/"):
-		if _, err := f.Seek(0, io.SeekStart); err != nil {
-			return m, nil
-		}
-		br := bufio.NewReader(f)
-		cfg, format, err := image.DecodeConfig(br)
-		if err != nil {
-			return m, nil
-		}
-		m.Width, m.Height = cfg.Width, cfg.Height
-		if format == "jpeg" && turned(f) {
-			m.Width, m.Height = m.Height, m.Width
-		}
+		readImage(f, &m)
 	}
+	plausible(&m)
 	return m, nil
+}
+
+// plausible keeps the lengths every reader found only when they can be
+// true, in one place for every type: seconds above 0 and up to a day,
+// frames per second above 0 and up to 1000, each rounded to a thousandth.
+// Anything else is left out, never sent as a number the reader could not
+// tell.
+func plausible(m *agentapi.FileMeta) {
+	if !(m.Seconds > 0 && m.Seconds <= maxSeconds) {
+		m.Seconds = 0
+	}
+	if !(m.FPS > 0 && m.FPS <= maxFPS) {
+		m.FPS = 0
+	}
+	m.Seconds, m.FPS = round3(m.Seconds), round3(m.FPS)
+}
+
+// readImage reads an image's width and height, turned by a JPEG's EXIF
+// orientation; nothing when the image cannot be read.
+func readImage(f *os.File, m *agentapi.FileMeta) {
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return
+	}
+	cfg, format, err := image.DecodeConfig(bufio.NewReader(f))
+	if err != nil {
+		return
+	}
+	m.Width, m.Height = cfg.Width, cfg.Height
+	if format == "jpeg" && turned(f) {
+		m.Width, m.Height = m.Height, m.Width
+	}
 }
 
 // sniff is the file's media type from its first bytes, without
@@ -341,14 +360,10 @@ func (i iso) apply(m *agentapi.FileMeta) {
 	case !i.video && i.audio:
 		m.ContentType = "audio/mp4"
 	}
-	if i.seconds > 0 && i.seconds <= maxSeconds {
-		m.Seconds = round3(i.seconds)
-	}
+	m.Seconds = i.seconds
 	if i.video {
 		m.Width, m.Height = i.width, i.height
-		if i.fps > 0 && i.fps <= maxFPS {
-			m.FPS = round3(i.fps)
-		}
+		m.FPS = i.fps
 	}
 }
 

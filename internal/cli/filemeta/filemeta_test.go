@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -262,6 +263,55 @@ func TestOtherFiles(t *testing.T) {
 	}
 	if _, err := Read(filepath.Join(t.TempDir(), "none")); !os.IsNotExist(err) {
 		t.Errorf("a missing file: %v", err)
+	}
+}
+
+// wav is a RIFF WAVE file with a fmt chunk of byteRate and n bytes of
+// data.
+func wav(byteRate uint32, n int) []byte {
+	var b bytes.Buffer
+	le := func(v any) { _ = binary.Write(&b, binary.LittleEndian, v) }
+	b.WriteString("RIFF")
+	le(uint32(4 + 8 + 16 + 8 + n))
+	b.WriteString("WAVEfmt ")
+	le(uint32(16))
+	le(uint16(1)) // PCM
+	le(uint16(1)) // one channel
+	le(byteRate)  // sample rate
+	le(byteRate)  // byte rate
+	le(uint16(1)) // block align
+	le(uint16(8)) // bits per sample
+	b.WriteString("data")
+	le(uint32(n))
+	b.Write(make([]byte, n))
+	return b.Bytes()
+}
+
+// TestOneCeilingForEveryLength: no reader gives a length past a day. A WAV
+// of one byte a second and 200,000 bytes would be 55 hours.
+func TestOneCeilingForEveryLength(t *testing.T) {
+	m, err := Read(write(t, "long.wav", wav(1, 200_000)))
+	if err != nil || m.ContentType != "audio/wave" || m.Seconds != 0 {
+		t.Errorf("a WAV of 200,000 s: %+v %v", m, err)
+	}
+	m, err = Read(write(t, "day.wav", wav(1, 86_400)))
+	if err != nil || m.Seconds != 86_400 {
+		t.Errorf("a WAV of a day: %+v %v", m, err)
+	}
+	if m, _ := Read(write(t, "short.wav", wav(8000, 4000))); m.Seconds != 0.5 {
+		t.Errorf("a WAV of 0.5 s: %+v", m)
+	}
+	for _, tc := range []agentapi.FileMeta{
+		{Seconds: 86_400.5, FPS: 1000.5},
+		{Seconds: -1, FPS: -1},
+		{Seconds: math.NaN(), FPS: math.Inf(1)},
+		{Seconds: 0.0004, FPS: 0.0004},
+	} {
+		m := tc
+		plausible(&m)
+		if m.Seconds != 0 || m.FPS != 0 {
+			t.Errorf("%+v kept as %+v", tc, m)
+		}
 	}
 }
 
