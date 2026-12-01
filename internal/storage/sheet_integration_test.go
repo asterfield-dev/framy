@@ -19,6 +19,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/asterfield-dev/framy/internal/r2/r2test"
 	"github.com/asterfield-dev/framy/internal/storage"
 )
@@ -56,9 +59,15 @@ func jobOn(t *testing.T, h *harness, user int64, surface, kind, status, batch st
 	return id
 }
 
+// widened marks job_surface_check while allowCLI has widened it: the
+// constraint's comment is the marker and then the definition it replaced.
+const widened = "widened by the sheets' tests; was: "
+
 // allowCLI lets the test write jobs of surface cli, which migration 038
 // (#68) allows. Until the schema has it, the check is widened for the test
-// and put back after.
+// and put back as it was read after, with the test's cli jobs gone. A run
+// stopped before its cleanup leaves the definition in the constraint's
+// comment, and the next run's testPool puts it back (healSurfaceCheck).
 func allowCLI(t *testing.T, h *harness) {
 	t.Helper()
 	ctx := context.Background()
@@ -75,16 +84,50 @@ func allowCLI(t *testing.T, h *harness) {
 		ADD CONSTRAINT job_surface_check CHECK (surface IN ('site', 'mini_app', 'group', 'dm', 'guest', 'cli')) NOT VALID`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := h.pool.Exec(ctx, `COMMENT ON CONSTRAINT job_surface_check ON framy.job IS `+quote(widened+def)); err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() {
-		if !strings.HasSuffix(def, "NOT VALID") {
-			def += " NOT VALID"
-		}
-		if _, err := h.pool.Exec(context.Background(), `ALTER TABLE framy.job DROP CONSTRAINT job_surface_check,
-			ADD CONSTRAINT job_surface_check `+def); err != nil {
+		if err := restoreSurfaceCheck(context.Background(), h.pool, def); err != nil {
 			t.Error(err)
 		}
 	})
 }
+
+// restoreSurfaceCheck deletes the jobs of surface cli, their files first,
+// and puts job_surface_check back as def, valid or not as it was.
+func restoreSurfaceCheck(ctx context.Context, pool *pgxpool.Pool, def string) error {
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		for _, stmt := range []string{
+			`DELETE FROM framy.asset WHERE job_id IN (SELECT id FROM framy.job WHERE surface = 'cli')`,
+			`DELETE FROM framy.job WHERE surface = 'cli'`,
+			`ALTER TABLE framy.job DROP CONSTRAINT job_surface_check, ADD CONSTRAINT job_surface_check ` + def,
+		} {
+			if _, err := tx.Exec(ctx, stmt); err != nil {
+				return fmt.Errorf("%s: %w", stmt, err)
+			}
+		}
+		return nil
+	})
+}
+
+// healSurfaceCheck puts back job_surface_check that a run stopped before
+// its cleanup left widened.
+func healSurfaceCheck(ctx context.Context, pool *pgxpool.Pool) error {
+	var note *string
+	if err := pool.QueryRow(ctx, `
+		SELECT obj_description(oid, 'pg_constraint') FROM pg_constraint
+		WHERE conname = 'job_surface_check' AND conrelid = 'framy.job'::regclass`).Scan(&note); err != nil {
+		return err
+	}
+	if note == nil || !strings.HasPrefix(*note, widened) {
+		return nil
+	}
+	return restoreSurfaceCheck(ctx, pool, strings.TrimPrefix(*note, widened))
+}
+
+// quote is s as an SQL string literal.
+func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
 // keep puts data under key and records it as a file of user's: a result
 // of job, or an upload when job is 0.
