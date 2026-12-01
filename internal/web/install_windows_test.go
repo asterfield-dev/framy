@@ -22,7 +22,11 @@ import (
 // It covers the run of the new build before it replaces anything, the
 // user's Path in the registry (a %VAR% entry stays as it is, the value
 // stays REG_EXPAND_SZ, a second run adds nothing), framy.exe set aside and
-// removed by the next start, and a refusal read from WebException in 5.1.
+// removed by the next start, a refusal read from WebException in 5.1, and
+// a redirect to no answer and a cut answer, which are GitHub not answering.
+// Windows PowerShell 5.1 starts with its own default PSModulePath, as it
+// does from cmd or Explorer: the one a pwsh 7 parent passes on loads 7's
+// modules into it.
 //
 // It changes the user's Path, so it runs only where FRAMY_TEST_USER_PATH=1
 // allows it, the windows-installer workflow, and puts the Path back after.
@@ -73,7 +77,7 @@ func TestInstallPS1OnWindows(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, sh, "-NoProfile", "-NonInteractive", "-Command", agentapi.InstallPS1Command(is.url))
-		cmd.Env = append(os.Environ(), "LOCALAPPDATA="+local, "FRAMY_RELEASES_URL="+is.gh.URL+"/releases")
+		cmd.Env = shellEnv(sh, "LOCALAPPDATA="+local, "FRAMY_RELEASES_URL="+is.gh.URL+"/releases")
 		out, err := cmd.CombinedOutput()
 		code := 0
 		if ee, ok := err.(*exec.ExitError); ok {
@@ -122,6 +126,33 @@ func TestInstallPS1OnWindows(t *testing.T) {
 			t.Errorf("%s, no Release: exit %d, files %q\n%s", sh, code, files(), out)
 		}
 	}
+
+	// GitHub's 302 to an address that refuses, and a 200 cut short: a
+	// status came, a whole answer did not, so the install goes on and
+	// says GitHub could not be reached.
+	for _, broken := range []string{ghToNowhere, ghCut} {
+		is.githubBroken(200, is.builds[agentapi.CLISums], broken)
+		for _, sh := range shells {
+			if code, out := run(sh); code != 0 || !installed() || files() != "framy.exe" || !strings.Contains(out, "GitHub could not be reached (status 0)") {
+				t.Errorf("%s, an answer %s: exit %d, files %q\n%s", sh, broken, code, files(), out)
+			}
+		}
+	}
+}
+
+// shellEnv is the test's environment for sh with env added. For Windows
+// PowerShell 5.1 it leaves out PSModulePath, so 5.1 builds its own default
+// as it does when a person starts it.
+func shellEnv(sh string, env ...string) []string {
+	var out []string
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		if strings.EqualFold(sh, "powershell.exe") && strings.EqualFold(k, "PSModulePath") {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return append(out, env...)
 }
 
 // userPath is the kind and the raw value of HKCU\Environment's Path, its
@@ -150,7 +181,7 @@ func setUserPath(t *testing.T, kind, value string) {
 func powershell(t *testing.T, script string, env ...string) string {
 	t.Helper()
 	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
-	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = shellEnv("powershell.exe", env...)
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("powershell: %v\n%s", err, out)

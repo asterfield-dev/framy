@@ -60,14 +60,26 @@ fetch() {
 }
 
 # status URL FILE: downloads URL into FILE within 20 s, once, and prints
-# the final HTTP status, or 000 when no answer came in that time.
+# the final HTTP status, or 000 when no whole answer came in that time.
+# Both tools may have seen a status before they failed: GitHub's 302 to
+# where it keeps the file, or a 200 whose body stopped. That is no answer.
 status() {
   if [ "$http" = curl ]; then
-    curl -sSL --connect-timeout 10 --max-time 20 -o "$2" -w '%{http_code}' "$1" 2>/dev/null || :
+    # Without -f, curl fails only when no whole answer came, whatever
+    # %{http_code} it printed.
+    code=$(curl -sSL --connect-timeout 10 --max-time 20 -o "$2" -w '%{http_code}' "$1" 2>/dev/null) || code=000
   else
-    wget -S -q -T 20 -t 1 -O "$2" "$1" 2>"$2.headers" || :
-    awk '$1 ~ /^HTTP\// { code = $2 } END { print code }' "$2.headers"
+    # wget fails on a 4xx or 5xx too (GNU wget with 8), and that status is
+    # GitHub's answer. Any other failure (GNU wget's 4 is the network) is
+    # no answer, whatever status it saw before.
+    if wget -S -q -T 20 -t 1 -O "$2" "$1" 2>"$2.headers"; then ok=1; else ok=0; fi
+    code=$(awk '$1 ~ /^HTTP\// { code = $2 } END { print code }' "$2.headers")
+    case $ok:$code in
+      1:* | 0:[45][0-9][0-9]) ;;
+      *) code=000 ;;
+    esac
   fi
+  printf '%s\n' "${code:-000}"
 }
 
 # sha256 FILE: the file's SHA-256 in hex.

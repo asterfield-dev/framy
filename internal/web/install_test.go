@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -107,15 +108,26 @@ func TestInstallersCarryTheSite(t *testing.T) {
 // script that answers as framy of its version would, and a GitHub of its
 // releases beside it.
 type installSite struct {
-	url     string
-	builds  map[string][]byte
-	dir     string
-	gh      *httptest.Server
-	ghMu    sync.Mutex
-	ghSums  []byte
-	ghCode  int
-	version string
+	url    string
+	builds map[string][]byte
+	dir    string
+	gh     *httptest.Server
+	ghMu   sync.Mutex
+	ghSums []byte
+	ghCode int
+	// ghBroken, when set, is how GitHub's answer goes wrong after its
+	// status line: ghToNowhere or ghCut.
+	ghBroken string
+	version  string
 }
+
+const (
+	// ghToNowhere redirects the Release's file to an address that
+	// refuses: curl prints the 302 it saw and fails.
+	ghToNowhere = "to nowhere"
+	// ghCut answers 200 and stops partway through the body.
+	ghCut = "cut"
+)
 
 func newInstallSite(t *testing.T, version string) *installSite {
 	t.Helper()
@@ -165,8 +177,24 @@ func newInstallSiteOf(t *testing.T, version string, build func(name string) []by
 				return
 			}
 			// GitHub redirects a release's file to where it keeps it.
+			if is.ghBroken == ghToNowhere {
+				http.Redirect(w, r, "http://127.0.0.1:1/objects/sums", http.StatusFound)
+				return
+			}
 			http.Redirect(w, r, "/objects/sums", http.StatusFound)
 		case "/objects/sums":
+			if is.ghBroken == ghCut {
+				// The whole list, then the connection closes 100 bytes
+				// short of the length it announced.
+				w.Header().Set("Content-Length", strconv.Itoa(len(is.ghSums)+100))
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write(is.ghSums)
+				conn, _, err := http.NewResponseController(w).Hijack()
+				if err == nil {
+					conn.Close()
+				}
+				return
+			}
 			_, _ = w.Write(is.ghSums)
 		default:
 			http.NotFound(w, r)
@@ -177,9 +205,15 @@ func newInstallSiteOf(t *testing.T, version string, build func(name string) []by
 }
 
 func (is *installSite) github(code int, sums []byte) {
+	is.githubBroken(code, sums, "")
+}
+
+// githubBroken is github with an answer that goes wrong after its status
+// line (ghToNowhere, ghCut).
+func (is *installSite) githubBroken(code int, sums []byte, broken string) {
 	is.ghMu.Lock()
 	defer is.ghMu.Unlock()
-	is.ghCode, is.ghSums = code, sums
+	is.ghCode, is.ghSums, is.ghBroken = code, sums, broken
 }
 
 func (is *installSite) script(t *testing.T, name string) []byte {
@@ -463,26 +497,32 @@ func TestInstallShChecksWithGitHub(t *testing.T) {
 		code     int
 		sums     []byte
 		releases string
+		broken   string
 		ok       bool
 		want     string
 	}{
-		{"a match", 200, is.builds[agentapi.CLISums], "", true, "Checked against the GitHub Release v0.1.0-alpha.12."},
-		{"a mismatch", 200, other, "", false, "differs from the GitHub Release v0.1.0-alpha.12"},
-		{"a Release without the build", 200, []byte(strings.Repeat("ab", 32) + "  framy-darwin-arm64\n"), "", false, "lists no framy-linux-amd64"},
-		{"no Release", 404, nil, "", false, "has no SHA256SUMS"},
-		{"gone", 410, nil, "", false, "has no SHA256SUMS"},
+		{"a match", 200, is.builds[agentapi.CLISums], "", "", true, "Checked against the GitHub Release v0.1.0-alpha.12."},
+		{"a mismatch", 200, other, "", "", false, "differs from the GitHub Release v0.1.0-alpha.12"},
+		{"a Release without the build", 200, []byte(strings.Repeat("ab", 32) + "  framy-darwin-arm64\n"), "", "", false, "lists no framy-linux-amd64"},
+		{"no Release", 404, nil, "", "", false, "has no SHA256SUMS"},
+		{"gone", 410, nil, "", "", false, "has no SHA256SUMS"},
 		// A 4xx is GitHub refusing, which a server can bring about with
 		// the version it names: never "unreachable".
-		{"a refusal", 403, nil, "", false, "GitHub answers 403 for the SHA256SUMS of the Release v0.1.0-alpha.12"},
-		{"a bad request", 400, nil, "", false, "GitHub answers 400"},
-		{"a long path", 414, nil, "", false, "GitHub answers 414"},
-		{"a timeout", 408, nil, "", true, "GitHub could not be reached (status 408)"},
-		{"too many requests", 429, nil, "", true, "GitHub could not be reached (status 429)"},
-		{"a failure", 503, nil, "", true, "GitHub could not be reached (status 503)"},
-		{"no answer", 200, nil, "http://127.0.0.1:1/releases", true, "GitHub could not be reached (status 000)"},
+		{"a refusal", 403, nil, "", "", false, "GitHub answers 403 for the SHA256SUMS of the Release v0.1.0-alpha.12"},
+		{"a bad request", 400, nil, "", "", false, "GitHub answers 400"},
+		{"a long path", 414, nil, "", "", false, "GitHub answers 414"},
+		{"a timeout", 408, nil, "", "", true, "GitHub could not be reached (status 408)"},
+		{"too many requests", 429, nil, "", "", true, "GitHub could not be reached (status 429)"},
+		{"a failure", 503, nil, "", "", true, "GitHub could not be reached (status 503)"},
+		{"no answer", 200, nil, "http://127.0.0.1:1/releases", "", true, "GitHub could not be reached (status 000)"},
+		// GitHub sends the Release's file elsewhere, and the answer ends
+		// there or partway through: curl has printed a 302 or a 200 by
+		// then, but no answer came.
+		{"a redirect to no answer", 200, is.builds[agentapi.CLISums], "", ghToNowhere, true, "GitHub could not be reached (status 000)"},
+		{"a cut answer", 200, is.builds[agentapi.CLISums], "", ghCut, true, "GitHub could not be reached (status 000)"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			is.github(c.code, c.sums)
+			is.githubBroken(c.code, c.sums, c.broken)
 			dir := filepath.Join(t.TempDir(), "bin")
 			r := is.run(t, installRun{installDir: dir, releases: c.releases})
 			got, others := installedIn(t, dir)
@@ -597,20 +637,24 @@ func TestInstallShWithWget(t *testing.T) {
 	skipOnWindows(t)
 	is := newInstallSite(t, "v0.1.0-alpha.12")
 	for _, c := range []struct {
-		code int
-		ok   bool
-		want string
+		code   int
+		broken string
+		ok     bool
+		want   string
 	}{
-		{200, true, "Checked against the GitHub Release"},
-		{404, false, "has no SHA256SUMS"},
-		{403, false, "GitHub answers 403"},
-		{503, true, "GitHub could not be reached (status 503)"},
+		{200, "", true, "Checked against the GitHub Release"},
+		{404, "", false, "has no SHA256SUMS"},
+		{403, "", false, "GitHub answers 403"},
+		{503, "", true, "GitHub could not be reached (status 503)"},
+		// wget fails (GNU wget with 4) after the 302 or the 200 it saw.
+		{200, ghToNowhere, true, "GitHub could not be reached (status 000)"},
+		{200, ghCut, true, "GitHub could not be reached (status 000)"},
 	} {
-		is.github(c.code, is.builds[agentapi.CLISums])
+		is.githubBroken(c.code, is.builds[agentapi.CLISums], c.broken)
 		dir := filepath.Join(t.TempDir(), "bin")
 		r := is.run(t, installRun{http: "wget", installDir: dir})
 		if got, _ := installedIn(t, dir); c.ok != (r.code == 0) || c.ok != (got != "") || !strings.Contains(r.out, c.want) {
-			t.Errorf("GitHub %d: exit %d\n%s", c.code, r.code, r.out)
+			t.Errorf("GitHub %d %s: exit %d\n%s", c.code, c.broken, r.code, r.out)
 		}
 	}
 }
@@ -628,6 +672,82 @@ func TestInstallShWithoutBuilds(t *testing.T) {
 	r = runInstall(t, []byte(installSh), installRun{shell: "sh", http: "curl", os: "Linux", arch: "x86_64", home: home})
 	if r.code != 1 || !strings.Contains(r.stderr, "this is the template of the installer") {
 		t.Errorf("template: exit %d\n%s", r.code, r.out)
+	}
+}
+
+// TestInstallPS1WhenTheMoveFails runs install.ps1 under PowerShell 7 with
+// a Move-Item that refuses to put framy.new.exe in place, as Windows may
+// for a file it holds. The framy.exe that was there is said to be back
+// only when it is: when it cannot be moved back, the message names where
+// it is; when there was none, the message says nothing of one.
+func TestInstallPS1WhenTheMoveFails(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("on Windows the script changes the user's PATH")
+	}
+	pwsh, err := exec.LookPath("pwsh")
+	if err != nil {
+		t.Skip("no pwsh here")
+	}
+	is := newInstallSite(t, "v0.1.0-alpha.12")
+	// A function comes before the cmdlet of the same name, in the
+	// script that iex runs too.
+	const mock = `function Move-Item {
+    param([string]$LiteralPath, [string]$Destination, $ErrorAction)
+    if ($LiteralPath -like '*framy.new.exe') { throw 'refused by the test' }
+    if ($env:FRAMY_TEST_NO_RESTORE -and $Destination -like '*framy.exe') { throw 'refused by the test' }
+    Microsoft.PowerShell.Management\Move-Item -LiteralPath $LiteralPath -Destination $Destination
+}
+`
+	for _, c := range []struct {
+		name      string
+		old       bool
+		noRestore bool
+		files     string
+		want      string
+		not       string
+	}{
+		{"the old one goes back", true, false, "framy.exe", "refused by the test; the framy.exe that was there is back", ""},
+		{"the old one stays aside", true, true, "framy.exe.old", "refused by the test; the framy.exe that was there is now ", "is back"},
+		{"there was none", false, false, "", "refused by the test", "that was there"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if c.old {
+				if err := os.WriteFile(filepath.Join(dir, "framy.exe"), []byte("old"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, pwsh, "-NoProfile", "-NonInteractive", "-Command", mock+"irm "+is.url+"/install.ps1 | iex")
+			cmd.Env = append(os.Environ(), "FRAMY_RELEASES_URL="+is.gh.URL+"/releases", "FRAMY_INSTALL_DIR="+dir)
+			if c.noRestore {
+				cmd.Env = append(cmd.Env, "FRAMY_TEST_NO_RESTORE=1")
+			}
+			out, err := cmd.CombinedOutput()
+			if _, ok := err.(*exec.ExitError); !ok {
+				t.Fatalf("want a failure, got %v\n%s", err, out)
+			}
+			entries, _ := os.ReadDir(dir)
+			var names []string
+			for _, e := range entries {
+				names = append(names, e.Name())
+			}
+			// pwsh wraps an error's message at the console's width.
+			flat := strings.Join(strings.Fields(string(out)), " ")
+			if got := strings.Join(names, " "); got != c.files || !strings.Contains(flat, c.want) || (c.not != "" && strings.Contains(flat, c.not)) {
+				t.Errorf("files %q\n%s", got, out)
+			}
+			if c.old {
+				b, _ := os.ReadFile(filepath.Join(dir, c.files))
+				if string(b) != "old" {
+					t.Errorf("%s is %q, not the old framy.exe", c.files, b)
+				}
+			}
+			if c.noRestore && !strings.Contains(flat, filepath.Join(dir, "framy.exe.old")) {
+				t.Errorf("the message does not name %s\n%s", filepath.Join(dir, "framy.exe.old"), out)
+			}
+		})
 	}
 }
 
@@ -711,6 +831,12 @@ func TestInstallPS1(t *testing.T) {
 	_ = os.Remove(filepath.Join(dir, "framy.exe"))
 	if code, out = run(dir, "http://127.0.0.1:1/releases"); code != 0 || exe(dir) != want || !strings.Contains(out, "GitHub could not be reached") {
 		t.Errorf("no answer: exit %d\n%s", code, out)
+	}
+	for _, broken := range []string{ghToNowhere, ghCut} {
+		is.githubBroken(200, is.builds[agentapi.CLISums], broken)
+		if code, out = run(dir, is.gh.URL+"/releases"); code != 0 || exe(dir) != want || !strings.Contains(out, "GitHub could not be reached (status 0)") {
+			t.Errorf("an answer %s: exit %d\n%s", broken, code, out)
+		}
 	}
 	// Off Windows without FRAMY_INSTALL_DIR it points to install.sh.
 	if code, out = run("", is.gh.URL+"/releases"); code == 0 || !strings.Contains(out, "curl -fsSL "+is.url+"/install.sh | sh") {

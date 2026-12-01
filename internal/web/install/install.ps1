@@ -86,7 +86,9 @@
     }
 
     # Downloads URL into PATH within 20 s and gives the HTTP status: 200,
-    # the status of a refusal, or 0 when no answer came in that time.
+    # the status of a refusal, or 0 when no whole answer came in that time.
+    # A failure that still carries a 2xx or 3xx (GitHub's redirect, or a
+    # body that stopped) is no answer either.
     function Get-Status([string]$url, [string]$path) {
         try {
             Invoke-WebRequest -Uri $url -OutFile $path -UseBasicParsing -TimeoutSec 20 | Out-Null
@@ -94,10 +96,12 @@
         } catch {
             $response = $null
             if ($_.Exception.PSObject.Properties['Response']) { $response = $_.Exception.Response }
+            $code = 0
             if ($null -ne $response) {
-                try { return [int]$response.StatusCode } catch { return 0 }
+                try { $code = [int]$response.StatusCode } catch { $code = 0 }
             }
-            return 0
+            if ($code -lt 400) { return 0 }
+            return $code
         }
     }
 
@@ -254,8 +258,18 @@
             try {
                 Move-Item -LiteralPath $new -Destination $exe
             } catch {
-                if ($old) { Move-Item -LiteralPath $old -Destination $exe -ErrorAction SilentlyContinue }
-                Stop-Install "could not put framy.exe in ${dir}: $($_.Exception.Message); the framy.exe that was there is back"
+                $why = "could not put framy.exe in ${dir}: $($_.Exception.Message)"
+                if (-not $old) { Stop-Install $why }
+                # Say the old one is back only when it is.
+                $back = $false
+                if (-not (Test-Path -LiteralPath $exe)) {
+                    try {
+                        Move-Item -LiteralPath $old -Destination $exe -ErrorAction Stop
+                        $back = Test-Path -LiteralPath $exe
+                    } catch { }
+                }
+                if ($back) { Stop-Install "$why; the framy.exe that was there is back" }
+                Stop-Install "$why; the framy.exe that was there is now $old"
             }
         } finally {
             Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue
