@@ -700,7 +700,8 @@ func outboxOf(cfg config.Config, client *tg.Client) *media.Work {
 
 // sweepUnused clears the drafts that ended without running and then
 // deletes the uploads no job takes within storage.UploadTTL, theirs among
-// them: at start and every hour. files is nil without R2.
+// them, and the contact sheets nobody asked for in storage.SheetTTL or
+// whose files are gone: at start and every hour. files is nil without R2.
 func sweepUnused(ctx context.Context, queue *jobs.Queue, files *storage.Store, log *slog.Logger) {
 	tick := time.NewTicker(time.Hour)
 	defer tick.Stop()
@@ -715,6 +716,11 @@ func sweepUnused(ctx context.Context, queue *jobs.Queue, files *storage.Store, l
 				log.Error("sweep uploads no job took", "swept", n, "error", err)
 			} else if n > 0 {
 				log.Info("swept uploads no job took", "count", n)
+			}
+			if n, err := files.SweepSheets(ctx, storage.SheetTTL); err != nil {
+				log.Error("sweep contact sheets", "swept", n, "error", err)
+			} else if n > 0 {
+				log.Info("swept contact sheets", "count", n)
 			}
 		}
 		select {

@@ -23,9 +23,22 @@ import (
 	"github.com/asterfield-dev/framy/internal/storage"
 )
 
-// runJob is a job of alice's or bob's of status, in batch when batch is
-// not empty, as POST /api/batches leaves it.
+// runJob is a job of the site's of status, in the press batch when batch
+// is not empty, as POST /api/batches leaves it: a run of its own.
 func runJob(t *testing.T, h *harness, user int64, kind, status, batch string) int64 {
+	t.Helper()
+	return jobOn(t, h, user, "site", kind, status, batch)
+}
+
+// cliJob is a job of the agent API's POST runs, of status: the jobs of
+// one batch are one run.
+func cliJob(t *testing.T, h *harness, user int64, kind, status, batch string) int64 {
+	t.Helper()
+	allowCLI(t, h)
+	return jobOn(t, h, user, "cli", kind, status, batch)
+}
+
+func jobOn(t *testing.T, h *harness, user int64, surface, kind, status, batch string) int64 {
 	t.Helper()
 	var b *string
 	if batch != "" {
@@ -34,13 +47,43 @@ func runJob(t *testing.T, h *harness, user int64, kind, status, batch string) in
 	var id int64
 	err := h.pool.QueryRow(context.Background(), `
 		INSERT INTO framy.job (user_id, surface, offer_id, model_id, provider, kind, status, finished_at, batch)
-		VALUES ($1, 'site', $2, 'test/image', 'openrouter', $3, $4,
-		        CASE WHEN $4 IN ('done', 'failed', 'cancelled', 'expired') THEN now() END, $5)
-		RETURNING id`, user, offer.ID, kind, status, b).Scan(&id)
+		VALUES ($1, $2, $3, 'test/image', 'openrouter', $4, $5,
+		        CASE WHEN $5 IN ('done', 'failed', 'cancelled', 'expired') THEN now() END, $6)
+		RETURNING id`, user, surface, offer.ID, kind, status, b).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return id
+}
+
+// allowCLI lets the test write jobs of surface cli, which migration 038
+// (#68) allows. Until the schema has it, the check is widened for the test
+// and put back after.
+func allowCLI(t *testing.T, h *harness) {
+	t.Helper()
+	ctx := context.Background()
+	var def string
+	if err := h.pool.QueryRow(ctx, `
+		SELECT pg_get_constraintdef(oid) FROM pg_constraint
+		WHERE conname = 'job_surface_check' AND conrelid = 'framy.job'::regclass`).Scan(&def); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(def, "'cli'") {
+		return
+	}
+	if _, err := h.pool.Exec(ctx, `ALTER TABLE framy.job DROP CONSTRAINT job_surface_check,
+		ADD CONSTRAINT job_surface_check CHECK (surface IN ('site', 'mini_app', 'group', 'dm', 'guest', 'cli')) NOT VALID`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if !strings.HasSuffix(def, "NOT VALID") {
+			def += " NOT VALID"
+		}
+		if _, err := h.pool.Exec(context.Background(), `ALTER TABLE framy.job DROP CONSTRAINT job_surface_check,
+			ADD CONSTRAINT job_surface_check `+def); err != nil {
+			t.Error(err)
+		}
+	})
 }
 
 // keep puts data under key and records it as a file of user's: a result
@@ -183,20 +226,20 @@ func deref(f *float64) any {
 	return *f
 }
 
-// A run of 4 pictures, one job each in one batch, is a sheet of 4 cells
-// at each density, numbered as the run's results.
+// A run of 4 pictures, one job each in one batch of POST runs, is a sheet
+// of 4 cells at each density, numbered as the run's results.
 func TestASheetOfARunOfPicturesAtEachDensity(t *testing.T) {
 	h := newHarness(t, storage.Config{Media: converter(t)})
 	ctx := context.Background()
 	colours := []color.NRGBA{{R: 220, A: 255}, {G: 200, A: 255}, {B: 220, A: 255}, {R: 230, G: 220, A: 255}}
 	var jobs, files []int64
 	for i, c := range colours {
-		job := runJob(t, h, alice, "image", "done", "press-1")
+		job := cliJob(t, h, alice, "image", "done", "run-1")
 		jobs = append(jobs, job)
 		files = append(files, keep(t, h, alice, job, fmt.Sprintf("out/%d.png", i), "image/png", solidPNG(t, 400, 300, c), 400, 300))
 	}
-	// Another press of hers is not part of the run.
-	other := runJob(t, h, alice, "image", "done", "press-2")
+	// Another run of hers is not part of it.
+	other := cliJob(t, h, alice, "image", "done", "run-2")
 	keep(t, h, alice, other, "out/other.png", "image/png", solidPNG(t, 400, 300, colours[0]), 400, 300)
 
 	for _, c := range []struct {
@@ -266,7 +309,7 @@ func TestTheClipsOfARunShareTheSheet(t *testing.T) {
 	data := clip(t, "1")
 	var first int64
 	for i := range 4 {
-		job := runJob(t, h, alice, "video", "done", "press-v")
+		job := cliJob(t, h, alice, "video", "done", "run-v")
 		if first == 0 {
 			first = job
 		}
@@ -283,6 +326,30 @@ func TestTheClipsOfARunShareTheSheet(t *testing.T) {
 		if c.Result != i/9+1 || c.At == nil || (i%9 == 0) != (*c.At == 0) {
 			t.Errorf("cell %d: %+v at %v", i+1, c, deref(c.At))
 		}
+	}
+}
+
+// A press of several models on the site shares a batch, but each of its
+// jobs is a run of its own, as the agent API's runs read it.
+func TestASitePressIsARunPerJob(t *testing.T) {
+	h := newHarness(t, storage.Config{Media: converter(t)})
+	ctx := context.Background()
+	first := runJob(t, h, alice, "image", "done", "press-s")
+	second := runJob(t, h, alice, "image", "done", "press-s")
+	a := keep(t, h, alice, first, "out/s1.png", "image/png", solidPNG(t, 64, 64, color.NRGBA{R: 200, A: 255}), 64, 64)
+	b := keep(t, h, alice, second, "out/s2.png", "image/png", solidPNG(t, 64, 64, color.NRGBA{G: 200, A: 255}), 64, 64)
+	for run, file := range map[int64]int64{first: a, second: b} {
+		sh, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Run: run, Frames: 9, Side: 192}, nil)
+		if err != nil || len(sh.Cells) != 1 || sh.Cells[0].File != file || sh.Cells[0].Result != 1 {
+			t.Errorf("run %d: %+v, %v", run, sh, err)
+		}
+	}
+	// A job of POST runs with the same batch is not part of the press.
+	cli := cliJob(t, h, alice, "image", "done", "press-s")
+	c := keep(t, h, alice, cli, "out/s3.png", "image/png", solidPNG(t, 64, 64, color.NRGBA{B: 200, A: 255}), 64, 64)
+	if sh, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Run: cli, Frames: 9, Side: 192}, nil); err != nil ||
+		len(sh.Cells) != 1 || sh.Cells[0].File != c {
+		t.Errorf("the cli run: %+v, %v", sh, err)
 	}
 }
 
@@ -327,9 +394,9 @@ func TestASheetWaitsForItsRunToEnd(t *testing.T) {
 	h := newHarness(t, storage.Config{Media: converter(t)})
 	ctx := context.Background()
 	img := solidPNG(t, 64, 64, color.NRGBA{R: 200, A: 255})
-	done := runJob(t, h, alice, "image", "done", "press-r")
+	done := cliJob(t, h, alice, "image", "done", "run-r")
 	keep(t, h, alice, done, "out/r.png", "image/png", img, 64, 64)
-	running := runJob(t, h, alice, "image", "running", "press-r")
+	running := cliJob(t, h, alice, "image", "running", "run-r")
 	alone := runJob(t, h, alice, "image", "queued", "")
 	failed := runJob(t, h, alice, "image", "failed", "")
 	deleted := runJob(t, h, alice, "image", "done", "")
@@ -342,7 +409,7 @@ func TestASheetWaitsForItsRunToEnd(t *testing.T) {
 		run  int64
 		want error
 	}{
-		{"a job of the press still running", done, storage.ErrRunActive},
+		{"a job of the run still running", done, storage.ErrRunActive},
 		{"the running job itself", running, storage.ErrRunActive},
 		{"queued", alone, storage.ErrRunActive},
 		{"failed without a file", failed, storage.ErrNoResults},
@@ -512,5 +579,210 @@ func TestATestBotsSheetIsUnderItsPrefix(t *testing.T) {
 	sh, err := h.store.Sheet(context.Background(), alice, storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}, nil)
 	if err != nil || !strings.HasPrefix(sh.Asset.Key, "test/sheet/") {
 		t.Errorf("%+v, %v", sh, err)
+	}
+}
+
+// A request waiting for another's drawing draws the sheet itself when that
+// one gave up on its own client: nothing restarted, and its own client is
+// still there.
+func TestAWaiterDrawsWhenTheDrawingItWaitedForGaveUp(t *testing.T) {
+	h := newHarness(t, storage.Config{Media: converter(t)})
+	pic := keep(t, h, alice, 0, "in/p.png", "image/png", solidPNG(t, 64, 64, color.NRGBA{R: 200, A: 255}), 64, 64)
+	req := storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}
+	leaderCtx, leave := context.WithCancel(context.Background())
+	waiting := make(chan struct{})
+	gate := func(ctx context.Context) (func(), error) {
+		close(waiting)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	leaderErr := make(chan error, 1)
+	go func() {
+		_, err := h.store.Sheet(leaderCtx, alice, req, gate)
+		leaderErr <- err
+	}()
+	<-waiting
+	type answer struct {
+		sh  storage.Sheet
+		err error
+	}
+	waiter := make(chan answer, 1)
+	go func() {
+		sh, err := h.store.Sheet(context.Background(), alice, req, nil)
+		waiter <- answer{sh, err}
+	}()
+	// The second request is in, waiting for the first.
+	time.Sleep(200 * time.Millisecond)
+	leave()
+	if err := <-leaderErr; !errors.Is(err, context.Canceled) {
+		t.Errorf("the first: %v", err)
+	}
+	if a := <-waiter; a.err != nil || !a.sh.Made || len(a.sh.Cells) != 1 {
+		t.Errorf("the second: %+v, %v", a.sh, a.err)
+	}
+}
+
+// waitForALock waits until a query of the test's database waits for a
+// row's lock.
+func waitForALock(t *testing.T, h *harness) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var n int
+		if err := h.pool.QueryRow(context.Background(), `
+			SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n > 0 {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("nothing waited for the sheet's lock")
+}
+
+// The file goes between the drawing and the row: the sheet is not kept,
+// and its object is taken back.
+func TestAFileDeletedBeforeItsSheetIsRecordedLeavesNoSheet(t *testing.T) {
+	h := newHarness(t, storage.Config{Media: converter(t)})
+	ctx := context.Background()
+	pic := keep(t, h, alice, 0, "in/p.png", "image/png", solidPNG(t, 64, 64, color.NRGBA{R: 200, A: 255}), 64, 64)
+	storage.SetSheetHook(h.store, func(stage string) {
+		if stage == "kept" {
+			if err := h.store.Delete(ctx, alice, pic); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	if _, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}, nil); !errors.Is(err, storage.ErrNotFound) {
+		t.Errorf("drawn of a deleted file: %v", err)
+	}
+	if keys := h.sheetKeys(t); len(keys) != 0 || h.sheetRows(t, alice) != 0 {
+		t.Errorf("kept: %v", keys)
+	}
+	h.workIsEmpty(t)
+}
+
+// The file's delete comes while the sheet's row goes in: it waits for the
+// row, and takes the sheet along after it.
+func TestAFileDeletedWhileItsSheetIsRecordedTakesIt(t *testing.T) {
+	h := newHarness(t, storage.Config{Media: converter(t)})
+	ctx := context.Background()
+	pic := keep(t, h, alice, 0, "in/p.png", "image/png", solidPNG(t, 64, 64, color.NRGBA{R: 200, A: 255}), 64, 64)
+	deleted := make(chan error, 1)
+	storage.SetSheetHook(h.store, func(stage string) {
+		if stage == "locked" {
+			go func() { deleted <- h.store.Delete(ctx, alice, pic) }()
+			waitForALock(t, h)
+		}
+	})
+	sh, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}, nil)
+	if err != nil || !sh.Made {
+		t.Fatalf("%+v, %v", sh, err)
+	}
+	if err := <-deleted; err != nil {
+		t.Fatal(err)
+	}
+	if keys := h.sheetKeys(t); len(keys) != 0 || h.sheetRows(t, alice) != 0 || h.assetExists(t, pic) {
+		t.Errorf("left: %v", keys)
+	}
+}
+
+// The upload sweep passes by a file whose sheet is being recorded, and
+// takes both at its next look.
+func TestTheSweepPassesByAFileWhoseSheetIsRecorded(t *testing.T) {
+	h := newHarness(t, storage.Config{Media: converter(t)})
+	ctx := context.Background()
+	pic := keep(t, h, alice, 0, "in/p.png", "image/png", solidPNG(t, 64, 64, color.NRGBA{R: 200, A: 255}), 64, 64)
+	aged(t, h, pic, 2*time.Hour)
+	storage.SetSheetHook(h.store, func(stage string) {
+		if stage == "locked" {
+			if n, err := h.store.SweepUploads(ctx, time.Hour); err != nil || n != 0 {
+				t.Errorf("swept %d, %v while the sheet held the file", n, err)
+			}
+		}
+	})
+	sh, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}, nil)
+	if err != nil || !sh.Made {
+		t.Fatalf("%+v, %v", sh, err)
+	}
+	storage.SetSheetHook(h.store, nil)
+	if n, err := h.store.SweepUploads(ctx, time.Hour); err != nil || n != 1 {
+		t.Fatalf("swept %d, %v", n, err)
+	}
+	if h.assetExists(t, sh.Asset.ID) || len(h.sheetKeys(t)) != 0 {
+		t.Error("the sheet outlived its upload")
+	}
+}
+
+// usedAgo marks a sheet as last asked for ago.
+func usedAgo(t *testing.T, h *harness, id int64, ago time.Duration) {
+	t.Helper()
+	if _, err := h.pool.Exec(context.Background(),
+		`UPDATE framy.asset SET sheet_used_at = now() - make_interval(secs => $2) WHERE id = $1`, id, ago.Seconds()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A sheet lives a day after it was last asked for, unless a job takes it;
+// one that shows a file no longer there goes at once; an object with no
+// row goes at the second sweep that finds it.
+func TestTheSweepTakesSheetsNobodyAsksFor(t *testing.T) {
+	h := newHarness(t, storage.Config{Media: converter(t)})
+	ctx := context.Background()
+	img := solidPNG(t, 64, 64, color.NRGBA{R: 200, A: 255})
+	sheet := func(files ...int64) storage.Sheet {
+		t.Helper()
+		sh, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Files: files, Frames: 9, Side: 192}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sh
+	}
+	a := keep(t, h, alice, 0, "in/a.png", "image/png", img, 64, 64)
+	b := keep(t, h, alice, 0, "in/b.png", "image/png", img, 64, 64)
+	c := keep(t, h, alice, 0, "in/c.png", "image/png", img, 64, 64)
+	d := keep(t, h, alice, 0, "in/d.png", "image/png", img, 64, 64)
+	old, asked, taken, orphan := sheet(a), sheet(b), sheet(c), sheet(d)
+	for _, id := range []int64{old.Asset.ID, asked.Asset.ID, taken.Asset.ID} {
+		usedAgo(t, h, id, storage.SheetTTL+time.Hour)
+	}
+	// Asked for again: a day from now.
+	if again := sheet(b); again.Made || again.Asset.ID != asked.Asset.ID {
+		t.Fatalf("asked again: %+v", again)
+	}
+	takenBy(t, h, "done", taken.Asset.ID)
+	// A release without sheets deletes a file: the object, then the row.
+	if err := h.bucket.Client(t).Delete(ctx, "in/d.png"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.pool.Exec(ctx, `DELETE FROM framy.asset WHERE id = $1`, d); err != nil {
+		t.Fatal(err)
+	}
+	stray := "sheet/stray.jpg"
+	h.bucket.Put(stray, r2test.Object{Data: []byte("jpeg"), ContentType: "image/jpeg"})
+
+	if n, err := h.store.SweepSheets(ctx, storage.SheetTTL); err != nil || n != 2 {
+		t.Fatalf("swept %d, %v; want the old sheet and the one of a file gone", n, err)
+	}
+	for id, want := range map[int64]bool{old.Asset.ID: false, orphan.Asset.ID: false, asked.Asset.ID: true, taken.Asset.ID: true} {
+		if h.assetExists(t, id) != want {
+			t.Errorf("sheet %d is there: %v", id, !want)
+		}
+	}
+	for key, want := range map[string]bool{old.Asset.Key: false, orphan.Asset.Key: false, asked.Asset.Key: true, stray: true} {
+		if _, ok := h.bucket.Get(key); ok != want {
+			t.Errorf("%s in the bucket: %v", key, ok)
+		}
+	}
+	// The next sweep takes the stray object, and nothing else.
+	if n, err := h.store.SweepSheets(ctx, storage.SheetTTL); err != nil || n != 1 {
+		t.Fatalf("the second sweep: %d, %v", n, err)
+	}
+	if _, ok := h.bucket.Get(stray); ok {
+		t.Error("the stray object stayed")
+	}
+	if _, ok := h.bucket.Get(asked.Asset.Key); !ok {
+		t.Error("a sheet kept by its row went")
 	}
 }

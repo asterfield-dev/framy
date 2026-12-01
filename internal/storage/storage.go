@@ -169,8 +169,13 @@ type Store struct {
 	bucketAt   time.Time
 	bucketOwed bool
 
-	// drawing are the contact sheets being drawn.
+	// drawing are the contact sheets being drawn, and strays the objects
+	// under sheet/ the last sweep found no row for (SweepSheets).
 	drawing flights
+	strayMu sync.Mutex
+	strays  map[string]bool
+	// sheetHook is the tests' look at a drawing's stages (sheetStage).
+	sheetHook func(stage string)
 }
 
 // New checks cfg and fills its defaults.
