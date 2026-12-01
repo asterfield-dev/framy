@@ -1158,25 +1158,35 @@ type Meter struct {
 
 // Connection is one key of the person's, with what framy's runs on it cost.
 type Connection struct {
-	Provider string  `json:"provider"`
-	Last4    string  `json:"last4"`
-	Status   string  `json:"status"`
+	Provider string `json:"provider"`
+	Last4    string `json:"last4"`
+	Status   string `json:"status"`
+	// SpentUSD is what framy's runs on the provider cost by the provider's
+	// bills since this key was saved, and Spent30d the part of it in the
+	// last 30 days. It is not what the provider reports for the key, which
+	// counts its use elsewhere too.
 	SpentUSD float64 `json:"spent_usd"`
 	Spent30d float64 `json:"spent_30d_usd"`
-	// LeftUSD is what the provider says is left on the key: OpenRouter only,
-	// and absent for now (docs/agents.md, Paying).
+	// LeftUSD is what the key may still spend before the provider refuses
+	// it, as the provider tells the key itself: OpenRouter only, the lower
+	// of the key's own limit left and its effective budget left (a
+	// workspace's or a guardrail's included), read at most once a minute.
+	// Absent when nothing bounds the key or OpenRouter could not be asked.
+	// It is not the account's credit (docs/agents.md, Paying).
 	LeftUSD *float64 `json:"left_usd,omitempty"`
 }
 
-// Status is GET status.
+// Status is GET status. What framy does not count where it runs is absent,
+// never zero: the free meters without the free allowance, the files
+// without storage.
 type Status struct {
 	UserID      int64        `json:"user_id"`
 	Name        string       `json:"name"`
-	FreeImages  Meter        `json:"free_images"`
-	FreeVideos  Meter        `json:"free_videos"`
+	FreeImages  *Meter       `json:"free_images,omitempty"`
+	FreeVideos  *Meter       `json:"free_videos,omitempty"`
 	Connections []Connection `json:"connections"`
-	Files       int          `json:"files"`
-	Bytes       int64        `json:"bytes"`
+	Files       *int         `json:"files,omitempty"`
+	Bytes       *int64       `json:"bytes,omitempty"`
 	// Pay is the payer a run takes when it names none: auto.
 	Pay string `json:"pay"`
 }

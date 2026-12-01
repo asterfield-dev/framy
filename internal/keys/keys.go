@@ -420,6 +420,14 @@ func (s *Service) JobKey(ctx context.Context, j jobs.Job) (string, error) {
 	return string(key), nil
 }
 
+// ReadKey is the person's key at provider for a call that runs nothing
+// and costs nothing, such as asking OpenRouter what the key may still
+// spend: the key JobKey would hand a run of theirs, none for a key the
+// provider refused.
+func (s *Service) ReadKey(ctx context.Context, userID int64, provider string) (string, error) {
+	return s.JobKey(ctx, jobs.Job{UserID: userID, Provider: provider})
+}
+
 func keyError(msg string) error {
 	return &jobs.Error{Class: jobs.Key, Err: errors.New(msg)}
 }

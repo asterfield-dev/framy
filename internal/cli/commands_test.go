@@ -40,6 +40,15 @@ func TestStatus(t *testing.T) {
 			t.Errorf("text lacks %q:\n%s", want, r.stdout)
 		}
 	}
+
+	// A server that counts no free runs or files says nothing of them.
+	h.f.status.FreeImages, h.f.status.FreeVideos, h.f.status.Files, h.f.status.Bytes = nil, nil, nil, nil
+	r = h.run("status")
+	for _, want := range []string{"free images  not counted on this server", "files not counted on this server"} {
+		if !strings.Contains(r.stdout, want) {
+			t.Errorf("text lacks %q:\n%s", want, r.stdout)
+		}
+	}
 }
 
 func TestStatusNeedsAToken(t *testing.T) {

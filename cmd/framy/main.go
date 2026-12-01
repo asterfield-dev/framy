@@ -323,9 +323,13 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	// The agent API (docs/agents.md): the vocabulary, the model list and
 	// the cards, for anyone; the rest of it needs a person, and its runs go
 	// through the site's job path.
+	var left agent.KeyLeft
+	if people != nil {
+		left = keyLeft{people: people, reader: openrouter.New(openrouter.Config{Base: cfg.OpenRouterAPIBase, UserAgent: userAgent})}
+	}
 	agentAPI := agent.New(agent.Config{
 		Store: store, Vocabulary: catalogFiles.Vocabulary, Person: signIn.Identify, Keys: people, Allowance: allowance,
-		Jobs: jobAPI, SiteURL: cfg.SiteURL, Version: version, Log: log.With("component", "agent"),
+		Jobs: jobAPI, SiteURL: cfg.SiteURL, Version: version, Left: left, Log: log.With("component", "agent"),
 	})
 	// The listener ends with ctx, and ends every open stream with it, so that
 	// a stop is not held up by a connection that has no end of its own.
@@ -858,6 +862,32 @@ func openRouterKey(own string, people func(context.Context, jobs.Job) (string, e
 		}
 		return own, nil
 	}
+}
+
+// keyLeft asks OpenRouter what a person's key may still spend (GET /key),
+// with the key itself, for GET status of the agent API. It sends the
+// person's key to OpenRouter on a call that runs nothing and costs
+// nothing; a management key, which could read the account's credit, is
+// never asked of anyone.
+type keyLeft struct {
+	people *keys.Service
+	reader *openrouter.Provider
+}
+
+func (k keyLeft) Left(ctx context.Context, user int64, provider string) (float64, bool, error) {
+	if provider != catalog.OpenRouter {
+		return 0, false, nil
+	}
+	key, err := k.people.ReadKey(ctx, user, provider)
+	if err != nil {
+		return 0, false, err
+	}
+	info, err := k.reader.KeyInfo(ctx, key)
+	if err != nil {
+		return 0, false, err
+	}
+	usd, ok := info.Left()
+	return usd, ok, nil
 }
 
 // openAllowance builds the free allowance. With framy's own OpenRouter key it
