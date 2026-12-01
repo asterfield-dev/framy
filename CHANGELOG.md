@@ -127,16 +127,20 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   at the model's card the first time (`inspect_first`), uploads the local
   files (pictures to `/api/uploads`, clips and sounds by the presigned link
   the site uses, waiting out `busy`), and starts the run with the payer and
-  the price the plan showed, so a changed payer or a higher price is
-  refused with the new plan instead of charged. `--dry-run` prints the plan
+  the price the person was shown: those of the command's `--dry-run` within
+  10 minutes, else of its own quote. A payer or a price that changed since
+  the dry run is refused with the new plan instead of charged, and the hint
+  is the dry run again, not the paid command. `--dry-run` prints the plan
   and, on a model this machine has not shown, its whole card, and uploads
   nothing. A plan the server would refuse (no free slot, no key) stops
   before anything goes up. The run's idempotency key is kept by the command
   as written, its files by path, size and time of change, so the same
   command after a lost answer gets the run it started though its files go
-  up again under new ids; and a clip whose length only framy can read, now
-  priced higher, comes back with a command that names the uploaded files by
-  id. `--deliver` sends the results to the person's Telegram chat too.
+  up again under new ids; while such a key is kept, a refusal before the
+  start says a run may have started and points to `framy jobs --running`.
+  A clip whose length only framy can read, now priced higher, comes back
+  with a dry run that names the uploaded files by id. `--deliver` sends the
+  results to the person's Telegram chat too.
 - **Runs are waited for and their files downloaded.** `framy image` and
   `framy video` wait for the run they start unless `--no-wait`, and
   `framy wait <runs>` waits for any of the person's runs: one stream for

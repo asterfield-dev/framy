@@ -41,7 +41,7 @@ A run on a model whose current card this machine has not shown is refused with `
 
 - The plan names the payer: the free allowance, or one of the person's own keys. `--pay free|openrouter|openai|gemini` names one; the default `auto` takes the free allowance first, then the cheapest key.
 - Before a paid run (`again`, `vary` and `--continue` included) whose `plan.estimate.shown` is over 0.25 USD, or whose estimate is `from` or `unknown`, tell the person the price, the payer and that it is an estimate if it is one, and wait for their yes, unless they already agreed to a budget in this conversation. Free runs never ask. A video costs more than an image: dry-run every one.
-- Never loop on a refusal, and never repeat a refused command unchanged, with one exception: after `payer_changed` or `price_changed` (exit 4), show the person the new plan in `error.plan`, and once they agree under the rule above, run the same command again (framy prices it afresh).
+- Never loop on a refusal, and never repeat a refused command unchanged, with one exception: after `payer_changed` or `price_changed` (exit 4), show the person the new plan in `error.plan`, and once they agree under the rule above, run the `hint`, which is the same command with `--dry-run`, then the command without it. A run sends what its dry run showed, so a payer or a price that changed since is refused again, never charged.
 - Never switch `--pay` to get past a refusal or to spend a key the person did not expect.
 
 ## Waiting

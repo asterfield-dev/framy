@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -55,6 +57,9 @@ type clipTask struct {
 	Status string        `json:"status"`
 	File   *uploadedFile `json:"file,omitempty"`
 }
+
+// taskID is what a clip's task id may be.
+var taskID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
 // The statuses of a clip's task.
 const (
@@ -205,8 +210,10 @@ func (x *Exec) takeClip(ctx context.Context, c *client.Client, token string) (*u
 		}
 		break
 	}
-	if t.Task == "" {
-		return nil, fail(agentapi.ErrBadResponse, "POST /api/videos gave no task")
+	if !taskID.MatchString(t.Task) {
+		// The task goes into the path of a request with the token, which
+		// must stay on CLIRoutes: no slash, no dot segment.
+		return nil, fail(agentapi.ErrBadResponse, "POST /api/videos gave the task %q, which is not a task's id", t.Task)
 	}
 	for n := 0; ; n++ {
 		if t.Status == taskDone {
@@ -223,9 +230,11 @@ func (x *Exec) takeClip(ctx context.Context, c *client.Client, token string) (*u
 			return nil, err
 		}
 		// A task that failed answers its error with its status.
-		if err := c.Do(ctx, client.Request{Method: http.MethodGet, Path: "/api/videos/" + t.Task, Auth: client.Bearer}, &t); err != nil {
+		task := t.Task
+		if err := c.Do(ctx, client.Request{Method: http.MethodGet, Path: "/api/videos/" + url.PathEscape(task), Auth: client.Bearer}, &t); err != nil {
 			return nil, err
 		}
+		t.Task = task
 	}
 }
 
