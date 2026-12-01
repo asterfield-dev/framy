@@ -15,7 +15,14 @@ package price
 func Sum(parts ...Estimate) Estimate {
 	s := Estimate{Kind: Exact}
 	discounted, known, unknown := false, 0, false
+	// shared is the discount every known part has, when they all have the
+	// same: the sum's is then that very number, not 1 - USD/ListUSD with
+	// the noise of floats.
+	shared, mixed := 0.0, false
+	// A sum of free variants is free.
+	s.Free = len(parts) > 0
 	for _, e := range parts {
+		s.Free = s.Free && e.Free
 		s.Unknown = append(s.Unknown, e.Unknown...)
 		if s.Note == "" {
 			s.Note = e.Note
@@ -29,6 +36,12 @@ func Sum(parts ...Estimate) Estimate {
 		s.USD += e.USD
 		s.MaxUSD += hi
 		s.Kind = worse(s.Kind, e.Kind)
+		switch {
+		case known == 1:
+			shared = e.Discount
+		case e.Discount != shared:
+			mixed = true
+		}
 		if e.Discount > 0 {
 			discounted = true
 			s.ListUSD += e.ListUSD
@@ -50,5 +63,8 @@ func Sum(parts ...Estimate) Estimate {
 		return s
 	}
 	s.Discount = 1 - s.USD/s.ListUSD
+	if !mixed && shared > 0 {
+		s.Discount = shared
+	}
 	return s
 }

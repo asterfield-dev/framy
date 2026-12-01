@@ -51,10 +51,10 @@ const (
 	codeUnavailable  = "unavailable"
 	codeBadRequest   = "bad_request"
 	codeTooLarge     = "too_large"
-	codeUnknownInput = "unknown_input"
+	codeNotFound     = "not_found"
 	codeCannotCont   = "cannot_continue"
 	codeFreeLimit    = "free_limit"
-	codeNotFound     = "not_found"
+	codeFreeClosed   = "free_closed"
 	codePriceChanged = "price_changed"
 )
 
@@ -237,7 +237,7 @@ func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.
 		}
 		cj, err := a.cfg.Jobs.ContinuationOf(ctx, user, job)
 		if errors.Is(err, api.ErrNotFound) {
-			return nil, cannotContinue(cont.Run, fmt.Sprintf("run %d is not one of yours", cont.Run)), nil
+			return nil, runNotFound(), nil
 		}
 		if err != nil {
 			return nil, nil, err
@@ -248,41 +248,8 @@ func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.
 		}
 	}
 
-	model := req.Model
-	if model == "" {
-		return nil, badRequest("model", "model is needed: an id or a short id from framy models"), nil
-	}
-	if x.vw = c.lookup(model); x.vw == nil {
-		return nil, newRefusal(http.StatusNotFound, agentapi.ErrUnknownModel,
-			"no model has the id or short id "+model+"; framy models lists them"), nil
-	}
-	if req.Kind != "" && req.Kind != string(x.vw.m.Kind) {
-		return nil, badValue("kind", fmt.Sprintf("%s makes %ss", x.vw.m.ID, x.vw.m.Kind), string(x.vw.m.Kind)), nil
-	}
-	x.req.Kind, x.req.Model = string(x.vw.m.Kind), x.vw.m.ID
-
-	x.fields = map[string]any{}
-	for name, v := range req.Fields {
-		if v == nil {
-			continue
-		}
-		if bad := a.typed(x.vw, name, v); bad != nil {
-			return nil, bad, nil
-		}
-		x.fields[name] = v
-	}
-	if v, ok := x.fields[agentapi.FieldCount]; ok {
-		n, _ := v.(float64)
-		most := agentapi.MaxCountImages
-		if x.vw.m.Kind == catalog.Video {
-			most = agentapi.MaxCountVideos
-		}
-		if n != math.Trunc(n) || n < 1 || n > float64(most) {
-			e := badValue(agentapi.FieldCount, fmt.Sprintf("count is a whole number from 1 to %d", most))
-			e.body.Min, e.body.Max = ptr(1), ptr(float64(most))
-			return nil, e, nil
-		}
-		x.count = int(n)
+	if bad := a.onModel(c, x, req.Model, req.Kind); bad != nil {
+		return nil, bad, nil
 	}
 
 	// The files, by role.
@@ -326,7 +293,9 @@ func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.
 		} else {
 			as, ok := found[in.File]
 			if !ok {
-				e := newRefusal(http.StatusUnprocessableEntity, codeUnknownInput, fmt.Sprintf("file %d is not one of your files", in.File))
+				// Another person's file is answered as one that does not
+				// exist, word for word.
+				e := newRefusal(http.StatusNotFound, codeNotFound, "no file of yours has this id")
 				e.body.Field = fmt.Sprintf("inputs[%d].file", i)
 				return nil, e, nil
 			}
@@ -342,13 +311,66 @@ func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.
 	return x, nil, nil
 }
 
+// onModel reads the run on the model it names, the request's own or one a
+// quote compares it on: the model, the kind it makes, the fields typed and
+// the count.
+func (a *API) onModel(c *catalogView, x *asked, model, kind string) *refusal {
+	if model == "" {
+		return badRequest("model", "model is needed: an id or a short id from framy models")
+	}
+	if x.vw = c.lookup(model); x.vw == nil {
+		return newRefusal(http.StatusNotFound, agentapi.ErrUnknownModel,
+			"no model has the id or short id "+model+"; framy models lists them")
+	}
+	if kind != "" && kind != string(x.vw.m.Kind) {
+		return badValue("kind", fmt.Sprintf("%s makes %ss", x.vw.m.ID, x.vw.m.Kind), string(x.vw.m.Kind))
+	}
+	x.req.Kind, x.req.Model = string(x.vw.m.Kind), x.vw.m.ID
+
+	x.fields, x.count = map[string]any{}, 1
+	for name, v := range x.req.Fields {
+		if v == nil {
+			continue
+		}
+		if bad := a.typed(x.vw, name, v); bad != nil {
+			return bad
+		}
+		x.fields[name] = v
+	}
+	if v, ok := x.fields[agentapi.FieldCount]; ok {
+		n, _ := v.(float64)
+		most := agentapi.MaxCountImages
+		if x.vw.m.Kind == catalog.Video {
+			most = agentapi.MaxCountVideos
+		}
+		if n != math.Trunc(n) || n < 1 || n > float64(most) {
+			e := badValue(agentapi.FieldCount, fmt.Sprintf("count is a whole number from 1 to %d", most))
+			e.body.Min, e.body.Max = ptr(1), ptr(float64(most))
+			return e
+		}
+		x.count = int(n)
+	}
+	return nil
+}
+
 // typed refuses a value of the wrong JSON type for its field: a number
 // for an integer or a range, and for a duration, whose one word is auto; a
 // string for an enum or a text; true or false for a boolean. A field the
-// vocabulary does not know is left to the mapping, which names it.
+// vocabulary does not know, or that no offer of the model has, is left to
+// the mapping, which names it (unsupported_field). The values or the range
+// a refusal names are those of every offer of the model together.
 func (a *API) typed(vw *view, name string, v any) *refusal {
 	vf, ok := a.cfg.Vocabulary.Field(name)
 	if !ok {
+		return nil
+	}
+	var fs []catalog.OfferField
+	for _, o := range vw.offers {
+		if f, ok := o.om.Field(name); ok {
+			fs = append(fs, f)
+		}
+	}
+	if len(fs) == 0 {
 		return nil
 	}
 	_, isNumber := v.(float64)
@@ -370,16 +392,21 @@ func (a *API) typed(vw *view, name string, v any) *refusal {
 		return nil
 	}
 	e := badValue(name, fmt.Sprintf("%s is %s, not %s", name, says, string(jsonOf(v))))
-	if vf.Type == catalog.Boolean {
-		e.body.Allowed = []any{false, true}
-	}
-	for _, o := range vw.offers {
-		if f, ok := o.om.Field(name); ok {
-			e.body.Allowed, e.body.Min, e.body.Max = f.Values, f.Min, f.Max
-			if f.Type == catalog.Boolean {
-				e.body.Allowed = []any{false, true}
-			}
+	for _, f := range fs {
+		if f.Type == catalog.Boolean || vf.Type == catalog.Boolean {
+			e.body.Allowed, e.body.Min, e.body.Max = []any{false, true}, nil, nil
 			break
+		}
+		for _, x := range f.Values {
+			if !slices.ContainsFunc(e.body.Allowed, func(y any) bool { return sameJSON(x, y) }) {
+				e.body.Allowed = append(e.body.Allowed, x)
+			}
+		}
+		if f.Min != nil && (e.body.Min == nil || *f.Min < *e.body.Min) {
+			e.body.Min = ptr(*f.Min)
+		}
+		if f.Max != nil && (e.body.Max == nil || *f.Max > *e.body.Max) {
+			e.body.Max = ptr(*f.Max)
 		}
 	}
 	if name == agentapi.FieldCount {
@@ -393,6 +420,14 @@ func (a *API) typed(vw *view, name string, v any) *refusal {
 }
 
 func ptr(f float64) *float64 { return &f }
+
+// runNotFound answers a run that is not the person's, another person's
+// included, word for word as one that does not exist.
+func runNotFound() *refusal {
+	e := newRefusal(http.StatusNotFound, codeNotFound, "no run of yours has this id")
+	e.body.Field = "continue"
+	return e
+}
 
 func cannotContinue(run int64, msg string) *refusal {
 	e := newRefusal(http.StatusUnprocessableEntity, codeCannotCont, msg)
@@ -432,7 +467,7 @@ func runJobs(ctx context.Context, j Jobs, user, id int64) ([]api.State, error) {
 func (a *API) continuedJob(ctx context.Context, user int64, c agentapi.Continue) (int64, *refusal, error) {
 	states, err := runJobs(ctx, a.cfg.Jobs, user, c.Run)
 	if errors.Is(err, api.ErrNotFound) {
-		return 0, cannotContinue(c.Run, fmt.Sprintf("run %d is not one of yours", c.Run)), nil
+		return 0, runNotFound(), nil
 	}
 	if err != nil {
 		return 0, nil, err
