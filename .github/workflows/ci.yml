@@ -92,13 +92,31 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A pull request's merge commit and its two parents, for the scope.
+          fetch-depth: 2
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
           cache: true
+      # A pull request that reaches nothing the site is built from skips the
+      # rest of this job, which is green then: a change of the CLI alone
+      # cannot change what the browser tests test, and they take twenty
+      # minutes. Every other run of CI (a push to dev or main, the weekly
+      # run, a run by hand, a release's) runs them, and so does a pull
+      # request whose checkout is not a merge commit.
+      - name: Does the change reach the site
+        id: scope
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git rev-parse -q --verify HEAD^2 >/dev/null; then
+            .github/scripts/web-scope.sh HEAD^1 HEAD >>"$GITHUB_OUTPUT"
+          else
+            echo "web=true" >>"$GITHUB_OUTPUT"
+          fi
       # esbuild runs as a Go library: no Node here. The committed dist/ must be
       # exactly what the sources give.
       - name: Assets match their sources
+        if: steps.scope.outputs.web == 'true'
         run: |
           go generate ./internal/web
           changed="$(git status --porcelain -- internal/web/dist)"
@@ -111,12 +129,14 @@ jobs:
       # week: a test that starts failing then failed for a change of ours.
       # Raise it on purpose, to a version of Chrome for Testing.
       - uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
+        if: steps.scope.outputs.web == 'true'
         id: chrome
         with:
           chrome-version: 157.0.8103.38
       # A failed test keeps its page (screenshot, document, what it reported)
       # in FRAMY_BROWSER_ARTIFACTS, uploaded below.
       - name: Browser tests
+        if: steps.scope.outputs.web == 'true'
         env:
           CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
           FRAMY_BROWSER_ARTIFACTS: ${{ runner.temp }}/browser
