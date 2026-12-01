@@ -12,8 +12,8 @@ import (
 
 // gifOffers gives the direct OpenAI offers of GPT Image 2.5 what 2.6 has
 // (catalog/openai.yaml): a GIF among the formats, its frames and their
-// length only with it, and a background only without it. The fixture has
-// no 2.6.
+// length only with it, a background only without it, and the frame sizes
+// of a GIF. The fixture has no 2.6.
 func gifOffers(cat map[string]any) {
 	only := func(v ...any) map[string]any { return map[string]any{"output_format": v} }
 	for _, m := range cat["models"].([]any) {
@@ -30,6 +30,8 @@ func gifOffers(cat map[string]any) {
 			p["background"].(map[string]any)["only"] = only("png", "jpeg", "webp")
 			p["frame_count"] = map[string]any{"type": "range", "min": 2, "max": 16, "default": 9, "only": only("gif")}
 			p["frame_duration_ms"] = map[string]any{"type": "range", "min": 20, "max": 2000, "default": 200, "only": only("gif")}
+			p["size"].(map[string]any)["gif_values"] = []any{"512x512", "720x720", "960x960", "768x512", "1152x768", "1536x1024",
+				"512x768", "768x1152", "1024x1536", "768x432", "1280x720", "432x768", "720x1280"}
 		}
 	}
 }
@@ -37,9 +39,11 @@ func gifOffers(cat map[string]any) {
 // TestBrowserGIF checks GPT Image's GIF on a direct OpenAI offer: Format
 // switches the form at once to frames and their length, with no
 // background; a photo attached is offered to be animated; the loop's length
-// follows both; a big size comes down to 1K; the quote asks for what the
-// form shows; back to Image the frames go. A GIF result then plays on the
-// stage and stops on its first frame.
+// follows both; the size is a frame's whose sheet of frames fits OpenAI's
+// limits, of the shape chosen, and steps down as frames are added; the
+// quote asks for what the form shows; back to Image the frames go and the
+// size chosen comes back. A GIF result then plays on the stage and stops on
+// its first frame.
 func TestBrowserGIF(t *testing.T) {
 	runs := &fakeRuns{openai: true}
 	ts := fakeSiteWith(t, runs.mount, gifOffers)
@@ -72,13 +76,15 @@ func TestBrowserGIF(t *testing.T) {
 	await wait(900);
 	const out = { openrouter, image: rows(), values: [...seg().querySelectorAll(":scope > button")].map((b) => b.querySelector(".row").textContent + (b.getAttribute("aria-checked") === "true" ? "*" : "")),
 	  prices: [...seg().querySelectorAll(":scope > button")].filter((b) => /\$/.test(b.textContent)).length };
-	// 2K first: a GIF is made of 1K frames.
+	// 2K first: 9 frames of 960x960 are the largest square sheet OpenAI draws.
 	tick("size-k", "2K").click();
 	await wait(700);
 	seg().querySelector('[data-v="gif"]').click();
 	await wait(900);
 	const strip = () => sec("frame_count").querySelectorAll(".gloop > i").length;
-	Object.assign(out, { gif: rows(), sent: last(), cells: strip(), loop: document.querySelector("#how [data-gl]").textContent });
+	const ks = () => [...sec("size-k").querySelectorAll(".ticks > button")].map((b) => b.querySelector("span").textContent + (b.classList.contains("on") ? "*" : ""));
+	Object.assign(out, { gif: rows(), sent: last(), cells: strip(), loop: document.querySelector("#how [data-gl]").textContent, gifk: ks(),
+	  gifPrice: seg().querySelector('[data-v="gif"] small')?.textContent || "" });
 	// Twelve frames: the loop grows as the slider moves, before any render.
 	const r = sec("frame_count").querySelector("input[type=range]");
 	r.value = 12;
@@ -93,7 +99,7 @@ func TestBrowserGIF(t *testing.T) {
 	out.sliding = document.querySelector("#how [data-gl]").textContent;
 	d.dispatchEvent(new Event("change", { bubbles: true }));
 	await wait(900);
-	Object.assign(out, { faster: last(), loop2: document.querySelector("#how [data-gl]").textContent });
+	Object.assign(out, { faster: last(), loop2: document.querySelector("#how [data-gl]").textContent, gifk12: ks() });
 	// Back to Image, a run goes as a picture: the price of that was known, so the job tells.
 	seg().querySelector('[data-v="png"]').click();
 	await wait(900);
@@ -149,8 +155,16 @@ func TestBrowserGIF(t *testing.T) {
 		t.Errorf("GIF: rows %v", got)
 	}
 	sent := s["sent"].(map[string]any)
-	if sent["output_format"] != "gif" || sent["frame_count"] != float64(9) || sent["frame_duration_ms"] != float64(200) || sent["size"] != "1024x1024" || sent["background"] != nil {
+	if sent["output_format"] != "gif" || sent["frame_count"] != float64(9) || sent["frame_duration_ms"] != float64(200) || sent["size"] != "960x960" || sent["background"] != nil {
 		t.Errorf("GIF quoted with %v", sent)
+	}
+	// The frame sizes that fit 9 frames, by their long side; 1536x1024 fits only 2 to 4.
+	if got := fmt.Sprint(s["gifk"]); got != "[512 px 720 px 768 px 1K*]" || !strings.Contains(s["gifPrice"].(string), "$") {
+		t.Errorf("GIF sizes for 9 frames: %v, priced %q", got, s["gifPrice"])
+	}
+	// 4×3 frames of 960x960 would be a sheet of 3840x2880, over OpenAI's pixels.
+	if got := fmt.Sprint(s["gifk12"]); got != "[512 px 720 px* 768 px]" {
+		t.Errorf("GIF sizes for 12 frames: %v", got)
 	}
 	if s["cells"] != float64(9) || s["loop"] != "1.8 s loop" {
 		t.Errorf("9 frames of 200 ms: %v cells, %q", s["cells"], s["loop"])
@@ -159,16 +173,16 @@ func TestBrowserGIF(t *testing.T) {
 		t.Errorf("sliding to 12 frames: %v", s["moving"])
 	}
 	faster := s["faster"].(map[string]any)
-	if faster["frame_count"] != float64(12) || faster["frame_duration_ms"] != float64(100) || s["sliding"] != "1.2 s loop" || s["loop2"] != "1.2 s loop" {
+	if faster["frame_count"] != float64(12) || faster["frame_duration_ms"] != float64(100) || faster["size"] != "720x720" || s["sliding"] != "1.2 s loop" || s["loop2"] != "1.2 s loop" {
 		t.Errorf("12 frames of 100 ms: quoted %v, %q while sliding, %q after", faster, s["sliding"], s["loop2"])
 	}
 	still := s["still"].(map[string]any)
 	if got := fmt.Sprint(s["back"]); strings.Contains(got, "frame_count") || !strings.Contains(got, "background") ||
-		still["output_format"] != "png" || still["frame_count"] != nil || still["frame_duration_ms"] != nil || still["background"] != "auto" {
+		still["output_format"] != "png" || still["frame_count"] != nil || still["frame_duration_ms"] != nil || still["background"] != "auto" || still["size"] != "2048x2048" {
 		t.Errorf("back to Image: rows %v, sent %v", got, still)
 	}
 	// Back to GIF, the frames chosen before come back with it.
-	if made := s["made"].(map[string]any); made["output_format"] != "gif" || made["frame_count"] != float64(12) || made["frame_duration_ms"] != float64(100) || made["background"] != nil {
+	if made := s["made"].(map[string]any); made["output_format"] != "gif" || made["frame_count"] != float64(12) || made["frame_duration_ms"] != float64(100) || made["background"] != nil || made["size"] != "720x720" {
 		t.Errorf("GIF sent with %v", made)
 	}
 	res := s["result"].(map[string]any)

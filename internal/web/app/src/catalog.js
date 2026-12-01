@@ -133,10 +133,11 @@ export const stillOf = (o) => { const p = o.params.output_format; return p.defau
 
 export const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 export const ratioOfSize = (s) => { const [w, hh] = String(s).split("x").map(Number); const g = gcd(w, hh) || 1; return `${w / g}:${hh / g}`; };
-export const sizeK = (s) => { const m = Math.max(...String(s).split("x").map(Number)); return m >= 3800 ? "4K" : m >= 2000 ? "2K" : m >= 1500 ? "1.5K" : "1K"; };
+// A size's resolution as the composer's row names it; a GIF's frames, smaller than any picture, by their long side.
+export const sizeK = (s) => { const m = Math.max(...String(s).split("x").map(Number)); return m >= 3800 ? "4K" : m >= 2000 ? "2K" : m >= 1500 ? "1.5K" : m >= 900 ? "1K" : m + " px"; };
 export const ratioNum = (r) => { const [a, b] = String(r).split(/[:x]/).map(Number); return a && b ? a / b : 1; };
 export const resScore = (v) => { const s = String(v); let m;
-  if ((m = s.match(/^([\d.]+)k$/i))) return +m[1] * 1000; if ((m = s.match(/^(\d+)p$/i))) return +m[1];
+  if ((m = s.match(/^([\d.]+)k$/i))) return +m[1] * 1000; if ((m = s.match(/^(\d+)p$/i))) return +m[1]; if ((m = s.match(/^(\d+) px$/))) return +m[1];
   if ((m = s.match(/^(\d+)x(\d+)$/))) return Math.max(+m[1], +m[2]) / 1.024; return +s || 0; };
 const STEP_ORDER = ["minimal", "low", "medium", "standard", "high", "hd", "xhigh", "max"];
 const rankOf = (x) => { const s = String(x), i = STEP_ORDER.indexOf(s); return i >= 0 ? i : /^(\d+(\.\d+)?k|\d+p|\d+(x\d+)?)$/i.test(s) ? resScore(s) : NaN; };
@@ -186,6 +187,45 @@ export function defOf(o, name, src) {
   if (p.type === "boolean") return false;
   if (p.type === "range") return typeof p.default === "number" && p.default >= p.min && p.default <= p.max ? p.default : p.min;
 }
+// A GIF of GPT Image 2.6 is drawn as one sheet of its frames, ⌈√F⌉ to a row, with the limits of one
+// picture (catalog.GIFSheet): it takes the frame sizes of gif_values whose sheet fits its frames.
+const GIF_MAX_PX = 8294400, GIF_MAX_SIDE = 3840;
+const sides = (s) => String(s).split("x").map(Number);
+export const gifFits = (size, frames) => {
+  const [w, hh] = sides(size), c = Math.ceil(Math.sqrt(frames) - 1e-9), W = c * w, H = Math.ceil(frames / c) * hh;
+  return W * H <= GIF_MAX_PX && W <= GIF_MAX_SIDE && H <= GIF_MAX_SIDE;
+};
+export const gifSizes = (o, frames) => (o.params.size?.gif_values || []).filter((v) => gifFits(v, frames));
+// The frame size for a GIF asked at want (catalog.FitGIF): the largest of its shape that is not
+// larger, else the smallest of its shape, else the largest of the nearest shape.
+function gifSizeFor(list, want) {
+  if (!list.length) return want;
+  const area = (x) => sides(x).reduce((a, b) => a * b, 1), r = ratioOfSize(want), same = list.filter((x) => ratioOfSize(x) === r);
+  if (same.length) {
+    const fit = same.filter((x) => area(x) <= area(want)).sort((a, b) => area(b) - area(a));
+    return fit[0] ?? same.slice().sort((a, b) => area(a) - area(b))[0];
+  }
+  const d = (x) => Math.abs(Math.log(ratioNum(ratioOfSize(x)) / ratioNum(r)));
+  return list.slice().sort((a, b) => d(a) - d(b) || area(b) - area(a))[0];
+}
+// The size a run takes with its format and frames: on a GIF a frame size whose sheet fits them, the
+// one asked for where it does; on a picture a picture's size, the shape of a GIF's frame kept.
+function fitSize(o, out, src, want) {
+  const p = o.params.size, has = (list) => list.some((x) => String(x) === String(want));
+  if (out.output_format !== GIF) return want !== undefined && !has(p.values) && has(p.gif_values) ? nearestSize(p.values, ratioNum(ratioOfSize(want)), o.defaults?.size) : out.size;
+  const list = gifSizes(o, out.frame_count ?? defOf(o, "frame_count", src));
+  if (want !== undefined && has(list)) return list.find((x) => String(x) === String(want));
+  return gifSizeFor(list, want !== undefined && (has(p.values) || has(p.gif_values)) ? want : out.size);
+}
+// The settings s in the other format x, as the run would go: a GIF with its frames and a frame size
+// that fits them, a picture without them and at a picture's size. The format's choice prices it so.
+export function withFormat(o, s, x) {
+  const out = { ...s, output_format: x };
+  for (const k of ["frame_count", "frame_duration_ms"]) if (x === GIF && out[k] === undefined && o.params[k]) out[k] = defOf(o, k);
+  if ("size" in out && o.params.size?.gif_values) out.size = fitSize(o, out, null, s.size);
+  for (const k of Object.keys(out)) if (o.params[k]?.only && !applies(o, k, out)) delete out[k];
+  return out;
+}
 // The settings a run goes with: what the person chose where the offer has it, else the default.
 // Free runs go as the plan fixes them, the rest at the default; a setting the
 // plan leaves open (the shape of a free variant's image) is the person's.
@@ -198,6 +238,7 @@ export function settings(m, pay, wanted, src) {
     const w = pickVal(o.params[name], wanted[name]);
     out[name] = w !== undefined ? w : defOf(o, name, src);
   }
+  if (!plan && "size" in out && o.params.size.gif_values) out.size = fitSize(o, out, src, wanted.size);
   // What goes only with another goes while it does: a GIF has no background, a picture no frames.
   if (!plan) for (const name of Object.keys(out)) if (!applies(o, name, out)) delete out[name];
   if (plan) Object.assign(out, plan.settings || {});

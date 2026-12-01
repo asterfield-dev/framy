@@ -325,7 +325,7 @@ func panelSettings(o catalog.Offer, many bool) []setting {
 		var values []any
 		switch p.Type {
 		case catalog.Enum:
-			values = p.Values
+			values = allSizes(name, p)
 		case catalog.Range:
 			if name == "n" && many {
 				values = results(o)
@@ -338,6 +338,26 @@ func panelSettings(o catalog.Offer, many bool) []setting {
 	return out
 }
 
+// allSizes are an enum's values, and for a size a GIF's frame sizes too, so
+// a press on either is read (settingPick); shownValues keeps those the run
+// can take now.
+func allSizes(name string, p catalog.Param) []any {
+	if name != "size" || len(p.GIFValues) == 0 {
+		return p.Values
+	}
+	return append(slices.Clone(p.Values), p.GIFValues...)
+}
+
+// shownValues are the values of a setting the run can take with the rest of
+// its settings: on a GIF the frame sizes whose sheet fits its frames, on a
+// picture the picture sizes (catalog.SizeChoices).
+func shownValues(o catalog.Offer, set setting, settings map[string]any) []any {
+	if set.name != "size" || len(o.Params["size"].GIFValues) == 0 {
+		return set.values
+	}
+	return catalog.SizeChoices(o, settings)
+}
+
 // keyboardOf is the keyboard of a view.
 func (f *Flow) keyboardOf(ctx context.Context, run db.ChatRun, s state, v view) (*tg.InlineKeyboardMarkup, error) {
 	back := []tg.InlineKeyboardButton{button(t(run.Lang, "btn.back"), callback(run.JobID, actBack), "")}
@@ -348,7 +368,7 @@ func (f *Flow) keyboardOf(ctx context.Context, run db.ChatRun, s state, v view) 
 		var rows [][]tg.InlineKeyboardButton
 		for _, set := range panelSettings(s.offer, s.many) {
 			rows = append(rows, []tg.InlineKeyboardButton{{Text: t(run.Lang, "set."+set.name), Disabled: &tg.DisabledButton{}}})
-			for vi, v := range set.values {
+			for vi, v := range shownValues(s.offer, set, s.settings) {
 				text := valueLabel(run.Lang, set.name, v)
 				if cur, ok := s.settings[set.name]; ok && sameSetting(cur, v) {
 					text = "✓ " + text
@@ -540,8 +560,10 @@ func (f *Flow) pickSetting(ctx context.Context, cq *tg.CallbackQuery, run db.Cha
 	}
 	settings[name] = v
 	// A GIF takes its frames and leaves the background; a picture the other
-	// way round.
+	// way round. A GIF's frames are of a size whose sheet fits them, and a
+	// picture goes back to a picture's size.
 	catalog.Fill(offer, settings, 0)
+	catalog.FitGIF(offer, settings)
 	return f.revise(ctx, cq, run, on, model, offer, settings, false, false, viewSettings)
 }
 

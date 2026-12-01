@@ -1014,7 +1014,7 @@ var gif = []byte("GIF89a\x01\x00\x01\x00\x00\x00\x00;")
 
 // A GIF goes on either endpoint with its frames and their length as whole
 // numbers, comes back as a GIF whatever the answer says, and costs the
-// tokens OpenAI reports, its frames' among them.
+// tokens OpenAI reports for the sheet of its frames.
 func TestAGIFGoesWithItsFramesOnBothEndpoints(t *testing.T) {
 	link := "https://acct.r2.cloudflarestorage.com/framy/in/a.jpg?X-Amz-Signature=abc"
 	for _, tc := range []struct {
@@ -1026,9 +1026,9 @@ func TestAGIFGoesWithItsFramesOnBothEndpoints(t *testing.T) {
 		{"from a photo", []jobs.Input{{ContentType: "image/jpeg", URL: link}}, "/v1/images/edits"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			// 9 frames of 2.6's 1,449 tokens at low quality, 1024x1024.
-			p, u := serve(t, reply(200, images(12, 0, 9*1449, gif)))
-			settings := map[string]any{"size": "1024x1024", "quality": "low", "output_format": "gif", "frame_count": 9.0, "frame_duration_ms": 200.0}
+			// The 2880x2880 sheet of 9 frames of 960x960 at low quality.
+			p, u := serve(t, reply(200, images(12, 0, 2768, gif)))
+			settings := map[string]any{"size": "960x960", "quality": "low", "output_format": "gif", "frame_count": 9.0, "frame_duration_ms": 200.0}
 			sub, err := p.Submit(context.Background(), jobOf(t, "openai:gpt-image-2.6-flare", settings, tc.inputs...))
 			if err != nil {
 				t.Fatal(err)
@@ -1048,7 +1048,7 @@ func TestAGIFGoesWithItsFramesOnBothEndpoints(t *testing.T) {
 			if len(res) != 1 || res[0].ContentType != "image/gif" {
 				t.Fatalf("results %v, want one image/gif", res)
 			}
-			if want := 12*5e-6 + 9*1449*30e-6; !near(*sub.Outcome.CostUSD, want) {
+			if want := 12*5e-6 + 2768*30e-6; !near(*sub.Outcome.CostUSD, want) {
 				t.Errorf("cost %v, want %v", *sub.Outcome.CostUSD, want)
 			}
 		})
@@ -1069,6 +1069,12 @@ func TestAGIFsRulesAreKeptBeforeTheCall(t *testing.T) {
 		{"too short a frame", map[string]any{"size": "1024x1024", "quality": "low", "output_format": "gif", "frame_duration_ms": 10.0}},
 		{"a clear GIF", map[string]any{"size": "1024x1024", "quality": "low", "output_format": "gif", "background": "transparent"}},
 		{"a compressed GIF", map[string]any{"size": "1024x1024", "quality": "low", "output_format": "gif", "output_compression": 50.0}},
+		// 9 frames of 1024x1024 are a sheet of 3072x3072, over 8,294,400
+		// pixels; 16 of 960x960 one of 3840x3840.
+		{"a sheet too large", map[string]any{"size": "1024x1024", "quality": "low", "output_format": "gif"}},
+		{"a sheet too large, frames chosen", map[string]any{"size": "960x960", "quality": "low", "output_format": "gif", "frame_count": 16.0}},
+		{"a frame off the grid of 16", map[string]any{"size": "500x500", "quality": "low", "output_format": "gif", "frame_count": 4.0}},
+		{"a frame too long", map[string]any{"size": "1536x496", "quality": "low", "output_format": "gif", "frame_count": 2.0}},
 	} {
 		p, u := serve(t, reply(200, images(12, 0, 1449, gif)))
 		_, err := p.Submit(context.Background(), jobOf(t, "openai:gpt-image-2.6-sunburst", tc.settings))
@@ -1086,11 +1092,37 @@ func TestAGIFsRulesAreKeptBeforeTheCall(t *testing.T) {
 func TestNoGIFPreviewIsARefusalNotAKey(t *testing.T) {
 	for _, status := range []int{http.StatusBadRequest, http.StatusForbidden} {
 		p, _ := serve(t, reply(status, `{"error":{"message":"GIF output is not available for this organization.","type":"invalid_request_error","param":"output_format","code":null}}`))
-		_, err := p.Submit(context.Background(), jobOf(t, "openai:gpt-image-2.6-flare", map[string]any{"size": "1024x1024", "quality": "low", "output_format": "gif"}))
+		_, err := p.Submit(context.Background(), jobOf(t, "openai:gpt-image-2.6-flare", map[string]any{"size": "960x960", "quality": "low", "output_format": "gif"}))
 		pe := classOf(t, err)
 		var api *APIError
 		if pe.Class != jobs.Refused || !errors.As(err, &api) || !strings.Contains(api.Said(), "GIF output") || api.KeyStatus() != "" {
 			t.Errorf("%d: class %s, %v", status, pe.Class, err)
+		}
+	}
+}
+
+// A GIF's frame may be smaller than any still OpenAI takes, as long as the
+// sheet of its frames is a picture it takes; a GIF with no size goes at the
+// largest square frame whose sheet fits.
+func TestAGIFFrameIsHeldAsItsSheet(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		settings map[string]any
+		want     string
+	}{
+		{"16 frames of 720x720", map[string]any{"size": "720x720", "quality": "low", "output_format": "gif", "frame_count": 16.0}, `"size":"720x720"`},
+		{"12 frames of 512x512", map[string]any{"size": "512x512", "quality": "low", "output_format": "gif", "frame_count": 12.0}, `"size":"512x512"`},
+		{"4 frames of 1024x1024", map[string]any{"size": "1024x1024", "quality": "low", "output_format": "gif", "frame_count": 4.0}, `"size":"1024x1024"`},
+		{"no size", map[string]any{"quality": "low", "output_format": "gif"}, `"size":"960x960"`},
+		{"no size, 16 frames", map[string]any{"quality": "low", "output_format": "gif", "frame_count": 16.0}, `"size":"720x720"`},
+	} {
+		p, u := serve(t, reply(200, images(12, 0, 2768, gif)))
+		if _, err := p.Submit(context.Background(), jobOf(t, "openai:gpt-image-2.6-sunburst", tc.settings)); err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		if !strings.Contains(u.raw, tc.want) {
+			t.Errorf("%s: %s is not in %s", tc.name, tc.want, u.raw)
 		}
 	}
 }

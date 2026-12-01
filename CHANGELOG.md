@@ -44,9 +44,27 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - H3 Image Highspeed is priced by its own token counts from MiniMax's
   examples (4,643, 4,766 and 17,106 at 1K, 2K and 4K), not the standard
   model's; its estimate was 6 to 29% high.
+- **A GIF of GPT Image 2.6 is priced as one picture: the sheet of its
+  frames** (owner, 1 December). This reverses the rule of 6 November that
+  counted every frame as a picture. OpenAI draws the frames on one sheet,
+  ⌈√F⌉ to a row, and bills it as a still of that size; three GIFs measured
+  on 1 December match to the cent (12 frames of 512×512 at medium: 1,835
+  tokens, $0.055).
+- A GIF has frame sizes of its own, from 432×768 to 1536×1024, in place of
+  the picture sizes. The composer and the chat offer only those whose sheet
+  fits the frames, step the size down as frames are added, and go back to a
+  picture size when the format is a picture again. A GIF nobody chose a
+  size for gets 960×960 at 9 frames.
+- GPT Image 2.6's token count is rounded up after its factor, as OpenAI
+  support described: 196 × 4.2 is billed as 824 tokens, not 823.2. A
+  low-quality 1024×1024 picture is now $0.02472 against $0.02469.
 
 ### Fixed
 
+- A GIF whose sheet OpenAI would not draw, over 8,294,400 pixels or 3,840 px
+  a side, is refused in the quote and on create with `unknown_setting` on
+  `size` and a message that says to pick smaller frames or fewer of them.
+  Before, it was priced and sent.
 - Seedance 2.5 no longer offers a length of -1. OpenRouter lists it since
   11 November to let the model pick the length; framy showed it as a length
   and priced it as the shortest, so the lower end of the estimate went below

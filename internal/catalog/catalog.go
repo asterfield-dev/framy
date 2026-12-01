@@ -74,6 +74,12 @@ type Param struct {
 	// only with output_format gif. A setting it leaves out gets no default
 	// and is not sent (Applies, Fill).
 	Only map[string][]any `json:"only,omitempty" yaml:"only,omitempty"`
+	// GIFValues, where a hand-written descriptor gives them, are an enum's
+	// values while output_format is gif: GPT Image 2.6's frame sizes,
+	// smaller than any picture's, since a GIF is drawn as one sheet of its
+	// frames with the limits of one picture (GIFSheet). SizeChoices keeps
+	// those whose sheet fits the frames.
+	GIFValues []any `json:"gif_values,omitempty" yaml:"gif_values,omitempty"`
 	// Passthrough marks a setting the provider takes among its own options
 	// rather than as a field of the request. The overlay supplies its values,
 	// since OpenRouter lists only the names.

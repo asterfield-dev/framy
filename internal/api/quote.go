@@ -255,6 +255,9 @@ func (a *API) quoteRoute(w http.ResponseWriter, r *http.Request) {
 
 		wrong := checkSettings(m, offer, it.Settings)
 		if wrong == nil {
+			wrong = checkGIF(offer, settings)
+		}
+		if wrong == nil {
 			wrong = checkInputs(m, offer, count)
 		}
 		if wrong == nil {

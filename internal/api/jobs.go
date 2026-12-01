@@ -252,6 +252,9 @@ func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *con
 	if !isFree {
 		fillDefaults(settings, offer, shapeOf(assetSizes(inputs)...))
 	}
+	if aerr := checkGIF(offer, settings); aerr != nil {
+		return prepared{}, aerr, nil
+	}
 	p := prepared{m: m, offer: offer, inputs: inputs, source: source}
 	p.n = jobs.New{
 		UserID: user, Surface: jobs.Site, Offer: offer, Prompt: req.Prompt,
@@ -653,6 +656,20 @@ func checkSettings(m catalog.Model, offer catalog.Offer, settings map[string]any
 		}
 		return newError(http.StatusUnprocessableEntity, codeUnknownSetting,
 			fmt.Sprintf("%s is not a setting of %s", name, offer.ID)).with("setting", name)
+	}
+	return nil
+}
+
+// checkGIF refuses a GIF whose frames OpenAI would not draw: a GIF is one
+// sheet of its frames with the limits of one picture (catalog.CheckGIF).
+// The site never sends one, since its composer keeps to the frame sizes
+// whose sheet fits; whoever calls the API is told what to change, and the
+// size they chose is not changed behind their back. It is a setting the
+// model does not take with these frames, so the answer is unknown_setting
+// naming size.
+func checkGIF(offer catalog.Offer, settings map[string]any) *apiError {
+	if err := catalog.CheckGIF(offer, settings); err != nil {
+		return newError(http.StatusUnprocessableEntity, codeUnknownSetting, err.Error()).with("setting", "size")
 	}
 	return nil
 }
