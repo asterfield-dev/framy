@@ -328,6 +328,22 @@ skip a failure. They are those of `internal/media`, `internal/storage`,
 with one goes into that loop of `ci.yml`.
 `internal/media/testdata/make.swift` regenerates the iPhone fixtures on macOS.
 
+CI's image job also starts the image as a stack starts it, with a stand-in
+for the Bot API and a database of its own (`.github/scripts/cli-smoke.sh`),
+and checks the framy CLI it serves under `/cli/`. It needs Docker, Go and a
+PostgreSQL on the host's network, as the media tests do; it takes free ports
+and removes its database and files on any exit. It runs on Linux only, as in
+CI: the containers use `--network host`, which on a Mac is Docker's virtual
+machine and not the Mac, and the script runs the image's `framy-linux-<arch>`
+on the host.
+On a Mac, push and let CI run it. On a Linux machine:
+
+```sh
+docker build --build-arg VERSION=v0.0.0-ci.1 -t framy:ci .
+FRAMY_TEST_DATABASE_URL=postgres://framy:framy@localhost:5432/framy_test?sslmode=disable \
+  .github/scripts/cli-smoke.sh framy:ci 0.0.0-ci.1
+```
+
 The browser tests take about five minutes on a laptop and a little under
 seven in CI, and go test stops a package at ten minutes, so run them as CI
 does, with a timeout of their own (and Chrome at `CHROME_PATH`):
@@ -338,6 +354,12 @@ go test -tags=browser -run Browser -timeout 20m ./internal/web/
 
 CI prints each test's time (`-v`); when a run nears 15 minutes, split the tests
 or speed them up before raising the limit again.
+
+In a pull request CI runs them only when it changes what they build on: a
+package the browser tests of `internal/web` import, `go.mod`, `go.sum` or
+CI itself (`.github/scripts/web-scope.sh`, which says which file decided).
+A change of the CLI alone skips them, and its job is green. A push to `dev`
+or `main` and a release run them always, so a merge still meets them.
 
 The live R2 check runs by hand against the real buckets, where the token is:
 `go test -tags r2live -run Live ./internal/r2` with `R2_ACCOUNT_ID`,
