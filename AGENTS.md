@@ -332,6 +332,17 @@ go test -tags=browser -run Browser -timeout 20m ./internal/web/
 CI prints each test's time (`-v`); when a run nears 15 minutes, split the tests
 or speed them up before raising the limit again.
 
+The browser tests run on `internal/web/testdata/catalog.json`, `GET
+/api/catalog` over the OpenRouter fixture of `internal/catalog` and the
+overlay. After a change to either, write it again and run the browser tests:
+
+```sh
+FRAMY_WRITE_SITE_CATALOG=1 go test -run TestWriteTheSiteCatalog ./internal/api/
+```
+
+`TestTheSiteCatalogHasTheFreeAllowance` fails when its free models are not
+the server's.
+
 The live R2 check runs by hand against the real buckets, where the token is:
 `go test -tags r2live -run Live ./internal/r2` with `R2_ACCOUNT_ID`,
 `R2_ACCESS_KEY_ID_FILE` and `R2_SECRET_ACCESS_KEY_FILE`. It writes a few bytes

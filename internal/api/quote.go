@@ -273,7 +273,7 @@ func (a *API) quoteRoute(w http.ResponseWriter, r *http.Request) {
 				item.Refusal = refusalJSON(e)
 			}
 		case !isFree:
-			item.Refusal = refusalJSON(a.refusal(&free.NotFreeError{Reason: offer.ID + " is not a model of the free allowance"}))
+			item.Refusal = refusalJSON(a.notFree(ctx, m, offer.ID))
 		case a.cfg.Allowance != nil:
 			err := a.cfg.Allowance.Check(ctx, jobs.Admission{
 				UserID: user, Offer: offer.ID, Kind: offer.Kind, Settings: settings, Inputs: files,

@@ -91,6 +91,34 @@ func TestADefaultTheRunCannotTakeLeavesFramysChoice(t *testing.T) {
 	}
 }
 
+// MAI-Image 2.6 Flash was the free model until 1 December 2026. A person
+// who chose it then gets the free model as before, not a paid run on their
+// key, though the catalog still lists 2.6 Flash and the key would take it
+// (#64).
+func TestADefaultOnTheFormerFreeModelLeavesFramysChoice(t *testing.T) {
+	const was = "microsoft/mai-image-2.6-flash"
+	h := ownHarness(t, db.Settings{DefaultImage: was}, keys.Connection{Provider: catalog.OpenRouter, Status: keys.Valid})
+	h.store.models = append(h.store.models, catalog.Model{
+		ID: was, Kind: catalog.Image, Name: "MAI-Image-2.6 Flash", Maker: "Microsoft AI", Offers: []catalog.Offer{
+			offerOf(catalog.OpenRouter, was, refs(5)),
+		},
+	})
+	if err := h.command(photoReply("/img make it night"), CommandImage, "make it night"); err != nil {
+		t.Fatal(err)
+	}
+	if job := h.store.jobs[1]; !job.n.Free || job.n.Offer.ID != free.ImageMAI.Offer {
+		t.Fatalf("job = %+v", job.n)
+	}
+	// The same default on a model never free is taken, on the key.
+	h = ownHarness(t, db.Settings{DefaultImage: nanoPro}, keys.Connection{Provider: catalog.OpenRouter, Status: keys.Valid})
+	if err := h.command(photoReply("/img make it night"), CommandImage, "make it night"); err != nil {
+		t.Fatal(err)
+	}
+	if job := h.store.jobs[1]; job.n.Free || job.n.Offer.ID != "openrouter:"+nanoPro {
+		t.Fatalf("nano = %+v", job.n)
+	}
+}
+
 // A free model chosen as the default goes free while its plan takes the
 // run and a free picture is left.
 func TestAFreeDefaultGoesFree(t *testing.T) {

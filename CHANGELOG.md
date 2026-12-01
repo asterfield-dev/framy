@@ -26,16 +26,24 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   place of 2.6 Flash. It costs about $0.0102 an image against $0.0195, so
   the free tier's $1 a day pays about 100 images instead of 50. It is also
   the first image the picker suggests. The 5 images a day are counted as
-  before: runs made on 2.6 Flash in the last 24 hours still count.
+  before: runs made on 2.6 Flash in the last 24 hours still count. A free
+  draft made on 2.6 Flash before the change is refused at Generate with a
+  message that names 2.7 Flash as the free model now, in the chat and on the
+  site, and the chat closes its preview. A default model set to 2.6 Flash in
+  the site's settings counts as none, so the site and the chat open on the
+  free model as before, not on a paid run of 2.6 Flash; nothing in the
+  database changes.
 - Wan 3.0 takes Kling 3.0 Pro's place among the suggested video models.
 - GPT Image 2.5 Sunburst and Flare are outdated by 2.6 (owner, 1 December):
   they stay in the catalog among the older variants.
 - GPT Image 2 is marked deprecated: OpenAI shuts it down on 10 February 2027
-  and names 2.6 Sunburst as its successor. framy hides it on 27 January
-  2027, 14 days before, on OpenRouter and on the direct OpenAI port alike.
+  and names 2.6 Sunburst as its successor. OpenRouter's date already hid its
+  own offer 14 days before; the direct OpenAI offer has no date, so it was
+  never hidden, and the picker named no successor. Both are hidden from 28
+  January 2027, and the picker offers 2.6 Sunburst in its place.
 - H3 Image Highspeed is priced by its own token counts from MiniMax's
   examples (4,643, 4,766 and 17,106 at 1K, 2K and 4K), not the standard
-  model's; its estimate was 6 to 24% high.
+  model's; its estimate was 6 to 29% high.
 
 ### Fixed
 

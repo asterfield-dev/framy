@@ -81,7 +81,7 @@ hide:
   - match: openai/gpt-image-1*
     why: OpenAI shut gpt-image-1 down on 23 October 2026 and closes gpt-image-1-mini and gpt-image-1.5 on 1 December 2026
   - match: meta/muse-image
-    why: listed on the Images API with no endpoint; runs only through chat completions
+    why: an endpoint on the Images API since November 2026, at $0.01 an image; hidden until the owner decides whether to show it (#64)
   - match: openrouter/auto*
     why: a router, not a model
   - match: tencent/hy-world-2.1-panorama
@@ -164,10 +164,11 @@ models:
 
   # OpenAI: deprecated on 10 November 2026, shuts down on 10 February 2027,
   # replaced by 2.6 Sunburst or Flare (developers.openai.com/api/docs/deprecations,
-  # read 1 December 2026). OpenRouter's /api/v1/models gives the same day
-  # as the expiration_date of its offer, which hides only that offer and only
-  # on the day; deprecated names the successor and hides the whole model, the
-  # direct OpenAI offer too, 14 days before, on 27 January 2027.
+  # read 1 December 2026). OpenRouter's expiration_date of the same day hides
+  # its own offer 14 days before; the direct openai:gpt-image-2 offer has no
+  # date of its own, so deprecated is what hides it, with the whole model, and
+  # it names the successor the picker offers in its place. Both go from 28
+  # January 2027, the first day within 14 days of the shutdown.
   openai/gpt-image-2:
     family: {id: gpt-image, gen: "2", tier: std, label: "2"}
     deprecated: {shuts_down: "2027-02-10", successor: openai/gpt-image-2.6-sunburst}

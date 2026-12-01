@@ -55,7 +55,7 @@ func TestBrowserWordsOpenOnTheFreeModel(t *testing.T) {
 	if got["start"] != "Recraft V4.1 Flash" || got["back"] != "Recraft V4.1 Flash" {
 		t.Errorf("no photo: %v, want Recraft V4.1 Flash", got)
 	}
-	if got["photo"] != "MAI-Image 2.6 Flash" {
+	if got["photo"] != "MAI-Image 2.7 Flash" {
 		t.Errorf("with a photo: %v, want MAI 2.6 Flash", got)
 	}
 	if got["cap"] != "Free, not counted in your free runs" {

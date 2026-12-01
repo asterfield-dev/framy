@@ -51,12 +51,24 @@ const chooseFam = async (name) => {
 const toVideo = async () => { document.querySelectorAll("#kind > button")[1].click(); await wait(800); };
 `
 
+// closeVeo has Google close Veo 3.1, with Gemini Omni 1.2 in its place, for
+// the checks of a model its maker is closing: in the catalog of 1 December
+// 2026 only older variants are (GPT Image 2, Nano Banana 2), which the
+// picker folds away.
+func closeVeo(cat map[string]any) {
+	for _, m := range cat["models"].([]any) {
+		if m := m.(map[string]any); strings.HasPrefix(m["id"].(string), "google/veo-3.1") {
+			m["deprecated"], m["successor"] = true, "google/gemini-omni-1.2-flash"
+		}
+	}
+}
+
 // TestBrowserShutDownDay checks the day a model shuts down reads as the
 // maker wrote it in every time zone: in New York, midnight UTC of the 11th
 // is still the 10th, and the composer said the 10th. A day of another year
 // says its year.
 func TestBrowserShutDownDay(t *testing.T) {
-	ts := fakeAPI(t)
+	ts := fakeSiteWith(t, nil, closeVeo)
 	for _, tc := range []struct {
 		name, day, want string
 	}{
@@ -96,16 +108,16 @@ func TestBrowserShutDownDay(t *testing.T) {
 // sentence and the button to the successor, with no space after "。"; in the
 // picker the successor is named in it.
 func TestBrowserShutDownSentence(t *testing.T) {
-	ts := fakeAPI(t)
+	ts := fakeSiteWith(t, nil, closeVeo)
 	for _, tc := range []struct {
 		lang, day                  string
 		composer, picker, stranger string
 	}{
-		{"en", `new Date().getUTCFullYear() + "-11-11"`, `^Shuts down on November 11\.$`, `^Shuts down on November 11\. Gemini Omni 1\.1 Flash replaces it\.$`, ``},
-		{"en", `undefined`, `^Google is closing this model\.$`, `^Google is closing this model\. Gemini Omni 1\.1 Flash replaces it\.$`, ``},
-		{"zh", `new Date().getUTCFullYear() + "-11-11"`, `^将于 11月11日 停用。$`, `^将于 11月11日 停用，由 Gemini Omni 1\.1 Flash 取代。$`, `停用\.`},
-		{"ja", `undefined`, `^Google はこのモデルを終了します。$`, `^Google はこのモデルを終了します。Gemini Omni 1\.1 Flash に置き換わります。$`, `す\.`},
-		{"ru", `(new Date().getUTCFullYear() + 1) + "-02-01"`, `^Отключат 1 февраля \d{4} г\.$`, `^Отключат 1 февраля \d{4} г\., замена: Gemini Omni 1\.1 Flash\.$`, `\.\.`},
+		{"en", `new Date().getUTCFullYear() + "-11-11"`, `^Shuts down on November 11\.$`, `^Shuts down on November 11\. Gemini Omni 1\.2 Flash replaces it\.$`, ``},
+		{"en", `undefined`, `^Google is closing this model\.$`, `^Google is closing this model\. Gemini Omni 1\.2 Flash replaces it\.$`, ``},
+		{"zh", `new Date().getUTCFullYear() + "-11-11"`, `^将于 11月11日 停用。$`, `^将于 11月11日 停用，由 Gemini Omni 1\.2 Flash 取代。$`, `停用\.`},
+		{"ja", `undefined`, `^Google はこのモデルを終了します。$`, `^Google はこのモデルを終了します。Gemini Omni 1\.2 Flash に置き換わります。$`, `す\.`},
+		{"ru", `(new Date().getUTCFullYear() + 1) + "-02-01"`, `^Отключат 1 февраля \d{4} г\.$`, `^Отключат 1 февраля \d{4} г\., замена: Gemini Omni 1\.2 Flash\.$`, `\.\.`},
 	} {
 		t.Run(tc.lang+" "+map[bool]string{true: "day", false: "no day"}[tc.day != "undefined"], func(t *testing.T) {
 			ctx := browserInit(t, ts.URL, 1440, 900, false, catalogInit(tc.lang, `(c) => {

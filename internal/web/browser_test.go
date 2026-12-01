@@ -317,26 +317,7 @@ func keepOnFailure(t *testing.T, ctx context.Context) {
 // without the person and a browser whose first language framy does not
 // speak: the notes under the models are in the page's language anyway.
 func TestBrowserNotesInPageLanguage(t *testing.T) {
-	ts := fakeSiteWith(t, nil, func(cat map[string]any) {
-		// MAI-Image 2.7 and 2.7 Flash took the places of 2.6 and 2.6 Flash
-		// on 1 December 2026, and only a current variant has a note; the
-		// fixture is older.
-		raw, err := json.Marshal(cat)
-		if err != nil {
-			t.Fatal(err)
-		}
-		raw = []byte(strings.NewReplacer("mai-image-2.6", "mai-image-2.7", "MAI-Image-2.6", "MAI-Image-2.7").Replace(string(raw)))
-		clear(cat)
-		if err := json.Unmarshal(raw, &cat); err != nil {
-			t.Fatal(err)
-		}
-		for _, m := range cat["models"].([]any) {
-			if m := m.(map[string]any); strings.HasPrefix(m["id"].(string), "microsoft/mai-image-2.7") {
-				f := m["family"].(map[string]any)
-				f["gen"], f["label"] = "2.7", strings.Replace(f["label"].(string), "2.6", "2.7", 1)
-			}
-		}
-	})
+	ts := fakeSite(t, nil)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	js[bool](t, ctx, `localStorage.setItem("framy.language", "ru"); return true;`)
 	if _, err := chromedp.Run(ctx, chromedp.Reload()); err != nil {

@@ -582,6 +582,42 @@ func TestGenerateOnAnExpiredDraftDeletesThePreview(t *testing.T) {
 	}
 }
 
+// A free draft made on MAI-Image 2.6 Flash before 1 December 2026, when it
+// stopped being the free model: Generate says so, names the free model now
+// and how to start again, and the preview goes, as an expired one does
+// (#64).
+func TestGenerateOnADraftOfTheFormerFreeModel(t *testing.T) {
+	const was = "microsoft/mai-image-2.6-flash"
+	h := newHarness(t)
+	id := h.preview(t)
+	old := offerOf(catalog.OpenRouter, was, refs(5))
+	h.store.models = append(panelCatalog(), catalog.Model{ID: was, Kind: catalog.Image, Name: "MAI-Image-2.6 Flash", Maker: "Microsoft AI", Offers: []catalog.Offer{old}})
+	h.store.jobs[id].n.Offer = old
+	h.queue.generate = free.NotOnAllowance(old.ID)
+	if err := h.press(id, 7, actGenerate); err != nil {
+		t.Fatal(err)
+	}
+	want := "alert:MAI-Image-2.6 Flash is no longer free: the free model is now MAI-Image-2.7 Flash. Send /img again."
+	if h.tg.answers[0] != want || h.store.stage(id) != db.StageGone || len(h.tg.methods("deleteMessage")) != 1 {
+		t.Fatalf("answers %v, want %q, stage %s, calls %+v", h.tg.answers, want, h.store.stage(id), h.tg.calls)
+	}
+	// In every language the text names both models and the command, and
+	// fits an alert (200 characters).
+	for _, code := range i18n.Codes() {
+		got := againText(db.ChatRun{ChatID: -100, UserID: 7, Lang: code}, "run.no_longer_free", "was", "MAI-Image-2.6 Flash", "now", "MAI-Image-2.7 Flash")
+		if !strings.Contains(got, "MAI-Image-2.6 Flash") || !strings.Contains(got, "MAI-Image-2.7 Flash") || !strings.Contains(got, "/img") || len([]rune(got)) > 200 {
+			t.Errorf("%s: %q", code, got)
+		}
+	}
+	// Any other refusal of the allowance is no such case: the preview stays.
+	h = newHarness(t)
+	id = h.preview(t)
+	h.queue.generate = &free.NotFreeError{Reason: "n is locked"}
+	if err := h.press(id, 7, actGenerate); err == nil || h.store.stage(id) != db.StagePreview {
+		t.Fatalf("err %v, stage %s", err, h.store.stage(id))
+	}
+}
+
 // A run begins with a command only in a group: a direct chat's began with a
 // plain message, a guest run's with a mention, and an expired preview says
 // to send that again.

@@ -134,6 +134,17 @@ func TestEstimates(t *testing.T) {
 		// 2048x1152 one about 2,470; the overlay sets 1,100 a megapixel.
 		{"mai flash editing a square photo", "openrouter:microsoft/mai-image-2.6-flash", Request{Settings: set{"aspect_ratio": "1:1"}, Images: images(1)}, 1024*1.9e-5 + 1154*2.5e-6, 0, About},
 		{"mai flash editing a wide photo", "openrouter:microsoft/mai-image-2.6-flash", Request{Settings: set{"aspect_ratio": "1:1"}, Images: []Image{{Width: 2048, Height: 1152}}}, 1024*1.9e-5 + 2596*2.5e-6, 0, About},
+		// MAI-Image 2.7 Flash, the free model from 1 December 2026: the day's
+		// budget counts this estimate. 2.7 takes 2.6's tokens at its own rates.
+		{"mai 2.7 flash from words", "openrouter:microsoft/mai-image-2.7-flash", Request{Settings: set{"aspect_ratio": "1:1"}, Prompt: "кот в шляпе"}, 1024*1e-5 + 6*1.75e-6, 0, About},
+		{"mai 2.7 flash editing a square photo", "openrouter:microsoft/mai-image-2.7-flash", Request{Settings: set{"aspect_ratio": "1:1"}, Images: images(1)}, 1024*1e-5 + 1154*2.5e-6, 0, About},
+		{"mai 2.7 from words", "openrouter:microsoft/mai-image-2.7", Request{Settings: set{"aspect_ratio": "1:1"}, Prompt: "кот в шляпе"}, 1024*3.4e-5 + 6*5e-6, 0, About},
+		// H3 Image Highspeed by MiniMax's own examples (4,643, 4,766 and
+		// 17,106 tokens), not the standard model's 5,734 at 1K.
+		{"h3 highspeed at 1K", "openrouter:minimax/minimax-h3-image-highspeed", Request{Settings: set{"resolution": "1K"}}, 4643 * 7.6e-6, 0, About},
+		{"h3 highspeed at 2K", "openrouter:minimax/minimax-h3-image-highspeed", Request{Settings: set{"resolution": "2K"}}, 4766 * 7.6e-6, 0, About},
+		{"h3 highspeed at 4K", "openrouter:minimax/minimax-h3-image-highspeed", Request{Settings: set{"resolution": "4K"}}, 17106 * 7.6e-6, 0, About},
+		{"h3 standard at 1K", "openrouter:minimax/minimax-h3-image", Request{Settings: set{"resolution": "1K"}}, 5734 * 3.8e-6, 0, About},
 		// Job 53 of the shared schema, a run of the test bot: a 1280×853
 		// photo took 1,080 tokens at $8 a million, beside 158 of a low
 		// 1536×1024 output.
@@ -168,6 +179,11 @@ func TestEstimates(t *testing.T) {
 		// 4K is not in the overlay's sizes: the listed one, about.
 		{"seedance 2.0 at 4K", "openrouter:bytedance/seedance-2.0", Request{Settings: set{"resolution": "4K", "aspect_ratio": "16:9", "duration": 5}}, 121 * 8100 * 4e-6, 0, About},
 		{"seedance 2.5 square at 480p", "openrouter:bytedance/seedance-2.5", Request{Settings: set{"resolution": "480p", "aspect_ratio": "1:1", "duration": 5}}, 121 * 400 * 1.07e-5, 0, Exact},
+		// 1080p is not in 2.5's size table: the listed rate, about.
+		{"seedance 2.5 at 1080p", "openrouter:bytedance/seedance-2.5", Request{Settings: set{"resolution": "1080p", "aspect_ratio": "16:9", "duration": 5, "generate_audio": true}}, 121 * 2025 * 1.17e-5, 0, About},
+		{"seedance 2.5 flash at 720p with sound", "openrouter:bytedance/seedance-2.5-flash", Request{Settings: set{"resolution": "720p", "aspect_ratio": "16:9", "duration": 5, "generate_audio": true}}, 121 * 900 * 7e-6, 0, Exact},
+		// 97 frames of 854×480: 38,830 tokens.
+		{"seedance 2.5 flash silent at 480p", "openrouter:bytedance/seedance-2.5-flash", Request{Settings: set{"resolution": "480p", "aspect_ratio": "16:9", "duration": 4, "generate_audio": false}}, 38830 * 7e-6, 0, Exact},
 		// BytePlus bills a reference clip's frames too, at the output's size.
 		{"seedance 2.5 editing a video", "openrouter:bytedance/seedance-2.5", Request{Settings: set{"resolution": "720p", "aspect_ratio": "16:9", "duration": 5}, Video: clip}, (121 + 120) * 900 * 6.4e-6, 0, About},
 		// Without sound is Seedance's plain rate, so it costs what with sound

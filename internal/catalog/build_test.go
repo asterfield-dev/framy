@@ -126,7 +126,7 @@ func TestBuildHides(t *testing.T) {
 		"google/gemini-3-pro-image-preview":     "preview",
 		"openai/gpt-5-image":                    "chat model",
 		"openai/gpt-image-1":                    "shut gpt-image-1 down",
-		"meta/muse-image":                       "no endpoint",
+		"meta/muse-image":                       "hidden until the owner decides",
 		"google/gemini-2.5-flash-image":         "deprecation",
 		"heygen/avatar-iv":                      "talking head",
 		"heygen/heygen-avatar-6":                "talking head",
@@ -145,8 +145,24 @@ func TestBuildHides(t *testing.T) {
 	if m := modelByID(t, snap, "openai/gpt-image-2"); m.Hidden != "" || m.Traits.Deprecated == nil || m.Traits.Deprecated.ShutsDown != "2027-02-10" {
 		t.Errorf("gpt-image-2 = hidden %q, deprecated %+v; OpenAI shuts it down on 10 February 2027", m.Hidden, m.Traits.Deprecated)
 	}
-	if m := modelByID(t, Build(fixtureUpstream(t), embeddedFiles(t), time.Date(2027, 1, 28, 9, 0, 0, 0, time.UTC)), "openai/gpt-image-2"); !strings.Contains(m.Hidden, "shuts down 2027-02-10") {
-		t.Errorf("gpt-image-2 hidden = %q 13 days before its shutdown", m.Hidden)
+	// The direct offer has no date of its own: deprecated hides it with the
+	// model. Nothing is hidden on 27 January, 14 days before the shutdown;
+	// from 28 January the model is, and OpenRouter's offer by its own date.
+	for _, tc := range []struct {
+		day                       int
+		model, openai, openrouter string
+	}{
+		{27, "", "", ""},
+		{28, "shuts down 2027-02-10", "", "expires 2027-02-10"},
+	} {
+		m := modelByID(t, Build(fixtureUpstream(t), embeddedFiles(t), time.Date(2027, 1, tc.day, 9, 0, 0, 0, time.UTC)), "openai/gpt-image-2")
+		hidden := map[string]string{}
+		for _, of := range m.Offers {
+			hidden[of.Provider] = of.Hidden
+		}
+		if !strings.Contains(m.Hidden, tc.model) || (tc.model == "") != (m.Hidden == "") || hidden[OpenAI] != tc.openai || hidden[OpenRouter] != tc.openrouter {
+			t.Errorf("gpt-image-2 on %d January: model hidden %q, offers %q; want %q, openai %q, openrouter %q", tc.day, m.Hidden, hidden, tc.model, tc.openai, tc.openrouter)
+		}
 	}
 	later := Build(fixtureUpstream(t), embeddedFiles(t), time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC))
 	if m := modelByID(t, later, "google/gemini-omni-1.1-flash"); !strings.Contains(m.Hidden, "shuts down 2026-12-03") {
@@ -398,6 +414,21 @@ func TestPlainWholeSentences(t *testing.T) {
 	} {
 		if got := plain(tc.in); got != tc.want {
 			t.Errorf("plain(%q)\n got %q\nwant %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+// Seedance 2.5 and 2.5 Flash take 4 to 30 s. OpenRouter also lists -1 since
+// 11 November, for the model to pick the length; framy showed it as a
+// length and priced it below zero, so the overlay excludes it.
+func TestSeedance25LengthsAreSeconds(t *testing.T) {
+	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
+	for _, id := range []string{"bytedance/seedance-2.5", "bytedance/seedance-2.5-flash"} {
+		for _, of := range modelByID(t, snap, id).Offers {
+			d := of.Params["duration"].Values
+			if len(d) != 27 || fmt.Sprint(d[0]) != "4" || fmt.Sprint(d[len(d)-1]) != "30" || slices.ContainsFunc(d, func(v any) bool { return fmt.Sprint(v) == "-1" }) {
+				t.Errorf("%s: durations %v, want 4 to 30 s without -1", of.ID, d)
+			}
 		}
 	}
 }

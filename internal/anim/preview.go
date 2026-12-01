@@ -33,7 +33,7 @@ const (
 type Preview struct {
 	Lang   string
 	Maker  string   // "Microsoft AI"
-	Model  string   // "MAI-Image-2.6 Flash"
+	Model  string   // "MAI-Image-2.7 Flash"
 	Aspect string   // the result's shape, "16:9"; empty when the model decides
 	Chips  []string // the other settings, short: "1K", "×1"
 	// Free is a run on the free allowance: Left of Limit are left, this run

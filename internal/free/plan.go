@@ -124,6 +124,37 @@ var (
 	plans = []Plan{ImageWords, ImageMAI, ImageKlein, VideoHeyGen, VideoGrok, VideoEdit}
 )
 
+// former are the models the allowance ran before and runs no more, each with
+// the model in its place. A draft made on one before the change is refused
+// with both named, and a default model set to one counts as none, so the
+// person gets the free model as before (#64).
+var former = map[string]string{
+	"microsoft/mai-image-2.6-flash": ImageMAI.Model,
+}
+
+// Former is the model in the place of one the allowance ran before, or false
+// for a model it never ran or still runs.
+func Former(model string) (now string, ok bool) {
+	now, ok = former[model]
+	return now, ok
+}
+
+// FormerModels are the OpenRouter ids of the models the allowance ran before,
+// sorted.
+func FormerModels() []string { return slices.Sorted(maps.Keys(former)) }
+
+// NotOnAllowance is the refusal of a free run on an offer the allowance does
+// not run. When the offer's model was on it before, the refusal names that
+// model and the one in its place.
+func NotOnAllowance(offer string) *NotFreeError {
+	for was, now := range former {
+		if offer == catalog.OfferID(catalog.OpenRouter, was) {
+			return &NotFreeError{Reason: was + " is no longer a model of the free allowance; " + now + " is", Was: was, Now: now}
+		}
+	}
+	return &NotFreeError{Reason: offer + " is not a model of the free allowance"}
+}
+
 func sourceOf(p Plan, seconds float64) Plan {
 	p.MaxSourceSeconds = seconds
 	return p

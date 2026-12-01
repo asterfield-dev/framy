@@ -26,7 +26,7 @@ func TestBrowserSliderSaysTheValue(t *testing.T) {
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
 	await toVideo();
-	await chooseFam("Kling Video");
+	await chooseFam("Wan 3.0");
 	const row = () => document.querySelector("#how [data-k='h-f-duration']");
 	const r = row().querySelector("input[type=range]"), said = () => [r.getAttribute("aria-valuetext"), row().querySelector(".rline b").textContent, r.value];
 	const before = said();
@@ -160,7 +160,7 @@ func TestBrowserSliderKeepsFocus(t *testing.T) {
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	js[bool](t, ctx, pageHelpers+pickerHelpers+`
 	await toVideo();
-	await chooseFam("Kling Video");
+	await chooseFam("Wan 3.0");
 	document.querySelector("#how [data-k='h-f-duration'] input[type=range]").focus();
 	return true;`)
 	last := focused(t, ctx)["value"]
