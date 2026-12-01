@@ -185,7 +185,9 @@ const (
 	// The server's CLI (CLIRelease). The site answers it on
 	// CLILatestPath when the image carries no builds of the CLI, as a
 	// laptop's go run does not.
-	ErrNoCLIBuild = "no_cli_build" // the server carries no build of the CLI, or none for this system
+	ErrNoCLIBuild       = "no_cli_build"      // the server carries no build of the CLI, or none for this system
+	ErrDevBuild         = "dev_build"         // CLI only: framy update on a development build, or from a server that runs one
+	ErrChecksumMismatch = "checksum_mismatch" // CLI only: a download differs from the server's checksum or the GitHub Release's, or the Release has none for it
 
 	ErrAuthorizationPending = "authorization_pending"
 	ErrSlowDown             = "slow_down"
@@ -248,6 +250,25 @@ const (
 	// ExtraKeys is the settings framy config takes, with the usage error
 	// for a setting it does not know.
 	ExtraKeys = "keys"
+	// ExtraUpdate is the Update of a framy update that replaced the binary
+	// and then failed at framy skill install.
+	ExtraUpdate = "update"
+	// ExtraLatest is the version the server runs, of dev_build when the
+	// server's is a development build.
+	ExtraLatest = "latest"
+	// ExtraSource is what a checksum_mismatch of framy update compared the
+	// download with: ChecksumServer or ChecksumGitHub.
+	ExtraSource = "source"
+)
+
+// What extra.source of checksum_mismatch says.
+const (
+	// ChecksumServer: the download is not what the server's latest.json
+	// says, a download that went wrong on the way.
+	ChecksumServer = "server"
+	// ChecksumGitHub: the server's build is not the GitHub Release's, or
+	// the Release has no checksum for it.
+	ChecksumGitHub = "github"
 )
 
 // Check is one check of framy doctor: in its data, and in extra.checks
@@ -315,6 +336,8 @@ var exitCodes = map[string]int{
 	ErrConfigUnreadable:     ExitPerson,
 	ErrLocal:                ExitFailed,
 	ErrNoCLIBuild:           ExitFailed,
+	ErrDevBuild:             ExitPerson,
+	ErrChecksumMismatch:     ExitFailed,
 	ErrCancelled:            ExitFailed,
 	ErrExpired:              ExitFailed,
 	ErrAuthorizationPending: ExitPerson,
@@ -624,6 +647,12 @@ const (
 	// v<version>/: the installer and framy update compare the server's
 	// files with the SHA256SUMS there.
 	CLIReleases = "https://github.com/asterfield-dev/framy/releases/download"
+	// InstallShPath is the installer for macOS and Linux, run as
+	// curl -fsSL <site>/install.sh | sh; InstallPS1Path the one for
+	// Windows, run as irm <site>/install.ps1 | iex. Both are text with the
+	// site's SITE_URL and version written in, 503 without SITE_URL.
+	InstallShPath  = "/install.sh"
+	InstallPS1Path = "/install.ps1"
 )
 
 // CLITarget is a system the CLI is built for, as GOOS and GOARCH name it.
@@ -694,6 +723,38 @@ type CLIFile struct {
 	SHA256 string `json:"sha256"`
 	Bytes  int64  `json:"bytes"`
 }
+
+// Update is the data of framy update: what it found on the server, and
+// what it did. With --check, or when the server's version is not newer,
+// Updated is false and nothing changed.
+type Update struct {
+	// Server is the server it asked, FRAMY_URL.
+	Server string `json:"server"`
+	// Current is this CLI's version before the update, Latest the
+	// server's.
+	Current string `json:"current"`
+	Latest  string `json:"latest"`
+	// Newer: the server's version is newer than this CLI's.
+	Newer   bool `json:"newer"`
+	Updated bool `json:"updated"`
+	// Path is the binary that was replaced, and SHA256 the new one's.
+	Path   string `json:"path,omitempty"`
+	SHA256 string `json:"sha256,omitempty"`
+	// GitHub is what the check against the GitHub Release found:
+	// GitHubMatch, or GitHubUnreachable, which Notes explains.
+	GitHub string `json:"github,omitempty"`
+	// Skill is the data of the new binary's framy skill install, absent
+	// when that version has no such command (Notes says so).
+	Skill json.RawMessage `json:"skill,omitempty"`
+	// Notes are what the agent should tell the person.
+	Notes []string `json:"notes,omitempty"`
+}
+
+// What Update.GitHub says.
+const (
+	GitHubMatch       = "match"
+	GitHubUnreachable = "unreachable"
+)
 
 // Meta is GET meta.
 type Meta struct {
