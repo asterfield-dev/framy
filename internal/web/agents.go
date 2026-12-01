@@ -51,7 +51,7 @@ var agentCommands = []command{
 	{"framy wait <run>…", "Wait for runs, with a heartbeat; it stops waiting after 100 s by default, the runs go on, and it is safe to call again"},
 	{"framy get <run>", "A run's state, and its files"},
 	{"framy jobs", "The person's recent runs"},
-	{"framy cancel <run>", "Cancel a queued run"},
+	{"framy cancel <run>", "Cancel a run's queued jobs"},
 	{"framy again", "Repeat a run"},
 	{"framy vary", "Repeat a run with new seeds"},
 	{"framy sheet", "A contact sheet on demand"},
@@ -60,6 +60,7 @@ var agentCommands = []command{
 	{"framy update", "Replace the binary and the skill with the server's version"},
 	{"framy doctor", "Check the install, the token, the server, the version, the skill"},
 	{"framy config", "`get`, `set`, `list`: the default payer, the output folder, the sheet"},
+	{"framy version", "The version"},
 }
 
 // agentSteps is the pipeline an agent follows, in the words of the skill.

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 
@@ -217,22 +218,97 @@ func TestAgentPromptKeepsItsCommands(t *testing.T) {
 	}
 }
 
-// The tables of /agents and /llms.txt follow docs/agents.md: each command
-// they list is one the contract names.
-func TestAgentCommandsAreTheContracts(t *testing.T) {
+// section is the lines of a "## name" section of docs/agents.md.
+func docSection(t *testing.T, name string) []string {
+	t.Helper()
 	doc, err := os.ReadFile("../../docs/agents.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range agentCommands {
-		name := strings.Fields(c.Cmd)[:2]
-		if !strings.Contains(string(doc), strings.Join(name, " ")) {
-			t.Errorf("docs/agents.md does not name %q", c.Cmd)
+	var out []string
+	in := false
+	for _, l := range strings.Split(string(doc), "\n") {
+		if strings.HasPrefix(l, "## ") {
+			in = l == "## "+name
+			continue
+		}
+		if in {
+			out = append(out, l)
 		}
 	}
+	if len(out) == 0 {
+		t.Fatalf("docs/agents.md has no section %q", name)
+	}
+	return out
+}
+
+// tableRows is the rows of the first table of a section, as their cells,
+// without the header and the rule under it.
+func tableRows(lines []string) [][]string {
+	var rows [][]string
+	for _, l := range lines {
+		if !strings.HasPrefix(l, "|") {
+			if len(rows) > 0 {
+				break
+			}
+			continue
+		}
+		cells := strings.Split(strings.Trim(l, "|"), "|")
+		for i := range cells {
+			cells[i] = strings.TrimSpace(cells[i])
+		}
+		rows = append(rows, cells)
+	}
+	if len(rows) < 2 {
+		return nil
+	}
+	return rows[2:]
+}
+
+// The tables of /agents and /llms.txt follow docs/agents.md, both ways: a
+// command the contract lists is on the page, and a command on the page is one
+// the contract lists. The first cell of a row names one or more commands,
+// "`framy login`, `logout`" being two.
+func TestAgentCommandsAreTheContracts(t *testing.T) {
+	var want []string
+	for _, row := range tableRows(docSection(t, "Commands")) {
+		prefix := ""
+		for _, m := range regexp.MustCompile("`([^`]+)`").FindAllStringSubmatch(row[0], -1) {
+			words := strings.Fields(m[1])
+			if words[0] == "framy" {
+				prefix = "framy "
+				words = words[1:]
+			}
+			want = append(want, prefix+words[0])
+		}
+	}
+	var got []string
+	for _, c := range agentCommands {
+		f := strings.Fields(c.Cmd)
+		got = append(got, f[0]+" "+f[1])
+	}
+	// "framy login" and "framy logout" are one row of the contract and two of the page.
+	sort.Strings(want)
+	sort.Strings(got)
+	if strings.Join(want, ", ") != strings.Join(got, ", ") {
+		t.Errorf("the commands of docs/agents.md are\n%v\nthose of the page are\n%v", want, got)
+	}
 	for _, step := range agentSteps {
-		if strings.Contains(step, "—") {
+		if strings.Contains(step, "\u2014") {
 			t.Errorf("an em dash in %q", step)
+		}
+	}
+}
+
+// What framy gives an agent is the table of "Why agents", word for word.
+func TestAgentNeedsAreTheContracts(t *testing.T) {
+	rows := tableRows(docSection(t, "Why agents"))
+	if len(rows) != len(agentNeeds) {
+		t.Fatalf("docs/agents.md has %d rows, the page %d", len(rows), len(agentNeeds))
+	}
+	for i, row := range rows {
+		if row[0] != agentNeeds[i].Need || row[1] != agentNeeds[i].Gives {
+			t.Errorf("row %d of docs/agents.md is %q | %q, the page's is %q | %q", i+1, row[0], row[1], agentNeeds[i].Need, agentNeeds[i].Gives)
 		}
 	}
 }
