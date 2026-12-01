@@ -37,6 +37,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/chat"
 	"github.com/asterfield-dev/framy/internal/db"
@@ -194,6 +195,9 @@ type Config struct {
 	Files   Files
 	// Videos is nil while framy keeps no files: the clip routes answer 503.
 	Videos Videos
+	// Sheets is nil while framy keeps no files: asking for a contact sheet
+	// answers 503.
+	Sheets Sheets
 	// Sharing is nil without the bot's flow: sharing answers 503.
 	Sharing Sharing
 	// Keys is nil without a KEK file, which is no connection for anyone.
@@ -339,6 +343,10 @@ func (a *API) Register(site *web.Server) {
 	site.HandleFunc("POST /api/files/{id}/last-frame", a.lastFrame, web.Limit(web.ClassUpload),
 		web.Deadlines(10*time.Second, 3*time.Minute))
 	site.HandleFunc("POST /api/files/{id}/share", a.share, web.Limit(web.ClassJob))
+	// A contact sheet reads its files from the bucket and works on them as
+	// a last frame does (docs/agents.md, Sheets).
+	site.HandleFunc("POST "+agentapi.PathPrefix+"sheets", a.sheet, web.Limit(web.ClassUpload), web.Body(smallBody),
+		web.Deadlines(10*time.Second, 3*time.Minute))
 	site.HandleFunc("POST /api/jobs", a.create, web.Limit(web.ClassJob))
 	site.HandleFunc("POST /api/batches", a.createBatch, web.Limit(web.ClassJob))
 	site.HandleFunc("GET /api/jobs", a.history)

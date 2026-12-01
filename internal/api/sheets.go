@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: Apache-2.0
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/asterfield-dev/framy/internal/agentapi"
+	"github.com/asterfield-dev/framy/internal/media"
+	"github.com/asterfield-dev/framy/internal/storage"
+)
+
+// Sheets draws contact sheets of a person's runs and files: storage.Store.
+type Sheets interface {
+	Sheet(ctx context.Context, userID int64, req storage.SheetRequest, gate storage.Gate) (storage.Sheet, error)
+}
+
+// sheetDeadline bounds the drawing of one sheet, which a client that left
+// does not stop: asking again finds it kept. It stays under the route's
+// write deadline.
+const sheetDeadline = 150 * time.Second
+
+// sheetSides is the long side of a cell, in px, at each density.
+var sheetSides = map[string]int{
+	agentapi.DensityLow:  192,
+	agentapi.DensityMid:  320,
+	agentapi.DensityHigh: 512,
+}
+
+// errClipSlots: every slot clips are worked in stayed taken while a sheet
+// waited.
+var errClipSlots = errors.New("every clip slot is taken")
+
+// sheet answers POST /api/agent/v1/sheets: a contact sheet of a run's
+// results or of files of the person's, drawn once and kept (docs/agents.md,
+// Sheets). 201 when this request drew it, 200 when it was kept before.
+func (a *API) sheet(w http.ResponseWriter, r *http.Request) {
+	user, ok := a.person(w, r)
+	if !ok {
+		return
+	}
+	var body agentapi.SheetRequest
+	if e := decodeSmall(r, &body); e != nil {
+		e.write(w)
+		return
+	}
+	req, e := sheetRequestOf(body)
+	if e != nil {
+		e.write(w)
+		return
+	}
+	if a.cfg.Sheets == nil {
+		storageDown(w)
+		return
+	}
+	// The drawing outlives a client that leaves, so the slot it waits for
+	// is given up only when the client leaves first.
+	ctx, cancel := context.WithTimeout(a.bg, sheetDeadline)
+	defer cancel()
+	gate := func(ctx context.Context) (func(), error) { return a.clipSlot(ctx, r.Context()) }
+	sh, err := a.cfg.Sheets.Sheet(ctx, user, req, gate)
+	if err != nil {
+		if r.Context().Err() == nil {
+			a.sheetFailed(r, err).write(w)
+		}
+		return
+	}
+	status := http.StatusOK
+	if sh.Made {
+		status = http.StatusCreated
+	}
+	writeJSON(w, status, sheetJSONOf(sh))
+}
+
+// sheetRequestOf checks body and fills its defaults.
+func sheetRequestOf(body agentapi.SheetRequest) (storage.SheetRequest, *apiError) {
+	req := storage.SheetRequest{Run: body.Run, Files: body.Files, Frames: body.Frames}
+	switch {
+	case body.Run < 0:
+		return req, badRequest("run", "run is the id of a run of yours")
+	case body.Run > 0 && len(body.Files) > 0:
+		return req, badRequest("", "a sheet is of a run or of files, not both")
+	case body.Run == 0 && len(body.Files) == 0:
+		return req, badRequest("", "name a run, or the files to show")
+	case len(body.Files) > agentapi.SheetCellsMax:
+		return req, badRequest("files", fmt.Sprintf("a sheet shows at most %d files", agentapi.SheetCellsMax))
+	}
+	seen := make(map[int64]bool, len(body.Files))
+	for _, id := range body.Files {
+		switch {
+		case id <= 0:
+			return req, badRequest("files", "files are ids of files of yours")
+		case seen[id]:
+			return req, badRequest("files", fmt.Sprintf("file %d is named twice", id))
+		}
+		seen[id] = true
+	}
+	if req.Frames == 0 {
+		req.Frames = agentapi.SheetFramesDefault
+	}
+	if req.Frames < agentapi.SheetFramesMin || req.Frames > agentapi.SheetFramesMax {
+		return req, newError(http.StatusBadRequest, agentapi.ErrBadValue,
+			fmt.Sprintf("frames is from %d to %d", agentapi.SheetFramesMin, agentapi.SheetFramesMax)).
+			with("field", "frames").with("min", agentapi.SheetFramesMin).with("max", agentapi.SheetFramesMax)
+	}
+	density := body.Density
+	if density == "" {
+		density = agentapi.DensityMid
+	}
+	side, ok := sheetSides[density]
+	if !ok {
+		return req, newError(http.StatusBadRequest, agentapi.ErrBadValue, "density is low, mid or high").
+			with("field", "density").with("allowed", []string{agentapi.DensityLow, agentapi.DensityMid, agentapi.DensityHigh})
+	}
+	req.Side = side
+	return req, nil
+}
+
+// clipSlot waits up to UploadWait for one of the slots clips are worked
+// in, as a last frame does: storage.Gate. It gives up when the drawing's
+// ctx ends or the client leaves.
+func (a *API) clipSlot(ctx, client context.Context) (func(), error) {
+	wait := time.NewTimer(a.cfg.UploadWait)
+	defer wait.Stop()
+	select {
+	case a.videos.slots <- struct{}{}:
+		return func() { <-a.videos.slots }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-client.Done():
+		return nil, client.Err()
+	case <-wait.C:
+		return nil, errClipSlots
+	}
+}
+
+// sheetFailed is the answer to what drawing a sheet ran into.
+func (a *API) sheetFailed(r *http.Request, err error) *apiError {
+	var file *storage.FileError
+	e := a.sheetError(r, err)
+	if errors.As(err, &file) && e.status != http.StatusInternalServerError {
+		e.with("file", file.File)
+	}
+	return e
+}
+
+func (a *API) sheetError(r *http.Request, err error) *apiError {
+	switch {
+	case errors.Is(err, errClipSlots):
+		a.full(fullClipSlots)
+		e := newError(http.StatusServiceUnavailable, codeBusy, "clips are being worked on; try again in a moment")
+		e.retryAfter = 3 * time.Second
+		return e
+	case errors.Is(err, storage.ErrNotFound):
+		return newError(http.StatusNotFound, codeNotFound, "no such run or file of yours")
+	case errors.Is(err, storage.ErrRunActive):
+		return newError(http.StatusConflict, codeJobActive, "the run has not finished; ask for its sheet once it has")
+	case errors.Is(err, storage.ErrNoResults):
+		return newError(http.StatusNotFound, codeNotFound, "the run made no files")
+	case errors.Is(err, storage.ErrNoPicture):
+		return newError(http.StatusUnprocessableEntity, codeUnsupportedType, "a sheet shows pictures and clips, not sounds or other sheets")
+	case errors.Is(err, storage.ErrTooManyCells):
+		return badRequest("", fmt.Sprintf("a sheet shows at most %d files; the run made more", agentapi.SheetCellsMax))
+	case errors.Is(err, media.ErrTooLarge), errors.Is(err, media.ErrVideoTooLarge):
+		return newError(http.StatusUnprocessableEntity, codePictureTooLarge, "the file has too many pixels for a sheet")
+	case errors.Is(err, media.ErrUnsupported), errors.Is(err, media.ErrUnsupportedVideo):
+		return newError(http.StatusUnprocessableEntity, codeUnsupportedType, "a sheet cannot show the file")
+	case errors.Is(err, media.ErrUnreadable), errors.Is(err, media.ErrUnreadableVideo):
+		return newError(http.StatusUnprocessableEntity, codeUnreadable, "the file cannot be read")
+	case errors.Is(err, context.Canceled):
+		e := newError(http.StatusServiceUnavailable, codeShuttingDown, "framy restarted while the sheet was drawn; ask again")
+		e.retryAfter = 10 * time.Second
+		return e
+	case errors.Is(err, context.DeadlineExceeded):
+		e := newError(http.StatusServiceUnavailable, codeBusy, "the sheet took too long; try again, or with fewer frames")
+		e.retryAfter = 10 * time.Second
+		return e
+	}
+	return a.internalError(r, err)
+}
+
+func sheetJSONOf(sh storage.Sheet) agentapi.Sheet {
+	out := agentapi.Sheet{
+		File: agentapi.File{
+			ID: sh.Asset.ID, ContentType: sh.Asset.ContentType, Bytes: sh.Asset.Bytes,
+			Width: sh.Asset.Width, Height: sh.Asset.Height, URL: sh.URL,
+		},
+		Cells: make([]agentapi.SheetCell, len(sh.Cells)),
+	}
+	for i, c := range sh.Cells {
+		out.Cells[i] = agentapi.SheetCell{N: c.N, File: c.File, Result: c.Result, At: c.At}
+	}
+	return out
+}

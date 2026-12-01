@@ -321,8 +321,9 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	var links api.Links
 	var kept api.Files
 	var clips api.Videos
+	var sheets api.Sheets
 	if files != nil {
-		uploads, links, kept, clips = files, files, files, files
+		uploads, links, kept, clips, sheets = files, files, files, files, files
 	}
 	// Send to Telegram (#37): the flow prepares a result for shareMessage and
 	// serves Telegram the files of the ones it never sent. The wait for a
@@ -333,7 +334,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		site.HandleFunc("GET "+chat.SharePath+"{token}", flow.ServeShare, web.Deadlines(10*time.Second, time.Minute))
 	}
 	jobAPI, err := api.New(api.Config{
-		Pool: store.Pool(), Queue: queue, Store: store, Uploads: uploads, Links: links, Files: kept, Videos: clips, Keys: people,
+		Pool: store.Pool(), Queue: queue, Store: store, Uploads: uploads, Links: links, Files: kept, Videos: clips, Sheets: sheets, Keys: people,
 		Allowance: allowance, Person: signIn.Identify, Sharing: sharing, Log: log.With("component", "api"),
 		Revoke: func(ctx context.Context, userID int64) error {
 			_, err := signIn.RevokeAll(ctx, userID)
