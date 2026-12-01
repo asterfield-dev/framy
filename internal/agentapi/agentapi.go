@@ -146,11 +146,17 @@ const (
 // Where a resolved field's value came from, and where a card's default
 // comes from.
 const (
-	SetByYou      = "you"
-	SetByDefault  = "default"
-	SetByInput    = "input"     // aspect from the start frame
-	SetByPlan     = "free_plan" // a field the free plan locks
-	SetByProvider = "provider"  // not sent: the provider decides
+	SetByYou     = "you"
+	SetByDefault = "default"
+	// SetByInput: from the files, as aspect from the start frame or Veo's
+	// 8 s from a reference.
+	SetByInput = "input"
+	SetByPlan  = "free_plan" // a field the free plan locks
+	// SetByDerived: framy chose it to go with another field the agent set,
+	// as aspect 16:9 for --res 4K, which does not come at the default 1:1.
+	// Only a resolved field has it, never a card's default.
+	SetByDerived  = "derived"
+	SetByProvider = "provider" // not sent: the provider decides
 )
 
 // Error codes of the agent API, of device sign-in and of the CLI, beside the
@@ -173,12 +179,108 @@ const (
 	ErrWaitTimeout      = "wait_timeout"      // CLI only: the wait ended and runs go on; CLIError.Runs
 	ErrCancelled        = "cancelled"         // a job was cancelled, by the person or the agent
 	ErrExpired          = "expired"           // a job ended because the provider did not finish in time
+	ErrNoResults        = "no_results"        // POST sheets: the run ended without a file to show
+
+	// The CLI's own, for what it meets before the server or without an
+	// answer of framy's.
+	ErrServerTooOld      = "server_too_old"     // CLI only: a 404 or 405 that is not framy's JSON; the server predates the route
+	ErrBadResponse       = "bad_response"       // CLI only: a 2xx the CLI cannot read
+	ErrHTTP              = "http_error"         // CLI only: a status that carries no code of framy's and no rule of its own
+	ErrCredentialsUnsafe = "credentials_unsafe" // CLI only: the token file is readable by others; the person makes it 0600
+	ErrConfigUnreadable  = "config_unreadable"  // CLI only: config.json or the folder of the CLI's files cannot be read
+	ErrLocal             = "local_error"        // CLI only: the CLI failed on this machine, as a file it could not write
 
 	ErrAuthorizationPending = "authorization_pending"
 	ErrSlowDown             = "slow_down"
 	ErrAccessDenied         = "access_denied"
 	ErrExpiredToken         = "expired_token"
 )
+
+// Codes of the site's API, of its sign-in and of the job classes that the
+// CLI names itself: it gives the first four to an answer that is not
+// framy's JSON or to a stopped command, and its hints are keyed on the
+// rest. Every code the CLI writes is a constant of this package; a test in
+// internal/cli refuses a literal.
+const (
+	ErrSignIn            = "sign_in"            // nobody signed in, or a token the server or the CLI refuses
+	ErrBadRequest        = "bad_request"        // a request the server cannot read as it is; Field. The CLI gives it to a local file of a type the server refuses
+	ErrInterrupted       = "interrupted"        // the command was stopped (the job class of a stopped job)
+	ErrUnavailable       = "unavailable"        // framy or a provider is down; a 5xx in front of framy
+	ErrTooLarge          = "too_large"          // a body over the limit; a 413 in front of framy
+	ErrInitDataExpired   = "init_data_expired"  // the Mini App's sign-in is too old
+	ErrInitDataInvalid   = "init_data_invalid"  // the Mini App's sign-in does not check out
+	ErrFreeLimit         = "free_limit"         // no free slot left; frees_at
+	ErrFreeClosed        = "free_closed"        // the free allowance is closed
+	ErrNotFree           = "not_free"           // the run does not fit a free plan
+	ErrNoConnection      = "no_connection"      // no key of that provider is connected
+	ErrConnectionInvalid = "connection_invalid" // the connected key is marked invalid
+	ErrKeyUnreadable     = "key_unreadable"     // the key cannot be decrypted
+	ErrKeyRejected       = "key_rejected"       // the provider refused the key
+	ErrKeyForbidden      = "key_forbidden"      // the key may not use the model
+	ErrKeyRegion         = "key_region"         // the provider refuses the key's region
+	ErrUnknownOffer      = "unknown_offer"      // no offer of the model has that provider
+	ErrUnknownSetting    = "unknown_setting"    // the offer has no such setting
+)
+
+// Keys of CLIError.Extra for the CLI's own codes (docs/agents.md, Output).
+const (
+	// authorization_pending of framy login: the code for the person, and
+	// Resumed, which says the code is one an earlier framy login gave
+	// (false: give the person the link; true: they have it, run framy
+	// login again).
+	ExtraUserCode                = "user_code"
+	ExtraVerificationURI         = "verification_uri"
+	ExtraVerificationURIComplete = "verification_uri_complete"
+	ExtraExpiresAt               = "expires_at"
+	ExtraBrowser                 = "browser" // the CLI opened the link in a browser on this machine
+	ExtraResumed                 = "resumed"
+	// ExtraRetryAfter is the seconds of a Retry-After the CLI did not wait
+	// out, because it did not fit the command's time.
+	ExtraRetryAfter = "retry_after"
+	// ExtraChecks is framy doctor's every check, []Check.
+	ExtraChecks = "checks"
+	// ExtraRemoved is the token file logout deleted the token from, when
+	// the server could not end the session.
+	ExtraRemoved = "removed"
+	// ExtraPath is the file of credentials_unsafe.
+	ExtraPath = "path"
+	// cli_too_old: this CLI's version, the oldest the server serves
+	// (meta.min_cli: what to update to at least) and the server's version.
+	ExtraCLI    = "cli"
+	ExtraMinCLI = "min_cli"
+	ExtraServer = "server"
+	// ExtraKeys is the settings framy config takes, with the usage error
+	// for a setting it does not know.
+	ExtraKeys = "keys"
+)
+
+// Check is one check of framy doctor: in its data, and in extra.checks
+// when one failed. A failed check has the code its failure would have, and
+// doctor exits with the first one's.
+type Check struct {
+	Name   string `json:"name"`
+	Result string `json:"result"` // CheckOK, CheckWarn, CheckFail, CheckSkip
+	Detail string `json:"detail"`
+	Code   string `json:"code,omitempty"`
+	Hint   string `json:"hint,omitempty"`
+}
+
+// Results of a Check.
+const (
+	CheckOK   = "ok"
+	CheckWarn = "warn"
+	CheckFail = "fail"
+	CheckSkip = "skip"
+)
+
+// IdempotencyKeyLife is how long the CLI keeps the Idempotency-Key of a
+// request that starts something when its outcome is unknown: no answer, a
+// reset, a timeout, an interrupted command, a 5xx, or a 2xx whose body
+// could not be read. Any read 2xx or 4xx forgets it. The key is kept by the
+// request's content, so the same command run again within it, after exit 6
+// say, sends the same key, and the server answers with the run the first
+// one started instead of starting another.
+const IdempotencyKeyLife = 10 * time.Minute
 
 // Exit codes of the CLI (docs/agents.md, Output).
 const (
@@ -210,8 +312,15 @@ var exitCodes = map[string]int{
 	ErrNetwork:              ExitUnavailable,
 	ErrUsage:                ExitUsage,
 	ErrWaitTimeout:          ExitWaitTimeout,
+	ErrServerTooOld:         ExitFailed,
+	ErrBadResponse:          ExitFailed,
+	ErrHTTP:                 ExitFailed,
+	ErrCredentialsUnsafe:    ExitPerson,
+	ErrConfigUnreadable:     ExitPerson,
+	ErrLocal:                ExitFailed,
 	ErrCancelled:            ExitFailed,
 	ErrExpired:              ExitFailed,
+	ErrNoResults:            ExitRefused,
 	ErrAuthorizationPending: ExitPerson,
 	ErrSlowDown:             ExitUnavailable,
 	ErrAccessDenied:         ExitPerson,
@@ -220,53 +329,53 @@ var exitCodes = map[string]int{
 	// The site's API (internal/api).
 	"bad_cut":              ExitRefused,
 	"bad_key":              ExitRefused,
-	"bad_request":          ExitUsage,
+	ErrBadRequest:          ExitUsage,
 	"busy":                 ExitUnavailable,
 	"cannot_continue":      ExitRefused,
 	"check_unavailable":    ExitUnavailable,
-	"connection_invalid":   ExitMoney,
+	ErrConnectionInvalid:   ExitMoney,
 	"frame_too_large":      ExitRefused,
-	"free_closed":          ExitMoney,
-	"free_limit":           ExitMoney,
+	ErrFreeClosed:          ExitMoney,
+	ErrFreeLimit:           ExitMoney,
 	"internal":             ExitFailed,
 	"job_active":           ExitRefused,
 	"job_draft":            ExitRefused,
 	"job_running":          ExitRefused,
 	"jobs_active":          ExitRefused,
-	"key_forbidden":        ExitMoney,
+	ErrKeyForbidden:        ExitMoney,
 	"key_in_prompt":        ExitRefused,
 	"key_in_use":           ExitRefused,
-	"key_region":           ExitMoney,
-	"key_rejected":         ExitMoney,
-	"key_unreadable":       ExitMoney,
+	ErrKeyRegion:           ExitMoney,
+	ErrKeyRejected:         ExitMoney,
+	ErrKeyUnreadable:       ExitMoney,
 	"keys_off":             ExitMoney,
-	"no_connection":        ExitMoney,
+	ErrNoConnection:        ExitMoney,
 	"no_upload":            ExitRefused,
 	"not_a_video":          ExitRefused,
 	"not_found":            ExitUsage,
-	"not_free":             ExitMoney,
+	ErrNotFree:             ExitMoney,
 	"not_shareable":        ExitRefused,
 	"picture_too_large":    ExitRefused,
 	"price_changed":        ExitMoney,
 	"shutting_down":        ExitUnavailable,
-	"sign_in":              ExitPerson,
+	ErrSignIn:              ExitPerson,
 	"storage_unavailable":  ExitUnavailable,
 	"telegram_unavailable": ExitUnavailable,
-	"too_large":            ExitRefused,
+	ErrTooLarge:            ExitRefused,
 	"too_many_streams":     ExitUnavailable,
-	"unavailable":          ExitUnavailable,
+	ErrUnavailable:         ExitUnavailable,
 	"unknown_input":        ExitUsage,
-	"unknown_offer":        ExitUsage,
+	ErrUnknownOffer:        ExitUsage,
 	"unknown_provider":     ExitUsage,
-	"unknown_setting":      ExitRefused,
+	ErrUnknownSetting:      ExitRefused,
 	"unreadable":           ExitRefused,
 	"unsupported_type":     ExitRefused,
 	"video_too_long":       ExitRefused,
 	"wrong_inputs":         ExitRefused,
 
 	// Sign-in (internal/auth).
-	"init_data_expired": ExitPerson,
-	"init_data_invalid": ExitPerson,
+	ErrInitDataExpired: ExitPerson,
+	ErrInitDataInvalid: ExitPerson,
 
 	// Why a job failed (internal/jobs, Class): Run.Error.Code.
 	"money":           ExitMoney,
@@ -278,12 +387,19 @@ var exitCodes = map[string]int{
 	"invalid_request": ExitRefused,
 	"key":             ExitMoney,
 	"timeout":         ExitFailed,
-	"interrupted":     ExitFailed,
+	ErrInterrupted:    ExitFailed,
 	"storage":         ExitFailed,
 	"no_adapter":      ExitRefused,
 	"provider":        ExitFailed,
 	"draft_expired":   ExitFailed,
 	// rate_limited, unavailable and internal are above.
+}
+
+// Known says code is one the CLI maps to an exit code, as a test of the
+// skill needs to tell a code from any other word.
+func Known(code string) bool {
+	_, ok := exitCodes[code]
+	return ok
 }
 
 // ExitCode is the CLI's exit code for an error code; ExitFailed for a code
@@ -449,10 +565,16 @@ type CLIError struct {
 	Plan        *Plan      `json:"plan,omitempty"`
 	FreesAt     *time.Time `json:"frees_at,omitempty"`
 	// Card comes with inspect_first: the whole card the agent must read.
+	// It comes with local_error too when the CLI showed the card but could
+	// not record that it did (its cache folder cannot be written), so that
+	// the agent is not refused again and again.
 	Card *Card `json:"card,omitempty"`
 	// Runs comes with a wait that timed out: the runs still going.
 	Runs []int64 `json:"runs,omitempty"`
-	// Extra is what the server's error said beyond the fields above.
+	// Extra is what the server's error said beyond the fields above, and
+	// the details of the CLI's own codes: doctor's checks, the code of a
+	// sign-in that is still waiting, the seconds of a Retry-After the CLI
+	// did not wait out.
 	Extra map[string]json.RawMessage `json:"extra,omitempty"`
 }
 
@@ -486,8 +608,9 @@ const (
 // Line is one line of NDJSON that the CLI prints while it waits (framy
 // wait, and a run without --no-wait). The last line is LineResult: OK with
 // Data, every run done; or not OK with Error, whose code is wait_timeout
-// (Runs still going, exit 7) or the code of the first job that failed, a
-// partial run included.
+// (Runs still going, exit 7) or the code of the first job that failed. A
+// partial run's result line is not OK and has its Error and, as well, Data:
+// the runs with the files that were made.
 type Line struct {
 	Event   string      `json:"event"`
 	Run     *Run        `json:"run,omitempty"`
@@ -502,6 +625,8 @@ type Line struct {
 type Meta struct {
 	API int `json:"api"`
 	// Server is the server's version, and the version of the CLI it serves.
+	// It and MinCLI are written alike, without the tag's v: 0.1.0-alpha.12.
+	// The CLI compares them as semantic versions.
 	Server string `json:"server"`
 	// MinCLI is the oldest CLI version the server still serves.
 	MinCLI          string     `json:"min_cli"`
@@ -557,8 +682,21 @@ type Estimate struct {
 	Shown float64 `json:"shown"`
 	// Label is the figure as the person reads it: "about $0.04".
 	Label string `json:"label"`
-	// Note says why the price is only a floor, for from.
+	// Note says why the price is only a floor, for from; on a card's price
+	// of one value, also what else it is priced at, where that is not the
+	// default ("at --aspect 16:9; 4K does not come at 1:1").
 	Note string `json:"note,omitempty"`
+	// Offer is the offer a card's price of one value is priced on, the
+	// first of the model's offers that takes the value.
+	Offer string `json:"offer,omitempty"`
+	// At is what a card's price was taken at beyond the card's defaults:
+	// each field whose value is not the card's default, by its name in the
+	// vocabulary ({"aspect": "16:9"} for a 4K price where 4K does not come
+	// at the default 1:1), and the sample files of a model that cannot run
+	// without, by role with a count ({"ref": 1}). Absent when the price is
+	// at the defaults with no file. Two prices compare only when their At
+	// is the same.
+	At map[string]any `json:"at,omitempty"`
 	// Discount is the share OpenRouter takes off the listed price, 0.4 for
 	// 40%; ListUSD the listed price.
 	Discount float64 `json:"discount,omitempty"`
@@ -606,6 +744,29 @@ type Models struct {
 	Models []ModelSummary `json:"models"`
 }
 
+// Picks is the data of framy pick: the models of GET models that fit the
+// need, best first, at most --limit of them. The CLI ranks them from the
+// list's data alone: with --fast the shortest typical time first; then
+// those that are current and that the person can pay for now, the
+// catalog's suggestions, the free allowance's models, the cheapest.
+type Picks struct {
+	Picks []Pick `json:"picks"`
+	// Fit is how many models fit the need; Picks are the first of them.
+	Fit int `json:"fit"`
+	// Next is the command that shows the first pick's card.
+	Next string `json:"next,omitempty"`
+}
+
+// Pick is one model of Picks with the reason for its place, one line the
+// CLI writes from the line's data: "suggested by framy; cheapest that
+// fits; payable now", and with --fast the typical time first, "typically
+// ~45 s; fastest that fits". The price and the typical time are the
+// line's own.
+type Pick struct {
+	ModelSummary
+	Reason string `json:"reason"`
+}
+
 // Card is GET models/{id}: everything an agent needs to run one model.
 type Card struct {
 	ModelInfo
@@ -631,8 +792,10 @@ type Card struct {
 
 // PaySource is one way to pay for a model.
 type PaySource struct {
-	Source    string `json:"source"` // free, openrouter, openai, gemini
-	Offer     string `json:"offer,omitempty"`
+	Source string `json:"source"` // free, openrouter, openai, gemini
+	Offer  string `json:"offer,omitempty"`
+	// Connected: the person has a key at the provider; for free, someone is
+	// signed in, since the allowance is everyone's.
 	Connected bool   `json:"connected"`
 	Last4     string `json:"last4,omitempty"`
 	// Status is the connection's status (valid, verified, needs_billing,
@@ -778,13 +941,15 @@ type ResolvedField struct {
 // Plan is what a run would be: the answer of POST quote, and the plan of a
 // run.
 type Plan struct {
-	Model    string          `json:"model"`
-	Kind     string          `json:"kind"`
-	Payer    Payer           `json:"payer"`
-	Fields   []ResolvedField `json:"fields"`
-	Unused   []string        `json:"unused,omitempty"`
-	Inputs   []Input         `json:"inputs,omitempty"`
-	Estimate Estimate        `json:"estimate"`
+	Model  string          `json:"model"`
+	Kind   string          `json:"kind"`
+	Payer  Payer           `json:"payer"`
+	Fields []ResolvedField `json:"fields"`
+	Unused []string        `json:"unused,omitempty"`
+	Inputs []Input         `json:"inputs,omitempty"`
+	// Estimate is the price of the whole run, every result of Count
+	// included, not of one result.
+	Estimate Estimate `json:"estimate"`
 	// Count is the results asked; Jobs how many jobs they take: 1 where
 	// the model makes them in one call, more where it does not.
 	Count int `json:"count"`

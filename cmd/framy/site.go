@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/asterfield-dev/framy/internal/agent"
 	"github.com/asterfield-dev/framy/internal/api"
 	"github.com/asterfield-dev/framy/internal/auth"
 	"github.com/asterfield-dev/framy/internal/chat"
@@ -34,6 +35,8 @@ type siteRoutes struct {
 	// without the chat flow.
 	share http.HandlerFunc
 	api   *api.API
+	// agent is the agent API under agentapi.PathPrefix (docs/agents.md).
+	agent *agent.API
 	// OpenRouter's video webhooks (#32), mounted when hooks are on.
 	hooks config.Hooks
 	pool  *pgxpool.Pool
@@ -84,5 +87,6 @@ func mountSite(site *web.Server, r siteRoutes) {
 	// job, reading it, and following it over SSE (#16), for whoever sign-in
 	// names.
 	r.api.Register(site)
+	r.agent.Register(site)
 	mountOpenRouterHook(site, r.hooks, r.pool, r.queue, r.log)
 }

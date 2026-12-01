@@ -18,6 +18,7 @@ import (
 	"github.com/asterfield-dev/tg"
 
 	catalogfiles "github.com/asterfield-dev/framy/catalog"
+	"github.com/asterfield-dev/framy/internal/agent"
 	"github.com/asterfield-dev/framy/internal/anim"
 	"github.com/asterfield-dev/framy/internal/api"
 	"github.com/asterfield-dev/framy/internal/auth"
@@ -292,8 +293,9 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	var links api.Links
 	var kept api.Files
 	var clips api.Videos
+	var sheets api.Sheets
 	if files != nil {
-		uploads, links, kept, clips = files, files, files, files
+		uploads, links, kept, clips, sheets = files, files, files, files, files
 	}
 	// Send to Telegram (#37): the flow prepares a result for shareMessage and
 	// serves Telegram the files of the ones it never sent.
@@ -303,7 +305,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		sharing, share = flow, flow.ServeShare
 	}
 	jobAPI, err := api.New(api.Config{
-		Pool: store.Pool(), Queue: queue, Store: store, Uploads: uploads, Links: links, Files: kept, Videos: clips, Keys: people,
+		Pool: store.Pool(), Queue: queue, Store: store, Uploads: uploads, Links: links, Files: kept, Videos: clips, Sheets: sheets, Keys: people,
 		Allowance: allowance, Person: signIn.Identify, Sharing: sharing, Log: log.With("component", "api"),
 		Revoke: func(ctx context.Context, userID int64) error {
 			_, err := signIn.RevokeAll(ctx, userID)
@@ -318,6 +320,12 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	if err != nil {
 		return err
 	}
+	// The agent API (docs/agents.md): the vocabulary, the model list and
+	// the cards, for anyone; the rest of it needs a person.
+	agentAPI := agent.New(agent.Config{
+		Store: store, Vocabulary: catalogFiles.Vocabulary, Person: signIn.Identify, Keys: people, Allowance: allowance,
+		Version: version, Log: log.With("component", "agent"),
+	})
 	// The listener ends with ctx, and ends every open stream with it, so that
 	// a stop is not held up by a connection that has no end of its own.
 	go jobAPI.Run(ctx)
@@ -330,7 +338,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		return err
 	}
 	mountSite(site, siteRoutes{
-		app: app, signIn: signIn, health: http.HandlerFunc(checks.Public), connect: connector, share: share, api: jobAPI,
+		app: app, signIn: signIn, health: http.HandlerFunc(checks.Public), connect: connector, share: share, api: jobAPI, agent: agentAPI,
 		hooks: cfg.Hooks, pool: store.Pool(), queue: queue, log: log,
 	})
 
@@ -409,6 +417,11 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	}
 	if keep.unused {
 		workers.Go(func() { sweepUnused(ctx, queue, files, log) })
+	}
+	if files != nil {
+		// What a drawing left under the stack's own prefix: the test bot's
+		// too, though it keeps no shared table.
+		workers.Go(func() { sweepStraySheets(ctx, files, log) })
 	}
 	if keep.sessions {
 		workers.Go(func() { sweepSessions(ctx, signIn, log) })
@@ -681,7 +694,8 @@ func outboxOf(cfg config.Config, client *tg.Client) *media.Work {
 
 // sweepUnused clears the drafts that ended without running and then
 // deletes the uploads no job takes within storage.UploadTTL, theirs among
-// them: at start and every hour. files is nil without R2.
+// them, and the contact sheets nobody asked for in storage.SheetTTL or
+// whose files are gone: at start and every hour. files is nil without R2.
 func sweepUnused(ctx context.Context, queue *jobs.Queue, files *storage.Store, log *slog.Logger) {
 	tick := time.NewTicker(time.Hour)
 	defer tick.Stop()
@@ -697,6 +711,31 @@ func sweepUnused(ctx context.Context, queue *jobs.Queue, files *storage.Store, l
 			} else if n > 0 {
 				log.Info("swept uploads no job took", "count", n)
 			}
+			if n, err := files.SweepSheets(ctx, storage.SheetTTL); err != nil {
+				log.Error("sweep contact sheets", "swept", n, "error", err)
+			} else if n > 0 {
+				log.Info("swept contact sheets", "count", n)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+// sweepStraySheets deletes the contact sheets' objects no row names under
+// the stack's prefix (storage.Store.SweepStraySheets): at start and every
+// hour.
+func sweepStraySheets(ctx context.Context, files *storage.Store, log *slog.Logger) {
+	tick := time.NewTicker(time.Hour)
+	defer tick.Stop()
+	for {
+		if n, err := files.SweepStraySheets(ctx); err != nil {
+			log.Error("sweep contact sheets no row names", "swept", n, "error", err)
+		} else if n > 0 {
+			log.Info("swept contact sheets no row names", "count", n)
 		}
 		select {
 		case <-ctx.Done():

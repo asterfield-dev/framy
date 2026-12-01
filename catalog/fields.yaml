@@ -1,0 +1,240 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The vocabulary of fields an agent uses (docs/agents.md, Fields): one name
+# means one thing on every model, its meaning is written once here, and the
+# server maps it to each offer's own parameters (internal/catalog,
+# fields.go). An agent never sees OpenRouter's or a maker's own names.
+#
+# A field lists the parameters of the catalog it stands for. A parameter is
+# mapped to exactly one field or role. One entry is a parameter's name, or:
+#
+#   param:  the parameter's name;
+#   part:   aspect or res, for a size such as 1536x1024, which is both: the
+#           model's sizes are the pairs of aspect and res it lists;
+#   unless: parameters beside which this one is a duplicate and is not
+#           shown, as Veo's size beside aspect_ratio and resolution;
+#   values: the field's value for each of the parameter's own, where they
+#           differ, as Krea's thinking_mode fast is effort low; any other
+#           value is the same word.
+#
+# trait: effort maps the parameter the model's effort names in the overlay
+# before the ones listed. values are an enum's own, in order, where the
+# vocabulary has a closed set: a parameter's value outside them is not
+# mapped, and the sync names it.
+#
+# type is enum, range, integer, boolean or text; a model's card says which
+# values or which range it takes. min and max bound a field whose parameter
+# only says that a model takes it, as OpenRouter's seed does.
+#
+# A parameter of a shown offer that no field or role maps is logged by the
+# hourly sync (catalog field not mapped) and shown on the model's card under
+# unmapped, and a run cannot set it. One that is left out on purpose is
+# listed under unmapped below, with why.
+
+fields:
+  - name: aspect
+    flag: --aspect
+    kinds: [image, video]
+    type: enum
+    meaning: The shape of the result as width to height, such as 16:9, or auto to keep the shape of the first input.
+    params:
+      - aspect_ratio
+      - {param: size, part: aspect, unless: [aspect_ratio, resolution]}
+
+  - name: res
+    flag: --res
+    kinds: [image, video]
+    type: enum
+    meaning: The level of detail. 512, 768, 1K, 1.5K, 2K or 4K for a picture, 360p to 4K for a video.
+    params:
+      - resolution
+      - {param: size, part: res, unless: [aspect_ratio, resolution]}
+
+  # Seedance 2.5 takes -1: the model picks the length.
+  - name: duration
+    flag: --duration
+    kinds: [video]
+    type: enum
+    unit: seconds
+    meaning: The length of the video, or auto to let the model pick it.
+    params:
+      - {param: duration, values: {auto: -1}}
+
+  # The ladder, least first, then auto, which leaves it to the model; each
+  # model takes a part. A quality whose values are off the ladder is not
+  # effort.
+  - name: effort
+    flag: --effort
+    kinds: [image]
+    type: enum
+    values: [minimal, low, medium, high, xhigh, max, auto]
+    trait: effort
+    meaning: How hard the model works on the result, from minimal to max, or auto to let the model decide; each model takes a part of the ladder. More effort costs more where the model bills it.
+    params:
+      - quality
+      - thinking_level
+      # Krea K3 Edit: fast is its default and least, ultra its most.
+      - {param: thinking_mode, values: {low: fast, high: high, max: ultra}}
+
+  - name: planning
+    flag: --planning
+    kinds: [image]
+    type: enum
+    values: [low, medium, high]
+    meaning: How much the model plans the layout before it draws. low for a small edit such as a new background, high for dense text and layouts.
+    params: [complexity]
+
+  - name: input_detail
+    flag: --input-detail
+    kinds: [image]
+    type: enum
+    values: [low, medium, high, max]
+    meaning: How closely the model reads the input pictures and clips, low to max. A lower level costs less and sees fewer details.
+    params:
+      # Gemini's ultra_high, for pictures only.
+      - {param: media_resolution, values: {max: ultra_high}}
+
+  # Above what one call of the model makes, a run is several jobs of one
+  # batch, as the site's frames are, at most several of each kind: the
+  # numbers of POST /api/batches (internal/api, maxImageFrames and
+  # maxVideoFrames).
+  - name: count
+    flag: --count
+    kinds: [image, video]
+    type: integer
+    unit: results
+    several: {image: 6, video: 4}
+    meaning: How many results one run makes.
+    params: [n]
+
+  - name: format
+    flag: --format
+    kinds: [image]
+    type: enum
+    values: [png, jpeg, webp, svg, gif]
+    meaning: The file type of the result.
+    params: [output_format]
+
+  - name: compression
+    flag: --compression
+    kinds: [image]
+    type: integer
+    meaning: How much a jpeg or webp is compressed, 0 to 100.
+    params: [output_compression]
+
+  - name: background
+    flag: --background
+    kinds: [image]
+    type: enum
+    values: [transparent, opaque, auto]
+    meaning: Whether the picture has a transparent background, or auto to let the model decide.
+    params: [background]
+
+  - name: gif_frames
+    flag: --gif-frames
+    kinds: [image]
+    type: integer
+    unit: frames
+    meaning: How many frames a GIF has.
+    params: [frame_count]
+
+  - name: gif_frame_ms
+    flag: --gif-frame-ms
+    kinds: [image]
+    type: integer
+    unit: ms
+    meaning: How long each frame of a GIF shows.
+    params: [frame_duration_ms]
+
+  - name: sound
+    flag: --sound
+    kinds: [video]
+    type: boolean
+    meaning: Make sound with the video.
+    params: [generate_audio]
+
+  - name: seed
+    flag: --seed
+    kinds: [image, video]
+    type: integer
+    min: 0
+    max: 2147483647
+    meaning: A whole number that makes a run repeatable. Without one, every run is new.
+    params: [seed]
+
+  # Google's Veo spells it in camel case, Kling and Wan in snake case.
+  - name: avoid
+    flag: --avoid
+    kinds: [video]
+    type: text
+    meaning: What must not appear in the result.
+    params: [negativePrompt, negative_prompt]
+
+  - name: search
+    flag: --search
+    kinds: [image]
+    type: boolean
+    meaning: Ground the picture in Google web search. The result comes with Google's search suggestions.
+    params: [google_search]
+
+  - name: image_search
+    flag: --image-search
+    kinds: [image]
+    type: boolean
+    meaning: Ground the picture in Google image search.
+    params: [image_search]
+
+  - name: upscale
+    flag: --upscale
+    kinds: [video]
+    type: range
+    unit: times
+    meaning: How many times larger the video becomes.
+    params: [upscale_factor]
+
+  # Black Forest Labs: creativity 0 is Precise, 1 is Creative.
+  - name: creativity
+    flag: --creativity
+    kinds: [video]
+    type: enum
+    values: [precise, creative]
+    meaning: precise keeps the source as it is; creative may invent detail.
+    params:
+      - {param: creativity, values: {precise: 0, creative: 1}}
+
+  # Not a parameter: the model's faster mode is a model of its own in the
+  # catalog (overlay fast_of), such as Wan 3.0 Prime for Wan 3.0.
+  - name: fast
+    flag: --fast
+    kinds: [image, video]
+    type: boolean
+    fast_mode: true
+    meaning: Run the model's faster mode, at its own price, where it has one.
+
+roles:
+  - name: ref
+    flag: --ref
+    media: [image, video, audio]
+    meaning: A reference the model follows, a picture, a clip or a sound, told apart by the file.
+    params: [input_references]
+
+  - name: start
+    flag: --start
+    media: [image]
+    meaning: The first frame of a video.
+    params: [{param: frame_images, value: first_frame}]
+
+  - name: end
+    flag: --end
+    media: [image]
+    meaning: The last frame of a video.
+    params: [{param: frame_images, value: last_frame}]
+
+  - name: source
+    flag: --source
+    media: [video]
+    meaning: The video the model edits or upscales.
+
+# Parameters of shown offers that are mapped to nothing on purpose: the card
+# lists them under unmapped and the sync does not log them.
+unmapped: []

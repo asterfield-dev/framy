@@ -20,3 +20,10 @@ func SetThumbMaker(s *Store, make func(ctx context.Context, key, thumbKey string
 		return &Thumb{Key: k, Width: w, Height: h, Bytes: n}, nil
 	}
 }
+
+// SetSheetHook has hook called as a drawing of a sheet passes a stage:
+// "kept" once its object is in the bucket, "locked" once the files it
+// shows are held for its row, before the row goes in.
+func SetSheetHook(s *Store, hook func(stage string)) {
+	s.sheetHook = hook
+}

@@ -35,23 +35,7 @@ func (c *Converter) CheckThumb(ctx context.Context) error {
 // A GIF's thumbnail is its first frame, the still the site shows while the
 // GIF loads or stands paused.
 func (c *Converter) Thumb(ctx context.Context, in, out string) (width, height int, err error) {
-	f, err := os.Open(in)
-	if err != nil {
-		return 0, 0, err
-	}
-	h, err := readFile(f)
-	f.Close()
-	switch {
-	case errors.Is(err, errNoMeta):
-		return 0, 0, fmt.Errorf("%w: %v", ErrUnreadable, err)
-	case err != nil:
-		return 0, 0, err
-	case h.format == "":
-		return 0, 0, ErrUnsupported
-	case h.pixels() > c.maxPixels():
-		return 0, 0, fmt.Errorf("%w: %d×%d", ErrTooLarge, h.width, h.height)
-	}
-	p, err := c.probe(ctx, h.format, in)
+	h, p, err := c.readPicture(ctx, in)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -89,4 +73,32 @@ func (c *Converter) Thumb(ctx context.Context, in, out string) (width, height in
 		return 0, 0, fmt.Errorf("%w: ffmpeg wrote no WebP", ErrUnreadable)
 	}
 	return oh.width, oh.height, nil
+}
+
+// readPicture reads what a file framy keeps is, as Normalize reads an
+// upload: by the format its bytes name, refused with ErrUnsupported,
+// ErrTooLarge or ErrUnreadable before ffmpeg decodes anything of it. A GIF
+// is a picture here: its first frame.
+func (c *Converter) readPicture(ctx context.Context, in string) (header, probed, error) {
+	f, err := os.Open(in)
+	if err != nil {
+		return header{}, probed{}, err
+	}
+	h, err := readFile(f)
+	f.Close()
+	switch {
+	case errors.Is(err, errNoMeta):
+		return header{}, probed{}, fmt.Errorf("%w: %v", ErrUnreadable, err)
+	case err != nil:
+		return header{}, probed{}, err
+	case h.format == "":
+		return header{}, probed{}, ErrUnsupported
+	case h.pixels() > c.maxPixels():
+		return header{}, probed{}, fmt.Errorf("%w: %d×%d", ErrTooLarge, h.width, h.height)
+	}
+	p, err := c.probe(ctx, h.format, in)
+	if err != nil {
+		return header{}, probed{}, err
+	}
+	return h, p, nil
 }

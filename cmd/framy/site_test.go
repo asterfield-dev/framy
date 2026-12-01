@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/asterfield-dev/framy/internal/agent"
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/api"
 	"github.com/asterfield-dev/framy/internal/auth"
@@ -95,10 +96,20 @@ func testSite(t *testing.T, passed int) *web.Server {
 	}
 	mountSite(site, siteRoutes{
 		app: app, signIn: signIn, health: http.NotFoundHandler(), connect: connector,
-		share: func(http.ResponseWriter, *http.Request) {}, api: jobAPI,
+		share: func(http.ResponseWriter, *http.Request) {}, api: jobAPI, agent: agent.New(agent.Config{Log: log}),
 		hooks: hooksOn, pool: pool, log: log,
 	})
 	return site
+}
+
+// underAgentAPI is whether pattern is a route under agentapi.PathPrefix,
+// which CLIRoutes covers as a whole.
+func underAgentAPI(pattern string) bool {
+	_, path, ok := strings.Cut(pattern, " ")
+	if !ok {
+		path = pattern
+	}
+	return strings.HasPrefix(path, agentapi.PathPrefix)
 }
 
 var wildcard = regexp.MustCompile(`\{[^}]*\}`)
@@ -142,11 +153,13 @@ func TestEveryRouteKeepsACLITokenOut(t *testing.T) {
 	if !slices.ContainsFunc(patterns, func(p string) bool { return strings.HasPrefix(p, "POST /csp") }) {
 		t.Errorf("the server's report route is not among the routes: %q", patterns)
 	}
-	// The agent API comes with #68; every other route of the list is here.
 	for _, p := range agentapi.CLIRoutes {
 		if p != agentapi.PathPrefix && !slices.Contains(patterns, p) {
 			t.Errorf("%q of agentapi.CLIRoutes is not a route of the site", p)
 		}
+	}
+	if !slices.ContainsFunc(patterns, underAgentAPI) {
+		t.Errorf("no route of the agent API is among the routes: %q", patterns)
 	}
 
 	var key [32]byte
@@ -167,7 +180,7 @@ func TestEveryRouteKeepsACLITokenOut(t *testing.T) {
 			}
 			w := httptest.NewRecorder()
 			site.ServeHTTP(w, r)
-			keepOut := bearer == cli && !slices.Contains(agentapi.CLIRoutes, p)
+			keepOut := bearer == cli && !slices.Contains(agentapi.CLIRoutes, p) && !underAgentAPI(p)
 			switch {
 			case keepOut && (w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), `"error":"`+agentapi.ErrNotForAgents+`"`)):
 				t.Errorf("%s with %s: %d %q, want 403 %s", p, name, w.Code, w.Body.String(), agentapi.ErrNotForAgents)
