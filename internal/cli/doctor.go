@@ -3,7 +3,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -252,30 +251,67 @@ func doctorSession(ctx context.Context, x *Exec, reachable, hasToken bool) check
 	return check{Name: "session", Result: checkOK, Detail: fmt.Sprintf("signed in as %s (id %d)", orDefault(st.Name, "a person"), st.UserID)}
 }
 
-// skillDirs are where framy skill install writes the skill
-// (docs/agents.md, The skill).
-var skillDirs = []string{".claude/skills/framy", ".codex/skills/framy", ".agents/skills/framy"}
-
+// doctorSkill looks in the places framy skill install writes to (the
+// agents' own folders, and ~/.agents), once for each folder on the disk, and
+// says which copies there are and whether they are this binary's version. A
+// SKILL.md framy did not write is the person's own, and is not a problem.
 func doctorSkill(x *Exec) check {
-	if x.Env.Home == "" {
+	places, err := skillPlaces(x.Env)
+	if err != nil {
 		return check{Name: "skill", Result: checkSkip, Detail: "no home folder to look in"}
 	}
-	var found []string
-	for _, d := range skillDirs {
-		p := filepath.Join(x.Env.Home, filepath.FromSlash(d), "SKILL.md")
-		if _, err := os.Stat(p); err == nil {
-			found = append(found, p)
-		} else if !errors.Is(err, os.ErrNotExist) {
-			found = append(found, p+" (unreadable: "+err.Error()+")")
+	version := x.Env.Build.Version
+	installed := installedSkills(places)
+	var found, stale []string
+	fixable := false // framy skill install would cure a problem
+	for _, f := range installed {
+		switch {
+		case f.Err != nil:
+			found = append(found, filepath.Join(f.Dir, "SKILL.md")+" (unreadable: "+f.Err.Error()+")")
+		case !f.Ours && f.Link != "" && f.Content == nil:
+			found = append(found, f.Dir+" (a link to "+f.Link+", which does not exist)")
+			stale = append(stale, filepath.Join(f.Dir, "SKILL.md")+" is a link to "+f.Link+", which does not exist")
+		case !f.Ours:
+			found = append(found, f.Dir+" (not written by framy)")
+		case f.Version == version:
+			found = append(found, f.Dir+" ("+f.Version+")")
+		default:
+			found = append(found, f.Dir+" ("+f.Version+")")
+			cmp, ok := client.CompareVersions(f.Version, version)
+			switch {
+			case ok && cmp > 0:
+				// install leaves a newer skill alone: the binary is behind.
+				stale = append(stale, fmt.Sprintf("%s is %s, newer than this binary's %s; framy update brings the binary up", f.Dir, f.Version, version))
+			case f.Link != "":
+				// install leaves a link alone: the file it points at is the one to update.
+				stale = append(stale, fmt.Sprintf("%s is %s, not this binary's %s, and SKILL.md is a link to %s; update the link's target, or framy skill install --force replaces the link", f.Dir, f.Version, version, f.Link))
+			default:
+				stale = append(stale, fmt.Sprintf("%s is %s, not this binary's %s", f.Dir, f.Version, version))
+				fixable = true
+			}
 		}
 	}
 	if len(found) == 0 {
 		var where []string
-		for _, d := range skillDirs {
-			where = append(where, "~/"+d)
+		// The places install would write: not Claude Code's where there
+		// is no Claude Code.
+		for _, p := range places {
+			if p.Default && (p.Always || dirExists(p.Root)) {
+				where = append(where, p.Dir)
+			}
 		}
 		return check{Name: "skill", Result: checkWarn, Hint: "framy skill install",
 			Detail: "not installed in " + strings.Join(where, ", ")}
+	}
+	if dup := duplicateInAgents(installed); dup != "" {
+		return check{Name: "skill", Result: checkWarn, Detail: dup + "; installed: " + strings.Join(found, ", ")}
+	}
+	if len(stale) > 0 {
+		c := check{Name: "skill", Result: checkWarn, Detail: strings.Join(stale, "; ")}
+		if fixable {
+			c.Hint = "framy skill install"
+		}
+		return c
 	}
 	return check{Name: "skill", Result: checkOK, Detail: "installed: " + strings.Join(found, ", ")}
 }

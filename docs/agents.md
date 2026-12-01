@@ -44,7 +44,7 @@ An agent that needs a picture or a clip today has to know a dozen providers, eac
 | Give to your agent, `/agents`, `/llms.txt` | `internal/web/app` | #76 |
 | Scenario checks with real agents | `docs/agents-evals.md` | #77 |
 
-Package names are a proposal: `internal/agent` holds the server's agent API (routes, the mapping of fields, cards, the payer), `internal/cli` the CLI's code, and `cmd/framy-cli` builds the binary named `framy`. The CLI may import `internal/agentapi` and nothing of the server.
+Package names are a proposal: `internal/agent` holds the server's agent API (routes, the mapping of fields, cards, the payer), `internal/cli` the CLI's code, and `cmd/framy-cli` builds the binary named `framy`. The CLI may import `internal/agentapi`, the skill it carries (`skill/framy`, which imports nothing) and nothing else of the server.
 
 ## Sign-in
 
@@ -198,7 +198,7 @@ Every sentence of a card comes from the catalog's data (`references.image_durati
 The owner wants an agent to know every field of a model before it uses it **(owner)**. The CLI makes that a step it cannot skip, and makes the step cheap:
 
 - The CLI keeps, per machine, the version of every card it has printed: one file per server address and model in `~/.cache/framy/seen/`, named by hashes of the two, so CLIs that run at once lose no record. Records are kept by the model's full id; a short id is resolved by its card first. A card counts as seen only when the CLI printed it whole and the output was written: `framy model <id>` (as JSON, or as text, which holds everything the JSON card does: every input, field, rule, price note and discount, and each way to pay with its offer), a dry run on a model whose current card was not seen yet (the dry run then prints the card with the plan, as `data.card`), and the refusal below, once stdout took it: a refusal that could not be written records nothing. A card without a `card_version` is `bad_response`, and an empty version never passes.
-- A run on a model whose current card was not printed is refused with `inspect_first` (exit code 8), and the refusal carries the whole card. The agent reads it and runs again. It costs one call the first time a model is used, and again when the model's fields change. The gate compares the plan's `card_version` with the one printed, and when they differ asks the card: a card printed since the plan was made counts.
+- A run on a model whose current card was not printed is refused with `inspect_first` (exit code 8), and the refusal carries the whole card. The agent reads it, dry-runs the command (the gate does not look at the price) and runs it. It costs one call the first time a model is used, and again when the model's fields change. The gate compares the plan's `card_version` with the one printed, and when they differ asks the card: a card printed since the plan was made counts.
 - The record is the CLI's to lose: a missing or corrupt file is no record, which costs one more refusal and nothing else. When the cache folder cannot be written (or there is none, with no `$HOME` in a sandbox), the record goes to `framy-<uid>` in the temp folder (`$TMPDIR`, `%TEMP%` on Windows), made 0700 and refused when it is a symlink or another user's; records are read from both. Only when neither can be written does the gate give the card with `local_error` (exit 1) and say which folder to fix, rather than refusing with `inspect_first` again and again.
 - Every run's output repeats what the run resolved: each field and where its value came from, and the fields left alone.
 
@@ -227,7 +227,7 @@ OpenRouter alone tells what is left on a key; `framy status` shows it. OpenAI an
 
 A run is one `POST runs` in the vocabulary (`agentapi.RunRequest`): the kind (optional, the model's own when left out), the model, the prompt, the payer, the fields, the inputs by role and file id, `count`, `continue` and what the agent was shown. The server turns it into the composer's own request (offer, settings, inputs) and from there it is the same job, the same queue, the same free allowance and the same price checks.
 
-- **Count.** At most 6 pictures or 4 videos. Where the model makes several results in one call (`n`), one job makes them, or as few jobs of `n`'s maximum as it takes; where it makes one, each result is a job of the run, as the site's frames are. On the free allowance every result takes a slot, and a run asking more than are left is not free.
+- **Count.** At most 6 pictures or 4 videos. A plan's `estimate` is the price of the whole run, every result of `count` included. Where the model makes several results in one call (`n`), one job makes them, or as few jobs of `n`'s maximum as it takes; where it makes one, each result is a job of the run, as the site's frames are. On the free allowance every result takes a slot, and a run asking more than are left is not free.
 - **Handle.** The run's id is its first job's, and any of its jobs' ids finds it. A job made on the site or in chat is a run of its own (a frame of several models on the site is one run per job), its request written in the vocabulary as far as it maps. Its status sums up its jobs' (`queued`, `running`, `done`, `partial`, `failed`, `cancelled`), its results are numbered from 1 across its jobs, and its charge is the sum of theirs. `wait`, `get`, `again`, `vary`, the sheet and `--continue` all take the run.
 - **Surface.** Runs from the API are surface `cli` (migration `038`), counted and shown in the library as any other. Migration `038` widens the surface's CHECK as AGENTS.md says (`NOT VALID`, the `not additive` line) and keeps `deliver` on the job, since the sender of DMs reads only the site's runs today.
 - **Telegram.** Not delivered to the person's DM unless the run asks (`deliver: true`) **(owner)**; the person's own switch for those messages wins over the run's ask.
@@ -266,7 +266,7 @@ Density is the trade the agent makes: a `high` sheet shows more and costs more o
 | `framy again`, `framy vary` | Repeat a run, or with new seeds; `--dry-run` gives the plan and its price first, as for a run |
 | `framy sheet` | A sheet on demand |
 | `framy open <run>` | Open the run's page on the site, and print its link |
-| `framy skill install` | Install or update the skill |
+| `framy skill install`, `framy skill show`, `framy skill path` | Install or update the skill, print it, say where it is installed |
 | `framy update` | Replace the binary and the skill with the server's version |
 | `framy doctor` | Check the install, the token, the server, the version, the skill |
 | `framy config` | `get`, `set`, `list`: the default payer, the output folder, the sheet |
@@ -280,7 +280,7 @@ The CLI is read by agents first:
 
 - It prints short text for a person: on a terminal that no known agent runs (the markers the sign-in's label reads: `CLAUDECODE`, `CODEX_THREAD_ID`, `CODEX_SANDBOX`, `GEMINI_CLI`, `CURSOR_AGENT`, `CURSOR_EXTENSION_HOST_ROLE=agent-exec`, and `AI_AGENT` with any value in any case; Cursor's `CURSOR_TRACE_ID` is in a person's terminal too and does not count), since Cursor's, Gemini CLI's and Codex's agents may run commands in a terminal. `FRAMY_OUTPUT=json` or `text` decides over that, and `--json` or `--text` over both. Anywhere else it prints one JSON object on stdout, `agentapi.Envelope`: `{"ok": true, "data": …}` or `{"ok": false, "error": {"code", "message", "hint", …}}` (`agentapi.CLIError`). `hint` is the next command to run, when there is one. The CLI's error carries its code under `code`; the server's carries it under `error`.
 - A dry run's `data` is `agentapi.DryRun`: the plan, and the card when it was not printed on this machine before. A finished run's is `agentapi.RunResult`: the run and the local paths of its files, its joined clip and its sheet.
-- Commands that wait (`wait`, and a run without `--no-wait`) print NDJSON, each line an `agentapi.Line`: `run` on every change, `heartbeat` every 30 s with the runs still going, and `result` last, with `ok` and `data` when every run is done, or `ok: false` and an error: `wait_timeout` with the runs still going, or the code of the first job that failed, a `partial` run included.
+- Commands that wait (`wait`, and a run without `--no-wait`) print NDJSON, each line an `agentapi.Line`: `run` on every change, `heartbeat` every 30 s with the runs still going, and `result` last, with `ok` and `data` when every run is done, or `ok: false` and an error: `wait_timeout` with the runs still going, or the code of the first job that failed. A `partial` run's `result` line is `ok: false` with that error and `data` as well: the runs and the files that were made, which the agent keeps and reports. With `--no-wait` a run's `data` is the `agentapi.Run`, and its `id` is what `framy wait` takes.
 - Nothing goes to stderr but what a person debugging would need; nothing interactive happens without a terminal. A crash of the CLI is `local_error`, exit 1, with its envelope, never the runtime's exit 2.
 - A time flag (`--timeout`) takes seconds, `100`, or `90s` and `2m`, above 0 and up to a day; zero, a negative time, `nan` or an infinity is `usage`.
 
@@ -293,10 +293,10 @@ Exit codes: `agentapi.ExitCode` maps every code to one. Every code the agent API
 | 2 | The command was wrong: a flag or an argument (`usage`), an id that does not exist | Fix the command |
 | 3 | The person must act: sign in, update the CLI, or use the site | Ask the person |
 | 4 | Paying: no slot, no connection, a key that cannot pay, the price or the payer changed | Show the person the plan; never switch payer on its own |
-| 5 | Refused: a field, a value, an input, moderation, the provider's refusal | Change what was refused; never repeat it unchanged |
-| 6 | framy or the provider is busy or down, or the network failed | Wait and try again |
+| 5 | Refused: a field, a value, an input, moderation, the provider's refusal | Change what was refused, as `field`, `allowed`, `min` and `max` say; never repeat it unchanged. For a refusal of content (`moderation`, `faces`, `region`) tell the person what was refused and change the request only as they say, never reword a prompt to get past a filter |
+| 6 | framy or the provider is busy or down, or the network failed | Run the `hint` once, after `extra.retry_after` seconds when it is there; a second exit 6 stops, and the agent tells the person |
 | 7 | `wait_timeout`: the wait ended and runs go on | `framy wait` again |
-| 8 | `inspect_first` | Read the card that came with it, then run again |
+| 8 | `inspect_first` | Read the card that came with it, dry-run, then run |
 
 Beside `usage`, `network`, `rate_limited` and `wait_timeout`, the CLI has these codes of its own, in the same table: `credentials_unsafe` and `config_unreadable` (3, a file of the person's to fix), `server_too_old` (1, a 404 or 405 that is not framy's JSON: the server predates the route), `bad_response` (1, a 2xx it cannot read), `http_error` (1, any other status with no code of framy's), `local_error` (1, a file the CLI could not write) and `interrupted` (1, the command was stopped). Beside the 429 and 5xx rule above, an answer that is not framy's JSON with 401 is `sign_in` and with 413 `too_large`. Every code the CLI writes or keys a hint on is a constant of `internal/agentapi`, and a test of `internal/cli` refuses a literal; the keys of `extra` the CLI writes are the `agentapi.Extra*` constants, doctor's checks are `agentapi.Check`. They are `user_code`, `verification_uri`, `verification_uri_complete`, `expires_at`, `browser` and `resumed` of a sign-in (Sign-in, step 2); `retry_after`, the seconds of a `Retry-After` not waited out; `checks`, doctor's every check; `removed`, the token file logout cleared when the server could not end the session; `path`, the file of `credentials_unsafe`; `cli`, `min_cli` and `server` of `cli_too_old`, this CLI's version, the oldest the server serves (update to it at least) and the server's version; and `keys`, the settings `framy config` takes, with its `usage` error for a setting it does not know.
 
@@ -306,16 +306,40 @@ Running a command again is safe when it does nothing twice: it reads, it waits, 
 
 ## The skill
 
-`skill/framy/SKILL.md`, in English, embedded in the binary; `framy skill install` writes it for Claude Code (`~/.claude/skills/framy`), Codex (`~/.codex/skills/framy`) and any other agent (`~/.agents/skills/framy`, or `--dir`), and `framy update` keeps it in step with the binary. It is short and says:
+`skill/framy/SKILL.md`, in English, embedded in the binary (the package `skill/framy`, which the CLI imports); `framy update` keeps it in step with the binary. It follows the Agent Skills format that Claude Code and Codex both read: a folder `framy` with a `SKILL.md` whose frontmatter has `name: framy`, a `description` that says when to use it (at most 1024 characters, no angle brackets) and a `metadata` map with the stamp. It is short, since an agent reads it whole each time, and says:
 
 - when to use framy, and that `framy login` needs the person's confirmation in the browser;
 - the pipeline: `framy status` → `framy pick` or `framy models` → `framy model <id>` → `--dry-run` → the run (`--no-wait` for a long video) → `framy wait` → look at the sheet first, then the files → `again`, `vary`, `--continue` or one field changed → tell the person what was made, where it is, what it cost and who paid;
 - that the vocabulary is the only names to use, and `framy fields` and the card are the truth, not memory;
-- money: say the price before a paid run of more than a few cents, never loop on a refusal, never switch the payer to spend money the person did not expect;
-- waiting: a longer `framy wait --timeout` needs a longer timeout of the agent's own shell tool;
+- money: before a paid run whose `plan.estimate.shown` is over 0.25 USD, or whose estimate is `from` or `unknown`, say the price and wait for the person's yes, unless they already agreed to a budget in the conversation; a free run never asks; never loop on a refusal; never switch the payer to spend money the person did not expect; and when the provider refuses content (`moderation`, `faces`, `region`), tell the person what was refused and change the request only as they say, never reword a prompt to get past a filter. The skill writes no dollar sign before a digit, which Claude Code would take for an argument of the skill (a test checks);
+- waiting: a shell tool may stop a command after about two minutes, so `framy wait` defaults to 100 s; a longer `--timeout` needs a longer limit of the agent's own shell tool;
 - what each exit code asks of the agent.
 
 The scenario checks of #77 test it on Claude Code and Codex, on dry runs and the free allowance only.
+
+A test reads this document, `internal/agentapi` and the commands' own flags, and fails when the skill names a command that is not in the table of Commands, a verb or a flag the command does not have (its flags where the command is built, else the contract's), a code that is in neither the document nor the wire types, a code with an exit code other than the one the skill gives it, or a number (the 100 s of a wait) that the code does not use; and when its table lacks an exit code. So the skill cannot drift from the contract.
+
+### Install
+
+`framy skill install [--agent claude|codex|agents]... [--dir <skills folder>] [--force]` writes `SKILL.md`, stamped with the binary's version in `metadata.framy-version`, into:
+
+| Agent | Folder | By default |
+|:--|:--|:--|
+| `claude` | `~/.claude/skills/framy` (`$CLAUDE_CONFIG_DIR/skills/framy` when that is set) | where `~/.claude` exists |
+| `agents` | `~/.agents/skills/framy` | always: the folder Codex and any other agent of the Agent Skills format read |
+| `codex` | `~/.codex/skills/framy` (`$CODEX_HOME/skills/framy` when that is set) | never: Codex reads `~/.agents/skills` too, and would list the skill twice |
+
+`--agent` names the places to write and may be repeated (`--agent claude --agent codex`); it writes a place even where the agent's folder does not exist yet. `--dir` names a skills folder (a project's `.claude/skills` or `.agents/skills`) and writes `<dir>/framy/SKILL.md`, so the skill's folder always has its name; it goes with no `--agent`. On Windows the home folder is `%USERPROFILE%`. Two places that are one folder on the disk (`~/.claude/skills` a link to `~/.agents/skills`) are written once, and the second is `skipped`.
+
+What it does in each place, and says in the output (`places`, each with `agent`, `path`, `action`, `version`, `was` and a `reason`):
+
+- `installed`: nothing was there (an empty file is nothing).
+- `updated`: a skill with framy's stamp was there and differs from this binary's, whether older or the same version edited (or, with `--force`, any other `SKILL.md`). The file is flushed and replaced at once, so an agent never reads half of it.
+- `up_to_date`: the same file (line ends do not count).
+- `skipped`: the place is not one of the defaults (Codex, or Claude Code where `~/.claude` does not exist); a `SKILL.md` is there that framy did not write, which is the person's own; a `SKILL.md` that is a symbolic link (to a file kept in dotfiles or a store, which a plain file would take the place of); or a newer skill (an older binary does not turn it back). `--force` replaces any of these, a link included. A skipped place is not a failure: the exit is 0.
+- `failed`: the file could not be written. Any failed place ends the command with `local_error` (exit 1), the places in `extra.places`.
+
+`framy skill show` prints the skill as this binary writes it, for an agent that has no skill folder. It is a document to read, an exception to the envelope: it writes the Markdown as it is, in text and in JSON mode alike, and only an explicit `--json` gives the envelope (`content`). `framy skill path` lists the places where a skill is installed, once for each folder, with its version and whether framy wrote it (one path a line in text); `warning` says when Codex would list the skill twice, as when both `~/.codex/skills/framy` and `~/.agents/skills/framy` hold framy's. `framy doctor` reports each installed copy against the binary's version and warns in that case too (`framy skill install` is its hint when one is older or missing; a `SKILL.md` framy did not write is the person's and is no problem).
 
 ## Install and updates
 

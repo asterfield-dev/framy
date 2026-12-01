@@ -13,8 +13,9 @@ import (
 var targets = []string{"darwin/arm64", "darwin/amd64", "linux/amd64", "linux/arm64", "windows/amd64"}
 
 // TestImportsNothingOfTheServer keeps the CLI a small binary that builds
-// for every platform: it may import internal/agentapi and its own
-// packages, and nothing else of the server, which brings the database, the
+// for every platform: it may import internal/agentapi, the skill it carries
+// (skill/framy, which imports nothing) and its own packages, and nothing
+// else of the server, which brings the database, the
 // queue, Chrome and esbuild with it (docs/agents.md, Pieces).
 func TestImportsNothingOfTheServer(t *testing.T) {
 	gobin, err := exec.LookPath("go")
@@ -36,7 +37,7 @@ func TestImportsNothingOfTheServer(t *testing.T) {
 func checkImports(t *testing.T, target string, out []byte) {
 	t.Helper()
 	const module = "github.com/asterfield-dev/framy/"
-	allowed := []string{module + "cmd/framy-cli", module + "internal/agentapi", module + "internal/cli"}
+	allowed := []string{module + "cmd/framy-cli", module + "internal/agentapi", module + "internal/cli", module + "skill/framy"}
 	forbidden := []string{
 		"github.com/jackc/pgx",
 		"github.com/riverqueue/river",

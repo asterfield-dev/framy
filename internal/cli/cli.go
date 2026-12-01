@@ -217,10 +217,10 @@ func Main(ctx context.Context, env Env) (code int) {
 	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
 		switch strings.TrimLeft(args[0], "-") {
 		case "json":
-			out.json, modeErr = true, nil
+			out.json, out.jsonFlag, modeErr = true, true, nil
 			args = args[1:]
 		case "text":
-			out.json, modeErr = false, nil
+			out.json, out.jsonFlag, modeErr = false, false, nil
 			args = args[1:]
 		case "h", "help":
 			args = append([]string{"help"}, args[1:]...)
@@ -250,9 +250,9 @@ func Main(ctx context.Context, env Env) (code int) {
 	case *jsonFlag && *textFlag:
 		return x.finish(nil, usageError("--json and --text do not go together"))
 	case *jsonFlag:
-		out.json, modeErr = true, nil
+		out.json, out.jsonFlag, modeErr = true, true, nil
 	case *textFlag:
-		out.json, modeErr = false, nil
+		out.json, out.jsonFlag, modeErr = false, false, nil
 	}
 	if errors.Is(err, flag.ErrHelp) {
 		return x.finish(commandHelp(cmd, fs), nil)
