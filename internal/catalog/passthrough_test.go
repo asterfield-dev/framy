@@ -3,6 +3,7 @@ package catalog
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 )
 
@@ -51,6 +52,28 @@ func TestADrawnPassthroughHasADefault(t *testing.T) {
 			if _, ok := Defaults(of, 0)["complexity"]; ok && of.Provider != OpenAI {
 				t.Errorf("%s has a complexity default", of.ID)
 			}
+		}
+	}
+	// A pass-through gets a default only where the overlay declares it for
+	// the model. OpenRouter lists only names: Krea 2's routes list
+	// complexity too, with Krea's meaning, and get nothing from it.
+	files := embeddedFiles(t)
+	for _, m := range snap.Models {
+		for _, of := range m.Offers {
+			for name := range Defaults(of, 0) {
+				if _, declared := files.Overlay.Models[m.ID].Passthrough[name]; of.Params[name].Passthrough && !declared {
+					t.Errorf("%s: the pass-through %s has a default the overlay does not declare", of.ID, name)
+				}
+			}
+		}
+	}
+	for _, id := range []string{"krea/krea-2-medium", "krea/krea-2-large"} {
+		of := modelByID(t, snap, id).Offers[0]
+		if !slices.ContainsFunc(of.Routes, func(r Route) bool { return r.accepts("complexity") }) {
+			t.Errorf("%s: no route lists complexity; the fixture changed", id)
+		}
+		if v, ok := Defaults(of, 0)["complexity"]; ok {
+			t.Errorf("%s: complexity starts on %v; the overlay declares none for it", id, v)
 		}
 	}
 	if e := modelByID(t, snap, "krea/k3-edit").Traits.Effort; e == nil || e.Parameter != "thinking_mode" || fmt.Sprint(e.Values) != "[fast high]" {

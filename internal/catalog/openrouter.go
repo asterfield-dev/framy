@@ -338,7 +338,8 @@ func (s *OpenRouterSource) endpoints(ctx context.Context, images []orImageModel)
 			defer func() { <-slots }()
 			var e orEndpoints
 			// An empty list is an answer: the model is listed but cannot run
-			// on the Images API, as meta/muse-image. Build hides it.
+			// on the Images API, as meta/muse-image until November 2026.
+			// Build hides it.
 			err := s.get(ctx, "/images/models/"+escapeID(m.ID)+"/endpoints", &e)
 			mu.Lock()
 			defer mu.Unlock()

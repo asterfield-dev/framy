@@ -22,12 +22,14 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - **Effort for Krea K3 Edit** (owner, 1 December): "Thinking" under More
   settings, `fast` (Krea's default) or `high` for $0.02 more a run, with the
   price of each. It goes to Krea as `thinking_mode` among the route's own
-  options. Krea's `ultra` is not offered: it needs Krea's Max plan and
-  OpenRouter lists no price for it.
+  options only when `high` is picked: on `fast` nothing is sent, as before.
+  Krea's `ultra` is not offered: it needs Krea's Max plan and OpenRouter
+  lists no price for it.
 - GPT Image 2.6 on OpenRouter takes "Planning" (`complexity`) too, as on an
   OpenAI key: OpenRouter lists it among the options its OpenAI route takes
-  (1 December). It starts on `high`, OpenAI's own default, and costs
-  nothing extra.
+  (1 December). It starts on `high`, OpenAI's own default, which is not
+  sent: only `low` or `medium` goes, as `complexity` among the route's
+  options. It costs nothing extra.
 - Muse Image from Meta is shown in the picker (owner, 1 December): $0.01 an
   image, up to 10 at once and up to 10 reference pictures. OpenRouter gave
   it an endpoint in November; it was hidden as having none. It is not among

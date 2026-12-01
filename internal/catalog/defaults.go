@@ -18,11 +18,13 @@ import (
 // when it takes none: the result then keeps that shape.
 //
 // Only the settings the composer draws get one (drawn), a route's own
-// options among them (Param.Passthrough: GPT Image 2.6's complexity and K3
-// Edit's thinking_mode on OpenRouter); the rest stay the provider's, as does
-// a setting that some upstream of OpenRouter would not take with that
-// value, since sending it would narrow the upstreams OpenRouter may try
-// while the estimate counts the cheapest.
+// options among them where the overlay declares them for the model
+// (Param.Passthrough: GPT Image 2.6's complexity and K3 Edit's
+// thinking_mode on OpenRouter; a name OpenRouter lists alone is no
+// setting). The adapter leaves such an option out at its Param.Default.
+// The rest stay the provider's, as does a setting that some upstream of
+// OpenRouter would not take with that value, since sending it would narrow
+// the upstreams OpenRouter may try while the estimate counts the cheapest.
 func Defaults(of Offer, shape float64) map[string]any {
 	return defaults(of, shape, nil)
 }

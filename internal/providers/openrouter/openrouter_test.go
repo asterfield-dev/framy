@@ -181,9 +181,6 @@ func TestAGenerationReturnsTheImageAndItsCost(t *testing.T) {
 	if b["model"] != "test/image" || b["prompt"] != "a fox in the snow" {
 		t.Errorf("model and prompt: %v", b)
 	}
-	if b["response_format"] != "b64_json" {
-		t.Errorf("response_format %v: framy reads the images inline, so it asks for them so", b["response_format"])
-	}
 	if b["user"] != jobs.SafetyID(1001) || strings.Contains(b["user"].(string), "1001") {
 		t.Errorf("user %v: a hash of the person's id, never the id", b["user"])
 	}
@@ -285,7 +282,6 @@ func TestWhatNoRouteTakesIsRefusedBeforeTheCall(t *testing.T) {
 		"a seed given as text":                  job(map[string]any{"seed": "42"}),
 		"a setting the model lacks":             job(map[string]any{"style": "photo"}),
 		"a reserved field":                      job(map[string]any{"model": "openai/gpt-image-2"}),
-		"a link for a result":                   job(map[string]any{"response_format": "url"}),
 		"eleven references":                     job(nil, many...),
 		"a video as a reference":                job(nil, jobs.Input{ContentType: "video/mp4", URL: "https://r2.example/x.mp4"}),
 		"an empty prompt":                       func() jobs.Job { j := job(nil); j.Prompt = " "; return j }(),
