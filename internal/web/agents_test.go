@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -288,8 +289,10 @@ func TestAgentCommandsAreTheContracts(t *testing.T) {
 		f := strings.Fields(c.Cmd)
 		got = append(got, f[0]+" "+f[1])
 	}
-	// "framy login" and "framy logout" are one row of the contract and two of the page.
+	// "framy login" and "framy logout" are one row of the contract and two of the page;
+	// "framy skill install", "show" and "path" are three of the contract and one of it.
 	sort.Strings(want)
+	want = slices.Compact(want)
 	sort.Strings(got)
 	if strings.Join(want, ", ") != strings.Join(got, ", ") {
 		t.Errorf("the commands of docs/agents.md are\n%v\nthose of the page are\n%v", want, got)
