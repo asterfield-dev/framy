@@ -63,7 +63,15 @@ type State struct {
 	Batch       string
 	BatchFrames []int32
 	// Deliver: a run of the agent API asked for its results in the DM.
-	Deliver bool
+	// RequestDigest is the digest of its request (jobs.New); KeyLast4 the
+	// last four characters of the key the job was sent with, empty for a
+	// free run and before the job is sent.
+	Deliver       bool
+	RequestDigest string
+	KeyLast4      string
+	// Deleted: the person deleted the job. Only Runs reads such a job, for
+	// the id and the seq of its run.
+	Deleted bool
 
 	CreatedAt  time.Time
 	FinishedAt *time.Time
@@ -152,6 +160,10 @@ type data interface {
 	Batch(ctx context.Context, userID, id int64) ([]State, error)
 	// ByKey is the job a dedupe key started, if any.
 	ByKey(ctx context.Context, key string) (id int64, ok bool, err error)
+	// Runs are the runs of the person's that ids find (GroupRuns): every
+	// job of a run of the agent API, deleted ones too, and any other job
+	// alone, with their files, in one read.
+	Runs(ctx context.Context, userID int64, ids []int64) (map[int64]Run, error)
 	// Inputs are the person's files among ids, in the order of ids; fewer
 	// than asked when some are not theirs or do not exist.
 	Inputs(ctx context.Context, userID int64, ids []int64) ([]InputAsset, error)
@@ -176,9 +188,12 @@ type pgData struct{ pool *pgxpool.Pool }
 const stateColumns = `id, event_seq, status, kind, offer_id, free, error_class, COALESCE(provider_message, error), retry_at,
 	estimate_usd::float8, estimate, actual_usd::float8,
 	currency, fx_rate::float8, fx_date, created_at, finished_at, grounding,
-	model_id, prompt, settings, surface, COALESCE(batch, ''), batch_frames, provider_message IS NOT NULL, deliver`
+	model_id, prompt, settings, surface, COALESCE(batch, ''), batch_frames, provider_message IS NOT NULL, deliver,
+	COALESCE(request_digest, ''), COALESCE(key_last4, '')`
 
-func scanState(row pgx.Row) (State, error) {
+// scanState reads the stateColumns of a row, and then the extra columns
+// into extra.
+func scanState(row pgx.Row, extra ...any) (State, error) {
 	var (
 		s        State
 		estim    []byte
@@ -189,11 +204,14 @@ func scanState(row pgx.Row) (State, error) {
 		ground   []byte
 		settings []byte
 	)
-	err := row.Scan(
+	dest := []any{
 		&s.ID, &s.Seq, &s.Status, &s.Kind, &s.Offer, &s.Free, &errCls, &errText, &s.RetryAt,
 		&s.EstimateUSD, &estim, &s.ActualUSD,
 		&cur, &rate, &s.FXDate, &s.CreatedAt, &s.FinishedAt, &ground,
-		&s.Model, &s.Prompt, &settings, &s.Surface, &s.Batch, &s.BatchFrames, &s.Said, &s.Deliver)
+		&s.Model, &s.Prompt, &settings, &s.Surface, &s.Batch, &s.BatchFrames, &s.Said, &s.Deliver,
+		&s.RequestDigest, &s.KeyLast4,
+	}
+	err := row.Scan(append(dest, extra...)...)
 	if err != nil {
 		return State{}, err
 	}
@@ -257,6 +275,48 @@ func (d pgData) Batch(ctx context.Context, userID, id int64) ([]State, error) {
 		return nil, err
 	}
 	return states, nil
+}
+
+func (d pgData) Runs(ctx context.Context, userID int64, ids []int64) (map[int64]Run, error) {
+	if len(ids) == 0 {
+		return map[int64]Run{}, nil
+	}
+	rows, err := d.pool.Query(ctx, `
+		SELECT `+stateColumns+`, deleted_at IS NOT NULL FROM job
+		WHERE user_id = $1 AND (id = ANY($2) OR surface = 'cli' AND batch IN (
+		  SELECT batch FROM job WHERE user_id = $1 AND id = ANY($2) AND surface = 'cli' AND batch IS NOT NULL))
+		ORDER BY id`, userID, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read the runs of jobs: %w", err)
+	}
+	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (State, error) {
+		var deleted bool
+		s, err := scanState(r, &deleted)
+		s.Deleted = deleted
+		return s, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read the runs of jobs: %w", err)
+	}
+	var live []State
+	for _, s := range all {
+		if !s.Deleted {
+			live = append(live, s)
+		}
+	}
+	if err := d.files(ctx, userID, live); err != nil {
+		return nil, err
+	}
+	withFiles := make(map[int64]State, len(live))
+	for _, s := range live {
+		withFiles[s.ID] = s
+	}
+	for i, s := range all {
+		if f, ok := withFiles[s.ID]; ok {
+			all[i] = f
+		}
+	}
+	return GroupRuns(all, ids), nil
 }
 
 func (d pgData) List(ctx context.Context, userID int64, f Filter) ([]State, error) {

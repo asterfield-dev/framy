@@ -165,21 +165,22 @@ const (
 // or the CLI answers is declared here, so ExitCode maps it and a test sees
 // it. The four device codes follow RFC 8628.
 const (
-	ErrUnsupportedField = "unsupported_field" // the model has no such field; Field, SupportedBy
-	ErrBadValue         = "bad_value"         // the model does not take the value; Field, Allowed or Min and Max
-	ErrUnknownModel     = "unknown_model"     // no shown model has this id or short id
-	ErrNoPayer          = "no_payer"          // no source the person has can pay for this run; Sources
-	ErrPayerChanged     = "payer_changed"     // the run would now be paid by another source, offer or key; Plan
-	ErrNotForAgents     = "not_for_agents"    // a cli token on a route outside CLIRoutes
-	ErrCLITooOld        = "cli_too_old"       // Meta.MinCLI is newer than the client
-	ErrInspectFirst     = "inspect_first"     // CLI only: the model's current card was not shown on this machine; Card
-	ErrRateLimited      = "rate_limited"      // CLI only: a plain-text 429 of the limiter, after Retry-After
-	ErrNetwork          = "network"           // CLI only: no answer, a reset, or a timeout of the connection
-	ErrUsage            = "usage"             // CLI only: a flag or an argument is wrong
-	ErrWaitTimeout      = "wait_timeout"      // CLI only: the wait ended and runs go on; CLIError.Runs
-	ErrCancelled        = "cancelled"         // a job was cancelled, by the person or the agent
-	ErrExpired          = "expired"           // a job ended because the provider did not finish in time
-	ErrNoResults        = "no_results"        // POST sheets: the run ended without a file to show
+	ErrUnsupportedField = "unsupported_field"      // the model has no such field; Field, SupportedBy
+	ErrBadValue         = "bad_value"              // the model does not take the value; Field, Allowed or Min and Max
+	ErrUnknownModel     = "unknown_model"          // no shown model has this id or short id
+	ErrNoPayer          = "no_payer"               // no source the person has can pay for this run; Sources
+	ErrPayerChanged     = "payer_changed"          // the run would now be paid by another source, offer or key; Plan
+	ErrNotForAgents     = "not_for_agents"         // a cli token on a route outside CLIRoutes
+	ErrCLITooOld        = "cli_too_old"            // Meta.MinCLI is newer than the client
+	ErrInspectFirst     = "inspect_first"          // CLI only: the model's current card was not shown on this machine; Card
+	ErrRateLimited      = "rate_limited"           // CLI only: a plain-text 429 of the limiter, after Retry-After
+	ErrNetwork          = "network"                // CLI only: no answer, a reset, or a timeout of the connection
+	ErrUsage            = "usage"                  // CLI only: a flag or an argument is wrong
+	ErrWaitTimeout      = "wait_timeout"           // CLI only: the wait ended and runs go on; CLIError.Runs
+	ErrCancelled        = "cancelled"              // a job was cancelled, by the person or the agent
+	ErrExpired          = "expired"                // a job ended because the provider did not finish in time
+	ErrNoResults        = "no_results"             // a run ended without a file: Run.Error, and POST sheets of it
+	ErrKeyReused        = "idempotency_key_reused" // POST runs: the Idempotency-Key started a run of another request
 
 	// The CLI's own, for what it meets before the server or without an
 	// answer of framy's.
@@ -321,6 +322,7 @@ var exitCodes = map[string]int{
 	ErrCancelled:            ExitFailed,
 	ErrExpired:              ExitFailed,
 	ErrNoResults:            ExitRefused,
+	ErrKeyReused:            ExitUsage,
 	ErrAuthorizationPending: ExitPerson,
 	ErrSlowDown:             ExitUnavailable,
 	ErrAccessDenied:         ExitPerson,
@@ -1031,10 +1033,15 @@ const (
 	ChargeBilled   = "billed"   // the provider's bill
 	ChargeEstimate = "estimate" // the provider said nothing; USD is the estimate, labelled as one
 	ChargeUnknown  = "unknown"  // neither is known; USD is absent
+	// ChargeAtLeast: a run's, when some of its jobs' cost is known and some
+	// is not; USD is the sum of those known, the least the run cost.
+	ChargeAtLeast = "at_least"
 )
 
 // Charge is what a run or a job cost and who paid. A run's is the sum of
-// its jobs'; its Kind is the least certain of theirs.
+// its jobs'; its Kind is the least certain of theirs, at_least where some
+// are known and some are not. Last4 is the key the job was sent with, absent
+// where framy did not record it.
 type Charge struct {
 	Source string   `json:"source"`
 	Last4  string   `json:"last4,omitempty"`

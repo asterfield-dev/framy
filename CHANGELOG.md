@@ -158,16 +158,21 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   `compare` prices the same run on up to 20 more models.
 - `POST /api/agent/v1/runs` starts the plan as the site starts a press:
   through the site's own checks, as one batch of surface `cli`, at most 6
-  pictures or 4 videos. It needs an `Idempotency-Key`, and a repeat with the
-  same key starts nothing and answers with the run it started. A run on a
-  key carries the payer and the price the agent was shown, and is refused
-  with the new plan when another source, offer or key would pay
-  (`payer_changed`) or the price would show higher (`price_changed`).
+  pictures or 4 videos. It needs an `Idempotency-Key`: a repeat with the
+  same key starts nothing and answers with the run it started, even when
+  the two arrive at once, and the same key with another request is
+  `idempotency_key_reused`. A run on a key carries the payer and the price
+  the agent was shown, and is refused with the new plan when another
+  source, offer or key would pay (`payer_changed`) or the price the jobs
+  are queued with would show higher (`price_changed`).
 - `GET /api/agent/v1/runs/{id}` and `GET /api/agent/v1/runs?ids=` (up to 50)
   show a run as one: its status summed from its jobs, its results numbered
-  across them, its charge billed, estimated or not known, and its request in
-  the vocabulary. Any job's id finds its run; a job of the site, the Mini App
-  or a chat is a run of its own.
+  by the frame each job was queued for, its charge billed, estimated, at
+  least the known part, or not known, with the key each job was sent with,
+  and its request in the vocabulary. Any job's id finds its run, whose id
+  stays its first job's after that one is deleted; a job of the site, the
+  Mini App or a chat is a run of its own. `GET runs?ids=` reads its runs in
+  two queries.
 - `deliver: true` sends the run's results to the person's DM as the site's
   are, unless the person turned those messages off.
 - `framy_agent_runs_total{kind,payer}` counts the runs the agent API starts.
@@ -177,6 +182,9 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - A video whose length the model picks (Seedance 2.5's `duration` -1) is
   priced from the shortest length the model lists to the longest. The
   estimate read -1 as a length and priced from below zero.
+- A deleted account's jobs lose their dedupe keys when framy forgets whose
+  they were. The site's keys and the agent API's hold the person's id, so a
+  forgotten job still said whose it had been.
 
 ### Migrations
 
@@ -187,9 +195,12 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   check of the kind is `NOT VALID`; every new column has a default, so a
   release before it keeps signing people in.
 - `038_cli_runs.sql`: a job may be of surface `cli`, and keeps `deliver`,
-  whether its results go to the DM; two partial indexes for the DM's sender.
-  The surface's check is widened `NOT VALID`; a release before it reads a
-  `cli` job as a site's in the library and sends no DM of it.
+  whether its results go to the DM, `request_digest`, the digest of the
+  run's request its `Idempotency-Key` is checked against, and `key_last4`,
+  the last four of the key it was sent with; a partial index for the DM's
+  sender. The surface's check is widened `NOT VALID`; a release before it
+  reads a `cli` job as a site's in the library, sends no DM of it and
+  leaves the new columns empty.
 - `039_sheet.sql`: the file kind `sheet`, and the columns that say what a
   sheet shows, what was asked for it and when. A release before it passes
   sheets by, counts them in storage and deletes them with the account; a

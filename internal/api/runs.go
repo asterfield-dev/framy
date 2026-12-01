@@ -145,6 +145,65 @@ func (a *API) QuoteRuns(r *http.Request, user int64, specs []RunSpec) ([]Quoted,
 // failure.
 func (e *apiError) Error() string { return e.code + ": " + e.message }
 
+// Run is a run of the agent API (docs/agents.md, Runs) as the job table
+// has it. The jobs of one POST runs are surface cli and share a batch, and
+// only such a batch is one run; any other job, a site press of several
+// models included, is a run of its own.
+type Run struct {
+	// ID is the run's first job's id, deleted or not, so it stays the
+	// run's while any job of it is kept.
+	ID int64
+	// Seq sums the event_seq of every job of the run, deleted ones too, so
+	// it only grows.
+	Seq int64
+	// Jobs are the jobs the person has not deleted, in order.
+	Jobs []State
+}
+
+// GroupRuns are the runs ids find among all, the jobs read for them in
+// order of id, deleted ones marked: each id that is a job of the person's
+// finds its run; a run every job of which was deleted is found by none,
+// and a chat's draft is not a run.
+func GroupRuns(all []State, ids []int64) map[int64]Run {
+	byID := make(map[int64]State, len(all))
+	batches := map[string][]State{}
+	for _, s := range all {
+		byID[s.ID] = s
+		if s.Surface == string(jobs.CLI) && s.Batch != "" {
+			batches[s.Batch] = append(batches[s.Batch], s)
+		}
+	}
+	out := make(map[int64]Run, len(ids))
+	for _, id := range ids {
+		s, ok := byID[id]
+		if !ok || s.Status == jobs.Draft {
+			// A chat's preview waiting for Generate is not a run yet.
+			continue
+		}
+		members := []State{s}
+		if s.Surface == string(jobs.CLI) && s.Batch != "" {
+			members = batches[s.Batch]
+		}
+		run := Run{ID: members[0].ID}
+		for _, m := range members {
+			run.Seq += m.Seq
+			if !m.Deleted {
+				run.Jobs = append(run.Jobs, m)
+			}
+		}
+		if len(run.Jobs) > 0 {
+			out[id] = run
+		}
+	}
+	return out
+}
+
+// Runs are the runs of the person's that ids find, by id (GroupRuns), read
+// at once: the jobs, then their files.
+func (a *API) Runs(ctx context.Context, user int64, ids []int64) (map[int64]Run, error) {
+	return a.data.Runs(ctx, user, ids)
+}
+
 // Files are the person's files among ids, in the order of ids; fewer when
 // some are not theirs or do not exist.
 func (a *API) Files(ctx context.Context, user int64, ids []int64) ([]InputAsset, error) {
@@ -229,10 +288,11 @@ func (a *API) ByKey(ctx context.Context, key string) (int64, bool, error) {
 
 // StartRun queues the jobs of a run in one transaction, all or none, as one
 // batch of surface cli: the jobs of one POST runs of the agent API, which
-// docs/agents.md, Runs, calls a run. key is the run's Idempotency-Key; a
-// run it started already is answered with its jobs, created false. A
+// docs/agents.md, Runs, calls a run. key is the run's Idempotency-Key, and
+// digest the digest of its request, kept on each job; a run the key
+// started already is answered with its jobs, created false. A
 // refusal of the queue or the free allowance comes back as a *Refusal.
-func (a *API) StartRun(ctx context.Context, user int64, key string, jobsOf []Prepared, deliver bool) ([]int64, bool, error) {
+func (a *API) StartRun(ctx context.Context, user int64, key, digest string, jobsOf []Prepared, deliver bool) ([]int64, bool, error) {
 	batch, err := newBatchID()
 	if err != nil {
 		return nil, false, err
@@ -242,7 +302,7 @@ func (a *API) StartRun(ctx context.Context, user int64, key string, jobsOf []Pre
 	frame := int32(0)
 	for j, p := range jobsOf {
 		n := p.p.n
-		n.Surface, n.Batch, n.Deliver = jobs.CLI, batch, deliver
+		n.Surface, n.Batch, n.Deliver, n.RequestDigest = jobs.CLI, batch, deliver, digest
 		n.DedupeKey = strings.TrimSuffix(first, "0") + strconv.Itoa(j)
 		for range atOnceOf(n) {
 			n.BatchFrames = append(n.BatchFrames, frame)

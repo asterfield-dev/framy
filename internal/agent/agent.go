@@ -115,9 +115,9 @@ func (a *API) Register(site *web.Server) {
 	site.HandleFunc("GET "+p+"models", a.counted("models", a.models))
 	site.HandleFunc("GET "+p+"models/{id...}", a.counted("model", a.card))
 	site.HandleFunc("POST "+p+"quote", a.counted("quote", a.quote))
-	site.HandleFunc("POST "+p+"runs", a.counted("runs", a.startRun), web.Limit(web.ClassJob))
+	site.HandleFunc("POST "+p+"runs", a.counted("start", a.startRun), web.Limit(web.ClassJob))
 	site.HandleFunc("GET "+p+"runs/{id}", a.counted("run", a.getRun))
-	site.HandleFunc("GET "+p+"runs", a.counted("runs", a.listRuns))
+	site.HandleFunc("GET "+p+"runs", a.counted("runs_list", a.listRuns))
 }
 
 func (a *API) counted(route string, h http.HandlerFunc) http.HandlerFunc {

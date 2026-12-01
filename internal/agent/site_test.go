@@ -102,7 +102,7 @@ func (q *siteQueue) EnqueueBatch(_ context.Context, ns []jobs.New) ([]int64, boo
 		est := n.Estimate.USD
 		st := api.State{ID: id, Seq: 1, Status: jobs.Queued, Kind: n.Offer.Kind, Offer: n.Offer.ID, Model: n.Offer.ModelID,
 			Prompt: n.Prompt, Settings: n.Settings, Free: n.Free, Surface: string(n.Surface), Batch: n.Batch,
-			BatchFrames: n.BatchFrames, Deliver: n.Deliver, EstimateUSD: &est, Estimate: n.Estimate,
+			BatchFrames: n.BatchFrames, Deliver: n.Deliver, RequestDigest: n.RequestDigest, EstimateUSD: &est, Estimate: n.Estimate,
 			CreatedAt: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
 		for _, in := range n.Inputs {
 			as := q.data.assets[in]
@@ -166,6 +166,26 @@ func (d *siteData) batch(id int64) []api.State {
 	return out
 }
 
+// Runs groups the person's jobs as the database does (api.GroupRuns):
+// deleted ones too.
+func (d *siteData) Runs(_ context.Context, user int64, ids []int64) (map[int64]api.Run, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var all []api.State
+	for id, st := range d.states {
+		if d.owners[id] == user {
+			all = append(all, st)
+		}
+	}
+	slices.SortFunc(all, func(a, b api.State) int { return int(a.ID - b.ID) })
+	return api.GroupRuns(all, ids), nil
+}
+
+// remove deletes a job as the library does: it stays, marked.
+func (d *siteData) remove(id int64) {
+	d.set(id, func(s *api.State) { s.Deleted = true })
+}
+
 // set changes a job as a worker would, its seq bumped.
 func (d *siteData) set(id int64, change func(*api.State)) {
 	d.mu.Lock()
@@ -190,7 +210,7 @@ func (d *siteData) State(_ context.Context, user, id int64) (api.State, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	st, ok := d.states[id]
-	if !ok || d.owners[id] != user {
+	if !ok || d.owners[id] != user || st.Deleted {
 		return api.State{}, api.ErrNotFound
 	}
 	return st, nil
@@ -205,7 +225,7 @@ func (d *siteData) Batch(_ context.Context, user, id int64) ([]api.State, error)
 	}
 	var out []api.State
 	for jid, s := range d.states {
-		if s.Batch == st.Batch && d.owners[jid] == user {
+		if s.Batch == st.Batch && d.owners[jid] == user && !s.Deleted {
 			out = append(out, s)
 		}
 	}
