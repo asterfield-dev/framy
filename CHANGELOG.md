@@ -11,6 +11,23 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Added
+
+- **The `framy` command line program, its core.** `go build -o framy
+  ./cmd/framy-cli` builds it for macOS, Linux and Windows, with nothing of
+  the server inside (a test checks its imports). It signs in with a device
+  code (`framy login`: an agent's first call ends at once with the link and
+  the code for the person, and the next one waits for the answer, since the
+  person takes longer than an agent's command may last), signs out
+  (`framy logout`), shows the free runs left and the keys' spending
+  (`framy status`, once the server has the agent API), checks the install,
+  the token, the server and the skill (`framy doctor`), keeps a machine's
+  defaults (`framy config`: the payer, the output folder, the sheet) and
+  prints its version. Its output follows docs/agents.md: text on a
+  terminal, one JSON envelope anywhere else, and an exit code for every
+  error code, from the contract's table. The NDJSON writer for the commands
+  that wait is in place for `framy wait` and the runs.
+
 ## v0.1.0-alpha.11 - 2026-12-01
 
 The same code as alpha.10 in an image rebuilt on Alpine's current packages.

@@ -1,0 +1,394 @@
+// SPDX-License-Identifier: Apache-2.0
+package client
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/asterfield-dev/framy/internal/agentapi"
+)
+
+// sleeps records the waits of a client instead of waiting.
+type sleeps struct{ d []time.Duration }
+
+func (s *sleeps) sleep(ctx context.Context, d time.Duration) error {
+	s.d = append(s.d, d)
+	return ctx.Err()
+}
+
+func newTest(t *testing.T, srv *httptest.Server, version string, s *sleeps) *Client {
+	t.Helper()
+	c, err := New(Config{BaseURL: srv.URL, Token: "fy_test", Version: version, GOOS: "linux", GOARCH: "arm64",
+		HTTP: srv.Client(), Sleep: s.sleep, CheckVersion: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func TestRetriesHonourRetryAfter(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/agent/v1/meta" {
+			http.NotFound(w, r)
+			return
+		}
+		if calls.Add(1) < 3 {
+			w.Header().Set("Retry-After", "2")
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "unavailable", "message": "the database is away"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]int{"n": 1})
+	}))
+	defer srv.Close()
+	s := &sleeps{}
+	c := newTest(t, srv, "0.1.0", s)
+	var out struct{ N int }
+	if err := c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.N != 1 || calls.Load() != 3 {
+		t.Fatalf("out %+v after %d calls", out, calls.Load())
+	}
+	if len(s.d) != 2 || s.d[0] != 2*time.Second || s.d[1] != 2*time.Second {
+		t.Errorf("waited %v, want Retry-After's 2s twice", s.d)
+	}
+}
+
+func TestA503IsNotRetriedForAPost(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/agent/v1/meta" {
+			http.NotFound(w, r)
+			return
+		}
+		calls.Add(1)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "unavailable"})
+	}))
+	defer srv.Close()
+	c := newTest(t, srv, "0.1.0", &sleeps{})
+	err := c.Do(context.Background(), Request{Method: http.MethodPost, Path: "/x", Body: map[string]int{"a": 1}}, nil)
+	if !IsCode(err, "unavailable") || calls.Load() != 1 {
+		t.Fatalf("err %v after %d calls; a POST without Idempotent is sent once", err, calls.Load())
+	}
+	calls.Store(0)
+	err = c.Do(context.Background(), Request{Method: http.MethodPost, Path: "/x", Idempotent: true}, nil)
+	if !IsCode(err, "unavailable") || calls.Load() != defaultAttempts {
+		t.Fatalf("err %v after %d calls; an idempotent POST is sent %d times", err, calls.Load(), defaultAttempts)
+	}
+	calls.Store(0)
+	h := http.Header{}
+	h.Set("Idempotency-Key", "k1")
+	_ = c.Do(context.Background(), Request{Method: http.MethodPost, Path: "/x", Header: h}, nil)
+	if calls.Load() != defaultAttempts {
+		t.Errorf("a POST with an Idempotency-Key was sent %d times, want %d", calls.Load(), defaultAttempts)
+	}
+}
+
+func TestA429IsRetriedForAnyMethod(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/agent/v1/meta" {
+			http.NotFound(w, r)
+			return
+		}
+		if calls.Add(1) == 1 {
+			// The site's limiter answers in plain text.
+			w.Header().Set("Retry-After", "1")
+			http.Error(w, "too many requests", http.StatusTooManyRequests)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	s := &sleeps{}
+	c := newTest(t, srv, "0.1.0", s)
+	if err := c.Do(context.Background(), Request{Method: http.MethodPost, Path: "/x"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 2 || len(s.d) != 1 || s.d[0] != time.Second {
+		t.Errorf("%d calls, waits %v", calls.Load(), s.d)
+	}
+}
+
+func TestALongRetryAfterComesBack(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/agent/v1/meta" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Retry-After", "600")
+		http.Error(w, "too many requests", http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	s := &sleeps{}
+	c := newTest(t, srv, "0.1.0", s)
+	err := c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x"}, nil)
+	var e *Error
+	if !errors.As(err, &e) || e.Code != agentapi.ErrRateLimited || e.RetryAfter != 10*time.Minute || len(s.d) != 0 {
+		t.Fatalf("err %#v, waits %v; a Retry-After past a minute is the caller's", err, s.d)
+	}
+}
+
+func TestConnectionErrorsAreRetriedForIdempotentRequestsOnly(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var accepted atomic.Int32
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			accepted.Add(1)
+			conn.Close() // no answer at all
+		}
+	}()
+	defer ln.Close()
+	s := &sleeps{}
+	c, err := New(Config{BaseURL: "http://" + ln.Addr().String(), Version: "dev", Sleep: s.sleep,
+		HTTP: &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x"}, nil)
+	if !IsCode(err, agentapi.ErrNetwork) || len(s.d) != defaultAttempts-1 {
+		t.Fatalf("GET: err %v, waits %v", err, s.d)
+	}
+	s.d = nil
+	err = c.Do(context.Background(), Request{Method: http.MethodPost, Path: "/x"}, nil)
+	if !IsCode(err, agentapi.ErrNetwork) || len(s.d) != 0 {
+		t.Fatalf("POST: err %v, waits %v; a POST that may have arrived is not sent again", err, s.d)
+	}
+}
+
+func TestErrorsKeepEveryFieldOfTheServer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/agent/v1/meta":
+			http.NotFound(w, r)
+		case "/bad":
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+				"error": "bad_value", "message": "aspect cannot be 5:4", "field": "aspect",
+				"allowed": []string{"1:1", "16:9"}, "newer_field": 7,
+			})
+		case "/gone":
+			http.NotFound(w, r)
+		case "/html":
+			w.Header().Set("Content-Type", "text/html")
+			w.WriteHeader(http.StatusBadGateway)
+			_, _ = w.Write([]byte("<html>bad gateway</html>"))
+		}
+	}))
+	defer srv.Close()
+	c := newTest(t, srv, "0.1.0", &sleeps{})
+	ctx := context.Background()
+
+	var e *Error
+	err := c.Do(ctx, Request{Method: http.MethodPost, Path: "/bad"}, nil)
+	if !errors.As(err, &e) || e.Code != agentapi.ErrBadValue || e.API.Field != "aspect" || len(e.API.Allowed) != 2 || string(e.API.Extra["newer_field"]) != "7" {
+		t.Fatalf("got %#v", err)
+	}
+	err = c.Do(ctx, Request{Method: http.MethodGet, Path: "/gone?ids=1"}, nil)
+	if !errors.As(err, &e) || e.Code != agentapi.ErrServerTooOld || strings.Contains(e.Message, "ids") {
+		t.Fatalf("a route the server lacks: %#v", err)
+	}
+	err = c.Do(ctx, Request{Method: http.MethodPost, Path: "/html"}, nil)
+	if !errors.As(err, &e) || e.Code != "unavailable" || e.Status != http.StatusBadGateway {
+		t.Fatalf("a proxy's page: %#v", err)
+	}
+}
+
+// TestAnAnswerThatIsNotFramysIsCodedByStatus follows docs/agents.md: a
+// body that is not a JSON object with a code gets its code from the
+// status, and a 5xx so coded is sent again when that is safe.
+func TestAnAnswerThatIsNotFramysIsCodedByStatus(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/agent/v1/meta" {
+			http.NotFound(w, r)
+			return
+		}
+		calls.Add(1)
+		switch r.URL.Path {
+		case "/cloudflare":
+			w.Header().Set("Content-Type", "text/html")
+			w.WriteHeader(524)
+			_, _ = w.Write([]byte("<html>A timeout occurred</html>"))
+		case "/no-code":
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"message": "m"})
+		case "/array":
+			writeJSON(w, http.StatusTooManyRequests, []string{"busy"})
+		case "/odd-key":
+			writeJSON(w, http.StatusPaymentRequired, map[string]any{"error": "free_limit", "message": "no slot left", "frees_at": 1700000000})
+		case "/unauthorized":
+			w.WriteHeader(http.StatusUnauthorized)
+		}
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+	for _, tc := range []struct {
+		method, path, code string
+		calls              int32
+	}{
+		{http.MethodGet, "/cloudflare", "unavailable", defaultAttempts},
+		{http.MethodPost, "/cloudflare", "unavailable", 1},
+		{http.MethodGet, "/no-code", "unavailable", defaultAttempts},
+		{http.MethodPost, "/array", agentapi.ErrRateLimited, defaultAttempts},
+		{http.MethodPost, "/odd-key", "free_limit", 1},
+		{http.MethodGet, "/unauthorized", "sign_in", 1},
+	} {
+		calls.Store(0)
+		c := newTest(t, srv, "0.1.0", &sleeps{})
+		err := c.Do(ctx, Request{Method: tc.method, Path: tc.path}, nil)
+		var e *Error
+		if !errors.As(err, &e) || e.Code != tc.code || calls.Load() != tc.calls {
+			t.Errorf("%s %s: %v after %d calls; want %s after %d", tc.method, tc.path, err, calls.Load(), tc.code, tc.calls)
+			continue
+		}
+		if code := agentapi.ExitCode(e.Code); tc.code != "free_limit" && tc.code != "sign_in" && code != agentapi.ExitUnavailable {
+			t.Errorf("%s: exit %d", tc.code, code)
+		}
+	}
+}
+
+func TestTheServerMustServeThisCLI(t *testing.T) {
+	var metaCalls atomic.Int32
+	min := "0.2.0"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/agent/v1/meta" {
+			metaCalls.Add(1)
+			if r.Header.Get("Authorization") != "" {
+				t.Error("meta was asked with the token")
+			}
+			writeJSON(w, http.StatusOK, agentapi.Meta{API: 1, Server: "v0.2.1", MinCLI: min})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{})
+	}))
+	defer srv.Close()
+
+	old := newTest(t, srv, "0.1.9", &sleeps{})
+	for range 3 {
+		err := old.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x"}, nil)
+		if !IsCode(err, agentapi.ErrCLITooOld) {
+			t.Fatalf("an old CLI: %v", err)
+		}
+	}
+	if metaCalls.Load() != 1 {
+		t.Errorf("meta asked %d times by one client, want once", metaCalls.Load())
+	}
+	for _, v := range []string{"0.2.0", "v0.2.1", "dev"} {
+		c := newTest(t, srv, v, &sleeps{})
+		if err := c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x"}, nil); err != nil {
+			t.Errorf("CLI %s: %v", v, err)
+		}
+	}
+	skip := newTest(t, srv, "0.1.0", &sleeps{})
+	if err := skip.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x", SkipVersionCheck: true}, nil); err != nil {
+		t.Errorf("SkipVersionCheck: %v", err)
+	}
+}
+
+func TestHeadersAndTheTokenGoOnlyToTheServer(t *testing.T) {
+	var seen http.Header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/agent/v1/meta" {
+			http.NotFound(w, r)
+			return
+		}
+		seen = r.Header.Clone()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = r.Header.Clone()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer other.Close()
+	c := newTest(t, srv, "0.1.0-alpha.12", &sleeps{})
+	ctx := context.Background()
+
+	if err := c.Do(ctx, Request{Method: http.MethodGet, Path: "/x"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := seen.Get("User-Agent"); got != "framy-cli/0.1.0-alpha.12 (linux/arm64)" {
+		t.Errorf("User-Agent %q", got)
+	}
+	if got := seen.Get("Authorization"); got != "Bearer fy_test" {
+		t.Errorf("Authorization %q", got)
+	}
+	if err := c.Do(ctx, Request{Method: http.MethodGet, Path: "/x", Token: "fy_other"}, nil); err != nil || seen.Get("Authorization") != "Bearer fy_other" {
+		t.Errorf("Token: %v, %q", err, seen.Get("Authorization"))
+	}
+	if err := c.Do(ctx, Request{Method: http.MethodGet, Path: "/x", NoAuth: true}, nil); err != nil || seen.Get("Authorization") != "" {
+		t.Errorf("NoAuth: %v, %q", err, seen.Get("Authorization"))
+	}
+	if err := c.Do(ctx, Request{Method: http.MethodGet, Path: other.URL + "/file?X-Amz-Signature=s"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if seen.Get("Authorization") != "" {
+		t.Error("the token went to another origin")
+	}
+}
+
+func TestParseBaseURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://framy.ws04.cc":       "https://framy.ws04.cc",
+		"https://Framy.WS04.cc/":      "https://framy.ws04.cc",
+		"http://localhost:8080":       "http://localhost:8080",
+		"http://127.0.0.1:8080/base/": "http://127.0.0.1:8080/base",
+	} {
+		u, err := ParseBaseURL(in)
+		if err != nil || u.String() != want {
+			t.Errorf("%q: %v, %v", in, u, err)
+		}
+	}
+	for _, in := range []string{"framy.ws04.cc", "http://framy.ws04.cc", "ftp://x", "https://x/?a=1", "https://u:p@x"} {
+		if _, err := ParseBaseURL(in); err == nil {
+			t.Errorf("%q was taken", in)
+		}
+	}
+}
+
+func TestCompareVersions(t *testing.T) {
+	order := []string{"0.1.0-alpha.2", "0.1.0-alpha.11", "v0.1.0-alpha.12", "0.1.0-beta.1", "0.1.0-rc.1", "0.1.0", "0.1.1", "0.2.0", "1.0.0"}
+	for i := range order {
+		for j := range order {
+			got, ok := CompareVersions(order[i], order[j])
+			want := 0
+			if i < j {
+				want = -1
+			} else if i > j {
+				want = 1
+			}
+			if !ok || got != want {
+				t.Errorf("Compare(%s, %s) = %d, %v; want %d", order[i], order[j], got, ok, want)
+			}
+		}
+	}
+	for _, v := range []string{"dev", "", "1.2", "1.2.x", "1.2.3-"} {
+		if IsVersion(v) {
+			t.Errorf("%q is a version", v)
+		}
+	}
+	if c, ok := CompareVersions("1.0.0+build.5", "1.0.0"); !ok || c != 0 {
+		t.Errorf("build metadata counts: %d %v", c, ok)
+	}
+}
