@@ -4,10 +4,14 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
+	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/price"
 )
 
@@ -163,4 +167,123 @@ func (a *API) Press(ctx context.Context, user, id int64) ([]State, error) {
 // sees it: ErrNotFound for anyone else's.
 func (a *API) ContinuationOf(ctx context.Context, user, id int64) (Continuation, error) {
 	return a.data.Continuation(ctx, user, id)
+}
+
+// create is the run as POST /api/jobs takes it.
+func (s RunSpec) create() createRequest {
+	pay := payKey
+	if s.Free {
+		pay = payFree
+	}
+	return createRequest{Offer: s.Offer, Prompt: s.Prompt, Settings: maps.Clone(s.Settings), Inputs: s.Inputs, Pay: pay, Continues: s.Continues}
+}
+
+// Prepared is a job of a run checked and priced as POST /api/jobs checks
+// and prices one, ready to queue.
+type Prepared struct{ p prepared }
+
+// Estimate is the price the job is queued with.
+func (p Prepared) Estimate() price.Estimate { return *p.p.n.Estimate }
+
+// Settings are the ones the job goes with.
+func (p Prepared) Settings() map[string]any { return p.p.n.Settings }
+
+// Offer is the offer the job runs on.
+func (p Prepared) Offer() catalog.Offer { return p.p.offer }
+
+// PrepareRun checks and prices each job of a run as POST /api/jobs checks
+// and prices one: checkCreate, then prepare. A refusal is the site's
+// answer to the first job it would refuse.
+func (a *API) PrepareRun(r *http.Request, user int64, specs []RunSpec) ([]Prepared, *Refusal, error) {
+	conns := &connList{}
+	out := make([]Prepared, len(specs))
+	for i, s := range specs {
+		req := s.create()
+		if e := checkCreate("", req); e != nil {
+			return nil, e, nil
+		}
+		p, aerr, err := a.prepare(r, user, req, conns)
+		if err != nil || aerr != nil {
+			return nil, aerr, err
+		}
+		out[i] = Prepared{p}
+	}
+	return out, nil, nil
+}
+
+// RunKey is the dedupe key of the first job of the run a person's
+// Idempotency-Key starts through the agent API; the n-th job's has n in
+// place of 0. "#" is not a character of a key, so no other request's key
+// is one of these.
+func RunKey(user int64, key string) string {
+	return "agent:" + strconv.FormatInt(user, 10) + ":" + key + "#0"
+}
+
+// IdempotencyKey reports whether key is one a client may send.
+func IdempotencyKey(key string) bool { return idempotencyKey.MatchString(key) }
+
+// ByKey is the job a dedupe key started, if any.
+func (a *API) ByKey(ctx context.Context, key string) (int64, bool, error) {
+	return a.data.ByKey(ctx, key)
+}
+
+// StartRun queues the jobs of a run in one transaction, all or none, as one
+// batch of surface cli: the jobs of one POST runs of the agent API, which
+// docs/agents.md, Runs, calls a run. key is the run's Idempotency-Key; a
+// run it started already is answered with its jobs, created false. A
+// refusal of the queue or the free allowance comes back as a *Refusal.
+func (a *API) StartRun(ctx context.Context, user int64, key string, jobsOf []Prepared, deliver bool) ([]int64, bool, error) {
+	batch, err := newBatchID()
+	if err != nil {
+		return nil, false, err
+	}
+	first := RunKey(user, key)
+	ns := make([]jobs.New, len(jobsOf))
+	frame := int32(0)
+	for j, p := range jobsOf {
+		n := p.p.n
+		n.Surface, n.Batch, n.Deliver = jobs.CLI, batch, deliver
+		n.DedupeKey = strings.TrimSuffix(first, "0") + strconv.Itoa(j)
+		for range atOnceOf(n) {
+			n.BatchFrames = append(n.BatchFrames, frame)
+			frame++
+		}
+		ns[j] = n
+	}
+	ids, created, err := a.cfg.Queue.EnqueueBatch(ctx, ns)
+	if err != nil {
+		if e := a.refusal(err); e != nil {
+			return nil, false, e
+		}
+		return nil, false, err
+	}
+	return ids, created, nil
+}
+
+// atOnceOf is how many results the job makes: its n, or one.
+func atOnceOf(n jobs.New) int {
+	if v, ok := n.Settings["n"].(float64); ok && v >= 1 {
+		return int(v)
+	}
+	if v, ok := n.Settings["n"].(int); ok && v >= 1 {
+		return v
+	}
+	return 1
+}
+
+// Links are presigned links to the person's files, by id; none while framy
+// keeps no files.
+func (a *API) Links(ctx context.Context, user int64, ids []int64) (map[int64]string, error) {
+	if a.cfg.Links == nil || len(ids) == 0 {
+		return map[int64]string{}, nil
+	}
+	links, err := a.cfg.Links.LinkAll(ctx, user, ids, nil)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int64]string, len(links))
+	for id, l := range links {
+		out[id] = l.URL
+	}
+	return out, nil
 }
