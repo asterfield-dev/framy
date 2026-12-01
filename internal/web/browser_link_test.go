@@ -36,6 +36,8 @@ type fakeLink struct {
 	lose   string
 	taken  bool
 	logins []string
+	// refuse answers every approval and denial with that status.
+	refuse int
 }
 
 const linkCode = "KXWP-RTMB"
@@ -73,6 +75,8 @@ func (f *fakeLink) mount(srv *Server) {
 			switch {
 			case f.out:
 				writeTestJSON(w, http.StatusUnauthorized, map[string]any{"error": "sign_in"})
+			case f.refuse != 0:
+				writeTestJSON(w, f.refuse, map[string]any{"error": "rate_limited"})
 			case !known(r) || f.state == "" || f.state == "taken":
 				writeTestJSON(w, http.StatusNotFound, map[string]any{"error": "not_found"})
 			case f.state == state:
@@ -115,6 +119,7 @@ const acts = () => [...lk().querySelectorAll(".lact button")].map((b) => b.textC
 const press = (label) => [...lk().querySelectorAll("button")].find((b) => b.textContent.trim() === label);
 const pending = () => until(() => lk() && !lk().hidden && lk().querySelector(".lcode"));
 const said = () => lk().querySelector(".lerr")?.textContent || "";
+const told = () => lk().querySelector(".lsay")?.textContent || "";
 // What sticks out of the page, sideways.
 const out = () => [...lk().querySelectorAll("*")].filter(vis).filter((el) => { const r = el.getBoundingClientRect(); return r.left < -0.5 || r.right > innerWidth + 0.5; }).map((el) => el.tagName + "." + el.className);
 `
@@ -156,6 +161,21 @@ func TestBrowserLink(t *testing.T) {
 				t.Errorf("the page: %v", s)
 			}
 
+			// Opening the page sends nothing but the read, and opening it again does the same.
+			f.with(func() {
+				if f.approves != 0 || f.denies != 0 || f.gets != 1 {
+					t.Errorf("after opening: %d reads, %d approvals, %d denials", f.gets, f.approves, f.denies)
+				}
+			})
+			js[bool](t, ctx, leave+`location.reload(); return true;`)
+			reloaded(t, ctx)
+			link(t, ctx, `await pending();`)
+			f.with(func() {
+				if f.approves != 0 || f.denies != 0 || f.gets != 2 {
+					t.Errorf("after opening again: %d reads, %d approvals, %d denials", f.gets, f.approves, f.denies)
+				}
+			})
+
 			// One press connects it, and the page says the device is.
 			s = link(t, ctx, `
 			press("Connect").click();
@@ -189,7 +209,7 @@ func TestBrowserLinkAnswers(t *testing.T) {
 	press("Deny").click();
 	await until(() => rows()[0]?.title === "Device refused");
 	return { rows: rows(), acts: acts() };`)
-	if fmt.Sprint(s["rows"]) != "[map[bad:false lines:[Nothing was connected] title:Device refused]]" || fmt.Sprint(s["acts"]) != "[]" {
+	if fmt.Sprint(s["rows"]) != "[map[bad:false lines:[] title:Device refused]]" || fmt.Sprint(s["acts"]) != "[]" {
 		t.Errorf("after Deny: %v", s)
 	}
 	f.with(func() {
@@ -241,23 +261,31 @@ func TestBrowserLinkAnswers(t *testing.T) {
 	})
 
 	// The same, and the CLI took the answer before the second press: the code
-	// is 404 by then, which the page reads as its own answer done.
-	f = newFakeLink()
-	f.lose, f.taken = "approve", true
-	ts = fakeSite(t, f.mount)
-	ctx = browser(t, ts.URL+"/link?c="+linkCode, 1440, 900, false)
-	s = link(t, ctx, `
-	await pending();
-	press("Connect").click();
-	await until(() => said());
-	press("Connect").click();
-	await until(() => rows()[0]?.title);
-	await wait(100);
-	return { rows: rows() };`)
-	if fmt.Sprint(s["rows"]) != "[map[bad:false lines:[You can go back to the terminal] title:Device connected]]" {
-		t.Errorf("a code taken meanwhile: %v", s)
+	// is 404 by then. Whether the answer was heard or the code expired
+	// unheard is not known, so the page says to look at the terminal: not
+	// "connected", and not "did not work", with either answer pressed second.
+	for _, c := range []struct {
+		second string
+		taken  bool
+	}{{"Connect", true}, {"Deny", true}, {"Deny", false}} {
+		second := c.second
+		f = newFakeLink()
+		f.lose, f.taken = "approve", c.taken
+		ts = fakeSite(t, f.mount)
+		ctx = browser(t, ts.URL+"/link?c="+linkCode, 1440, 900, false)
+		s = link(t, ctx, `
+		await pending();
+		press("Connect").click();
+		await until(() => said());
+		press("`+second+`").click();
+		await until(() => told());
+		await wait(100);
+		return { rows: rows(), told: told(), acts: acts() };`)
+		if s["told"] != "Check your terminal. If the device is connected, you can end it in Devices and agents." || fmt.Sprint(s["rows"]) != "[]" || fmt.Sprint(s["acts"]) != "[]" {
+			t.Errorf("%+v: %v", c, s)
+		}
+		noErrors(t, ctx)
 	}
-	noErrors(t, ctx)
 
 	// A 404 to a first press is a code that no longer works.
 	f = newFakeLink()
@@ -320,7 +348,7 @@ func TestBrowserLinkGone(t *testing.T) {
 
 // TestBrowserLinkCountries checks the line of the countries: the request's
 // beside the browser's, in the page's language, and a plain warning when
-// they differ; none when they match or the request's is not known.
+// they differ or either is not known; none when they match or neither is known.
 func TestBrowserLinkCountries(t *testing.T) {
 	for _, c := range []struct {
 		country, yours, lang string
@@ -331,8 +359,10 @@ func TestBrowserLinkCountries(t *testing.T) {
 		{"DE", "US", "ru", "[map[bad:true lines:[Твой браузер: Соединенные Штаты Страны не совпадают. Подключай, только если узнаёшь это устройство.] title:Запрос из страны: Германия]]"},
 		{"DE", "US", "be", "[map[bad:true lines:[Твой браўзер: Злучаныя Штаты Амерыкі Краіны не супадаюць. Падключай, толькі калі пазнаеш гэту прыладу.] title:Запыт з краіны: Германія]]"},
 		{"T1", "DE", "", "[map[bad:true lines:[Your browser: Germany The countries differ. Connect only if you recognize this device.] title:Request from: Tor]]"},
-		{"", "DE", "", "[]"},
-		{"DE", "", "", "[map[bad:false lines:[] title:Request from: Germany]]"},
+		// One side not known is not a match: the row warns and says "?" for it.
+		{"", "DE", "", "[map[bad:true lines:[Your browser: Germany The countries differ. Connect only if you recognize this device.] title:Request from: ?]]"},
+		{"DE", "", "", "[map[bad:true lines:[Your browser: ? The countries differ. Connect only if you recognize this device.] title:Request from: Germany]]"},
+		{"", "", "", "[]"},
 	} {
 		f := newFakeLink()
 		f.country, f.yourCountry = c.country, c.yours
@@ -413,8 +443,11 @@ func TestBrowserLinkCode(t *testing.T) {
 			t.Errorf("without a code: %v, asked the server %d times", s, f.gets)
 		}
 	})
+	if m := link(t, ctx, `return { m: lk().querySelector("input").getAttribute("maxlength") };`)["m"]; m != "16" {
+		t.Errorf("maxlength %q cuts a pasted code with spaces around it", m)
+	}
 	s = link(t, ctx, `
-	lk().querySelector("input").value = " kxwp rtmb";
+	lk().querySelector("input").value = " \tkxwp rtmb ";
 	lk().querySelector("form").requestSubmit();
 	await pending();
 	return { path: location.pathname + location.search, rows: rows().length, code: lk().querySelector(".lcode").textContent, title: document.title };`)
@@ -459,6 +492,94 @@ func TestBrowserLinkArabic(t *testing.T) {
 		if s["dir"] != "rtl" || s["rtl"] != c.rtl || s["label"] != c.label || len(s["out"].([]any)) > 0 || s["page"].(float64) > 0 ||
 			s["code"] != linkCode || s["codeDir"] != "ltr" || fmt.Sprint(s["acts"]) != "[ربط رفض]" || !strings.Contains(s["from"].(string), "ألمانيا") {
 			t.Errorf("%+v: %v", c, s)
+		}
+		noErrors(t, ctx)
+	}
+}
+
+// TestBrowserLinkRefused checks an answer the server refuses: a session that
+// ended while the page was open (401) goes back to the sign-in with a toast,
+// and a limit (429) leaves the code and both buttons for another press.
+func TestBrowserLinkRefused(t *testing.T) {
+	f := newFakeLink()
+	ts := fakeSite(t, f.mount)
+	ctx := browser(t, ts.URL+"/link?c="+linkCode, 390, 844, true)
+	link(t, ctx, `await pending();`)
+	f.with(func() { f.out = true })
+	s := link(t, ctx, `
+	press("Connect").click();
+	await until(() => told() && !lk().querySelector(".lcode"));
+	return { told: told(), acts: acts(), rows: rows().length, toast: document.querySelector(".toast")?.textContent || "" };`)
+	if s["told"] != "Sign in to connect the device." || fmt.Sprint(s["acts"]) != "[Sign in with Telegram]" || s["rows"].(float64) != 0 || s["toast"] == "" {
+		t.Errorf("an answer after the session ended: %v", s)
+	}
+	noErrors(t, ctx)
+
+	f = newFakeLink()
+	ts = fakeSite(t, f.mount)
+	ctx = browser(t, ts.URL+"/link?c="+linkCode, 1440, 900, false)
+	link(t, ctx, `await pending();`)
+	f.with(func() { f.refuse = http.StatusTooManyRequests })
+	s = link(t, ctx, `
+	press("Deny").click();
+	await until(() => said());
+	await wait(100);
+	return { said: said(), acts: acts(), rows: rows().length, off: [...lk().querySelectorAll(".lact button")].map((b) => b.disabled) };`)
+	if s["said"] != "framy is busy right now. Try again in a minute." || fmt.Sprint(s["acts"]) != "[Connect Deny]" || s["rows"].(float64) != 3 || fmt.Sprint(s["off"]) != "[false false]" {
+		t.Errorf("an answer over the limit: %v", s)
+	}
+	f.with(func() { f.refuse = 0 })
+	link(t, ctx, `press("Deny").click(); await until(() => rows()[0]?.title === "Device refused");`)
+	f.with(func() {
+		if f.denies != 2 || f.state != "denied" {
+			t.Errorf("denied %d times, state %q", f.denies, f.state)
+		}
+	})
+	noErrors(t, ctx)
+}
+
+// TestBrowserLinkLanguages checks the page in all sixteen languages at phone
+// width: nothing sticks out, and no button is shorter than its own text (a
+// label that wraps makes the button taller, not clipped).
+func TestBrowserLinkLanguages(t *testing.T) {
+	for _, lang := range []string{"en", "ru", "uk", "es", "fr", "de", "it", "pl", "cs", "tr", "sv", "be", "ca", "zh", "ja", "ar"} {
+		f := newFakeLink()
+		f.yourCountry = "US"
+		ts := fakeSite(t, f.mount)
+		f.with(func() { f.language, f.langPick = lang, true })
+		ctx := browserAs(t, ts.URL+"/link?c="+linkCode, 360, 740, opened{phone: true, lang: lang})
+		s := link(t, ctx, `
+		await pending();
+		await wait(300);
+		const bs = [...lk().querySelectorAll(".lact button")];
+		return { out: out(), page: document.documentElement.scrollWidth - innerWidth, rows: rows().length, bad: rows().filter((r) => r.bad).length,
+		  clipped: bs.filter((b) => b.scrollHeight > b.clientHeight + 1 || b.getBoundingClientRect().height < 47.5).length, acts: bs.length,
+		  empty: [...lk().querySelectorAll("h1, .srow b, button")].filter((x) => !x.textContent.trim()).length };`)
+		if len(s["out"].([]any)) > 0 || s["page"].(float64) > 0 || s["rows"].(float64) != 3 || s["bad"].(float64) != 1 || s["clipped"].(float64) != 0 || s["acts"].(float64) != 2 || s["empty"].(float64) != 0 {
+			t.Errorf("%s: %v", lang, s)
+		}
+		noErrors(t, ctx)
+	}
+}
+
+// TestBrowserLinkBlank checks what a device writes as only spaces: it is no
+// name, so the page names the device by what else it sent, or "Agent".
+func TestBrowserLinkBlank(t *testing.T) {
+	for _, c := range []struct {
+		label, client, title string
+		lines                string
+	}{
+		{"   ", "", "Agent", "[]"},
+		{" \t ", "framy-cli/0.1.0", "framy-cli/0.1.0", "[]"},
+		{"  Claude Code  ", "  ", "Claude Code", "[]"},
+	} {
+		f := newFakeLink()
+		f.label, f.client = c.label, c.client
+		ts := fakeSite(t, f.mount)
+		ctx := browser(t, ts.URL+"/link?c="+linkCode, 390, 844, true)
+		s := link(t, ctx, `await pending(); return rows()[0];`)
+		if fmt.Sprint(s["title"]) != c.title || fmt.Sprint(s["lines"]) != c.lines {
+			t.Errorf("%q, %q: %v", c.label, c.client, s)
 		}
 		noErrors(t, ctx)
 	}
@@ -518,6 +639,18 @@ func TestBrowserDevices(t *testing.T) {
 			return { failed, ids: sess().map((x) => x.id), toast: toastText() };`)
 			if fmt.Sprint(s["failed"]) != "map[btn:[End] rows:3 toast:framy is busy right now. Try again in a minute.]" || fmt.Sprint(s["ids"]) != "["+sessHere+" "+sessAgent+"]" {
 				t.Errorf("ending the other browser: %v", s)
+			}
+			// A refusal that is no limit gives its code, not the word for a busy server.
+			f.with(func() { f.endDown, f.endStatus = 1, http.StatusForbidden })
+			s = prefs(t, ctx, devicesHelpers+`
+			const before = toastText();
+			end(1).click();
+			await until(() => toastText() && toastText() !== before);
+			const refused = { toast: toastText(), rows: sess().length };
+			await wait(300);
+			return refused;`)
+			if fmt.Sprint(s) != "map[rows:2 toast:Something went wrong (refused). Try again.]" {
+				t.Errorf("a refused end: %v", s)
 			}
 			// Ending the agent's session.
 			s = prefs(t, ctx, devicesHelpers+`
@@ -579,18 +712,20 @@ func TestBrowserDevices(t *testing.T) {
 	f.sessions = []map[string]any{
 		session(sessHere, "miniapp", "iPhone", "Telegram", time.Hour, 5*time.Minute, true),
 		session(sessAgent, "cli", arabic, strings.Repeat("W", 64), 48*time.Hour, time.Hour, false),
+		// A name of only spaces is no name.
+		session("0b6f0e3a-7c1d-4d40-9a55-2f6d8d1b7c10", "site", "  ", " ", 72*time.Hour, 0, false),
 	}
 	ts = fakeSite(t, f.mount)
 	ctx = miniBrowser(t, ts.URL)
 	s = prefs(t, ctx, devicesHelpers+`
 	await until(() => window.__tg.settings);
 	window.__tg.settings();
-	await until(() => !sheet().hidden && sess().length === 2);
+	await until(() => !sheet().hidden && sess().length === 3);
 	await wait(500);
 	const body = document.querySelector("#prefsBody"), w = body.getBoundingClientRect();
 	const wide = [...body.querySelectorAll("button, .l, bdi, small")].filter(vis).filter((el) => { const r = el.getBoundingClientRect(); return r.left < w.left - 0.5 || r.right > w.right + 0.5; }).length;
 	return { sess: sess().map((x) => [x.title, x.btns.join()]), wide, page: document.documentElement.scrollWidth - innerWidth };`)
-	if fmt.Sprint(s["sess"]) != "[[iPhoneThis device ] ["+arabic+" End]]" || s["wide"].(float64) != 0 || s["page"].(float64) > 0 {
+	if fmt.Sprint(s["sess"]) != "[[iPhoneThis device ] ["+arabic+" End] [Browser End]]" || s["wide"].(float64) != 0 || s["page"].(float64) > 0 {
 		t.Errorf("the Mini App: %v", s)
 	}
 	noErrors(t, ctx)

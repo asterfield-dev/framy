@@ -500,13 +500,18 @@ async function endSession(s) {
   catch (e) {
     if (gone(e)) { SESS.busy.delete(s.id); return lost(e); }
     // Gone already, from another tab or by itself, is what the person wanted.
-    if (e.status !== 404) { update(() => { SESS.busy.delete(s.id); }); toast(t(e.code === "network" ? "err.network" : "err.busy")); return; }
+    if (e.status !== 404) {
+      update(() => { SESS.busy.delete(s.id); });
+      // Busy is the word for a limit or a server that is down; any other refusal gives its code.
+      toast(e.code === "network" ? t("err.network") : e.status === 429 || e.status === 503 ? t("err.busy") : t("err.generic", { code: e.code }));
+      return;
+    }
   }
   update(() => { SESS.busy.delete(s.id); SESS.list = (SESS.list || []).filter((x) => x.id !== s.id); });
 }
 function sessionRow(s) {
-  const [icon, key] = KIND[s.kind] || KIND.site, kind = t(key), title = s.label || s.client || kind;
-  const first = [title === kind ? "" : kind, s.label ? s.client : ""].filter(Boolean).join(" · ");
+  const [icon, key] = KIND[s.kind] || KIND.site, kind = t(key), label = String(s.label || "").trim(), client = String(s.client || "").trim(), title = label || client || kind;
+  const first = [title === kind ? "" : kind, label ? client : ""].filter(Boolean).join(" · ");
   const made = s.created_at ? t("prefs.dev_created", { when: fmtDay(Date.parse(s.created_at), new Date(s.created_at).getFullYear() !== new Date().getFullYear()) }) : "";
   const used = s.last_used_at ? t("prefs.dev_used", { when: fmtAt(Date.parse(s.last_used_at)) }) : "";
   const times = [made, used].filter(Boolean).join(" · ");

@@ -67,10 +67,12 @@ type fakePrefs struct {
 	patching, mostPatching int
 	// sessions is GET /api/sessions, the last used first: the browser the
 	// page runs on, another browser and an agent. listDown answers the list
-	// 503 that many times first, endDown does the same to ending one, and
-	// ended keeps the ids ended.
+	// 503 that many times first, endDown does the same to ending one (with
+	// endStatus, a refusal of that status in place of 503), and ended keeps
+	// the ids ended.
 	sessions          []map[string]any
 	listDown, endDown int
+	endStatus         int
 	ended             []string
 }
 
@@ -364,6 +366,10 @@ func (f *fakePrefs) mount(srv *Server) {
 		}
 		if f.endDown > 0 {
 			f.endDown--
+			if f.endStatus != 0 {
+				writeTestJSON(w, f.endStatus, map[string]any{"error": "refused"})
+				return
+			}
 			writeTestJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "unavailable"})
 			return
 		}

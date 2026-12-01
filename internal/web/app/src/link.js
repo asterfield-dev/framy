@@ -19,9 +19,9 @@ const norm = (s) => {
 const shown = (c) => c.slice(0, 4) + "-" + c.slice(4);
 
 // phase: "" (nothing asked yet), "ask" (no code in the address), "load", "pending" (the device
-// waits for the person), "done", "denied", "gone" (the server knows no such code), "error".
-// tried is the answer whose fate is not known (the request failed on its way): sent again, a 404
-// then means the device has taken it already.
+// waits for the person), "done", "denied", "gone" (the server knows no such code), "unsure" (an
+// answer failed on its way and the code is gone now: whether it was heard is not known), "error".
+// tried is the answer whose fate is not known (the request failed on its way).
 const L = { code: "", phase: "", req: null, err: "", busy: false, tried: null, gen: 0 };
 
 export function mountLink() {
@@ -82,13 +82,14 @@ async function answer(approve) {
   if (L.busy || L.phase !== "pending") return;
   L.busy = true; L.err = "";
   draw();
-  const again = L.tried === approve, done = approve ? "done" : "denied";
+  const done = approve ? "done" : "denied";
   try {
     await api(`/api/device/${L.code}/${approve ? "approve" : "deny"}`, { method: "POST" });
     L.phase = done;
   } catch (e) {
-    // The same answer sent again and refused as unknown: the CLI has taken it by now.
-    if (e.status === 404 && again) L.phase = done; else fail(e, approve);
+    // An answer that may have been heard, and the code unknown now: it was taken, or it expired
+    // unheard. Neither "connected" nor "did not work" is known, so the page says neither.
+    if (e.status === 404 && L.tried != null) L.phase = "unsure"; else fail(e, approve);
   }
   L.busy = false;
   draw();
@@ -96,7 +97,7 @@ async function answer(approve) {
 
 // The code typed in, when the address had none: the way to a terminal that printed only the code.
 function codeForm() {
-  const input = h("input", { type: "text", inputmode: "text", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", maxlength: "9", placeholder: "XXXX-XXXX", dir: "ltr",
+  const input = h("input", { type: "text", inputmode: "text", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", maxlength: "16", placeholder: "XXXX-XXXX", dir: "ltr",
     "aria-label": t("link.code"), "aria-invalid": "false" });
   const go = () => {
     const c = norm(input.value);
@@ -113,18 +114,22 @@ function codeForm() {
 const row = (mark, title, ...lines) => h("div", { class: "srow" }, mark, h("div", { class: "l" }, h("b", {}, title), ...lines.filter(Boolean).map((x) => h("span", {}, x))));
 // What the device wrote is its own words: text, in its own direction, never taken for framy's.
 const own = (text) => h("bdi", { dir: "auto" }, text);
+const trim = (x) => String(x || "").trim();
 
 function pending() {
-  const r = L.req, ours = r.country ? fmtRegion(r.country) : "", yours = r.your_country ? fmtRegion(r.your_country) : "";
-  const differ = !!r.country && !!r.your_country && r.country !== r.your_country;
+  const r = L.req, label = trim(r.label), client = trim(r.client);
+  const ours = r.country ? fmtRegion(r.country) : "", yours = r.your_country ? fmtRegion(r.your_country) : "";
+  // A country that is not known is not the same as one that matches: with only one side known the
+  // row warns, and says "?" for the other. The row stays out only when neither is known.
+  const differ = (r.country || "") !== (r.your_country || "");
   const out = [
     h("div", { class: "group" }, t("link.says")),
-    row(ic("terminal"), own(r.label || r.client), r.label && r.client ? own(r.client) : null),
+    row(ic("terminal"), own(label || client || t("prefs.dev_cli")), label && client ? own(client) : null),
   ];
-  if (ours) {
+  if (ours || yours) {
     out.push(h("div", { class: differ ? "srow bad" : "srow", "data-k": "link-from" }, ic("info"), h("div", { class: "l" },
-      h("b", {}, t("link.from", { country: ours })),
-      yours ? h("span", {}, t("link.you", { country: yours })) : null,
+      h("b", {}, t("link.from", { country: ours || "?" })),
+      h("span", {}, t("link.you", { country: yours || "?" })),
       differ ? h("span", { class: "warn" }, ic("warn"), h("span", {}, t("link.differ"))) : null)));
   }
   out.push(h("div", { class: "srow", "data-k": "link-code" }, ic("key"), h("div", { class: "l" },
@@ -152,7 +157,8 @@ function draw() {
       case "ask": body.push(h("p", { class: "lsay" }, t("link.ask")), codeForm()); break;
       case "pending": body.push(...pending()); break;
       case "done": body.push(row(ic("key"), t("link.done"), t("link.done_sub"))); break;
-      case "denied": body.push(row(ic("close"), t("link.denied"), t("link.denied_sub"))); break;
+      case "denied": body.push(row(ic("close"), t("link.denied"))); break;
+      case "unsure": body.push(h("p", { class: "lsay" }, t("link.unsure"))); break;
       case "gone": body.push(row(ic("warn"), t("link.gone"), t("link.gone_sub"))); break;
       case "error": body.push(h("p", { class: "lerr", role: "alert" }, ic("warn"), h("span", {}, L.err)),
         h("div", { class: "lact" }, h("button", { type: "button", onclick: load }, t("act.retry")))); break;

@@ -9179,24 +9179,6 @@
     "ja": "端末を拒否しました",
     "ar": "تم رفض الجهاز"
   },
-  "web.link.denied_sub": {
-    "en": "Nothing was connected",
-    "ru": "Ничего не подключено",
-    "uk": "Нічого не підключено",
-    "es": "No se conectó nada",
-    "fr": "Rien n’a été associé",
-    "de": "Es wurde nichts verbunden",
-    "it": "Non è stato collegato nulla",
-    "pl": "Nic nie zostało połączone",
-    "cs": "Nic se nepřipojilo",
-    "tr": "Hiçbir şey bağlanmadı",
-    "sv": "Inget har anslutits",
-    "be": "Нічога не падключана",
-    "ca": "No s’ha connectat res",
-    "zh": "没有连接任何设备",
-    "ja": "何も接続されていません",
-    "ar": "لم يتم ربط أي شيء"
-  },
   "web.link.deny": {
     "en": "Deny",
     "ru": "Отклонить",
@@ -9394,6 +9376,24 @@
     "zh": "连接设备",
     "ja": "端末を接続",
     "ar": "ربط جهاز"
+  },
+  "web.link.unsure": {
+    "en": "Check your terminal. If the device is connected, you can end it in Devices and agents.",
+    "ru": "Посмотри в терминал. Если устройство подключено, его можно отключить в разделе Устройства и агенты.",
+    "uk": "Перевір термінал. Якщо пристрій підключено, його можна відключити в розділі Пристрої й агенти.",
+    "es": "Mira tu terminal. Si el dispositivo está conectado, puedes desconectarlo en Dispositivos y agentes.",
+    "fr": "Vérifie ton terminal. Si l’appareil est associé, tu peux y mettre fin dans Appareils et agents.",
+    "de": "Sieh im Terminal nach. Wenn das Gerät verbunden ist, kannst du es unter Geräte und Agenten beenden.",
+    "it": "Controlla il terminale. Se il dispositivo è collegato, puoi scollegarlo in Dispositivi e agenti.",
+    "pl": "Sprawdź terminal. Jeśli urządzenie jest połączone, możesz je odłączyć w sekcji Urządzenia i agenci.",
+    "cs": "Podívej se do terminálu. Pokud je zařízení připojené, můžeš ho odpojit v části Zařízení a agenti.",
+    "tr": "Terminaline bak. Cihaz bağlıysa, Cihazlar ve ajanlar bölümünden bağlantısını kesebilirsin.",
+    "sv": "Titta i terminalen. Om enheten är ansluten kan du avsluta den under Enheter och agenter.",
+    "be": "Паглядзі ў тэрмінал. Калі прылада падключана, яе можна адключыць у раздзеле Прылады і агенты.",
+    "ca": "Mira el terminal. Si el dispositiu està connectat, el pots desconnectar a Dispositius i agents.",
+    "zh": "请查看终端。如果设备已连接，可以在设备和智能体中结束它。",
+    "ja": "ターミナルを確認してください。端末が接続されている場合は、端末とエージェントで終了できます。",
+    "ar": "تحقق من الطرفية. إذا كان الجهاز متصلاً، يمكنك إنهاؤه في الأجهزة والوكلاء."
   },
   "web.link.you": {
     "en": "Your browser: {country}",
