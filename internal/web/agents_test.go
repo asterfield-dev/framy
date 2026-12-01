@@ -334,7 +334,7 @@ func TestLLMsTxtPathsAnswer(t *testing.T) {
 
 	body := s.get(t, "/llms.txt").Body.String()
 	named := map[string]bool{}
-	for _, m := range regexp.MustCompile(regexp.QuoteMeta(testSite) + "(/[^\\s)`|;]*)").FindAllStringSubmatch(body, -1) {
+	for _, m := range regexp.MustCompile(regexp.QuoteMeta(testSite)+"(/[^\\s)`|;]*)").FindAllStringSubmatch(body, -1) {
 		named[m[1]] = true
 	}
 	for _, want := range []string{"/", "/agents", agentapi.InstallShPath, agentapi.InstallPS1Path, agentapi.CLILatestPath} {
