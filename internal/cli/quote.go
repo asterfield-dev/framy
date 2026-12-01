@@ -58,6 +58,11 @@ func quote(ctx context.Context, x *Exec, rf *runFlags, models, kind string) (any
 		return nil, usageError("a quote needs a model: --model <id>, or --models <id>,<id> to compare").hint("framy pick")
 	}
 	rf.model.text, rf.model.set = model, true
+	// A quote needs a person; say so before asking anything else.
+	c, err := x.SignedIn()
+	if err != nil {
+		return nil, err
+	}
 
 	switch kind {
 	case "":
@@ -84,10 +89,6 @@ func quote(ctx context.Context, x *Exec, rf *runFlags, models, kind string) (any
 	req := agentapi.QuoteRequest{RunRequest: spec.Request, Compare: compare}
 	req.Inputs = inputs
 
-	c, err := x.SignedIn()
-	if err != nil {
-		return nil, err
-	}
 	var q agentapi.Quote
 	// A quote only reads, so it may be sent again after a lost answer.
 	err = c.Do(ctx, client.Request{Method: http.MethodPost, Path: agentapi.PathPrefix + "quote", Auth: client.Bearer, Body: req, Idempotent: true}, &q)

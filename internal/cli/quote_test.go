@@ -141,7 +141,10 @@ func TestQuoteCompare(t *testing.T) {
 func TestQuoteRefusals(t *testing.T) {
 	h := newHarness(t)
 	// A quote needs a person; the card and the fields do not.
-	h.run("quote", "a fox", "--model", "wan-3.0").failed(t, agentapi.ExitPerson, "sign_in")
+	h.run("quote", "a fox", "--model", "wan-3.0", "--seed", "1").failed(t, agentapi.ExitPerson, "sign_in")
+	if len(h.f.cat.cardAsks) != 0 || h.f.cat.fieldsAsks != 0 {
+		t.Errorf("asked the card %v and the fields %d times before the sign-in", h.f.cat.cardAsks, h.f.cat.fieldsAsks)
+	}
 
 	h.saveToken(h.f.srv.URL, h.f.token, 0o600)
 	h.run("quote", "a fox").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
