@@ -320,7 +320,7 @@ func TestOnlyProductionKeepsTheSharedTables(t *testing.T) {
 	}
 	test := all
 	test.Stack = "test"
-	if got := upkeepOf(test, true); got != (upkeep{}) {
+	if got := upkeepOf(test, true); got != (upkeep{sessions: true}) {
 		t.Errorf("the test bot keeps %+v", got)
 	}
 	// What production is told to leave alone, it leaves alone; the sweeps,

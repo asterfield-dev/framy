@@ -56,12 +56,55 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   the other gets none, the sync says so, and the catalog is still saved. A
   model shown again after a while takes no short id back.
 - `framy_agent_requests_total{route}` counts the agent API's requests.
+- **The `framy` command line program, its core.** `go build -o framy
+  ./cmd/framy-cli` builds it for macOS, Linux and Windows, with nothing of
+  the server inside (a test checks its imports). It signs in with a device
+  code (`framy login`: an agent's first call ends at once with the link and
+  the code for the person, and the next one waits for the answer, since the
+  person takes longer than an agent's command may last), signs out
+  (`framy logout`), shows the free runs left and the keys' spending
+  (`framy status`, once the server has the agent API), checks the install,
+  the token, the server and the skill (`framy doctor`), keeps a machine's
+  defaults (`framy config`: the payer, the output folder, the sheet) and
+  prints its version. Its output follows docs/agents.md: text on a
+  terminal, one JSON envelope anywhere else, and an exit code for every
+  error code, from the contract's table. The NDJSON writer for the commands
+  that wait is in place for `framy wait` and the runs.
+- An agent gets JSON even when it runs `framy` in a terminal of its own
+  (Cursor, Gemini CLI, Codex), and every command that does not wait ends
+  within 90 seconds, retries included, inside the 120 an agent's shell
+  allows. A command that starts a run keeps its idempotency key for 10
+  minutes when the outcome is unknown: no answer, a reset, a timeout, an
+  interrupted command, a 5xx, or a 2xx whose body could not be read.
+  Running it again then finds the run the server may have started instead
+  of paying for a second one. Any read 2xx or 4xx forgets the key, so the
+  same command run again on purpose starts a new run.
+- **Agents sign in with a device code.** `framy login` asks for a code, the
+  person confirms it on the site, and the CLI gets a token of its own
+  (`fy_…`) that lasts 90 days from its last use. The token reaches only the
+  agent API, uploads and its own sign-out; every other route answers it 403
+  `not_for_agents`. This is the server side: `POST /auth/device`,
+  `POST /auth/device/token`, `GET /api/device/{user_code}` with `/approve`
+  and `/deny`, `GET /api/sessions` and `DELETE /api/sessions/{id}`. The
+  `/link` page and the list in the settings come with #66. An address
+  starts at most 6 sign-ins a minute; a CLI that polls faster than every
+  5 seconds is told `slow_down`. Sign-ins are counted in
+  `framy_device_logins_total{result}`.
 
 ### Fixed
 
 - A video whose length the model picks (Seedance 2.5's `duration` -1) is
   priced from the shortest length the model lists to the longest. The
   estimate read -1 as a length and priced from below zero.
+
+### Migrations
+
+- `037_agent_sessions.sql`: sessions get the kind `cli`, a public id, a
+  label, the client and the time of their last use, and the table
+  `device_login` keeps a device sign-in for its ten minutes, its two codes
+  only as HMAC under a key of the stack's own. The widened
+  check of the kind is `NOT VALID`; every new column has a default, so a
+  release before it keeps signing people in.
 
 ## v0.1.0-alpha.11 - 2026-12-01
 
