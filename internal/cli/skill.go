@@ -42,6 +42,8 @@ var skillCmd = &Command{
 	Example: "framy skill install",
 	MinArgs: 1,
 	MaxArgs: 1,
+	// Install writes what it wrote before, show and path read.
+	Repeat: true,
 	Setup: func(fs *flag.FlagSet) Runner {
 		var o skillOpts
 		fs.Var(&o.agents, "agent", "install for this agent only: claude, codex or agents (the folder every agent of the Agent Skills format reads); repeat it for several. By default claude where ~/.claude exists, and agents always; codex only when named, since it reads agents too")
