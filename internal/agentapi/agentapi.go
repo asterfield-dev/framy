@@ -173,6 +173,16 @@ const (
 	ErrCancelled        = "cancelled"         // a job was cancelled, by the person or the agent
 	ErrExpired          = "expired"           // a job ended because the provider did not finish in time
 
+	// The CLI's own, for what it meets before the server or without an
+	// answer of framy's. A stopped command is "interrupted", the job
+	// class's name.
+	ErrServerTooOld      = "server_too_old"     // CLI only: a 404 or 405 that is not framy's JSON; the server predates the route
+	ErrBadResponse       = "bad_response"       // CLI only: a 2xx the CLI cannot read
+	ErrHTTP              = "http_error"         // CLI only: a status that carries no code of framy's and no rule of its own
+	ErrCredentialsUnsafe = "credentials_unsafe" // CLI only: the token file is readable by others; the person makes it 0600
+	ErrConfigUnreadable  = "config_unreadable"  // CLI only: config.json or the folder of the CLI's files cannot be read
+	ErrLocal             = "local_error"        // CLI only: the CLI failed on this machine, as a file it could not write
+
 	ErrAuthorizationPending = "authorization_pending"
 	ErrSlowDown             = "slow_down"
 	ErrAccessDenied         = "access_denied"
@@ -209,6 +219,12 @@ var exitCodes = map[string]int{
 	ErrNetwork:              ExitUnavailable,
 	ErrUsage:                ExitUsage,
 	ErrWaitTimeout:          ExitWaitTimeout,
+	ErrServerTooOld:         ExitFailed,
+	ErrBadResponse:          ExitFailed,
+	ErrHTTP:                 ExitFailed,
+	ErrCredentialsUnsafe:    ExitPerson,
+	ErrConfigUnreadable:     ExitPerson,
+	ErrLocal:                ExitFailed,
 	ErrCancelled:            ExitFailed,
 	ErrExpired:              ExitFailed,
 	ErrAuthorizationPending: ExitPerson,
@@ -451,7 +467,10 @@ type CLIError struct {
 	Card *Card `json:"card,omitempty"`
 	// Runs comes with a wait that timed out: the runs still going.
 	Runs []int64 `json:"runs,omitempty"`
-	// Extra is what the server's error said beyond the fields above.
+	// Extra is what the server's error said beyond the fields above, and
+	// the details of the CLI's own codes: doctor's checks, the code of a
+	// sign-in that is still waiting, the seconds of a Retry-After the CLI
+	// did not wait out.
 	Extra map[string]json.RawMessage `json:"extra,omitempty"`
 }
 
