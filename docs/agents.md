@@ -255,7 +255,7 @@ Density is the trade the agent makes: a `high` sheet shows more and costs more o
 | `framy model <id>` | A model's card |
 | `framy pick` | Models that fit a need (`--kind`, `--can`, `--max-usd`, `--free`), best first, at most `--limit` (5), each with a reason the CLI writes from the list's data (`agentapi.Picks`): those that are current and that the person can pay for now first; with `--fast` the shortest typical time first, before the rest, and each reason starts with the time |
 | `framy quote` | A plan without running, in the grammar of a run; `--models a,b,c` prices the same run on several, each model once by its full id; the kind is the model's own unless `--kind` says. A clip or a sound whose length the CLI cannot read (WebM, MP3, other sounds) goes without `seconds`, never with 0, and the text says the length is unknown |
-| `framy image`, `framy video` | Make one; one grammar of flags: the prompt, `--model`, the roles, the fields, `--pay`, `--count`, `--continue`, `--dry-run`, `--no-wait`, `--out`, the sheet flags |
+| `framy image`, `framy video` | Make one; one grammar of flags: the prompt, `--model`, the roles, the fields, `--pay`, `--count`, `--continue`, `--dry-run`, `--no-wait`, `--out`, `--deliver`, the sheet flags |
 | `framy wait <run>…` | Wait for runs, with a heartbeat and a timeout |
 | `framy get <run>` | A run's state, and its files into `--out` |
 | `framy jobs` | The person's recent runs (`--running`), from `GET runs?status=` |
@@ -270,6 +270,8 @@ Density is the trade the agent makes: a `high` sheet shows more and costs more o
 | `framy version` | The version |
 
 An edit of a picture is `framy image` with `--ref`; an edit of a video is `framy video --source`; a continuation is `framy video --continue <run>`. There is no separate edit command. A dry run or a quote of a local file reads the file's type, size and length (`agentapi.FileMeta`) and uploads nothing.
+
+A run of `framy image` or `framy video` goes in this order, and stops at the first step that fails: it reads the prompt, which it needs unless an input file is given (an edit or an upscale may go without one), and `--model`; quotes; stops with the plan's `refusal` as its own error, the plan with it, when the plan would be refused (a dry run too); prints the plan and the card as a dry run; passes the inspect gate; uploads the local files, each path once, a picture as the body of `POST /api/uploads` and a clip or a sound by `POST /api/videos/uploads`, a PUT to the presigned link (no token: it is the bucket's) and the task of `POST /api/videos`, whose `busy` it waits out as `Retry-After` says; and starts the run with `shown`. The run's `Idempotency-Key` is kept by the command as written, its files by path, size and time of change and never by the ids of the uploads made for it, so the same command after an unknown outcome sends the same key though its files go up again. A run refused with `payer_changed` or `price_changed` after its files went up gives as its hint the same command with those files named by id (`--ref @812`): they do not go up again, and the next quote prices them as framy has them, which matters for a clip whose length the CLI could not read: its quote is a `from` price, and framy prices it exactly only once it has the file. `--deliver` sets `deliver`. A failed PUT to the bucket, or a download from it, is `storage_unavailable` (exit 6).
 
 ## Output
 

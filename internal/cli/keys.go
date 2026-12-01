@@ -30,7 +30,16 @@ import (
 // the command. A command that must start something new each time (framy
 // again, framy vary) sends client.NewKey() instead, and is not Repeat.
 func (x *Exec) Once(ctx context.Context, c *client.Client, req client.Request, out any) error {
-	dir, hash, derr := x.keyOf(c.Base(), req)
+	return x.OnceBy(ctx, c, req, req.Body, out)
+}
+
+// OnceBy is Once with the key kept under same in place of the request's
+// body: what makes two runs of a command the same. A run's body names its
+// inputs by the ids of files uploaded just before it, new each time, so a
+// run keeps its key by the command as the agent wrote it instead: its
+// files by path, size and time of change.
+func (x *Exec) OnceBy(ctx context.Context, c *client.Client, req client.Request, same any, out any) error {
+	dir, hash, derr := x.keyOf(c.Base(), req, same)
 	now := x.Env.Now()
 	key, made, kept := "", now, false
 	if dir != "" {
@@ -89,10 +98,10 @@ func outcomeUnknown(err error) bool {
 	}
 }
 
-// keyOf is the keys folder and the hash of req; no folder, and why, when
-// framy has no cache folder.
-func (x *Exec) keyOf(server string, req client.Request) (dir, hash string, err error) {
-	body, _ := json.Marshal(req.Body)
+// keyOf is the keys folder and the hash of req with same in place of its
+// body; no folder, and why, when framy has no cache folder.
+func (x *Exec) keyOf(server string, req client.Request, same any) (dir, hash string, err error) {
+	body, _ := json.Marshal(same)
 	tok := sha256.Sum256([]byte(x.authState().token))
 	h := sha256.New()
 	for _, part := range [][]byte{[]byte(server), tok[:], []byte(req.Method), []byte(req.Path), []byte(req.Query.Encode()), body} {

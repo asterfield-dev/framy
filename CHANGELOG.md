@@ -61,6 +61,20 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   uploaded for a quote; a length the CLI cannot read is left out, never
   sent as 0 seconds, and a file of a type framy does not take is refused
   before anything is sent.
+- **`framy image` and `framy video` start runs.** Each quotes first, stops
+  at the model's card the first time (`inspect_first`), uploads the local
+  files (pictures to `/api/uploads`, clips and sounds by the presigned link
+  the site uses, waiting out `busy`), and starts the run with the payer and
+  the price the plan showed, so a changed payer or a higher price is
+  refused with the new plan instead of charged. `--dry-run` prints the plan
+  and, on a model this machine has not shown, its whole card, and uploads
+  nothing. A plan the server would refuse (no free slot, no key) stops
+  before anything goes up. The run's idempotency key is kept by the command
+  as written, its files by path, size and time of change, so the same
+  command after a lost answer gets the run it started though its files go
+  up again under new ids; and a clip whose length only framy can read, now
+  priced higher, comes back with a command that names the uploaded files by
+  id. `--deliver` sends the results to the person's Telegram chat too.
 
 ## v0.1.0-alpha.11 - 2026-12-01
 
