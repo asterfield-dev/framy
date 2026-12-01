@@ -90,6 +90,18 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   starts at most 6 sign-ins a minute; a CLI that polls faster than every
   5 seconds is told `slow_down`. Sign-ins are counted in
   `framy_device_logins_total{result}`.
+- **Contact sheets for agents** (#69). `POST /api/agent/v1/sheets` draws one
+  JPEG of a run's results or of files the person names: a cell for each
+  picture and 4 to 36 frames of each clip, taken at even times from its
+  first frame to its last, each cell numbered in its corner, at 192, 320 or
+  512 px a cell. The answer says which file and which result of the run
+  each cell shows, and the time of a clip's frame, so an agent can look at
+  one picture instead of many and name "the third". The sheet is kept as the
+  person's file for 24 hours after it was last asked for, counted in their
+  storage and deleted with the account or with any file it shows; the same
+  request finds it again instead of drawing it twice. An answer comes
+  within 90 s: a sheet still being drawn then is 503 `busy`, and the same
+  request asked again joins the drawing or gets the sheet.
 
 ### Fixed
 
@@ -105,6 +117,13 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   only as HMAC under a key of the stack's own. The widened
   check of the kind is `NOT VALID`; every new column has a default, so a
   release before it keeps signing people in.
+- `039_sheet.sql`: the file kind `sheet`, and the columns that say what a
+  sheet shows, what was asked for it and when. A release before it passes
+  sheets by, counts them in storage and deletes them with the account; a
+  sheet of a file such a release deletes goes at the next hourly sweep of a
+  release with it. Its checks, the widened `asset_kind_check` and the four
+  on the new columns, go in `NOT VALID` and scan no row; a later migration
+  validates them.
 
 ## v0.1.0-alpha.11 - 2026-12-01
 

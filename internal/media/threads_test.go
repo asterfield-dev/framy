@@ -98,6 +98,13 @@ func TestEveryFFmpegSaysHowManyThreads(t *testing.T) {
 	if _, _, err := c.LastFrame(ctx, asInput(t, v.Path)); err != nil {
 		t.Fatal(err)
 	}
+	// A contact sheet's frames of a clip and its cell of a picture.
+	if _, err := c.Frames(ctx, v.Path, t.TempDir(), 4, 192); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := c.Fit(ctx, filepath.Join("testdata", "iphone.heic"), filepath.Join(t.TempDir(), "cell.png"), 192); err != nil {
+		t.Fatal(err)
+	}
 	if _, _, err := c.Join(ctx, joinDir(t, h264(t, "320x180", "1"), redClip(t, "320x180", "1")), 0); err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +126,7 @@ func TestEveryFFmpegSaysHowManyThreads(t *testing.T) {
 			t.Errorf("ffmpeg %s\nleaves %s at a thread per core", strings.Join(args, " "), strings.Join(missing, " and "))
 		}
 	}
-	if decoded < 5 || encoded < 2 {
+	if decoded < 7 || encoded < 2 {
 		t.Errorf("the spy saw %d runs that read a file and %d that encoded H.264", decoded, encoded)
 	}
 }
