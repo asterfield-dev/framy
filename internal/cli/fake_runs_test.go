@@ -59,6 +59,8 @@ type fakeRuns struct {
 	payer *agentapi.Payer
 	// planRefusal is why every plan would be refused now.
 	planRefusal *agentapi.Error
+
+	fakeFollow
 }
 
 // fakeFile is a file of the person's on the fake.
@@ -87,6 +89,12 @@ func (r *fakeRefusal) write(w http.ResponseWriter) {
 // fakeRun is a run on the fake.
 type fakeRun struct {
 	run agentapi.Run
+	// script are the statuses its jobs take, one a step: a poll of GET
+	// runs?ids= or a tick of GET events (fake_follow_test.go).
+	script []string
+	// fails are the codes of the jobs, by their index, that fail where the
+	// others are done.
+	fails map[int]string
 }
 
 func newFakeRuns() *fakeRuns {
@@ -94,7 +102,8 @@ func newFakeRuns() *fakeRuns {
 		nextFile: 100, nextRun: 812,
 		files: map[int64]fakeFile{}, tokens: map[string][]byte{}, tasks: map[string]int64{},
 		runs: map[int64]*fakeRun{}, keys: map[string]int64{},
-		maxClip: 100 << 20,
+		maxClip:    100 << 20,
+		fakeFollow: fakeFollow{script: []string{agentapi.StatusRunning, agentapi.StatusDone}, downloads: map[int64]int{}},
 	}
 }
 
@@ -120,6 +129,7 @@ func (f *fake) routeRuns(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/videos", f.handleTake)
 	mux.HandleFunc("GET /api/videos/{task}", f.handleTask)
 	mux.HandleFunc("POST /api/agent/v1/runs", f.handleStart)
+	f.routeFollow(mux)
 }
 
 // person answers 401 for a request without a token the fake knows.
@@ -306,7 +316,7 @@ func (f *fake) handleStart(w http.ResponseWriter, r *http.Request) {
 		run.Jobs = append(run.Jobs, agentapi.Job{ID: id + int64(j), Status: agentapi.StatusQueued})
 	}
 	f.runs.nextRun += int64(len(run.Jobs) - 1)
-	f.runs.runs[id] = &fakeRun{run: run}
+	f.runs.runs[id] = &fakeRun{run: run, script: slices.Clone(f.runs.script), fails: f.runs.fails}
 	f.runs.order = append(f.runs.order, id)
 	f.runs.keys[key] = id
 	drop := f.runs.startDrop

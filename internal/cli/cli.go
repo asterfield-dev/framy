@@ -83,6 +83,9 @@ type Env struct {
 	LookPath   func(string) (string, error)
 	// OpenURL shows a page in the person's browser.
 	OpenURL func(goos, url string) error
+	// Heartbeat is how often a command that waits writes a heartbeat
+	// line; 0 is every 30 s.
+	Heartbeat time.Duration
 }
 
 // OSEnv is the environment of this process.

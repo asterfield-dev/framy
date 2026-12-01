@@ -344,6 +344,8 @@ type harness struct {
 	// noHome runs without $HOME and without the test's folders, as a
 	// sandbox does: the CLI has no folder of its own.
 	noHome bool
+	// heartbeat is Env.Heartbeat.
+	heartbeat time.Duration
 }
 
 func newHarness(t *testing.T) *harness {
@@ -358,6 +360,14 @@ func newHarness(t *testing.T) *harness {
 	}
 	// The temp folder of the gate's fallback is the test's own.
 	h.env = map[string]string{"FRAMY_URL": h.f.srv.URL, "TMPDIR": filepath.Join(dir, "tmp")}
+	// A run that waits without --out downloads into ./framy-out, which
+	// for a test is this package's folder: no test may.
+	t.Cleanup(func() {
+		if _, err := os.Stat("framy-out"); err == nil {
+			os.RemoveAll("framy-out")
+			t.Error("a test downloaded into ./framy-out; give it --out")
+		}
+	})
 	if err := os.MkdirAll(h.env["TMPDIR"], 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -408,6 +418,7 @@ func (h *harness) run(args ...string) result {
 			h.opened = append(h.opened, link)
 			return nil
 		},
+		Heartbeat: h.heartbeat,
 	}
 	if h.noHome {
 		env.Paths, env.Home = nil, ""

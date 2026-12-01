@@ -66,7 +66,7 @@ func TestImageRunStartsAfterTheGate(t *testing.T) {
 	h := newHarness(t)
 	h.signIn()
 	ref := picture(t, t.TempDir(), "ref.png", 8, 6)
-	args := []string{"image", "a red fox in fresh snow", "--model", "gpt-image-2.6-flare", "--aspect", "16:9", "--ref", ref, "--count", "2"}
+	args := []string{"image", "a red fox in fresh snow", "--model", "gpt-image-2.6-flare", "--aspect", "16:9", "--ref", ref, "--count", "2", "--no-wait"}
 
 	// The first run of a model stops at the gate with its card, after the
 	// quote and before anything goes up.
@@ -127,7 +127,7 @@ func TestEveryRole(t *testing.T) {
 	var out agentapi.RunResult
 	h.run("video", "the fox runs off", "--model", "wan-3.0", "--start", start, "--end", end,
 		"--ref", clip, "--ref", sound, "--ref", "@77", "--ref", clip, "--source", source,
-		"--continue", "800-2", "--duration", "5", "--sound=false").data(t, &out)
+		"--continue", "800-2", "--duration", "5", "--sound=false", "--no-wait").data(t, &out)
 	req := h.lastStart(t)
 	// Inputs keep the order of the flags; a path given twice went up once.
 	got := []string{}
@@ -158,12 +158,12 @@ func TestEveryRole(t *testing.T) {
 	}
 
 	// A prompt after -- and from stdin.
-	h.run("video", "--model", "wan-3.0", "--", "-1 degrees outside").data(t, &out)
+	h.run("video", "--model", "wan-3.0", "--no-wait", "--", "-1 degrees outside").data(t, &out)
 	if h.lastStart(t).Prompt != "-1 degrees outside" {
 		t.Errorf("prompt %q", h.lastStart(t).Prompt)
 	}
 	h.stdin = "a fox from stdin\n"
-	h.run("video", "--model", "wan-3.0", "--prompt-file", "-").data(t, &out)
+	h.run("video", "--model", "wan-3.0", "--prompt-file", "-", "--no-wait").data(t, &out)
 	if h.lastStart(t).Prompt != "a fox from stdin" {
 		t.Errorf("prompt %q", h.lastStart(t).Prompt)
 	}
@@ -196,7 +196,7 @@ func TestDryRun(t *testing.T) {
 		t.Error("the card came twice")
 	}
 	var out agentapi.RunResult
-	h.run("video", "a fox trots", "--model", "wan-3.0").data(t, &out)
+	h.run("video", "a fox trots", "--model", "wan-3.0", "--no-wait").data(t, &out)
 
 	// In text the dry run prints the plan and the whole card, which then
 	// counts as shown.
@@ -212,7 +212,7 @@ func TestDryRun(t *testing.T) {
 		t.Errorf("seen %+v", c)
 	}
 	h.term = false
-	h.run("video", "a fox", "--model", "seedance-2.5").data(t, &out)
+	h.run("video", "a fox", "--model", "seedance-2.5", "--no-wait").data(t, &out)
 }
 
 func TestRunRefusals(t *testing.T) {
@@ -304,7 +304,7 @@ func TestBusyIsWaitedOut(t *testing.T) {
 	h.inspect("wan-3.0")
 	h.f.set(func() { h.f.runs.busy = 2 })
 	var out agentapi.RunResult
-	h.run("video", "a fox", "--model", "wan-3.0", "--ref", "filemeta/testdata/clip.mp4").data(t, &out)
+	h.run("video", "a fox", "--model", "wan-3.0", "--ref", "filemeta/testdata/clip.mp4", "--no-wait").data(t, &out)
 	if h.f.runs.takes != 3 {
 		t.Errorf("takes %d", h.f.runs.takes)
 	}
@@ -327,10 +327,10 @@ func TestAnUnknownOutcomeStartsNothingTwice(t *testing.T) {
 	h.signIn()
 	h.inspect("gpt-image-2.6-flare")
 	ref := picture(t, t.TempDir(), "ref.png", 4, 4)
-	args := []string{"image", "a fox", "--model", "gpt-image-2.6-flare", "--ref", ref}
+	args := []string{"image", "a fox", "--model", "gpt-image-2.6-flare", "--ref", ref, "--no-wait"}
 	h.f.set(func() { h.f.runs.startDrop = true })
 	e := h.run(args...).failed(t, agentapi.ExitUnavailable, agentapi.ErrNetwork)
-	if e["hint"] != "framy image 'a fox' --model gpt-image-2.6-flare --ref "+ref {
+	if e["hint"] != "framy image 'a fox' --model gpt-image-2.6-flare --ref "+ref+" --no-wait" {
 		t.Errorf("hint %v", e["hint"])
 	}
 	h.f.set(func() { h.f.runs.startDrop = false })
@@ -392,17 +392,17 @@ func TestAPriceKnownOnlyAfterTheUpload(t *testing.T) {
 	h.signIn()
 	h.inspect("wan-3.0")
 	h.f.set(func() { h.f.runs.dearerOnFiles = 1.5 })
-	e := h.run("video", "a fox", "--model", "wan-3.0", "--ref", "filemeta/testdata/clip.webm").failed(t, agentapi.ExitMoney, agentapi.ErrPriceChanged)
+	e := h.run("video", "a fox", "--model", "wan-3.0", "--ref", "filemeta/testdata/clip.webm", "--no-wait").failed(t, agentapi.ExitMoney, agentapi.ErrPriceChanged)
 	plan, _ := e["plan"].(map[string]any)
 	est, _ := plan["estimate"].(map[string]any)
 	if est["shown"] != 1.5 {
 		t.Errorf("plan %v", plan)
 	}
-	if e["hint"] != "framy video 'a fox' --model wan-3.0 --ref @101" || !strings.Contains(e["message"].(string), "the files are uploaded") {
+	if e["hint"] != "framy video 'a fox' --model wan-3.0 --ref @101 --no-wait" || !strings.Contains(e["message"].(string), "the files are uploaded") {
 		t.Errorf("error %v", e)
 	}
 	var out agentapi.RunResult
-	h.run("video", "a fox", "--model", "wan-3.0", "--ref", "@101").data(t, &out)
+	h.run("video", "a fox", "--model", "wan-3.0", "--ref", "@101", "--no-wait").data(t, &out)
 	if _, c, _, _ := h.counts(); c != 1 {
 		t.Errorf("the clip went up %d times", c)
 	}
@@ -425,7 +425,7 @@ func TestAStartedRunInText(t *testing.T) {
 	h.signIn()
 	h.inspect("wan-3.0")
 	h.term = true
-	r := h.run("video", "a fox", "--model", "wan-3.0", "--ref", "filemeta/testdata/clip.mp4")
+	r := h.run("video", "a fox", "--model", "wan-3.0", "--ref", "filemeta/testdata/clip.mp4", "--no-wait")
 	for _, want := range []string{"uploading filemeta/testdata/clip.mp4 (video/mp4, 4.1 KB)", "run 813, alibaba/wan-3.0: queued",
 		"will be paid by openrouter, key ...x7Qk, $0.50", "page: " + h.f.srv.URL + "/r/813"} {
 		if !strings.Contains(r.stdout, want) {
