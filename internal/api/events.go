@@ -35,25 +35,29 @@ func newHub() *hub {
 	return &hub{subs: map[int64]map[*sub]struct{}{}, closed: make(chan struct{})}
 }
 
-// sub is one stream's place in the hub.
+// sub is one stream's place in the hub: the jobs it follows, a change of
+// any of which wakes it.
 type sub struct {
 	// wake has one slot.
 	wake chan struct{}
-	job  int64
+	jobs []int64
 	hub  *hub
 }
 
-// subscribe registers a stream that follows job. Subscribe before the first
-// read of the job: a change between the two then wakes the stream instead of
-// slipping past it.
-func (h *hub) subscribe(job int64) *sub {
-	s := &sub{wake: make(chan struct{}, 1), job: job, hub: h}
+// subscribe registers a stream that follows the jobs: one for a stream of
+// the site, the jobs of many runs for one of the agent API. Subscribe
+// before the first read of the jobs: a change between the two then wakes
+// the stream instead of slipping past it.
+func (h *hub) subscribe(jobs ...int64) *sub {
+	s := &sub{wake: make(chan struct{}, 1), jobs: jobs, hub: h}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.subs[job] == nil {
-		h.subs[job] = map[*sub]struct{}{}
+	for _, job := range jobs {
+		if h.subs[job] == nil {
+			h.subs[job] = map[*sub]struct{}{}
+		}
+		h.subs[job][s] = struct{}{}
 	}
-	h.subs[job][s] = struct{}{}
 	return s
 }
 
@@ -61,9 +65,11 @@ func (s *sub) close() {
 	h := s.hub
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	delete(h.subs[s.job], s)
-	if len(h.subs[s.job]) == 0 {
-		delete(h.subs, s.job)
+	for _, job := range s.jobs {
+		delete(h.subs[job], s)
+		if len(h.subs[job]) == 0 {
+			delete(h.subs, job)
+		}
 	}
 }
 
@@ -100,15 +106,18 @@ func (h *hub) notifyAll() {
 // reconnect to the next process with Last-Event-ID.
 func (h *hub) close() { h.once.Do(func() { close(h.closed) }) }
 
-// open counts the streams, for tests.
+// open counts the streams, for tests: a stream that follows several jobs
+// is one.
 func (h *hub) open() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	n := 0
+	seen := map[*sub]bool{}
 	for _, set := range h.subs {
-		n += len(set)
+		for s := range set {
+			seen[s] = true
+		}
 	}
-	return n
+	return len(seen)
 }
 
 // event is the payload of a notice, as migration 033 writes it: the job and

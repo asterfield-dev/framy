@@ -4,6 +4,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"strconv"
@@ -11,7 +12,10 @@ import (
 	"time"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
+	"github.com/asterfield-dev/framy/internal/db"
 	"github.com/asterfield-dev/framy/internal/jobs"
+	"github.com/asterfield-dev/framy/internal/keys"
+	"github.com/asterfield-dev/framy/internal/metrics"
 	"github.com/asterfield-dev/framy/internal/price"
 )
 
@@ -284,6 +288,163 @@ func (a *API) Links(ctx context.Context, user int64, ids []int64) (map[int64]str
 	out := make(map[int64]string, len(links))
 	for id, l := range links {
 		out[id] = l.URL
+	}
+	return out, nil
+}
+
+// Stream is an event stream of the agent API held open: one of the
+// person's streams, counted with the site's tabs (Config.MaxStreams), woken
+// by a change of any of the jobs it follows.
+type Stream struct {
+	a       *API
+	s       *sub
+	release func()
+}
+
+// OpenStream follows the jobs on one of the person's streams, or refuses:
+// too_many_streams while they hold all of theirs, shutting_down while
+// framy stops. Open it before the first read of the jobs, so a change in
+// between wakes it; Close lets it go.
+func (a *API) OpenStream(user int64, jobIDs []int64) (*Stream, *Refusal) {
+	select {
+	case <-a.hub.closed:
+		e := newError(http.StatusServiceUnavailable, codeShuttingDown, "framy is restarting; reconnect")
+		e.retryAfter = time.Second
+		return nil, e
+	default:
+	}
+	release, ok := a.streams.acquire(user)
+	if !ok {
+		metrics.StreamsRefused.Inc()
+		e := newError(http.StatusTooManyRequests, codeTooManyStreams, fmt.Sprintf("at most %d event streams at once, the site's tabs included", a.cfg.MaxStreams))
+		e.retryAfter = 5 * time.Second
+		return nil, e.with("limit", a.cfg.MaxStreams)
+	}
+	metrics.StreamsOpened.Inc()
+	metrics.StreamsOpen.Add(1)
+	return &Stream{a: a, s: a.hub.subscribe(jobIDs...), release: release}, nil
+}
+
+// Close ends the stream's hold on the person's streams and on its jobs.
+func (st *Stream) Close() {
+	st.s.close()
+	st.release()
+	metrics.StreamsOpen.Add(-1)
+}
+
+// Serve writes the stream: next's frames at once, then again after each
+// change of a job it follows, and a ": ping" comment after ping of quiet,
+// until next says nothing will change, the client goes, the person signs
+// out or framy stops. next reads the jobs as they are and answers what to
+// send, "" for nothing new; an error of its read is logged, and the next
+// wake or ping reads again.
+func (st *Stream) Serve(w http.ResponseWriter, r *http.Request, user int64, ping time.Duration, next func(ctx context.Context) (frames string, done bool, err error)) {
+	a, ctx := st.a, r.Context()
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-cache, no-transform")
+	h.Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	out := &eventWriter{w: w, rc: http.NewResponseController(w), timeout: a.cfg.WriteTimeout}
+
+	frames, done, err := next(ctx)
+	if err != nil {
+		a.log.Warn("read the runs of a stream", "error", err)
+	}
+	if err := out.write(fmt.Sprintf("retry: %d\n\n", retryMillis) + frames); err != nil {
+		a.streamEnded(user, 0, err)
+		return
+	}
+	tick := time.NewTicker(ping)
+	defer tick.Stop()
+	for !done {
+		quiet := false
+		select {
+		case <-ctx.Done():
+			return
+		case <-a.hub.closed:
+			return
+		case <-st.s.wake:
+		case <-tick.C:
+			quiet = true
+		}
+		if !a.stillSignedIn(r, user) {
+			return
+		}
+		frames, done, err = next(ctx)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			a.log.Warn("read the runs of a stream", "error", err)
+			frames, done = "", false
+		}
+		switch {
+		case frames != "":
+			tick.Reset(ping)
+		case quiet:
+			frames = ": ping\n\n"
+		default:
+			continue
+		}
+		if err := out.write(frames); err != nil {
+			a.streamEnded(user, 0, err)
+			return
+		}
+	}
+}
+
+// History is a page of the person's jobs of every surface, newest first,
+// before the job before (0 for the first page): the jobs that were queued
+// and not deleted, so no draft of the chat.
+func (a *API) History(ctx context.Context, user, before int64, limit int) ([]State, error) {
+	return a.data.List(ctx, user, Filter{Before: before, Limit: limit})
+}
+
+// Cancel cancels a queued job, as POST /api/jobs/{id}/cancel does: a job
+// that has started answers jobs.ErrRunning, and one that ended stays as it
+// is. The caller has checked that the job is the person's.
+func (a *API) Cancel(ctx context.Context, id int64) error {
+	return a.cfg.Queue.Cancel(ctx, id)
+}
+
+// Account is what GET /api/me shows of the person that GET status of the
+// agent API shows too.
+type Account struct {
+	Name string
+	// Connections are the person's keys, and Spent what framy's runs on
+	// each cost, by provider.
+	Connections []keys.Connection
+	Spent       map[string]db.Spent
+	// Files and Bytes are what framy keeps of the person's; Stored is false
+	// where the files are not counted here.
+	Files  int
+	Bytes  int64
+	Stored bool
+}
+
+// AccountOf reads the person's account as GET /api/me reads it.
+func (a *API) AccountOf(r *http.Request, user int64) (Account, error) {
+	ctx := r.Context()
+	card, err := a.cfg.Store.Card(ctx, user)
+	if err != nil {
+		return Account{}, err
+	}
+	out := Account{Name: card.Name}
+	if out.Connections, err = a.connections(r, user); err != nil {
+		return Account{}, err
+	}
+	if len(out.Connections) > 0 {
+		if out.Spent, err = a.cfg.Store.Spent(ctx, user); err != nil {
+			return Account{}, err
+		}
+	}
+	if a.cfg.Files != nil {
+		u, err := a.cfg.Files.Usage(ctx, user)
+		if err != nil {
+			return Account{}, err
+		}
+		out.Files, out.Bytes, out.Stored = u.Files, u.Bytes, true
 	}
 	return out, nil
 }
