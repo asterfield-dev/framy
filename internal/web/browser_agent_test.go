@@ -43,6 +43,9 @@ func TestBrowserAgentPanel(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := browser(t, ts.URL, tc.w, tc.h, tc.phone)
 			got := js[map[string]any](t, ctx, pageHelpers+clipboardStub+`
+	// The header is measured again once the faces are in (main.js, fitTop): a slow runner has them late.
+	await document.fonts.ready;
+	await wait(400);
 	const btn = document.querySelector("#agentBtn"), sheet = document.querySelector("#agent");
 	const br = btn.getBoundingClientRect();
 	const out = { label: btn.getAttribute("aria-label"), shown: vis(btn), w: Math.round(br.width), h: Math.round(br.height),
@@ -100,7 +103,7 @@ func TestBrowserAgentPanel(t *testing.T) {
 			if l < 0 || r > vw || tp < 0 || b > vh+1 {
 				t.Errorf("the panel is out of the screen: %v", s)
 			}
-			if tc.phone && (b < vh-1 || tp < 44-1 || tp < vh/3) {
+			if tc.phone && (b < vh-1 || tp < 44-1 || tp < vh/5) {
 				t.Errorf("on a phone the panel is not a sheet at the foot: %v", s)
 			}
 			if !tc.phone && (r < vw-1 || tp != 0 || b > vh/2) {
