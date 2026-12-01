@@ -27,6 +27,7 @@ Marks used below: **(owner)** is a decision of the owner, of 26 October 2026 unl
 | DM | The same as a group, plus settings and delivery of results made on the site | 1 |
 | Inline mode | The person's past results by `file_id`, a button to the bot's chat, whose panel opens the Mini App | 3 |
 | Guest mode | `@framyin_bot …` in reply to a photo in a chat where framy is not a member | 3 |
+| CLI for agents | `framy`, a command line program made for AI agents, with a skill and the agent API under it; since 1 December 2026 the surface framy is built around **(owner)**. Its contract is [agents.md](agents.md) | 4 |
 
 ## Accounts
 
@@ -1191,6 +1192,11 @@ framy **(owner)**: a frame is both a still and a shot. Written in lowercase ever
    - The `getMessages` patch.
    - DM progress as a rich draft that holds the loop, with Stop.
    - The mask editor.
+4. **Agents** ([agents.md](agents.md), owner, 1 December 2026).
+   - Sign-in for devices, sessions in the settings.
+   - The vocabulary of fields, model cards, quote and runs in it, the payer, sheets.
+   - The `framy` CLI, its skill, install and updates from framy's own server.
+   - Give to your agent, `/agents`, `/llms.txt`.
 
 ## Before code
 

@@ -35,6 +35,11 @@ careful with people's keys, and production-minded.
   Continue, the settings with the keys of each provider, the default models
   and the DM switch, and the library with the viewer of a run at `/r/<id>`.
   The editor of a result is still to come.
+- Since 1 December 2026 framy is built first as a tool for AI agents: the
+  `framy` CLI (`cmd/framy-cli`), its skill (`skill/framy`) and the agent API
+  under `/api/agent/v1/`. Their contract is [`docs/agents.md`](docs/agents.md)
+  and the wire types `internal/agentapi`; change both together, and read the
+  contract before touching any of them.
 - The service is one Go binary (module `github.com/asterfield-dev/framy`):
   the HTTP server (site, Mini App, API, SSE, OAuth callbacks, provider
   webhooks), the bot, the job workers, the hourly catalog sync and the
