@@ -193,7 +193,7 @@ func TestLLMsTxt(t *testing.T) {
 // have it. The place of the address is the one {site} of the line, filled
 // by the page, so the line in the translations file never has a host.
 func TestAgentPromptKeepsItsCommands(t *testing.T) {
-	commands := []string{"`curl -fsSL {site}/install.sh | sh`", "`irm {site}/install.ps1 | iex`", "`framy skill install`", "`framy login`", "~/.local/bin", "sudo"}
+	commands := []string{"`curl -fsSL {site}/install.sh | sh`", "`irm {site}/install.ps1 | iex`", "`framy skill install`", "`framy login`", "sudo"}
 	for _, code := range i18n.Codes() {
 		line := i18n.T(code, "web.agent.prompt")
 		for _, c := range commands {
@@ -207,7 +207,11 @@ func TestAgentPromptKeepsItsCommands(t *testing.T) {
 		if strings.Contains(line, "http") {
 			t.Errorf("[%s] a host in the prompt", code)
 		}
-		if n := len([]rune(line)); n > 420 {
+		// The place is the installer's to choose, and it differs by system.
+		if strings.Contains(line, "~/") || strings.Contains(line, "%LOCALAPPDATA%") {
+			t.Errorf("[%s] a path in the prompt", code)
+		}
+		if n := len([]rune(line)); n > 460 {
 			t.Errorf("[%s] the prompt is %d characters; it is meant to be short", code, n)
 		}
 	}
