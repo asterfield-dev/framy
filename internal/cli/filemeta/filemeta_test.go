@@ -10,13 +10,15 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
+	"time"
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
 )
 
-// The fixtures are made here, a few hundred bytes each, rather than kept
-// as files.
+// Most fixtures are made here, a few hundred bytes each; the files in
+// testdata are real ones, made by ffmpeg (TestRealFiles).
 
 func write(t *testing.T, name string, data []byte) string {
 	t.Helper()
@@ -67,6 +69,12 @@ func TestJPEG(t *testing.T) {
 		if err != nil || m.Width != 3 || m.Height != 4 || m.Bytes != int64(len(turnedJPEG)) {
 			t.Errorf("%v: turned %+v, %v", order, m, err)
 		}
+	}
+	// FF fill bytes may come before a marker.
+	filled := withExif(b.Bytes(), 6, binary.BigEndian)
+	filled = append(append([]byte{}, filled[:2]...), append([]byte{0xFF, 0xFF}, filled[2:]...)...)
+	if m, err = Read(write(t, "filled.jpg", filled)); err != nil || m.Width != 3 || m.Height != 4 {
+		t.Errorf("fill bytes: %+v, %v", m, err)
 	}
 	// Orientation 3 is upside down, not turned a quarter.
 	m, _ = Read(write(t, "flipped.jpg", withExif(b.Bytes(), 3, binary.BigEndian)))
@@ -176,11 +184,37 @@ func TestMP4(t *testing.T) {
 		}
 	}
 
-	// A fragmented file whose movie says no length takes its track's.
-	file = bytes.Join([][]byte{ftyp("iso6"), box("moov", mvhd(1000, 0), trak("vide", tkhd(64, 64, false), 1000, 4000, 0, 0))}, nil)
+	// A fragmented file with mehd takes its length from there: mvhd
+	// counts only the samples in moov. Real fragmented files are in
+	// TestRealFiles.
+	mehd := box("mehd", zeros(4), u32(7000))
+	file = bytes.Join([][]byte{ftyp("iso6"), box("moov", mvhd(1000, 500), trak("vide", tkhd(64, 64, false), 1000, 500, 5, 100), box("mvex", mehd))}, nil)
 	m, _ = Read(write(t, "frag.mp4", file))
-	if m.Seconds != 4 || m.FPS != 0 || m.Width != 64 {
-		t.Errorf("fragmented %+v", m)
+	if m.Seconds != 7 || m.FPS != 10 || m.Width != 64 {
+		t.Errorf("fragmented with mehd %+v", m)
+	}
+
+	// An old QuickTime file starts with wide and mdat, not ftyp; its name
+	// gives the type.
+	file = bytes.Join([][]byte{box("wide"), box("mdat", zeros(16)), box("moov", mvhd(600, 1200), trak("vide", tkhd(640, 480, false), 600, 1200, 48, 25))}, nil)
+	m, err = Read(write(t, "old.mov", file))
+	want = agentapi.FileMeta{ContentType: "video/quicktime", Bytes: int64(len(file)), Width: 640, Height: 480, Seconds: 2, FPS: 24}
+	if err != nil || m != want {
+		t.Errorf("old QuickTime %+v, %v; want %+v", m, err, want)
+	}
+
+	// Numbers past what a clip can be are left out: a length of 2^63
+	// seconds, and a frame rate from sums that overflow.
+	huge := box("mvhd", []byte{1, 0, 0, 0}, zeros(16), u32(1), binary.BigEndian.AppendUint64(nil, 1<<63), zeros(80))
+	stts := box("stts", zeros(4), u32(3), u32(0xFFFFFFFF), u32(0xFFFFFFFF), u32(0xFFFFFFFF), u32(0xFFFFFFFF), u32(0xFFFFFFFF), u32(0xFFFFFFFF))
+	mdhd := box("mdhd", zeros(4), u32(0), u32(0), u32(1000), u32(1000), u16(0), u16(0))
+	hdlr := box("hdlr", zeros(4), u32(0), []byte("vide"), zeros(12), []byte("x\x00"))
+	odd := box("trak", tkhd(64, 64, false), box("mdia", mdhd, hdlr, box("minf", box("stbl", stts))))
+	file = bytes.Join([][]byte{ftyp("isom"), box("moov", huge, odd)}, nil)
+	m, err = Read(write(t, "absurd.mp4", file))
+	want = agentapi.FileMeta{ContentType: "video/mp4", Bytes: int64(len(file)), Width: 64, Height: 64}
+	if err != nil || m != want {
+		t.Errorf("absurd numbers %+v, %v; want %+v", m, err, want)
 	}
 
 	// A file cut short before its moov keeps its type and bytes alone.
@@ -228,5 +262,100 @@ func TestOtherFiles(t *testing.T) {
 	}
 	if _, err := Read(filepath.Join(t.TempDir(), "none")); !os.IsNotExist(err) {
 		t.Errorf("a missing file: %v", err)
+	}
+}
+
+// TestRealFiles reads files ffmpeg made (testdata, a few KB each):
+//
+//	frag.mp4       -movflags frag_keyframe+empty_moov, 2 s at 10 fps and a
+//	               sound: moov has no samples, the fragments all of them
+//	frag-moov.mp4  -movflags frag_keyframe: the first fragment in moov
+//	clip.mp4       -movflags +faststart, 1 s at 25 fps
+//	tone.wav       0.5 s; piped.wav, the same written to a pipe, with no
+//	               sizes in its header
+//	clip.webm, tone.mp3: no length read
+//
+// The numbers are ffprobe's: frag.mp4's sound runs to 2.128 s and its
+// video's average rate is 9.398.
+func TestRealFiles(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		want agentapi.FileMeta
+	}{
+		{"frag.mp4", agentapi.FileMeta{ContentType: "video/mp4", Width: 64, Height: 48, Seconds: 2.128, FPS: 9.398}},
+		{"frag-moov.mp4", agentapi.FileMeta{ContentType: "video/mp4", Width: 64, Height: 48, Seconds: 2, FPS: 10}},
+		{"clip.mp4", agentapi.FileMeta{ContentType: "video/mp4", Width: 64, Height: 48, Seconds: 1, FPS: 25}},
+		{"tone.wav", agentapi.FileMeta{ContentType: "audio/wave", Seconds: 0.5}},
+		{"piped.wav", agentapi.FileMeta{ContentType: "audio/wave", Seconds: 0.5}},
+		{"clip.webm", agentapi.FileMeta{ContentType: "video/webm"}},
+		{"tone.mp3", agentapi.FileMeta{ContentType: "audio/mpeg"}},
+	} {
+		p := filepath.Join("testdata", c.name)
+		info, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.want.Bytes = info.Size()
+		if m, err := Read(p); err != nil || m != c.want {
+			t.Errorf("%s: %+v, %v; want %+v", c.name, m, err, c.want)
+		}
+	}
+}
+
+// endless is a file of any size whose every 8 bytes are an empty free
+// box; it counts its reads.
+type endless struct{ reads int }
+
+func (e *endless) ReadAt(p []byte, off int64) (int, error) {
+	e.reads++
+	for i := range p {
+		switch (off + int64(i)) % 8 {
+		case 3:
+			p[i] = 8
+		case 4, 5, 6, 7:
+			p[i] = "free"[(off+int64(i))%8-4]
+		default:
+			p[i] = 0
+		}
+	}
+	return len(p), nil
+}
+
+// TestHostileMP4 reads files made to take the reader down: the time and
+// memory it takes stay bounded whatever the file says.
+func TestHostileMP4(t *testing.T) {
+	// 100 GB of 8-byte boxes: the walk stops after maxTopBoxes reads.
+	e := &endless{}
+	start := time.Now()
+	if out, found := readISO(e, 100<<30); found || out.seconds != 0 {
+		t.Errorf("endless boxes: %+v %v", out, found)
+	}
+	if e.reads > maxTopBoxes+1 || time.Since(start) > 5*time.Second {
+		t.Errorf("endless boxes: %d reads in %v", e.reads, time.Since(start))
+	}
+
+	// A moov of almost 16 MB of empty traks, 2 million of them: a few
+	// are looked at, and nothing is kept per trak.
+	traks := bytes.Repeat(box("trak"), (maxMoov-256)/8)
+	file := append(ftyp("isom"), box("moov", mvhd(1000, 1000), traks)...)
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	start = time.Now()
+	out, found := readISO(bytes.NewReader(file), int64(len(file)))
+	took := time.Since(start)
+	runtime.ReadMemStats(&after)
+	if !found || out.seconds != 1 {
+		t.Errorf("empty traks: %+v %v", out, found)
+	}
+	if alloc := after.TotalAlloc - before.TotalAlloc; alloc > 2*maxMoov || took > 5*time.Second {
+		t.Errorf("empty traks: %d bytes allocated, %v", alloc, took)
+	}
+
+	// A moov over 16 MB is not read: the clip keeps its type alone.
+	big := append(ftyp("isom"), u32(maxMoov+9)...)
+	big = append(big, "moov"...)
+	if out, found := readISO(bytes.NewReader(big), int64(len(big))+maxMoov+1); found || out.seconds != 0 {
+		t.Errorf("a moov over the limit was read: %+v", out)
 	}
 }
