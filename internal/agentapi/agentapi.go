@@ -194,24 +194,32 @@ const (
 // rest. Every code the CLI writes is a constant of this package; a test in
 // internal/cli refuses a literal.
 const (
-	ErrSignIn            = "sign_in"            // nobody signed in, or a token the server or the CLI refuses
-	ErrBadRequest        = "bad_request"        // a request the server cannot read as it is; Field. The CLI gives it to a local file of a type the server refuses
-	ErrInterrupted       = "interrupted"        // the command was stopped (the job class of a stopped job)
-	ErrUnavailable       = "unavailable"        // framy or a provider is down; a 5xx in front of framy
-	ErrTooLarge          = "too_large"          // a body over the limit; a 413 in front of framy
-	ErrInitDataExpired   = "init_data_expired"  // the Mini App's sign-in is too old
-	ErrInitDataInvalid   = "init_data_invalid"  // the Mini App's sign-in does not check out
-	ErrFreeLimit         = "free_limit"         // no free slot left; frees_at
-	ErrFreeClosed        = "free_closed"        // the free allowance is closed
-	ErrNotFree           = "not_free"           // the run does not fit a free plan
-	ErrNoConnection      = "no_connection"      // no key of that provider is connected
-	ErrConnectionInvalid = "connection_invalid" // the connected key is marked invalid
-	ErrKeyUnreadable     = "key_unreadable"     // the key cannot be decrypted
-	ErrKeyRejected       = "key_rejected"       // the provider refused the key
-	ErrKeyForbidden      = "key_forbidden"      // the key may not use the model
-	ErrKeyRegion         = "key_region"         // the provider refuses the key's region
-	ErrUnknownOffer      = "unknown_offer"      // no offer of the model has that provider
-	ErrUnknownSetting    = "unknown_setting"    // the offer has no such setting
+	ErrSignIn             = "sign_in"             // nobody signed in, or a token the server or the CLI refuses
+	ErrBadRequest         = "bad_request"         // a request the server cannot read as it is; Field. The CLI gives it to a local file of a type the server refuses
+	ErrInterrupted        = "interrupted"         // the command was stopped (the job class of a stopped job)
+	ErrUnavailable        = "unavailable"         // framy or a provider is down; a 5xx in front of framy
+	ErrTooLarge           = "too_large"           // a body over the limit; a 413 in front of framy
+	ErrInitDataExpired    = "init_data_expired"   // the Mini App's sign-in is too old
+	ErrInitDataInvalid    = "init_data_invalid"   // the Mini App's sign-in does not check out
+	ErrFreeLimit          = "free_limit"          // no free slot left; frees_at
+	ErrFreeClosed         = "free_closed"         // the free allowance is closed
+	ErrNotFree            = "not_free"            // the run does not fit a free plan
+	ErrNoConnection       = "no_connection"       // no key of that provider is connected
+	ErrConnectionInvalid  = "connection_invalid"  // the connected key is marked invalid
+	ErrKeyUnreadable      = "key_unreadable"      // the key cannot be decrypted
+	ErrKeyRejected        = "key_rejected"        // the provider refused the key
+	ErrKeyForbidden       = "key_forbidden"       // the key may not use the model
+	ErrKeyRegion          = "key_region"          // the provider refuses the key's region
+	ErrUnknownOffer       = "unknown_offer"       // no offer of the model has that provider
+	ErrUnknownSetting     = "unknown_setting"     // the offer has no such setting
+	ErrPriceChanged       = "price_changed"       // the run would now cost more than shown; Plan
+	ErrNotFound           = "not_found"           // no run or file of the person's has the id
+	ErrJobRunning         = "job_running"         // cancel: the run's jobs that are left are running
+	ErrTooManyStreams     = "too_many_streams"    // the person holds every event stream they may; Retry-After
+	ErrShuttingDown       = "shutting_down"       // framy is restarting; Retry-After
+	ErrBusy               = "busy"                // framy works on as many clips as it can; Retry-After
+	ErrStorageUnavailable = "storage_unavailable" // the bucket refused or failed a file; the CLI gives it to a failed download or PUT
+	ErrWrongInputs        = "wrong_inputs"        // the inputs do not fit the model; Field names the role
 )
 
 // Keys of CLIError.Extra for the CLI's own codes (docs/agents.md, Output).
@@ -321,7 +329,7 @@ var exitCodes = map[string]int{
 	"bad_cut":              ExitRefused,
 	"bad_key":              ExitRefused,
 	ErrBadRequest:          ExitUsage,
-	"busy":                 ExitUnavailable,
+	ErrBusy:                ExitUnavailable,
 	"cannot_continue":      ExitRefused,
 	"check_unavailable":    ExitUnavailable,
 	ErrConnectionInvalid:   ExitMoney,
@@ -331,7 +339,7 @@ var exitCodes = map[string]int{
 	"internal":             ExitFailed,
 	"job_active":           ExitRefused,
 	"job_draft":            ExitRefused,
-	"job_running":          ExitRefused,
+	ErrJobRunning:          ExitRefused,
 	"jobs_active":          ExitRefused,
 	ErrKeyForbidden:        ExitMoney,
 	"key_in_prompt":        ExitRefused,
@@ -343,17 +351,17 @@ var exitCodes = map[string]int{
 	ErrNoConnection:        ExitMoney,
 	"no_upload":            ExitRefused,
 	"not_a_video":          ExitRefused,
-	"not_found":            ExitUsage,
+	ErrNotFound:            ExitUsage,
 	ErrNotFree:             ExitMoney,
 	"not_shareable":        ExitRefused,
 	"picture_too_large":    ExitRefused,
-	"price_changed":        ExitMoney,
-	"shutting_down":        ExitUnavailable,
+	ErrPriceChanged:        ExitMoney,
+	ErrShuttingDown:        ExitUnavailable,
 	ErrSignIn:              ExitPerson,
-	"storage_unavailable":  ExitUnavailable,
+	ErrStorageUnavailable:  ExitUnavailable,
 	"telegram_unavailable": ExitUnavailable,
 	ErrTooLarge:            ExitRefused,
-	"too_many_streams":     ExitUnavailable,
+	ErrTooManyStreams:      ExitUnavailable,
 	ErrUnavailable:         ExitUnavailable,
 	"unknown_input":        ExitUsage,
 	ErrUnknownOffer:        ExitUsage,
@@ -362,7 +370,7 @@ var exitCodes = map[string]int{
 	"unreadable":           ExitRefused,
 	"unsupported_type":     ExitRefused,
 	"video_too_long":       ExitRefused,
-	"wrong_inputs":         ExitRefused,
+	ErrWrongInputs:         ExitRefused,
 
 	// Sign-in (internal/auth).
 	ErrInitDataExpired: ExitPerson,
