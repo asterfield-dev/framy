@@ -33,6 +33,8 @@ func init() {
 		cancelCmd,
 		againCmd,
 		varyCmd,
+		sheetCmd,
+		openCmd,
 		skillCmd,
 		doctorCmd,
 		configCmd,

@@ -161,6 +161,11 @@ func (x *Exec) saveFile(ctx context.Context, c *client.Client, f agentapi.File, 
 	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && f.Bytes > 0 && info.Size() == f.Bytes {
 		return nil
 	}
+	return x.download(ctx, c, f, path)
+}
+
+// download fetches f to path, replacing what is there.
+func (x *Exec) download(ctx context.Context, c *client.Client, f agentapi.File, path string) error {
 	if f.URL == "" {
 		return errNoLink
 	}

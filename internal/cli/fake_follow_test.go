@@ -39,12 +39,22 @@ type fakeFollow struct {
 	// scanLimit ends a page of GET runs?status= after this many runs.
 	scanLimit int
 
+	// sheetBusy answers POST sheets busy, with a Retry-After, this many
+	// times before it draws; -1 always.
+	sheetBusy int
+	// sheetDown answers POST sheets 503 unavailable.
+	sheetDown bool
+	// sheetLinkFails answers this many downloads of a sheet 403.
+	sheetLinkFails int
+
 	// What the CLI asked.
-	streams   int           // GET events opened
-	polls     int           // GET runs?ids=
-	gets      int           // GET runs/{id}
-	downloads map[int64]int // GET of each file's link
-	lists     []string      // the queries of GET runs?status=
+	sheets    []agentapi.SheetRequest // POST sheets
+	sheetMade map[string]int64        // the sheet of each request: its file
+	streams   int                     // GET events opened
+	polls     int                     // GET runs?ids=
+	gets      int                     // GET runs/{id}
+	downloads map[int64]int           // GET of each file's link
+	lists     []string                // the queries of GET runs?status=
 }
 
 func (f *fake) routeFollow(mux *http.ServeMux) {
@@ -53,6 +63,7 @@ func (f *fake) routeFollow(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/agent/v1/runs/{id}", f.handleRun)
 	mux.HandleFunc("POST /api/agent/v1/runs/{id}/cancel", f.handleCancel)
 	mux.HandleFunc("GET /files/{id}", f.handleDownload)
+	mux.HandleFunc("POST /api/agent/v1/sheets", f.handleSheet)
 }
 
 // addRun puts a run of the person's on the fake, as the site would start
@@ -451,6 +462,10 @@ func (f *fake) handleDownload(w http.ResponseWriter, r *http.Request) {
 	if fails {
 		f.runs.linkFails--
 	}
+	if _, sheet := f.sheetFileIDs()[id]; sheet && f.runs.sheetLinkFails > 0 {
+		f.runs.sheetLinkFails--
+		fails = true
+	}
 	f.mu.Unlock()
 	switch {
 	case r.Header.Get("Authorization") != "":
@@ -464,4 +479,114 @@ func (f *fake) handleDownload(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Length", strconv.Itoa(len(file.data)))
 		_, _ = w.Write(file.data)
 	}
+}
+
+// handleSheet is POST sheets as #79 answers it: 409 job_active for a run
+// still going, 422 no_results for one with nothing to show, busy while the
+// sheet is drawn, 201 when it drew the sheet and 200 when it found it.
+func (f *fake) handleSheet(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.person(w, r) {
+		return
+	}
+	var req agentapi.SheetRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		reply(w, http.StatusBadRequest, agentapi.Error{Code: agentapi.ErrBadRequest, Message: err.Error()})
+		return
+	}
+	f.runs.sheets = append(f.runs.sheets, req)
+	if req.Frames < agentapi.SheetFramesMin || req.Frames > agentapi.SheetFramesMax {
+		reply(w, http.StatusBadRequest, agentapi.Error{Code: agentapi.ErrBadValue, Field: "frames"})
+		return
+	}
+	if !slices.Contains([]string{agentapi.DensityLow, agentapi.DensityMid, agentapi.DensityHigh}, req.Density) {
+		reply(w, http.StatusBadRequest, agentapi.Error{Code: agentapi.ErrBadValue, Field: "density"})
+		return
+	}
+	if f.runs.sheetDown {
+		reply(w, http.StatusServiceUnavailable, agentapi.Error{Code: agentapi.ErrUnavailable})
+		return
+	}
+	var cells []agentapi.SheetCell
+	switch {
+	case req.Run > 0:
+		fr := f.findRun(req.Run)
+		switch {
+		case fr == nil:
+			reply(w, http.StatusNotFound, agentapi.Error{Code: agentapi.ErrNotFound, Message: "no such run or file of yours"})
+			return
+		case fr.run.FinishedAt == nil:
+			reply(w, http.StatusConflict, agentapi.Error{Code: agentapi.ErrJobActive, Message: "the run has not finished"})
+			return
+		case len(fr.run.Results) == 0:
+			reply(w, http.StatusUnprocessableEntity, agentapi.Error{Code: agentapi.ErrNoResults, Message: "the run ended without a file to show"})
+			return
+		}
+		clips := 0
+		for _, res := range fr.run.Results {
+			if strings.HasPrefix(res.ContentType, "video/") {
+				clips++
+			}
+		}
+		for _, res := range fr.run.Results {
+			n := 1
+			if strings.HasPrefix(res.ContentType, "video/") {
+				n = min(req.Frames, agentapi.SheetCellsMax/clips)
+			}
+			for k := range n {
+				c := agentapi.SheetCell{N: len(cells) + 1, Result: res.N, File: res.ID}
+				if n > 1 || strings.HasPrefix(res.ContentType, "video/") {
+					at := float64(k)
+					c.At = &at
+				}
+				cells = append(cells, c)
+			}
+		}
+	default:
+		if len(req.Files) == 0 {
+			reply(w, http.StatusBadRequest, agentapi.Error{Code: agentapi.ErrBadRequest, Message: "name a run, or the files to show"})
+			return
+		}
+		for _, id := range req.Files {
+			if _, ok := f.runs.files[id]; !ok {
+				reply(w, http.StatusNotFound, agentapi.Error{Code: agentapi.ErrNotFound, Message: "no such run or file of yours"})
+				return
+			}
+			cells = append(cells, agentapi.SheetCell{N: len(cells) + 1, File: id})
+		}
+	}
+	if n := f.runs.sheetBusy; n != 0 {
+		if n > 0 {
+			f.runs.sheetBusy--
+		}
+		(&fakeRefusal{status: http.StatusServiceUnavailable, body: agentapi.Error{Code: agentapi.ErrBusy, Message: "the sheet is still being drawn; ask again with the same request"}, after: 15 * time.Second}).write(w)
+		return
+	}
+	key := string(mustJSON(req))
+	status := http.StatusOK
+	id, found := f.runs.sheetMade[key]
+	if !found {
+		if f.runs.sheetMade == nil {
+			f.runs.sheetMade = map[string]int64{}
+		}
+		id = f.newFile("image/jpeg", []byte(fmt.Sprintf("a sheet of %s", key)))
+		f.runs.sheetMade[key] = id
+		status = http.StatusCreated
+	}
+	file := f.runs.files[id]
+	url := f.srv.URL + "/files/" + strconv.FormatInt(id, 10) + "?X-Amz-Signature=secret"
+	reply(w, status, agentapi.Sheet{
+		File:  agentapi.File{ID: id, ContentType: file.contentType, Bytes: int64(len(file.data)), Width: 640, Height: 640, URL: url},
+		Cells: cells,
+	})
+}
+
+// sheetFileIDs are the files that are sheets.
+func (f *fake) sheetFileIDs() map[int64]bool {
+	out := map[int64]bool{}
+	for _, id := range f.runs.sheetMade {
+		out[id] = true
+	}
+	return out
 }

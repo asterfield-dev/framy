@@ -484,7 +484,7 @@ func TestASidecarSaysHowAResultWasMade(t *testing.T) {
 	if !after.ModTime().Equal(before.ModTime()) {
 		t.Error("a sidecar that had not changed was written again")
 	}
-	if entries, _ := os.ReadDir(out); len(entries) != 2 {
+	if entries, _ := os.ReadDir(out); len(entries) != 3 {
 		t.Errorf("folder %v", entries)
 	}
 

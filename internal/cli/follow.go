@@ -70,6 +70,13 @@ func ended(r agentapi.Run) bool {
 type waitOpts struct {
 	timeout time.Duration
 	out     string
+	// The sheet flags (addSheetFlags), and what outDir made of them:
+	// sheet is nil for --sheet none and for a command with no sheet.
+	sheetFlags   bool
+	sheetNone    string
+	sheetFrames  int
+	sheetDensity string
+	sheet        *sheetSpec
 	// deadline is when the wait ends, by Env.Now: the start of the
 	// command and its --timeout.
 	deadline time.Time
@@ -79,6 +86,7 @@ type waitOpts struct {
 func addWaitFlags(fs *flag.FlagSet, o *waitOpts) {
 	durationFlag(fs, &o.timeout, "timeout", DefaultWait, "how long the command may take, in seconds (100, or 90s, 2m); the runs go on after it, and framy wait waits again; a longer one needs a longer timeout of your shell")
 	fs.StringVar(&o.out, "out", "", "the `folder` the files go into (default: framy config's out, ./framy-out)")
+	addSheetFlags(fs, o)
 }
 
 // begin bounds ctx by --timeout, from now.
@@ -87,9 +95,15 @@ func (o *waitOpts) begin(ctx context.Context, x *Exec) (context.Context, context
 	return context.WithTimeout(ctx, o.timeout)
 }
 
-// outDir is --out, else framy config's out. A command finds it before it
-// starts or asks anything, so a config.json it cannot read stops it there.
+// outDir is --out, else framy config's out, and it reads the sheet flags
+// too. A command finds them before it starts or asks anything, so a flag
+// that is wrong or a config.json it cannot read stops it there, before a
+// paid run.
 func (x *Exec) outDir(o *waitOpts) (string, error) {
+	var err error
+	if o.sheet, err = x.sheetFor(o); err != nil {
+		return "", err
+	}
 	if o.out != "" {
 		return o.out, nil
 	}
@@ -120,6 +134,9 @@ type fetched struct {
 	files  []string
 	joined string
 	err    error
+	// sheet is the run's contact sheet; sheetErr why it could not be had.
+	sheet    *madeSheet
+	sheetErr error
 }
 
 // waitRuns follows runs, given as they are now, and gives each with its
@@ -141,8 +158,12 @@ func (x *Exec) waitRuns(ctx context.Context, c *client.Client, s *Stream, runs [
 		defer close(done)
 		for r := range w.queue {
 			files, joined, err := x.fetchRun(ctx, c, r, dir)
+			got := &fetched{files: files, joined: joined, err: err}
+			if err == nil {
+				got.sheet, got.sheetErr = x.runSheet(ctx, c, r, dir, o.sheet)
+			}
 			w.mu.Lock()
-			w.got[r.ID] = &fetched{files: files, joined: joined, err: err}
+			w.got[r.ID] = got
 			w.mu.Unlock()
 			w.busy.Done()
 		}
@@ -379,7 +400,7 @@ func (w *follower) result(ctx context.Context, followErr error, o *waitOpts) ([]
 	w.mu.Lock()
 	out := make([]agentapi.RunResult, 0, len(w.ids))
 	var going, unfetched []int64
-	var dlErr error
+	var dlErr, sheetErr error
 	var failed *agentapi.Run
 	for _, id := range w.ids {
 		r := w.runs[id]
@@ -387,10 +408,20 @@ func (w *follower) result(ctx context.Context, followErr error, o *waitOpts) ([]
 		if g := w.got[id]; g != nil {
 			rr.Files = list(g.files)
 			rr.Joined = g.joined
-			if g.err != nil {
+			if g.sheet != nil {
+				rr.Sheet, rr.SheetCells = g.sheet.path, g.sheet.cells
+			}
+			switch {
+			case g.err != nil:
 				unfetched = append(unfetched, id)
 				if dlErr == nil {
 					dlErr = g.err
+				}
+			case g.sheetErr != nil:
+				// Waiting again draws the sheet again, at no cost.
+				unfetched = append(unfetched, id)
+				if sheetErr == nil {
+					sheetErr = g.sheetErr
 				}
 			}
 		}
@@ -426,6 +457,10 @@ func (w *follower) result(ctx context.Context, followErr error, o *waitOpts) ([]
 		f.Hint = w.x.waitHint(append(going, unfetched...), o)
 	case dlErr != nil:
 		f = w.x.failure(dlErr)
+		f.Hint = w.x.waitHint(unfetched, o)
+	case sheetErr != nil:
+		f = w.x.failure(sheetErr)
+		f.Message = "the contact sheet could not be had: " + f.Message
 		f.Hint = w.x.waitHint(unfetched, o)
 	case failed != nil:
 		f = w.x.runFailure(*failed)
@@ -490,6 +525,17 @@ func (x *Exec) waitHint(ids []int64, o *waitOpts) string {
 	}
 	if x.IsSet("timeout") {
 		args = append(args, "--timeout", strconv.FormatFloat(o.timeout.Seconds(), 'f', -1, 64))
+	}
+	if o.sheetFlags {
+		if x.IsSet("sheet") {
+			args = append(args, "--sheet", o.sheetNone)
+		}
+		if x.IsSet("sheet-frames") {
+			args = append(args, "--sheet-frames", strconv.Itoa(o.sheetFrames))
+		}
+		if x.IsSet("sheet-density") {
+			args = append(args, "--sheet-density", o.sheetDensity)
+		}
 	}
 	return "framy " + shellarg.Join(x.Env.GOOS, args)
 }

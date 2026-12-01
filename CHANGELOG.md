@@ -165,6 +165,23 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   unless `--pay` names another, and the results go to Telegram only with
   `--deliver`. `again` run twice on purpose makes two runs, and the same
   command after a lost answer gets the run the first one started.
+- **A contact sheet comes with every run, and on demand.** Once a run has
+  ended and its files are downloaded, the CLI asks for its sheet and saves
+  `<run>.sheet.jpg` beside them: one picture with a numbered cell for each
+  picture of the run, or for the frames of each clip, with `sheet_cells` in
+  the output saying which result each cell shows and, for a clip, the time
+  of its frame. `--sheet-frames` (4 to 36) and `--sheet-density`
+  (`low`, `mid`, `high`) shape it, `framy config` sets their defaults, and
+  `--sheet none` leaves it out; `framy image`, `framy video`, `framy again`,
+  `framy vary` and `framy wait` take them. A sheet still being drawn
+  (`busy`) is asked for again after its `Retry-After`; one that cannot be
+  had ends the command with its error and `framy wait` as the hint, and
+  costs no result. `framy sheet` makes one by hand of a run, of one result
+  (`812-2`) or of files (`@123`). `framy open <run>` prints the run's page
+  and opens it in the browser, or opens a downloaded picture, clip or
+  sound; it opens nothing over SSH or without a display, nothing but a page
+  of the server itself (never a link a run carries) and nothing but a file
+  of a type framy makes.
 - **Agents sign in with a device code.** `framy login` asks for a code, the
   person confirms it on the site, and the CLI gets a token of its own
   (`fy_…`) that lasts 90 days from its last use. The token reaches only the
