@@ -134,6 +134,17 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   starts at most 6 sign-ins a minute; a CLI that polls faster than every
   5 seconds is told `slow_down`. Sign-ins are counted in
   `framy_device_logins_total{result}`.
+- **Confirm a device on the site, and end any session from the settings.**
+  `/link?c=KXWP-RTMB`, the address `framy login` prints, shows what the
+  device says of itself, the country its request came from beside the
+  country of the person's browser (with a warning when they differ) and the
+  code to compare with the terminal, and connects the device or refuses it
+  with one press; someone not signed in signs in with Telegram first and
+  comes back to the same page. The settings gain "Devices and agents": every
+  session of the person on this stack, with its label, its client, when it
+  began and when it was last used, an End button for each, and the session
+  the page runs on tagged and with Sign out, which has moved there from the
+  account row; Sign out everywhere stays. Both in the sixteen languages.
 - **Contact sheets for agents** (#69). `POST /api/agent/v1/sheets` draws one
   JPEG of a run's results or of files the person names: a cell for each
   picture and 4 to 36 frames of each clip, taken at even times from its

@@ -89,6 +89,12 @@ export function fmtIn(ms) {
   if (sec < 86400) return fmtRel(Math.round(sec / 3600), "hour");
   return fmtRel(Math.round(sec / 86400), "day");
 }
+// "Germany", or the code where the language has no name for it. T1 is what Cloudflare calls Tor.
+export function fmtRegion(code) {
+  if (code === "T1") return "Tor";
+  if (fill) return fill.region?.(code) || code;
+  try { return made("g" + lang, () => new Intl.DisplayNames([lang], { type: "region" })).of(code) || code; } catch { return code; }
+}
 // "US dollar", or the code where the language has no name for it.
 export function fmtCurrency(code) {
   if (fill) return fill.cur(code) || code;

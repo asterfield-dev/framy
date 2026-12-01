@@ -145,7 +145,7 @@ func TestEveryRouteKeepsACLITokenOut(t *testing.T) {
 	for _, want := range []string{
 		"/healthz", "GET " + oauth.StartPath, "GET " + oauth.CallbackPath, "POST " + oauth.TicketPath,
 		"GET " + chat.SharePath + "{token}", openrouter.HookPattern,
-		"POST /auth/device", "POST /auth/device/token", "GET /api/sessions", "GET /api/me", "GET /assets/",
+		"POST /auth/device", "POST /auth/device/token", "GET /api/sessions", "GET /api/me", "GET /assets/", "GET /link",
 	} {
 		if !slices.Contains(patterns, want) {
 			t.Errorf("%q is not among the routes: %q", want, patterns)
