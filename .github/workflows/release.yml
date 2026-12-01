@@ -173,8 +173,9 @@ jobs:
             COMMIT=${{ steps.meta.outputs.commit }}
             DATE=${{ steps.meta.outputs.date }}
 
+      # Go reads what each build of the CLI was built for
+      # (cli-check-build.sh), on a kept image too.
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        if: steps.build.outcome == 'success'
         with:
           go-version-file: go.mod
           cache: true
@@ -200,21 +201,16 @@ jobs:
           severity-cutoff: high
           output-format: table
 
-      # A single source is copied as it is, so the tags name the digest
-      # that was tested; the check makes sure of it.
-      - name: Tag the tested image
-        if: steps.build.outcome == 'success'
+      # As CI's image job does, with the tag's version and commit: the
+      # pushed image's site serves the CLI it was built with, and the
+      # Linux build says that version.
+      - name: The pushed image serves its CLI
+        if: steps.build.outcome == 'success' && hashFiles('cmd/framy-cli/main.go') != ''
         env:
-          IMAGE: ${{ steps.meta.outputs.image }}
-          DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
           COMMIT: ${{ steps.meta.outputs.commit }}
-        run: |
-          docker buildx imagetools create -t "${IMAGE}:${TAG}" -t "${IMAGE}:sha-${COMMIT}" "${IMAGE}@${DIGEST}"
-          tagged="$(docker buildx imagetools inspect "${IMAGE}:${TAG}" --format '{{json .Manifest}}' | jq -r .digest)"
-          if [ "${tagged}" != "${DIGEST}" ]; then
-            echo "${IMAGE}:${TAG} is ${tagged}, not the tested ${DIGEST}"
-            exit 1
-          fi
+          FRAMY_TEST_DATABASE_URL: postgres://framy:framy@localhost:5432/framy_test?sslmode=disable
+        run: .github/scripts/cli-smoke.sh "${IMAGE}" "${TAG#v}" "${COMMIT}"
 
       - name: Record the image digest
         # docs/releases.md tells the operator to pin this digest; the notes are
@@ -229,37 +225,80 @@ jobs:
       # The framy CLI the image carries goes on the Release too
       # (docs/agents.md, Install and updates): the installer and framy
       # update compare what a server serves with these. They come out of
-      # the image the tag names, kept or built above, so they are the files
-      # its site serves, byte for byte. A tag from before the CLI has none.
+      # the image by its digest, kept or built above, so they are the files
+      # its site serves, byte for byte, and each is checked for its system
+      # and the tag's version. A tag from before the CLI has none.
       - name: Take the CLI out of the image
         id: cli
         env:
           IMAGE: ${{ steps.meta.outputs.image }}
           DIGEST: ${{ steps.published.outputs.digest || steps.build.outputs.digest }}
         run: |
-          if [ ! -d cmd/framy-cli ]; then
+          if [ ! -f cmd/framy-cli/main.go ]; then
             echo "::notice::${TAG} has no CLI to attach"
             exit 0
           fi
-          .github/scripts/cli-from-image.sh "${IMAGE}@${DIGEST}" "${RUNNER_TEMP}/cli"
+          .github/scripts/cli-from-image.sh "${IMAGE}@${DIGEST}" "${RUNNER_TEMP}/cli" "${TAG#v}"
           echo "dir=${RUNNER_TEMP}/cli" >>"$GITHUB_OUTPUT"
 
-      - name: Create or update GitHub Release
+      # The Release is made as a draft with its files, checked, and only
+      # then published, and the image gets its tag after that: a version
+      # someone can pull by tag always has its CLI on GitHub, which the
+      # installers and framy update refuse to go without
+      # (docs/releases.md). A run started again finds the draft or the
+      # Release and uploads the same files over the same names.
+      - name: Publish the GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NOTES_FILE: ${{ steps.changelog.outputs.file }}
           CLI_DIR: ${{ steps.cli.outputs.dir }}
         run: |
-          flags=""
+          flags=()
           if [ "${{ steps.meta.outputs.prerelease }}" = "true" ]; then
-            flags="--prerelease"
+            flags=(--prerelease)
           fi
-          if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release edit "${TAG}" --title "${TAG}" --notes-file "${NOTES_FILE}" ${flags}
-          else
-            gh release create "${TAG}" --verify-tag --title "${TAG}" --notes-file "${NOTES_FILE}" ${flags}
-          fi
-          # A run started again uploads the same files over the same names.
+          files=()
           if [ -n "${CLI_DIR}" ]; then
-            gh release upload "${TAG}" "${CLI_DIR}"/* --clobber
+            files=("${CLI_DIR}"/*)
+          fi
+          if gh release view "${TAG}" --json isDraft >/dev/null 2>&1; then
+            gh release edit "${TAG}" --title "${TAG}" --notes-file "${NOTES_FILE}" "${flags[@]}"
+            if [ "${#files[@]}" -gt 0 ]; then
+              gh release upload "${TAG}" "${files[@]}" --clobber
+            fi
+          else
+            gh release create "${TAG}" --verify-tag --draft --title "${TAG}" --notes-file "${NOTES_FILE}" "${flags[@]}" "${files[@]}"
+          fi
+          if [ -n "${CLI_DIR}" ]; then
+            got="$(mktemp -d)"
+            gh release download "${TAG}" --pattern SHA256SUMS --dir "${got}"
+            if ! cmp -s "${got}/SHA256SUMS" "${CLI_DIR}/SHA256SUMS"; then
+              echo "the Release's SHA256SUMS is not the image's"
+              diff "${got}/SHA256SUMS" "${CLI_DIR}/SHA256SUMS" || true
+              exit 1
+            fi
+            want="$(cd "${CLI_DIR}" && for f in *; do printf '%s %s\n' "$f" "$(stat -c %s "$f")"; done | sort)"
+            have="$(gh release view "${TAG}" --json assets --jq '.assets[] | "\(.name) \(.size)"' | sort)"
+            if [ "${have}" != "${want}" ]; then
+              printf 'the Release has\n%s\nnot\n%s\n' "${have}" "${want}"
+              exit 1
+            fi
+          fi
+          gh release edit "${TAG}" --draft=false
+
+      # A single source is copied as it is, so the tags name the digest
+      # that was tested; the check makes sure of it. Last: a tag is what a
+      # deploy pulls, and it comes only with the Release and its files.
+      - name: Tag the tested image
+        if: steps.build.outcome == 'success'
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          COMMIT: ${{ steps.meta.outputs.commit }}
+        run: |
+          docker buildx imagetools create -t "${IMAGE}:${TAG}" -t "${IMAGE}:sha-${COMMIT}" "${IMAGE}@${DIGEST}"
+          tagged="$(docker buildx imagetools inspect "${IMAGE}:${TAG}" --format '{{json .Manifest}}' | jq -r .digest)"
+          if [ "${tagged}" != "${DIGEST}" ]; then
+            echo "${IMAGE}:${TAG} is ${tagged}, not the tested ${DIGEST}"
+            exit 1
           fi

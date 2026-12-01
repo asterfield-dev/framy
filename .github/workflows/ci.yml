@@ -65,6 +65,8 @@ jobs:
           go vet -tags=live ./...
           go vet -tags=r2live ./...
           go vet -tags=browser ./...
+      - name: Shell scripts
+        run: shellcheck .github/scripts/cli-smoke.sh .github/scripts/cli-from-image.sh .github/scripts/cli-check-build.sh
       - name: Test
         run: go test -race ./...
 
@@ -196,9 +198,29 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
+      # A release's kind of version, which the smoke test below finds in the
+      # CLI's builds as a release's would be (a dev build would compare dev
+      # with dev). It stays the same from run to run, and no commit or date
+      # is given, so a stage whose sources did not change comes from
+      # GitHub's cache: the CLI's, after a change of the server's alone. The
+      # final stage is built anew each time, so its apk upgrade brings the
+      # day's packages to the scan.
       - name: Build image
         id: build
-        run: docker build -t framy:ci .
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        with:
+          context: .
+          load: true
+          tags: framy:ci
+          build-args: |
+            VERSION=v0.0.0-ci.1
+          provenance: false
+          sbom: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          no-cache-filters: final
       - name: Media tests in the image
         # Photos are normalized, and the loops encoded, by the ffmpeg framy
         # ships, not the runner's, so the tests run inside the image and must
@@ -208,12 +230,12 @@ jobs:
         run: .github/scripts/media-tests.sh framy:ci
       - name: The image serves its CLI
         # Started as a stack starts it, with a stand-in for the Bot API and a
-        # database of its own: /cli/latest.json names the image's version,
-        # every build matches its checksum, and the Linux one runs
-        # (docs/agents.md, Install and updates).
+        # database of its own: /cli/latest.json names 0.0.0-ci.1, every build
+        # matches its checksum and is for its system, and the Linux one runs
+        # and says 0.0.0-ci.1 (docs/agents.md, Install and updates).
         env:
           FRAMY_TEST_DATABASE_URL: postgres://framy:framy@localhost:5432/framy_test?sslmode=disable
-        run: .github/scripts/cli-smoke.sh framy:ci
+        run: .github/scripts/cli-smoke.sh framy:ci 0.0.0-ci.1
       - name: Validate Compose
         # The local stack, the test bot's and production's.
         run: |

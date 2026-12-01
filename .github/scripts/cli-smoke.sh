@@ -2,28 +2,46 @@
 # SPDX-License-Identifier: Apache-2.0
 # Starts an image as a stack does and checks that it serves the framy CLI it
 # carries (docs/agents.md, Install and updates): /cli/latest.json names the
-# image's own version, every build matches its checksum, and the one for
-# this machine runs.
+# version the image was built with and the builds of
+# internal/agentapi/cli-targets.txt, every build matches its checksum and is
+# for the system latest.json says (cli-check-build.sh), a released version's
+# files are immutable, and the build for this machine runs and says that
+# version.
 #
-#   .github/scripts/cli-smoke.sh <image>
+#   .github/scripts/cli-smoke.sh <image> <version> [<commit>]
+#
+# <version> is the one the image was built with, without its "v": CI
+# builds framy:ci with VERSION=v0.0.0-ci.1, a release with its tag. With
+# <commit>, the build must say that commit too.
 #
 # Needs FRAMY_TEST_DATABASE_URL, a PostgreSQL on the host's network where it
 # makes a database of its own, python3 for a stand-in of the Bot API (the
-# service checks Telegram before it listens), curl and jq. Nothing here
-# needs a secret. Run from the repository's root.
+# service checks Telegram before it listens), docker, go, curl and jq.
+# Ports are free ones, and the database and the temporary files are removed
+# on any exit, so it runs on a laptop as in CI (AGENTS.md, Verification).
+# Nothing here needs a secret. Run from the repository's root.
 set -euo pipefail
 
-image="${1:?usage: cli-smoke.sh <image>}"
+usage="usage: cli-smoke.sh <image> <version> [<commit>]"
+image="${1:?$usage}"
+version="${2:?$usage}"
+commit="${3:-}"
 : "${FRAMY_TEST_DATABASE_URL:?FRAMY_TEST_DATABASE_URL must name a test database}"
 
-port=18080
+free_port() {
+  python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()'
+}
+port="$(free_port)"
+bot_api_port="$(free_port)"
+metrics_port="$(free_port)"
 site="http://localhost:${port}"
-bot_api_port=18081
 token="1:smoke"
-name="framy-cli-smoke"
+name="framy-cli-smoke-$$"
+db="framy_cli_smoke_$$"
 work="$(mktemp -d)"
-db_url="$(printf '%s' "$FRAMY_TEST_DATABASE_URL" | sed 's#/framy_test?#/framy_cli_smoke?#')"
+db_url="$(printf '%s' "$FRAMY_TEST_DATABASE_URL" | sed "s#/framy_test?#/${db}?#")"
 psql=(docker run --rm -i --network host postgres:17-alpine psql -v ON_ERROR_STOP=1 -q)
+targets=internal/agentapi/cli-targets.txt
 
 fake=""
 finish() {
@@ -34,6 +52,13 @@ finish() {
   fi
   docker rm -f "$name" >/dev/null 2>&1 || true
   if [ -n "$fake" ]; then kill "$fake" 2>/dev/null || true; fi
+  "${psql[@]}" "$FRAMY_TEST_DATABASE_URL" -c "DROP DATABASE IF EXISTS ${db} WITH (FORCE)" >/dev/null 2>&1 || true
+  # The service writes in the Bot API's folder as its own user; root in a
+  # container removes what the runner's user may not.
+  if ! rm -rf "$work" 2>/dev/null; then
+    docker run --rm --user 0 -v "$work:/work" --entrypoint /bin/rm "$image" -rf /work/bot-api >/dev/null 2>&1 || true
+    rm -rf "$work"
+  fi
   exit "$status"
 }
 trap finish EXIT
@@ -44,7 +69,7 @@ if [ "$db_url" = "$FRAMY_TEST_DATABASE_URL" ]; then
 fi
 
 # A database of its own, with what core gives production (deploy/core-init.sql).
-"${psql[@]}" "$FRAMY_TEST_DATABASE_URL" -c 'DROP DATABASE IF EXISTS framy_cli_smoke' -c 'CREATE DATABASE framy_cli_smoke'
+"${psql[@]}" "$FRAMY_TEST_DATABASE_URL" -c "CREATE DATABASE ${db}"
 "${psql[@]}" "$db_url" -f - <deploy/core-init.sql
 
 python3 .github/scripts/fake-bot-api.py "$bot_api_port" &
@@ -60,7 +85,7 @@ docker run -d --name "$name" --network host \
   -e TELEGRAM_API_BASE="http://127.0.0.1:${bot_api_port}" \
   -e BOT_API_FILES_DIR=/bot-api -v "$work/bot-api:/bot-api" \
   -e DATABASE_URL="$db_url" \
-  -e HTTP_ADDR="127.0.0.1:${port}" -e METRICS_ADDR=127.0.0.1:19090 \
+  -e HTTP_ADDR="127.0.0.1:${port}" -e METRICS_ADDR="127.0.0.1:${metrics_port}" \
   -e SITE_URL="$site" \
   -e CATALOG_SYNC_INTERVAL=off -e FX_SYNC=off \
   "$image" >/dev/null
@@ -78,28 +103,45 @@ done
 test -s "$work/latest.json" || { echo "no /cli/latest.json in 90 s"; exit 1; }
 jq . "$work/latest.json"
 
-# The version of the image's build, as the site writes it (without "v").
+# The version the image was built with, in its label and in latest.json.
 label="$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$image")"
-version="${label#v}"
-jq -e --arg v "$version" --arg base "$site/cli/$version/" '
-  .version == $v and .sums_url == $base + "SHA256SUMS" and (.files | length) == 5 and
-  all(.files[]; .url == $base + .name and (.sha256 | test("^[0-9a-f]{64}$")) and .bytes > 1000000)
-' "$work/latest.json" >/dev/null || { echo "latest.json is not the image's CLI"; exit 1; }
+test "$label" = "v$version" || { echo "the image's label is $label, not v$version"; exit 1; }
 
-# Every build matches the checksum latest.json gives and SHA256SUMS lists.
+# The builds of cli-targets.txt, in its order, and nothing else.
+want="$(grep -v '^#' "$targets" | awk '{ print $1 " " $2 " " $3 }')"
+got="$(jq -r '.files[] | "\(.os) \(.arch) \(.name)"' "$work/latest.json")"
+test "$got" = "$want" || { printf 'latest.json lists\n%s\nnot %s:\n%s\n' "$got" "$targets" "$want"; exit 1; }
+jq -e --arg v "$version" --arg base "$site/cli/$version/" '
+  .version == $v and .sums_url == $base + "SHA256SUMS" and
+  all(.files[]; .url == $base + .name and (.sha256 | test("^[0-9a-f]{64}$")) and .bytes > 1000000)
+' "$work/latest.json" >/dev/null || { echo "latest.json is not the CLI $version"; exit 1; }
+
+# Every build matches the checksum latest.json gives and SHA256SUMS lists,
+# and is built for the system latest.json names, with this version.
 mkdir -p "$work/cli"
 curl -fsS -o "$work/cli/SHA256SUMS" "$site/cli/$version/SHA256SUMS"
 jq -r '.files[] | "\(.sha256)  \(.name)"' "$work/latest.json" | sort -k2 >"$work/latest.sums"
 sort -k2 "$work/cli/SHA256SUMS" | diff -u "$work/latest.sums" -
-for f in $(jq -r '.files[].name' "$work/latest.json"); do
-  curl -fsS -o "$work/cli/$f" "$site/cli/$version/$f"
+jq -r '.files[] | "\(.os) \(.arch) \(.name)"' "$work/latest.json" | while read -r os arch file; do
+  curl -fsS -o "$work/cli/$file" "$site/cli/$version/$file"
+  .github/scripts/cli-check-build.sh "$work/cli/$file" "$os" "$arch" "$version"
 done
 (cd "$work/cli" && sha256sum -c SHA256SUMS)
+
+# A released version's files never change under their URL; a development
+# build's are asked again.
+cache="$(curl -fsSI "$site/cli/$version/SHA256SUMS" | tr -d '\r' | awk -F': ' 'tolower($1) == "cache-control" { print $2 }')"
+want_cache="public, max-age=31536000, immutable"
+if [ "$version" = dev ]; then
+  want_cache="no-cache"
+fi
+test "$cache" = "$want_cache" || { echo "Cache-Control is \"$cache\", not \"$want_cache\""; exit 1; }
 
 # Only the image's own version is there.
 code="$(curl -s -o /dev/null -w '%{http_code}' "$site/cli/0.0.0/framy-linux-amd64")"
 test "$code" = 404 || { echo "another version answered $code"; exit 1; }
 
+# The build for this machine runs and says the version, and the commit.
 case "$(uname -m)" in
   x86_64) arch=amd64 ;;
   aarch64 | arm64) arch=arm64 ;;
@@ -107,6 +149,8 @@ case "$(uname -m)" in
 esac
 chmod +x "$work/cli/framy-linux-$arch"
 "$work/cli/framy-linux-$arch" --json version | tee "$work/version.json"
-jq -e --arg v "$version" '.ok and .data.version == $v and .data.os == "linux"' "$work/version.json" >/dev/null
+jq -e --arg v "$version" --arg c "$commit" '
+  .ok and .data.version == $v and .data.os == "linux" and ($c == "" or .data.commit == $c)
+' "$work/version.json" >/dev/null || { echo "framy-linux-$arch is not framy $version ${commit}"; exit 1; }
 
 echo "the image serves the framy CLI $version"

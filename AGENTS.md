@@ -330,8 +330,18 @@ with one goes into that loop of `ci.yml`.
 
 CI's image job also starts the image as a stack starts it, with a stand-in
 for the Bot API and a database of its own (`.github/scripts/cli-smoke.sh`),
-and checks the framy CLI it serves under `/cli/`. It needs Docker and a
-PostgreSQL on the host's network, as the media tests do.
+and checks the framy CLI it serves under `/cli/`. It needs Docker, Go and a
+PostgreSQL on the host's network, as the media tests do; it takes free ports
+and removes its database and files on any exit, so it runs on a laptop too:
+
+```sh
+docker build --build-arg VERSION=v0.0.0-ci.1 -t framy:ci .
+FRAMY_TEST_DATABASE_URL=postgres://framy:framy@localhost:5432/framy_test?sslmode=disable \
+  .github/scripts/cli-smoke.sh framy:ci 0.0.0-ci.1
+```
+
+The containers use `--network host` to reach that PostgreSQL and the
+stand-in.
 
 The browser tests take about five minutes on a laptop and a little under
 seven in CI, and go test stops a package at ten minutes, so run them as CI

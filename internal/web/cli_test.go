@@ -11,8 +11,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -72,10 +72,7 @@ func get(t *testing.T, h http.Handler, method, target string) *httptest.Response
 func TestCLILatest(t *testing.T) {
 	dir := t.TempDir()
 	files := writeCLI(t, dir, fakeBuild)
-	s, c := cliSite(t, CLIConfig{Dir: dir, Version: "v0.1.0-alpha.12", SiteURL: "https://framy.example"}, nil)
-	if !c.Served() || c.Version() != "0.1.0-alpha.12" {
-		t.Fatalf("served %v, version %q", c.Served(), c.Version())
-	}
+	s, _ := cliSite(t, CLIConfig{Dir: dir, Version: "v0.1.0-alpha.12", SiteURL: "https://framy.example"}, nil)
 	w := get(t, s, "GET", "/cli/latest.json")
 	if w.Code != 200 || w.Header().Get("Content-Type") != "application/json" || w.Header().Get("Cache-Control") != "no-cache" {
 		t.Fatalf("%d %v %s", w.Code, w.Header(), w.Body)
@@ -127,7 +124,7 @@ func TestCLIServesItsOwnVersionOnly(t *testing.T) {
 	sum := sha256.Sum256(files["framy-linux-amd64"])
 	h := w.Header()
 	if h.Get("Cache-Control") != cacheImmutable || h.Get("Content-Type") != "application/octet-stream" ||
-		h.Get("ETag") != `"`+hex.EncodeToString(sum[:])+`"` || !strings.Contains(h.Get("Content-Disposition"), "framy-linux-amd64") {
+		h.Get("ETag") != `"`+hex.EncodeToString(sum[:])+`"` || h.Get("Content-Disposition") != `attachment; filename="framy-linux-amd64"` {
 		t.Errorf("headers %v", h)
 	}
 	// A download that resumes, and one the client already has.
@@ -176,10 +173,7 @@ func TestCLIServesItsOwnVersionOnly(t *testing.T) {
 func TestCLIOfADevelopmentBuildIsNotKept(t *testing.T) {
 	dir := t.TempDir()
 	writeCLI(t, dir, fakeBuild)
-	s, c := cliSite(t, CLIConfig{Dir: dir, Version: "dev"}, nil)
-	if c.Version() != "dev" {
-		t.Fatalf("version %q", c.Version())
-	}
+	s, _ := cliSite(t, CLIConfig{Dir: dir, Version: "dev"}, nil)
 	w := get(t, s, "GET", "/cli/dev/framy-darwin-arm64")
 	if w.Code != 200 || w.Header().Get("Cache-Control") != cacheNoCache {
 		t.Errorf("%d %v", w.Code, w.Header())
@@ -190,8 +184,10 @@ func TestCLIOfADevelopmentBuildIsNotKept(t *testing.T) {
 	if rel.Version != "dev" || rel.SumsURL != "/cli/dev/SHA256SUMS" || rel.Files[0].URL != "/cli/dev/framy-darwin-arm64" {
 		t.Errorf("release %+v", rel)
 	}
-	if _, c := cliSite(t, CLIConfig{Dir: dir}, nil); c.Version() != "dev" {
-		t.Errorf("no version is %q", c.Version())
+	s, _ = cliSite(t, CLIConfig{Dir: dir}, nil)
+	rel = agentapi.CLIRelease{}
+	if _ = json.Unmarshal(get(t, s, "GET", "/cli/latest.json").Body.Bytes(), &rel); rel.Version != "dev" {
+		t.Errorf("no version is %q", rel.Version)
 	}
 }
 
@@ -203,8 +199,12 @@ func TestCLIWithoutBuilds(t *testing.T) {
 		mod(dir)
 		return dir
 	}
+	empty := t.TempDir()
 	cases := map[string]string{
 		"no folder": missing,
+		// A folder that is there but empty is a broken image, not a
+		// laptop: an error, not info.
+		"an empty folder": empty,
 		"a file that differs from its checksum": broken(func(dir string) {
 			_ = os.WriteFile(filepath.Join(dir, "framy-linux-arm64"), []byte("tampered"), 0o755)
 		}),
@@ -223,10 +223,7 @@ func TestCLIWithoutBuilds(t *testing.T) {
 	for name, dir := range cases {
 		t.Run(name, func(t *testing.T) {
 			var logs bytes.Buffer
-			s, c := cliSite(t, CLIConfig{Dir: dir, Version: "v0.1.0", Log: slog.New(slog.NewTextHandler(&logs, nil))}, nil)
-			if c.Served() {
-				t.Fatal("served")
-			}
+			s, _ := cliSite(t, CLIConfig{Dir: dir, Version: "v0.1.0", Log: slog.New(slog.NewTextHandler(&logs, nil))}, nil)
 			for _, target := range []string{"/cli/latest.json", "/cli/0.1.0/framy-linux-amd64"} {
 				w := get(t, s, "GET", target)
 				var e map[string]string
@@ -234,14 +231,34 @@ func TestCLIWithoutBuilds(t *testing.T) {
 					t.Errorf("%s: %d %s", target, w.Code, w.Body)
 				}
 			}
-			level := "level=ERROR"
+			level, other := "level=ERROR", "level=INFO"
 			if dir == missing {
-				level = "level=INFO"
+				level, other = other, level
 			}
-			if !strings.Contains(logs.String(), level) {
+			if !strings.Contains(logs.String(), level) || strings.Contains(logs.String(), other) {
 				t.Errorf("log: %s", logs.String())
 			}
 		})
+	}
+}
+
+// TestCLIFileGoneAfterTheStart: the folder was checked at the start; a
+// build that disappears later is 404 no_cli_build, and latest.json still
+// lists it.
+func TestCLIFileGoneAfterTheStart(t *testing.T) {
+	dir := t.TempDir()
+	writeCLI(t, dir, fakeBuild)
+	s, _ := cliSite(t, CLIConfig{Dir: dir, Version: "v0.1.0"}, nil)
+	if err := os.Remove(filepath.Join(dir, "framy-linux-amd64")); err != nil {
+		t.Fatal(err)
+	}
+	w := get(t, s, "GET", "/cli/0.1.0/framy-linux-amd64")
+	var e map[string]string
+	if w.Code != http.StatusNotFound || json.Unmarshal(w.Body.Bytes(), &e) != nil || e["error"] != agentapi.ErrNoCLIBuild {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	if w := get(t, s, "GET", "/cli/0.1.0/framy-linux-arm64"); w.Code != 200 {
+		t.Errorf("another build: %d", w.Code)
 	}
 }
 
@@ -258,8 +275,8 @@ func TestCLIFilesHaveTheirOwnLimit(t *testing.T) {
 	if w := get(t, s, "GET", "/cli/0.1.0/framy-linux-amd64"); w.Code != http.StatusTooManyRequests {
 		t.Errorf("third download: %d", w.Code)
 	}
-	if w := get(t, s, "GET", "/cli/latest.json"); w.Code != 200 {
-		t.Errorf("latest.json is in the CLI's class: %d", w.Code)
+	if w := get(t, s, "GET", "/cli/latest.json"); w.Code != http.StatusTooManyRequests {
+		t.Errorf("latest.json is not in the CLI's class: %d", w.Code)
 	}
 	d := DefaultLimits()[ClassCLI].IP
 	if d.Burst < 4 || d.Rate <= 0 {
@@ -267,31 +284,72 @@ func TestCLIFilesHaveTheirOwnLimit(t *testing.T) {
 	}
 }
 
-// TestDockerfileBuildsTheCLI keeps the image's build of the CLI to the
-// targets the site serves, and its folder to the default of CLI_DIR.
+// TestDockerfileBuildsTheCLI keeps the image's build of the CLI, its stage
+// alone, to the targets the site serves, the version ldflags, the packages
+// the CLI imports and the folder that is CLI_DIR's default.
 func TestDockerfileBuildsTheCLI(t *testing.T) {
 	b, err := os.ReadFile("../../Dockerfile")
 	if err != nil {
 		t.Fatal(err)
 	}
 	src := string(b)
-	m := regexp.MustCompile(`for target in ([a-z0-9/ ]+);`).FindStringSubmatch(src)
-	if m == nil {
-		t.Fatal("the Dockerfile has no loop over the CLI's targets")
+	start := strings.Index(src, "\nFROM go AS cli\n")
+	if start < 0 {
+		t.Fatal("the Dockerfile has no stage cli")
 	}
-	var want []string
-	for _, tg := range agentapi.CLITargets {
-		want = append(want, tg.OS+"/"+tg.Arch)
+	stage := src[start+1:]
+	if end := strings.Index(stage, "\nFROM "); end >= 0 {
+		stage = stage[:end]
 	}
-	if got := strings.Fields(m[1]); strings.Join(got, " ") != strings.Join(want, " ") {
-		t.Errorf("the Dockerfile builds %v, the site serves %v", got, want)
+	for _, want := range []string{
+		"grep -v '^#' internal/agentapi/" + agentapi.CLITargetsFile,
+		`GOOS="$os" GOARCH="$arch"`, "CGO_ENABLED=0", "-trimpath",
+		"-X main.version=${VERSION}", "-X main.commit=${COMMIT}", "-X main.date=${DATE}",
+		`-o "/out/cli/${name}" ./cmd/framy-cli`, "ARG VERSION=dev",
+	} {
+		if !strings.Contains(stage, want) {
+			t.Errorf("the stage cli lacks %s", want)
+		}
 	}
-	if !strings.Contains(src, "/out/cli "+config.DefaultCLIDir+"\n") {
+	if !strings.Contains(src, "COPY --from=cli /out/cli "+config.DefaultCLIDir+"\n") {
 		t.Errorf("the image does not put the CLI in %s", config.DefaultCLIDir)
 	}
-	for _, flag := range []string{"-X main.version=${VERSION}", "-X main.commit=${COMMIT}", "-X main.date=${DATE}", "./cmd/framy-cli"} {
-		if !strings.Contains(src, flag) {
-			t.Errorf("the CLI's build lacks %s", flag)
+
+	// The stage copies only some folders: every package the CLI imports,
+	// on every target, must be in one.
+	var copied []string
+	for _, line := range strings.Split(stage, "\n") {
+		if f := strings.Fields(line); len(f) == 3 && f[0] == "COPY" {
+			copied = append(copied, strings.TrimPrefix(f[1], "./"))
+		}
+	}
+	if len(copied) == 0 {
+		t.Fatal("the stage cli copies nothing")
+	}
+	gobin, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("no go here to list the CLI's packages")
+	}
+	const module = "github.com/asterfield-dev/framy/"
+	for _, tg := range agentapi.CLITargets {
+		cmd := exec.Command(gobin, "list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}", module+"cmd/framy-cli")
+		cmd.Env = append(os.Environ(), "GOOS="+tg.OS, "GOARCH="+tg.Arch, "CGO_ENABLED=0")
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("go list for %s/%s: %v", tg.OS, tg.Arch, err)
+		}
+		for _, p := range strings.Fields(string(out)) {
+			if !strings.HasPrefix(p, module) {
+				t.Errorf("%s/%s: the CLI imports the module %s, and the stage cli downloads none", tg.OS, tg.Arch, p)
+				continue
+			}
+			dir, ok := strings.TrimPrefix(p, module), false
+			for _, c := range copied {
+				ok = ok || dir == c || strings.HasPrefix(dir, c+"/")
+			}
+			if !ok {
+				t.Errorf("%s/%s: the stage cli does not copy %s, which the CLI imports", tg.OS, tg.Arch, dir)
+			}
 		}
 	}
 }

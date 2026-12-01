@@ -195,18 +195,16 @@ func hashFile(path string) (cliFile, error) {
 
 // Mount registers the routes on s.
 func (c *CLI) Mount(s *Server) {
-	s.Handle("GET "+agentapi.CLILatestPath, http.HandlerFunc(c.serveLatest))
+	// latest.json and the files are one rate class: an install or an
+	// update asks for both.
+	s.Handle("GET "+agentapi.CLILatestPath, http.HandlerFunc(c.serveLatest), Limit(ClassCLI))
 	// A build is the same for everyone, and a released one never changes
-	// under its URL, so Cloudflare may keep it (PublicCache).
+	// under its URL, so its headers let a cache keep it (PublicCache). Only
+	// a Cache Rule makes Cloudflare do so for files without a known
+	// extension (docs/releases.md, The CLI on the Release).
 	s.Handle("GET "+agentapi.CLIFilesPath+"{version}/{name}", http.HandlerFunc(c.serveFile),
 		Limit(ClassCLI), Deadlines(10*time.Second, cliDownloadMax), PublicCache())
 }
-
-// Version is the version of the CLI the site serves, without its "v".
-func (c *CLI) Version() string { return c.version }
-
-// Served says the site serves builds of the CLI.
-func (c *CLI) Served() bool { return c.files != nil }
 
 func (c *CLI) serveLatest(w http.ResponseWriter, r *http.Request) {
 	if c.files == nil {
