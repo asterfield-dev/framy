@@ -181,7 +181,9 @@ grep -q '^Next: framy login' "$work/install.out"
 # install.ps1 under PowerShell 7 where the runner has it. Off Windows it
 # only downloads, checks and places framy.exe in FRAMY_INSTALL_DIR.
 if command -v pwsh >/dev/null 2>&1; then
-  FRAMY_INSTALL_DIR="$work/windows" FRAMY_RELEASES_URL="$releases" pwsh -NoProfile -NonInteractive -Command "irm $site/install.ps1 | iex"
+  # The line a person runs (agentapi.InstallPS1Command), TLS 1.2 first.
+  FRAMY_INSTALL_DIR="$work/windows" FRAMY_RELEASES_URL="$releases" pwsh -NoProfile -NonInteractive -Command \
+    "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm $site/install.ps1 | iex"
   want="$(jq -r '.files[] | select(.os == "windows") | .sha256' "$work/latest.json")"
   got="$(sha256sum "$work/windows/framy.exe" | cut -d' ' -f1)"
   test "$got" = "$want" || { echo "install.ps1 put another framy.exe in place"; exit 1; }
