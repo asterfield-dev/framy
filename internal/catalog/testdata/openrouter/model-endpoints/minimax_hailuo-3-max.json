@@ -1,0 +1,21 @@
+{
+ "data": {
+  "id": "minimax/hailuo-3-max",
+  "name": "MiniMax: H3 Max",
+  "created": 1788313310,
+  "description": "MiniMax H3 Max is a video-generation model from MiniMax, jointly released with fal.ai. Derived through additional training from MiniMax H3, it is designed for faster text-to-video and image-to-video...",
+  "architecture": {
+   "tokenizer": "Other",
+   "instruct_type": null,
+   "modality": "text+image->video",
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "output_modalities": [
+    "video"
+   ]
+  },
+  "endpoints": []
+ }
+}

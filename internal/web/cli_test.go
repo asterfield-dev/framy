@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -285,8 +286,15 @@ func TestCLIFilesHaveTheirOwnLimit(t *testing.T) {
 }
 
 // TestDockerfileBuildsTheCLI keeps the image's build of the CLI, its stage
-// alone, to the targets the site serves, the version ldflags, the packages
-// the CLI imports and the folder that is CLI_DIR's default.
+// alone, to the targets the site serves, the version ldflags, the folder
+// that is CLI_DIR's default, and the files the build reads. The stage
+// copies only some folders, and .dockerignore drops files from the build
+// context: every package of the module the CLI imports, on every target,
+// must sit in a copied folder, and none of its Go files or the files its
+// //go:embed patterns name may be ignored; a package of another module
+// needs the go stage's go mod download. So a package or an embedded
+// file the CLI gains (the skill's SKILL.md) fails here until the
+// Dockerfile copies it and .dockerignore lets it through.
 func TestDockerfileBuildsTheCLI(t *testing.T) {
 	b, err := os.ReadFile("../../Dockerfile")
 	if err != nil {
@@ -315,41 +323,206 @@ func TestDockerfileBuildsTheCLI(t *testing.T) {
 		t.Errorf("the image does not put the CLI in %s", config.DefaultCLIDir)
 	}
 
-	// The stage copies only some folders: every package the CLI imports,
-	// on every target, must be in one.
+	// What the stage copies, from the stage named go and from its own.
 	var copied []string
-	for _, line := range strings.Split(stage, "\n") {
-		if f := strings.Fields(line); len(f) == 3 && f[0] == "COPY" {
-			copied = append(copied, strings.TrimPrefix(f[1], "./"))
+	goStage := src
+	if i := strings.Index(src, "\nFROM "); i >= 0 {
+		goStage = src[i+1:]
+		if j := strings.Index(goStage[1:], "\nFROM "); j >= 0 {
+			goStage = goStage[:j+1]
+		}
+	}
+	if !strings.Contains(goStage, " AS go\n") {
+		t.Fatal("the Dockerfile's first stage is not go")
+	}
+	for _, line := range strings.Split(goStage+"\n"+stage, "\n") {
+		if f := strings.Fields(line); len(f) >= 3 && f[0] == "COPY" && !strings.HasPrefix(f[1], "--") {
+			for _, p := range f[1 : len(f)-1] {
+				copied = append(copied, strings.TrimSuffix(strings.TrimPrefix(p, "./"), "/"))
+			}
 		}
 	}
 	if len(copied) == 0 {
 		t.Fatal("the stage cli copies nothing")
 	}
+	isCopied := func(file string) bool {
+		for _, c := range copied {
+			if file == c || strings.HasPrefix(file, c+"/") {
+				return true
+			}
+		}
+		return false
+	}
+	ignored := dockerignore(t, "../../.dockerignore")
+	for _, f := range []string{"go.mod", "go.sum"} {
+		if !isCopied(f) || ignored(f) {
+			t.Errorf("the stage cli does not get %s", f)
+		}
+	}
+
 	gobin, err := exec.LookPath("go")
 	if err != nil {
 		t.Skip("no go here to list the CLI's packages")
 	}
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
 	const module = "github.com/asterfield-dev/framy/"
 	for _, tg := range agentapi.CLITargets {
-		cmd := exec.Command(gobin, "list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}", module+"cmd/framy-cli")
+		cmd := exec.Command(gobin, "list", "-deps", "-f",
+			"{{if not .Standard}}{{.ImportPath}}\t{{.Dir}}\t{{join .GoFiles \",\"}}\t{{join .EmbedFiles \",\"}}{{end}}",
+			module+"cmd/framy-cli")
 		cmd.Env = append(os.Environ(), "GOOS="+tg.OS, "GOARCH="+tg.Arch, "CGO_ENABLED=0")
 		out, err := cmd.Output()
 		if err != nil {
 			t.Fatalf("go list for %s/%s: %v", tg.OS, tg.Arch, err)
 		}
-		for _, p := range strings.Fields(string(out)) {
-			if !strings.HasPrefix(p, module) {
-				t.Errorf("%s/%s: the CLI imports the module %s, and the stage cli downloads none", tg.OS, tg.Arch, p)
+		for _, line := range strings.Split(string(out), "\n") {
+			if line == "" {
 				continue
 			}
-			dir, ok := strings.TrimPrefix(p, module), false
-			for _, c := range copied {
-				ok = ok || dir == c || strings.HasPrefix(dir, c+"/")
+			f := strings.Split(line, "\t")
+			if len(f) != 4 {
+				t.Fatalf("go list: %q", line)
 			}
-			if !ok {
+			if !strings.HasPrefix(f[0], module) {
+				// Another module's package comes from the module cache,
+				// which the go stage fills.
+				if !strings.Contains(goStage, "\nRUN go mod download\n") {
+					t.Errorf("%s/%s: the CLI imports %s, of another module, and the stage go downloads none", tg.OS, tg.Arch, f[0])
+				}
+				continue
+			}
+			rel, err := filepath.Rel(root, f[1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := filepath.ToSlash(rel)
+			if !isCopied(dir) {
 				t.Errorf("%s/%s: the stage cli does not copy %s, which the CLI imports", tg.OS, tg.Arch, dir)
+				continue
 			}
+			for i, kind := range []string{"Go file", "file of its //go:embed"} {
+				for _, name := range strings.Split(f[2+i], ",") {
+					if name == "" {
+						continue
+					}
+					if file := dir + "/" + filepath.ToSlash(name); ignored(file) {
+						t.Errorf("%s/%s: .dockerignore drops %s, a %s of %s, from the build", tg.OS, tg.Arch, file, kind, dir)
+					}
+				}
+			}
+		}
+	}
+}
+
+// dockerignore reads a .dockerignore and says whether a path of the build
+// context, with slashes, is left out of it, as BuildKit decides
+// (moby/patternmatcher): the last pattern that matches the path or one of
+// its parent folders wins, "!" lets a path back in, * and ? do not cross
+// a slash, and ** crosses any number. So "*.md" leaves out README.md at
+// the root but not skill/framy/SKILL.md.
+func dockerignore(t *testing.T, path string) func(file string) bool {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type pattern struct {
+		re      *regexp.Regexp
+		dirs    int
+		exclude bool
+	}
+	var patterns []pattern
+	for _, line := range strings.Split(string(b), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		p := pattern{}
+		if strings.HasPrefix(line, "!") {
+			p.exclude, line = true, strings.TrimSpace(line[1:])
+		}
+		line = strings.TrimPrefix(filepath.ToSlash(filepath.Clean(line)), "/")
+		p.dirs = strings.Count(line, "/") + 1
+		var re strings.Builder
+		re.WriteString("^")
+		for i := 0; i < len(line); i++ {
+			switch c := line[i]; {
+			case c == '*' && i+1 < len(line) && line[i+1] == '*':
+				i++
+				if i+1 < len(line) && line[i+1] == '/' {
+					i++
+				}
+				if i+1 == len(line) {
+					re.WriteString(".*")
+				} else {
+					re.WriteString("(.*/)?")
+				}
+			case c == '*':
+				re.WriteString("[^/]*")
+			case c == '?':
+				re.WriteString("[^/]")
+			case c == '\\' && i+1 < len(line):
+				i++
+				re.WriteString(regexp.QuoteMeta(line[i : i+1]))
+			case c == '[' || c == ']' || c == '-' || c == '^':
+				re.WriteByte(c)
+			default:
+				re.WriteString(regexp.QuoteMeta(string(c)))
+			}
+		}
+		re.WriteString("$")
+		p.re = regexp.MustCompile(re.String())
+		patterns = append(patterns, p)
+	}
+	return func(file string) bool {
+		parts := strings.Split(file, "/")
+		out := false
+		for _, p := range patterns {
+			if p.exclude != out {
+				continue
+			}
+			match := p.re.MatchString(file)
+			for i := 1; !match && i < len(parts); i++ {
+				match = p.re.MatchString(strings.Join(parts[:i], "/"))
+			}
+			if match {
+				out = !p.exclude
+			}
+		}
+		return out
+	}
+}
+
+// TestDockerignoreMatchesAsBuildKit pins the reading of .dockerignore that
+// TestDockerfileBuildsTheCLI relies on.
+func TestDockerignoreMatchesAsBuildKit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".dockerignore")
+	if err := os.WriteFile(path, []byte("# a comment\n*.md\ndocs\n/tmp\n**/*.secret\nskill/**\n!skill/**/SKILL.md\n.env.*\n!.env.example\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ignored := dockerignore(t, path)
+	for file, want := range map[string]bool{
+		"README.md":                  true,
+		"skill/framy/SKILL.md":       false,
+		"internal/cli/notes.md":      false,
+		"docs/agents.md":             true,
+		"docs/deep/x.go":             true,
+		"tmp/x":                      true,
+		"a/b/c.secret":               true,
+		"c.secret":                   true,
+		"skill/framy/skill.go":       true,
+		"skill/framy/refs/SKILL.md":  false,
+		".env.local":                 true,
+		".env.example":               false,
+		"internal/agentapi/x.go":     false,
+		"cmd/framy-cli/main.go":      false,
+		"internal/web/install/x.ps1": false,
+	} {
+		if got := ignored(file); got != want {
+			t.Errorf("%s: ignored %v, want %v", file, got, want)
 		}
 	}
 }

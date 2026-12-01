@@ -1,0 +1,208 @@
+{
+  "id": "google/veo-3.1",
+  "short_id": "veo-3.1",
+  "kind": "video",
+  "name": "Veo 3.1",
+  "maker": "Google",
+  "note": "Higher quality than 3.1 Fast, up to 4K",
+  "price": {
+    "kind": "exact",
+    "usd": 2.4,
+    "max_usd": 2.4,
+    "shown": 2.4,
+    "label": "$2.40"
+  },
+  "free": false,
+  "card_version": "ab330eab4213e68c",
+  "pay": [
+    {
+      "source": "openrouter",
+      "offer": "openrouter:google/veo-3.1",
+      "connected": false
+    }
+  ],
+  "inputs": [
+    {
+      "role": "ref",
+      "media": "image",
+      "min": 0,
+      "max": 3
+    },
+    {
+      "role": "start",
+      "media": "image",
+      "min": 0,
+      "max": 1
+    },
+    {
+      "role": "end",
+      "media": "image",
+      "min": 0,
+      "max": 1
+    }
+  ],
+  "fields": [
+    {
+      "name": "aspect",
+      "type": "enum",
+      "values": [
+        "16:9",
+        "9:16"
+      ],
+      "default": "16:9",
+      "default_from": "input"
+    },
+    {
+      "name": "res",
+      "type": "enum",
+      "values": [
+        "720p",
+        "1080p",
+        "4K"
+      ],
+      "default": "720p",
+      "default_from": "default",
+      "pricing": true,
+      "prices": {
+        "1080p": {
+          "kind": "exact",
+          "usd": 2.4,
+          "max_usd": 2.4,
+          "shown": 2.4,
+          "label": "$2.40",
+          "offer": "openrouter:google/veo-3.1"
+        },
+        "4K": {
+          "kind": "exact",
+          "usd": 3.6,
+          "max_usd": 3.6,
+          "shown": 3.6,
+          "label": "$3.60",
+          "offer": "openrouter:google/veo-3.1"
+        },
+        "720p": {
+          "kind": "exact",
+          "usd": 2.4,
+          "max_usd": 2.4,
+          "shown": 2.4,
+          "label": "$2.40",
+          "offer": "openrouter:google/veo-3.1"
+        }
+      }
+    },
+    {
+      "name": "duration",
+      "type": "enum",
+      "values": [
+        4,
+        6,
+        8
+      ],
+      "default": 6,
+      "default_from": "default",
+      "pricing": true,
+      "prices": {
+        "4": {
+          "kind": "exact",
+          "usd": 1.6,
+          "max_usd": 1.6,
+          "shown": 1.6,
+          "label": "$1.60",
+          "offer": "openrouter:google/veo-3.1"
+        },
+        "6": {
+          "kind": "exact",
+          "usd": 2.4,
+          "max_usd": 2.4,
+          "shown": 2.4,
+          "label": "$2.40",
+          "offer": "openrouter:google/veo-3.1"
+        },
+        "8": {
+          "kind": "exact",
+          "usd": 3.2,
+          "max_usd": 3.2,
+          "shown": 3.2,
+          "label": "$3.20",
+          "offer": "openrouter:google/veo-3.1"
+        }
+      }
+    },
+    {
+      "name": "count",
+      "type": "integer",
+      "min": 1,
+      "max": 4,
+      "default": 1,
+      "default_from": "default",
+      "pricing": true,
+      "prices": {
+        "1": {
+          "kind": "exact",
+          "usd": 2.4,
+          "max_usd": 2.4,
+          "shown": 2.4,
+          "label": "$2.40",
+          "offer": "openrouter:google/veo-3.1"
+        },
+        "4": {
+          "kind": "exact",
+          "usd": 9.6,
+          "max_usd": 9.6,
+          "shown": 9.6,
+          "label": "$9.60",
+          "offer": "openrouter:google/veo-3.1"
+        }
+      }
+    },
+    {
+      "name": "sound",
+      "type": "boolean",
+      "values": [
+        false,
+        true
+      ],
+      "default": true,
+      "default_from": "default",
+      "pricing": true,
+      "prices": {
+        "false": {
+          "kind": "exact",
+          "usd": 1.2,
+          "max_usd": 1.2,
+          "shown": 1.2,
+          "label": "$1.20",
+          "offer": "openrouter:google/veo-3.1"
+        },
+        "true": {
+          "kind": "exact",
+          "usd": 2.4,
+          "max_usd": 2.4,
+          "shown": 2.4,
+          "label": "$2.40",
+          "offer": "openrouter:google/veo-3.1"
+        }
+      }
+    },
+    {
+      "name": "seed",
+      "type": "integer",
+      "min": 0,
+      "max": 2147483647,
+      "default_from": "provider"
+    },
+    {
+      "name": "avoid",
+      "type": "text",
+      "default_from": "provider"
+    }
+  ],
+  "rules": [
+    "With a picture as --ref, --duration is 8.",
+    "--start and --end do not go with --ref.",
+    "--end needs --start.",
+    "Without --aspect, aspect follows the shape of the first input.",
+    "Each result of --count is a job of its own, charged on its own."
+  ],
+  "example": "framy video \"a red fox trots through fresh snow at dawn, the camera follows\" --model veo-3.1"
+}

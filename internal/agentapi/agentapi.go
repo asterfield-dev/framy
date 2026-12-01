@@ -60,7 +60,8 @@ const (
 const UserCodeAlphabet = "BCDFGHJKLMNPQRSTVWXZ"
 
 // MaxLabel is the most characters of a device's label, and of its client,
-// that are kept, after control and bidirectional characters are removed.
+// that are kept, after control and format characters and line and
+// paragraph separators (Unicode Cc, Cf, Zl, Zp) are removed.
 const MaxLabel = 64
 
 // Fields of the vocabulary (docs/agents.md, Fields). One name means one
@@ -146,11 +147,17 @@ const (
 // Where a resolved field's value came from, and where a card's default
 // comes from.
 const (
-	SetByYou      = "you"
-	SetByDefault  = "default"
-	SetByInput    = "input"     // aspect from the start frame
-	SetByPlan     = "free_plan" // a field the free plan locks
-	SetByProvider = "provider"  // not sent: the provider decides
+	SetByYou     = "you"
+	SetByDefault = "default"
+	// SetByInput: from the files, as aspect from the start frame or Veo's
+	// 8 s from a reference.
+	SetByInput = "input"
+	SetByPlan  = "free_plan" // a field the free plan locks
+	// SetByDerived: framy chose it to go with another field the agent set,
+	// as aspect 16:9 for --res 4K, which does not come at the default 1:1.
+	// Only a resolved field has it, never a card's default.
+	SetByDerived  = "derived"
+	SetByProvider = "provider" // not sent: the provider decides
 )
 
 // Error codes of the agent API, of device sign-in and of the CLI, beside the
@@ -173,6 +180,7 @@ const (
 	ErrWaitTimeout      = "wait_timeout"      // CLI only: the wait ended and runs go on; CLIError.Runs
 	ErrCancelled        = "cancelled"         // a job was cancelled, by the person or the agent
 	ErrExpired          = "expired"           // a job ended because the provider did not finish in time
+	ErrNoResults        = "no_results"        // POST sheets: the run ended without a file to show
 
 	// The CLI's own, for what it meets before the server or without an
 	// answer of framy's.
@@ -203,6 +211,7 @@ const (
 // internal/cli refuses a literal.
 const (
 	ErrSignIn            = "sign_in"            // nobody signed in, or a token the server or the CLI refuses
+	ErrBadRequest        = "bad_request"        // a request the server cannot read as it is; Field. The CLI gives it to a local file of a type the server refuses
 	ErrInterrupted       = "interrupted"        // the command was stopped (the job class of a stopped job)
 	ErrUnavailable       = "unavailable"        // framy or a provider is down; a 5xx in front of framy
 	ErrTooLarge          = "too_large"          // a body over the limit; a 413 in front of framy
@@ -341,6 +350,7 @@ var exitCodes = map[string]int{
 	ErrChecksumMismatch:     ExitFailed,
 	ErrCancelled:            ExitFailed,
 	ErrExpired:              ExitFailed,
+	ErrNoResults:            ExitRefused,
 	ErrAuthorizationPending: ExitPerson,
 	ErrSlowDown:             ExitUnavailable,
 	ErrAccessDenied:         ExitPerson,
@@ -349,7 +359,7 @@ var exitCodes = map[string]int{
 	// The site's API (internal/api).
 	"bad_cut":              ExitRefused,
 	"bad_key":              ExitRefused,
-	"bad_request":          ExitUsage,
+	ErrBadRequest:          ExitUsage,
 	"busy":                 ExitUnavailable,
 	"cannot_continue":      ExitRefused,
 	"check_unavailable":    ExitUnavailable,
@@ -413,6 +423,13 @@ var exitCodes = map[string]int{
 	"provider":        ExitFailed,
 	"draft_expired":   ExitFailed,
 	// rate_limited, unavailable and internal are above.
+}
+
+// Known says code is one the CLI maps to an exit code, as a test of the
+// skill needs to tell a code from any other word.
+func Known(code string) bool {
+	_, ok := exitCodes[code]
+	return ok
 }
 
 // ExitCode is the CLI's exit code for an error code; ExitFailed for a code
@@ -578,6 +595,9 @@ type CLIError struct {
 	Plan        *Plan      `json:"plan,omitempty"`
 	FreesAt     *time.Time `json:"frees_at,omitempty"`
 	// Card comes with inspect_first: the whole card the agent must read.
+	// It comes with local_error too when the CLI showed the card but could
+	// not record that it did (its cache folder cannot be written), so that
+	// the agent is not refused again and again.
 	Card *Card `json:"card,omitempty"`
 	// Runs comes with a wait that timed out: the runs still going.
 	Runs []int64 `json:"runs,omitempty"`
@@ -618,8 +638,9 @@ const (
 // Line is one line of NDJSON that the CLI prints while it waits (framy
 // wait, and a run without --no-wait). The last line is LineResult: OK with
 // Data, every run done; or not OK with Error, whose code is wait_timeout
-// (Runs still going, exit 7) or the code of the first job that failed, a
-// partial run included.
+// (Runs still going, exit 7) or the code of the first job that failed. A
+// partial run's result line is not OK and has its Error and, as well, Data:
+// the runs with the files that were made.
 type Line struct {
 	Event   string      `json:"event"`
 	Run     *Run        `json:"run,omitempty"`
@@ -792,6 +813,8 @@ const (
 type Meta struct {
 	API int `json:"api"`
 	// Server is the server's version, and the version of the CLI it serves.
+	// It and MinCLI are written alike, without the tag's v: 0.1.0-alpha.12.
+	// The CLI compares them as semantic versions.
 	Server string `json:"server"`
 	// MinCLI is the oldest CLI version the server still serves.
 	MinCLI          string     `json:"min_cli"`
@@ -847,8 +870,21 @@ type Estimate struct {
 	Shown float64 `json:"shown"`
 	// Label is the figure as the person reads it: "about $0.04".
 	Label string `json:"label"`
-	// Note says why the price is only a floor, for from.
+	// Note says why the price is only a floor, for from; on a card's price
+	// of one value, also what else it is priced at, where that is not the
+	// default ("at --aspect 16:9; 4K does not come at 1:1").
 	Note string `json:"note,omitempty"`
+	// Offer is the offer a card's price of one value is priced on, the
+	// first of the model's offers that takes the value.
+	Offer string `json:"offer,omitempty"`
+	// At is what a card's price was taken at beyond the card's defaults:
+	// each field whose value is not the card's default, by its name in the
+	// vocabulary ({"aspect": "16:9"} for a 4K price where 4K does not come
+	// at the default 1:1), and the sample files of a model that cannot run
+	// without, by role with a count ({"ref": 1}). Absent when the price is
+	// at the defaults with no file. Two prices compare only when their At
+	// is the same.
+	At map[string]any `json:"at,omitempty"`
 	// Discount is the share OpenRouter takes off the listed price, 0.4 for
 	// 40%; ListUSD the listed price.
 	Discount float64 `json:"discount,omitempty"`
@@ -896,6 +932,29 @@ type Models struct {
 	Models []ModelSummary `json:"models"`
 }
 
+// Picks is the data of framy pick: the models of GET models that fit the
+// need, best first, at most --limit of them. The CLI ranks them from the
+// list's data alone: with --fast the shortest typical time first; then
+// those that are current and that the person can pay for now, the
+// catalog's suggestions, the free allowance's models, the cheapest.
+type Picks struct {
+	Picks []Pick `json:"picks"`
+	// Fit is how many models fit the need; Picks are the first of them.
+	Fit int `json:"fit"`
+	// Next is the command that shows the first pick's card.
+	Next string `json:"next,omitempty"`
+}
+
+// Pick is one model of Picks with the reason for its place, one line the
+// CLI writes from the line's data: "suggested by framy; cheapest that
+// fits; payable now", and with --fast the typical time first, "typically
+// ~45 s; fastest that fits". The price and the typical time are the
+// line's own.
+type Pick struct {
+	ModelSummary
+	Reason string `json:"reason"`
+}
+
 // Card is GET models/{id}: everything an agent needs to run one model.
 type Card struct {
 	ModelInfo
@@ -921,8 +980,10 @@ type Card struct {
 
 // PaySource is one way to pay for a model.
 type PaySource struct {
-	Source    string `json:"source"` // free, openrouter, openai, gemini
-	Offer     string `json:"offer,omitempty"`
+	Source string `json:"source"` // free, openrouter, openai, gemini
+	Offer  string `json:"offer,omitempty"`
+	// Connected: the person has a key at the provider; for free, someone is
+	// signed in, since the allowance is everyone's.
 	Connected bool   `json:"connected"`
 	Last4     string `json:"last4,omitempty"`
 	// Status is the connection's status (valid, verified, needs_billing,
@@ -1068,13 +1129,15 @@ type ResolvedField struct {
 // Plan is what a run would be: the answer of POST quote, and the plan of a
 // run.
 type Plan struct {
-	Model    string          `json:"model"`
-	Kind     string          `json:"kind"`
-	Payer    Payer           `json:"payer"`
-	Fields   []ResolvedField `json:"fields"`
-	Unused   []string        `json:"unused,omitempty"`
-	Inputs   []Input         `json:"inputs,omitempty"`
-	Estimate Estimate        `json:"estimate"`
+	Model  string          `json:"model"`
+	Kind   string          `json:"kind"`
+	Payer  Payer           `json:"payer"`
+	Fields []ResolvedField `json:"fields"`
+	Unused []string        `json:"unused,omitempty"`
+	Inputs []Input         `json:"inputs,omitempty"`
+	// Estimate is the price of the whole run, every result of Count
+	// included, not of one result.
+	Estimate Estimate `json:"estimate"`
 	// Count is the results asked; Jobs how many jobs they take: 1 where
 	// the model makes them in one call, more where it does not.
 	Count int `json:"count"`
@@ -1313,6 +1376,12 @@ type DeviceRequest struct {
 	YourCountry string    `json:"your_country,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`
 	ExpiresAt   time.Time `json:"expires_at"`
+}
+
+// Sessions is GET /api/sessions: the person's sessions on this stack, the
+// last used first.
+type Sessions struct {
+	Sessions []Session `json:"sessions"`
 }
 
 // Session is one line of GET /api/sessions: the sessions of the person on

@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+
+	"github.com/asterfield-dev/framy/internal/cli/shellarg"
 )
 
 // LooseError is a private file that others than its owner may read. The
@@ -24,7 +26,7 @@ func (e *LooseError) Error() string {
 }
 
 // Fix is the command that makes the file private again.
-func (e *LooseError) Fix() string { return "chmod 600 " + shellQuote(e.Path) }
+func (e *LooseError) Fix() string { return "chmod 600 " + shellarg.Quote(runtime.GOOS, e.Path) }
 
 // checkPrivate refuses a file group or others can read or write. Windows
 // keeps access in ACLs, which the mode bits Go reports do not show, so the
@@ -66,41 +68,56 @@ func readPrivateJSON(path string, v any, check bool) error {
 // the new one, never half of it, and a crash leaves the old one. The folder
 // is made private when it is made.
 func writeFile(path string, data []byte, perm fs.FileMode) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*")
+	tmp, err := stageFile(path, data, perm)
 	if err != nil {
 		return err
 	}
-	tmp := f.Name()
-	ok := false
+	return commitFile(tmp, path)
+}
+
+// stageFile writes data to a temporary file beside path, which
+// commitFile puts in place; nothing reads it until then.
+func stageFile(path string, data []byte, perm fs.FileMode) (tmp string, err error) {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*")
+	if err != nil {
+		return "", err
+	}
+	tmp = f.Name()
 	defer func() {
-		if !ok {
+		if err != nil {
 			_ = os.Remove(tmp)
 		}
 	}()
 	// CreateTemp makes the file 0600; a public file is widened after.
 	if err := f.Chmod(perm); err != nil && runtime.GOOS != "windows" {
 		f.Close()
-		return err
+		return "", err
 	}
 	if _, err := f.Write(data); err != nil {
 		f.Close()
-		return err
+		return "", err
 	}
 	if err := f.Sync(); err != nil {
 		f.Close()
-		return err
+		return "", err
 	}
 	if err := f.Close(); err != nil {
-		return err
+		return "", err
 	}
+	return tmp, nil
+}
+
+// commitFile renames a staged file over path; on failure the staged file
+// is removed.
+func commitFile(tmp, path string) error {
 	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
-	ok = true
 	return nil
 }
 
@@ -118,27 +135,4 @@ func remove(path string) error {
 		return err
 	}
 	return nil
-}
-
-// shellQuote quotes s for a POSIX shell when it needs it.
-func shellQuote(s string) string {
-	safe := s != ""
-	for _, r := range s {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '/' || r == '.' || r == '_' || r == '-' || r == ':' || r == '~') {
-			safe = false
-			break
-		}
-	}
-	if safe {
-		return s
-	}
-	out := []byte{'\''}
-	for i := 0; i < len(s); i++ {
-		if s[i] == '\'' {
-			out = append(out, `'\''`...)
-			continue
-		}
-		out = append(out, s[i])
-	}
-	return string(append(out, '\''))
 }

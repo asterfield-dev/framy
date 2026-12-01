@@ -18,6 +18,7 @@ import (
 	"github.com/asterfield-dev/tg"
 
 	catalogfiles "github.com/asterfield-dev/framy/catalog"
+	"github.com/asterfield-dev/framy/internal/agent"
 	"github.com/asterfield-dev/framy/internal/anim"
 	"github.com/asterfield-dev/framy/internal/api"
 	"github.com/asterfield-dev/framy/internal/auth"
@@ -94,7 +95,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	defer stop()
 
 	if !cfg.Primary() {
-		log.Info("stack", "name", cfg.Stack, "upkeep", "production's")
+		log.Info("stack", "name", cfg.Stack, "upkeep", "production's, but the sweep of sessions")
 	}
 	store, err := connect(ctx, cfg.DatabaseURL, cfg.Stack, log)
 	if err != nil {
@@ -260,37 +261,18 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	if err != nil {
 		return err
 	}
-	// Every route of the public listener is registered on site: it adds the
-	// security headers, the CSRF check, the cache rules and the rate limits.
-	site, err := web.New(web.Config{
-		Log:            log.With("component", "web"),
-		R2Endpoint:     cfg.R2.Endpoint,
-		CSPExtra:       app.CSP(),
-		TrustedProxies: cfg.Web.TrustedProxies,
-		Person:         signIn.PersonKey,
-	})
-	if err != nil {
-		return err
-	}
-	app.Mount(site)
-	signIn.Mount(site)
-	// The framy CLI this image carries, for the installers and framy
-	// update (docs/agents.md, Install and updates).
-	web.NewCLI(web.CLIConfig{Dir: cfg.CLIDir, Version: version, SiteURL: cfg.SiteURL, Log: log.With("component", "cli")}).Mount(site)
-	// Whether framy works: the public /healthz says only that, and the
-	// metrics listener gives each part with the version and the commit.
 	checks := health.New(health.Config{
 		Store: store, LastPoll: b.LastPoll, LastUpdate: b.LastUpdate, Initialized: b.Initialized,
 		Telegram: tgCalls, StartedAt: started,
 		Build: health.Build{Version: version, Commit: commit, Date: date},
 		Log:   log,
 	})
-	site.Handle("/healthz", http.HandlerFunc(checks.Public))
 	// Connect OpenRouter with OAuth PKCE (#12). The routes exist when the
 	// callback URL is known (SITE_URL) and the key they end with can be kept
 	// (a KEK file).
+	var connector *oauth.Connector
 	if cfg.SiteURL != "" && people != nil {
-		connect, err := oauth.New(oauth.Config{
+		connector, err = oauth.New(oauth.Config{
 			Store: oauth.NewPGStore(store.Pool()),
 			Keys:  people,
 			// Nobody signed in is sent to /auth/login and comes back here.
@@ -303,40 +285,27 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		if err != nil {
 			return err
 		}
-		// Both are navigations: over the rate limit the browser goes back
-		// to the site, which says to try again in a few minutes.
-		busy := web.OnLimit(connect.ResultURL(oauth.Unavailable))
-		site.HandleFunc("GET "+oauth.StartPath, connect.Start, busy)
-		// The callback exchanges the code and checks the key, two calls to
-		// OpenRouter: more than the server's ten seconds to answer.
-		site.HandleFunc("GET "+oauth.CallbackPath, connect.Callback, busy, web.Deadlines(10*time.Second, 45*time.Second))
-		// The Mini App's ticket for the start in the browser (#489): a fetch
-		// of its own script, so over the limit it gets a plain 429.
-		site.HandleFunc("POST "+oauth.TicketPath, connect.Ticket)
 	} else {
 		log.Warn("connecting OpenRouter is off: it needs SITE_URL and FRAMY_KEK_FILE")
 	}
 
-	// The job API: the catalog and quotes for anyone; uploads, starting a
-	// job, reading it, and following it over SSE (#16), for whoever sign-in
-	// names.
 	var uploads api.Uploads
 	var links api.Links
 	var kept api.Files
 	var clips api.Videos
+	var sheets api.Sheets
 	if files != nil {
-		uploads, links, kept, clips = files, files, files, files
+		uploads, links, kept, clips, sheets = files, files, files, files, files
 	}
 	// Send to Telegram (#37): the flow prepares a result for shareMessage and
-	// serves Telegram the files of the ones it never sent. The wait for a
-	// slot and a picture made a JPEG take more than ten seconds to answer.
+	// serves Telegram the files of the ones it never sent.
 	var sharing api.Sharing
+	var share http.HandlerFunc
 	if flow != nil {
-		sharing = flow
-		site.HandleFunc("GET "+chat.SharePath+"{token}", flow.ServeShare, web.Deadlines(10*time.Second, time.Minute))
+		sharing, share = flow, flow.ServeShare
 	}
 	jobAPI, err := api.New(api.Config{
-		Pool: store.Pool(), Queue: queue, Store: store, Uploads: uploads, Links: links, Files: kept, Videos: clips, Keys: people,
+		Pool: store.Pool(), Queue: queue, Store: store, Uploads: uploads, Links: links, Files: kept, Videos: clips, Sheets: sheets, Keys: people,
 		Allowance: allowance, Person: signIn.Identify, Sharing: sharing, Log: log.With("component", "api"),
 		Revoke: func(ctx context.Context, userID int64) error {
 			_, err := signIn.RevokeAll(ctx, userID)
@@ -351,13 +320,28 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	if err != nil {
 		return err
 	}
-	jobAPI.Register(site)
+	// The agent API (docs/agents.md): the vocabulary, the model list and
+	// the cards, for anyone; the rest of it needs a person.
+	agentAPI := agent.New(agent.Config{
+		Store: store, Vocabulary: catalogFiles.Vocabulary, Person: signIn.Identify, Keys: people, Allowance: allowance,
+		Version: version, Log: log.With("component", "agent"),
+	})
 	// The listener ends with ctx, and ends every open stream with it, so that
 	// a stop is not held up by a connection that has no end of its own.
 	go jobAPI.Run(ctx)
 
-	// OpenRouter's video webhooks (#32).
-	mountOpenRouterHook(site, cfg.Hooks, store.Pool(), queue, log)
+	// Every route of the public listener is registered on site, in
+	// mountSite: it adds the security headers, the CSRF check, the cache
+	// rules, the rate limits and the gate of a CLI's token.
+	site, err := web.New(siteConfig(cfg, app, signIn, log))
+	if err != nil {
+		return err
+	}
+	mountSite(site, siteRoutes{
+		app: app, signIn: signIn, health: http.HandlerFunc(checks.Public), connect: connector, share: share, api: jobAPI, agent: agentAPI,
+		cli:   web.NewCLI(web.CLIConfig{Dir: cfg.CLIDir, Version: version, SiteURL: cfg.SiteURL, Log: log.With("component", "cli")}),
+		hooks: cfg.Hooks, pool: store.Pool(), queue: queue, log: log,
+	})
 
 	// The queue starts once nothing of the start can fail. A run it takes is
 	// paid, and River's listener holds a connection of the pool from its
@@ -400,7 +384,8 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 			}
 		})
 	}
-	// The tables both stacks share have one keeper, production.
+	// The tables both stacks share have one keeper, production; every stack
+	// sweeps expired sessions and device sign-ins (upkeepOf).
 	keep := upkeepOf(cfg, files != nil)
 	if keep.catalog {
 		syncer := &catalog.Syncer{
@@ -433,6 +418,11 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	}
 	if keep.unused {
 		workers.Go(func() { sweepUnused(ctx, queue, files, log) })
+	}
+	if files != nil {
+		// What a drawing left under the stack's own prefix: the test bot's
+		// too, though it keeps no shared table.
+		workers.Go(func() { sweepStraySheets(ctx, files, log) })
 	}
 	if keep.sessions {
 		workers.Go(func() { sweepSessions(ctx, signIn, log) })
@@ -565,10 +555,13 @@ type upkeep struct{ catalog, rates, unused, sessions, forget, thumbs bool }
 
 // upkeepOf: production keeps them, so two releases never write their own
 // versions over each other (a catalog of dev's overlay over production's
-// every hour); the test bot keeps none. bucket says the process has one.
+// every hour); the test bot keeps only the sweep of sessions and device
+// sign-ins. A row that expired is never accepted, so either stack may delete
+// it, and the test bot runs a release that knows a new table, such as
+// device_login, before production does. bucket says the process has one.
 func upkeepOf(cfg config.Config, bucket bool) upkeep {
 	if !cfg.Primary() {
-		return upkeep{}
+		return upkeep{sessions: true}
 	}
 	return upkeep{catalog: cfg.CatalogEvery > 0, rates: cfg.FXSync, unused: true, sessions: true, forget: true, thumbs: bucket}
 }
@@ -702,7 +695,8 @@ func outboxOf(cfg config.Config, client *tg.Client) *media.Work {
 
 // sweepUnused clears the drafts that ended without running and then
 // deletes the uploads no job takes within storage.UploadTTL, theirs among
-// them: at start and every hour. files is nil without R2.
+// them, and the contact sheets nobody asked for in storage.SheetTTL or
+// whose files are gone: at start and every hour. files is nil without R2.
 func sweepUnused(ctx context.Context, queue *jobs.Queue, files *storage.Store, log *slog.Logger) {
 	tick := time.NewTicker(time.Hour)
 	defer tick.Stop()
@@ -718,6 +712,31 @@ func sweepUnused(ctx context.Context, queue *jobs.Queue, files *storage.Store, l
 			} else if n > 0 {
 				log.Info("swept uploads no job took", "count", n)
 			}
+			if n, err := files.SweepSheets(ctx, storage.SheetTTL); err != nil {
+				log.Error("sweep contact sheets", "swept", n, "error", err)
+			} else if n > 0 {
+				log.Info("swept contact sheets", "count", n)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+// sweepStraySheets deletes the contact sheets' objects no row names under
+// the stack's prefix (storage.Store.SweepStraySheets): at start and every
+// hour.
+func sweepStraySheets(ctx context.Context, files *storage.Store, log *slog.Logger) {
+	tick := time.NewTicker(time.Hour)
+	defer tick.Stop()
+	for {
+		if n, err := files.SweepStraySheets(ctx); err != nil {
+			log.Error("sweep contact sheets no row names", "swept", n, "error", err)
+		} else if n > 0 {
+			log.Info("swept contact sheets no row names", "count", n)
 		}
 		select {
 		case <-ctx.Done():

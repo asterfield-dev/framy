@@ -18,7 +18,8 @@
 # makes a database of its own, python3 for a stand-in of the Bot API (the
 # service checks Telegram before it listens), docker, go, curl and jq.
 # Ports are free ones, and the database and the temporary files are removed
-# on any exit, so it runs on a laptop as in CI (AGENTS.md, Verification).
+# on any exit. Linux only, as in CI: --network host and the Linux build run
+# on the host (AGENTS.md, Verification).
 # Nothing here needs a secret. Run from the repository's root.
 set -euo pipefail
 
@@ -26,6 +27,10 @@ usage="usage: cli-smoke.sh <image> <version> [<commit>]"
 image="${1:?$usage}"
 version="${2:?$usage}"
 commit="${3:-}"
+if [ "$(uname -s)" != Linux ]; then
+  echo "cli-smoke.sh runs on Linux only, as in CI (AGENTS.md, Verification)" >&2
+  exit 2
+fi
 : "${FRAMY_TEST_DATABASE_URL:?FRAMY_TEST_DATABASE_URL must name a test database}"
 
 free_port() {

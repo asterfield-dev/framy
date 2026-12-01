@@ -1,0 +1,484 @@
+{
+  "id": "openai/gpt-image-2.6-flare",
+  "short_id": "gpt-image-2.6-flare",
+  "kind": "image",
+  "name": "GPT Image 2.6 Flare",
+  "maker": "OpenAI",
+  "note": "Newest, fast, for trying ideas",
+  "price": {
+    "kind": "about",
+    "usd": 0.04355,
+    "max_usd": 0.04355,
+    "shown": 0.04355,
+    "label": "about $0.044"
+  },
+  "free": false,
+  "suggested": true,
+  "card_version": "379e8863dedbadc6",
+  "description": "GPT Image 2.6 Flare is OpenAI's image generation and editing model optimized for speed: fast iteration and interactive text-to-image and image-to-image workflows, generating about 50% faster than GPT Image 2.5.",
+  "pay": [
+    {
+      "source": "openai",
+      "offer": "openai:gpt-image-2.6-flare",
+      "connected": false,
+      "only": [
+        "res",
+        "planning",
+        "gif_frames",
+        "gif_frame_ms"
+      ]
+    },
+    {
+      "source": "openrouter",
+      "offer": "openrouter:openai/gpt-image-2.6-flare",
+      "connected": false
+    }
+  ],
+  "inputs": [
+    {
+      "role": "ref",
+      "media": "image",
+      "min": 0,
+      "max": 16
+    }
+  ],
+  "fields": [
+    {
+      "name": "aspect",
+      "type": "enum",
+      "values": [
+        "1:1",
+        "3:2",
+        "2:3",
+        "16:9",
+        "9:16",
+        "4:3",
+        "3:4",
+        "21:9"
+      ],
+      "default": "1:1",
+      "default_from": "input",
+      "pricing": true,
+      "prices": {
+        "16:9": {
+          "kind": "about",
+          "usd": 0.03641,
+          "max_usd": 0.03641,
+          "shown": 0.03641,
+          "label": "about $0.037",
+          "note": "at --res 2K; 16:9 does not come at 1K",
+          "offer": "openai:gpt-image-2.6-flare",
+          "at": {
+            "res": "2K"
+          }
+        },
+        "1:1": {
+          "kind": "about",
+          "usd": 0.04355,
+          "max_usd": 0.04355,
+          "shown": 0.04355,
+          "label": "about $0.044",
+          "offer": "openai:gpt-image-2.6-flare"
+        },
+        "21:9": {
+          "kind": "about",
+          "usd": 0.01799,
+          "max_usd": 0.01799,
+          "shown": 0.01799,
+          "label": "about $0.018",
+          "offer": "openrouter:openai/gpt-image-2.6-flare"
+        },
+        "2:3": {
+          "kind": "about",
+          "usd": 0.03404,
+          "max_usd": 0.03404,
+          "shown": 0.03404,
+          "label": "about $0.035",
+          "note": "at --res 1.5K; 2:3 does not come at 1K",
+          "offer": "openai:gpt-image-2.6-flare",
+          "at": {
+            "res": "1.5K"
+          }
+        },
+        "3:2": {
+          "kind": "about",
+          "usd": 0.03404,
+          "max_usd": 0.03404,
+          "shown": 0.03404,
+          "label": "about $0.035",
+          "note": "at --res 1.5K; 3:2 does not come at 1K",
+          "offer": "openai:gpt-image-2.6-flare",
+          "at": {
+            "res": "1.5K"
+          }
+        },
+        "3:4": {
+          "kind": "about",
+          "usd": 0.04046,
+          "max_usd": 0.04046,
+          "shown": 0.04046,
+          "label": "about $0.041",
+          "offer": "openrouter:openai/gpt-image-2.6-flare"
+        },
+        "4:3": {
+          "kind": "about",
+          "usd": 0.04046,
+          "max_usd": 0.04046,
+          "shown": 0.04046,
+          "label": "about $0.041",
+          "offer": "openrouter:openai/gpt-image-2.6-flare"
+        },
+        "9:16": {
+          "kind": "about",
+          "usd": 0.03641,
+          "max_usd": 0.03641,
+          "shown": 0.03641,
+          "label": "about $0.037",
+          "note": "at --res 2K; 9:16 does not come at 1K",
+          "offer": "openai:gpt-image-2.6-flare",
+          "at": {
+            "res": "2K"
+          }
+        }
+      }
+    },
+    {
+      "name": "res",
+      "type": "enum",
+      "values": [
+        "1K",
+        "1.5K",
+        "2K",
+        "4K"
+      ],
+      "default": "1K",
+      "default_from": "input",
+      "pricing": true,
+      "prices": {
+        "1.5K": {
+          "kind": "about",
+          "usd": 0.03404,
+          "max_usd": 0.03404,
+          "shown": 0.03404,
+          "label": "about $0.035",
+          "note": "at --aspect 3:2; 1.5K does not come at 1:1",
+          "offer": "openai:gpt-image-2.6-flare",
+          "at": {
+            "aspect": "3:2"
+          }
+        },
+        "1K": {
+          "kind": "about",
+          "usd": 0.04355,
+          "max_usd": 0.04355,
+          "shown": 0.04355,
+          "label": "about $0.044",
+          "offer": "openai:gpt-image-2.6-flare"
+        },
+        "2K": {
+          "kind": "about",
+          "usd": 0.0884,
+          "max_usd": 0.0884,
+          "shown": 0.0884,
+          "label": "about $0.089",
+          "offer": "openai:gpt-image-2.6-flare"
+        },
+        "4K": {
+          "kind": "about",
+          "usd": 0.08573,
+          "max_usd": 0.08573,
+          "shown": 0.08573,
+          "label": "about $0.086",
+          "note": "at --aspect 16:9; 4K does not come at 1:1",
+          "offer": "openai:gpt-image-2.6-flare",
+          "at": {
+            "aspect": "16:9"
+          }
+        }
+      },
+      "sources": [
+        "openai"
+      ]
+    },
+    {
+      "name": "effort",
+      "type": "enum",
+      "values": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default": "medium",
+      "default_from": "default",
+      "pricing": true,
+      "prices": {
+        "high": {
+          "kind": "about",
+          "usd": 0.05276,
+          "max_usd": 0.05276,
+          "shown": 0.05276,
+          "label": "about $0.053",
+          "offer": "openai:gpt-image-2.6-flare"
+        },
+        "low": {
+          "kind": "about",
+          "usd": 0.02477,
+          "max_usd": 0.02477,
+          "shown": 0.02477,
+          "label": "about $0.025",
+          "offer": "openai:gpt-image-2.6-flare"
+        },
+        "max": {
+          "kind": "about",
+          "usd": 0.2108,
+          "max_usd": 0.2108,
+          "shown": 0.2108,
+          "label": "about $0.22",
+          "offer": "openai:gpt-image-2.6-flare"
+        },
+        "medium": {
+          "kind": "about",
+          "usd": 0.04355,
+          "max_usd": 0.04355,
+          "shown": 0.04355,
+          "label": "about $0.044",
+          "offer": "openai:gpt-image-2.6-flare"
+        },
+        "xhigh": {
+          "kind": "about",
+          "usd": 0.09374,
+          "max_usd": 0.09374,
+          "shown": 0.09374,
+          "label": "about $0.094",
+          "offer": "openai:gpt-image-2.6-flare"
+        }
+      }
+    },
+    {
+      "name": "planning",
+      "type": "enum",
+      "values": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "default": "high",
+      "default_from": "default",
+      "sources": [
+        "openai"
+      ]
+    },
+    {
+      "name": "count",
+      "type": "integer",
+      "min": 1,
+      "max": 6,
+      "default": 1,
+      "default_from": "default",
+      "pricing": true,
+      "prices": {
+        "1": {
+          "kind": "about",
+          "usd": 0.04355,
+          "max_usd": 0.04355,
+          "shown": 0.04355,
+          "label": "about $0.044",
+          "offer": "openai:gpt-image-2.6-flare"
+        },
+        "6": {
+          "kind": "about",
+          "usd": 0.2609,
+          "max_usd": 0.2609,
+          "shown": 0.2609,
+          "label": "about $0.27",
+          "offer": "openai:gpt-image-2.6-flare"
+        }
+      }
+    },
+    {
+      "name": "format",
+      "type": "enum",
+      "values": [
+        "png",
+        "jpeg",
+        "webp",
+        "gif"
+      ],
+      "default": "png",
+      "default_from": "default",
+      "pricing": true,
+      "prices": {
+        "gif": {
+          "kind": "about",
+          "usd": 0.39131,
+          "max_usd": 0.39131,
+          "shown": 0.39131,
+          "label": "about $0.40",
+          "offer": "openai:gpt-image-2.6-flare"
+        },
+        "jpeg": {
+          "kind": "about",
+          "usd": 0.04355,
+          "max_usd": 0.04355,
+          "shown": 0.04355,
+          "label": "about $0.044",
+          "offer": "openai:gpt-image-2.6-flare"
+        },
+        "png": {
+          "kind": "about",
+          "usd": 0.04355,
+          "max_usd": 0.04355,
+          "shown": 0.04355,
+          "label": "about $0.044",
+          "offer": "openai:gpt-image-2.6-flare"
+        },
+        "webp": {
+          "kind": "about",
+          "usd": 0.04355,
+          "max_usd": 0.04355,
+          "shown": 0.04355,
+          "label": "about $0.044",
+          "offer": "openai:gpt-image-2.6-flare"
+        }
+      }
+    },
+    {
+      "name": "compression",
+      "type": "integer",
+      "min": 0,
+      "max": 100,
+      "default_from": "provider",
+      "only": {
+        "format": [
+          "jpeg",
+          "webp"
+        ]
+      }
+    },
+    {
+      "name": "background",
+      "type": "enum",
+      "values": [
+        "transparent",
+        "opaque",
+        "auto"
+      ],
+      "default": "auto",
+      "default_from": "default",
+      "only": {
+        "format": [
+          "png",
+          "jpeg",
+          "webp"
+        ]
+      }
+    },
+    {
+      "name": "gif_frames",
+      "type": "integer",
+      "min": 2,
+      "max": 16,
+      "default": 9,
+      "default_from": "default",
+      "pricing": true,
+      "prices": {
+        "16": {
+          "kind": "about",
+          "usd": 0.6956,
+          "max_usd": 0.6956,
+          "shown": 0.6956,
+          "label": "about $0.70",
+          "offer": "openai:gpt-image-2.6-flare",
+          "at": {
+            "format": "gif"
+          }
+        },
+        "2": {
+          "kind": "about",
+          "usd": 0.08702,
+          "max_usd": 0.08702,
+          "shown": 0.08702,
+          "label": "about $0.088",
+          "offer": "openai:gpt-image-2.6-flare",
+          "at": {
+            "format": "gif"
+          }
+        }
+      },
+      "only": {
+        "format": [
+          "gif"
+        ]
+      },
+      "sources": [
+        "openai"
+      ]
+    },
+    {
+      "name": "gif_frame_ms",
+      "type": "integer",
+      "min": 20,
+      "max": 2000,
+      "default": 200,
+      "default_from": "default",
+      "only": {
+        "format": [
+          "gif"
+        ]
+      },
+      "sources": [
+        "openai"
+      ]
+    }
+  ],
+  "combos": [
+    {
+      "aspect": "1:1",
+      "res": "1K"
+    },
+    {
+      "aspect": "3:2",
+      "res": "1.5K"
+    },
+    {
+      "aspect": "2:3",
+      "res": "1.5K"
+    },
+    {
+      "aspect": "1:1",
+      "res": "2K"
+    },
+    {
+      "aspect": "16:9",
+      "res": "2K"
+    },
+    {
+      "aspect": "9:16",
+      "res": "2K"
+    },
+    {
+      "aspect": "16:9",
+      "res": "4K"
+    },
+    {
+      "aspect": "9:16",
+      "res": "4K"
+    }
+  ],
+  "rules": [
+    "With --pay openai, --aspect is 1:1, 3:2, 2:3, 16:9 or 9:16.",
+    "With --pay openrouter, --format is png, jpeg or webp.",
+    "With --pay openrouter, --format is left to the provider when not set.",
+    "With --pay openai, --compression goes only with --format jpeg or webp.",
+    "With --pay openai, --background goes only with --format png, jpeg or webp.",
+    "With --pay openai, --background transparent goes only with --format png or webp.",
+    "--gif-frames goes only with --format gif.",
+    "--gif-frame-ms goes only with --format gif.",
+    "With --pay openai, only the pairs of --aspect and --res under combos exist.",
+    "Without --aspect, aspect follows the shape of the first input.",
+    "Without --res, res follows the shape of the first input."
+  ],
+  "example": "framy image \"a red fox in fresh snow at dawn\" --model gpt-image-2.6-flare"
+}

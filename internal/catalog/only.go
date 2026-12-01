@@ -34,6 +34,56 @@ func checkOnly(name string, p Param, params map[string]Param) error {
 	return nil
 }
 
+// checkNeeds holds a setting's Needs to the offer it is in: the setting is
+// an enum, each key one of its values, and every setting named an enum of
+// the offer, other than itself, with the values listed among its own.
+func checkNeeds(name string, p Param, params map[string]Param) error {
+	if len(p.Needs) > 0 && p.Type != Enum {
+		return fmt.Errorf("parameter %s: needs is an enum's", name)
+	}
+	for value, needs := range p.Needs {
+		if !slices.ContainsFunc(p.Values, func(x any) bool { return valueText(x) == value }) {
+			return fmt.Errorf("parameter %s: needs names %s, which is not one of its values", name, value)
+		}
+		for other, values := range needs {
+			q, ok := params[other]
+			switch {
+			case other == name:
+				return fmt.Errorf("parameter %s: needs names itself", name)
+			case !ok:
+				return fmt.Errorf("parameter %s: needs names %s, which the model does not list", name, other)
+			case q.Type != Enum:
+				return fmt.Errorf("parameter %s: needs names %s, which is not an enum", name, other)
+			case len(values) == 0:
+				return fmt.Errorf("parameter %s: needs lists no value of %s", name, other)
+			}
+			for _, v := range values {
+				if !slices.ContainsFunc(q.Values, func(x any) bool { return sameValue(x, v) }) {
+					return fmt.Errorf("parameter %s: needs lists %v, which is not a value of %s", name, v, other)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// Allows tells whether the value v of the offer's setting name goes with
+// these settings: every setting its Needs names for v has one of the values
+// listed, as set, else as its default. A value Needs does not name goes
+// with anything.
+func Allows(of Offer, name string, v any, settings map[string]any) bool {
+	for other, values := range of.Params[name].Needs[valueText(v)] {
+		x, set := settings[other]
+		if !set || x == nil {
+			x, set = defaultOf(of.Kind, other, of.Params[other], 0)
+		}
+		if !set || !slices.ContainsFunc(values, func(y any) bool { return sameValue(y, x) }) {
+			return false
+		}
+	}
+	return true
+}
+
 // Applies tells whether the offer's setting name goes with these settings:
 // the offer lists it, and every setting its Only names has one of the values
 // listed, as set, else as its default. frame_count goes with

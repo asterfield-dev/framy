@@ -3,6 +3,8 @@
 package web
 
 import (
+	"bytes"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -84,6 +86,24 @@ func newSite(t *testing.T, cfg Config) *site {
 	})
 	srv.HandleFunc("/auth/login", json)
 	srv.HandleFunc("/auth/miniapp", json)
+	// The route keys its bucket by the device code in the body, as
+	// internal/auth does, and answers its own refusal.
+	srv.HandleFunc("/auth/device/token", func(w http.ResponseWriter, r *http.Request) {
+		s.reached.Add(1)
+		b, _ := io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(b)
+	}, KeyedBy(func(r *http.Request) string {
+		b, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(b))
+		_, code, _ := strings.Cut(string(b), `"device_code":"`)
+		code, _, _ = strings.Cut(code, `"`)
+		return code
+	}), OnLimitWith(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"slow_down"}`))
+	})))
 	srv.HandleFunc("/oauth/openrouter/callback", json)
 	srv.HandleFunc("/events/x", json)
 	srv.HandleFunc("/hooks/or/{job}", json)
