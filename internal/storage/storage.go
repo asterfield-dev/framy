@@ -168,6 +168,14 @@ type Store struct {
 	bucketMu   sync.Mutex
 	bucketAt   time.Time
 	bucketOwed bool
+
+	// drawing are the contact sheets being drawn, and strays the objects
+	// under sheet/ the last sweep found no row for (SweepStraySheets).
+	drawing flights
+	strayMu sync.Mutex
+	strays  map[string]bool
+	// sheetHook is the tests' look at a drawing's stages (sheetStage).
+	sheetHook func(stage string)
 }
 
 // New checks cfg and fills its defaults.
@@ -198,6 +206,7 @@ func New(cfg Config) (*Store, error) {
 		notify: cfg.Notify, log: cfg.Log, cfg: cfg,
 	}
 	s.thumb = s.makeThumb
+	s.drawing.log = cfg.Log
 	return s, nil
 }
 
@@ -708,8 +717,8 @@ func (s *Store) checkType(contentType string) error {
 	return fmt.Errorf("the result is %q, not a picture or a video", contentType)
 }
 
-// Delete removes a file of the person's: the object, then the row. A job
-// that was to take it fails before it is paid.
+// Delete removes a file of the person's: the sheets that show it, the
+// object, then the row. A job that was to take it fails before it is paid.
 func (s *Store) Delete(ctx context.Context, userID, assetID int64) error {
 	var key string
 	var thumb *string
@@ -718,6 +727,9 @@ func (s *Store) Delete(ctx context.Context, userID, assetID int64) error {
 		return ErrNotFound
 	}
 	if err != nil {
+		return err
+	}
+	if err := s.dropSheets(ctx, userID, assetID); err != nil {
 		return err
 	}
 	if err := s.bucket.Delete(ctx, key); err != nil {
@@ -737,6 +749,11 @@ func (s *Store) Delete(ctx context.Context, userID, assetID int64) error {
 		return err
 	}
 	s.dropLateThumb(ctx, thumb, after)
+	// A sheet kept while the file went waited for the row's delete under its
+	// share lock, and shows the file: it goes too.
+	if err := s.dropSheets(context.WithoutCancel(ctx), userID, assetID); err != nil {
+		s.log.Error("a sheet outlived a file it shows", "asset", assetID, "error", err)
+	}
 	return nil
 }
 
@@ -798,15 +815,21 @@ func (s *Store) sweepUpload(ctx context.Context, id int64, age time.Duration) (b
 	var gone bool
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var key string
+		var userID int64
 		err := tx.QueryRow(ctx, `
-			SELECT a.object_key FROM asset a
+			SELECT a.object_key, a.user_id FROM asset a
 			WHERE a.id = $1 AND a.kind = 'upload' AND a.created_at <= now() - make_interval(secs => $2)
 			  AND NOT EXISTS (SELECT 1 FROM job_input i WHERE i.asset_id = a.id)
-			FOR UPDATE SKIP LOCKED`, id, age.Seconds()).Scan(&key)
+			FOR UPDATE SKIP LOCKED`, id, age.Seconds()).Scan(&key, &userID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
+			return err
+		}
+		// A sheet that would show it waits for this lock, and then finds it
+		// gone.
+		if err := s.dropSheets(ctx, userID, id); err != nil {
 			return err
 		}
 		if err := s.bucket.Delete(ctx, key); err != nil {
@@ -880,6 +903,9 @@ func (s *Store) deleteInput(ctx context.Context, userID, jobID int64) (bool, err
 			return nil
 		}
 		if err != nil {
+			return err
+		}
+		if err := s.dropSheets(ctx, userID, id); err != nil {
 			return err
 		}
 		if err := s.bucket.Delete(ctx, key); err != nil {

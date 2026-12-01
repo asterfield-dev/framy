@@ -242,9 +242,9 @@ func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *con
 	}
 	files := countOf(settings, inputs, nil)
 	files.Continues = source != nil
-	fillFrames(settings, m, offer, files.Images)
+	catalog.FillFrames(settings, m, offer, files.Images)
 	files.Frames = frameCount(settings)
-	fitDuration(settings, m, offer, &files)
+	catalog.FitDuration(settings, m, offer, &files)
 	if aerr := checkInputs(m, offer, files); aerr != nil {
 		return prepared{}, aerr, nil
 	}
@@ -507,68 +507,6 @@ func frameCount(settings map[string]any) int {
 
 // framesSetting names which of a video's first pictures are frames.
 const framesSetting = "frame_images"
-
-// fillFrames makes the pictures of a run on a video model that takes no
-// reference images its frames, first then last, where the run did not say:
-// sent as references they would fail.
-func fillFrames(settings map[string]any, m catalog.Model, offer catalog.Offer, images int) {
-	if v, set := settings[framesSetting]; m.Kind != catalog.Video || images == 0 || (set && v != nil) {
-		return
-	}
-	in := catalog.InputsOf(m, offer)
-	if in.Images == nil || in.Images.Refs > 0 {
-		return
-	}
-	var types []string
-	for _, v := range offer.Params[framesSetting].Values {
-		if s, ok := v.(string); ok && len(types) < images {
-			types = append(types, s)
-		}
-	}
-	if len(types) > 0 {
-		settings[framesSetting] = types
-	}
-}
-
-// durationSetting is a video's length in seconds.
-const durationSetting = "duration"
-
-// fitDuration gives a video from reference images, frames or a source a
-// length its model makes those at, where the run sets none: framy's default
-// length would be refused, as Veo 3.1 makes a video from references at 8 s
-// only. It puts the length the run asks for in c, which checkInputs holds
-// against the files.
-func fitDuration(settings map[string]any, m catalog.Model, offer catalog.Offer, c *catalog.Count) {
-	if v, set := settings[durationSetting]; !set || v == nil {
-		if d := catalog.InputsOf(m, offer).Durations(*c); len(d) > 0 {
-			settings[durationSetting] = durationValue(offer, catalog.DefaultDuration(d))
-		}
-	}
-	c.Duration = secondsOf(settings[durationSetting])
-}
-
-// durationValue is a length as the offer lists it, so a run's settings
-// carry the value of its enum.
-func durationValue(offer catalog.Offer, secs float64) any {
-	for _, v := range offer.Params[durationSetting].Values {
-		if secondsOf(v) == secs {
-			return v
-		}
-	}
-	return secs
-}
-
-// secondsOf reads a length from the settings: a JSON number, or an int
-// from the catalog. Anything else is 0, no length.
-func secondsOf(v any) float64 {
-	switch x := v.(type) {
-	case float64:
-		return x
-	case int:
-		return float64(x)
-	}
-	return 0
-}
 
 // countOf counts a run's files by kind: the kept ones, then those still in
 // the browser. Frames is left to the caller.

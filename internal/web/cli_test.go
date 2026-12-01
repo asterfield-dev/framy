@@ -291,7 +291,8 @@ func TestCLIFilesHaveTheirOwnLimit(t *testing.T) {
 // copies only some folders, and .dockerignore drops files from the build
 // context: every package of the module the CLI imports, on every target,
 // must sit in a copied folder, and none of its Go files or the files its
-// //go:embed patterns name may be ignored. So a package or an embedded
+// //go:embed patterns name may be ignored; a package of another module
+// needs the go stage's go mod download. So a package or an embedded
 // file the CLI gains (the skill's SKILL.md) fails here until the
 // Dockerfile copies it and .dockerignore lets it through.
 func TestDockerfileBuildsTheCLI(t *testing.T) {
@@ -386,7 +387,11 @@ func TestDockerfileBuildsTheCLI(t *testing.T) {
 				t.Fatalf("go list: %q", line)
 			}
 			if !strings.HasPrefix(f[0], module) {
-				t.Errorf("%s/%s: the CLI imports the module %s, and the stage cli downloads none", tg.OS, tg.Arch, f[0])
+				// Another module's package comes from the module cache,
+				// which the go stage fills.
+				if !strings.Contains(goStage, "\nRUN go mod download\n") {
+					t.Errorf("%s/%s: the CLI imports %s, of another module, and the stage go downloads none", tg.OS, tg.Arch, f[0])
+				}
 				continue
 			}
 			rel, err := filepath.Rel(root, f[1])

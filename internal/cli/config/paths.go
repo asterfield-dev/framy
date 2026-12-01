@@ -13,8 +13,8 @@ import (
 type Paths struct {
 	// Config holds credentials.json and config.json.
 	Config string
-	// Cache holds what the CLI can lose: the inspect gate's seen.json and a
-	// sign-in that waits for the person.
+	// Cache holds what the CLI can lose: the inspect gate's record of the
+	// cards shown and a sign-in that waits for the person.
 	Cache string
 }
 
@@ -58,9 +58,13 @@ func (p Paths) Credentials() string { return filepath.Join(p.Config, "credential
 // Settings is config.json.
 func (p Paths) Settings() string { return filepath.Join(p.Config, "config.json") }
 
-// Seen is the inspect gate's record of the cards shown on this machine
-// (docs/agents.md, Inspect before a run).
-func (p Paths) Seen() string { return filepath.Join(p.Cache, "seen.json") }
+// Seen is the folder of the inspect gate's record of the cards shown on
+// this machine (docs/agents.md, Inspect before a run; config.SeenCard).
+func (p Paths) Seen() string { return Seen(p.Cache) }
+
+// Seen is the folder of the inspect gate's record under a cache folder or
+// the fallback folder.
+func Seen(dir string) string { return filepath.Join(dir, "seen") }
 
 // PendingLogin is a sign-in started and not yet answered.
 func (p Paths) PendingLogin() string { return filepath.Join(p.Cache, "login.json") }

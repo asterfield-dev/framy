@@ -58,7 +58,9 @@ type Build struct {
 // own files.
 type Env struct {
 	// Args are the arguments after the program's name.
-	Args   []string
+	Args []string
+	// Stdin is what --prompt-file - reads; nil is empty.
+	Stdin  io.Reader
 	Stdout io.Writer
 	Stderr io.Writer
 	Getenv func(string) string
@@ -88,6 +90,7 @@ func OSEnv(b Build) Env {
 	home, _ := os.UserHomeDir()
 	return Env{
 		Args:     os.Args[1:],
+		Stdin:    os.Stdin,
 		Stdout:   os.Stdout,
 		Stderr:   os.Stderr,
 		Getenv:   os.Getenv,
@@ -97,14 +100,10 @@ func OSEnv(b Build) Env {
 	}
 }
 
-// isTerminal says f is a terminal (a character device): a person reads
-// it. A pipe or a file, which is what an agent's command has, is not.
-func isTerminal(f *os.File) bool {
-	info, err := f.Stat()
-	return err == nil && info.Mode()&os.ModeCharDevice != 0
-}
-
 func (e *Env) fill() {
+	if e.Stdin == nil {
+		e.Stdin = strings.NewReader("")
+	}
 	if e.Stdout == nil {
 		e.Stdout = io.Discard
 	}
@@ -189,6 +188,10 @@ type Exec struct {
 	// unknown could not be kept (Once), so running the command again
 	// could start it twice.
 	keyLost string
+	vocab   *agentapi.Fields
+	// stdinPrompt is the prompt read from stdin (--prompt-file -), which a
+	// hint gives back inline: the hint's command has no stdin to read.
+	stdinPrompt *string
 }
 
 // Main runs the command line in env and returns the exit code. A panic is
@@ -214,10 +217,10 @@ func Main(ctx context.Context, env Env) (code int) {
 	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
 		switch strings.TrimLeft(args[0], "-") {
 		case "json":
-			out.json, modeErr = true, nil
+			out.json, out.jsonFlag, modeErr = true, true, nil
 			args = args[1:]
 		case "text":
-			out.json, modeErr = false, nil
+			out.json, out.jsonFlag, modeErr = false, false, nil
 			args = args[1:]
 		case "h", "help":
 			args = append([]string{"help"}, args[1:]...)
@@ -247,15 +250,18 @@ func Main(ctx context.Context, env Env) (code int) {
 	case *jsonFlag && *textFlag:
 		return x.finish(nil, usageError("--json and --text do not go together"))
 	case *jsonFlag:
-		out.json, modeErr = true, nil
+		out.json, out.jsonFlag, modeErr = true, true, nil
 	case *textFlag:
-		out.json, modeErr = false, nil
+		out.json, out.jsonFlag, modeErr = false, false, nil
 	}
 	if errors.Is(err, flag.ErrHelp) {
 		return x.finish(commandHelp(cmd, fs), nil)
 	}
 	if err != nil {
-		return x.finish(nil, usageError("%s", err.Error()))
+		return x.finish(nil, flagError(fs, args, err, env.GOOS))
+	}
+	if name, value, ok := strayBoolValue(fs, args[1:]); ok {
+		return x.finish(nil, strayBoolError(name, value))
 	}
 	if modeErr != nil {
 		return x.finish(nil, modeErr)
@@ -302,10 +308,24 @@ func (x *Exec) finish(data any, err error) int {
 	}
 	if err != nil {
 		f := x.failure(err)
-		x.Out.fail(f)
+		werr := x.Out.fail(f)
+		if werr != nil {
+			fmt.Fprintf(x.Env.Stderr, "framy could not write its output: %v\n", werr)
+		}
+		if f.written != nil {
+			f.written(werr == nil)
+		}
 		return f.Exit
 	}
-	x.Out.ok(data)
+	cards, werr := x.Out.ok(data)
+	if werr != nil {
+		// Nothing reached stdout whole, so no card counts as shown, and
+		// the command did not give its result.
+		fmt.Fprintf(x.Env.Stderr, "framy could not write its output: %v\n", werr)
+		return agentapi.ExitFailed
+	}
+	// A card written whole counts as seen by the inspect gate (gate.go).
+	x.recordPrinted(cards)
 	return 0
 }
 

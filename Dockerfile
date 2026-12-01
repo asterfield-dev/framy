@@ -10,15 +10,16 @@ WORKDIR /src
 
 COPY go.mod go.sum ./
 
+# The modules stay in this layer, which the server and the CLI share: a
+# cache mount over them would hide them whenever the layer comes from a
+# cache and the mount is empty.
+RUN go mod download
+
 # The server and the CLI build in stages of their own, which BuildKit runs
 # side by side; each names the version it was given. Go's build cache is a
 # cache mount: empty on a fresh builder such as CI's, and a rebuild on ws04
-# or a laptop compiles only what changed. The modules stay in the server's
-# layer: a mount over them would hide them whenever the layer comes from a
-# cache and the mount is empty.
+# or a laptop compiles only what changed.
 FROM go AS server
-
-RUN go mod download
 
 COPY . .
 
@@ -34,15 +35,16 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 # The framy CLI for every system the site serves it to, listed in
 # internal/agentapi/cli-targets.txt (agentapi.CLITargets), from the same
 # source and with the same version as the server, and their SHA256SUMS
-# (docs/agents.md, Install and updates). The stage copies only the packages
-# the CLI imports, which need no module (a test of internal/web compares
-# them with go list -deps), so a change of the server's alone leaves it
-# cached.
+# (docs/agents.md, Install and updates). The stage copies only the folders
+# of the CLI's own packages and the skill it embeds (a test of internal/web
+# compares them with go list -deps and .dockerignore), so a change of the
+# server's alone leaves it cached.
 FROM go AS cli
 
 COPY cmd/framy-cli ./cmd/framy-cli
 COPY internal/agentapi ./internal/agentapi
 COPY internal/cli ./internal/cli
+COPY skill ./skill
 
 ARG VERSION=dev
 ARG COMMIT=none
