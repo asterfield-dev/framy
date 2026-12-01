@@ -751,6 +751,43 @@ func TestInstallPS1WhenTheMoveFails(t *testing.T) {
 	}
 }
 
+// TestInstallPS1WhenTheBodyStopsQuietly runs install.ps1 under PowerShell 7
+// with an Invoke-WebRequest that keeps GitHub's SHA256SUMS cut in half and
+// says nothing, as Windows PowerShell 5.1 does with a body that stops short
+// (7 throws). The file is shorter than its Content-Length, so GitHub gave
+// no whole answer: the install goes on with a warning, as install.sh does.
+func TestInstallPS1WhenTheBodyStopsQuietly(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("on Windows the script changes the user's PATH")
+	}
+	pwsh, err := exec.LookPath("pwsh")
+	if err != nil {
+		t.Skip("no pwsh here")
+	}
+	is := newInstallSite(t, "v0.1.0-alpha.12")
+	const mock = `function Invoke-WebRequest {
+    param([string]$Uri, [string]$OutFile, [switch]$PassThru, [switch]$UseBasicParsing, [int]$TimeoutSec)
+    $answer = Microsoft.PowerShell.Utility\Invoke-WebRequest -Uri $Uri -OutFile $OutFile -PassThru -UseBasicParsing
+    if ($Uri -like '*/releases/*/SHA256SUMS') {
+        $b = [IO.File]::ReadAllBytes($OutFile)
+        [IO.File]::WriteAllBytes($OutFile, [byte[]]$b[0..([int]($b.Length / 2) - 1)])
+    }
+    if ($PassThru) { return $answer }
+}
+`
+	dir := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, pwsh, "-NoProfile", "-NonInteractive", "-Command", mock+"irm "+is.url+"/install.ps1 | iex")
+	cmd.Env = append(os.Environ(), "FRAMY_RELEASES_URL="+is.gh.URL+"/releases", "FRAMY_INSTALL_DIR="+dir)
+	out, err := cmd.CombinedOutput()
+	b, _ := os.ReadFile(filepath.Join(dir, "framy.exe"))
+	flat := strings.Join(strings.Fields(string(out)), " ")
+	if err != nil || string(b) != string(is.builds["framy-windows-amd64.exe"]) || !strings.Contains(flat, "GitHub could not be reached (status 0)") {
+		t.Errorf("%v, installed %v\n%s", err, len(b) > 0, out)
+	}
+}
+
 // TestInstallPS1 runs install.ps1 under PowerShell 7 where it is installed.
 // Off Windows it only downloads, checks and places framy.exe, into
 // FRAMY_INSTALL_DIR; on Windows the test leaves PATH alone by not running

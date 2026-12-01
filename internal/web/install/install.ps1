@@ -91,8 +91,7 @@
     # body that stopped) is no answer either.
     function Get-Status([string]$url, [string]$path) {
         try {
-            Invoke-WebRequest -Uri $url -OutFile $path -UseBasicParsing -TimeoutSec 20 | Out-Null
-            return 200
+            $answer = Invoke-WebRequest -Uri $url -OutFile $path -PassThru -UseBasicParsing -TimeoutSec 20
         } catch {
             $response = $null
             if ($_.Exception.PSObject.Properties['Response']) { $response = $_.Exception.Response }
@@ -103,6 +102,19 @@
             if ($code -lt 400) { return 0 }
             return $code
         }
+        # Windows PowerShell 5.1 keeps a body that stopped short without an
+        # error, so the file must be as long as the answer said it would be.
+        $declared = ''
+        foreach ($key in @($answer.Headers.Keys)) {
+            if ($key -eq 'Content-Length') { $declared = "$($answer.Headers[$key])" }
+        }
+        $length = [long]0
+        if ([long]::TryParse($declared, [ref]$length)) {
+            $have = [long]0
+            if (Test-Path -LiteralPath $path) { $have = (Get-Item -LiteralPath $path).Length }
+            if ($have -lt $length) { return 0 }
+        }
+        return 200
     }
 
     # framy's own output is JSON on stdout; anything on its stderr must not
