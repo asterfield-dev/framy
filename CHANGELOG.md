@@ -65,6 +65,28 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   problem first and a maker's own API before OpenRouter at an equal price.
   A run nobody can pay now still gets its plan, with the refusal (exit 4);
   `compare` prices the same run on up to 20 more models.
+- `POST /api/agent/v1/runs` starts the plan as the site starts a press:
+  through the site's own checks, as one batch of surface `cli`, at most 6
+  pictures or 4 videos. It needs an `Idempotency-Key`, and a repeat with the
+  same key starts nothing and answers with the run it started. A run on a
+  key carries the payer and the price the agent was shown, and is refused
+  with the new plan when another source, offer or key would pay
+  (`payer_changed`) or the price would show higher (`price_changed`).
+- `GET /api/agent/v1/runs/{id}` and `GET /api/agent/v1/runs?ids=` (up to 50)
+  show a run as one: its status summed from its jobs, its results numbered
+  across them, its charge billed, estimated or not known, and its request in
+  the vocabulary. Any job's id finds its run; a job of the site, the Mini App
+  or a chat is a run of its own.
+- `deliver: true` sends the run's results to the person's DM as the site's
+  are, unless the person turned those messages off.
+- `framy_agent_runs_total{kind,payer}` counts the runs the agent API starts.
+
+### Migrations
+
+- `038_cli_runs.sql`: a job may be of surface `cli`, and keeps `deliver`,
+  whether its results go to the DM; two partial indexes for the DM's sender.
+  The surface's check is widened `NOT VALID`; a release before it reads a
+  `cli` job as a site's in the library and sends no DM of it.
 
 ### Fixed
 

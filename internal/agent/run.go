@@ -34,6 +34,14 @@ type Jobs interface {
 	Press(ctx context.Context, user, id int64) ([]api.State, error)
 	// ContinuationOf is a job as a run that goes on from it sees it.
 	ContinuationOf(ctx context.Context, user, id int64) (api.Continuation, error)
+	// PrepareRun checks and prices the jobs of a run as POST /api/jobs does
+	// one, and StartRun queues them as one batch of surface cli, all or
+	// none; ByKey finds the first job a run's key started.
+	PrepareRun(r *http.Request, user int64, specs []api.RunSpec) ([]api.Prepared, *api.Refusal, error)
+	StartRun(ctx context.Context, user int64, key string, jobs []api.Prepared, deliver bool) ([]int64, bool, error)
+	ByKey(ctx context.Context, key string) (int64, bool, error)
+	// Links are presigned links to the person's files.
+	Links(ctx context.Context, user int64, ids []int64) (map[int64]string, error)
 }
 
 // Codes the agent API answers beside the contract's own, as the site's API
@@ -46,6 +54,8 @@ const (
 	codeUnknownInput = "unknown_input"
 	codeCannotCont   = "cannot_continue"
 	codeFreeLimit    = "free_limit"
+	codeNotFound     = "not_found"
+	codePriceChanged = "price_changed"
 )
 
 // The limits of a run's request, as the site's.
@@ -399,6 +409,10 @@ func runJobs(ctx context.Context, j Jobs, user, id int64) ([]api.State, error) {
 	st, err := j.Job(ctx, user, id)
 	if err != nil {
 		return nil, err
+	}
+	if st.Status == jobs.Draft {
+		// A chat's preview waiting for Generate is not a run yet.
+		return nil, api.ErrNotFound
 	}
 	if st.Surface != string(jobs.CLI) || st.Batch == "" {
 		return []api.State{st}, nil

@@ -321,7 +321,7 @@ func (x *asked) runFiles(m catalog.Model) []catalog.RunFile {
 // spec is the run on the candidate's offer as the composer would ask for
 // it, with these settings and the files in the order the job takes them.
 func (x *asked) spec(cd *candidate, settings map[string]any) api.RunSpec {
-	s := api.RunSpec{Offer: cd.of.ID, Prompt: x.req.Prompt, Settings: maps.Clone(settings), Free: cd.free}
+	s := api.RunSpec{Offer: cd.of.ID, Prompt: x.req.Prompt, Settings: wire(settings), Free: cd.free}
 	for _, i := range cd.rs.Order {
 		in := x.inputs[i]
 		if in.asset != nil {
@@ -430,6 +430,17 @@ func slotsShort(m free.Meter, kind catalog.Kind, count int) *refusal {
 		e.body.FreesAt = &at
 	}
 	return e
+}
+
+// wire is settings as the site's request carries them, decoded from JSON:
+// a list is []any and a number float64, so the site's checks read them as
+// they read its own.
+func wire(settings map[string]any) map[string]any {
+	out := map[string]any{}
+	if b, err := json.Marshal(settings); err == nil {
+		_ = json.Unmarshal(b, &out)
+	}
+	return out
 }
 
 func jsonOf(v any) json.RawMessage {
