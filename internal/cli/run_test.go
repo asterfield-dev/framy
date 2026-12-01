@@ -246,12 +246,12 @@ func TestRunRefusals(t *testing.T) {
 			setup: func(h *harness) {
 				h.f.runs.startRefusal = &fakeRefusal{status: http.StatusConflict, body: agentapi.Error{Code: agentapi.ErrPayerChanged, Plan: &agentapi.Plan{Model: "openai/gpt-image-2.6-flare"}}}
 			},
-			exit: 4, code: agentapi.ErrPayerChanged, hint: "framy image 'a fox' --model gpt-image-2.6-flare", plan: true},
+			exit: 4, code: agentapi.ErrPayerChanged, hint: "framy image 'a fox' --model gpt-image-2.6-flare --dry-run", plan: true},
 		{name: "price changed", args: []string{"image", "a fox", "--model", "gpt-image-2.6-flare"},
 			setup: func(h *harness) {
 				h.f.runs.startRefusal = &fakeRefusal{status: http.StatusConflict, body: agentapi.Error{Code: agentapi.ErrPriceChanged, Plan: &agentapi.Plan{Model: "openai/gpt-image-2.6-flare"}}}
 			},
-			exit: 4, code: agentapi.ErrPriceChanged, plan: true},
+			exit: 4, code: agentapi.ErrPriceChanged, hint: "framy image 'a fox' --model gpt-image-2.6-flare --dry-run", plan: true},
 		{name: "unsupported field", args: []string{"image", "a fox", "--model", "gpt-image-2.6-flare", "--upscale", "2"},
 			exit: 5, code: agentapi.ErrUnsupportedField, field: "upscale", hint: "framy model gpt-image-2.6-flare"},
 		{name: "wrong inputs", args: []string{"video", "a fox", "--model", "wan-3.0"},
@@ -398,8 +398,15 @@ func TestAPriceKnownOnlyAfterTheUpload(t *testing.T) {
 	if est["shown"] != 1.5 {
 		t.Errorf("plan %v", plan)
 	}
-	if e["hint"] != "framy video 'a fox' --model wan-3.0 --ref @101" || !strings.Contains(e["message"].(string), "the files are uploaded") {
+	if e["hint"] != "framy video 'a fox' --model wan-3.0 --ref @101 --dry-run" || !strings.Contains(e["message"].(string), "the files are uploaded") {
 		t.Errorf("error %v", e)
+	}
+	// The hint shows the plan of the uploaded file, and the run then sends
+	// what it showed.
+	var d agentapi.DryRun
+	h.run("video", "a fox", "--model", "wan-3.0", "--ref", "@101", "--dry-run").data(t, &d)
+	if d.Plan.Estimate.Shown != 1.5 {
+		t.Errorf("dry run %+v", d.Plan.Estimate)
 	}
 	var out agentapi.RunResult
 	h.run("video", "a fox", "--model", "wan-3.0", "--ref", "@101").data(t, &out)
