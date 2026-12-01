@@ -174,8 +174,7 @@ const (
 	ErrExpired          = "expired"           // a job ended because the provider did not finish in time
 
 	// The CLI's own, for what it meets before the server or without an
-	// answer of framy's. A stopped command is "interrupted", the job
-	// class's name.
+	// answer of framy's.
 	ErrServerTooOld      = "server_too_old"     // CLI only: a 404 or 405 that is not framy's JSON; the server predates the route
 	ErrBadResponse       = "bad_response"       // CLI only: a 2xx the CLI cannot read
 	ErrHTTP              = "http_error"         // CLI only: a status that carries no code of framy's and no rule of its own
@@ -188,6 +187,80 @@ const (
 	ErrAccessDenied         = "access_denied"
 	ErrExpiredToken         = "expired_token"
 )
+
+// Codes of the site's API, of its sign-in and of the job classes that the
+// CLI names itself: it gives the first four to an answer that is not
+// framy's JSON or to a stopped command, and its hints are keyed on the
+// rest. Every code the CLI writes is a constant of this package; a test in
+// internal/cli refuses a literal.
+const (
+	ErrSignIn            = "sign_in"            // nobody signed in, or a token the server or the CLI refuses
+	ErrInterrupted       = "interrupted"        // the command was stopped (the job class of a stopped job)
+	ErrUnavailable       = "unavailable"        // framy or a provider is down; a 5xx in front of framy
+	ErrTooLarge          = "too_large"          // a body over the limit; a 413 in front of framy
+	ErrInitDataExpired   = "init_data_expired"  // the Mini App's sign-in is too old
+	ErrInitDataInvalid   = "init_data_invalid"  // the Mini App's sign-in does not check out
+	ErrFreeLimit         = "free_limit"         // no free slot left; frees_at
+	ErrFreeClosed        = "free_closed"        // the free allowance is closed
+	ErrNotFree           = "not_free"           // the run does not fit a free plan
+	ErrNoConnection      = "no_connection"      // no key of that provider is connected
+	ErrConnectionInvalid = "connection_invalid" // the connected key is marked invalid
+	ErrKeyUnreadable     = "key_unreadable"     // the key cannot be decrypted
+	ErrKeyRejected       = "key_rejected"       // the provider refused the key
+	ErrKeyForbidden      = "key_forbidden"      // the key may not use the model
+	ErrKeyRegion         = "key_region"         // the provider refuses the key's region
+	ErrUnknownOffer      = "unknown_offer"      // no offer of the model has that provider
+	ErrUnknownSetting    = "unknown_setting"    // the offer has no such setting
+)
+
+// Keys of CLIError.Extra for the CLI's own codes (docs/agents.md, Output).
+const (
+	// authorization_pending of framy login: the code for the person, and
+	// Resumed, which says the code is one an earlier framy login gave
+	// (false: give the person the link; true: they have it, run framy
+	// login again).
+	ExtraUserCode                = "user_code"
+	ExtraVerificationURI         = "verification_uri"
+	ExtraVerificationURIComplete = "verification_uri_complete"
+	ExtraExpiresAt               = "expires_at"
+	ExtraBrowser                 = "browser" // the CLI opened the link in a browser on this machine
+	ExtraResumed                 = "resumed"
+	// ExtraRetryAfter is the seconds of a Retry-After the CLI did not wait
+	// out, because it did not fit the command's time.
+	ExtraRetryAfter = "retry_after"
+	// ExtraChecks is framy doctor's every check, []Check.
+	ExtraChecks = "checks"
+	// ExtraRemoved is the token file logout deleted the token from, when
+	// the server could not end the session.
+	ExtraRemoved = "removed"
+	// ExtraPath is the file of credentials_unsafe.
+	ExtraPath = "path"
+)
+
+// Check is one check of framy doctor: in its data, and in extra.checks
+// when one failed. A failed check has the code its failure would have, and
+// doctor exits with the first one's.
+type Check struct {
+	Name   string `json:"name"`
+	Result string `json:"result"` // CheckOK, CheckWarn, CheckFail, CheckSkip
+	Detail string `json:"detail"`
+	Code   string `json:"code,omitempty"`
+	Hint   string `json:"hint,omitempty"`
+}
+
+// Results of a Check.
+const (
+	CheckOK   = "ok"
+	CheckWarn = "warn"
+	CheckFail = "fail"
+	CheckSkip = "skip"
+)
+
+// IdempotencyKeyLife is how long the CLI keeps the Idempotency-Key of a
+// request that starts something, keyed by the request's content: the same
+// command run again within it, after exit 6 say, sends the same key, so the
+// server answers the run the first one started instead of starting another.
+const IdempotencyKeyLife = 10 * time.Minute
 
 // Exit codes of the CLI (docs/agents.md, Output).
 const (
@@ -239,49 +312,49 @@ var exitCodes = map[string]int{
 	"busy":                 ExitUnavailable,
 	"cannot_continue":      ExitRefused,
 	"check_unavailable":    ExitUnavailable,
-	"connection_invalid":   ExitMoney,
+	ErrConnectionInvalid:   ExitMoney,
 	"frame_too_large":      ExitRefused,
-	"free_closed":          ExitMoney,
-	"free_limit":           ExitMoney,
+	ErrFreeClosed:          ExitMoney,
+	ErrFreeLimit:           ExitMoney,
 	"internal":             ExitFailed,
 	"job_active":           ExitRefused,
 	"job_draft":            ExitRefused,
 	"job_running":          ExitRefused,
 	"jobs_active":          ExitRefused,
-	"key_forbidden":        ExitMoney,
+	ErrKeyForbidden:        ExitMoney,
 	"key_in_prompt":        ExitRefused,
 	"key_in_use":           ExitRefused,
-	"key_region":           ExitMoney,
-	"key_rejected":         ExitMoney,
-	"key_unreadable":       ExitMoney,
+	ErrKeyRegion:           ExitMoney,
+	ErrKeyRejected:         ExitMoney,
+	ErrKeyUnreadable:       ExitMoney,
 	"keys_off":             ExitMoney,
-	"no_connection":        ExitMoney,
+	ErrNoConnection:        ExitMoney,
 	"no_upload":            ExitRefused,
 	"not_a_video":          ExitRefused,
 	"not_found":            ExitUsage,
-	"not_free":             ExitMoney,
+	ErrNotFree:             ExitMoney,
 	"not_shareable":        ExitRefused,
 	"picture_too_large":    ExitRefused,
 	"price_changed":        ExitMoney,
 	"shutting_down":        ExitUnavailable,
-	"sign_in":              ExitPerson,
+	ErrSignIn:              ExitPerson,
 	"storage_unavailable":  ExitUnavailable,
 	"telegram_unavailable": ExitUnavailable,
-	"too_large":            ExitRefused,
+	ErrTooLarge:            ExitRefused,
 	"too_many_streams":     ExitUnavailable,
-	"unavailable":          ExitUnavailable,
+	ErrUnavailable:         ExitUnavailable,
 	"unknown_input":        ExitUsage,
-	"unknown_offer":        ExitUsage,
+	ErrUnknownOffer:        ExitUsage,
 	"unknown_provider":     ExitUsage,
-	"unknown_setting":      ExitRefused,
+	ErrUnknownSetting:      ExitRefused,
 	"unreadable":           ExitRefused,
 	"unsupported_type":     ExitRefused,
 	"video_too_long":       ExitRefused,
 	"wrong_inputs":         ExitRefused,
 
 	// Sign-in (internal/auth).
-	"init_data_expired": ExitPerson,
-	"init_data_invalid": ExitPerson,
+	ErrInitDataExpired: ExitPerson,
+	ErrInitDataInvalid: ExitPerson,
 
 	// Why a job failed (internal/jobs, Class): Run.Error.Code.
 	"money":           ExitMoney,
@@ -293,7 +366,7 @@ var exitCodes = map[string]int{
 	"invalid_request": ExitRefused,
 	"key":             ExitMoney,
 	"timeout":         ExitFailed,
-	"interrupted":     ExitFailed,
+	ErrInterrupted:    ExitFailed,
 	"storage":         ExitFailed,
 	"no_adapter":      ExitRefused,
 	"provider":        ExitFailed,
