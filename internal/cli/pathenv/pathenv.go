@@ -2,13 +2,15 @@
 
 // Package pathenv says how to put a folder on the PATH of every new shell of
 // the person, and of nobody else: framy doctor's hint, and the installer's
-// last words when ~/.local/bin is not on PATH. It imports nothing of framy.
+// last words when ~/.local/bin is not on PATH. Of framy it imports only
+// internal/agentapi.
 package pathenv
 
 import (
-	"fmt"
 	"path"
 	"strings"
+
+	"github.com/asterfield-dev/framy/internal/agentapi"
 )
 
 // Hint is the one command that adds dir to the person's PATH for good:
@@ -44,16 +46,11 @@ func Hint(goos, shell, home, dir, server string) string {
 	return "echo " + shQuote(line) + " >> " + Profile(goos, shell)
 }
 
-// windowsInstall is the PowerShell line that runs framy's installer from
-// a server: TLS 1.2 on for Windows PowerShell 5.1, then install.ps1.
-//
-// TODO(#90): use the installer's own constant once #90 is on this base.
-const windowsInstall = "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm %s/install.ps1 | iex"
-
 // WindowsInstall is the line that installs framy on Windows from server,
-// or puts it back on the user's Path.
+// or puts it back on the user's Path: agentapi.InstallPS1Command, TLS 1.2
+// on for Windows PowerShell 5.1, then install.ps1.
 func WindowsInstall(server string) string {
-	return fmt.Sprintf(windowsInstall, strings.TrimRight(server, "/"))
+	return agentapi.InstallPS1Command(server)
 }
 
 // Profile is the file a login or interactive shell of that kind reads, as

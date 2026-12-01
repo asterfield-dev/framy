@@ -26,6 +26,7 @@ func init() {
 		pickCmd,
 		quoteCmd,
 		skillCmd,
+		updateCmd,
 		doctorCmd,
 		configCmd,
 		versionCmd,
