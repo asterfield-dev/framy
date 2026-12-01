@@ -13,6 +13,83 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ### Added
 
+- **The agent API describes every model in one vocabulary of fields.**
+  `catalog/fields.yaml` names 20 fields and 4 input roles, each with one
+  meaning, and maps every parameter of a shown offer to exactly one of them:
+  `aspect` and `res` are a size's parts where a model takes only sizes,
+  `effort` is GPT Image's `quality` and Gemini's `thinking_level`, `seed` is
+  a whole number where the catalog only says a route takes one. The hourly
+  sync logs a parameter the vocabulary does not map (`catalog field not
+  mapped`), so a new one shows up before an agent needs it, and one an offer
+  cannot send yet (`catalog field cannot be sent`): a video's own setting on
+  OpenRouter, such as Kling's `negative_prompt`, while OpenRouter names no
+  one upstream it goes under. A read of that upstream that fails keeps the
+  one the catalog had, so one bad answer changes no card.
+- One function turns an agent's run into the job of an offer, in the
+  composer's order (`catalog.Resolve`): the fast mode, the files by role,
+  the fields, the free plan's locks, the frames and the length the files
+  allow, the defaults, and every field read back with where its value came
+  from: the agent, a default, an input (Veo's 8 s from a picture), the free
+  plan, or `derived`, chosen to go with another field the agent set (16:9
+  for `--res 4K`). A card's prices come from it, and the quote and the runs
+  will. The site's frames and length now come from the same functions
+  (`catalog.FillFrames`, `catalog.FitDuration`), with the site unchanged.
+- GPT Image on OpenAI says in the catalog that `output_compression` goes
+  only with JPEG or WebP, and that a transparent background needs PNG or
+  WebP (`needs`, a new key of a hand-written parameter). An agent's card
+  states both, and a run that breaks one is refused before a job is made.
+- `GET /api/agent/v1/meta`, `fields`, `models` and `models/{id}`, for anyone.
+  A model's card lists who can pay for it, its inputs with their limits, its
+  fields with their values, defaults and the price of each value (with the
+  offer it is priced on and, in `at`, any field it is priced at that is not
+  the card's default, such as 4K at 16:9), the pairs of aspect and res that
+  exist, and its rules as sentences made from the catalog's data. A model
+  that cannot run without files, such as an edit model, is priced with the
+  fewest it takes, and its prices name them in `at` (`{"ref": 1}`). A
+  card's `card_version` changes only when what an agent must know changes.
+  The list filters by `kind`, `can`, `free` and `max_usd` and sorts by
+  `price`, `time` or `name`, the catalog's suggestions first.
+- Every shown model has a short id, the part of its id after the slash
+  (`veo-3.1`), unless the overlay names another (`short_id`). When two shown
+  models would share one, the one the overlay names keeps it, else the one
+  that held it in the catalog before, else the one OpenRouter listed first;
+  the other gets none, the sync says so, and the catalog is still saved. A
+  model shown again after a while takes no short id back.
+- `framy_agent_requests_total{route}` counts the agent API's requests.
+- **The `framy` command line program, its core.** `go build -o framy
+  ./cmd/framy-cli` builds it for macOS, Linux and Windows, with nothing of
+  the server inside (a test checks its imports). It signs in with a device
+  code (`framy login`: an agent's first call ends at once with the link and
+  the code for the person, and the next one waits for the answer, since the
+  person takes longer than an agent's command may last), signs out
+  (`framy logout`), shows the free runs left and the keys' spending
+  (`framy status`, once the server has the agent API), checks the install,
+  the token, the server and the skill (`framy doctor`), keeps a machine's
+  defaults (`framy config`: the payer, the output folder, the sheet) and
+  prints its version. Its output follows docs/agents.md: text on a
+  terminal, one JSON envelope anywhere else, and an exit code for every
+  error code, from the contract's table. The NDJSON writer for the commands
+  that wait is in place for `framy wait` and the runs.
+- An agent gets JSON even when it runs `framy` in a terminal of its own
+  (Cursor, Gemini CLI, Codex), and every command that does not wait ends
+  within 90 seconds, retries included, inside the 120 an agent's shell
+  allows. A command that starts a run keeps its idempotency key for 10
+  minutes when the outcome is unknown: no answer, a reset, a timeout, an
+  interrupted command, a 5xx, or a 2xx whose body could not be read.
+  Running it again then finds the run the server may have started instead
+  of paying for a second one. Any read 2xx or 4xx forgets the key, so the
+  same command run again on purpose starts a new run.
+- **Agents sign in with a device code.** `framy login` asks for a code, the
+  person confirms it on the site, and the CLI gets a token of its own
+  (`fy_…`) that lasts 90 days from its last use. The token reaches only the
+  agent API, uploads and its own sign-out; every other route answers it 403
+  `not_for_agents`. This is the server side: `POST /auth/device`,
+  `POST /auth/device/token`, `GET /api/device/{user_code}` with `/approve`
+  and `/deny`, `GET /api/sessions` and `DELETE /api/sessions/{id}`. The
+  `/link` page and the list in the settings come with #66. An address
+  starts at most 6 sign-ins a minute; a CLI that polls faster than every
+  5 seconds is told `slow_down`. Sign-ins are counted in
+  `framy_device_logins_total{result}`.
 - **Contact sheets for agents** (#69). `POST /api/agent/v1/sheets` draws one
   JPEG of a run's results or of files the person names: a cell for each
   picture and 4 to 36 frames of each clip, taken at even times from its
@@ -26,8 +103,20 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   within 90 s: a sheet still being drawn then is 503 `busy`, and the same
   request asked again joins the drawing or gets the sheet.
 
+### Fixed
+
+- A video whose length the model picks (Seedance 2.5's `duration` -1) is
+  priced from the shortest length the model lists to the longest. The
+  estimate read -1 as a length and priced from below zero.
+
 ### Migrations
 
+- `037_agent_sessions.sql`: sessions get the kind `cli`, a public id, a
+  label, the client and the time of their last use, and the table
+  `device_login` keeps a device sign-in for its ten minutes, its two codes
+  only as HMAC under a key of the stack's own. The widened
+  check of the kind is `NOT VALID`; every new column has a default, so a
+  release before it keeps signing people in.
 - `039_sheet.sql`: the file kind `sheet`, and the columns that say what a
   sheet shows, what was asked for it and when. A release before it passes
   sheets by, counts them in storage and deletes them with the account; a

@@ -78,7 +78,7 @@ func (a *Auth) MiniApp() http.Handler {
 			name = data.User.Username
 		}
 		a.setCard(r.Context(), data.User.ID, name, data.PhotoURL)
-		token, hash, err := a.newSession(r.Context(), data.User.ID, KindMiniApp, expires)
+		token, hash, err := a.newSession(r, data.User.ID, KindMiniApp, expires)
 		if err != nil {
 			a.log.Error("start a Mini App session", "error", err)
 			metrics.AuthResults.Inc("miniapp_error")

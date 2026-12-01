@@ -184,6 +184,20 @@ func shown(m Model) bool {
 	return m.Hidden == "" && slices.ContainsFunc(m.Offers, func(of Offer) bool { return of.Hidden == "" })
 }
 
+// ShownModels are the shown models with their shown offers, as the store's
+// Catalog gives them.
+func ShownModels(models []Model) []Model {
+	var out []Model
+	for _, m := range models {
+		if !shown(m) {
+			continue
+		}
+		m.Offers = slices.DeleteFunc(slices.Clone(m.Offers), func(of Offer) bool { return of.Hidden != "" })
+		out = append(out, m)
+	}
+	return out
+}
+
 // compareVersions compares versions such as 2.5 and 2.10 part by part, a
 // missing part as 0.
 func compareVersions(a, b string) int {
