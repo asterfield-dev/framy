@@ -565,6 +565,12 @@ type Estimate struct {
 	// Offer is the offer a card's price of one value is priced on, the
 	// first of the model's offers that takes the value.
 	Offer string `json:"offer,omitempty"`
+	// At are the fields a card's price of one value was taken at that are
+	// not the card's defaults, by field name in the vocabulary:
+	// {"aspect": "16:9"} for a 4K price where 4K does not come at the
+	// default 1:1. Absent when the price is at the defaults. Two prices
+	// compare only when their At is the same.
+	At map[string]any `json:"at,omitempty"`
 	// Discount is the share OpenRouter takes off the listed price, 0.4 for
 	// 40%; ListUSD the listed price.
 	Discount float64 `json:"discount,omitempty"`

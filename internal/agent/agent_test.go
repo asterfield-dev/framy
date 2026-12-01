@@ -562,3 +562,25 @@ func TestCardVersionCoversThePay(t *testing.T) {
 		t.Fatal("a connection changed the version")
 	}
 }
+
+// A price of one value is taken at the card's defaults where the model
+// has them, and says in at what else it was taken at where it does not:
+// GPT Image's 4K does not come at the default 1:1, 2K does.
+func TestAPriceSaysWhatItIsAt(t *testing.T) {
+	snap, v := fixture(t)
+	c := build(shownOnly(snap.Models), v).byID["openai/gpt-image-2.6-flare"].card
+	i := slices.IndexFunc(c.Fields, func(f agentapi.CardField) bool { return f.Name == agentapi.FieldRes })
+	if i < 0 {
+		t.Fatal("no res on the card")
+	}
+	prices := c.Fields[i].Prices
+	if e := prices["2K"]; e.At != nil || e.Note != "" {
+		t.Errorf("2K at the default aspect: at %v, note %q", e.At, e.Note)
+	}
+	if e := prices["4K"]; e.At[agentapi.FieldAspect] != "16:9" || len(e.At) != 1 {
+		t.Errorf("4K: at %v, note %q", e.At, e.Note)
+	}
+	if e := prices["4K"]; e.Offer != prices["2K"].Offer {
+		t.Errorf("4K on %s, 2K on %s", e.Offer, prices["2K"].Offer)
+	}
+}

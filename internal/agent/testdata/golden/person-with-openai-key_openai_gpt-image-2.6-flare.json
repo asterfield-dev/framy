@@ -70,7 +70,10 @@
           "shown": 0.03641,
           "label": "about $0.037",
           "note": "at --res 2K; 16:9 does not come at 1K",
-          "offer": "openai:gpt-image-2.6-flare"
+          "offer": "openai:gpt-image-2.6-flare",
+          "at": {
+            "res": "2K"
+          }
         },
         "1:1": {
           "kind": "about",
@@ -95,7 +98,10 @@
           "shown": 0.03404,
           "label": "about $0.035",
           "note": "at --res 1.5K; 2:3 does not come at 1K",
-          "offer": "openai:gpt-image-2.6-flare"
+          "offer": "openai:gpt-image-2.6-flare",
+          "at": {
+            "res": "1.5K"
+          }
         },
         "3:2": {
           "kind": "about",
@@ -104,7 +110,10 @@
           "shown": 0.03404,
           "label": "about $0.035",
           "note": "at --res 1.5K; 3:2 does not come at 1K",
-          "offer": "openai:gpt-image-2.6-flare"
+          "offer": "openai:gpt-image-2.6-flare",
+          "at": {
+            "res": "1.5K"
+          }
         },
         "3:4": {
           "kind": "about",
@@ -129,7 +138,10 @@
           "shown": 0.03641,
           "label": "about $0.037",
           "note": "at --res 2K; 9:16 does not come at 1K",
-          "offer": "openai:gpt-image-2.6-flare"
+          "offer": "openai:gpt-image-2.6-flare",
+          "at": {
+            "res": "2K"
+          }
         }
       }
     },
@@ -153,7 +165,10 @@
           "shown": 0.03404,
           "label": "about $0.035",
           "note": "at --aspect 3:2; 1.5K does not come at 1:1",
-          "offer": "openai:gpt-image-2.6-flare"
+          "offer": "openai:gpt-image-2.6-flare",
+          "at": {
+            "aspect": "3:2"
+          }
         },
         "1K": {
           "kind": "about",
@@ -178,7 +193,10 @@
           "shown": 0.08573,
           "label": "about $0.086",
           "note": "at --aspect 16:9; 4K does not come at 1:1",
-          "offer": "openai:gpt-image-2.6-flare"
+          "offer": "openai:gpt-image-2.6-flare",
+          "at": {
+            "aspect": "16:9"
+          }
         }
       },
       "sources": [
@@ -375,7 +393,10 @@
           "max_usd": 0.6956,
           "shown": 0.6956,
           "label": "about $0.70",
-          "offer": "openai:gpt-image-2.6-flare"
+          "offer": "openai:gpt-image-2.6-flare",
+          "at": {
+            "format": "gif"
+          }
         },
         "2": {
           "kind": "about",
@@ -383,7 +404,10 @@
           "max_usd": 0.08702,
           "shown": 0.08702,
           "label": "about $0.088",
-          "offer": "openai:gpt-image-2.6-flare"
+          "offer": "openai:gpt-image-2.6-flare",
+          "at": {
+            "format": "gif"
+          }
         }
       },
       "only": {

@@ -366,6 +366,7 @@ func (b builder) fields(m catalog.Model, offers []offerView, rules *[]string) ([
 	out := []agentapi.CardField{}
 	var differ []rule
 	var conds []string
+	defaults := cardDefaults(b.v.Fields, offers)
 	for _, vf := range b.v.Fields {
 		var has []int
 		for i, o := range offers {
@@ -425,7 +426,7 @@ func (b builder) fields(m catalog.Model, offers []offerView, rules *[]string) ([
 				cf.Sources = append(cf.Sources, offers[i].source)
 			}
 		}
-		b.prices(m, offers, has, vf, &cf)
+		b.prices(m, offers, has, vf, &cf, defaults)
 		if cf.Pricing && vf.Name == agentapi.FieldInputDetail {
 			conds = append(conds, fmt.Sprintf("The prices of %s are for one %dx%d picture as --ref.", flagOf(vf.Name), samplePicture.Width, samplePicture.Height))
 		}
@@ -490,8 +491,9 @@ func fullProduct(sizes [][2]string) bool {
 // value is priced on the first offer that takes it, which the price names;
 // with what it goes only with, or needs; input_detail with one picture as
 // --ref; a part of a size with the other part at its default where the pair
-// exists, else at the nearest pair, which the price's note names.
-func (b builder) prices(m catalog.Model, offers []offerView, has []int, vf catalog.VocabField, cf *agentapi.CardField) {
+// exists, else at the nearest pair, which the price's note names. A price
+// taken where another field is not at the card's default says so in at.
+func (b builder) prices(m catalog.Model, offers []offerView, has []int, vf catalog.VocabField, cf *agentapi.CardField, defaults map[string]any) {
 	var values []any
 	switch cf.Type {
 	case catalog.Text:
@@ -525,6 +527,7 @@ func (b builder) prices(m catalog.Model, offers []offerView, has []int, vf catal
 		est, r, _ := b.estimate(m, o.of, fields, files)
 		e := estimateOf(est)
 		e.Offer = o.of.ID
+		e.At = atOf(r, vf.Name, defaults)
 		if note := partNote(o, f, x, r); note != "" {
 			e.Note = strings.TrimPrefix(e.Note+"; "+note, "; ")
 		}
@@ -534,6 +537,40 @@ func (b builder) prices(m catalog.Model, offers []offerView, has []int, vf catal
 	if slices.ContainsFunc(seen, func(e price.Estimate) bool { return !samePrice(e, seen[0]) }) {
 		cf.Pricing, cf.Prices = true, prices
 	}
+}
+
+// cardDefaults are the defaults the card shows: each field's from the first
+// offer that has it, nil where the provider picks. A field the card does not
+// have is not a key.
+func cardDefaults(fields []catalog.VocabField, offers []offerView) map[string]any {
+	out := map[string]any{}
+	for _, vf := range fields {
+		for _, o := range offers {
+			if f, ok := o.om.Field(vf.Name); ok {
+				out[vf.Name] = f.Default
+				break
+			}
+		}
+	}
+	return out
+}
+
+// atOf are the fields other than name that a price of one of name's values
+// was taken at and that are not at the card's defaults: {"aspect": "16:9"}
+// for GPT Image's 4K, which does not come at 1:1. Nil when there are none.
+func atOf(r catalog.Resolved, name string, defaults map[string]any) map[string]any {
+	var at map[string]any
+	for _, f := range r.Fields {
+		d, onCard := defaults[f.Name]
+		if f.Name == name || !onCard || sameJSON(f.Value, d) {
+			continue
+		}
+		if at == nil {
+			at = map[string]any{}
+		}
+		at[f.Name] = f.Value
+	}
+	return at
 }
 
 // partNote says where the price of one part of a size is not at the other

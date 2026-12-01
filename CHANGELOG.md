@@ -37,11 +37,13 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   states both, and a run that breaks one is refused before a job is made.
 - `GET /api/agent/v1/meta`, `fields`, `models` and `models/{id}`, for anyone.
   A model's card lists who can pay for it, its inputs with their limits, its
-  fields with their values, defaults and the price of each value, the pairs
-  of aspect and res that exist, and its rules as sentences made from the
-  catalog's data; its `card_version` changes only when what an agent must
-  know changes. The list filters by `kind`, `can`, `free` and `max_usd` and
-  sorts by `price`, `time` or `name`, the catalog's suggestions first.
+  fields with their values, defaults and the price of each value (with the
+  offer it is priced on and, in `at`, any field it is priced at that is not
+  the card's default, such as 4K at 16:9), the pairs of aspect and res that
+  exist, and its rules as sentences made from the catalog's data; its
+  `card_version` changes only when what an agent must know changes. The
+  list filters by `kind`, `can`, `free` and `max_usd` and sorts by `price`,
+  `time` or `name`, the catalog's suggestions first.
 - Every shown model has a short id, the part of its id after the slash
   (`veo-3.1`), unless the overlay names another (`short_id`). When two shown
   models would share one, the one the overlay names keeps it, else the one
