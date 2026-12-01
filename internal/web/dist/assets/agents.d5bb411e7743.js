@@ -1,0 +1,1 @@
+var t=document.getElementById("copy"),e=document.getElementById("prompt");if(t&&e){let o=t.textContent,n=0;t.addEventListener("click",async()=>{let a=t.dataset.done;try{await navigator.clipboard.writeText(e.textContent)}catch{getSelection().selectAllChildren(e),a=t.dataset.failed}t.textContent=a,clearTimeout(n),n=setTimeout(()=>{t.textContent=o},2400)})}

@@ -256,7 +256,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 
 	started := time.Now()
 	// The site and the Mini App: the page and its assets, built by go generate.
-	app, err := web.NewApp()
+	app, err := web.NewApp(web.WithSite(cfg.SiteURL))
 	if err != nil {
 		return err
 	}

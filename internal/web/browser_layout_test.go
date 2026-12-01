@@ -297,8 +297,11 @@ func TestBrowserAddTile(t *testing.T) {
 }
 
 // TestBrowserSignInButton checks the sign-in button in the header of a phone:
-// its line is whole in every language from 320 px, its name is the whole
-// line, and from 360 px the name framy stands beside the mark.
+// its line is whole in every language from 320 px and its name is the whole
+// line. Give to your agent stands beside it from 360 px; a header with no
+// room for it gives way in two steps, the name framy beside the mark first,
+// the button last, so from 360 px the name is there whenever the header
+// has no need to take it away.
 func TestBrowserSignInButton(t *testing.T) {
 	ts := fakeAPI(t)
 	for _, c := range []struct {
@@ -308,15 +311,23 @@ func TestBrowserSignInButton(t *testing.T) {
 		ctx := browserAs(t, ts.URL, c.w, 780, opened{lang: c.lang, phone: c.w < 960})
 		got := js[map[string]any](t, ctx, pageHelpers+`
 		const b = document.querySelector("#top .signin"), shown = [...b.querySelectorAll(":scope > span")].filter(vis);
-		const name = document.querySelector("#top .logo span");
+		const name = document.querySelector("#top .logo span"), top = document.querySelector("#top");
 		return { shown: shown.map((s) => s.textContent), cut: shown.some((s) => s.scrollWidth > s.clientWidth), label: b.getAttribute("aria-label"),
-		  framy: vis(name), right: Math.round(b.getBoundingClientRect().right), page: document.documentElement.scrollWidth - innerWidth };`)
+		  framy: vis(name), tight: top.classList.contains("tight"), agent: vis(document.querySelector("#agentBtn")), tighter: top.classList.contains("tighter"),
+		  right: Math.round(b.getBoundingClientRect().right), page: document.documentElement.scrollWidth - innerWidth };`)
 		shown := got["shown"].([]any)
 		if len(shown) != 1 || got["cut"] != false || got["label"] == "" || got["page"].(float64) > 0 || got["right"].(float64) > float64(c.w) {
 			t.Errorf("%s at %d: %v", c.lang, c.w, got)
 		}
-		if want := c.w >= 360; got["framy"] != want {
+		if want := c.w >= 360 && got["tight"] != true; got["framy"] != want {
 			t.Errorf("%s at %d: the name beside the mark shown %v, want %v", c.lang, c.w, got["framy"], want)
+		}
+		// The button is dropped only where even without the name there is no room: not from 360 px.
+		if c.w >= 360 && got["agent"] != true {
+			t.Errorf("%s at %d: Give to your agent is not shown (no room: %v)", c.lang, c.w, got["tighter"])
+		}
+		if c.w >= 1440 && (got["tight"] != false || got["tighter"] != false) {
+			t.Errorf("%s at %d: the header gives way on a wide screen: %v", c.lang, c.w, got)
 		}
 		// The short line is on a phone only; the whole one is the name everywhere.
 		if (c.w >= 480) != (shown[0] == got["label"]) {

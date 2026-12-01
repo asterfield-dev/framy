@@ -13,6 +13,7 @@ import { renderStage } from "./stage.js";
 import { closeSheets, onSheets, toast, overOpen, closeTop, useHistory } from "./ui.js";
 import { signIn, refreshMe, generate, netState, closeMini, keepPrompt, jobsOf } from "./run.js";
 import { mountCutter, openCut } from "./clips.js";
+import { agentButton, mountAgent } from "./agent.js";
 import { mountPrefs, openPrefs, renderPrefs, prefsOpen, oauthResult, oauthBack } from "./prefs.js";
 import { mountLibrary, mountViewer, mountFull, tabs, go, route, libMe } from "./library.js";
 import { takeDraft, keepDraft } from "./draft.js";
@@ -73,11 +74,25 @@ function logo() {
     h("img", { src: MARK, alt: "" }), h("span", {}, "framy"));
 }
 // The header is drawn anew on every change of view; a tab pressed with the keyboard keeps the focus.
-// The account stands at the far end (app.css): the room before it is the first to go on a narrow phone.
+// The account stands at the far end (app.css), with Give to your agent before it: the room before them
+// is the first to go on a narrow phone.
 function renderTop() {
   const top = $("#top");
-  keepFocus(() => top.replaceChildren(...[logo(), tabs(), account()].flat().filter(Boolean)));
+  keepFocus(() => top.replaceChildren(...[logo(), tabs(), h("div", { class: "acct" }, agentButton(), account())].flat().filter(Boolean)));
+  fitTop();
   placeSegs(top);
+}
+// What the header holds depends on the language and the width, so it is measured: with no room it gives
+// way in two steps, the name beside the mark (tight), then Give to your agent (tighter). The Sign in
+// button may also be cut by its own ellipsis rather than push the header wider, which counts as no room.
+function fitTop() {
+  const top = $("#top");
+  if (!top || $("#app").hidden) return;
+  top.classList.remove("tight", "tighter");
+  const over = () => top.scrollWidth > top.clientWidth || [...top.querySelectorAll(".signin > span")].some((s) => s.offsetParent && s.scrollWidth > s.clientWidth);
+  if (!over()) return;
+  top.classList.add("tight");
+  if (over()) top.classList.add("tighter");
 }
 
 function mount() {
@@ -98,6 +113,7 @@ function mount() {
       h("div", { class: "body", id: "tuneBody" })),
     mountCutter(),
     mountPrefs(),
+    mountAgent(),
     mountViewer(),
     mountFull(),
     h("div", { class: "ask", id: "ask", hidden: true, role: "alertdialog", "aria-modal": "true", "aria-labelledby": "askT" }));
@@ -110,6 +126,7 @@ function mount() {
 function reveal() {
   const sk = $("#skel"), app = $("#app");
   app.hidden = false;
+  fitTop();
   placeSegs(app);
   renderStage();
   sk.hidden = true;
@@ -222,6 +239,11 @@ async function main() {
   reveal();
   // The address names the view: /library, a run of it at /r/<id>, or the composer.
   addEventListener("framy:view", renderTop);
+  // A turned phone, a resized window, and the fonts that arrive after the first paint change what fits.
+  let fitting = 0;
+  const refit = () => { cancelAnimationFrame(fitting); fitting = requestAnimationFrame(fitTop); };
+  addEventListener("resize", refit);
+  document.fonts?.ready.then(refit);
   useHistory(!S.mini);
   route();
 

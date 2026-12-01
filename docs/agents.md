@@ -323,7 +323,7 @@ framy serves its own CLI **(owner)**, from the server itself:
 ## The site
 
 - **Give to your agent.** A button in the header copies a short prompt in the page's language: install with one line, `framy skill install`, `framy login` and give the person the link. The prompt names the commands exactly as above. In the sixteen languages.
-- **`/agents`.** A page in English on what framy gives an agent, the prompt, the commands and the pipeline.
+- **`/agents`.** A page in English on what framy gives an agent, the prompt, the commands and the pipeline. Its tables and the text of `/llms.txt` are in `internal/web/agents.go` and follow this document: a command added here is added there.
 - **`/llms.txt`.** Plain text for an agent that was given only the site's address: what framy is, how to install it, where the commands are.
 - **`/link`** and **Devices and agents**, above.
 

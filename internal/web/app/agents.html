@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#00606E">
+<meta name="description" content="framy for agents: a command line program that makes images and videos with AI models, and the prompt that hands it to your agent.">
+<title>framy for agents</title>
+<link rel="icon" href="{{icon.svg}}" type="image/svg+xml">
+<link rel="icon" href="{{icon.png}}" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="{{icon.touch}}">
+<link rel="stylesheet" href="{{app.css}}">
+<script type="module" src="{{agents.js}}"></script>
+</head>
+<body>
+<div class="wrap">
+<header class="top"><a class="logo" href="/"><img src="{{icon.svg}}" alt=""><span>framy</span></a></header>
+<main class="agp">
+<h1>framy for agents</h1>
+<p class="lead">framy makes images and videos with the models of OpenRouter, OpenAI and Google, and an agent runs it from the command line. The person signs in once in the browser, connects their own keys there and sees every run in the library.</p>
+
+<section aria-labelledby="gives">
+<h2 id="gives">What framy gives an agent</h2>
+<table>
+{{range .Needs}}<tr><th scope="row">{{.Need}}</th><td>{{words .Gives}}</td></tr>
+{{end}}</table>
+</section>
+
+<section aria-labelledby="give">
+<h2 id="give">Give it to your agent</h2>
+<pre class="aprompt" id="prompt">{{.Prompt}}</pre>
+<button type="button" class="acopy" id="copy" data-done="Copied" data-failed="Select the text and copy it">Copy the prompt</button>
+</section>
+
+<section aria-labelledby="commands">
+<h2 id="commands">Commands</h2>
+<table>
+{{range .Commands}}<tr><th scope="row"><code>{{.Cmd}}</code></th><td>{{words .What}}</td></tr>
+{{end}}</table>
+</section>
+
+<section aria-labelledby="pipeline">
+<h2 id="pipeline">The pipeline</h2>
+<ol>
+{{range .Steps}}<li>{{words .}}</li>
+{{end}}</ol>
+</section>
+</main>
+</div>
+</body>
+</html>

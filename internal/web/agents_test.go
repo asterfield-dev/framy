@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package web
+
+import (
+	"html"
+	"net/http"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/asterfield-dev/framy/internal/i18n"
+)
+
+const testSite = "https://framy.example"
+
+// agentSite is a Server with the generated app on it, for a site at origin.
+func agentSite(t *testing.T, origin string) *site {
+	t.Helper()
+	var opts []AppOption
+	if origin != "" {
+		opts = append(opts, WithSite(origin))
+	}
+	app, err := NewApp(opts...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := New(Config{R2Endpoint: testR2, CSPExtra: app.CSP()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Mount(srv)
+	return &site{Server: srv}
+}
+
+// The page of /agents is served as the site's pages are: the policy of the
+// pages with no inline script or style of its own, a revalidated cache and
+// the prompt of the button with the configured address in it.
+func TestAgentsPage(t *testing.T) {
+	s := agentSite(t, testSite)
+	rr := s.get(t, "/agents")
+	body := rr.Body.String()
+	if rr.Code != 200 || rr.Header().Get("Content-Type") != "text/html; charset=utf-8" {
+		t.Fatalf("status %d, type %q", rr.Code, rr.Header().Get("Content-Type"))
+	}
+	csp := rr.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "script-src 'self'") || strings.Contains(csp, "unsafe") || strings.Contains(csp, "nonce") {
+		t.Errorf("csp %q", csp)
+	}
+	// What the policy would refuse is not on the page: no inline script, no inline style, no handler.
+	for _, bad := range []string{"<style", "style=", " onclick=", " onload="} {
+		if strings.Contains(body, bad) {
+			t.Errorf("the page has %q, which the policy refuses", bad)
+		}
+	}
+	for _, m := range regexp.MustCompile(`<script[^>]*>`).FindAllString(body, -1) {
+		if !strings.Contains(m, ` src="/assets/`) {
+			t.Errorf("an inline script: %s", m)
+		}
+	}
+	if rr.Header().Get("Cache-Control") != cacheNoCache || rr.Header().Get("ETag") == "" {
+		t.Errorf("cache %q, etag %q", rr.Header().Get("Cache-Control"), rr.Header().Get("ETag"))
+	}
+	if rr2 := s.do(t, req{target: "/agents", header: map[string]string{"If-None-Match": rr.Header().Get("ETag")}}); rr2.Code != http.StatusNotModified {
+		t.Errorf("revalidation: status %d", rr2.Code)
+	}
+	if rr2 := s.do(t, req{method: http.MethodHead, target: "/agents"}); rr2.Code != 200 || rr2.Body.Len() != 0 {
+		t.Errorf("HEAD: status %d, %d bytes", rr2.Code, rr2.Body.Len())
+	}
+
+	// The prompt is the English line of the button, with the site's address and the same bytes.
+	pre := regexp.MustCompile(`(?s)<pre class="aprompt" id="prompt">(.*?)</pre>`).FindStringSubmatch(body)
+	if pre == nil {
+		t.Fatal("no prompt on the page")
+	}
+	prompt := html.UnescapeString(pre[1])
+	want := strings.ReplaceAll(i18n.T("en", "web.agent.prompt"), "{site}", testSite)
+	if prompt != want {
+		t.Errorf("the prompt is\n%s\nwant\n%s", prompt, want)
+	}
+	for _, line := range []string{"curl -fsSL " + testSite + "/install.sh | sh", "irm " + testSite + "/install.ps1 | iex", "framy skill install", "framy login"} {
+		if !strings.Contains(prompt, line) {
+			t.Errorf("the prompt lacks %q", line)
+		}
+	}
+	// The commands and the steps are on it, with their <id> and <run> escaped.
+	for _, c := range agentCommands {
+		if !strings.Contains(body, "<code>"+html.EscapeString(c.Cmd)+"</code>") {
+			t.Errorf("the page lacks the command %q", c.Cmd)
+		}
+	}
+	if n := strings.Count(body, "<li>"); n != len(agentSteps) {
+		t.Errorf("%d steps, want %d", n, len(agentSteps))
+	}
+	if strings.Contains(body, "{{") || strings.Contains(body, "[web.") {
+		t.Errorf("the page has a placeholder left")
+	}
+	// Every file it names is served.
+	for _, ref := range regexp.MustCompile(`/assets/[^"']+`).FindAllString(body, -1) {
+		if r := s.get(t, ref); r.Code != 200 {
+			t.Errorf("%s: status %d", ref, r.Code)
+		}
+	}
+}
+
+// The site's address is the configured one, never a host written into the
+// code; with none configured the address the request came to stands in.
+func TestAgentsAndLLMsUseTheConfiguredSite(t *testing.T) {
+	for _, c := range []struct{ site, host, want string }{
+		{testSite, "other.test", testSite},
+		{testSite + "/", "other.test", testSite},
+		{"", "dev.test:8080", "http://dev.test:8080"},
+	} {
+		s := agentSite(t, c.site)
+		for _, p := range []string{"/agents", "/llms.txt"} {
+			rr := s.get(t, "http://"+c.host+p)
+			body := rr.Body.String()
+			if rr.Code != 200 || !strings.Contains(body, c.want+"/install.sh") || !strings.Contains(body, c.want+"/install.ps1") {
+				t.Errorf("site %q, %s: status %d, does not name %s", c.site, p, rr.Code, c.want)
+			}
+			if strings.Contains(body, "ws04.cc") {
+				t.Errorf("site %q, %s: a host of the code", c.site, p)
+			}
+		}
+		// The page of the site carries the address for the button, empty when none is configured.
+		page := s.get(t, "/").Body.String()
+		meta := `<meta name="framy-site" content="` + strings.TrimRight(c.site, "/") + `">`
+		if !strings.Contains(page, meta) {
+			t.Errorf("site %q: the page lacks %s", c.site, meta)
+		}
+	}
+	if strings.Contains(agentPrompt(testSite), "{site}") {
+		t.Error("the prompt keeps its placeholder")
+	}
+}
+
+func TestLLMsTxt(t *testing.T) {
+	s := agentSite(t, testSite)
+	rr := s.get(t, "/llms.txt")
+	body := rr.Body.String()
+	if rr.Code != 200 || rr.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
+		t.Fatalf("status %d, type %q", rr.Code, rr.Header().Get("Content-Type"))
+	}
+	if rr.Header().Get("X-Content-Type-Options") != "nosniff" || rr.Header().Get("Cache-Control") != cacheNoCache || rr.Header().Get("ETag") == "" {
+		t.Errorf("headers %v", rr.Header())
+	}
+	if rr2 := s.do(t, req{target: "/llms.txt", header: map[string]string{"If-None-Match": rr.Header().Get("ETag")}}); rr2.Code != http.StatusNotModified {
+		t.Errorf("revalidation: status %d", rr2.Code)
+	}
+	// The convention: a title, a summary in a quote, then sections of lists.
+	if !strings.HasPrefix(body, "# framy\n\n> ") {
+		t.Errorf("starts with %q", body[:min(40, len(body))])
+	}
+	var heads []string
+	for _, l := range strings.Split(body, "\n") {
+		if strings.HasPrefix(l, "## ") {
+			heads = append(heads, l)
+		}
+	}
+	if strings.Join(heads, "|") != "## Install|## Commands|## Docs|## Optional" {
+		t.Errorf("sections %v", heads)
+	}
+	for _, want := range []string{
+		"`curl -fsSL " + testSite + "/install.sh | sh`", "`irm " + testSite + "/install.ps1 | iex`", "`framy skill install`", "`framy login`",
+		"[framy for agents](" + testSite + "/agents)",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("llms.txt lacks %s", want)
+		}
+	}
+	for _, c := range agentCommands {
+		if !strings.Contains(body, "- `"+c.Cmd+"`: ") {
+			t.Errorf("llms.txt lacks the command %q", c.Cmd)
+		}
+	}
+	// Every link goes to the site; nothing is a placeholder, nothing has an em dash.
+	for _, m := range regexp.MustCompile(`\]\(([^)]*)\)`).FindAllStringSubmatch(body, -1) {
+		if !strings.HasPrefix(m[1], testSite+"/") {
+			t.Errorf("a link out of the site: %s", m[1])
+		}
+	}
+	if strings.Contains(body, "—") || strings.Contains(body, "{") {
+		t.Error("llms.txt has an em dash or a placeholder")
+	}
+	if rr := s.do(t, req{method: http.MethodPost, target: "/llms.txt", header: map[string]string{"Sec-Fetch-Site": "same-origin"}}); rr.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST: status %d", rr.Code)
+	}
+}
+
+// The prompt is the same in every language but for its words: the commands
+// stay literal and each language has the site's address where the commands
+// have it. The place of the address is the one {site} of the line, filled
+// by the page, so the line in the translations file never has a host.
+func TestAgentPromptKeepsItsCommands(t *testing.T) {
+	commands := []string{"`curl -fsSL {site}/install.sh | sh`", "`irm {site}/install.ps1 | iex`", "`framy skill install`", "`framy login`", "~/.local/bin", "sudo"}
+	for _, code := range i18n.Codes() {
+		line := i18n.T(code, "web.agent.prompt")
+		for _, c := range commands {
+			if !strings.Contains(line, c) {
+				t.Errorf("[%s] the prompt lacks %s", code, c)
+			}
+		}
+		if strings.Count(line, "{site}") != 2 || strings.Count(line, "`")%2 != 0 {
+			t.Errorf("[%s] the prompt has %d addresses and %d backticks", code, strings.Count(line, "{site}"), strings.Count(line, "`"))
+		}
+		if strings.Contains(line, "http") {
+			t.Errorf("[%s] a host in the prompt", code)
+		}
+		if n := len([]rune(line)); n > 420 {
+			t.Errorf("[%s] the prompt is %d characters; it is meant to be short", code, n)
+		}
+	}
+}
+
+// The tables of /agents and /llms.txt follow docs/agents.md: each command
+// they list is one the contract names.
+func TestAgentCommandsAreTheContracts(t *testing.T) {
+	doc, err := os.ReadFile("../../docs/agents.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range agentCommands {
+		name := strings.Fields(c.Cmd)[:2]
+		if !strings.Contains(string(doc), strings.Join(name, " ")) {
+			t.Errorf("docs/agents.md does not name %q", c.Cmd)
+		}
+	}
+	for _, step := range agentSteps {
+		if strings.Contains(step, "—") {
+			t.Errorf("an em dash in %q", step)
+		}
+	}
+}
