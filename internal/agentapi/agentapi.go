@@ -548,6 +548,9 @@ type CLIError struct {
 	Plan        *Plan      `json:"plan,omitempty"`
 	FreesAt     *time.Time `json:"frees_at,omitempty"`
 	// Card comes with inspect_first: the whole card the agent must read.
+	// It comes with local_error too when the CLI showed the card but could
+	// not record that it did (its cache folder cannot be written), so that
+	// the agent is not refused again and again.
 	Card *Card `json:"card,omitempty"`
 	// Runs comes with a wait that timed out: the runs still going.
 	Runs []int64 `json:"runs,omitempty"`
@@ -706,6 +709,27 @@ type ModelSummary struct {
 // Models is GET models.
 type Models struct {
 	Models []ModelSummary `json:"models"`
+}
+
+// Picks is the data of framy pick: the models of GET models that fit the
+// need, best first, at most --limit of them. The CLI ranks them from the
+// list's data alone: those the person can pay for now and that are current
+// first, then the fastest with --fast, the catalog's suggestions, the free
+// allowance's models, the cheapest.
+type Picks struct {
+	Picks []Pick `json:"picks"`
+	// Fit is how many models fit the need; Picks are the first of them.
+	Fit int `json:"fit"`
+	// Next is the command that shows the first pick's card.
+	Next string `json:"next,omitempty"`
+}
+
+// Pick is one model of Picks with the reason for its place, one line the
+// CLI writes from the line's data: "suggested by framy; cheapest that
+// fits; payable now". The price and the typical time are the line's own.
+type Pick struct {
+	ModelSummary
+	Reason string `json:"reason"`
 }
 
 // Card is GET models/{id}: everything an agent needs to run one model.

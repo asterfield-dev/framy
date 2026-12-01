@@ -20,8 +20,9 @@ import (
 	"github.com/asterfield-dev/framy/internal/cli/config"
 )
 
-// fake is a framy server with the routes of the contract the CLI's core
-// uses: meta, the device flow, logout and status.
+// fake is a framy server with the routes of the contract the CLI uses:
+// meta, the device flow, logout and status, and the discovery routes of
+// fake_agent_test.go (fields, models, a card, quote).
 type fake struct {
 	t   *testing.T
 	srv *httptest.Server
@@ -38,6 +39,7 @@ type fake struct {
 	// logoutStatus is the status of POST /auth/logout; 0 is 204.
 	logoutStatus int
 	status       agentapi.Status
+	cat          *fakeCatalog
 	// noStatus answers GET status with the mux's 404.
 	noStatus bool
 
@@ -65,6 +67,7 @@ func newFake(t *testing.T) *fake {
 		token:   tok("a"),
 		tokens:  map[string]bool{},
 		arrived: make(chan struct{}, 8),
+		cat:     newFakeCatalog(),
 		status: agentapi.Status{
 			UserID: 42, Name: "Ada", Pay: "auto",
 			FreeImages: agentapi.Meter{Used: 2, Limit: 5, Left: 3, WindowSeconds: 86400},
@@ -116,6 +119,10 @@ func newFake(t *testing.T) *fake {
 			reply(w, status, map[string]string{"error": agentapi.ErrUnavailable})
 		}
 	})
+	mux.HandleFunc("GET /api/agent/v1/fields", f.handleFields)
+	mux.HandleFunc("GET /api/agent/v1/models", f.handleModels)
+	mux.HandleFunc("GET /api/agent/v1/models/{id...}", f.handleCard)
+	mux.HandleFunc("POST /api/agent/v1/quote", f.handleQuote)
 	// The gate of the server: a token outside agentapi.CLIRoutes is 403
 	// not_for_agents, and in a test the CLI's bug.
 	gate := http.NewServeMux()

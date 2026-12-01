@@ -157,6 +157,8 @@ Inputs are not fields but roles, each a flag that takes a file (a local path, or
 
 Going on from a video is not a role: `--continue <run>` names a run of the person's (`812`, or `812-2` for its second result), not a file. The run goes on with the model that made that video; see Paying for who pays it.
 
+The CLI reads every field's flag as text and converts it by the field's type in `GET fields`, before anything is sent: an `integer` or a `range` becomes a number within the vocabulary's `min` and `max`; a `boolean` becomes `true` or `false`, and its flag stands alone for true (`--sound`, `--sound=false`; `--sound false` is refused with that advice); an `enum` becomes the vocabulary's own value when it lists them, else a number when the field counts a `unit` and the text is one (`--duration 8` sends `8`, `--duration auto` sends `"auto"`), else the text; `text` is sent as written. Text that is not of the type is `usage` (exit 2) naming the field; whether the model takes the value is the server's to answer (`bad_value`). Only the fields given are sent. A role's flag takes a local path or `@<file id>`, `--ref` again for each file, and the inputs keep the order of the flags.
+
 Rules of the mapping:
 
 - **One name, one meaning.** A parameter of the catalog maps to exactly one field or role, and a field means the same on every model. Where a model has both (Veo through OpenRouter lists `size` beside `aspect_ratio` and `resolution`, and OpenRouter refuses them together), the duplicate is not shown.
@@ -186,8 +188,9 @@ Every sentence of a card comes from the catalog's data (`references.image_durati
 
 The owner wants an agent to know every field of a model before it uses it **(owner)**. The CLI makes that a step it cannot skip, and makes the step cheap:
 
-- The CLI keeps, per machine, the version of every card it has printed (`~/.cache/framy/seen.json`). A card counts as seen only when the CLI printed it whole: `framy model <id>`, a dry run on a model whose current card was not seen yet (the dry run then prints the card with the plan, as `data.card`), and the refusal below.
-- A run on a model whose current card was not printed is refused with `inspect_first` (exit code 8), and the refusal carries the whole card. The agent reads it and runs again. It costs one call the first time a model is used, and again when the model's fields change.
+- The CLI keeps, per machine, the version of every card it has printed (`~/.cache/framy/seen.json`, by server address and model id, found by the short id too). A card counts as seen only when the CLI printed it whole: `framy model <id>`, a dry run on a model whose current card was not seen yet (the dry run then prints the card with the plan, as `data.card`), and the refusal below.
+- A run on a model whose current card was not printed is refused with `inspect_first` (exit code 8), and the refusal carries the whole card. The agent reads it and runs again. It costs one call the first time a model is used, and again when the model's fields change. The gate compares the plan's `card_version` with the one printed, and when they differ asks the card: a card printed since the plan was made counts.
+- `seen.json` is the CLI's to lose: a missing or corrupt file is read as empty and written whole again, which costs one more refusal and nothing else. When the cache folder cannot be written, the gate gives the card with `local_error` (exit 1) and says which folder to fix, rather than refusing with `inspect_first` again and again.
 - Every run's output repeats what the run resolved: each field and where its value came from, and the fields left alone.
 
 ## Paying
@@ -243,8 +246,8 @@ Density is the trade the agent makes: a `high` sheet shows more and costs more o
 | `framy fields` | The vocabulary with meanings |
 | `framy models` | The model list with filters |
 | `framy model <id>` | A model's card |
-| `framy pick` | Models that fit a need (`--kind`, `--can`, `--max-usd`, `--fast`), best first, each with a reason the CLI writes from the list's data |
-| `framy quote` | A plan without running; `--models a,b,c` prices the same run on several |
+| `framy pick` | Models that fit a need (`--kind`, `--can`, `--max-usd`, `--free`; `--fast` ranks the fastest first), best first, at most `--limit` (5), each with a reason the CLI writes from the list's data (`agentapi.Picks`) |
+| `framy quote` | A plan without running, in the grammar of a run; `--models a,b,c` prices the same run on several; the kind is the model's own unless `--kind` says |
 | `framy image`, `framy video` | Make one; one grammar of flags: the prompt, `--model`, the roles, the fields, `--pay`, `--count`, `--continue`, `--dry-run`, `--no-wait`, `--out`, the sheet flags |
 | `framy wait <run>…` | Wait for runs, with a heartbeat and a timeout |
 | `framy get <run>` | A run's state, and its files into `--out` |

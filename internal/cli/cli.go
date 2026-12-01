@@ -189,6 +189,7 @@ type Exec struct {
 	// unknown could not be kept (Once), so running the command again
 	// could start it twice.
 	keyLost string
+	vocab   *agentapi.Fields
 }
 
 // Main runs the command line in env and returns the exit code. A panic is
@@ -306,6 +307,8 @@ func (x *Exec) finish(data any, err error) int {
 		return f.Exit
 	}
 	x.Out.ok(data)
+	// A card written whole counts as seen by the inspect gate (gate.go).
+	x.recordPrinted(data)
 	return 0
 }
 
