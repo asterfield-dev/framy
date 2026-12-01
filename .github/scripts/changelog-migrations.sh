@@ -28,10 +28,14 @@ if [ -z "${added}" ]; then
 fi
 
 # What the changelog says above the release's own section, on one line.
-notes="$(git show "${commit}:CHANGELOG.md" | awk -v ver="## ${base}" '
+# The file is read whole first: awk stops at the release's heading, and a
+# git show still writing into the pipe then dies of SIGPIPE, which pipefail
+# turns into exit 141 once the file is larger than a pipe holds (64 KB).
+changelog="$(git show "${commit}:CHANGELOG.md")"
+notes="$(awk -v ver="## ${base}" '
   index($0, ver) == 1 && (length($0) == length(ver) || substr($0, length(ver) + 1, 1) == " ") { exit }
   { print }
-' | tr '\n' ' ' | tr -s ' ')"
+' <<<"${changelog}" | tr '\n' ' ' | tr -s ' ')"
 
 missing=0
 for path in ${added}; do

@@ -2,7 +2,7 @@
 
 Written on 26 October 2026, before the code, and updated as framy was built. The research behind it is in [research/](research/README.md) (in Russian, with sources).
 
-framy makes images and videos with the models of OpenRouter, OpenAI and Google. The website is the main interface; almost everything it does can also be done in the Mini App and in an ordinary Telegram chat. framy pays for a small free allowance; everything beyond it runs on the person's own keys, at the provider's price, with nothing added on top.
+framy makes images and videos with the models of OpenRouter, OpenAI and Google. The website is the person's main interface; almost everything it does can also be done in the Mini App and in an ordinary Telegram chat. Since 1 December 2026 framy is built around a CLI for AI agents, which uses the same jobs, prices and keys ([agents.md](agents.md)) **(owner)**. framy pays for a small free allowance; everything beyond it runs on the person's own keys, at the provider's price, with nothing added on top.
 
 Marks used below: **(owner)** is a decision of the owner, of 26 October 2026 unless it names another day; **Proposal** is mine and still open to change.
 
@@ -21,12 +21,13 @@ Marks used below: **(owner)** is a decision of the owner, of 26 October 2026 unl
 
 | Surface | What it does | Stage |
 |:--|:--|:--|
-| Site | Composer, model picker, history, settings, provider connections. The main interface **(owner)** | 1 |
+| Site | Composer, model picker, history, settings, provider connections. The person's main interface **(owner)**; where a person signs an agent in and watches its runs | 1 |
 | Mini App | The same frontend on the same origin, opened from the bot | 1, polished in 3 |
 | Group chat | `/img` and `/edit` with a preview, confirmation, progress and the result in the chat **(owner)** | 1 |
 | DM | The same as a group, plus settings and delivery of results made on the site | 1 |
 | Inline mode | The person's past results by `file_id`, a button to the bot's chat, whose panel opens the Mini App | 3 |
 | Guest mode | `@framyin_bot …` in reply to a photo in a chat where framy is not a member | 3 |
+| CLI for agents | `framy`, a command line program made for AI agents, with a skill and the agent API under it; since 1 December 2026 the surface framy is built around **(owner)**. Its contract is [agents.md](agents.md) | 4 |
 
 ## Accounts
 
@@ -1191,6 +1192,11 @@ framy **(owner)**: a frame is both a still and a shot. Written in lowercase ever
    - The `getMessages` patch.
    - DM progress as a rich draft that holds the loop, with Stop.
    - The mask editor.
+4. **Agents** ([agents.md](agents.md), owner, 1 December 2026).
+   - Sign-in for devices, sessions in the settings.
+   - The vocabulary of fields, model cards, quote and runs in it, the payer, sheets.
+   - The `framy` CLI, its skill, install and updates from framy's own server.
+   - Give to your agent, `/agents`, `/llms.txt`.
 
 ## Before code
 

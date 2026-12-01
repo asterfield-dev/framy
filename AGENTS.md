@@ -6,8 +6,10 @@ careful with people's keys, and production-minded.
 ## Project Shape
 
 - framy makes images and videos with the models of OpenRouter, OpenAI and
-  Google. The website is the main interface; almost everything it does also
-  works in the Mini App and in an ordinary Telegram chat. The product is in
+  Google. Since 1 December 2026 it is built around a CLI for AI agents
+  ([`docs/agents.md`](docs/agents.md)); the website is the person's main
+  interface, and almost everything it does also works in the Mini App and in
+  an ordinary Telegram chat. The product is in
   [`docs/design.md`](docs/design.md), the research behind it (in Russian, with
   sources) in [`docs/research/`](docs/research/README.md). Read the design
   before changing behavior.
@@ -35,6 +37,11 @@ careful with people's keys, and production-minded.
   Continue, the settings with the keys of each provider, the default models
   and the DM switch, and the library with the viewer of a run at `/r/<id>`.
   The editor of a result is still to come.
+- Since 1 December 2026 framy is built first as a tool for AI agents: the
+  `framy` CLI (`cmd/framy-cli`), its skill (`skill/framy`) and the agent API
+  under `/api/agent/v1/`. Their contract is [`docs/agents.md`](docs/agents.md)
+  and the wire types `internal/agentapi`; change both together, and read the
+  contract before touching any of them.
 - The service is one Go binary (module `github.com/asterfield-dev/framy`):
   the HTTP server (site, Mini App, API, SSE, OAuth callbacks, provider
   webhooks), the bot, the job workers, the hourly catalog sync and the
