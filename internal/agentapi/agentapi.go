@@ -146,11 +146,17 @@ const (
 // Where a resolved field's value came from, and where a card's default
 // comes from.
 const (
-	SetByYou      = "you"
-	SetByDefault  = "default"
-	SetByInput    = "input"     // aspect from the start frame
-	SetByPlan     = "free_plan" // a field the free plan locks
-	SetByProvider = "provider"  // not sent: the provider decides
+	SetByYou     = "you"
+	SetByDefault = "default"
+	// SetByInput: from the files, as aspect from the start frame or Veo's
+	// 8 s from a reference.
+	SetByInput = "input"
+	SetByPlan  = "free_plan" // a field the free plan locks
+	// SetByDerived: framy chose it to go with another field the agent set,
+	// as aspect 16:9 for --res 4K, which does not come at the default 1:1.
+	// Only a resolved field has it, never a card's default.
+	SetByDerived  = "derived"
+	SetByProvider = "provider" // not sent: the provider decides
 )
 
 // Error codes of the agent API, of device sign-in and of the CLI, beside the
@@ -605,6 +611,8 @@ type Line struct {
 type Meta struct {
 	API int `json:"api"`
 	// Server is the server's version, and the version of the CLI it serves.
+	// It and MinCLI are written alike, without the tag's v: 0.1.0-alpha.12.
+	// The CLI compares them as semantic versions.
 	Server string `json:"server"`
 	// MinCLI is the oldest CLI version the server still serves.
 	MinCLI          string     `json:"min_cli"`
@@ -660,8 +668,21 @@ type Estimate struct {
 	Shown float64 `json:"shown"`
 	// Label is the figure as the person reads it: "about $0.04".
 	Label string `json:"label"`
-	// Note says why the price is only a floor, for from.
+	// Note says why the price is only a floor, for from; on a card's price
+	// of one value, also what else it is priced at, where that is not the
+	// default ("at --aspect 16:9; 4K does not come at 1:1").
 	Note string `json:"note,omitempty"`
+	// Offer is the offer a card's price of one value is priced on, the
+	// first of the model's offers that takes the value.
+	Offer string `json:"offer,omitempty"`
+	// At is what a card's price was taken at beyond the card's defaults:
+	// each field whose value is not the card's default, by its name in the
+	// vocabulary ({"aspect": "16:9"} for a 4K price where 4K does not come
+	// at the default 1:1), and the sample files of a model that cannot run
+	// without, by role with a count ({"ref": 1}). Absent when the price is
+	// at the defaults with no file. Two prices compare only when their At
+	// is the same.
+	At map[string]any `json:"at,omitempty"`
 	// Discount is the share OpenRouter takes off the listed price, 0.4 for
 	// 40%; ListUSD the listed price.
 	Discount float64 `json:"discount,omitempty"`
@@ -734,8 +755,10 @@ type Card struct {
 
 // PaySource is one way to pay for a model.
 type PaySource struct {
-	Source    string `json:"source"` // free, openrouter, openai, gemini
-	Offer     string `json:"offer,omitempty"`
+	Source string `json:"source"` // free, openrouter, openai, gemini
+	Offer  string `json:"offer,omitempty"`
+	// Connected: the person has a key at the provider; for free, someone is
+	// signed in, since the allowance is everyone's.
 	Connected bool   `json:"connected"`
 	Last4     string `json:"last4,omitempty"`
 	// Status is the connection's status (valid, verified, needs_billing,

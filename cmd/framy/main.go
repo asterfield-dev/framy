@@ -18,6 +18,7 @@ import (
 	"github.com/asterfield-dev/tg"
 
 	catalogfiles "github.com/asterfield-dev/framy/catalog"
+	"github.com/asterfield-dev/framy/internal/agent"
 	"github.com/asterfield-dev/framy/internal/anim"
 	"github.com/asterfield-dev/framy/internal/api"
 	"github.com/asterfield-dev/framy/internal/auth"
@@ -318,6 +319,12 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	if err != nil {
 		return err
 	}
+	// The agent API (docs/agents.md): the vocabulary, the model list and
+	// the cards, for anyone; the rest of it needs a person.
+	agentAPI := agent.New(agent.Config{
+		Store: store, Vocabulary: catalogFiles.Vocabulary, Person: signIn.Identify, Keys: people, Allowance: allowance,
+		Version: version, Log: log.With("component", "agent"),
+	})
 	// The listener ends with ctx, and ends every open stream with it, so that
 	// a stop is not held up by a connection that has no end of its own.
 	go jobAPI.Run(ctx)
@@ -330,7 +337,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		return err
 	}
 	mountSite(site, siteRoutes{
-		app: app, signIn: signIn, health: http.HandlerFunc(checks.Public), connect: connector, share: share, api: jobAPI,
+		app: app, signIn: signIn, health: http.HandlerFunc(checks.Public), connect: connector, share: share, api: jobAPI, agent: agentAPI,
 		hooks: cfg.Hooks, pool: store.Pool(), queue: queue, log: log,
 	})
 
