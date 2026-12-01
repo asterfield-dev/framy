@@ -30,8 +30,9 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   sheet shows, what was asked for it and when. A release before it passes
   sheets by, counts them in storage and deletes them with the account; a
   sheet of a file such a release deletes goes at the next hourly sweep of a
-  release with it. The widened `asset_kind_check` is `NOT VALID`; a later
-  migration validates it.
+  release with it. Its checks, the widened `asset_kind_check` and the four
+  on the new columns, go in `NOT VALID` and scan no row; a later migration
+  validates them.
 
 ## v0.1.0-alpha.11 - 2026-12-01
 

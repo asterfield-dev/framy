@@ -22,17 +22,25 @@
 -- them with the account, as it should. It does not delete a sheet with a
 -- file it shows: while it runs beside the test bot on this schema, such a
 -- sheet stays until a release with this migration sweeps the sheets whose
--- files are gone, within the hour. NOT VALID skips the scan of rows that
--- already hold the narrower check; a later migration validates it, as
--- AGENTS.md asks. The unique index is on a column that no row has yet.
+-- files are gone, within the hour. Every CHECK here, the wider kind and the
+-- four that tie the new columns to it, goes in NOT VALID, so adding it
+-- scans no row under the table's lock; a later migration validates them,
+-- as AGENTS.md asks. The columns come bare and NULL, which rewrites
+-- nothing, and the unique index is on a column that no row has yet.
 ALTER TABLE asset DROP CONSTRAINT asset_kind_check;
 ALTER TABLE asset ADD CONSTRAINT asset_kind_check CHECK (kind IN ('upload', 'result', 'joined', 'sheet')) NOT VALID;
 
 ALTER TABLE asset
-  ADD COLUMN sheet_of BIGINT[] CHECK (sheet_of IS NULL OR kind = 'sheet'),
-  ADD COLUMN sheet_key BYTEA CHECK (sheet_key IS NULL OR (kind = 'sheet' AND octet_length(sheet_key) = 32)),
-  ADD COLUMN sheet_cells JSONB CHECK (sheet_cells IS NULL OR kind = 'sheet'),
-  ADD COLUMN sheet_used_at TIMESTAMPTZ CHECK (sheet_used_at IS NULL OR kind = 'sheet');
+  ADD COLUMN sheet_of BIGINT[],
+  ADD COLUMN sheet_key BYTEA,
+  ADD COLUMN sheet_cells JSONB,
+  ADD COLUMN sheet_used_at TIMESTAMPTZ;
+
+ALTER TABLE asset
+  ADD CONSTRAINT asset_sheet_of_check CHECK (sheet_of IS NULL OR kind = 'sheet') NOT VALID,
+  ADD CONSTRAINT asset_sheet_key_check CHECK (sheet_key IS NULL OR (kind = 'sheet' AND octet_length(sheet_key) = 32)) NOT VALID,
+  ADD CONSTRAINT asset_sheet_cells_check CHECK (sheet_cells IS NULL OR kind = 'sheet') NOT VALID,
+  ADD CONSTRAINT asset_sheet_used_at_check CHECK (sheet_used_at IS NULL OR kind = 'sheet') NOT VALID;
 
 CREATE UNIQUE INDEX asset_sheet_key ON asset (user_id, sheet_key) WHERE sheet_key IS NOT NULL;
 CREATE INDEX asset_sheet_of ON asset USING gin (sheet_of) WHERE sheet_of IS NOT NULL;
