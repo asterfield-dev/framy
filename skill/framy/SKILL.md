@@ -13,7 +13,7 @@ metadata:
 
 1. `framy status`. Exit 3 with `sign_in` means nobody is signed in.
 2. `framy login --json` ends at once with exit 3 (`authorization_pending`); `error.extra` has `verification_uri_complete`, `user_code` and `resumed`. Give the person the link and the code. They open the link, check that the page shows the same code, and confirm. If the person sees your words only when your turn ends, give them in your reply, end the turn, and do step 3 in the next one.
-3. `framy login --json` again waits up to 100 s on the same code. Exit 0 means signed in. Exit 3 with `resumed: true` means not confirmed yet: run it again. Exit 3 with `resumed: false` is a new code, because the old one expired after 10 minutes: give the person the new link and code. `access_denied` means the person refused: ask them before you start again.
+3. `framy login --json` again waits up to 100 s on the same code. Exit 0 means signed in. Exit 3 with `resumed: true` means not confirmed yet: run it again, and remind the person of the link after a few rounds. Exit 3 with `resumed: false` is a new code, because the old one expired after 10 minutes: give the person the new link and code. `access_denied` means the person refused: ask them before you start again.
 4. Never ask for, print or copy the token.
 
 ## The pipeline

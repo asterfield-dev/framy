@@ -412,7 +412,7 @@ func TestSkillCommandLine(t *testing.T) {
 	for _, f := range help.Flags {
 		names = append(names, f.Name)
 	}
-	if strings.Join(names, " ") != "--agent --dir --force --json" {
+	if strings.Join(names, " ") != "--agent --dir --force --json --text" {
 		t.Errorf("flags %v", names)
 	}
 }
