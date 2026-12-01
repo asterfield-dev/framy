@@ -15,6 +15,7 @@ import { signIn, refreshMe, generate, netState, closeMini, keepPrompt, jobsOf } 
 import { mountCutter, openCut } from "./clips.js";
 import { mountPrefs, openPrefs, renderPrefs, prefsOpen, oauthResult, oauthBack } from "./prefs.js";
 import { mountLibrary, mountViewer, mountFull, tabs, go, route, libMe } from "./library.js";
+import { mountLink, linkMe } from "./link.js";
 import { takeDraft, keepDraft } from "./draft.js";
 import { MARK, FATAL, LANGS } from "assets:lists";
 
@@ -90,7 +91,7 @@ function mount() {
       h("main", { class: "create", id: "create" }, h("h1", { class: "sr" }, t("tab.create")), mountComposer(), h("section", { class: "stage", id: "stage", "aria-label": t("stage.label") }),
         // What a screen reader hears of a run; the stage is drawn anew, so it stands beside it.
         h("p", { class: "sr", id: "stageSay", role: "status" })),
-      mountLibrary()),
+      mountLibrary(), mountLink()),
     h("div", { class: "scrim", id: "scrim", hidden: true, onclick: () => closeSheets() }),
     mountPicker(),
     h("section", { class: "sheet half", id: "tune", hidden: true, "aria-labelledby": "tuneTitle", role: "dialog", "aria-modal": "true" },
@@ -250,7 +251,7 @@ async function main() {
     window.dispatchEvent(new Event("framy:me"));
   });
 
-  addEventListener("framy:me", () => { renderTop(); render(); libMe(); if (prefsOpen()) { if (S.signed) renderPrefs(); else closeSheets(true); } });
+  addEventListener("framy:me", () => { renderTop(); render(); libMe(); linkMe(); if (prefsOpen()) { if (S.signed) renderPrefs(); else closeSheets(true); } });
   // Back on the page after a while: the free counts and the keys may have changed elsewhere.
   let hidAt = 0;
   document.addEventListener("visibilitychange", () => {

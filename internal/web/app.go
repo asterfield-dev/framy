@@ -113,11 +113,15 @@ func (a *App) CSP() map[string][]string {
 }
 
 // Mount registers the page and the assets on the server. The page answers
-// at the addresses of its views too: the library, and one run of it at
-// /r/<job id>, which the page opens for whoever owns that job.
+// at the addresses of its views too: the library, one run of it at
+// /r/<job id>, which the page opens for whoever owns that job, and /link,
+// where a person confirms the code `framy login` shows (docs/agents.md,
+// Sign-in). The code is in the query (?c=KXWP-RTMB), which the page reads
+// itself: the server never looks at it.
 func (a *App) Mount(s *Server) {
 	s.Handle("GET /{$}", http.HandlerFunc(a.servePage))
 	s.Handle("GET /library", http.HandlerFunc(a.servePage))
+	s.Handle("GET /link", http.HandlerFunc(a.servePage))
 	s.Handle("GET /r/{id}", http.HandlerFunc(a.serveRun))
 	s.Handle("GET /assets/", http.HandlerFunc(a.serveAsset))
 }

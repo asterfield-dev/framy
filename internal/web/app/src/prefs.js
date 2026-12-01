@@ -2,7 +2,7 @@
 // the DM, the currency, the language and the account. Each change goes to
 // the server first; the sheet shows what it said.
 import { $, $$, h, ic, keepFocus } from "./dom.js";
-import { t, lang, fmtNum, fmtIn, fmtInSecs, fmtTime, fmtCurrency } from "./i18n.js";
+import { t, lang, fmtNum, fmtIn, fmtInSecs, fmtTime, fmtCurrency, fmtDay, fmtAt } from "./i18n.js";
 import { api } from "./api.js";
 import { S, connection, autoModel, ownDefault, reopenText } from "./state.js";
 import { C, PNAME, provMark, vname } from "./catalog.js";
@@ -56,7 +56,7 @@ export function openPrefs(p) {
   const fresh = $("#prefs").hidden;
   openSheet("#prefs");
   // Keys may have changed in another tab or in the bot: the sheet redraws when the answer is in.
-  if (fresh) refreshMe();
+  if (fresh) { refreshMe(); loadSessions(); }
   if (fresh) $$("#prefsBody > *").slice(0, 8).forEach((el, i) => anim(el, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: DUR.m, delay: 90 + i * 30, fill: "backwards" }));
   if (!p) return;
   setTimeout(() => {
@@ -470,15 +470,56 @@ function lost(e) {
 }
 
 // Whose account this is, by the name and picture of the Telegram sign-in:
-// a key saved here goes to this account. The site signs out here; the Mini
-// App is signed in by Telegram for as long as it is open.
+// a key saved here goes to this account. The site signs out in its row of
+// the sessions below, or everywhere here; the Mini App is signed in by
+// Telegram for as long as it is open.
 function whoRow() {
   const me = S.me, name = (me.name || "").trim();
   const av = me.photo_url ? h("img", { class: "av", src: me.photo_url, alt: "", referrerpolicy: "no-referrer" }) : h("span", { class: "av", "aria-hidden": "true" }, (name || "?").slice(0, 1).toUpperCase());
   if (S.mini) return sheetRow("out", av, name || t("prefs.signed_tg"), name ? t("prefs.signed_tg") : "");
   return sheetRow("out", av, name || t("prefs.signed_tg"), t("prefs.signed_sub"),
-    h("button", { type: "button", onclick: async () => { await signOut(); if (!S.signed) closeSheets(); } }, t("auth.signout")),
     h("button", { type: "button", onclick: async () => { await signOutAll(); if (!S.signed) closeSheets(); } }, t("auth.signout_all")));
+}
+
+/* Devices and agents: every session of the person on this stack (GET /api/sessions), the browsers, the
+   Mini App and the agents, each with a button to end it (DELETE /api/sessions/<id>). The one the page
+   runs on is tagged and signs out instead; it stands first, and is drawn before the list arrives, so
+   the way out never waits for a request. The label and the client of an agent are what the device
+   wrote of itself: shown as text, as the server kept them. */
+const SESS = { list: null, failed: false, busy: new Set() };
+const KIND = { site: ["browser", "prefs.dev_site"], miniapp: ["phone", "prefs.dev_miniapp"], cli: ["terminal", "prefs.dev_cli"] };
+async function loadSessions() {
+  try { SESS.list = (await api("/api/sessions")).sessions || []; SESS.failed = false; }
+  catch (e) { if (gone(e)) return lost(e); SESS.failed = true; }
+  if (prefsOpen()) update();
+}
+async function endSession(s) {
+  if (SESS.busy.has(s.id)) return;
+  update(() => { SESS.busy.add(s.id); });
+  try { await api("/api/sessions/" + s.id, { method: "DELETE" }); }
+  catch (e) {
+    if (gone(e)) { SESS.busy.delete(s.id); return lost(e); }
+    // Gone already, from another tab or by itself, is what the person wanted.
+    if (e.status !== 404) { update(() => { SESS.busy.delete(s.id); }); toast(t(e.code === "network" ? "err.network" : "err.busy")); return; }
+  }
+  update(() => { SESS.busy.delete(s.id); SESS.list = (SESS.list || []).filter((x) => x.id !== s.id); });
+}
+function sessionRow(s) {
+  const [icon, key] = KIND[s.kind] || KIND.site, kind = t(key), title = s.label || s.client || kind;
+  const first = [title === kind ? "" : kind, s.label ? s.client : ""].filter(Boolean).join(" · ");
+  const made = s.created_at ? t("prefs.dev_created", { when: fmtDay(Date.parse(s.created_at), new Date(s.created_at).getFullYear() !== new Date().getFullYear()) }) : "";
+  const used = s.last_used_at ? t("prefs.dev_used", { when: fmtAt(Date.parse(s.last_used_at)) }) : "";
+  const times = [made, used].filter(Boolean).join(" · ");
+  const btn = s.current ? (S.mini ? null : h("button", { type: "button", onclick: async () => { await signOut(); if (!S.signed) closeSheets(); } }, t("auth.signout")))
+    : h("button", { type: "button", disabled: SESS.busy.has(s.id), "aria-label": t("prefs.dev_end_of", { name: title }), onclick: () => endSession(s) }, t("prefs.dev_end"));
+  return sheetRow("sess-" + (s.id || "here"), ic(icon), [h("bdi", { dir: "auto" }, title), s.current ? h("span", { class: "here" }, t("prefs.dev_here")) : null],
+    [h("bdi", { dir: "auto" }, first), times ? h("small", { class: "spent" }, times) : null], btn);
+}
+function sessionRows() {
+  const all = SESS.list || [], cur = all.find((s) => s.current);
+  const rows = [cur || { id: "", kind: S.mini ? "miniapp" : "site", current: true }, ...all.filter((s) => s !== cur)].map(sessionRow);
+  if (SESS.failed) rows.push(sheetRow("sess-fail", ic("warn"), t("prefs.dev_failed"), "", h("button", { type: "button", onclick: loadSessions }, t("act.retry"))));
+  return rows;
 }
 
 // The sheet is drawn anew on every change: the control the keyboard was on,
@@ -513,6 +554,8 @@ function drawPrefs() {
     h("p", { class: "note", "data-k": "n-cur" }, t("prefs.currency_note")),
     h("div", { class: "group", "data-k": "g-lang" }, t("prefs.language")),
     sheetRow("lang", ic("info"), t("prefs.lang_row"), t("prefs.lang_sub"), sel),
+    h("div", { class: "group", "data-k": "g-dev" }, t("prefs.devices")),
+    ...sessionRows(),
     h("div", { class: "group", "data-k": "g-acc" }, t("prefs.account")),
     st ? sheetRow("store", ic("stack"), t("prefs.stored", { n: fmtNum(st.files) }), t("prefs.stored_sub", { size: size(st.bytes) })) : null,
     whoRow(),
