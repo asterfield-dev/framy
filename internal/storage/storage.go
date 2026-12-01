@@ -170,7 +170,7 @@ type Store struct {
 	bucketOwed bool
 
 	// drawing are the contact sheets being drawn, and strays the objects
-	// under sheet/ the last sweep found no row for (SweepSheets).
+	// under sheet/ the last sweep found no row for (SweepStraySheets).
 	drawing flights
 	strayMu sync.Mutex
 	strays  map[string]bool

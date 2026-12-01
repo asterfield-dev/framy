@@ -573,12 +573,29 @@ func TestASheetOfAFileDeletedMeanwhileIsNotKept(t *testing.T) {
 	h.workIsEmpty(t)
 }
 
+// The test bot keeps its sheets under its prefix, and sweeps the objects
+// there that no row names, not production's.
 func TestATestBotsSheetIsUnderItsPrefix(t *testing.T) {
 	h := newHarness(t, storage.Config{Media: converter(t), Prefix: "test/"})
+	ctx := context.Background()
 	pic := keep(t, h, alice, 0, "test/in/p.png", "image/png", solidPNG(t, 64, 64, color.NRGBA{R: 200, A: 255}), 64, 64)
-	sh, err := h.store.Sheet(context.Background(), context.Background(), alice, storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}, nil)
+	sh, err := h.store.Sheet(ctx, ctx, alice, storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}, nil)
 	if err != nil || !strings.HasPrefix(sh.Asset.Key, "test/sheet/") {
 		t.Errorf("%+v, %v", sh, err)
+	}
+	ours, theirs := "test/sheet/stray.jpg", "sheet/stray.jpg"
+	for _, key := range []string{ours, theirs} {
+		h.bucket.Put(key, r2test.Object{Data: []byte("jpeg"), ContentType: "image/jpeg"})
+	}
+	for i, want := range []int{0, 1} {
+		if n, err := h.store.SweepStraySheets(ctx); err != nil || n != want {
+			t.Fatalf("sweep %d: %d, %v", i+1, n, err)
+		}
+	}
+	for key, want := range map[string]bool{ours: false, theirs: true, sh.Asset.Key: true} {
+		if _, ok := h.bucket.Get(key); ok != want {
+			t.Errorf("%s in the bucket: %v", key, ok)
+		}
 	}
 }
 
@@ -774,7 +791,7 @@ func usedAgo(t *testing.T, h *harness, id int64, ago time.Duration) {
 
 // A sheet lives a day after it was last asked for, unless a job takes it;
 // one that shows a file no longer there goes at once; an object with no
-// row goes at the second sweep that finds it.
+// row goes at the second look for strays that finds it.
 func TestTheSweepTakesSheetsNobodyAsksFor(t *testing.T) {
 	h := newHarness(t, storage.Config{Media: converter(t)})
 	ctx := context.Background()
@@ -813,6 +830,9 @@ func TestTheSweepTakesSheetsNobodyAsksFor(t *testing.T) {
 	if n, err := h.store.SweepSheets(ctx, storage.SheetTTL); err != nil || n != 2 {
 		t.Fatalf("swept %d, %v; want the old sheet and the one of a file gone", n, err)
 	}
+	if n, err := h.store.SweepStraySheets(ctx); err != nil || n != 0 {
+		t.Fatalf("the first look for strays: %d, %v", n, err)
+	}
 	for id, want := range map[int64]bool{old.Asset.ID: false, orphan.Asset.ID: false, asked.Asset.ID: true, taken.Asset.ID: true} {
 		if h.assetExists(t, id) != want {
 			t.Errorf("sheet %d is there: %v", id, !want)
@@ -823,9 +843,9 @@ func TestTheSweepTakesSheetsNobodyAsksFor(t *testing.T) {
 			t.Errorf("%s in the bucket: %v", key, ok)
 		}
 	}
-	// The next sweep takes the stray object, and nothing else.
-	if n, err := h.store.SweepSheets(ctx, storage.SheetTTL); err != nil || n != 1 {
-		t.Fatalf("the second sweep: %d, %v", n, err)
+	// The next look takes the stray object, and nothing else.
+	if n, err := h.store.SweepStraySheets(ctx); err != nil || n != 1 {
+		t.Fatalf("the second look for strays: %d, %v", n, err)
 	}
 	if _, ok := h.bucket.Get(stray); ok {
 		t.Error("the stray object stayed")

@@ -432,6 +432,11 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	if keep.unused {
 		workers.Go(func() { sweepUnused(ctx, queue, files, log) })
 	}
+	if files != nil {
+		// What a drawing left under the stack's own prefix: the test bot's
+		// too, though it keeps no shared table.
+		workers.Go(func() { sweepStraySheets(ctx, files, log) })
+	}
 	if keep.sessions {
 		workers.Go(func() { sweepSessions(ctx, signIn, log) })
 	}
@@ -722,6 +727,26 @@ func sweepUnused(ctx context.Context, queue *jobs.Queue, files *storage.Store, l
 			} else if n > 0 {
 				log.Info("swept contact sheets", "count", n)
 			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+// sweepStraySheets deletes the contact sheets' objects no row names under
+// the stack's prefix (storage.Store.SweepStraySheets): at start and every
+// hour.
+func sweepStraySheets(ctx context.Context, files *storage.Store, log *slog.Logger) {
+	tick := time.NewTicker(time.Hour)
+	defer tick.Stop()
+	for {
+		if n, err := files.SweepStraySheets(ctx); err != nil {
+			log.Error("sweep contact sheets no row names", "swept", n, "error", err)
+		} else if n > 0 {
+			log.Info("swept contact sheets no row names", "count", n)
 		}
 		select {
 		case <-ctx.Done():

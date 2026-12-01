@@ -586,8 +586,7 @@ const sheetSwept = `s.kind = 'sheet' AND (
 // SweepSheets deletes the sheets sheetSwept names, age being SheetTTL in
 // production, each object before its row and under the row's lock, so a
 // request finding the sheet at that moment either keeps it first or draws
-// it again. An object under sheet/ that no row names, left by a drawing
-// that stopped between the two, goes once two sweeps have found it so. It
+// it again. The rows are every stack's, so production sweeps them. It
 // returns how many went.
 func (s *Store) SweepSheets(ctx context.Context, age time.Duration) (int, error) {
 	n := 0
@@ -617,8 +616,7 @@ func (s *Store) SweepSheets(ctx context.Context, age time.Duration) (int, error)
 		}
 		after = ids[len(ids)-1]
 	}
-	strays, err := s.sweepStraySheets(ctx)
-	return n + strays, err
+	return n, nil
 }
 
 func (s *Store) sweepSheet(ctx context.Context, id int64, age time.Duration) (bool, error) {
@@ -646,10 +644,12 @@ func (s *Store) sweepSheet(ctx context.Context, id int64, age time.Duration) (bo
 	return gone, err
 }
 
-// sweepStraySheets deletes the objects under sheet/ that no row named at
-// this sweep or the one before. A drawing writes its object a moment
-// before its row, so one sweep may find a sheet on its way.
-func (s *Store) sweepStraySheets(ctx context.Context) (int, error) {
+// SweepStraySheets deletes the objects under the stack's own sheet/ that
+// no row named at this sweep or the one before: what a drawing that
+// stopped between its object and its row left. A drawing writes its
+// object a moment before its row, so one sweep may find a sheet on its
+// way. Every stack sweeps its own prefix. It returns how many went.
+func (s *Store) SweepStraySheets(ctx context.Context) (int, error) {
 	keys, err := s.bucket.List(ctx, s.cfg.Prefix+"sheet/")
 	if err != nil {
 		return 0, err
