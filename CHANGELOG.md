@@ -22,7 +22,9 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   one picture instead of many and name "the third". The sheet is kept as the
   person's file for 24 hours after it was last asked for, counted in their
   storage and deleted with the account or with any file it shows; the same
-  request finds it again instead of drawing it twice.
+  request finds it again instead of drawing it twice. An answer comes
+  within 90 s: a sheet still being drawn then is 503 `busy`, and the same
+  request asked again joins the drawing or gets the sheet.
 
 ### Migrations
 
