@@ -86,6 +86,9 @@ type Env struct {
 	// Heartbeat is how often a command that waits writes a heartbeat
 	// line; 0 is every 30 s.
 	Heartbeat time.Duration
+	// StreamIdle is how long the stream of a wait may be silent before it
+	// is opened again; 0 is 70 s.
+	StreamIdle time.Duration
 }
 
 // OSEnv is the environment of this process.

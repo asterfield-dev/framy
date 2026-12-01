@@ -315,6 +315,9 @@ type fakeClock struct {
 
 func (c *fakeClock) Now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.now }
 
+// advance moves the clock on, as time passing while a stream goes.
+func (c *fakeClock) advance(d time.Duration) { c.mu.Lock(); defer c.mu.Unlock(); c.now = c.now.Add(d) }
+
 func (c *fakeClock) Sleep(ctx context.Context, d time.Duration) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -344,8 +347,9 @@ type harness struct {
 	// noHome runs without $HOME and without the test's folders, as a
 	// sandbox does: the CLI has no folder of its own.
 	noHome bool
-	// heartbeat is Env.Heartbeat.
-	heartbeat time.Duration
+	// heartbeat is Env.Heartbeat, streamIdle Env.StreamIdle.
+	heartbeat  time.Duration
+	streamIdle time.Duration
 }
 
 func newHarness(t *testing.T) *harness {
@@ -418,7 +422,8 @@ func (h *harness) run(args ...string) result {
 			h.opened = append(h.opened, link)
 			return nil
 		},
-		Heartbeat: h.heartbeat,
+		Heartbeat:  h.heartbeat,
+		StreamIdle: h.streamIdle,
 	}
 	if h.noHome {
 		env.Paths, env.Home = nil, ""

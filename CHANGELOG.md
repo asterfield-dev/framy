@@ -144,17 +144,24 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - **Runs are waited for and their files downloaded.** `framy image` and
   `framy video` wait for the run they start unless `--no-wait`, and
   `framy wait <runs>` waits for any of the person's runs: one stream for
-  all of them, a line on every change, a heartbeat every 30 s, and each
-  run's files in `--out` (`./framy-out`) as `<run>-<n>.<ext>` the moment
-  it ends. When the person holds every stream, or framy restarts, the CLI
-  asks every 3 seconds instead. At `--timeout` (100 s for the whole
-  command) runs still going end the wait with `wait_timeout`, exit 7, and
-  `framy wait` on them as the hint; a failed run ends it with its job's
-  code. Waiting again fetches only the files that are missing, and a
+  all of them, a line on every change, a heartbeat every 30 s while runs
+  go on or their files come, and each run's files in `--out`
+  (`./framy-out`) as `<run>-<n>.<ext>` the moment it ends. A folder that
+  cannot take the files stops the run before its quote, not after it is
+  paid. When the person holds every stream, framy restarts, or a stream
+  goes silent for 70 s, the CLI opens it again or asks every 3 seconds
+  instead. At `--timeout` (100 s for the whole command) runs still going,
+  or files not all downloaded, end the wait with `wait_timeout`, exit 7,
+  and `framy wait` on them as the hint; a failed run ends it with its
+  job's code, and a sign-in keeps `framy login` as its hint. Waiting again
+  fetches only the files that are missing and goes on from where a cut
+  download stopped (`Range`), so a large clip comes over several waits; a
   download link that ran out is had anew. `framy get` shows a run and
-  downloads its results, `framy jobs` lists the person's runs
-  (`--running` for queued and running together), and `framy cancel`
-  cancels a run's queued jobs.
+  downloads its results, giving the run with the error when a download
+  fails; `framy jobs` lists the person's runs (`--running` for queued and
+  running together, without missing a run that starts between the two);
+  and `framy cancel` cancels a run's queued jobs, and a second cancel is
+  not an error.
 - **Agents sign in with a device code.** `framy login` asks for a code, the
   person confirms it on the site, and the CLI gets a token of its own
   (`fy_…`) that lasts 90 days from its last use. The token reaches only the

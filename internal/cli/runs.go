@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -108,30 +109,48 @@ var getCmd = &Command{
 		o := &waitOpts{}
 		fs.StringVar(&o.out, "out", "", "the `folder` the files go into (default: framy config's out, ./framy-out)")
 		return func(ctx context.Context, x *Exec) (any, error) {
-			ids, err := runIDs(x.Args)
-			if err != nil {
-				return nil, err
-			}
-			c, err := x.SignedIn()
-			if err != nil {
-				return nil, err
-			}
-			var r agentapi.Run
-			if err := c.Do(ctx, client.Request{Method: http.MethodGet, Path: runPath(ids[0], ""), Auth: client.Bearer}, &r); err != nil {
-				return nil, err
-			}
-			normRun(&r)
-			dir, err := x.outDir(o)
-			if err != nil {
-				return nil, err
-			}
-			files, joined, err := x.fetchRun(ctx, c, r, dir)
-			if err != nil {
-				return nil, err
-			}
-			return runOut{RunResult: agentapi.RunResult{Run: r, Files: files, Joined: joined}}, nil
+			return getCommand(ctx, x, o)
 		}
 	},
+}
+
+// getCommand is framy get: the run, and its files. A download that failed
+// gives the run with the error, as a wait does; one the command's time ran
+// out on is wait_timeout, and framy get again goes on from where it
+// stopped.
+func getCommand(ctx context.Context, x *Exec, o *waitOpts) (any, error) {
+	ids, err := runIDs(x.Args)
+	if err != nil {
+		return nil, err
+	}
+	c, err := x.SignedIn()
+	if err != nil {
+		return nil, err
+	}
+	// Found before anything is asked: a config.json it cannot read stops
+	// it here. The folder is made only for a run with files.
+	dir, err := x.outFolder(o)
+	if err != nil {
+		return nil, err
+	}
+	var r agentapi.Run
+	if err := c.Do(ctx, client.Request{Method: http.MethodGet, Path: runPath(ids[0], ""), Auth: client.Bearer}, &r); err != nil {
+		return nil, err
+	}
+	normRun(&r)
+	files, joined, err := x.fetchRun(ctx, c, r, dir)
+	out := runOut{RunResult: agentapi.RunResult{Run: r, Files: list(files), Joined: joined}}
+	if err == nil {
+		return out, nil
+	}
+	if cutOff(ctx, err) {
+		f := fail(agentapi.ErrWaitTimeout, "the files of run %d did not all download in the time the command has; framy get again goes on from where they stopped", r.ID)
+		f.Runs = []int64{r.ID}
+		err = f
+	}
+	f := x.failure(err)
+	f.data = out
+	return nil, f
 }
 
 // runPath is the route of a run, and of what follows it.
@@ -161,6 +180,15 @@ var cancelCmd = &Command{
 			var r agentapi.Run
 			err = c.Do(ctx, client.Request{Method: http.MethodPost, Path: runPath(ids[0], "/cancel"), Auth: client.Bearer, Idempotent: true}, &r)
 			if client.IsCode(err, agentapi.ErrJobRunning) {
+				// Nothing queued is left. A cancel before (the agent's, or
+				// this one's own whose answer was lost) may have cancelled
+				// what was: then the cancel is done.
+				var now agentapi.Run
+				if gerr := c.Do(ctx, client.Request{Method: http.MethodGet, Path: runPath(ids[0], ""), Auth: client.Bearer}, &now); gerr == nil &&
+					slices.ContainsFunc(now.Jobs, func(j agentapi.Job) bool { return j.Status == agentapi.StatusCancelled }) {
+					normRun(&now)
+					return cancelOut{RunResult: agentapi.RunResult{Run: now, Files: []string{}}}, nil
+				}
 				f := x.failure(err)
 				f.Hint = "framy wait " + strconv.FormatInt(ids[0], 10)
 				return nil, f
@@ -257,20 +285,26 @@ func listRuns(ctx context.Context, c *client.Client, status string, limit int, b
 }
 
 // runningRuns is a page of the runs queued or running: a page of each,
-// merged newest first. A page covers its runs down to its own before, so
-// the merged page keeps the runs down to the higher of the two and the
-// next starts there; nothing between is skipped.
+// merged newest first. Queued is asked first: a run only moves on, so one
+// that starts between the two asks is in both and keeps the later state,
+// where asking running first would miss it, the very run framy jobs
+// --running is the hint to find after a lost answer. A page covers its runs
+// down to its own before, so the merged page keeps the runs down to the
+// higher of the two and the next starts there; nothing between is skipped.
 func runningRuns(ctx context.Context, c *client.Client, limit int, before int64) (agentapi.Runs, error) {
-	var all []agentapi.Run
+	byID := map[int64]agentapi.Run{}
 	var floor int64
-	for _, status := range []string{agentapi.StatusRunning, agentapi.StatusQueued} {
+	for _, status := range []string{agentapi.StatusQueued, agentapi.StatusRunning} {
 		page, err := listRuns(ctx, c, status, limit, before)
 		if err != nil {
 			return agentapi.Runs{}, err
 		}
-		all = append(all, page.Runs...)
+		for _, r := range page.Runs {
+			byID[r.ID] = r
+		}
 		floor = max(floor, page.Before)
 	}
+	all := slices.Collect(maps.Values(byID))
 	slices.SortFunc(all, func(a, b agentapi.Run) int { return cmp.Compare(b.ID, a.ID) })
 	out := agentapi.Runs{Runs: []agentapi.Run{}}
 	for _, r := range all {
