@@ -811,10 +811,10 @@ type Plan struct {
 	Model string `json:"model"`
 	Kind  string `json:"kind"`
 	Payer Payer  `json:"payer"`
-	// Fields are the fields of the run's offer that apply to it, each with
-	// its value and where it came from; a field framy sends nothing for is
-	// set_by provider with no value. Unused are the offer's fields the
-	// agent did not set.
+	// Fields are the fields of the run's offer that the run sends, each
+	// with its value and where it came from (you, default, input,
+	// free_plan). Unused are the offer's other fields: framy sends nothing
+	// for them, and the provider decides them.
 	Fields   []ResolvedField `json:"fields"`
 	Unused   []string        `json:"unused,omitempty"`
 	Inputs   []Input         `json:"inputs,omitempty"`

@@ -4,6 +4,7 @@ package agent
 import (
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,13 +44,16 @@ func TestAQuoteIsTheSitesJob(t *testing.T) {
 		site   map[string]any
 		frames int
 		fields map[string]want
+		// unused are fields framy sends nothing for.
+		unused []string
 	}{{
 		name:  "fields of their own params",
 		req:   agentapi.RunRequest{Model: "veo-3.1", Fields: map[string]any{"aspect": "9:16", "res": "1080p", "duration": 8, "sound": false}},
 		conns: []string{catalog.OpenRouter},
 		site: map[string]any{"offer": "openrouter:google/veo-3.1", "settings": map[string]any{
 			"aspect_ratio": "9:16", "resolution": "1080p", "duration": 8, "generate_audio": false}},
-		fields: map[string]want{"aspect": {"9:16", agentapi.SetByYou}, "duration": {8.0, agentapi.SetByYou}, "seed": {nil, agentapi.SetByProvider}},
+		fields: map[string]want{"aspect": {"9:16", agentapi.SetByYou}, "duration": {8.0, agentapi.SetByYou}},
+		unused: []string{"seed"},
 	}, {
 		name:   "two fields of one size",
 		req:    agentapi.RunRequest{Model: gptImage, Pay: agentapi.PayOpenAI, Fields: map[string]any{"aspect": "16:9", "res": "2K"}},
@@ -68,6 +72,12 @@ func TestAQuoteIsTheSitesJob(t *testing.T) {
 		conns:  []string{catalog.OpenRouter},
 		site:   map[string]any{"offer": "openrouter:google/veo-3.1", "settings": map[string]any{"negativePrompt": "people"}},
 		fields: map[string]want{"avoid": {"people", agentapi.SetByYou}},
+	}, {
+		name:   "a whole number",
+		req:    agentapi.RunRequest{Model: veo, Fields: map[string]any{"seed": 42}},
+		conns:  []string{catalog.OpenRouter},
+		site:   map[string]any{"offer": "openrouter:google/veo-3.1", "settings": map[string]any{"seed": 42}},
+		fields: map[string]want{"seed": {42.0, agentapi.SetByYou}},
 	}, {
 		name:   "a count one call makes",
 		req:    agentapi.RunRequest{Model: gptImage, Pay: agentapi.PayOpenAI, Fields: map[string]any{"count": 3}},
@@ -105,7 +115,8 @@ func TestAQuoteIsTheSitesJob(t *testing.T) {
 		name:   "the free plan",
 		req:    agentapi.RunRequest{Model: mai},
 		site:   map[string]any{"offer": "openrouter:microsoft/mai-image-2.6-flash", "pay": "free", "settings": map[string]any{}},
-		fields: map[string]want{"count": {1.0, agentapi.SetByDefault}, "aspect": {nil, agentapi.SetByProvider}},
+		fields: map[string]want{"count": {1.0, agentapi.SetByDefault}},
+		unused: []string{"aspect"},
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newWorld(t)
@@ -138,7 +149,7 @@ func TestAQuoteIsTheSitesJob(t *testing.T) {
 			for _, n := range site {
 				parts = append(parts, *n.Estimate)
 			}
-			if want := estimateOf(price.Sum(parts...)); !site[0].Free && plan.Estimate != want {
+			if want := estimateOf(price.Sum(parts...)); !site[0].Free && !reflect.DeepEqual(plan.Estimate, want) {
 				t.Errorf("estimate %+v, the site's %+v", plan.Estimate, want)
 			}
 			for name, wf := range tc.fields {
@@ -150,6 +161,11 @@ func TestAQuoteIsTheSitesJob(t *testing.T) {
 			for name := range tc.req.Fields {
 				if slices.Contains(plan.Unused, name) {
 					t.Errorf("%s is set and listed unused: %v", name, plan.Unused)
+				}
+			}
+			for _, name := range tc.unused {
+				if _, ok := fieldOf(plan, name); ok || !slices.Contains(plan.Unused, name) {
+					t.Errorf("%s: fields %+v, unused %v", name, plan.Fields, plan.Unused)
 				}
 			}
 		})
@@ -418,7 +434,9 @@ func TestAQuoteRefuses(t *testing.T) {
 	frame := req(wan, nil)
 	w.file(21, "video/mp4", 1280, 720, 4)
 	frame.Inputs = []agentapi.Input{{Role: agentapi.RoleStart, File: 21}}
-	w.refused(frame, http.StatusUnprocessableEntity, agentapi.ErrBadValue)
+	if e := w.refused(frame, http.StatusUnprocessableEntity, catalog.CodeWrongInputs); e.Field != agentapi.RoleStart {
+		t.Errorf("%+v", e)
+	}
 	many := req(gptImage, nil)
 	many.Compare = slices.Repeat([]string{veo}, maxCompare+1)
 	w.refused(many, http.StatusBadRequest, codeBadRequest)
@@ -531,7 +549,7 @@ func TestTheKindIsTheModels(t *testing.T) {
 		t.Errorf("%+v", q.Plan)
 	}
 	same := w.quote(agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{Kind: agentapi.KindVideo, Model: veo, Prompt: "a fox"}})
-	if same.Plan.Estimate != q.Plan.Estimate || same.Plan.Kind != q.Plan.Kind {
+	if !reflect.DeepEqual(same.Plan.Estimate, q.Plan.Estimate) || same.Plan.Kind != q.Plan.Kind {
 		t.Errorf("%+v, without the kind %+v", same.Plan, q.Plan)
 	}
 	e := w.refused(agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{Kind: agentapi.KindImage, Model: veo, Prompt: "a fox"}},

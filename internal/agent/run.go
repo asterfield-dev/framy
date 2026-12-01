@@ -166,13 +166,6 @@ func (i runInput) unmeasured() bool {
 	return i.asset == nil && i.media == "video" && i.in.Meta.Seconds <= 0
 }
 
-func (i runInput) size() (int, int) {
-	if i.asset != nil {
-		return i.asset.Width, i.asset.Height
-	}
-	return i.in.Meta.Width, i.in.Meta.Height
-}
-
 func mediaOf(contentType string) string {
 	kind, _, _ := strings.Cut(contentType, "/")
 	switch kind {
@@ -183,20 +176,16 @@ func mediaOf(contentType string) string {
 }
 
 // asked is a RunRequest read and checked against what holds for every
-// model: the model it names, the fields apart from count and fast, the
-// files with their media in the order the run takes them (the start, the
-// end, then the rest as given), and the video it goes on from.
+// model: the model it names, the fields typed, the files with their media
+// in the order sent, and the video it goes on from.
 type asked struct {
 	req   agentapi.RunRequest
 	vw    *view
 	count int
-	// fast is what the agent set of fast, nil when it set none.
-	fast *bool
 	// fields are the request's, count and fast included, for the mapping
 	// to check against each offer.
 	fields map[string]any
 	inputs []runInput
-	files  catalog.RunFiles
 	pay    string
 	cont   *continuedJob
 }
@@ -285,10 +274,6 @@ func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.
 		}
 		x.count = int(n)
 	}
-	if v, ok := x.fields[agentapi.FieldFast]; ok {
-		b := v.(bool)
-		x.fast = &b
-	}
 
 	// The files, by role.
 	var ids []int64
@@ -324,8 +309,6 @@ func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.
 			found[as.ID] = as
 		}
 	}
-	var first, rest []runInput
-	x.files.Roles = map[string]int{}
 	for i, in := range req.Inputs {
 		ri := runInput{in: in, at: i}
 		if in.Meta != nil {
@@ -342,29 +325,9 @@ func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.
 		if ri.media == "" {
 			return nil, badValue(fmt.Sprintf("inputs[%d]", i), "an input is a picture, a clip or a sound"), nil
 		}
-		x.files.Roles[in.Role]++
-		if in.Role == agentapi.RoleStart || in.Role == agentapi.RoleEnd {
-			if ri.media != "image" {
-				return nil, badValue(fmt.Sprintf("inputs[%d].role", i), "--"+in.Role+" is a picture"), nil
-			}
-			first = append(first, ri)
-			continue
-		}
-		if in.Role == agentapi.RoleSource && ri.media != "video" {
-			return nil, badValue(fmt.Sprintf("inputs[%d].role", i), "--source is a clip"), nil
-		}
-		rest = append(rest, ri)
-	}
-	// The start, then the end: frame_images names them in that order.
-	slices.SortStableFunc(first, func(p, q runInput) int {
-		return boolInt(p.in.Role == agentapi.RoleEnd) - boolInt(q.in.Role == agentapi.RoleEnd)
-	})
-	x.inputs = append(first, rest...)
-	for _, in := range x.inputs {
-		if w, h := in.size(); w > 0 && h > 0 {
-			x.files.Shape = float64(w) / float64(h)
-			break
-		}
+		// Which medium goes in which role, and the order the job takes
+		// them, are the catalog's (catalog.Vocabulary.Resolve).
+		x.inputs = append(x.inputs, ri)
 	}
 	return x, nil, nil
 }

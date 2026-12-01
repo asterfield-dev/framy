@@ -22,21 +22,23 @@ import (
 )
 
 // candidate is one way to pay a run: a source and the offer it runs on,
-// priced and checked by the site's quote, job by job.
+// resolved by the catalog (catalog.Vocabulary.Resolve), then priced and
+// checked by the site's quote, job by job.
 type candidate struct {
 	source string
 	// m and of are the model and offer the run goes to: the fast model's
-	// for fast.
+	// for fast, once resolved.
 	m  catalog.Model
 	of catalog.Offer
-	om catalog.OfferFields
 	// conn is the person's key at the source; nil for free and for a
 	// source they have not connected.
 	conn *keys.Connection
 	free bool
 	plan free.Plan
-	// settings are the run's fields in the offer's own words, before framy
-	// fills the rest (catalog.Vocabulary.Settings).
+	// rs is the run on the offer, every field resolved; settings are its
+	// settings less the continuation's, which the site's job path fills
+	// from the job continued.
+	rs       catalog.Resolved
 	settings map[string]any
 	// sizes are the results each job makes, in order.
 	sizes []int
@@ -91,7 +93,7 @@ func (a *API) resolve(r *http.Request, user int64, c *catalogView, p payer, req 
 	if bad != nil {
 		return nil, bad, nil
 	}
-	if err := a.price(r, user, x, p, cands); err != nil {
+	if err := a.price(r, user, c, x, p, cands); err != nil {
 		return nil, nil, err
 	}
 	return a.choose(c, x, p, cands)
@@ -171,34 +173,31 @@ func (a *API) candidates(c *catalogView, p payer, x *asked) ([]*candidate, *refu
 		if cd.free {
 			cd.plan, _ = free.PlanOf(cd.of.ID)
 		}
-		if x.fast != nil && *x.fast && m.Traits.Fast != "" {
-			fm, fo, ok := catalog.FastOffer(c.models, m, cd.of)
-			if !ok {
-				cd.refusal = newRefusal(http.StatusUnprocessableEntity, agentapi.ErrUnsupportedField,
-					fmt.Sprintf("%s has no fast mode at %s", m.ID, catalog.ProviderName(cd.of.Provider)))
-				cd.refusal.body.Field = agentapi.FieldFast
-				continue
-			}
-			cd.m, cd.of = fm, fo
-		}
-		cd.om = a.cfg.Vocabulary.Map(cd.m, cd.of)
 	}
 	return out, nil
 }
 
-// price maps the run's fields to each candidate's offer and prices it as
-// the site's quote does: one result first, then the jobs a count makes,
-// split as the site's frames are (POST /api/batches): as many results as
-// the offer makes at once in each job, one a job on the free allowance and
-// on a free variant.
-func (a *API) price(r *http.Request, user int64, x *asked, p payer, cands []*candidate) error {
+// price resolves the run on each candidate's offer in the composer's
+// order (catalog.Vocabulary.Resolve: the fast mode, the files, the fields,
+// the continuation, the free plan, the frames and the length, the defaults)
+// and prices it as the site's quote does: one result first, then each job
+// of n results the count makes. A free variant makes one result a job, as
+// the site's press splits it (internal/api, atOnce).
+func (a *API) price(r *http.Request, user int64, c *catalogView, x *asked, p payer, cands []*candidate) error {
 	var specs []api.RunSpec
 	var who []*candidate
 	for _, cd := range cands {
 		if cd.refusal != nil {
 			continue
 		}
-		settings, err := a.cfg.Vocabulary.Settings(cd.m, cd.of, x.fields, x.files)
+		run := catalog.Run{Fields: x.fields, Files: x.runFiles(cd.m)}
+		if x.cont != nil {
+			run.Continues = x.cont.c.ProviderJobID
+		}
+		if cd.free {
+			run.Free = cd.plan
+		}
+		rs, err := a.cfg.Vocabulary.Resolve(c.models, cd.m, cd.of, run)
 		var fe *catalog.FieldError
 		switch {
 		case errors.As(err, &fe):
@@ -207,8 +206,9 @@ func (a *API) price(r *http.Request, user int64, x *asked, p payer, cands []*can
 		case err != nil:
 			return err
 		}
-		cd.settings = settings
-		specs = append(specs, x.spec(cd, settings))
+		cd.rs, cd.m, cd.of = rs, rs.Model, rs.Offer
+		cd.settings = withoutContinue(rs.Settings)
+		specs = append(specs, x.spec(cd, cd.settings))
 		who = append(who, cd)
 	}
 	if len(specs) == 0 {
@@ -229,20 +229,17 @@ func (a *API) price(r *http.Request, user int64, x *asked, p payer, cands []*can
 		if q := quoted[i].Refusal; q != nil {
 			cd.refusal = fromSite(q)
 		}
-		most := 1
-		if !cd.free && !cd.single.Estimate.Free {
-			most = catalog.AtOnce(cd.of)
+		cd.sizes = cd.rs.Jobs
+		if cd.single.Estimate.Free {
+			cd.sizes = slices.Repeat([]int{1}, x.count)
 		}
-		cd.sizes = splitCount(x.count, most)
 		seen := map[int]bool{}
 		for _, n := range cd.sizes {
 			if n == 1 || seen[n] {
 				continue
 			}
 			seen[n] = true
-			settings := maps.Clone(cd.settings)
-			settings["n"] = float64(n)
-			more = append(more, x.spec(cd, settings))
+			more = append(more, x.spec(cd, withN(cd.settings, n)))
 			asks = append(asks, ask{cd, n})
 		}
 	}
@@ -282,23 +279,51 @@ func (a *API) price(r *http.Request, user int64, x *asked, p payer, cands []*can
 	return nil
 }
 
-// splitCount is count results in jobs of at most most each, the last with
-// the rest (catalog.Jobs).
-func splitCount(count, most int) []int {
-	var out []int
-	for count > 0 {
-		n := min(count, max(most, 1))
-		out = append(out, n)
-		count -= n
+// withN is settings with the job's n, the results it makes.
+func withN(settings map[string]any, n int) map[string]any {
+	out := maps.Clone(settings)
+	out["n"] = float64(n)
+	return out
+}
+
+// withoutContinue is settings less each provider's continuation, which the
+// site's job path fills from the job a run continues (RunSpec.Continues).
+func withoutContinue(settings map[string]any) map[string]any {
+	out := maps.Clone(settings)
+	for _, name := range catalog.ContinueSettings() {
+		delete(out, name)
+	}
+	return out
+}
+
+// runFiles are the run's files as the catalog resolves them, in the order
+// sent; a clip of unknown length is the shortest the model takes
+// (clipFloor).
+func (x *asked) runFiles(m catalog.Model) []catalog.RunFile {
+	out := make([]catalog.RunFile, len(x.inputs))
+	for i, in := range x.inputs {
+		f := catalog.RunFile{Role: in.in.Role, Media: in.media}
+		if in.asset != nil {
+			as := in.asset
+			f.Width, f.Height, f.Seconds, f.Bytes, f.FPS = as.Width, as.Height, as.Seconds, as.Bytes, as.FPS
+		} else {
+			meta := in.in.Meta
+			f.Width, f.Height, f.Seconds, f.Bytes, f.FPS = meta.Width, meta.Height, meta.Seconds, meta.Bytes, meta.FPS
+			if in.unmeasured() {
+				f.Seconds = clipFloor(m, in.in.Role)
+			}
+		}
+		out[i] = f
 	}
 	return out
 }
 
 // spec is the run on the candidate's offer as the composer would ask for
-// it, with these settings.
+// it, with these settings and the files in the order the job takes them.
 func (x *asked) spec(cd *candidate, settings map[string]any) api.RunSpec {
 	s := api.RunSpec{Offer: cd.of.ID, Prompt: x.req.Prompt, Settings: maps.Clone(settings), Free: cd.free}
-	for _, in := range x.inputs {
+	for _, i := range cd.rs.Order {
+		in := x.inputs[i]
 		if in.asset != nil {
 			s.Inputs = append(s.Inputs, in.asset.ID)
 			continue
@@ -611,51 +636,19 @@ func (pl *planned) plan(v catalog.Vocabulary) agentapi.Plan {
 		body := pl.refusal.body
 		out.Refusal = &body
 	}
-	out.Fields, out.Unused = resolved(v, x, cd)
+	out.Fields, out.Unused = resolved(cd)
 	return out
 }
 
-// resolved is each field of the run with its value and where it came
-// from, and the fields of the offer the agent left alone.
-func resolved(v catalog.Vocabulary, x *asked, cd *candidate) ([]agentapi.ResolvedField, []string) {
-	settings := cd.single.Settings
-	values := v.FieldsOf(cd.m, cd.of, settings)
-	var locks map[string]any
-	if cd.free {
-		locks = v.FieldsOf(cd.m, cd.of, cd.plan.SettingsFor(len(x.inputs)))
+// resolved is each field the run sends, with its value and where it came
+// from, and the offer's fields framy sends nothing for, as the catalog
+// resolved them.
+func resolved(cd *candidate) ([]agentapi.ResolvedField, []string) {
+	fields := make([]agentapi.ResolvedField, 0, len(cd.rs.Fields))
+	for _, f := range cd.rs.Fields {
+		fields = append(fields, agentapi.ResolvedField{Name: f.Name, Value: f.Value, SetBy: f.SetBy})
 	}
-	fields := []agentapi.ResolvedField{}
-	var unused []string
-	for _, f := range cd.om.Fields {
-		_, mine := x.fields[f.Name]
-		if !mine {
-			unused = append(unused, f.Name)
-		}
-		val, has := values[f.Name]
-		if f.Name == agentapi.FieldCount {
-			val, has = float64(x.count), true
-		}
-		if !has {
-			// Nothing is sent: the provider decides, as on a free plan
-			// that sets no shape.
-			if f.Param != "" && catalog.Applies(cd.of, f.Param, settings) {
-				fields = append(fields, agentapi.ResolvedField{Name: f.Name, SetBy: agentapi.SetByProvider})
-			}
-			continue
-		}
-		rf := agentapi.ResolvedField{Name: f.Name, Value: val, SetBy: agentapi.SetByDefault}
-		_, locked := locks[f.Name]
-		switch {
-		case mine:
-			rf.SetBy = agentapi.SetByYou
-		case locked && f.Name != agentapi.FieldCount:
-			rf.SetBy = agentapi.SetByPlan
-		case f.DefaultFrom == catalog.DefaultFromInput && x.files.Shape > 0:
-			rf.SetBy = agentapi.SetByInput
-		}
-		fields = append(fields, rf)
-	}
-	return fields, unused
+	return fields, cd.rs.Unused
 }
 
 // refusedPlan is a plan of a model the run cannot go on, for a compare:
