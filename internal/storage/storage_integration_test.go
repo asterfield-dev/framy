@@ -88,6 +88,9 @@ func testPool(t *testing.T) *pgxpool.Pool {
 			t.Fatalf("%s: %v", stmt, err)
 		}
 	}
+	if err := healSurfaceCheck(ctx, pool); err != nil {
+		t.Fatalf("put job_surface_check back: %v", err)
+	}
 	return pool
 }
 

@@ -210,3 +210,15 @@ func TestExitCodesAreKnown(t *testing.T) {
 		t.Error("an unknown code must be ExitFailed")
 	}
 }
+
+// TestRunRequestLeavesKindOut sends no kind when the agent named none, so
+// the server takes the model's own.
+func TestRunRequestLeavesKindOut(t *testing.T) {
+	b, err := json.Marshal(RunRequest{Model: "b", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), `"kind"`) {
+		t.Errorf("an empty kind is sent: %s", b)
+	}
+}

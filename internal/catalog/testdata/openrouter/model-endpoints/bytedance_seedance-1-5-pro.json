@@ -1,0 +1,21 @@
+{
+ "data": {
+  "id": "bytedance/seedance-1-5-pro",
+  "name": "ByteDance: Seedance 1.5 Pro",
+  "created": 1774277608,
+  "description": "ByteDance's next-generation audio-visual generation model with a 4.5B parameter Dual-Branch Diffusion Transformer architecture. Seedance 1.5 Pro generates video and audio simultaneously in a single...",
+  "architecture": {
+   "tokenizer": "Other",
+   "instruct_type": null,
+   "modality": "text+image->video",
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "output_modalities": [
+    "video"
+   ]
+  },
+  "endpoints": []
+ }
+}
