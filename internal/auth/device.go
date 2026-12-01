@@ -133,15 +133,18 @@ func newCLIToken() (string, [32]byte, error) {
 }
 
 // clean keeps what a device says of itself fit to show on the page that
-// asks the person to confirm it: control characters and the marks that turn
-// the direction of text are removed (a right-to-left override would make a
-// label read as something else), invalid UTF-8 with them, and what is left
-// is kept as sent, up to max characters.
+// asks the person to confirm it. Control characters (Cc), format characters
+// (Cf: the marks that turn the direction of text, zero-width characters,
+// the soft hyphen, tags, the byte order mark) and the line and paragraph
+// separators (Zl, Zp) are removed, so a label can neither read as another
+// string, carry text nobody sees, nor start a line of its own under the
+// device's words; invalid UTF-8 goes with them. What is left is kept as
+// sent, up to max characters.
 func clean(s string, max int) string {
 	var b strings.Builder
 	n := 0
 	for _, r := range strings.ToValidUTF8(s, "") {
-		if unicode.IsControl(r) || isBidi(r) {
+		if unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp) {
 			continue
 		}
 		if n == max {
@@ -151,21 +154,6 @@ func clean(s string, max int) string {
 		n++
 	}
 	return b.String()
-}
-
-// isBidi reports the characters that change the direction of the text
-// around them: the marks, embeddings, overrides and isolates of Unicode's
-// bidirectional algorithm.
-func isBidi(r rune) bool {
-	switch {
-	case r == '\u061c', r == '\u200e', r == '\u200f':
-		return true
-	case r >= '\u202a' && r <= '\u202e':
-		return true
-	case r >= '\u2066' && r <= '\u2069':
-		return true
-	}
-	return false
 }
 
 // country is the country of the request's address as Cloudflare's edge

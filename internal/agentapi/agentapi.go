@@ -59,7 +59,8 @@ const (
 const UserCodeAlphabet = "BCDFGHJKLMNPQRSTVWXZ"
 
 // MaxLabel is the most characters of a device's label, and of its client,
-// that are kept, after control and bidirectional characters are removed.
+// that are kept, after control and format characters and line and
+// paragraph separators (Unicode Cc, Cf, Zl, Zp) are removed.
 const MaxLabel = 64
 
 // Fields of the vocabulary (docs/agents.md, Fields). One name means one
