@@ -11,6 +11,35 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Added
+
+- **The agent API describes every model in one vocabulary of fields.**
+  `catalog/fields.yaml` names 20 fields and 4 input roles, each with one
+  meaning, and maps every parameter of a shown offer to exactly one of them:
+  `aspect` and `res` are a size's parts where a model takes only sizes,
+  `effort` is GPT Image's `quality` and Gemini's `thinking_level`, `seed` is
+  a whole number where the catalog only says a route takes one. The hourly
+  sync logs a parameter the vocabulary does not map (`catalog field not
+  mapped`), so a new one shows up before an agent needs it.
+- `GET /api/agent/v1/meta`, `fields`, `models` and `models/{id}`, for anyone.
+  A model's card lists who can pay for it, its inputs with their limits, its
+  fields with their values, defaults and the price of each value, the pairs
+  of aspect and res that exist, and its rules as sentences made from the
+  catalog's data; its `card_version` changes only when what an agent must
+  know changes. The list filters by `kind`, `can`, `free` and `max_usd` and
+  sorts by `price`, `time` or `name`, the catalog's suggestions first.
+- Every shown model has a short id, the part of its id after the slash
+  (`veo-3.1`), unless the overlay names another (`short_id`). Two shown
+  models that would share one get none, and the sync says so; the catalog
+  is still saved.
+- `framy_agent_requests_total{route}` counts the agent API's requests.
+
+### Fixed
+
+- A video whose length the model picks (Seedance 2.5's `duration` -1) is
+  priced from the shortest length the model lists to the longest. The
+  estimate read -1 as a length and priced from below zero.
+
 ## v0.1.0-alpha.11 - 2026-12-01
 
 The same code as alpha.10 in an image rebuilt on Alpine's current packages.

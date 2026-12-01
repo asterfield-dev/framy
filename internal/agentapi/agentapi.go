@@ -630,8 +630,10 @@ type Card struct {
 
 // PaySource is one way to pay for a model.
 type PaySource struct {
-	Source    string `json:"source"` // free, openrouter, openai, gemini
-	Offer     string `json:"offer,omitempty"`
+	Source string `json:"source"` // free, openrouter, openai, gemini
+	Offer  string `json:"offer,omitempty"`
+	// Connected: the person has a key at the provider; for free, someone is
+	// signed in, since the allowance is everyone's.
 	Connected bool   `json:"connected"`
 	Last4     string `json:"last4,omitempty"`
 	// Status is the connection's status (valid, verified, needs_billing,
