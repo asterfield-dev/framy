@@ -71,8 +71,18 @@
         return ''
     }
 
+    # The file's SHA-256 in hex, from .NET itself: Get-FileHash is a script
+    # function of a module in Windows PowerShell 5.1, which a 5.1 started
+    # from PowerShell 7 cannot load (it inherits 7's PSModulePath).
     function Get-Sha256([string]$path) {
-        return (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
+        $sha = [Security.Cryptography.SHA256]::Create()
+        $stream = [IO.File]::OpenRead($path)
+        try {
+            return ([BitConverter]::ToString($sha.ComputeHash($stream)) -replace '-', '').ToLowerInvariant()
+        } finally {
+            $stream.Dispose()
+            $sha.Dispose()
+        }
     }
 
     # Downloads URL into PATH within 20 s and gives the HTTP status: 200,
