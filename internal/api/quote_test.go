@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	maiOffer   = "openrouter:microsoft/mai-image-2.6-flash"
+	maiOffer   = "openrouter:microsoft/mai-image-2.7-flash"
 	heygenOff  = "openrouter:heygen/heygen-video-1"
 	refsOffer  = "openrouter:test/refs"
 	discounted = "openrouter:test/discounted"

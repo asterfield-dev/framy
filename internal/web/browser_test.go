@@ -317,7 +317,26 @@ func keepOnFailure(t *testing.T, ctx context.Context) {
 // without the person and a browser whose first language framy does not
 // speak: the notes under the models are in the page's language anyway.
 func TestBrowserNotesInPageLanguage(t *testing.T) {
-	ts := fakeSite(t, nil)
+	ts := fakeSiteWith(t, nil, func(cat map[string]any) {
+		// MAI-Image 2.7 and 2.7 Flash took the places of 2.6 and 2.6 Flash
+		// on 1 December 2026, and only a current variant has a note; the
+		// fixture is older.
+		raw, err := json.Marshal(cat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw = []byte(strings.NewReplacer("mai-image-2.6", "mai-image-2.7", "MAI-Image-2.6", "MAI-Image-2.7").Replace(string(raw)))
+		clear(cat)
+		if err := json.Unmarshal(raw, &cat); err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range cat["models"].([]any) {
+			if m := m.(map[string]any); strings.HasPrefix(m["id"].(string), "microsoft/mai-image-2.7") {
+				f := m["family"].(map[string]any)
+				f["gen"], f["label"] = "2.7", strings.Replace(f["label"].(string), "2.6", "2.7", 1)
+			}
+		}
+	})
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	js[bool](t, ctx, `localStorage.setItem("framy.language", "ru"); return true;`)
 	if _, err := chromedp.Run(ctx, chromedp.Reload()); err != nil {
@@ -326,7 +345,7 @@ func TestBrowserNotesInPageLanguage(t *testing.T) {
 	ready(t, ctx)
 	s := js[map[string]any](t, ctx, `return { lang: document.documentElement.lang, note: document.querySelector("#how .mnote.info")?.textContent || "",
 		titles: [...document.querySelectorAll('#how [data-seg="var"] [title]')].map((b) => b.title).join(" | ") };`)
-	if s["lang"] != "ru" || s["note"] != "Быстрее и дешевле, чем MAI-Image 2.6, качество близко" || !strings.Contains(s["titles"].(string), "2.6: Точнее, чем 2.6 Flash, для дизайна") {
+	if s["lang"] != "ru" || s["note"] != "Быстрее и дешевле, чем MAI-Image 2.7, качество близко" || !strings.Contains(s["titles"].(string), "2.7: Точнее, чем 2.7 Flash, для дизайна") {
 		t.Errorf("notes of a Russian page: %v", s)
 	}
 	noErrors(t, ctx)

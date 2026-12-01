@@ -702,7 +702,7 @@ func (s *fakeStore) offer(id string) (catalog.Model, catalog.Offer, error) {
 		_, model, _ := strings.Cut(id, ":")
 		o = catalog.Offer{ID: id, ModelID: model, Provider: catalog.OpenRouter, Kind: catalog.Image}
 	}
-	return catalog.Model{ID: o.ModelID, Name: "MAI Image 2.6 Flash", Maker: "Microsoft AI", Kind: catalog.Image}, o, nil
+	return catalog.Model{ID: o.ModelID, Name: "MAI Image 2.7 Flash", Maker: "Microsoft AI", Kind: catalog.Image}, o, nil
 }
 
 func (s *fakeStore) Catalog(context.Context) ([]catalog.Model, error) {

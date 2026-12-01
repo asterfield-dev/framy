@@ -104,9 +104,10 @@ var (
 	// It runs while OpenRouter lists the variant and framy's account has
 	// free requests left today; otherwise an image from words goes to MAI.
 	ImageWords = unmeteredOf(openRouterPlan("recraft/recraft-v4.1-flash-v2", catalog.Image, 0, 0, map[string]any{"n": 1}), "aspect_ratio")
-	// ImageMAI is the owner's free image model (26 October): about 1K, which
+	// ImageMAI is the owner's free image model: MAI-Image 2.7 Flash since 1
+	// December 2026, 2.6 Flash before (chosen on 26 October). About 1K, which
 	// MAI has no setting for, and one result. It takes 5 photos.
-	ImageMAI = openRouterPlan("microsoft/mai-image-2.6-flash", catalog.Image, 0, 5, map[string]any{"n": 1})
+	ImageMAI = openRouterPlan("microsoft/mai-image-2.7-flash", catalog.Image, 0, 5, map[string]any{"n": 1})
 	// ImageKlein takes the whole album when more than 5 photos come in, and
 	// is the fallback; the design leaves it to the blind test to confirm.
 	ImageKlein = openRouterPlan("black-forest-labs/flux-3-image-klein", catalog.Image, 0, 10, map[string]any{"n": 1, "resolution": "1K"})

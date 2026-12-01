@@ -265,7 +265,7 @@ func TestAGuestGIFIsAnAnimationByLink(t *testing.T) {
 	h.flow.step(context.Background(), 1)
 	res := h.tg.methods("editInlineMessageMedia")
 	if len(res) != 1 || !strings.HasPrefix(res[0].file, "animation "+shareSite+SharePath) || !strings.Contains(res[0].file, ".mp4") ||
-		res[0].text != resultCaption("make it snow", "MAI Image 2.6 Flash") {
+		res[0].text != resultCaption("make it snow", "MAI Image 2.7 Flash") {
 		t.Fatalf("result = %+v", res)
 	}
 	if h.store.stage(1) != db.StageDone || len(h.chatCalls()) != 0 {

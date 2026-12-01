@@ -24,7 +24,7 @@ func TestImagesGoToMAIUntilMoreThanFivePhotosComeIn(t *testing.T) {
 	if _, err := ForImages(11); !errors.As(err, &notFree) {
 		t.Errorf("11 photos = %v; more than Klein takes needs the person's own key", err)
 	}
-	if ImageMAI.Offer != "openrouter:microsoft/mai-image-2.6-flash" || ImageKlein.Offer != "openrouter:black-forest-labs/flux-3-image-klein" {
+	if ImageMAI.Offer != "openrouter:microsoft/mai-image-2.7-flash" || ImageKlein.Offer != "openrouter:black-forest-labs/flux-3-image-klein" {
 		t.Errorf("offers = %s, %s", ImageMAI.Offer, ImageKlein.Offer)
 	}
 }

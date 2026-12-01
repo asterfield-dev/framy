@@ -21,7 +21,7 @@ func aJob(t *testing.T, pool *pgxpool.Pool, user int64, status, kind, prompt str
 	t.Helper()
 	offer, model := paidOffer, "test/image"
 	if isFree {
-		offer, model = freeOffer, "microsoft/mai-image-2.6-flash"
+		offer, model = freeOffer, "microsoft/mai-image-2.7-flash"
 	}
 	var id int64
 	err := pool.QueryRow(context.Background(), `

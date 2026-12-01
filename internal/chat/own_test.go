@@ -59,7 +59,7 @@ func TestACommandOpensOnTheDefaultModel(t *testing.T) {
 		t.Fatalf("card = %+v", p)
 	}
 	if body := h.tg.methods("sendRichMessage")[0].text; !strings.Contains(body, "<summary>Model: <b>Nano Banana Pro</b></summary>") ||
-		!strings.Contains(body, "MAI-Image-2.6 Flash · "+i18n.T("en", "card.free")) {
+		!strings.Contains(body, "MAI-Image-2.7 Flash · "+i18n.T("en", "card.free")) {
 		t.Fatalf("preview = %s", body)
 	}
 }

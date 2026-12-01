@@ -168,7 +168,7 @@ func cost(out jobs.Outcome) string {
 func TestLiveGenerationAndEdit(t *testing.T) {
 	key := liveKey(t)
 	p := liveProvider(key)
-	of := liveOffer(t, env("OPENROUTER_TEST_MODEL", "microsoft/mai-image-2.6-flash"))
+	of := liveOffer(t, env("OPENROUTER_TEST_MODEL", "microsoft/mai-image-2.7-flash"))
 
 	out, err := run(t, p, liveJob(of, "A red apple on a wooden table, soft daylight, photo"))
 	if err != nil {

@@ -46,7 +46,7 @@ func TestATextCommandShowsAPreviewOfTheFreeRun(t *testing.T) {
 		t.Fatalf("preview = %+v", p)
 	}
 	card := h.renderer.previews[0]
-	if card.Model != "MAI Image 2.6 Flash" || card.Maker != "Microsoft AI" || !card.Free || card.Left != 5 || card.Limit != 5 ||
+	if card.Model != "MAI Image 2.7 Flash" || card.Maker != "Microsoft AI" || !card.Free || card.Left != 5 || card.Limit != 5 ||
 		card.Label != i18n.T("en", "card.free") || len(h.renderer.albums[0]) != 0 {
 		t.Fatalf("card = %+v", card)
 	}
@@ -549,7 +549,7 @@ func TestGenerateTurnsThePreviewIntoTheLoop(t *testing.T) {
 	if len(edits) != 1 || edits[0].file != "animation upload:framy.mp4" || edits[0].markup.InlineKeyboard[0][0].CallbackData != "j:1:stop" {
 		t.Fatalf("edits = %+v", edits)
 	}
-	if !strings.Contains(edits[0].text, i18n.T("en", "run.generating", "model", "<b>MAI Image 2.6 Flash</b>")) {
+	if !strings.Contains(edits[0].text, i18n.T("en", "run.generating", "model", "<b>MAI Image 2.7 Flash</b>")) {
 		t.Fatalf("caption = %q", edits[0].text)
 	}
 	// A second press starts nothing.
@@ -751,7 +751,7 @@ func TestAQuickResultReplacesTheLoop(t *testing.T) {
 	}) || edits[0].markup.InlineKeyboard[0][0].Text != i18n.T("en", "result.animate") {
 		t.Fatalf("the result's buttons: %v", got)
 	}
-	if !strings.Contains(edits[0].text, "a fox") || !strings.Contains(edits[0].text, "MAI Image 2.6 Flash") {
+	if !strings.Contains(edits[0].text, "a fox") || !strings.Contains(edits[0].text, "MAI Image 2.7 Flash") {
 		t.Fatalf("caption = %q", edits[0].text)
 	}
 	if h.store.stage(id) != db.StageDone || len(h.tg.methods("deleteMessage")) != 0 {

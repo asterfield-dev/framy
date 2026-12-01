@@ -46,7 +46,6 @@ families:
   grok-video: {name: Grok Imagine Video}
   hailuo: {name: Hailuo}
   seedance: {name: Seedance}
-  kling: {name: Kling Video}
   wan: {name: Wan}
   happyhorse: {name: HappyHorse}
 
@@ -56,12 +55,17 @@ tiers: [mini, lite, turbo, klein, fast, flash, flare, medium, std, flex, large, 
 # What the picker suggests first, best first: an image, an image from more
 # than five photos, a video, and a video made from an attached one.
 recommend:
-  # GPT Image 2.6 Flare replaced 2.5 Flare (owner, 6 November).
-  image: [microsoft/mai-image-2.6-flash, google/gemini-nano-banana-2.1, openai/gpt-image-2.6-flare]
+  # GPT Image 2.6 Flare replaced 2.5 Flare (owner, 6 November), and MAI 2.7
+  # Flash replaced 2.6 Flash (owner, 1 December).
+  image: [microsoft/mai-image-2.7-flash, google/gemini-nano-banana-2.1, openai/gpt-image-2.6-flare]
   many_photos: [black-forest-labs/flux-3-image-klein, google/gemini-nano-banana-2.1, openai/gpt-image-2.6-flare]
   # Seedance 2.0 Mini replaced Veo 3.1 Fast (owner, 28 October), when Google
   # seemed to be closing it. It is not: Vertex keeps it to May 2027 at least.
-  video: [heygen/heygen-video-1, bytedance/seedance-2.0-mini, kwaivgi/kling-v3.0-pro]
+  # Kling 3.0 Pro left OpenRouter on 24 November 2026 (all its models ran
+  # on Atlas Cloud, none of whose videos is listed any more); Wan 3.0 takes
+  # its place (owner, 1 December): text, first and last frame, references,
+  # sound, 2 to 30 s, 40% off on OpenRouter.
+  video: [heygen/heygen-video-1, bytedance/seedance-2.0-mini, alibaba/wan-3.0]
   video_edit: [black-forest-labs/flux-video-edit, runway/aleph-2, bytedance/seedance-2.5]
 
 # A pattern is for a reason true of every id it can match, as a chat model
@@ -93,6 +97,15 @@ exclude:
     provider: openrouter
     values: {output_format: [gif]}
     why: OpenRouter takes no frame_count or frame_duration_ms (6 November 2026), so a GIF through it would have OpenAI's 9 frames of 200 ms whatever the composer showed; it goes on the direct port
+  # BytePlus: duration -1 lets the model pick a whole-second length in 4 to 30
+  # (the 2.5 series' own default), and on an edit follows the source video
+  # (docs.byteplus.com create-video-generation-task-api, read 1 December
+  # 2026). OpenRouter lists it on 2.5 and 2.5 Flash (not before 17 November).
+  # The price depends on the length, so it is not known before the run, and
+  # the estimate (internal/price, seconds) would take -1 as the shortest.
+  - match: bytedance/seedance-2.5*
+    values: {duration: [-1]}
+    why: the model picks the length, so the price is known only after the run
 
 models:
   # Images.
@@ -110,7 +123,9 @@ models:
   # the estimate stays "about". Its GIF (direct port only, see exclude
   # above) is priced as one still of its quality and size a frame (owner, 6
   # November), since OpenAI publishes no price of its own for it. The family
-  # opens on 2.6 (owner, 6 November); 2.5 stays current for its price.
+  # opens on 2.6 (owner, 6 November). 2.5 gave way to 2.6 on 1 December 2026
+  # (owner): no keep, so it is outdated, not hidden. OpenAI has named no
+  # shutdown day for it (deprecations page, 1 December 2026), so no deprecated.
   openai/gpt-image-2.6-sunburst:
     family: {id: gpt-image, gen: "2.6", tier: sunburst, label: 2.6 Sunburst}
     offers: [openai:gpt-image-2.6-sunburst]
@@ -132,7 +147,7 @@ models:
       openai_input_patches: 1536
 
   openai/gpt-image-2.5-sunburst:
-    family: {id: gpt-image, gen: "2.5", tier: sunburst, label: 2.5 Sunburst, keep: "a quarter to a third of 2.6's price at low and medium quality, and OpenAI still sells it"}
+    family: {id: gpt-image, gen: "2.5", tier: sunburst, label: 2.5 Sunburst}
     offers: [openai:gpt-image-2.5-sunburst]
     effort: {parameter: quality, values: [low, medium, high, xhigh, max]}
     price:
@@ -140,15 +155,22 @@ models:
       openai_input_patches: 1536
 
   openai/gpt-image-2.5-flare:
-    family: {id: gpt-image, gen: "2.5", tier: flare, label: 2.5 Flare, keep: "a quarter to a third of 2.6's price at low and medium quality, and OpenAI still sells it"}
+    family: {id: gpt-image, gen: "2.5", tier: flare, label: 2.5 Flare}
     offers: [openai:gpt-image-2.5-flare]
     effort: {parameter: quality, values: [low, medium, high, xhigh, max]}
     price:
       openai_tokens: {low: 16, medium: 24, high: 48, xhigh: 64, max: 96}
       openai_input_patches: 1536
 
+  # OpenAI: deprecated on 10 November 2026, shuts down on 10 February 2027,
+  # replaced by 2.6 Sunburst or Flare (developers.openai.com/api/docs/deprecations,
+  # read 1 December 2026). OpenRouter's /api/v1/models gives the same day
+  # as the expiration_date of its offer, which hides only that offer and only
+  # on the day; deprecated names the successor and hides the whole model, the
+  # direct OpenAI offer too, 14 days before, on 27 January 2027.
   openai/gpt-image-2:
     family: {id: gpt-image, gen: "2", tier: std, label: "2"}
+    deprecated: {shuts_down: "2027-02-10", successor: openai/gpt-image-2.6-sunburst}
     offers: [openai:gpt-image-2]
     price:
       openai_tokens: {low: 16, medium: 48, high: 96}
@@ -186,7 +208,9 @@ models:
         - {billable: input_image, unit: token, cost_usd: 0.0000015}
         - {billable: output_text, unit: token, cost_usd: 0.0000075}
 
-  # Deprecated on 6 October 2026 with no shutdown day.
+  # Deprecated on 6 October 2026 with no shutdown day (Google's deprecations
+  # page, aistudio.google.com/docs/deprecations, read again on 1 December
+  # 2026: still none; set shuts_down when one appears).
   google/gemini-3.1-flash-image:
     name: Nano Banana 2
     family: {id: nano-banana, gen: "2", tier: flash, label: "2"}
@@ -247,37 +271,46 @@ models:
 
   # Microsoft publishes no token count. About 1,024 a 1024x1024 image is
   # Artificial Analysis's price per image divided by the rate, on all four
-  # models: $0.0195, $0.0389, $0.048 and $0.108. An input image takes about
-  # 1,050 tokens a megapixel: 250 at 512x512, 1,100 at 1024x1024 and 2,470
-  # at 2048x1152, measured on 2.6 Flash on 27 October 2026. 1,100 keeps the
-  # estimate from coming out low.
-  # Microsoft's retirement schedule gave 1 October 2026 for the 2.5 models,
-  # and they still run through OpenRouter; there is no day to trust.
-  microsoft/mai-image-2.5:
-    family: {id: mai, gen: "2.5", tier: std, label: "2.5"}
-    deprecated: {successor: microsoft/mai-image-2.6}
+  # models: $0.0195, $0.0389, $0.0102 and $0.0348 (2.6 Flash, 2.6, 2.7 Flash,
+  # 2.7; 2.7 at $34 and $10 a million output tokens, Microsoft's launch
+  # estimate $35 and $10 a thousand images, 17-19 November 2026). An input
+  # image takes about 1,050 tokens a megapixel: 250 at 512x512, 1,100 at
+  # 1024x1024 and 2,470 at 2048x1152, measured on 2.6 Flash on 27 October
+  # 2026. 1,100 keeps the estimate from coming out low.
+  # MAI-Image-2.5 and 2.5 Pro left OpenRouter on 27 November 2026, by
+  # their expiration_date; their entries are gone from here.
+
+  # 2.7 and 2.7 Flash (public preview, 17 November 2026; OpenRouter's
+  # Azure route): cheaper than 2.6 at $34 and $10 a million output tokens
+  # against $38 and $19, and a background setting (opaque or transparent).
+  # Output up to 4,194,304 px per Microsoft's model card. Same 5 references.
+  # They outdate 2.6 and 2.6 Flash.
+  microsoft/mai-image-2.7:
+    family: {id: mai, gen: "2.7", tier: std, label: "2.7"}
+    featured: true
     price:
       tokens: {output_image: {"*": 1024}}
       input_tokens_per_mp: 1100
 
-  microsoft/mai-image-2.5-pro:
-    family: {id: mai, gen: "2.5", tier: pro, label: 2.5 Pro}
-    deprecated: {successor: microsoft/mai-image-2.6}
+  # The free image model and the first suggestion (owner, 1 December 2026,
+  # in place of 2.6 Flash, which was chosen on 26 October): about $0.0102 an
+  # image against $0.0195, so the day's budget pays about twice as many.
+  # internal/free/plan.go (ImageMAI) names it too.
+  microsoft/mai-image-2.7-flash:
+    family: {id: mai, gen: "2.7", tier: flash, label: 2.7 Flash}
+    free: true
     price:
       tokens: {output_image: {"*": 1024}}
       input_tokens_per_mp: 1100
 
   microsoft/mai-image-2.6:
     family: {id: mai, gen: "2.6", tier: std, label: "2.6"}
-    featured: true
     price:
       tokens: {output_image: {"*": 1024}}
       input_tokens_per_mp: 1100
 
-  # The free image model (owner, 26 October 2026).
   microsoft/mai-image-2.6-flash:
     family: {id: mai, gen: "2.6", tier: flash, label: 2.6 Flash}
-    free: true
     price:
       tokens: {output_image: {"*": 1024}}
       input_tokens_per_mp: 1100
@@ -395,8 +428,12 @@ models:
     family: {id: recraft, gen: "4.1", tier: flash, label: V4.1 Flash, line: base, format: raster}
   # An image from words on the free tier (owner, 16 November 2026): its
   # ":free" variant at OpenRouter costs nothing and takes no slot of the
-  # person's, until 28 November 2026 by OpenRouter's expiration_date
-  # (free.ImageWords). Words alone: neither variant takes a photo.
+  # person's (free.ImageWords). The variant left OpenRouter on 28 November
+  # 2026 (its expiration_date) and has not come back by 1 December; while it is
+  # gone the catalog has no free route, so the plan is not listed and words go
+  # to MAI as before. free: true stays so the plan wakes up by itself if
+  # OpenRouter lists a ":free" again. Paid price: $0.007 (Recraft, 1 December
+  # 2026). Words alone: neither variant takes a photo.
   recraft/recraft-v4.1-flash-v2:
     # 4.1.1: an update of V4.1 Flash, which it outdates.
     family: {id: recraft, gen: "4.1.1", tier: flash, label: V4.1 Flash V2, line: base, format: raster}
@@ -463,11 +500,15 @@ models:
     price:
       tokens: {output_image: {1K: 5734, 2K: 6139, 4K: 18103}}
       input_tokens_per_mp: 3020
+  # Highspeed uses fewer output tokens than the standard model: MiniMax's
+  # own examples (pricing overview, read 1 December 2026) are $0.03529 at
+  # 1K, $0.03622 at 2K and $0.13001 at 4K list, at $7.60 a million output
+  # tokens: 4643, 4766 and 17106 tokens (prompt tokens inside them).
   minimax/minimax-h3-image-highspeed:
     name: H3 Image Highspeed
     fast_of: minimax/minimax-h3-image
     price:
-      tokens: {output_image: {1K: 5734, 2K: 6139, 4K: 18103}}
+      tokens: {output_image: {1K: 4643, 2K: 4766, 4K: 17106}}
       input_tokens_per_mp: 3020
 
   qwen/qwen-image-2.1-pro:
@@ -513,27 +554,6 @@ models:
     passthrough:
       negativePrompt: {type: text}
 
-  # OpenRouter names the Kling models "Video v3.0 Pro" and the like, and
-  # MiniMax's "H3 Max": without the name people know them by.
-  kwaivgi/kling-v3.0-pro:
-    name: Kling Video 3.0 Pro
-    family: {id: kling, gen: "3", tier: pro, label: 3.0 Pro}
-    featured: true
-    passthrough:
-      negative_prompt: {type: text}
-
-  kwaivgi/kling-v3.0-std:
-    name: Kling Video 3.0 Standard
-    family: {id: kling, gen: "3", tier: std, label: 3.0 Standard}
-    passthrough:
-      negative_prompt: {type: text}
-
-  kwaivgi/kling-video-o1:
-    name: Kling Video O1
-    hide: costs what 3.0 Pro costs and does less through OpenRouter; its sound switch does nothing
-    passthrough:
-      negative_prompt: {type: text}
-
   # BytePlus does not take real faces in reference images and videos. A
   # sound needs an image or a video beside it.
   #
@@ -544,7 +564,7 @@ models:
   # and stay about. price.clip_min_seconds: a 2 s reference clip was billed
   # as 3 s on 2.0 Mini (internal/price, clipFrames).
   bytedance/seedance-2.0:
-    family: {id: seedance, gen: "2", tier: std, label: "2.0", keep: "makes 1080p and 4K, which 2.5 does not through OpenRouter"}
+    family: {id: seedance, gen: "2", tier: std, label: "2.0", keep: "makes 4K, which 2.5 does not through OpenRouter"}
     featured: true
     faces: rejected
     references:
@@ -568,6 +588,28 @@ models:
       image: 30
       video: 10
       audio: 10
+      video_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30, max_mb: 200}
+      audio_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30, max_mb: 15}
+    price:
+      clip_min_seconds: 3
+      sizes:
+        480p: {"16:9": 854x480, "4:3": 752x560, "1:1": 640x640, "3:4": 560x752, "9:16": 496x864, "21:9": 992x432}
+        720p: {"16:9": 1280x720, "4:3": 1112x834, "1:1": 960x960, "3:4": 834x1112, "9:16": 720x1280, "21:9": 1470x630}
+
+  # 2.5 Flash, 15 November 2026 (BytePlus id dreamina-seedance-2-5-flash-261115;
+  # OpenRouter 17 November): the faster, cheaper tier of 2.5 at 480p and 720p
+  # only, $7 a million tokens against 2.5's $10.7 (OpenRouter's
+  # video_tokens). BytePlus takes 0 to 10 reference images, 0 to 5 videos and
+  # 0 to 5 sounds (2.5 takes 30, 10, 10); the 30 s total of video and sound
+  # is the series', and the clip bounds, the face rule and clip_min_seconds are
+  # taken from 2.5, not confirmed for Flash.
+  bytedance/seedance-2.5-flash:
+    family: {id: seedance, gen: "2.5", tier: flash, label: 2.5 Flash}
+    faces: rejected
+    references:
+      image: 10
+      video: 5
+      audio: 5
       video_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30, max_mb: 200}
       audio_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30, max_mb: 15}
     price:
@@ -626,20 +668,6 @@ models:
       audio: 5
       video_clip: {min_seconds: 1, max_seconds: 15, total_seconds: 15, max_mb: 100}
       audio_clip: {min_seconds: 1, max_seconds: 15, total_seconds: 15, max_mb: 15}
-
-  alibaba/wan-2.7:
-    family: {id: wan, gen: "2.7", tier: std, label: "2.7"}
-    references: {image: 5}
-    passthrough:
-      negative_prompt: {type: text}
-
-  # No reference images: OpenRouter runs 2.6 as text to video and image to
-  # video only (those are its SKUs, and the start frame its only picture),
-  # and Alibaba's reference mode of 2.6 takes videos.
-  alibaba/wan-2.6:
-    family: {id: wan, gen: "2.6", tier: std, label: "2.6"}
-    passthrough:
-      negative_prompt: {type: text}
 
   minimax/hailuo-3-max:
     name: Hailuo H3 Max
@@ -700,7 +728,15 @@ models:
     # No recognizable people, and no minors in the EEA, Switzerland and the UK.
     faces: adults
 
-  # From 3 December 2026 Google runs 1.1's requests on 1.2, at 1.2's rates.
+  # From 3 December 2026 Google runs 1.1's requests on 1.2, at 1.2's rates
+  # (changelog of 5 November and the deprecations page, read on 1 December
+  # 2026). The model is hidden since 19 November by the shutdown day. Keep
+  # this entry until OpenRouter drops google/gemini-omni-1.1-flash from its
+  # video list: without it the OpenRouter id would show again, with no
+  # deprecation. Then delete the entry and the 1.1 model in gemini.yaml
+  # together. OpenRouter's own SKUs for 1.1 on 1 December: 360p 0.0337925,
+  # 720p 0.10136, 1080p 0.15204, 4K 0.30408 a second, which are 1,931, 5,792,
+  # 8,688 and 17,376 tokens at $17.50 a million.
   google/gemini-omni-1.1-flash:
     name: Gemini Omni 1.1 Flash
     maker: Google
@@ -751,9 +787,12 @@ models:
 
   # BFL's flagship video, here for its note. It continues a clip at BFL
   # (v2v, up to 15 s), and framy sends it none: OpenRouter prices a
-  # continuation and documents no field for the clip, and its rates run
-  # backwards, 41 cents a second at 720p against 31 at 2K
-  # (docs/research/makers.md).
+  # continuation and documents no field for the clip (its model page of
+  # 1 December 2026 still shows none), and its rates run backwards, 41
+  # cents a second at 720p against 31 at 2K. BFL's own v2v list
+  # (bfl.ai/pricing, 1 December 2026) is 21, 27, 31 and 45 cents for HD, FHD,
+  # QHD and UHD: OpenRouter's 2K and 4K match it, its 720p and 1080p are
+  # about twice as high. Not fixed on 1 December (docs/research/makers.md).
   black-forest-labs/flux-3-video: {}
 
   # A source up to 20 s, 50 MB and 2560x1440.
@@ -768,6 +807,15 @@ models:
   heygen/avatar-iv:
     hide: a talking head from a photo and a voice; the composer takes no voice yet
 
+  # Out on 17 November 2026: a photo, a short video or both, lip-synced to a
+  # supplied sound, 1080p or 2K, $0.10 and $0.145 a second (Turbo $0.05 and
+  # $0.0875). On the model API the sound sets the length (HeyGen's guide), so
+  # no price is known before the run and the composer takes no sound.
+  heygen/heygen-avatar-6:
+    hide: a talking head from a photo and a voice, its length the voice's; the composer takes no voice yet
+  heygen/heygen-avatar-6-turbo:
+    hide: a talking head from a photo and a voice, its length the voice's; the composer takes no voice yet
+
   # The Biological Computing Co. (TBC), out on 30 October 2026: Wan 2.2 with
   # an add-on TBC derived from living neurons, which it says renders five
   # times faster at the same quality. A video only from a start frame, which
@@ -781,9 +829,10 @@ models:
   x-ai/grok-imagine-video-1.5:
     family: {id: grok-video, gen: "1.5", tier: std, label: "1.5"}
   # Seven reference images, by xAI and by OpenRouter's description; 1.5
-  # takes 14 at xAI, which no run has shown through OpenRouter yet.
+  # takes 14 at xAI (docs.grok.com video guide, 1 December 2026), but
+  # OpenRouter lists first_frame and last_frame only for 1.5 (Lite: first).
   x-ai/grok-imagine-video:
-    family: {id: grok-video, gen: "1", tier: std, label: "1.0", keep: "takes 7 reference images, where 1.5 takes only a start frame through OpenRouter"}
+    family: {id: grok-video, gen: "1", tier: std, label: "1.0", keep: "takes 7 reference images, where 1.5 takes a first and a last frame through OpenRouter"}
     references: {image: 7}
   # Up to 12 files: a reference video imitates motion and camera or is the
   # clip to change by the prompt. A sound needs an image or a video beside

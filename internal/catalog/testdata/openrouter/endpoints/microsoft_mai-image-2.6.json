@@ -4,6 +4,7 @@
   {
    "provider_name": "Azure",
    "provider_slug": "azure",
+   "provider_tag": "azure",
    "supported_parameters": {
     "aspect_ratio": {
      "type": "enum",
@@ -32,6 +33,7 @@
    "allowed_passthrough_parameters": [
     "web_grounding"
    ],
+   "supports_streaming": false,
    "pricing": [
     {
      "billable": "input_text",
@@ -47,6 +49,47 @@
      "billable": "output_image",
      "unit": "token",
      "cost_usd": 3.8e-05
+    }
+   ],
+   "input_modalities": [
+    {
+     "type": "text"
+    },
+    {
+     "type": "image",
+     "supported_inputs": {
+      "references": {
+       "type": "integer",
+       "min": 0,
+       "max": 5
+      }
+     }
+    }
+   ],
+   "output_modalities": [
+    {
+     "type": "image",
+     "supported_parameters": {
+      "aspect_ratio": {
+       "type": "enum",
+       "values": [
+        "1:1",
+        "4:3",
+        "3:4",
+        "16:9",
+        "9:16",
+        "3:2",
+        "2:3",
+        "auto"
+       ]
+      },
+      "n": {
+       "type": "integer",
+       "min": 1,
+       "max": 1
+      }
+     },
+     "streaming": false
     }
    ]
   }

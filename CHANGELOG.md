@@ -11,6 +11,57 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Added
+
+- MAI-Image 2.7 and 2.7 Flash from Microsoft, through OpenRouter: cheaper
+  than 2.6 ($34 and $10 a million output tokens against $38 and $19) and
+  with a background setting, opaque or transparent. They outdate 2.6 and
+  2.6 Flash, which move among the older variants.
+- Seedance 2.5 Flash, the faster and cheaper tier of 2.5: 480p and 720p, 4
+  to 30 s, up to 10 reference images, 5 clips and 5 sounds.
+
+### Changed
+
+- **The free image model is MAI-Image 2.7 Flash** (owner, 1 December), in
+  place of 2.6 Flash. It costs about $0.0102 an image against $0.0195, so
+  the free tier's $1 a day pays about 100 images instead of 50. It is also
+  the first image the picker suggests. The 5 images a day are counted as
+  before: runs made on 2.6 Flash in the last 24 hours still count.
+- Wan 3.0 takes Kling 3.0 Pro's place among the suggested video models.
+- GPT Image 2.5 Sunburst and Flare are outdated by 2.6 (owner, 1 December):
+  they stay in the catalog among the older variants.
+- GPT Image 2 is marked deprecated: OpenAI shuts it down on 10 February 2027
+  and names 2.6 Sunburst as its successor. framy hides it on 27 January
+  2027, 14 days before, on OpenRouter and on the direct OpenAI port alike.
+- H3 Image Highspeed is priced by its own token counts from MiniMax's
+  examples (4,643, 4,766 and 17,106 at 1K, 2K and 4K), not the standard
+  model's; its estimate was 6 to 24% high.
+
+### Fixed
+
+- Seedance 2.5 no longer offers a length of -1. OpenRouter lists it since
+  11 November to let the model pick the length; framy showed it as a length
+  and priced it as the shortest, so the lower end of the estimate went below
+  zero.
+
+### Removed
+
+- Kling 3.0 Pro, 3.0 Standard and O1, Wan 2.6 and 2.7, and MAI-Image 2.5 and
+  2.5 Pro are gone from the overlay. OpenRouter stopped serving them in
+  November (Wan on 21, Kling on 24, MAI on 27 November) and the catalog
+  disabled them, but the leftover entries made every hourly sync log
+  `catalog overlay mismatch`.
+- HeyGen Avatar 6 and 6 Turbo, new on OpenRouter, are hidden: they make a
+  talking head from a photo and a voice, and the composer takes no voice
+  yet.
+
+### Known Limitations
+
+- Images from words are not free for now: Recraft's free variant
+  (`recraft-v4.1-flash-v2:free`) left OpenRouter on 28 November, so they go
+  to MAI-Image 2.7 Flash and count against the 5 a day. Nothing needs to
+  change if the variant comes back: the plan opens again by itself.
+
 ## v0.1.0-alpha.11 - 2026-12-01
 
 The same code as alpha.10 in an image rebuilt on Alpine's current packages.

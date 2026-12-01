@@ -46,7 +46,7 @@ import (
 )
 
 const (
-	freeOffer = "openrouter:microsoft/mai-image-2.6-flash"
+	freeOffer = "openrouter:microsoft/mai-image-2.7-flash"
 	paidOffer = "openrouter:test/image"
 )
 
@@ -84,14 +84,14 @@ func pg(t *testing.T) (*db.Store, *pgxpool.Pool) {
 		`INSERT INTO core.person (telegram_user_id) VALUES (1001), (1002) ON CONFLICT DO NOTHING`,
 		`INSERT INTO framy.catalog_model (id, kind, name, maker, free) VALUES
 		   ('test/image', 'image', 'Test image', 'test', false),
-		   ('microsoft/mai-image-2.6-flash', 'image', 'MAI 2.6 Flash', 'Microsoft', true)
+		   ('microsoft/mai-image-2.7-flash', 'image', 'MAI 2.7 Flash', 'Microsoft', true)
 		 ON CONFLICT (id) DO UPDATE SET disabled_at = NULL, hidden = NULL`,
 		// Both take reference images, as a photo brought in is one.
 		`INSERT INTO framy.catalog_offer (id, model_id, provider, provider_model_id, name, input_modalities, params, routes, fetched_at) VALUES
 		   ('openrouter:test/image', 'test/image', 'openrouter', 'test/image', 'Test image',
 		    '{text,image}', '{"input_references":{"type":"range","min":0,"max":4}}',
 		    '[{"prices":[{"billable":"output_image","unit":"image","cost_usd":0.04}]}]', now()),
-		   ('openrouter:microsoft/mai-image-2.6-flash', 'microsoft/mai-image-2.6-flash', 'openrouter', 'microsoft/mai-image-2.6-flash', 'MAI 2.6 Flash',
+		   ('openrouter:microsoft/mai-image-2.7-flash', 'microsoft/mai-image-2.7-flash', 'openrouter', 'microsoft/mai-image-2.7-flash', 'MAI 2.7 Flash',
 		    '{text,image}', '{"input_references":{"type":"range","min":0,"max":4},"n":{"type":"range","min":1,"max":4},"aspect_ratio":{"type":"enum","values":["1:1","16:9"]}}',
 		    '[{"prices":[{"billable":"output_image","unit":"image","cost_usd":0.0195}]}]', now())
 		 ON CONFLICT (id) DO UPDATE SET input_modalities = EXCLUDED.input_modalities, params = EXCLUDED.params,

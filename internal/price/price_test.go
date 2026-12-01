@@ -18,7 +18,7 @@ import (
 	"github.com/asterfield-dev/framy/internal/catalog"
 )
 
-// The catalog's fixtures: OpenRouter's answers of 27 October 2026.
+// The catalog's fixtures: OpenRouter's answers of 1 December 2026.
 const fixtures = "../catalog/testdata/openrouter"
 
 var (
@@ -55,7 +55,7 @@ func fixtureCatalog(t *testing.T) catalog.Snapshot {
 		if files, snapErr = catalog.LoadFiles(catalogfiles.FS); snapErr != nil {
 			return
 		}
-		snap = catalog.Build(up, files, time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC))
+		snap = catalog.Build(up, files, time.Date(2026, 12, 1, 21, 0, 0, 0, time.UTC))
 	})
 	if snapErr != nil {
 		t.Fatal(snapErr)
@@ -176,18 +176,9 @@ func TestEstimates(t *testing.T) {
 		{"seedance mini with sound and a clip", "openrouter:bytedance/seedance-2.0-mini", Request{Settings: set{"resolution": "720p", "aspect_ratio": "16:9", "duration": 5, "generate_audio": true}, Video: clip}, (121 + 120) * 900 * 2.1e-6, 0, About},
 		{"seedance mini silent from text", "openrouter:bytedance/seedance-2.0-mini", Request{Settings: set{"resolution": "720p", "aspect_ratio": "16:9", "duration": 5, "generate_audio": false}}, 121 * 900 * 3.5e-6, 0, Exact},
 		{"seedance 2.0 silent at 1080p with a clip", "openrouter:bytedance/seedance-2.0", Request{Settings: set{"resolution": "1080p", "aspect_ratio": "16:9", "duration": 5, "generate_audio": false}, Video: clip}, (121 + 120) * 2025 * 4.7e-6, 0, About},
-		// No sizes in the overlay for 1.5: the listed one, about.
-		{"seedance 1.5 without sound", "openrouter:bytedance/seedance-1-5-pro", Request{Settings: set{"resolution": "720p", "aspect_ratio": "16:9", "duration": 5, "generate_audio": false}}, 121 * 900 * 1.2e-6, 0, About},
 		{"veo fast 720p with sound", "openrouter:google/veo-3.1-fast", Request{Settings: set{"resolution": "720p", "duration": 8, "generate_audio": true}}, 0.80, 0, Exact},
 		{"veo fast 1080p without sound", "openrouter:google/veo-3.1-fast", Request{Settings: set{"resolution": "1080p", "duration": 8, "generate_audio": false}}, 0.80, 0, Exact},
 		{"veo fast 4K with sound", "openrouter:google/veo-3.1-fast", Request{Settings: set{"resolution": "4K", "duration": 8, "generate_audio": true}}, 2.40, 0, Exact},
-		// Kling's sound is +50%, whatever the mode and the resolution: the
-		// mode's SKUs are its plain rate.
-		{"kling std with sound", "openrouter:kwaivgi/kling-v3.0-std", Request{Settings: set{"resolution": "720p", "duration": 5, "generate_audio": true}}, 0.63, 0, Exact},
-		{"kling pro with sound from a frame", "openrouter:kwaivgi/kling-v3.0-pro", Request{Settings: set{"resolution": "1080p", "duration": 5, "generate_audio": true}, Frames: 1}, 0.84, 0, Exact},
-		{"kling std without sound", "openrouter:kwaivgi/kling-v3.0-std", Request{Settings: set{"resolution": "720p", "duration": 5, "generate_audio": false}}, 0.42, 0, Exact},
-		{"wan 2.6 from a frame at 1080p", "openrouter:alibaba/wan-2.6", Request{Settings: set{"resolution": "1080p", "duration": 5}, Frames: 1}, 0.75, 0, Exact},
-		{"wan 2.6 from text at 720p", "openrouter:alibaba/wan-2.6", Request{Settings: set{"resolution": "720p", "duration": 10}}, 0.80, 0, Exact},
 		{"heygen at 768p", "openrouter:heygen/heygen-video-1", Request{Settings: set{"resolution": "768p", "duration": 5}}, 0.18, 0, Exact},
 		// The first two reference images are free.
 		{"heygen with two references", "openrouter:heygen/heygen-video-1", Request{Settings: set{"resolution": "768p", "duration": 5}, Images: images(2)}, 0.50, 0, Exact},
@@ -249,6 +240,77 @@ func TestEstimates(t *testing.T) {
 	}
 }
 
+// leftVideo is a video offer as OpenRouter listed it on 27 October 2026,
+// of a model it has dropped since: Seedance 1.5 Pro on 11 November, Wan 2.6
+// on 21 November, Kling 3.0 on 24 November. Their SKUs still check how a
+// shape of SKU is read.
+func leftVideo(id string, resolutions, durations, sizes []any, skus map[string]string) (catalog.Model, catalog.Offer) {
+	params := map[string]catalog.Param{
+		"resolution":     {Type: catalog.Enum, Values: resolutions},
+		"aspect_ratio":   {Type: catalog.Enum, Values: []any{"16:9", "9:16", "1:1"}},
+		"duration":       {Type: catalog.Enum, Values: durations},
+		"frame_images":   {Type: catalog.Enum, Values: []any{"first_frame", "last_frame"}},
+		"generate_audio": {Type: catalog.Boolean},
+	}
+	if len(sizes) > 0 {
+		params["size"] = catalog.Param{Type: catalog.Enum, Values: sizes}
+	}
+	of := catalog.Offer{ID: "openrouter:" + id, Provider: catalog.OpenRouter, ProviderModelID: id, Kind: catalog.Video,
+		Params: params, Routes: []catalog.Route{{SKUs: skus}}}
+	return catalog.Model{ID: id, Kind: catalog.Video, Offers: []catalog.Offer{of}}, of
+}
+
+func TestSKUsOfModelsThatLeft(t *testing.T) {
+	klingStd := map[string]string{"duration_seconds": "0.084", "duration_seconds_with_audio": "0.126",
+		"text_to_video_duration_seconds_480p": "0.084", "text_to_video_duration_seconds_720p": "0.084", "image_to_video_duration_seconds_720p": "0.084",
+		"text_to_video_duration_seconds_1080p": "0.084", "image_to_video_duration_seconds_1080p": "0.084"}
+	klingPro := map[string]string{"duration_seconds": "0.112", "duration_seconds_with_audio": "0.168",
+		"text_to_video_duration_seconds_480p": "0.112", "text_to_video_duration_seconds_720p": "0.112", "image_to_video_duration_seconds_720p": "0.112",
+		"text_to_video_duration_seconds_1080p": "0.112", "image_to_video_duration_seconds_1080p": "0.112"}
+	wan26 := map[string]string{"text_to_video_duration_seconds_480p": "0.04", "text_to_video_duration_seconds_720p": "0.08",
+		"image_to_video_duration_seconds_720p": "0.10", "text_to_video_duration_seconds_1080p": "0.12", "image_to_video_duration_seconds_1080p": "0.15"}
+	seedance15 := map[string]string{"video_tokens": "0.0000024", "video_tokens_without_audio": "0.0000012"}
+	kling := []any{3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0}
+	for _, tc := range []struct {
+		name  string
+		model func() (catalog.Model, catalog.Offer)
+		req   Request
+		usd   float64
+		kind  Kind
+	}{
+		// No sizes in the overlay for Seedance 1.5: the listed one, about.
+		{"seedance 1.5 without sound", func() (catalog.Model, catalog.Offer) {
+			return leftVideo("bytedance/seedance-1-5-pro", []any{"480p", "720p", "1080p"}, []any{4.0, 5.0, 6.0}, []any{"854x480", "1280x720", "1920x1080", "720x1280"}, seedance15)
+		}, Request{Settings: set{"resolution": "720p", "aspect_ratio": "16:9", "duration": 5, "generate_audio": false}}, 121 * 900 * 1.2e-6, About},
+		// Kling's sound is +50%, whatever the mode and the resolution: the
+		// mode's SKUs are its plain rate.
+		{"kling std with sound", func() (catalog.Model, catalog.Offer) {
+			return leftVideo("kwaivgi/kling-v3.0-std", []any{"720p"}, kling, nil, klingStd)
+		}, Request{Settings: set{"resolution": "720p", "duration": 5, "generate_audio": true}}, 0.63, Exact},
+		{"kling pro with sound from a frame", func() (catalog.Model, catalog.Offer) {
+			return leftVideo("kwaivgi/kling-v3.0-pro", []any{"720p"}, kling, nil, klingPro)
+		}, Request{Settings: set{"resolution": "1080p", "duration": 5, "generate_audio": true}, Frames: 1}, 0.84, Exact},
+		{"kling std without sound", func() (catalog.Model, catalog.Offer) {
+			return leftVideo("kwaivgi/kling-v3.0-std", []any{"720p"}, kling, nil, klingStd)
+		}, Request{Settings: set{"resolution": "720p", "duration": 5, "generate_audio": false}}, 0.42, Exact},
+		// Wan 2.6's modes differ in price: a frame is image to video.
+		{"wan 2.6 from a frame at 1080p", func() (catalog.Model, catalog.Offer) {
+			return leftVideo("alibaba/wan-2.6", []any{"720p", "1080p"}, []any{5.0, 10.0}, nil, wan26)
+		}, Request{Settings: set{"resolution": "1080p", "duration": 5}, Frames: 1}, 0.75, Exact},
+		{"wan 2.6 from text at 720p", func() (catalog.Model, catalog.Offer) {
+			return leftVideo("alibaba/wan-2.6", []any{"720p", "1080p"}, []any{5.0, 10.0}, nil, wan26)
+		}, Request{Settings: set{"resolution": "720p", "duration": 10}}, 0.80, Exact},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, of := tc.model()
+			e := Of(m, of, tc.req)
+			if !near(e.USD, tc.usd) || e.Kind != tc.kind {
+				t.Errorf("estimate = $%.6f, %s; want $%.6f, %s\nlines %+v", e.USD, e.Kind, tc.usd, tc.kind, e.Lines)
+			}
+		})
+	}
+}
+
 // HeyGen Video bills a video over 15 s at its long SKUs, which OpenRouter's
 // page calls "Video Output (over 15 s)" and leaves out of the 50% discount.
 // Whether the long rate is for the seconds past 15 or for the whole video,
@@ -271,8 +333,10 @@ func TestHeyGenPastFifteenSeconds(t *testing.T) {
 		{"20 s", Request{Settings: set{"resolution": "768p", "duration": 20}}, 0.27 + 5*0.075, 20 * 0.075, 0.54 + 5*0.075, UpTo},
 		{"30 s at 1080p", Request{Settings: set{"resolution": "1080p", "duration": 30}}, 0.75 + 15*0.105, 30 * 0.105, 1.5 + 15*0.105, UpTo},
 		// A reference clip is billed at the plain reference rate beside the
-		// output, as below 15 s.
-		{"20 s with a clip", Request{Settings: set{"resolution": "480p", "duration": 20}, Video: &Video{Seconds: 5, Width: 1280, Height: 720}}, (15+5)*0.035 + 5*0.045, 20*0.045 + 5*0.035, (15+5)*0.07 + 5*0.045, UpTo},
+		// output, as below 15 s. Since November 2026 OpenRouter lists a long
+		// rate with references too (long_reference_duration_seconds_480p, at
+		// the reference rate): the most takes it on the whole video.
+		{"20 s with a clip", Request{Settings: set{"resolution": "480p", "duration": 20}, Video: &Video{Seconds: 5, Width: 1280, Height: 720}}, (15+5)*0.035 + 5*0.045, 20*0.07 + 5*0.035, (15+5)*0.07 + 5*0.045, UpTo},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := Of(m, of, tc.req)
