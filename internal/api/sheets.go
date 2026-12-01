@@ -14,9 +14,19 @@ import (
 )
 
 // Sheets draws contact sheets of a person's runs and files: storage.Store.
+// The drawing runs on bg; ctx bounds the wait for it.
 type Sheets interface {
-	Sheet(ctx context.Context, userID int64, req storage.SheetRequest, gate storage.Gate) (storage.Sheet, error)
+	Sheet(ctx, bg context.Context, userID int64, req storage.SheetRequest, gate storage.Gate) (storage.Sheet, error)
 }
+
+// sheetWait bounds the answer to a sheet request, the wait for a clip slot
+// included: Cloudflare ends a request it has no answer to at about 100 s,
+// and the agent's shell waits 120 s. A drawing that takes longer goes on,
+// and the request is told to ask again (sheetStillDrawing).
+const sheetWait = 90 * time.Second
+
+// sheetStillDrawing is when to ask again for a sheet still being drawn.
+const sheetStillDrawing = 15 * time.Second
 
 // sheetSides is the long side of a cell, in px, at each density.
 var sheetSides = map[string]int{
@@ -51,13 +61,14 @@ func (a *API) sheet(w http.ResponseWriter, r *http.Request) {
 		storageDown(w)
 		return
 	}
-	// The drawing outlives a client that leaves, so asking again finds the
-	// sheet; the slot it waits for is given up only when the client leaves
-	// first. The store bounds the drawing by the size of its files.
-	ctx, cancel := context.WithTimeout(a.bg, a.cfg.UploadWait+storage.SheetTimeLimit)
+	// The drawing runs apart from the request, bounded by the size of its
+	// files, so asking again joins it or finds the sheet; the slot it waits
+	// for is given up when the client leaves first. The request waits
+	// SheetWait at most.
+	ctx, cancel := context.WithTimeout(r.Context(), a.cfg.SheetWait)
 	defer cancel()
 	gate := func(ctx context.Context) (func(), error) { return a.clipSlot(ctx, r.Context()) }
-	sh, err := a.cfg.Sheets.Sheet(ctx, user, req, gate)
+	sh, err := a.cfg.Sheets.Sheet(ctx, a.bg, user, req, gate)
 	if err != nil {
 		if r.Context().Err() == nil {
 			a.sheetFailed(r, err).write(w)
@@ -119,6 +130,10 @@ func sheetRequestOf(body agentapi.SheetRequest) (storage.SheetRequest, *apiError
 // in, as a last frame does: storage.Gate. It gives up when the drawing's
 // ctx ends or the client leaves.
 func (a *API) clipSlot(ctx, client context.Context) (func(), error) {
+	// A free slot and a client gone at once: the client wins.
+	if err := client.Err(); err != nil {
+		return nil, err
+	}
 	wait := time.NewTimer(a.cfg.UploadWait)
 	defer wait.Stop()
 	select {
@@ -150,13 +165,18 @@ func (a *API) sheetError(r *http.Request, err error) *apiError {
 		e := newError(http.StatusServiceUnavailable, codeBusy, "clips are being worked on; try again in a moment")
 		e.retryAfter = 3 * time.Second
 		return e
+	case errors.Is(err, storage.ErrStillDrawing):
+		e := newError(http.StatusServiceUnavailable, codeBusy, "the sheet is still being drawn; ask again with the same request, which costs nothing")
+		e.retryAfter = sheetStillDrawing
+		return e
 	case errors.Is(err, context.Canceled):
 		e := newError(http.StatusServiceUnavailable, codeShuttingDown, "framy restarted while the sheet was drawn; ask again")
 		e.retryAfter = 10 * time.Second
 		return e
 	case errors.Is(err, context.DeadlineExceeded):
 		// The drawing's time, or a subprocess's: a file that can be read
-		// may go through when framy is less busy.
+		// may go through when framy is less busy. A request answered this
+		// way draws the sheet again.
 		e := newError(http.StatusServiceUnavailable, codeBusy, "the sheet took too long; try again later, or with fewer files")
 		e.retryAfter = 30 * time.Second
 		return e

@@ -206,6 +206,7 @@ func New(cfg Config) (*Store, error) {
 		notify: cfg.Notify, log: cfg.Log, cfg: cfg,
 	}
 	s.thumb = s.makeThumb
+	s.drawing.log = cfg.Log
 	return s, nil
 }
 

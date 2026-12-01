@@ -18,8 +18,9 @@ import (
 
 const sheetsPath = "/api/agent/v1/sheets"
 
-// fakeSheets answers sheets from memory. A test sets err for what the next
-// sheet runs into, and hold to keep it drawing until hold is closed.
+// fakeSheets answers sheets from memory, drawing on bg as the store does
+// and waiting for it within ctx. A test sets err for what the next sheet
+// runs into, and hold to keep it drawing until hold is closed.
 type fakeSheets struct {
 	mu    sync.Mutex
 	err   error
@@ -35,7 +36,7 @@ type sheetCall struct {
 	req  storage.SheetRequest
 }
 
-func (f *fakeSheets) Sheet(ctx context.Context, userID int64, req storage.SheetRequest, gate storage.Gate) (storage.Sheet, error) {
+func (f *fakeSheets) Sheet(ctx, bg context.Context, userID int64, req storage.SheetRequest, gate storage.Gate) (storage.Sheet, error) {
 	f.mu.Lock()
 	f.asked = append(f.asked, sheetCall{userID, req})
 	err, hold, made, ended := f.err, f.hold, f.made, f.ended
@@ -43,16 +44,29 @@ func (f *fakeSheets) Sheet(ctx context.Context, userID int64, req storage.SheetR
 	if err != nil {
 		return storage.Sheet{}, err
 	}
-	release, err := gate(ctx)
-	if err != nil {
-		return storage.Sheet{}, err
-	}
-	defer release()
-	if hold != nil {
-		<-hold
-		if ended != nil {
-			ended <- ctx.Err()
+	drawn := make(chan error, 1)
+	go func() {
+		release, err := gate(bg)
+		if err != nil {
+			drawn <- err
+			return
 		}
+		defer release()
+		if hold != nil {
+			<-hold
+			if ended != nil {
+				ended <- bg.Err()
+			}
+		}
+		drawn <- nil
+	}()
+	select {
+	case err := <-drawn:
+		if err != nil {
+			return storage.Sheet{}, err
+		}
+	case <-ctx.Done():
+		return storage.Sheet{}, storage.ErrStillDrawing
 	}
 	at := 1.25
 	return storage.Sheet{
@@ -221,6 +235,7 @@ func TestWhatASheetRunsIntoIsAnswered(t *testing.T) {
 		{"too many pixels", &storage.FileError{File: 74, Err: media.ErrTooLarge}, http.StatusRequestEntityTooLarge, "picture_too_large", 74},
 		{"too big", &storage.FileError{File: 76, Err: storage.ErrTooBig}, http.StatusRequestEntityTooLarge, "too_large", 76},
 		{"too long", context.DeadlineExceeded, http.StatusServiceUnavailable, "busy", 0},
+		{"still drawn", storage.ErrStillDrawing, http.StatusServiceUnavailable, "busy", 0},
 		// ffmpeg out of time on a file: busy, not unreadable.
 		{"a slow file", &storage.FileError{File: 77, Err: fmt.Errorf("ffmpeg: %w", context.DeadlineExceeded)}, http.StatusServiceUnavailable, "busy", 77},
 		{"broken", &storage.FileError{File: 75, Err: errors.New("the bucket said no")}, http.StatusInternalServerError, "internal", 0},
@@ -289,6 +304,31 @@ func TestASheetOutlivesItsClient(t *testing.T) {
 	case err := <-f.ended:
 		if err != nil {
 			t.Errorf("the drawing ended with its client: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the drawing never ended")
+	}
+}
+
+// A sheet whose drawing outlasts SheetWait is answered 503 busy within it,
+// to be asked for again in 15 s, while the drawing goes on.
+func TestASheetIsAnsweredBeforeItsDrawingEnds(t *testing.T) {
+	r, f := sheetRig(t, func(c *Config) { c.SheetWait = 200 * time.Millisecond })
+	f.hold, f.ended = make(chan struct{}), make(chan error, 1)
+	start := time.Now()
+	resp := r.post(alice, sheetsPath, "", `{"run":5}`)
+	if m := jsonOf(t, resp); resp.StatusCode != http.StatusServiceUnavailable || m["error"] != "busy" ||
+		resp.Header.Get("Retry-After") != "15" {
+		t.Errorf("%d %v, Retry-After %q", resp.StatusCode, m, resp.Header.Get("Retry-After"))
+	}
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("answered after %v", took)
+	}
+	close(f.hold)
+	select {
+	case err := <-f.ended:
+		if err != nil {
+			t.Errorf("the drawing ended with the answer: %v", err)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the drawing never ended")

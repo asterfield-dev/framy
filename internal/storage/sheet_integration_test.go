@@ -167,7 +167,7 @@ func TestASheetOfAClipShowsItsFramesEvenly(t *testing.T) {
 	job := runJob(t, h, alice, "video", "done", "")
 	clipID := keep(t, h, alice, job, "out/clip.mp4", "video/mp4", clip(t, "10"), 320, 180)
 
-	sh, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Run: job, Frames: 9, Side: 320}, nil)
+	sh, err := h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Run: job, Frames: 9, Side: 320}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestASheetOfAClipShowsItsFramesEvenly(t *testing.T) {
 	h.workIsEmpty(t)
 
 	// Asked again, the sheet is found, not drawn.
-	again, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Run: job, Frames: 9, Side: 320}, nil)
+	again, err := h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Run: job, Frames: 9, Side: 320}, nil)
 	if err != nil || again.Made || again.Asset.ID != sh.Asset.ID || again.Asset.Width != 970 || len(again.Cells) != 9 ||
 		*again.Cells[8].At != *sh.Cells[8].At || again.URL == "" {
 		t.Fatalf("again: %+v, %v", again, err)
@@ -210,7 +210,7 @@ func TestASheetOfAClipShowsItsFramesEvenly(t *testing.T) {
 		t.Errorf("sheets in the bucket: %v", keys)
 	}
 	// Other frames are another sheet.
-	four, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Run: job, Frames: 4, Side: 320}, nil)
+	four, err := h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Run: job, Frames: 4, Side: 320}, nil)
 	if err != nil || !four.Made || four.Asset.ID == sh.Asset.ID || len(four.Cells) != 4 || *four.Cells[3].At < 9.9 {
 		t.Fatalf("four frames: %+v, %v", four, err)
 	}
@@ -249,7 +249,7 @@ func TestASheetOfARunOfPicturesAtEachDensity(t *testing.T) {
 		{320, 645, 485, 320, 240},
 		{512, 1032, 776, 512, 384},
 	} {
-		sh, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Run: jobs[0], Frames: 9, Side: c.side}, nil)
+		sh, err := h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Run: jobs[0], Frames: 9, Side: c.side}, nil)
 		if err != nil {
 			t.Fatalf("%d px: %v", c.side, err)
 		}
@@ -273,12 +273,12 @@ func TestASheetOfARunOfPicturesAtEachDensity(t *testing.T) {
 		}
 	}
 	// A sheet of pictures only has no frames: other frames find it.
-	again, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Run: jobs[0], Frames: 16, Side: 320}, nil)
+	again, err := h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Run: jobs[0], Frames: 16, Side: 320}, nil)
 	if err != nil || again.Made {
 		t.Errorf("16 frames of no clip: %+v, %v", again, err)
 	}
 	// Any job of the run finds the run, and its sheet.
-	byThird, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Run: jobs[2], Frames: 9, Side: 320}, nil)
+	byThird, err := h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Run: jobs[2], Frames: 9, Side: 320}, nil)
 	if err != nil || byThird.Made || len(byThird.Cells) != 4 || byThird.Cells[0].File != files[0] {
 		t.Errorf("by its third job: %+v, %v", byThird, err)
 	}
@@ -289,7 +289,7 @@ func TestASheetOfARunOfPicturesAtEachDensity(t *testing.T) {
 	// Files by id, in the order given, with an SVG, which shows as a blank
 	// of its shape.
 	svg := keep(t, h, alice, 0, "in/mark.svg", "image/svg+xml", []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`), 100, 50)
-	sh, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Files: []int64{files[2], svg}, Frames: 9, Side: 192}, nil)
+	sh, err := h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Files: []int64{files[2], svg}, Frames: 9, Side: 192}, nil)
 	if err != nil || len(sh.Cells) != 2 || sh.Cells[0].File != files[2] || sh.Cells[1].File != svg || sh.Cells[0].Result != 0 {
 		t.Fatalf("files: %+v, %v", sh, err)
 	}
@@ -315,7 +315,7 @@ func TestTheClipsOfARunShareTheSheet(t *testing.T) {
 		}
 		keep(t, h, alice, job, fmt.Sprintf("out/v%d.mp4", i), "video/mp4", data, 320, 180)
 	}
-	sh, err := h.store.Sheet(context.Background(), alice, storage.SheetRequest{Run: first, Frames: 16, Side: 192}, nil)
+	sh, err := h.store.Sheet(context.Background(), context.Background(), alice, storage.SheetRequest{Run: first, Frames: 16, Side: 192}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +339,7 @@ func TestASitePressIsARunPerJob(t *testing.T) {
 	a := keep(t, h, alice, first, "out/s1.png", "image/png", solidPNG(t, 64, 64, color.NRGBA{R: 200, A: 255}), 64, 64)
 	b := keep(t, h, alice, second, "out/s2.png", "image/png", solidPNG(t, 64, 64, color.NRGBA{G: 200, A: 255}), 64, 64)
 	for run, file := range map[int64]int64{first: a, second: b} {
-		sh, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Run: run, Frames: 9, Side: 192}, nil)
+		sh, err := h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Run: run, Frames: 9, Side: 192}, nil)
 		if err != nil || len(sh.Cells) != 1 || sh.Cells[0].File != file || sh.Cells[0].Result != 1 {
 			t.Errorf("run %d: %+v, %v", run, sh, err)
 		}
@@ -347,7 +347,7 @@ func TestASitePressIsARunPerJob(t *testing.T) {
 	// A job of POST runs with the same batch is not part of the press.
 	cli := cliJob(t, h, alice, "image", "done", "press-s")
 	c := keep(t, h, alice, cli, "out/s3.png", "image/png", solidPNG(t, 64, 64, color.NRGBA{B: 200, A: 255}), 64, 64)
-	if sh, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Run: cli, Frames: 9, Side: 192}, nil); err != nil ||
+	if sh, err := h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Run: cli, Frames: 9, Side: 192}, nil); err != nil ||
 		len(sh.Cells) != 1 || sh.Cells[0].File != c {
 		t.Errorf("the cli run: %+v, %v", sh, err)
 	}
@@ -376,13 +376,13 @@ func TestASheetIsOfThePersonsOwnFilesOnly(t *testing.T) {
 		{"no such file", storage.SheetRequest{Files: []int64{bobs, bobs + 1000}}},
 	} {
 		c.req.Frames, c.req.Side = 9, 192
-		if _, err := h.store.Sheet(ctx, bob, c.req, nil); !errors.Is(err, storage.ErrNotFound) {
+		if _, err := h.store.Sheet(ctx, context.Background(), bob, c.req, nil); !errors.Is(err, storage.ErrNotFound) {
 			t.Errorf("%s: %v", c.name, err)
 		}
 	}
 	// His own run of the same press name holds only his jobs, and made
 	// nothing.
-	if _, err := h.store.Sheet(ctx, bob, storage.SheetRequest{Run: bobsJob, Frames: 9, Side: 192}, nil); !errors.Is(err, storage.ErrNoResults) {
+	if _, err := h.store.Sheet(ctx, context.Background(), bob, storage.SheetRequest{Run: bobsJob, Frames: 9, Side: 192}, nil); !errors.Is(err, storage.ErrNoResults) {
 		t.Errorf("his own empty run: %v", err)
 	}
 	if keys := h.sheetKeys(t); len(keys) != 0 {
@@ -415,14 +415,14 @@ func TestASheetWaitsForItsRunToEnd(t *testing.T) {
 		{"failed without a file", failed, storage.ErrNoResults},
 		{"deleted", deleted, storage.ErrNotFound},
 	} {
-		if _, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Run: c.run, Frames: 9, Side: 192}, nil); !errors.Is(err, c.want) {
+		if _, err := h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Run: c.run, Frames: 9, Side: 192}, nil); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", c.name, err, c.want)
 		}
 	}
 	if _, err := h.pool.Exec(ctx, `UPDATE framy.job SET status = 'failed', finished_at = now() WHERE id = $1`, running); err != nil {
 		t.Fatal(err)
 	}
-	if sh, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Run: done, Frames: 9, Side: 192}, nil); err != nil || len(sh.Cells) != 1 {
+	if sh, err := h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Run: done, Frames: 9, Side: 192}, nil); err != nil || len(sh.Cells) != 1 {
 		t.Errorf("once the press ended: %+v, %v", sh, err)
 	}
 }
@@ -433,15 +433,15 @@ func TestASheetShowsNoSoundAndNoSheet(t *testing.T) {
 	pic := keep(t, h, alice, 0, "in/p.png", "image/png", solidPNG(t, 64, 64, color.NRGBA{R: 200, A: 255}), 64, 64)
 	sound := keep(t, h, alice, 0, "in/s.mp3", "audio/mpeg", []byte("ID3"), 0, 0)
 	var fe *storage.FileError
-	if _, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Files: []int64{pic, sound}, Frames: 9, Side: 192}, nil); !errors.Is(err, storage.ErrNoPicture) ||
+	if _, err := h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Files: []int64{pic, sound}, Frames: 9, Side: 192}, nil); !errors.Is(err, storage.ErrNoPicture) ||
 		!errors.As(err, &fe) || fe.File != sound {
 		t.Errorf("a sound: %v", err)
 	}
-	sh, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}, nil)
+	sh, err := h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Files: []int64{sh.Asset.ID}, Frames: 9, Side: 192}, nil); !errors.Is(err, storage.ErrNoPicture) {
+	if _, err := h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Files: []int64{sh.Asset.ID}, Frames: 9, Side: 192}, nil); !errors.Is(err, storage.ErrNoPicture) {
 		t.Errorf("a sheet of a sheet: %v", err)
 	}
 }
@@ -468,7 +468,7 @@ func TestTheSameSheetAskedTogetherIsDrawnOnce(t *testing.T) {
 	errs := make([]error, n)
 	for i := range n {
 		wg.Go(func() {
-			got[i], errs[i] = h.store.Sheet(ctx, alice, storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 320}, gate)
+			got[i], errs[i] = h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 320}, gate)
 		})
 	}
 	// Every request is in before the gate opens.
@@ -501,7 +501,7 @@ func TestASheetGoesWithItsFiles(t *testing.T) {
 	b := keep(t, h, alice, 0, "in/b.png", "image/png", img, 64, 64)
 	sheet := func(files ...int64) storage.Sheet {
 		t.Helper()
-		sh, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Files: files, Frames: 9, Side: 192}, nil)
+		sh, err := h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Files: files, Frames: 9, Side: 192}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -564,7 +564,7 @@ func TestASheetOfAFileDeletedMeanwhileIsNotKept(t *testing.T) {
 		}
 		return func() {}, nil
 	}
-	if _, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}, gate); !errors.Is(err, storage.ErrNotFound) {
+	if _, err := h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}, gate); !errors.Is(err, storage.ErrNotFound) {
 		t.Errorf("drawn of a deleted file: %v", err)
 	}
 	if keys := h.sheetKeys(t); len(keys) != 0 || h.sheetRows(t, alice) != 0 {
@@ -576,9 +576,55 @@ func TestASheetOfAFileDeletedMeanwhileIsNotKept(t *testing.T) {
 func TestATestBotsSheetIsUnderItsPrefix(t *testing.T) {
 	h := newHarness(t, storage.Config{Media: converter(t), Prefix: "test/"})
 	pic := keep(t, h, alice, 0, "test/in/p.png", "image/png", solidPNG(t, 64, 64, color.NRGBA{R: 200, A: 255}), 64, 64)
-	sh, err := h.store.Sheet(context.Background(), alice, storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}, nil)
+	sh, err := h.store.Sheet(context.Background(), context.Background(), alice, storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}, nil)
 	if err != nil || !strings.HasPrefix(sh.Asset.Key, "test/sheet/") {
 		t.Errorf("%+v, %v", sh, err)
+	}
+}
+
+// A request that stops waiting leaves its drawing going: the same request
+// asked again joins it and gets the sheet, drawn once.
+func TestASheetIsDrawnOnAfterItsRequestStopsWaiting(t *testing.T) {
+	h := newHarness(t, storage.Config{Media: converter(t)})
+	ctx := context.Background()
+	pic := keep(t, h, alice, 0, "in/p.png", "image/png", solidPNG(t, 64, 64, color.NRGBA{R: 200, A: 255}), 64, 64)
+	req := storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}
+	kept, release := make(chan struct{}), make(chan struct{})
+	storage.SetSheetHook(h.store, func(stage string) {
+		if stage == "kept" {
+			close(kept)
+			<-release
+		}
+	})
+	short, cancel := context.WithCancel(ctx)
+	go func() {
+		<-kept
+		cancel()
+	}()
+	if _, err := h.store.Sheet(short, ctx, alice, req, nil); !errors.Is(err, storage.ErrStillDrawing) {
+		t.Fatalf("the first request: %v", err)
+	}
+	type answer struct {
+		sh  storage.Sheet
+		err error
+	}
+	again := make(chan answer, 1)
+	go func() {
+		sh, err := h.store.Sheet(ctx, ctx, alice, req, nil)
+		again <- answer{sh, err}
+	}()
+	// The repeat is in, waiting for the drawing.
+	time.Sleep(200 * time.Millisecond)
+	close(release)
+	a := <-again
+	if a.err != nil || a.sh.Made || len(a.sh.Cells) != 1 {
+		t.Fatalf("asked again: %+v, %v", a.sh, a.err)
+	}
+	if found, err := h.store.Sheet(ctx, ctx, alice, req, nil); err != nil || found.Made || found.Asset.ID != a.sh.Asset.ID {
+		t.Errorf("asked a third time: %+v, %v", found, err)
+	}
+	if keys := h.sheetKeys(t); len(keys) != 1 || h.sheetRows(t, alice) != 1 {
+		t.Errorf("sheets: %v", keys)
 	}
 }
 
@@ -589,16 +635,18 @@ func TestAWaiterDrawsWhenTheDrawingItWaitedForGaveUp(t *testing.T) {
 	h := newHarness(t, storage.Config{Media: converter(t)})
 	pic := keep(t, h, alice, 0, "in/p.png", "image/png", solidPNG(t, 64, 64, color.NRGBA{R: 200, A: 255}), 64, 64)
 	req := storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}
+	// The first request's client leaves while its drawing waits for a
+	// slot: the gate gives the slot up, as the API's does.
 	leaderCtx, leave := context.WithCancel(context.Background())
 	waiting := make(chan struct{})
-	gate := func(ctx context.Context) (func(), error) {
+	gate := func(context.Context) (func(), error) {
 		close(waiting)
-		<-ctx.Done()
-		return nil, ctx.Err()
+		<-leaderCtx.Done()
+		return nil, leaderCtx.Err()
 	}
 	leaderErr := make(chan error, 1)
 	go func() {
-		_, err := h.store.Sheet(leaderCtx, alice, req, gate)
+		_, err := h.store.Sheet(leaderCtx, context.Background(), alice, req, gate)
 		leaderErr <- err
 	}()
 	<-waiting
@@ -608,13 +656,13 @@ func TestAWaiterDrawsWhenTheDrawingItWaitedForGaveUp(t *testing.T) {
 	}
 	waiter := make(chan answer, 1)
 	go func() {
-		sh, err := h.store.Sheet(context.Background(), alice, req, nil)
+		sh, err := h.store.Sheet(context.Background(), context.Background(), alice, req, nil)
 		waiter <- answer{sh, err}
 	}()
 	// The second request is in, waiting for the first.
 	time.Sleep(200 * time.Millisecond)
 	leave()
-	if err := <-leaderErr; !errors.Is(err, context.Canceled) {
+	if err := <-leaderErr; !errors.Is(err, context.Canceled) && !errors.Is(err, storage.ErrStillDrawing) {
 		t.Errorf("the first: %v", err)
 	}
 	if a := <-waiter; a.err != nil || !a.sh.Made || len(a.sh.Cells) != 1 {
@@ -654,7 +702,7 @@ func TestAFileDeletedBeforeItsSheetIsRecordedLeavesNoSheet(t *testing.T) {
 			}
 		}
 	})
-	if _, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}, nil); !errors.Is(err, storage.ErrNotFound) {
+	if _, err := h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}, nil); !errors.Is(err, storage.ErrNotFound) {
 		t.Errorf("drawn of a deleted file: %v", err)
 	}
 	if keys := h.sheetKeys(t); len(keys) != 0 || h.sheetRows(t, alice) != 0 {
@@ -676,7 +724,7 @@ func TestAFileDeletedWhileItsSheetIsRecordedTakesIt(t *testing.T) {
 			waitForALock(t, h)
 		}
 	})
-	sh, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}, nil)
+	sh, err := h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}, nil)
 	if err != nil || !sh.Made {
 		t.Fatalf("%+v, %v", sh, err)
 	}
@@ -702,7 +750,7 @@ func TestTheSweepPassesByAFileWhoseSheetIsRecorded(t *testing.T) {
 			}
 		}
 	})
-	sh, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}, nil)
+	sh, err := h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Files: []int64{pic}, Frames: 9, Side: 192}, nil)
 	if err != nil || !sh.Made {
 		t.Fatalf("%+v, %v", sh, err)
 	}
@@ -733,7 +781,7 @@ func TestTheSweepTakesSheetsNobodyAsksFor(t *testing.T) {
 	img := solidPNG(t, 64, 64, color.NRGBA{R: 200, A: 255})
 	sheet := func(files ...int64) storage.Sheet {
 		t.Helper()
-		sh, err := h.store.Sheet(ctx, alice, storage.SheetRequest{Files: files, Frames: 9, Side: 192}, nil)
+		sh, err := h.store.Sheet(ctx, context.Background(), alice, storage.SheetRequest{Files: files, Frames: 9, Side: 192}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

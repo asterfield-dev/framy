@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -57,6 +59,10 @@ var (
 	ErrNoPicture = errors.New("the file has no picture a sheet shows")
 	// ErrTooManyCells: more files than a sheet has cells.
 	ErrTooManyCells = fmt.Errorf("a sheet holds at most %d cells", media.MaxSheetCells)
+	// ErrStillDrawing: the request stopped waiting while its sheet was
+	// still being drawn. The drawing goes on, and the same request asked
+	// again joins it or finds the sheet.
+	ErrStillDrawing = errors.New("the sheet is still being drawn")
 	// errDrawingPanicked is what the requests waiting for a drawing that
 	// panicked get.
 	errDrawingPanicked = errors.New("the drawing of the sheet stopped")
@@ -116,12 +122,13 @@ type sheetSource struct {
 func (a sheetSource) clip() bool { return strings.HasPrefix(a.ctype, "video/") }
 
 // Sheet finds or draws the sheet req asks for. A run or a file that is not
-// the person's is ErrNotFound, as one that does not exist. Drawing waits
-// for gate, when there is one, and then takes sheetBudget at most; a
-// request for a sheet that another request is drawing waits for that one
-// instead of drawing it twice. The caller lets ctx go on when its own
-// client leaves, so asking again finds the sheet.
-func (s *Store) Sheet(ctx context.Context, userID int64, req SheetRequest, gate Gate) (Sheet, error) {
+// the person's is ErrNotFound, as one that does not exist. The drawing runs
+// on bg, not ctx: it waits for gate, when there is one, and then takes
+// sheetBudget at most. ctx bounds only the wait for it; a request that
+// stops waiting is ErrStillDrawing, and the same request asked again joins
+// the drawing or finds its sheet. A drawing that fails leaves no sheet, so
+// the next request draws it again.
+func (s *Store) Sheet(ctx, bg context.Context, userID int64, req SheetRequest, gate Gate) (Sheet, error) {
 	if req.Side < 1 || req.Frames < 1 || req.Frames > media.MaxSheetCells {
 		return Sheet{}, fmt.Errorf("storage: a sheet of %d frames of %d px", req.Frames, req.Side)
 	}
@@ -137,7 +144,7 @@ func (s *Store) Sheet(ctx context.Context, userID int64, req SheetRequest, gate 
 	if sh, ok, err := s.findSheet(ctx, userID, key); err != nil || ok {
 		return sh, err
 	}
-	return s.drawing.do(ctx, fmt.Sprintf("%d/%x", userID, key), func() (Sheet, error) {
+	return s.drawing.do(ctx, bg, fmt.Sprintf("%d/%x", userID, key), func(ctx context.Context) (Sheet, error) {
 		// A drawing that ended as this one began left its sheet.
 		if sh, ok, err := s.findSheet(ctx, userID, key); err != nil || ok {
 			return sh, err
@@ -151,8 +158,25 @@ func (s *Store) Sheet(ctx context.Context, userID int64, req SheetRequest, gate 
 		}
 		ctx, cancel := context.WithTimeout(ctx, sheetBudget(srcs))
 		defer cancel()
-		return s.drawSheet(ctx, userID, srcs, frames, req.Side, key)
+		sh, err := s.drawSheet(ctx, userID, srcs, frames, req.Side, key)
+		// Nobody may be waiting to hear of it any more.
+		if err != nil && !errors.Is(err, context.Canceled) && !ofTheFiles(err) {
+			s.log.Warn("a contact sheet was not drawn", "user", userID, "error", err)
+		}
+		return sh, err
 	})
+}
+
+// ofTheFiles: err is what the files of a sheet are, which the person is
+// told, not something framy ran into.
+func ofTheFiles(err error) bool {
+	for _, e := range []error{ErrNotFound, ErrNoPicture, ErrTooBig, media.ErrUnsupported, media.ErrUnsupportedVideo,
+		media.ErrUnreadable, media.ErrUnreadableVideo, media.ErrTooLarge, media.ErrVideoTooLarge} {
+		if errors.Is(err, e) {
+			return true
+		}
+	}
+	return false
 }
 
 // sheetBudget is how long a sheet of srcs may take to draw: the files'
@@ -663,10 +687,12 @@ func (s *Store) sweepStraySheets(ctx context.Context) (int, error) {
 }
 
 // flights are the sheets being drawn, by the person and the sheet's key,
-// so a request for a sheet that is being drawn waits for it.
+// so a request for a sheet that is being drawn waits for it. log hears of
+// a drawing that panicked.
 type flights struct {
-	mu sync.Mutex
-	m  map[string]*flight
+	mu  sync.Mutex
+	m   map[string]*flight
+	log *slog.Logger
 }
 
 type flight struct {
@@ -675,43 +701,54 @@ type flight struct {
 	err   error
 }
 
-// do runs draw unless a drawing of key is under way, and then waits for
-// that one, or for ctx. The sheet a waiter gets was not made for it. A
-// drawing that ended on its own context, its client gone or its time up,
-// says nothing of a waiter whose context is alive: the waiter draws the
-// sheet itself.
-func (f *flights) do(ctx context.Context, key string, draw func() (Sheet, error)) (Sheet, error) {
+// do waits, within ctx, for the sheet of key: the drawing of it under
+// way, or one that draw makes on bg. The drawing does not end with ctx:
+// the request is told ErrStillDrawing, and the same request later joins
+// the drawing or finds its sheet. The sheet a waiter gets was not made for
+// it. A drawing canceled, its client gone before it began or framy
+// stopping, says nothing of a waiter whose client is still there: the
+// waiter draws the sheet itself, while framy runs. Any other failure, a
+// drawing out of time included, is the waiter's too.
+func (f *flights) do(ctx, bg context.Context, key string, draw func(bg context.Context) (Sheet, error)) (Sheet, error) {
 	for {
 		f.mu.Lock()
-		c, ok := f.m[key]
-		if !ok {
-			break
+		c, waiter := f.m[key]
+		if !waiter {
+			if f.m == nil {
+				f.m = map[string]*flight{}
+			}
+			c = &flight{done: make(chan struct{}), err: errDrawingPanicked}
+			f.m[key] = c
+			go f.draw(bg, key, c, draw)
 		}
 		f.mu.Unlock()
 		select {
 		case <-c.done:
 		case <-ctx.Done():
-			return Sheet{}, ctx.Err()
+			return Sheet{}, ErrStillDrawing
 		}
-		if ctx.Err() == nil && (errors.Is(c.err, context.Canceled) || errors.Is(c.err, context.DeadlineExceeded)) {
+		if !waiter {
+			return c.sheet, c.err
+		}
+		if errors.Is(c.err, context.Canceled) && ctx.Err() == nil && bg.Err() == nil {
 			continue
 		}
 		sh := c.sheet
 		sh.Made = false
 		return sh, c.err
 	}
-	if f.m == nil {
-		f.m = map[string]*flight{}
-	}
-	c := &flight{done: make(chan struct{}), err: errDrawingPanicked}
-	f.m[key] = c
-	f.mu.Unlock()
+}
+
+// draw runs the drawing of key in c, and frees the key once it ends.
+func (f *flights) draw(bg context.Context, key string, c *flight, draw func(context.Context) (Sheet, error)) {
 	defer func() {
+		if r := recover(); r != nil && f.log != nil {
+			f.log.Error("drawing a contact sheet panicked", "panic", r, "stack", string(debug.Stack()))
+		}
 		f.mu.Lock()
 		delete(f.m, key)
 		f.mu.Unlock()
 		close(c.done)
 	}()
-	c.sheet, c.err = draw()
-	return c.sheet, c.err
+	c.sheet, c.err = draw(bg)
 }
