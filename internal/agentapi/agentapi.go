@@ -394,6 +394,13 @@ var exitCodes = map[string]int{
 	// rate_limited, unavailable and internal are above.
 }
 
+// Known says code is one the CLI maps to an exit code, as a test of the
+// skill needs to tell a code from any other word.
+func Known(code string) bool {
+	_, ok := exitCodes[code]
+	return ok
+}
+
 // ExitCode is the CLI's exit code for an error code; ExitFailed for a code
 // it does not know, which a test keeps from happening.
 func ExitCode(code string) int {
@@ -597,8 +604,9 @@ const (
 // Line is one line of NDJSON that the CLI prints while it waits (framy
 // wait, and a run without --no-wait). The last line is LineResult: OK with
 // Data, every run done; or not OK with Error, whose code is wait_timeout
-// (Runs still going, exit 7) or the code of the first job that failed, a
-// partial run included.
+// (Runs still going, exit 7) or the code of the first job that failed. A
+// partial run's result line is not OK and has its Error and, as well, Data:
+// the runs with the files that were made.
 type Line struct {
 	Event   string      `json:"event"`
 	Run     *Run        `json:"run,omitempty"`
@@ -906,13 +914,15 @@ type ResolvedField struct {
 // Plan is what a run would be: the answer of POST quote, and the plan of a
 // run.
 type Plan struct {
-	Model    string          `json:"model"`
-	Kind     string          `json:"kind"`
-	Payer    Payer           `json:"payer"`
-	Fields   []ResolvedField `json:"fields"`
-	Unused   []string        `json:"unused,omitempty"`
-	Inputs   []Input         `json:"inputs,omitempty"`
-	Estimate Estimate        `json:"estimate"`
+	Model  string          `json:"model"`
+	Kind   string          `json:"kind"`
+	Payer  Payer           `json:"payer"`
+	Fields []ResolvedField `json:"fields"`
+	Unused []string        `json:"unused,omitempty"`
+	Inputs []Input         `json:"inputs,omitempty"`
+	// Estimate is the price of the whole run, every result of Count
+	// included, not of one result.
+	Estimate Estimate `json:"estimate"`
 	// Count is the results asked; Jobs how many jobs they take: 1 where
 	// the model makes them in one call, more where it does not.
 	Count int `json:"count"`

@@ -79,6 +79,25 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   Running it again then finds the run the server may have started instead
   of paying for a second one. Any read 2xx or 4xx forgets the key, so the
   same command run again on purpose starts a new run.
+- **The framy skill, and `framy skill install`.** `skill/framy/SKILL.md`
+  teaches an agent when to use framy, how to sign in (hand the person the
+  link and the code, then wait), the pipeline from `framy status` to the
+  report of what was made, what it cost and who paid, the vocabulary of
+  fields, the first-run gate, when to ask the person before spending, what to
+  do when the provider refuses content (tell the person, never reword a
+  prompt to get past a filter), how to wait under a shell tool's time limit,
+  and what each exit code asks of it. It is in the format Claude Code and
+  Codex both read and is embedded in the binary. `framy skill install` writes
+  it into `~/.claude/skills/framy` where `~/.claude` exists and into
+  `~/.agents/skills/framy` always, which Codex reads too (`--agent codex`
+  writes `~/.codex/skills/framy`, `--dir` a project's skills folder); it
+  stamps the binary's version into the file, updates an older copy, leaves a
+  `SKILL.md` it did not write, or a link, alone unless `--force`, and says
+  for each place what it did. `framy skill show` prints the skill as
+  Markdown and `framy skill path` says where it is installed. `framy doctor`
+  now compares each installed copy with the binary's version. A test keeps
+  the skill to the commands, verbs, flags, codes and numbers of
+  docs/agents.md, `internal/agentapi` and the commands themselves.
 - **Agents sign in with a device code.** `framy login` asks for a code, the
   person confirms it on the site, and the CLI gets a token of its own
   (`fy_…`) that lasts 90 days from its last use. The token reaches only the
