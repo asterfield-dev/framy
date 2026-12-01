@@ -2,6 +2,7 @@
 package catalog
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"path"
@@ -101,7 +102,67 @@ func Build(up Upstream, files Files, now time.Time) Snapshot {
 		}
 	}
 	arrange(snap.Models, o, warn)
+	shortIDs(snap.Models, o.Models, warn)
 	return snap
+}
+
+// shortIDs settles shown models that would share a short id: the one the
+// overlay names keeps it, else the oldest by OpenRouter's created, and the
+// rest go without one, so a newcomer on OpenRouter takes no name agents
+// already use. The build goes on, as the hourly sync must, and warns; every
+// model keeps its id. A hidden model takes no short id from a shown one.
+func shortIDs(models []Model, overlay map[string]ModelOverlay, warn func(string, ...any)) {
+	by := map[string][]int{}
+	for i, m := range models {
+		if shown(m) {
+			by[m.Traits.ShortID] = append(by[m.Traits.ShortID], i)
+		}
+	}
+	for _, short := range slices.Sorted(maps.Keys(by)) {
+		clash := by[short]
+		if len(clash) < 2 {
+			continue
+		}
+		keeper := -1
+		if named := slices.DeleteFunc(slices.Clone(clash), func(i int) bool { return overlay[models[i].ID].ShortID != short }); len(named) == 1 {
+			keeper = named[0]
+		} else {
+			slices.SortStableFunc(clash, func(a, b int) int { return createdOf(models[a]).Compare(createdOf(models[b])) })
+			if !createdOf(models[clash[0]]).Equal(createdOf(models[clash[1]])) {
+				keeper = clash[0]
+			}
+		}
+		var without []string
+		for _, i := range clash {
+			if i != keeper {
+				without = append(without, models[i].ID)
+				models[i].Traits.ShortID = models[i].ID
+			}
+		}
+		slices.Sort(without)
+		if keeper < 0 {
+			warn("models %s share the short id %s, so none has it; name one in the overlay (short_id)", strings.Join(without, " and "), short)
+			continue
+		}
+		has := "has"
+		if len(without) > 1 {
+			has = "have"
+		}
+		warn("model %s keeps the short id %s, and %s %s none; name another in the overlay (short_id)",
+			models[keeper].ID, short, strings.Join(without, " and "), has)
+	}
+}
+
+// createdOf is when OpenRouter first listed the model: the earliest of its
+// offers'; zero for a model only described by hand, which came first.
+func createdOf(m Model) time.Time {
+	var out time.Time
+	for _, of := range m.Offers {
+		if !of.Created.IsZero() && (out.IsZero() || of.Created.Before(out)) {
+			out = of.Created
+		}
+	}
+	return out
 }
 
 // describe fills a model from the overlay first, then from OpenRouter's
@@ -126,6 +187,7 @@ func describe(id string, kind Kind, offers []Offer, ov ModelOverlay, makerNames 
 			Faces:       ov.Faces,
 			FastOf:      ov.FastOf,
 			Deprecated:  ov.Deprecated,
+			ShortID:     cmp.Or(ov.ShortID, defaultShortID(id)),
 		},
 	}
 	if ov.Family != nil {
