@@ -206,6 +206,14 @@ jobs:
         env:
           FRAMY_TEST_DATABASE_URL: postgres://framy:framy@localhost:5432/framy_test?sslmode=disable
         run: .github/scripts/media-tests.sh framy:ci
+      - name: The image serves its CLI
+        # Started as a stack starts it, with a stand-in for the Bot API and a
+        # database of its own: /cli/latest.json names the image's version,
+        # every build matches its checksum, and the Linux one runs
+        # (docs/agents.md, Install and updates).
+        env:
+          FRAMY_TEST_DATABASE_URL: postgres://framy:framy@localhost:5432/framy_test?sslmode=disable
+        run: .github/scripts/cli-smoke.sh framy:ci
       - name: Validate Compose
         # The local stack, the test bot's and production's.
         run: |

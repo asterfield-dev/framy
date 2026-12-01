@@ -226,10 +226,29 @@ jobs:
         run: |
           printf '\n### Container image\n\n`%s@%s`\n' "$IMAGE" "$DIGEST" >>"$NOTES_FILE"
 
+      # The framy CLI the image carries goes on the Release too
+      # (docs/agents.md, Install and updates): the installer and framy
+      # update compare what a server serves with these. They come out of
+      # the image the tag names, kept or built above, so they are the files
+      # its site serves, byte for byte. A tag from before the CLI has none.
+      - name: Take the CLI out of the image
+        id: cli
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          DIGEST: ${{ steps.published.outputs.digest || steps.build.outputs.digest }}
+        run: |
+          if [ ! -d cmd/framy-cli ]; then
+            echo "::notice::${TAG} has no CLI to attach"
+            exit 0
+          fi
+          .github/scripts/cli-from-image.sh "${IMAGE}@${DIGEST}" "${RUNNER_TEMP}/cli"
+          echo "dir=${RUNNER_TEMP}/cli" >>"$GITHUB_OUTPUT"
+
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NOTES_FILE: ${{ steps.changelog.outputs.file }}
+          CLI_DIR: ${{ steps.cli.outputs.dir }}
         run: |
           flags=""
           if [ "${{ steps.meta.outputs.prerelease }}" = "true" ]; then
@@ -239,4 +258,8 @@ jobs:
             gh release edit "${TAG}" --title "${TAG}" --notes-file "${NOTES_FILE}" ${flags}
           else
             gh release create "${TAG}" --verify-tag --title "${TAG}" --notes-file "${NOTES_FILE}" ${flags}
+          fi
+          # A run started again uploads the same files over the same names.
+          if [ -n "${CLI_DIR}" ]; then
+            gh release upload "${TAG}" "${CLI_DIR}"/* --clobber
           fi

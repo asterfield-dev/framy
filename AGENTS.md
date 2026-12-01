@@ -328,6 +328,11 @@ skip a failure. They are those of `internal/media`, `internal/storage`,
 with one goes into that loop of `ci.yml`.
 `internal/media/testdata/make.swift` regenerates the iPhone fixtures on macOS.
 
+CI's image job also starts the image as a stack starts it, with a stand-in
+for the Bot API and a database of its own (`.github/scripts/cli-smoke.sh`),
+and checks the framy CLI it serves under `/cli/`. It needs Docker and a
+PostgreSQL on the host's network, as the media tests do.
+
 The browser tests take about five minutes on a laptop and a little under
 seven in CI, and go test stops a package at ten minutes, so run them as CI
 does, with a timeout of their own (and Chrome at `CHROME_PATH`):

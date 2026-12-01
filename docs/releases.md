@@ -60,9 +60,10 @@ the tagged commit first and publishes nothing unless it passed; then it
 refuses the tag if it is not on `dev` or has no changelog section, builds the
 image and pushes it by its digest alone, runs the media tests in that image
 and scans its packages, and only then gives it the tag, adds its digest to
-the notes, and creates the GitHub Release marked as a pre-release. CI built
-and tested an image of its own a few minutes before; the one production
-pulls is the one tested here.
+the notes, and creates the GitHub Release marked as a pre-release, with the
+framy CLI the image carries attached (below). CI built and tested an image
+of its own a few minutes before; the one production pulls is the one
+tested here.
 
 Then point the test bot at it. A pre-release nobody ran is a pre-release that
 proved nothing.
@@ -115,6 +116,26 @@ may already pin. An image that turned out wrong is followed by the next cut,
 never rebuilt under its tag. A run that failed in the media tests or the scan
 of its image gave that image no tag: it stays in GHCR by its digest alone,
 nothing points at it, and the next run builds again.
+
+## The CLI on the Release
+
+The image carries the framy CLI for five systems and their `SHA256SUMS`
+(`/usr/share/framy/cli`), and its site serves them (docs/agents.md, Install
+and updates). The installer and `framy update` compare what a server serves
+with the `SHA256SUMS` of the GitHub Release `v<version>`, and refuse to
+install a released version whose Release has none. So the release workflow
+takes the files out of the image the tag names, checks them, and attaches
+the five builds and `SHA256SUMS` to the Release; a run started again uploads
+the same files over them. They come from the image, not from a build of
+their own, so they are the bytes its site serves.
+
+A release published without the workflow attaches them by hand, from the
+image it pushed:
+
+```sh
+.github/scripts/cli-from-image.sh ghcr.io/asterfield-dev/framy@sha256:<digest> cli
+gh release upload v1.2.3 cli/* --clobber
+```
 
 ## Rolling back
 
