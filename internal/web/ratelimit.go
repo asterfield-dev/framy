@@ -39,6 +39,19 @@ const (
 	// an HMAC, so there is nothing to guess, and everyone who opens the Mini
 	// App calls it, many of them from behind one carrier address.
 	ClassMiniApp Class = "miniapp"
+	// ClassDevicePoll is the CLI's polling of a device sign-in, POST
+	// /auth/device/token: one poll per interval of each device code, with a
+	// burst of 2 for a timer or a network that jitters. It is counted by the
+	// key the route names (KeyedBy, the device code), not by address: behind
+	// a carrier's NAT or a cloud sandbox many CLIs poll from one address and
+	// must not starve each other. Over it, the route answers RFC 8628's
+	// slow_down (OnLimitWith), never a 429.
+	ClassDevicePoll Class = "device_poll"
+	// ClassDevice is the routes that read and answer a device's user code,
+	// /api/device. Eight letters of twenty alive for ten minutes are out of
+	// reach of a guess at this rate, by address and by person, since a
+	// person signed in could otherwise try codes from many addresses.
+	ClassDevice Class = "device"
 	// ClassUpload is the routes that take a photo or a clip, or make one.
 	ClassUpload Class = "upload"
 	// ClassJob is the routes that start a generation.
@@ -54,8 +67,12 @@ func classOfPath(p string) Class {
 	switch {
 	case p == "/auth/miniapp":
 		return ClassMiniApp
+	case p == "/auth/device/token":
+		return ClassDevicePoll
 	case underPath(p, "/auth"), underPath(p, "/oauth"):
 		return ClassAuth
+	case underPath(p, "/api/device"):
+		return ClassDevice
 	case underPath(p, "/hooks"):
 		return ClassHook
 	case p == "/healthz":
@@ -71,11 +88,17 @@ type Bucket struct {
 	Burst int
 }
 
-func perSecond(n float64, burst int) Bucket { return Bucket{rate.Limit(n), burst} }
-func perMinute(n float64, burst int) Bucket { return Bucket{rate.Limit(n / 60), burst} }
+func perSecond(n float64, burst int) Bucket   { return Bucket{rate.Limit(n), burst} }
+func perMinute(n float64, burst int) Bucket   { return Bucket{rate.Limit(n / 60), burst} }
+func every(d time.Duration, burst int) Bucket { return Bucket{rate.Every(d), burst} }
 
-// ClassLimit is what a class allows one address and one person.
-type ClassLimit struct{ IP, Person Bucket }
+// DevicePollEvery is the interval a device sign-in tells the CLI to poll
+// at, and the rate of ClassDevicePoll's bucket per device code.
+const DevicePollEvery = 5 * time.Second
+
+// ClassLimit is what a class allows one address, one person and one key
+// the route names (KeyedBy).
+type ClassLimit struct{ IP, Person, Key Bucket }
 
 // Limits maps a class to its limit.
 type Limits map[Class]ClassLimit
@@ -86,18 +109,20 @@ type Limits map[Class]ClassLimit
 // traffic says otherwise.
 func DefaultLimits() Limits {
 	return Limits{
-		ClassDefault: {IP: perSecond(30, 120)},
-		ClassAuth:    {IP: perMinute(20, 10)},
-		ClassMiniApp: {IP: perMinute(120, 60)},
-		ClassUpload:  {IP: perMinute(40, 40), Person: perMinute(20, 20)},
-		ClassJob:     {IP: perMinute(20, 20), Person: perMinute(10, 10)},
-		ClassHook:    {IP: perSecond(20, 100)},
-		ClassHealth:  {IP: perSecond(1, 10)},
+		ClassDefault:    {IP: perSecond(30, 120)},
+		ClassAuth:       {IP: perMinute(20, 10)},
+		ClassMiniApp:    {IP: perMinute(120, 60)},
+		ClassDevicePoll: {Key: every(DevicePollEvery, 2)},
+		ClassDevice:     {IP: perMinute(20, 10), Person: perMinute(10, 5)},
+		ClassUpload:     {IP: perMinute(40, 40), Person: perMinute(20, 20)},
+		ClassJob:        {IP: perMinute(20, 20), Person: perMinute(10, 10)},
+		ClassHook:       {IP: perSecond(20, 100)},
+		ClassHealth:     {IP: perSecond(1, 10)},
 	}
 }
 
 // classLimiter holds the buckets of one class; a nil set is no limit.
-type classLimiter struct{ ip, person *bucketSet }
+type classLimiter struct{ ip, person, key *bucketSet }
 
 func newLimiters(override Limits) (map[Class]*classLimiter, error) {
 	merged := DefaultLimits()
@@ -109,27 +134,36 @@ func newLimiters(override Limits) (map[Class]*classLimiter, error) {
 	}
 	out := make(map[Class]*classLimiter, len(merged))
 	for c, l := range merged {
-		out[c] = &classLimiter{ip: newBucketSet(l.IP), person: newBucketSet(l.Person)}
+		out[c] = &classLimiter{ip: newBucketSet(l.IP), person: newBucketSet(l.Person), key: newBucketSet(l.Key)}
 	}
 	return out, nil
 }
 
 // limited counts the request in the class and, when it is over, answers 429,
-// or a redirect to location when the route has one (OnLimit), and reports
-// true.
-func (s *Server) limited(w http.ResponseWriter, r *http.Request, class Class, location string) bool {
+// or what the route asked for instead (OnLimit, OnLimitWith), and reports
+// true. o is the route's options; nil for the default class, which every
+// request is counted in before it reaches a route.
+func (s *Server) limited(w http.ResponseWriter, r *http.Request, class Class, o *routeOptions) bool {
 	cl := s.limits[class]
 	now := s.now()
 	if cl.ip != nil {
 		if ok, wait := cl.ip.take(bucketKey(ClientIP(r)), now); !ok {
-			s.tooMany(w, class, wait, location)
+			s.tooMany(w, r, class, wait, o)
 			return true
 		}
 	}
 	if cl.person != nil && s.person != nil {
 		if id := s.person(r); id != "" {
 			if ok, wait := cl.person.take(id, now); !ok {
-				s.tooMany(w, class, wait, location)
+				s.tooMany(w, r, class, wait, o)
+				return true
+			}
+		}
+	}
+	if cl.key != nil && o != nil && o.key != nil {
+		if k := o.key(r); k != "" {
+			if ok, wait := cl.key.take(k, now); !ok {
+				s.tooMany(w, r, class, wait, o)
 				return true
 			}
 		}
@@ -137,15 +171,36 @@ func (s *Server) limited(w http.ResponseWriter, r *http.Request, class Class, lo
 	return false
 }
 
-func (s *Server) tooMany(w http.ResponseWriter, class Class, wait time.Duration, location string) {
+func (s *Server) tooMany(w http.ResponseWriter, r *http.Request, class Class, wait time.Duration, o *routeOptions) {
 	metrics.HTTPRateLimited.Inc(string(class))
-	if location != "" {
-		w.Header().Set("Location", location)
+	if o == nil {
+		o = s.refusalOf(r)
+	}
+	if o != nil && o.limitedWith != nil {
+		o.limitedWith.ServeHTTP(w, r)
+		return
+	}
+	if o != nil && o.limitedTo != "" {
+		w.Header().Set("Location", o.limitedTo)
 		w.WriteHeader(http.StatusSeeOther)
 		return
 	}
 	w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(wait.Seconds())))))
 	http.Error(w, "too many requests", http.StatusTooManyRequests)
+}
+
+// refusalOf finds the OnLimitWith of the route r is going to, for a refusal
+// of the default class, which counts r before its route is known. The mux
+// is asked only when some route has one and r was refused.
+func (s *Server) refusalOf(r *http.Request) *routeOptions {
+	if len(s.refusals) == 0 {
+		return nil
+	}
+	_, pattern := s.mux.Handler(r)
+	if h := s.refusals[pattern]; h != nil {
+		return &routeOptions{limitedWith: h}
+	}
+	return nil
 }
 
 // maxKeys bounds one bucket set. Behind Cloudflare an address cannot be

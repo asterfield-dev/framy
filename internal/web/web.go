@@ -16,7 +16,9 @@
 //     (headers.go, cache.go, guard.go);
 //  3. the per-address limit of the default class (ratelimit.go);
 //  4. http.CrossOriginProtection, with /hooks/ left out;
-//  5. the mux, and the route's own wrapper: its stricter rate limit, its body
+//  5. Config.Refuse, which may answer first (a CLI's token outside the
+//     routes an agent may use);
+//  6. the mux, and the route's own wrapper: its stricter rate limit, its body
 //     cap and its deadlines.
 //
 // Adding a route is a Handle call before the server starts:
@@ -31,8 +33,9 @@
 //
 // A route under /api, /auth, /oauth, /events or /hooks answers `no-store`
 // whatever its handler says. A route under /auth, /oauth, /hooks or
-// /healthz takes its rate class from the path; anything else is in the
-// default class unless Limit says otherwise.
+// /healthz takes its rate class from the path (POST /auth/miniapp and
+// /auth/device/token their own), as does one under /api/device; anything
+// else is in the default class unless Limit says otherwise.
 package web
 
 import (
@@ -90,6 +93,12 @@ type Config struct {
 	Person func(*http.Request) string
 	// Limits override DefaultLimits class by class.
 	Limits Limits
+	// Refuse may answer a request before its route does, and reports
+	// whether it did. It runs after the rate limit of the default class
+	// and the CSRF check, so its answer has the headers and cache rules of
+	// any other. internal/auth refuses a CLI's token on the routes an
+	// agent may not use (auth.Gate). Nil refuses nothing.
+	Refuse func(http.ResponseWriter, *http.Request) bool
 	// Now is the limiter's clock, for tests.
 	Now func() time.Time
 }
@@ -102,8 +111,12 @@ type Server struct {
 	csp     string
 	proxies []netip.Prefix
 	person  func(*http.Request) string
+	refuse  func(http.ResponseWriter, *http.Request) bool
 	limits  map[Class]*classLimiter
 	now     func() time.Time
+	// refusals are the OnLimitWith of each route pattern that has one,
+	// written by Handle before the server starts.
+	refusals map[string]http.Handler
 
 	proxyWarned sync.Once
 }
@@ -126,13 +139,15 @@ func New(cfg Config) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{
-		log:     cfg.Log,
-		mux:     http.NewServeMux(),
-		csp:     csp,
-		proxies: cfg.TrustedProxies,
-		person:  cfg.Person,
-		limits:  limits,
-		now:     cfg.Now,
+		log:      cfg.Log,
+		mux:      http.NewServeMux(),
+		csp:      csp,
+		proxies:  cfg.TrustedProxies,
+		person:   cfg.Person,
+		refuse:   cfg.Refuse,
+		limits:   limits,
+		now:      cfg.Now,
+		refusals: map[string]http.Handler{},
 	}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
@@ -149,7 +164,15 @@ func New(cfg Config) (*Server, error) {
 		s.log.Debug("cross-origin request refused", "method", r.Method, "path", r.URL.Path)
 		http.Error(w, "cross-origin request refused", http.StatusForbidden)
 	}))
-	s.chain = cop.Handler(s.mux)
+	routes := http.Handler(s.mux)
+	if s.refuse != nil {
+		routes = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !s.refuse(w, r) {
+				s.mux.ServeHTTP(w, r)
+			}
+		})
+	}
+	s.chain = cop.Handler(routes)
 	s.HandleFunc("POST "+cspReportPath, s.cspReport, Body(cspReportMax))
 	return s, nil
 }
@@ -170,13 +193,15 @@ func (s *Server) HTTPServer(addr string) *http.Server {
 
 // Route options. They are read once, at Handle.
 type routeOptions struct {
-	class     Class
-	maxBody   int64
-	deadlines bool
-	read      time.Duration
-	write     time.Duration
-	public    bool
-	limitedTo string
+	class       Class
+	maxBody     int64
+	deadlines   bool
+	read        time.Duration
+	write       time.Duration
+	public      bool
+	limitedTo   string
+	limitedWith http.Handler
+	key         func(*http.Request) string
 }
 
 // RouteOption changes how one route is served.
@@ -219,6 +244,20 @@ func Stream() RouteOption { return Deadlines(0, 0) }
 // shown a bare 429 page. The request is still counted as refused.
 func OnLimit(location string) RouteOption { return func(o *routeOptions) { o.limitedTo = location } }
 
+// OnLimitWith is for a route whose clients expect a refusal of their own
+// protocol, such as RFC 8628's slow_down: over its rate class's limit, or
+// the default class's, h answers instead of a plain 429. The request is
+// still counted as refused.
+func OnLimitWith(h http.Handler) RouteOption { return func(o *routeOptions) { o.limitedWith = h } }
+
+// KeyedBy counts the route in its class's Key bucket by what key says of
+// the request, such as the device code a CLI polls with; "" is not counted
+// there. key runs before the handler, may read the body, which is capped by
+// Body already, and must leave it as it found it.
+func KeyedBy(key func(*http.Request) string) RouteOption {
+	return func(o *routeOptions) { o.key = key }
+}
+
 // PublicCache lets the route's handler say `public`. Without it a response
 // that says `public` is rewritten to `private, no-store`: Cloudflare caches
 // by URL and never looks at a cookie, so `public` on anything a person owns
@@ -242,6 +281,9 @@ func (s *Server) Handle(pattern string, h http.Handler, opts ...RouteOption) {
 		panic(fmt.Sprintf("web: %q is in an unknown rate class %q", pattern, o.class))
 	}
 	s.mux.Handle(pattern, s.route(h, o))
+	if o.limitedWith != nil {
+		s.refusals[pattern] = o.limitedWith
+	}
 }
 
 // HandleFunc is Handle for a function.
@@ -256,7 +298,8 @@ func (s *Server) route(h http.Handler, o routeOptions) http.Handler {
 		maxBody = defaultMaxBody
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if o.class != ClassDefault && s.limited(w, r, o.class, o.limitedTo) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+		if o.class != ClassDefault && s.limited(w, r, o.class, &o) {
 			return
 		}
 		if g, ok := w.(*guard); ok && o.public {
@@ -269,7 +312,6 @@ func (s *Server) route(h http.Handler, o routeOptions) http.Handler {
 			_ = rc.SetReadDeadline(deadline(o.read))
 			_ = rc.SetWriteDeadline(deadline(o.write))
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 		h.ServeHTTP(w, r)
 	})
 }
@@ -287,7 +329,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(context.WithValue(r.Context(), clientKey{}, c))
 	g := &guard{ResponseWriter: w, r: r, srv: s}
 	setStaticHeaders(g.Header())
-	if s.limited(g, r, ClassDefault, "") {
+	if s.limited(g, r, ClassDefault, nil) {
 		return
 	}
 	s.chain.ServeHTTP(g, r)

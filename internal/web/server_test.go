@@ -259,3 +259,32 @@ func TestNoDeadlineOptionOnARecorderIsHarmless(t *testing.T) {
 		t.Fatalf("status %d, body %q", rr.Code, rr.Body.String())
 	}
 }
+
+// Config.Refuse answers before any route, after the CSRF check, and its
+// answer carries the headers and the cache rules of any other.
+func TestRefuseAnswersBeforeTheRoute(t *testing.T) {
+	s := newSite(t, Config{Refuse: func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Header.Get("X-Refuse") == "" {
+			return false
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":"no"}`))
+		return true
+	}})
+	rr := s.do(t, req{target: "/api/ping", header: map[string]string{"X-Refuse": "1"}})
+	if rr.Code != http.StatusForbidden || rr.Body.String() != `{"error":"no"}` || s.reached.Load() != 0 {
+		t.Fatalf("refused: %d %q, reached %d", rr.Code, rr.Body.String(), s.reached.Load())
+	}
+	if rr.Header().Get("Cache-Control") != "no-store" || rr.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("the refusal lacks the server's headers: %v", rr.Header())
+	}
+	if rr := s.do(t, req{target: "/api/ping"}); rr.Code != http.StatusOK || s.reached.Load() != 1 {
+		t.Errorf("not refused: %d, reached %d", rr.Code, s.reached.Load())
+	}
+	// A cross-site POST is refused by the CSRF check first.
+	rr = s.do(t, req{method: http.MethodPost, target: "/api/ping", header: map[string]string{"X-Refuse": "1", "Sec-Fetch-Site": "cross-site"}})
+	if rr.Code != http.StatusForbidden || strings.Contains(rr.Body.String(), `"no"`) {
+		t.Errorf("cross-site: %d %q", rr.Code, rr.Body.String())
+	}
+}
