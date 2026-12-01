@@ -5,8 +5,8 @@
 # version the image was built with and the builds of
 # internal/agentapi/cli-targets.txt, every build matches its checksum and is
 # for the system latest.json says (cli-check-build.sh), a released version's
-# files are immutable, and the build for this machine runs and says that
-# version.
+# files are immutable, the build for this machine runs and says that
+# version, and install.sh (and install.ps1, where pwsh is) installs it.
 #
 #   .github/scripts/cli-smoke.sh <image> <version> [<commit>]
 #
@@ -44,6 +44,7 @@ psql=(docker run --rm -i --network host postgres:17-alpine psql -v ON_ERROR_STOP
 targets=internal/agentapi/cli-targets.txt
 
 fake=""
+releases_server=""
 finish() {
   status=$?
   if [ "$status" -ne 0 ] && docker inspect "$name" >/dev/null 2>&1; then
@@ -52,6 +53,7 @@ finish() {
   fi
   docker rm -f "$name" >/dev/null 2>&1 || true
   if [ -n "$fake" ]; then kill "$fake" 2>/dev/null || true; fi
+  if [ -n "$releases_server" ]; then kill "$releases_server" 2>/dev/null || true; fi
   "${psql[@]}" "$FRAMY_TEST_DATABASE_URL" -c "DROP DATABASE IF EXISTS ${db} WITH (FORCE)" >/dev/null 2>&1 || true
   # The service writes in the Bot API's folder as its own user; root in a
   # container removes what the runner's user may not.
@@ -153,4 +155,38 @@ jq -e --arg v "$version" --arg c "$commit" '
   .ok and .data.version == $v and .data.os == "linux" and ($c == "" or .data.commit == $c)
 ' "$work/version.json" >/dev/null || { echo "framy-linux-$arch is not framy $version ${commit}"; exit 1; }
 
-echo "the image serves the framy CLI $version"
+# The installers compare a released version with its GitHub Release, which
+# a CI image has none of and a release's gets only after this: a stand-in
+# serves the image's own SHA256SUMS as the Release's (FRAMY_RELEASES_URL).
+releases_port="$(free_port)"
+mkdir -p "$work/releases/v$version"
+cp "$work/cli/SHA256SUMS" "$work/releases/v$version/SHA256SUMS"
+python3 -m http.server --bind 127.0.0.1 --directory "$work/releases" "$releases_port" >/dev/null 2>&1 &
+releases_server=$!
+releases="http://127.0.0.1:${releases_port}"
+for _ in $(seq 20); do
+  curl -fsS -o /dev/null "$releases/v$version/SHA256SUMS" 2>/dev/null && break
+  sleep 0.5
+done
+
+# install.sh as a person runs it, into a home of its own and with nothing
+# of the runner's environment: it installs the image's build and it runs.
+home="$work/home"
+mkdir -p "$home"
+curl -fsSL "$site/install.sh" | env -i PATH="$PATH" HOME="$home" SHELL=/bin/bash FRAMY_RELEASES_URL="$releases" sh | tee "$work/install.out"
+grep -q '^Checked against the GitHub Release' "$work/install.out"
+"$home/.local/bin/framy" --json version | jq -e --arg v "$version" '.ok and .data.version == $v' >/dev/null
+grep -q '^Next: framy login' "$work/install.out"
+
+# install.ps1 under PowerShell 7 where the runner has it. Off Windows it
+# only downloads, checks and places framy.exe in FRAMY_INSTALL_DIR.
+if command -v pwsh >/dev/null 2>&1; then
+  FRAMY_INSTALL_DIR="$work/windows" FRAMY_RELEASES_URL="$releases" pwsh -NoProfile -NonInteractive -Command "irm $site/install.ps1 | iex"
+  want="$(jq -r '.files[] | select(.os == "windows") | .sha256' "$work/latest.json")"
+  got="$(sha256sum "$work/windows/framy.exe" | cut -d' ' -f1)"
+  test "$got" = "$want" || { echo "install.ps1 put another framy.exe in place"; exit 1; }
+else
+  echo "no pwsh here, so install.ps1 was not run"
+fi
+
+echo "the image serves the framy CLI $version and its installers"

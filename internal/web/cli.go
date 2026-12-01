@@ -5,6 +5,7 @@ package web
 import (
 	"bufio"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -27,6 +28,14 @@ import (
 // /cli/<version>/<name> and /cli/<version>/SHA256SUMS serve them. A stack
 // serves only the CLI of its own build, so a CLI and the API it was
 // installed from are one release, a test image from a dev commit included.
+// /install.sh and /install.ps1 install it, with the site's address and the
+// version written in.
+
+//go:embed install/install.sh
+var installSh string
+
+//go:embed install/install.ps1
+var installPS1 string
 
 // CLIConfig is where the builds are and what the server is.
 type CLIConfig struct {
@@ -50,6 +59,8 @@ type CLI struct {
 	release bool
 	files   map[string]cliFile
 	latest  []byte
+	// scripts are the installers by path, nil without SITE_URL.
+	scripts map[string][]byte
 }
 
 type cliFile struct {
@@ -88,7 +99,9 @@ func NewCLI(cfg CLIConfig) *CLI {
 		c.version = "dev"
 	}
 	c.release = releaseVersion.MatchString(c.version)
-	files, release, err := loadCLI(cfg.Dir, c.version, strings.TrimRight(cfg.SiteURL, "/"))
+	site := strings.TrimRight(cfg.SiteURL, "/")
+	defer func() { c.scripts = renderInstallers(site, c.version, c.files != nil) }()
+	files, release, err := loadCLI(cfg.Dir, c.version, site)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		log.Info("no builds of the framy CLI: /cli/latest.json answers 404", "dir", cfg.Dir)
@@ -193,8 +206,31 @@ func hashFile(path string) (cliFile, error) {
 	return cliFile{path: path, sha256: hex.EncodeToString(h.Sum(nil)), size: info.Size(), mod: info.ModTime()}, nil
 }
 
+// renderInstallers writes the site's address, the version and whether
+// there are builds into the installers. Without SITE_URL there are none:
+// a script that downloads from a guessed address would install from
+// wherever the request said it came from. Both values are checked before
+// they stand inside the scripts' quotes: the address is an origin
+// (config.ParseSiteURL) and the version safeVersion.
+func renderInstallers(site, version string, builds bool) map[string][]byte {
+	if site == "" || strings.ContainsAny(site, "'\"`$ \n") || !safeVersion.MatchString(version) {
+		return nil
+	}
+	has := "no"
+	if builds {
+		has = "yes"
+	}
+	r := strings.NewReplacer("@FRAMY_SITE@", site, "@FRAMY_VERSION@", version, "@FRAMY_BUILDS@", has)
+	return map[string][]byte{
+		agentapi.InstallShPath:  []byte(r.Replace(installSh)),
+		agentapi.InstallPS1Path: []byte(r.Replace(installPS1)),
+	}
+}
+
 // Mount registers the routes on s.
 func (c *CLI) Mount(s *Server) {
+	s.Handle("GET "+agentapi.InstallShPath, http.HandlerFunc(c.serveScript))
+	s.Handle("GET "+agentapi.InstallPS1Path, http.HandlerFunc(c.serveScript))
 	// latest.json and the files are one rate class: an install or an
 	// update asks for both.
 	s.Handle("GET "+agentapi.CLILatestPath, http.HandlerFunc(c.serveLatest), Limit(ClassCLI))
@@ -204,6 +240,21 @@ func (c *CLI) Mount(s *Server) {
 	// extension (docs/releases.md, The CLI on the Release).
 	s.Handle("GET "+agentapi.CLIFilesPath+"{version}/{name}", http.HandlerFunc(c.serveFile),
 		Limit(ClassCLI), Deadlines(10*time.Second, cliDownloadMax), PublicCache())
+}
+
+// serveScript serves an installer as text, so a browser shows it to read
+// before running.
+func (c *CLI) serveScript(w http.ResponseWriter, r *http.Request) {
+	body, ok := c.scripts[r.URL.Path]
+	if !ok {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = io.WriteString(w, "framy: this server has no SITE_URL, so it serves no installer\n")
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", cacheNoCache)
+	_, _ = w.Write(body)
 }
 
 func (c *CLI) serveLatest(w http.ResponseWriter, r *http.Request) {

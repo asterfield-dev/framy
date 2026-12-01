@@ -1,0 +1,215 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Installs framy, the command line program of framy for AI agents, on Windows,
+# from the framy server that served this script (docs/agents.md, Install and
+# updates):
+#
+#   irm @FRAMY_SITE@/install.ps1 | iex
+#
+# For Windows PowerShell 5.1 and PowerShell 7, with no administrator rights:
+#
+# 1. downloads the server's build for windows/amd64 and its SHA256SUMS, and
+#    checks one against the other;
+# 2. for a released version, checks the build against the SHA256SUMS of the
+#    GitHub Release v<version> too, and refuses on a mismatch or when the
+#    Release has none; when GitHub cannot be reached, it says so and goes on;
+# 3. puts framy.exe in %LOCALAPPDATA%\Programs\framy, or in
+#    FRAMY_INSTALL_DIR; a framy.exe that is running cannot be overwritten,
+#    so an older one is renamed to framy.exe.old first, and framy removes
+#    that file the next time it runs;
+# 4. adds the folder to the user's PATH, not the machine's;
+# 5. runs framy skill install, and names the next step, framy login.
+#
+# Elsewhere than on Windows it only downloads and checks the build into
+# FRAMY_INSTALL_DIR, which a test sets, and leaves PATH alone.
+# FRAMY_RELEASES_URL replaces GitHub's address of the releases, for tests.
+# The server writes its own address, its version and whether it has builds
+# into the three lines below.
+
+& {
+    $ErrorActionPreference = 'Stop'
+    # Windows PowerShell draws a progress bar for every downloaded block,
+    # which makes a download many times slower.
+    $ProgressPreference = 'SilentlyContinue'
+
+    $site = '@FRAMY_SITE@'
+    $version = '@FRAMY_VERSION@'
+    $builds = '@FRAMY_BUILDS@'
+
+    $releases = $env:FRAMY_RELEASES_URL
+    if (-not $releases) { $releases = 'https://github.com/asterfield-dev/framy/releases/download' }
+
+    function Stop-Install([string]$message) {
+        throw "framy install: $message"
+    }
+
+    # The checksum SUMS gives NAME, in the format of sha256sum.
+    function Get-Listed([string]$name, [string]$sums) {
+        foreach ($line in Get-Content -LiteralPath $sums) {
+            $parts = $line.Trim() -split '\s+', 2
+            if ($parts.Count -eq 2 -and $parts[1].TrimStart('*') -eq $name) {
+                return $parts[0].ToLowerInvariant()
+            }
+        }
+        return ''
+    }
+
+    function Get-Sha256([string]$path) {
+        return (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
+    }
+
+    # Downloads URL into PATH and gives the HTTP status: 200, the status of
+    # a refusal, or 0 when no answer came.
+    function Get-Status([string]$url, [string]$path) {
+        try {
+            Invoke-WebRequest -Uri $url -OutFile $path -UseBasicParsing | Out-Null
+            return 200
+        } catch {
+            $response = $null
+            if ($_.Exception.PSObject.Properties['Response']) { $response = $_.Exception.Response }
+            if ($null -ne $response) {
+                try { return [int]$response.StatusCode } catch { return 0 }
+            }
+            return 0
+        }
+    }
+
+    # framy's own output is JSON on stdout; anything on its stderr must not
+    # stop the install, which 2>&1 under 'Stop' does in Windows PowerShell.
+    function Invoke-Framy([string[]]$arguments) {
+        $ErrorActionPreference = 'Continue'
+        $out = & $exe @arguments 2>&1 | Out-String
+        return @{ Code = $LASTEXITCODE; Out = $out }
+    }
+
+    if ($site.StartsWith('@')) {
+        Stop-Install 'this is the template of the installer; get it from a framy server: irm <site>/install.ps1 | iex'
+    }
+    if ($builds -ne 'yes') {
+        Stop-Install "$site carries no builds of the framy CLI, so there is nothing to install from it"
+    }
+
+    # Windows PowerShell 5.1 runs on Windows alone and has no $IsWindows.
+    $onWindows = ($PSVersionTable.PSVersion.Major -lt 6) -or $IsWindows
+    if ($onWindows) {
+        $arch = $env:PROCESSOR_ARCHITECTURE
+        # A 32-bit PowerShell on 64-bit Windows says x86 there.
+        if ($env:PROCESSOR_ARCHITEW6432) { $arch = $env:PROCESSOR_ARCHITEW6432 }
+        if ($arch -eq 'ARM64') {
+            Write-Host 'This is Windows on Arm: framy runs as an x64 program there.'
+        } elseif ($arch -ne 'AMD64') {
+            Stop-Install "framy has no build for Windows on $arch; it has one for x64"
+        }
+    } elseif (-not $env:FRAMY_INSTALL_DIR) {
+        Stop-Install "install.ps1 is for Windows; on macOS and Linux run: curl -fsSL $site/install.sh | sh"
+    }
+
+    # TLS 1.2 for Windows PowerShell 5.1 on an older .NET; PowerShell 7 has it.
+    if ($PSVersionTable.PSVersion.Major -lt 6) {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    }
+
+    $dir = $env:FRAMY_INSTALL_DIR
+    if (-not $dir) {
+        if (-not $env:LOCALAPPDATA) { Stop-Install 'LOCALAPPDATA is not set; set FRAMY_INSTALL_DIR to the folder for framy' }
+        $dir = Join-Path $env:LOCALAPPDATA 'Programs\framy'
+    }
+
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ('framy-install-' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $tmp | Out-Null
+    try {
+        $name = 'framy-windows-amd64.exe'
+        $base = "$site/cli/$version"
+        $download = Join-Path $tmp $name
+        $sums = Join-Path $tmp 'SHA256SUMS'
+        Write-Host "Downloading framy $version for windows/amd64 from $site"
+        try {
+            Invoke-WebRequest -Uri "$base/$name" -OutFile $download -UseBasicParsing | Out-Null
+            Invoke-WebRequest -Uri "$base/SHA256SUMS" -OutFile $sums -UseBasicParsing | Out-Null
+        } catch {
+            Stop-Install "could not download framy from ${base}: $($_.Exception.Message)"
+        }
+        $want = Get-Listed $name $sums
+        if (-not $want) { Stop-Install "the server's SHA256SUMS lists no $name; nothing was installed" }
+        $got = Get-Sha256 $download
+        if ($got -ne $want) {
+            Stop-Install "the download of $name does not match the server's SHA256SUMS ($got, not $want); nothing was installed"
+        }
+
+        if ($version -match '^\d+\.\d+\.\d+([-+][0-9A-Za-z.+-]+)?$') {
+            $githubSums = Join-Path $tmp 'github-sums'
+            $code = Get-Status "$releases/v$version/SHA256SUMS" $githubSums
+            if ($code -eq 200) {
+                $gh = Get-Listed $name $githubSums
+                if (-not $gh) {
+                    Stop-Install "the GitHub Release v$version lists no $name, so the server's build cannot be checked against it; nothing was installed"
+                }
+                if ($gh -ne $got) {
+                    Stop-Install "framy $version from $site differs from the GitHub Release v$version ($got, not $gh); nothing was installed"
+                }
+                Write-Host "Checked against the GitHub Release v$version."
+            } elseif ($code -eq 404 -or $code -eq 410) {
+                Stop-Install "the GitHub Release v$version has no SHA256SUMS, so the server's build cannot be checked against it; nothing was installed"
+            } else {
+                Write-Warning "GitHub could not be reached (status $code), so framy $version was checked against the server's SHA256SUMS only."
+            }
+        } else {
+            Write-Host "framy $version is a development build: there is no GitHub Release to check it against."
+        }
+
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        $exe = Join-Path $dir 'framy.exe'
+        $new = Join-Path $dir 'framy.exe.new'
+        Copy-Item -LiteralPath $download -Destination $new -Force
+        # A running framy.exe cannot be overwritten, but it can be renamed.
+        if (Test-Path -LiteralPath $exe) {
+            $old = Join-Path $dir 'framy.exe.old'
+            Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue
+            if (Test-Path -LiteralPath $old) {
+                $old = Join-Path $dir ('framy.exe.old-' + [DateTime]::UtcNow.Ticks)
+            }
+            Move-Item -LiteralPath $exe -Destination $old
+        }
+        Move-Item -LiteralPath $new -Destination $exe
+        Write-Host "Installed framy $version as $exe"
+    } finally {
+        Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    if (-not $onWindows) {
+        Write-Host 'Not on Windows: framy.exe was checked and put in place, not run.'
+        return
+    }
+
+    # The user's PATH, never the machine's, and with nothing of the
+    # machine's copied into it (setx would do both and cut it at 1024
+    # characters): what framy doctor's hint does (internal/cli/pathenv),
+    # done here, once.
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    if (-not $userPath) { $userPath = '' }
+    $listed = $userPath -split ';' | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') }
+    if ($listed -notcontains $dir.TrimEnd('\')) {
+        $newPath = (@($userPath.TrimEnd(';')) + $dir | Where-Object { $_ }) -join ';'
+        [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
+        Write-Host "Added $dir to your PATH. A terminal opened from now on finds framy."
+    }
+    if (-not (($env:Path -split ';') -contains $dir)) { $env:Path = "$env:Path;$dir" }
+
+    $run = Invoke-Framy @('--json', 'version')
+    if ($run.Code -ne 0) { Stop-Install "$exe was installed but does not run here: $($run.Out)" }
+
+    # framy skill install teaches the agents of this machine to use framy.
+    # An older framy has no such command; that is no reason to fail.
+    $run = Invoke-Framy @('--json', 'skill', 'install')
+    if ($run.Code -eq 0) {
+        Write-Host 'Installed the framy skill for the agents on this machine (framy skill install).'
+    } elseif ($run.Out -match 'no command.{0,4}skill') {
+        Write-Host 'This framy has no skill command yet; framy update brings it once it has.'
+    } else {
+        Write-Warning "framy skill install failed: $($run.Out)"
+        Write-Warning 'framy itself is installed; run framy skill install again once that is fixed.'
+    }
+
+    Write-Host ''
+    Write-Host 'Next: framy login (it prints a link to confirm in the browser).'
+}
