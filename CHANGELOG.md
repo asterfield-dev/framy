@@ -36,6 +36,26 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   Running it again then finds the run the server may have started instead
   of paying for a second one. Any read 2xx or 4xx forgets the key, so the
   same command run again on purpose starts a new run.
+- **Agents sign in with a device code.** `framy login` asks for a code, the
+  person confirms it on the site, and the CLI gets a token of its own
+  (`fy_…`) that lasts 90 days from its last use. The token reaches only the
+  agent API, uploads and its own sign-out; every other route answers it 403
+  `not_for_agents`. This is the server side: `POST /auth/device`,
+  `POST /auth/device/token`, `GET /api/device/{user_code}` with `/approve`
+  and `/deny`, `GET /api/sessions` and `DELETE /api/sessions/{id}`. The
+  `/link` page and the list in the settings come with #66. An address
+  starts at most 6 sign-ins a minute; a CLI that polls faster than every
+  5 seconds is told `slow_down`. Sign-ins are counted in
+  `framy_device_logins_total{result}`.
+
+### Migrations
+
+- `037_agent_sessions.sql`: sessions get the kind `cli`, a public id, a
+  label, the client and the time of their last use, and the table
+  `device_login` keeps a device sign-in for its ten minutes, its two codes
+  only as HMAC under a key of the stack's own. The widened
+  check of the kind is `NOT VALID`; every new column has a default, so a
+  release before it keeps signing people in.
 
 ## v0.1.0-alpha.11 - 2026-12-01
 

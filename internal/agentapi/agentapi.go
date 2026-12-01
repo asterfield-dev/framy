@@ -59,7 +59,8 @@ const (
 const UserCodeAlphabet = "BCDFGHJKLMNPQRSTVWXZ"
 
 // MaxLabel is the most characters of a device's label, and of its client,
-// that are kept, after control and bidirectional characters are removed.
+// that are kept, after control and format characters and line and
+// paragraph separators (Unicode Cc, Cf, Zl, Zp) are removed.
 const MaxLabel = 64
 
 // Fields of the vocabulary (docs/agents.md, Fields). One name means one
@@ -1125,6 +1126,12 @@ type DeviceRequest struct {
 	YourCountry string    `json:"your_country,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`
 	ExpiresAt   time.Time `json:"expires_at"`
+}
+
+// Sessions is GET /api/sessions: the person's sessions on this stack, the
+// last used first.
+type Sessions struct {
+	Sessions []Session `json:"sessions"`
 }
 
 // Session is one line of GET /api/sessions: the sessions of the person on
