@@ -58,12 +58,14 @@ run (versioning.md, framy today).
 The tag push runs `.github/workflows/release.yml`. It runs CI (`ci.yml`) on
 the tagged commit first and publishes nothing unless it passed; then it
 refuses the tag if it is not on `dev` or has no changelog section, builds the
-image and pushes it by its digest alone, runs the media tests in that image
-and scans its packages, and only then gives it the tag, adds its digest to
-the notes, and creates the GitHub Release marked as a pre-release, with the
-framy CLI the image carries attached (below). CI built and tested an image
-of its own a few minutes before; the one production pulls is the one
-tested here.
+image and pushes it by its digest alone, runs the media tests in that image,
+scans its packages and checks that its site serves the framy CLI of the tag's
+version (below). Then it adds the digest to the notes, creates the GitHub
+Release as a draft marked as a pre-release with the CLI attached, checks the
+Release's `SHA256SUMS` against the image's, publishes it, and only then gives
+the image its tag: a version that can be pulled by tag always has its CLI on
+GitHub. CI built and tested an image of its own a few minutes before; the one
+production pulls is the one tested here.
 
 Then point the test bot at it. A pre-release nobody ran is a pre-release that
 proved nothing.
@@ -110,31 +112,82 @@ release itself says it was not checked.
 
 A release run that failed can be started again. When the image of its tag is
 already in GHCR, the run builds nothing: it keeps that image and its digest and
-only writes the notes and the GitHub Release. A new build would carry another
+only writes the notes and the GitHub Release, a draft left by a failed run
+included, with the same files uploaded over the same names. A new build would carry another
 date and that day's packages, and move the tag away from the digest production
 may already pin. An image that turned out wrong is followed by the next cut,
 never rebuilt under its tag. A run that failed in the media tests or the scan
-of its image gave that image no tag: it stays in GHCR by its digest alone,
-nothing points at it, and the next run builds again.
+of its image, or before its Release was published, gave that image no tag: it
+stays in GHCR by its digest alone, nothing points at it, and the next run
+builds again.
 
 ## The CLI on the Release
 
-The image carries the framy CLI for five systems and their `SHA256SUMS`
+The image carries the framy CLI for every system of
+`internal/agentapi/cli-targets.txt` and their `SHA256SUMS`
 (`/usr/share/framy/cli`), and its site serves them (docs/agents.md, Install
-and updates). The installer and `framy update` compare what a server serves
-with the `SHA256SUMS` of the GitHub Release `v<version>`, and refuse to
-install a released version whose Release has none. So the release workflow
-takes the files out of the image the tag names, checks them, and attaches
-the five builds and `SHA256SUMS` to the Release; a run started again uploads
-the same files over them. They come from the image, not from a build of
-their own, so they are the bytes its site serves.
+and updates). The installers and `framy update` are to compare what a server
+serves with the `SHA256SUMS` of the GitHub Release `v<version>`, and to refuse
+a released version whose Release has none. So the release workflow:
 
-A release published without the workflow attaches them by hand, from the
-image it pushed:
+1. starts the pushed image as a stack does and checks that `/cli/latest.json`
+   names the tag's version and every build of the list, that each build
+   matches its checksum and was built for its system with that version (`go
+   version -m`, `.github/scripts/cli-check-build.sh`), and that the Linux one
+   runs and says the version and commit (`.github/scripts/cli-smoke.sh`, as
+   CI does with `v0.0.0-ci.1`);
+2. takes the files out of the image by its digest and checks them again
+   (`.github/scripts/cli-from-image.sh`);
+3. creates the Release as a draft with them, compares the Release's
+   `SHA256SUMS` and file sizes with the image's, publishes it, and only then
+   tags the image. A run started again uploads the same files over them.
+
+They come from the image, not from a build of their own, so they are the bytes
+its site serves.
+
+**Deploy a version only once its Release has the CLI:**
 
 ```sh
-.github/scripts/cli-from-image.sh ghcr.io/asterfield-dev/framy@sha256:<digest> cli
+curl -fsIL -o /dev/null -w '%{http_code}\n' \
+  https://github.com/asterfield-dev/framy/releases/download/v1.2.3/SHA256SUMS
+```
+
+answers `200`. Before that, the installers and `framy update` would refuse the
+version the stack serves.
+
+A release published without the workflow attaches them by hand, from the
+image it pushed, before the image gets its tag:
+
+```sh
+.github/scripts/cli-from-image.sh ghcr.io/asterfield-dev/framy@sha256:<digest> cli 1.2.3
 gh release upload v1.2.3 cli/* --clobber
+```
+
+### Cloudflare in front of /cli/
+
+framy.ws04.cc is behind Cloudflare, which caches by file extension unless a
+Cache Rule says otherwise. Of the builds only `framy-windows-amd64.exe` has an
+extension it caches; `framy-linux-amd64`, `framy-darwin-*` and `SHA256SUMS`
+reach the server every time, about 7 MB from the home uplink per install, with
+the `cli` rate class (30 a minute per address) as the only guard. The server's
+headers already say what may be kept, so a rule that follows them is enough.
+The owner adds it in the zone (Caching, Cache Rules, Create rule):
+
+- **When incoming requests match** (custom filter expression):
+  `(http.host eq "framy.ws04.cc" and starts_with(http.request.uri.path, "/cli/") and http.request.uri.path ne "/cli/latest.json")`,
+  with the test site's host added the same way.
+- **Cache eligibility:** Eligible for cache.
+- **Edge TTL:** Use cache-control header if present, bypass cache if not.
+- **Browser TTL:** Respect origin TTL.
+
+A released version's files then stay at the edge (`public, max-age=31536000,
+immutable`; they never change under their URL), a development build's are
+asked again each time (`no-cache`, with the checksum as ETag), and
+`/cli/latest.json`, which names the version, always reaches the server. The
+second of two requests for the same build then shows `cf-cache-status: HIT`:
+
+```sh
+curl -sI https://framy.ws04.cc/cli/1.2.3/framy-linux-amd64 | grep -i cf-cache-status
 ```
 
 ## Rolling back

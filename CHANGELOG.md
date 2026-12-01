@@ -46,13 +46,19 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   checks each file against `SHA256SUMS` at the start and serves none when
   one differs. The GitHub Release of each version gets the same five files
   and `SHA256SUMS`, taken out of the published image.
+- **Deploy a version only once its GitHub Release has `SHA256SUMS`**
+  (docs/releases.md, The CLI on the Release). The release workflow now
+  publishes the Release with the CLI attached and checked before it tags the
+  image, so a tag never exists without its files.
 - **`CLI_DIR`** names the folder of the CLI's builds; the default is the
   image's `/usr/share/framy/cli`, and nothing on the host changes.
 
 ### Changed
 
 - **The image is about 33 MB larger** (14 MB compressed): the five builds of
-  the CLI. They build in a stage of their own beside the server's.
+  the CLI. They build in a stage of their own beside the server's, from only
+  the CLI's packages, with Go's build cache kept between builds on the same
+  machine; CI keeps the stages in GitHub's cache.
 
 ## v0.1.0-alpha.11 - 2026-12-01
 
