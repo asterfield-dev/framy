@@ -1166,8 +1166,10 @@ type SheetResult struct {
 }
 
 // OpenResult is the data of framy open: the page or the file, and whether
-// it was opened on this machine. Opened is false over SSH, without a
-// display, with --no-browser, or when the system could not (Why).
+// the system's opener was launched on this machine; what it then shows is
+// its own. Opened is false over SSH, without a display, with --no-browser,
+// or when the system could not launch it (Why). File is the path as it was
+// opened: resolved and absolute.
 type OpenResult struct {
 	Run    int64  `json:"run,omitempty"`
 	URL    string `json:"url,omitempty"`

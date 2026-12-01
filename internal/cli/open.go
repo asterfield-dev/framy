@@ -35,7 +35,9 @@ import (
 //
 // Nothing is opened over SSH, on Linux without a display, or with
 // --no-browser, as framy login decides it (hasDisplay): the link or the path
-// is printed and the command succeeds with opened false.
+// is printed and the command succeeds with opened false. opened true says
+// the system's opener was launched, not that it showed the file: its own
+// errors come after the command has ended.
 
 var openCmd = &Command{
 	Name:    "open",
@@ -84,6 +86,8 @@ func openRun(ctx context.Context, x *Exec, id int64, noBrowser bool) (any, error
 	if err != nil {
 		return nil, err
 	}
+	// The link is the server's own by construction: its address and a number.
+	// Nothing the server sent, the run's own url above all, goes into it.
 	link := strings.TrimRight(srv, "/") + "/r/" + strconv.FormatInt(r.ID, 10)
 	out := agentapi.OpenResult{Run: r.ID, URL: link}
 	switch {
@@ -91,8 +95,6 @@ func openRun(ctx context.Context, x *Exec, id int64, noBrowser bool) (any, error
 		out.Why = "--no-browser"
 	case !hasDisplay(x.Env.GOOS, x.Env.Getenv):
 		out.Why = "there is no display here (SSH, or no X11 or Wayland)"
-	case !sameSite(link, srv):
-		out.Why = "the page is not one of the server's"
 	default:
 		if err := x.Env.OpenURL(x.Env.GOOS, link); err != nil {
 			out.Why = "the system could not open it: " + err.Error()
@@ -125,6 +127,12 @@ func openFile(x *Exec, arg string, noBrowser bool) (any, error) {
 		f.Field = "file"
 		return nil, f
 	}
+	// A network path is refused before it is looked at: on Windows, looking
+	// at one connects to its host, with the person's credentials, and an
+	// agent can be handed such a path in a prompt.
+	if x.Env.GOOS == "windows" && (strings.HasPrefix(arg, `\\`) || strings.HasPrefix(arg, "//")) {
+		return bad("%s is a network path, and framy open opens no file that is not on this machine's own disks; give a run, such as 812, or a file framy downloaded", arg)
+	}
 	info, err := os.Stat(arg)
 	switch {
 	case errors.Is(err, fs.ErrNotExist) && strings.Contains(arg, "://"):
@@ -136,20 +144,22 @@ func openFile(x *Exec, arg string, noBrowser bool) (any, error) {
 	case !info.Mode().IsRegular():
 		return bad("%s is not a file", arg)
 	}
-	// By what it is as well as by its name: a link to a program is one.
-	real, err := filepath.EvalSymlinks(arg)
+	// By what it is as well as by its name: a link to a program is one. What
+	// was checked is what is opened: the resolved path, absolute, so that
+	// neither a link retargeted since nor a name that starts with - (an
+	// option of the program that opens it) changes what is shown.
+	abs, err := filepath.Abs(arg)
+	if err != nil {
+		return bad("%s: %v", arg, err)
+	}
+	real, err := filepath.EvalSymlinks(abs)
 	if err != nil {
 		return bad("%s: %v", arg, err)
 	}
 	if !openable(arg) || !openable(real) {
 		return bad("%s is not a picture, a clip or a sound of the types framy makes (%s), and framy open opens nothing else", arg, strings.Join(allExtensions(), " "))
 	}
-	// An absolute path: one that starts with - would be an option of the
-	// program that opens it.
-	abs, err := filepath.Abs(arg)
-	if err != nil {
-		return bad("%s: %v", arg, err)
-	}
+	abs = real
 	out := agentapi.OpenResult{File: abs}
 	switch {
 	case noBrowser:
@@ -176,7 +186,7 @@ func (o openOut) writeText(w io.Writer) {
 	}
 	fmt.Fprintln(w, what)
 	if o.Opened {
-		fmt.Fprintln(w, "opened on this machine")
+		fmt.Fprintln(w, "launched on this machine")
 	} else {
 		fmt.Fprintf(w, "not opened: %s\n", o.Why)
 	}

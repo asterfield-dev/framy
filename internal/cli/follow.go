@@ -152,19 +152,37 @@ func (x *Exec) waitRuns(ctx context.Context, c *client.Client, s *Stream, runs [
 			w.ids = append(w.ids, r.ID)
 		}
 	}
-	// The downloads go on beside the wait, one run at a time.
+	// The downloads go on beside the wait, one run at a time. The sheets
+	// are drawn beside the downloads, one at a time, by a goroutine of
+	// their own: a sheet that is still being drawn holds up no run's files.
 	done := make(chan struct{})
+	sheets := make(chan agentapi.Run, len(runs))
+	sheeted := make(chan struct{})
+	go func() {
+		defer close(sheeted)
+		for r := range sheets {
+			sh, err := x.runSheet(ctx, c, r, dir, o.sheet)
+			w.mu.Lock()
+			g := w.got[r.ID]
+			g.sheet, g.sheetErr = sh, err
+			w.mu.Unlock()
+			w.busy.Done()
+		}
+	}()
 	go func() {
 		defer close(done)
 		for r := range w.queue {
 			files, joined, err := x.fetchRun(ctx, c, r, dir)
 			got := &fetched{files: files, joined: joined, err: err}
-			if err == nil {
-				got.sheet, got.sheetErr = x.runSheet(ctx, c, r, dir, o.sheet)
-			}
 			w.mu.Lock()
 			w.got[r.ID] = got
 			w.mu.Unlock()
+			if err == nil && o.sheet != nil && len(r.Results) > 0 {
+				// Counted before this run's download is done, so the wait
+				// below does not end between the two.
+				w.busy.Add(1)
+				sheets <- r
+			}
 			w.busy.Done()
 		}
 	}()
@@ -178,6 +196,8 @@ func (x *Exec) waitRuns(ctx context.Context, c *client.Client, s *Stream, runs [
 	w.busy.Wait()
 	close(w.queue)
 	<-done
+	close(sheets)
+	<-sheeted
 	return w.result(ctx, err, o)
 }
 

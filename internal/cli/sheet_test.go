@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
+	"github.com/asterfield-dev/framy/internal/cli/shellarg"
 )
 
 // doneRun puts a run of the person's on the fake that has ended.
@@ -329,11 +330,14 @@ func TestSheetOnDemandBusyUntilTheTimeIsUp(t *testing.T) {
 	h := newHarness(t)
 	h.signIn()
 	done := h.doneRun(agentapi.KindImage, 1)
-	h.f.set(func() { h.f.runs.sheetBusy = -1 })
-	r := h.run("sheet", ids(done)[0], "--out", t.TempDir(), "--timeout", "0.2")
-	e := r.failed(t, agentapi.ExitUnavailable, agentapi.ErrNetwork)
+	// A Retry-After that fits is waited out, and the same request is sent
+	// again, until the time is up.
+	h.f.set(func() { h.f.runs.sheetBusy = -1; h.f.runs.sheetRetry = time.Second })
+	r := h.run("sheet", ids(done)[0], "--out", t.TempDir(), "--timeout", "1.5")
+	// The last ask is the one whose Retry-After no longer fits.
+	e := r.failed(t, agentapi.ExitUnavailable, agentapi.ErrBusy)
 	hint, _ := e["hint"].(string)
-	if len(h.sheetsAsked()) < 2 || !strings.HasPrefix(hint, "framy sheet "+ids(done)[0]+" --out ") || !strings.HasSuffix(hint, " --timeout 0.2") {
+	if len(h.sheetsAsked()) < 2 || !strings.HasPrefix(hint, "framy sheet "+ids(done)[0]+" --out ") || !strings.HasSuffix(hint, " --timeout 1.5") {
 		t.Errorf("asked %d times, error %v", len(h.sheetsAsked()), e)
 	}
 	// Busy, then drawn.
@@ -342,5 +346,171 @@ func TestSheetOnDemandBusyUntilTheTimeIsUp(t *testing.T) {
 	h.run("sheet", ids(done)[0], "--out", t.TempDir()).data(t, &s)
 	if s.Sheet == "" {
 		t.Error("no sheet")
+	}
+}
+
+// A Retry-After that does not fit in the time left is not slept through to the
+// same end: the busy comes back at once, with the time to wait.
+func TestASheetBusyForLongerThanTheTimeLeftComesBackAtOnce(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
+	done := h.doneRun(agentapi.KindImage, 1)
+	h.f.set(func() { h.f.runs.sheetBusy = -1; h.f.runs.sheetRetry = 300 * time.Second })
+	e := h.run("sheet", ids(done)[0], "--out", t.TempDir(), "--timeout", "5").failed(t, agentapi.ExitUnavailable, agentapi.ErrBusy)
+	if n := len(h.sheetsAsked()); n != 1 || len(h.clock.sleeps) != 0 {
+		t.Errorf("asked %d times, slept %v", n, h.clock.sleeps)
+	}
+	if extra, _ := e["extra"].(map[string]any); extra["retry_after"] != float64(300) {
+		t.Errorf("error %v", e)
+	}
+	// One longer than a minute is the same, with plenty of time left.
+	h2 := newHarness(t)
+	h2.signIn()
+	done = h2.doneRun(agentapi.KindImage, 1)
+	h2.f.set(func() { h2.f.runs.sheetBusy = -1; h2.f.runs.sheetRetry = 90 * time.Second })
+	h2.run("sheet", ids(done)[0], "--out", t.TempDir()).failed(t, agentapi.ExitUnavailable, agentapi.ErrBusy)
+	if n := len(h2.sheetsAsked()); n != 1 || len(h2.clock.sleeps) != 0 {
+		t.Errorf("asked %d times, slept %v", n, h2.clock.sleeps)
+	}
+}
+
+// One run's sheet that is still being drawn holds up no other run: every
+// ended run's files are in --out and in the data, and the failure is the
+// sheet's, with framy wait as the hint.
+func TestABusySheetHoldsUpNoOtherRunsDownload(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
+	a := h.doneRun(agentapi.KindImage, 1)
+	b := h.doneRun(agentapi.KindImage, 1)
+	c := h.doneRun(agentapi.KindImage, 1)
+	h.f.set(func() {
+		h.f.runs.sheetBusy = -1
+		h.f.runs.sheetRetry = time.Second
+		h.f.runs.sheetDelay = 200 * time.Millisecond
+	})
+	out := t.TempDir()
+	started := time.Now()
+	r := h.run("wait", ids(a)[0], ids(b)[0], ids(c)[0], "--out", out, "--timeout", "3")
+	if r.code != agentapi.ExitUnavailable {
+		t.Fatalf("exit %d:\n%s", r.code, r.stdout)
+	}
+	lines := r.stream(t)
+	res := lines[len(lines)-1]
+	if res.Error == nil || len(res.Data) != 3 {
+		t.Fatalf("result %+v", res)
+	}
+	for _, rr := range res.Data {
+		if len(rr.Files) != 1 {
+			t.Errorf("run %d has files %v", rr.Run.ID, rr.Files)
+			continue
+		}
+		if _, err := os.Stat(rr.Files[0]); err != nil {
+			t.Error(err)
+		}
+		if _, err := os.Stat(filepath.Join(out, strconvI(rr.Run.ID)+"-1.framy.json")); err != nil {
+			t.Error(err)
+		}
+	}
+	// The files were all in long before the sheets gave up (they spin for
+	// two seconds here): none waited for a sheet.
+	h.f.mu.Lock()
+	last := h.f.runs.lastDownload
+	h.f.mu.Unlock()
+	if d := last.Sub(started); d > 1500*time.Millisecond {
+		t.Errorf("the last file was fetched %v into the command, behind a sheet", d)
+	}
+	// The sheets are drawn afterwards, once, by waiting again.
+	h.f.set(func() { h.f.runs.sheetBusy = 0 })
+	lines = h.run("wait", ids(a)[0], ids(b)[0], ids(c)[0], "--out", out).stream(t)
+	if res := lines[len(lines)-1]; res.OK == nil || !*res.OK || res.Data[0].Sheet == "" || res.Data[2].Sheet == "" {
+		t.Errorf("result %+v", res)
+	}
+}
+
+// A result whose number the server left at 0 is numbered as its file is.
+func TestSheetOfAResultNumberedLikeItsFile(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
+	run := h.doneRun(agentapi.KindImage, 2)
+	h.f.set(func() {
+		rs := h.f.runs.runs[run].run.Results
+		for i := range rs {
+			rs[i].N = 0
+		}
+	})
+	out := t.TempDir()
+	h.run("get", ids(run)[0], "--out", out).data(t, &agentapi.RunResult{})
+	if _, err := os.Stat(filepath.Join(out, ids(run)[0]+"-2.png")); err != nil {
+		t.Fatal("the second result is not 2:", err)
+	}
+	var s agentapi.SheetResult
+	h.run("sheet", ids(run)[0]+"-2", "--out", out).data(t, &s)
+	got := h.sheetsAsked()
+	want := h.f.runs.runs[run].run.Results[1].ID
+	if len(got) != 1 || len(got[0].Files) != 1 || got[0].Files[0] != want || filepath.Base(s.Sheet) != ids(run)[0]+"-2.sheet.jpg" {
+		t.Errorf("asked %+v, want file %d; sheet %s", got, want, s.Sheet)
+	}
+	h.run("sheet", ids(run)[0]+"-3", "--out", out).failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
+}
+
+// What is at the name of a sheet in --out is never written through.
+func TestASheetNeverWritesThroughALinkAndAFolderIsAnError(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
+	run := h.doneRun(agentapi.KindImage, 1)
+	id := ids(run)[0]
+	out := t.TempDir()
+	victim := filepath.Join(t.TempDir(), "victim.txt")
+	if err := os.WriteFile(victim, []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(out, id+".sheet.jpg")
+	if err := os.Symlink(victim, name); err != nil {
+		t.Skip("no symbolic links here:", err)
+	}
+	h.run("sheet", id, "--out", out).data(t, &agentapi.SheetResult{})
+	if b, _ := os.ReadFile(victim); string(b) != "mine" {
+		t.Errorf("the sheet was written through the link: %q", b)
+	}
+	if info, err := os.Lstat(name); err != nil || !info.Mode().IsRegular() {
+		t.Errorf("the link was not replaced: %v %v", info, err)
+	}
+
+	out2 := t.TempDir()
+	if err := os.Mkdir(filepath.Join(out2, id+".sheet.jpg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h.run("sheet", id, "--out", out2).failed(t, agentapi.ExitFailed, agentapi.ErrLocal)
+}
+
+// The hint after a busy sheet is the command, safe to run as it is, quoted for
+// the shell it will run in.
+func TestTheHintOfABusySheetIsQuotedForItsShell(t *testing.T) {
+	for _, goos := range []string{"linux", "windows"} {
+		h := newHarness(t)
+		h.goos = goos
+		h.signIn()
+		out := filepath.Join(t.TempDir(), "my sheets")
+		var files []int64
+		h.f.set(func() {
+			for i := 0; i < 2; i++ {
+				files = append(files, h.f.newFile("image/png", []byte("x")))
+			}
+			h.f.runs.sheetBusy = -1
+			h.f.runs.sheetRetry = 300 * time.Second
+		})
+		args := []string{"sheet", "@" + strconvI(files[0]), "@" + strconvI(files[1]), "--out", out}
+		e := h.run(args...).failed(t, agentapi.ExitUnavailable, agentapi.ErrBusy)
+		hint, _ := e["hint"].(string)
+		want := "framy sheet " + shellarg.Join(goos, args[1:])
+		if hint != want {
+			t.Errorf("%s: hint %q, want %q", goos, hint, want)
+		}
+		if !strings.Contains(hint, "my sheets") || !strings.Contains(hint, "@") {
+			t.Errorf("%s: hint %q", goos, hint)
+		}
+		if goos == "windows" && !strings.Contains(hint, "'@") {
+			t.Errorf("windows: an @ file is quoted for PowerShell, which reads a bare one as a splat: %q", hint)
+		}
 	}
 }

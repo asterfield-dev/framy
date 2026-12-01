@@ -178,14 +178,15 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   (`low`, `mid`, `high`) shape it, `framy config` sets their defaults, and
   `--sheet none` leaves it out; `framy image`, `framy video`, `framy again`,
   `framy vary` and `framy wait` take them. A sheet still being drawn
-  (`busy`) is asked for again after its `Retry-After`; one that cannot be
-  had ends the command with its error and `framy wait` as the hint, and
-  costs no result. `framy sheet` makes one by hand of a run, of one result
+  (`busy`) is asked for again after its `Retry-After`, unless that is longer
+  than the time left or a minute; sheets are drawn beside the downloads, so
+  one that is slow holds up no run's files. One that cannot be had ends the
+  command with its error and `framy wait` as the hint, and costs no result. `framy sheet` makes one by hand of a run, of one result
   (`812-2`) or of files (`@123`). `framy open <run>` prints the run's page
   and opens it in the browser, or opens a downloaded picture, clip or
   sound; it opens nothing over SSH or without a display, nothing but a page
-  of the server itself (never a link a run carries) and nothing but a file
-  of a type framy makes.
+  of the server itself (never a link a run carries), nothing but a file of a
+  type framy makes (by its resolved path), and no network path on Windows.
 - **Agents sign in with a device code.** `framy login` asks for a code, the
   person confirms it on the site, and the CLI gets a token of its own
   (`fy_…`) that lasts 90 days from its last use. The token reaches only the

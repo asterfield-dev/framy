@@ -10,6 +10,16 @@ import (
 	"github.com/asterfield-dev/framy/internal/agentapi"
 )
 
+// resolved is path with its links followed, as framy open opens it.
+func resolved(t *testing.T, path string) string {
+	t.Helper()
+	p, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
 func TestOpenShowsTheRunsPage(t *testing.T) {
 	h := newHarness(t)
 	h.signIn()
@@ -33,7 +43,7 @@ func TestOpenShowsTheRunsPage(t *testing.T) {
 	// For a person: the link, and what was done.
 	h.term = true
 	r := h.run("open", ids(run)[0])
-	if !strings.Contains(r.stdout, want) || !strings.Contains(r.stdout, "opened on this machine") {
+	if !strings.Contains(r.stdout, want) || !strings.Contains(r.stdout, "launched on this machine") {
 		t.Errorf("text:\n%s", r.stdout)
 	}
 }
@@ -107,7 +117,7 @@ func TestOpenOpensFilesFramyMakes(t *testing.T) {
 	h := newHarness(t)
 	h.goos = "darwin"
 	dir := t.TempDir()
-	png := picture(t, dir, "812-1.png", 4, 4)
+	png := resolved(t, picture(t, dir, "812-1.png", 4, 4))
 	var out agentapi.OpenResult
 	h.run("open", png).data(t, &out)
 	if out.File != png || !out.Opened || len(h.opened) != 1 || h.opened[0] != png {
@@ -121,6 +131,7 @@ func TestOpenOpensFilesFramyMakes(t *testing.T) {
 	}
 	h.run("open", "--", "-a.png").data(t, &out)
 	abs, _ := filepath.Abs("-a.png")
+	abs = resolved(t, abs)
 	if out.File != abs || h.opened[len(h.opened)-1] != abs || !filepath.IsAbs(abs) {
 		t.Errorf("%+v %v", out, h.opened)
 	}
@@ -168,6 +179,40 @@ func TestOpenRefusesWhatIsNotAFramyFile(t *testing.T) {
 		e := h.run(args...).failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
 		if e["field"] != "file" {
 			t.Errorf("%s: %v", name, e)
+		}
+	}
+	if len(h.opened) != 0 {
+		t.Errorf("opened %v", h.opened)
+	}
+}
+
+// What was checked is what is opened: a link is opened as the file it points
+// to, never as the name, which could be pointed elsewhere after the check.
+func TestOpenOpensTheResolvedPath(t *testing.T) {
+	h := newHarness(t)
+	h.goos = "darwin"
+	dir := t.TempDir()
+	target := resolved(t, picture(t, dir, "812-1.png", 4, 4))
+	link := filepath.Join(dir, "latest.png")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip("no symbolic links here:", err)
+	}
+	var out agentapi.OpenResult
+	h.run("open", link).data(t, &out)
+	if out.File != target || len(h.opened) != 1 || h.opened[0] != target {
+		t.Errorf("out %+v, the opener got %v, want %s", out, h.opened, target)
+	}
+}
+
+// On Windows a network path is refused without being looked at: looking
+// connects to its host.
+func TestOpenRefusesNetworkPathsOnWindows(t *testing.T) {
+	h := newHarness(t)
+	h.goos = "windows"
+	for _, arg := range []string{`\\host\share\x.png`, `//host/share/x.png`, `\\?\UNC\host\share\x.png`, `\\localhost\c$\x.png`} {
+		e := h.run("open", "--", arg).failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
+		if msg, _ := e["message"].(string); e["field"] != "file" || !strings.Contains(msg, "network path") {
+			t.Errorf("%s: %v", arg, e)
 		}
 	}
 	if len(h.opened) != 0 {

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/cli/client"
@@ -31,6 +32,10 @@ import (
 // until the command's own time is up. A sheet is a copy for the CLI to
 // download at once: <run>.sheet.<ext> in --out, always written afresh, as
 // the sheet of another density has the same name.
+
+// maxBusyWait is the longest Retry-After a busy sheet is waited out for, as
+// the client's own rule for any other request.
+const maxBusyWait = time.Minute
 
 // sheetSpec is what a sheet is asked for: the frames of a clip, and the
 // density of the cells.
@@ -174,6 +179,15 @@ func (x *Exec) askSheet(ctx context.Context, c *client.Client, req agentapi.Shee
 		if !errors.As(err, &ce) || ce.Code != agentapi.ErrBusy {
 			return sh, err
 		}
+		// A Retry-After that does not fit in the time left, or is longer than
+		// a minute, is not slept through to the same end: the busy comes back
+		// at once, with it, and the same command asks again at no cost.
+		if ce.RetryAfter > maxBusyWait {
+			return sh, ce
+		}
+		if dl, ok := ctx.Deadline(); ok && ce.RetryAfter > time.Until(dl) {
+			return sh, ce
+		}
 		if serr := x.Env.Sleep(ctx, max(ce.RetryAfter, busyPause)); serr != nil {
 			// The time is up with the sheet still drawn: say so, and that
 			// the same command asks again at no cost.
@@ -249,7 +263,14 @@ func sheetCommand(ctx context.Context, x *Exec, o *waitOpts, frames int, density
 		if err := c.Do(ctx, client.Request{Method: http.MethodGet, Path: runPath(target.run, ""), Auth: client.Bearer}, &r); err != nil {
 			return nil, x.sheetFailure(err, target)
 		}
-		i := slices.IndexFunc(r.Results, func(f agentapi.File) bool { return f.N == target.result })
+		// Numbered as the downloads number them.
+		i := -1
+		for k, f := range r.Results {
+			if resultNumber(k, f) == target.result {
+				i = k
+				break
+			}
+		}
 		if i < 0 {
 			f := usageError("run %d has no result %d; it has %s", target.run, target.result, plural(len(r.Results), "result"))
 			f.Field = "run"

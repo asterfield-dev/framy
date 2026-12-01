@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -42,6 +43,10 @@ type fakeFollow struct {
 	// sheetBusy answers POST sheets busy, with a Retry-After, this many
 	// times before it draws; -1 always.
 	sheetBusy int
+	// sheetRetry is the Retry-After of that busy, 15 s when 0; sheetDelay
+	// how long the fake takes to say it, as a sheet being drawn does.
+	sheetRetry time.Duration
+	sheetDelay time.Duration
 	// sheetDown answers POST sheets 503 unavailable.
 	sheetDown bool
 	// sheetLinkFails answers this many downloads of a sheet 403.
@@ -54,7 +59,10 @@ type fakeFollow struct {
 	polls     int                     // GET runs?ids=
 	gets      int                     // GET runs/{id}
 	downloads map[int64]int           // GET of each file's link
-	lists     []string                // the queries of GET runs?status=
+	// lastSheetAsk is when POST sheets was last asked, lastDownload when a
+	// file that is not a sheet was last fetched.
+	lastSheetAsk, lastDownload time.Time
+	lists                      []string // the queries of GET runs?status=
 }
 
 func (f *fake) routeFollow(mux *http.ServeMux) {
@@ -457,6 +465,9 @@ func (f *fake) handleDownload(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	f.runs.downloads[id]++
+	if _, sheet := f.sheetFileIDs()[id]; !sheet {
+		f.runs.lastDownload = time.Now()
+	}
 	file, ok := f.runs.files[id]
 	fails := f.runs.linkFails > 0
 	if fails {
@@ -496,6 +507,7 @@ func (f *fake) handleSheet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.runs.sheets = append(f.runs.sheets, req)
+	f.runs.lastSheetAsk = time.Now()
 	if req.Frames < agentapi.SheetFramesMin || req.Frames > agentapi.SheetFramesMax {
 		reply(w, http.StatusBadRequest, agentapi.Error{Code: agentapi.ErrBadValue, Field: "frames"})
 		return
@@ -560,7 +572,14 @@ func (f *fake) handleSheet(w http.ResponseWriter, r *http.Request) {
 		if n > 0 {
 			f.runs.sheetBusy--
 		}
-		(&fakeRefusal{status: http.StatusServiceUnavailable, body: agentapi.Error{Code: agentapi.ErrBusy, Message: "the sheet is still being drawn; ask again with the same request"}, after: 15 * time.Second}).write(w)
+		after := cmp.Or(f.runs.sheetRetry, 15*time.Second)
+		if d := f.runs.sheetDelay; d > 0 {
+			// The fake is free to answer others meanwhile.
+			f.mu.Unlock()
+			time.Sleep(d)
+			f.mu.Lock()
+		}
+		(&fakeRefusal{status: http.StatusServiceUnavailable, body: agentapi.Error{Code: agentapi.ErrBusy, Message: "the sheet is still being drawn; ask again with the same request"}, after: after}).write(w)
 		return
 	}
 	key := string(mustJSON(req))
