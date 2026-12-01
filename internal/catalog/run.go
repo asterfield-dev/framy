@@ -13,6 +13,9 @@ import (
 const (
 	SetByYou  = "you"
 	SetByPlan = "free_plan"
+	// SetByDerived: framy chose the value to go with another field the run
+	// set, as the aspect 16:9 of --res 4K, which does not come at 1:1.
+	SetByDerived = "derived"
 )
 
 // More codes of a run Resolve refuses, as the site's API answers them.
@@ -36,6 +39,71 @@ type RunFile struct {
 	Seconds float64
 	Bytes   int64
 	FPS     float64
+}
+
+// The sample files a price is taken with where a model cannot run without
+// files (Needed), and the test of every run a card describes: a 1024x1024
+// picture, a 5 s clip at 720p, a 5 s sound.
+var (
+	SamplePicture = RunFile{Media: "image", Width: 1024, Height: 1024, Bytes: 300_000}
+	SampleClip    = RunFile{Media: "video", Width: 1280, Height: 720, Seconds: 5, Bytes: 4_000_000, FPS: 30}
+	SampleSound   = RunFile{Media: "audio", Seconds: 5, Bytes: 100_000}
+)
+
+// Needed are the fewest files the offer runs with, as samples: the start
+// frame of a video model that needs one, else a picture as a reference for
+// each the model needs, a clip as the source or a reference, and a sound,
+// each clip and sound within the lengths the model takes. Nil for a model
+// that needs none.
+func Needed(m Model, of Offer) []RunFile {
+	in := InputsOf(m, of)
+	var out []RunFile
+	switch img := in.Images; {
+	case img == nil || img.Min == 0:
+	case m.Kind == Video && img.Frames > 0:
+		f := SamplePicture
+		f.Role = RoleStart
+		out = append(out, f)
+	default:
+		for range img.Min {
+			f := SamplePicture
+			f.Role = RoleRef
+			out = append(out, f)
+		}
+	}
+	clips := func(c *ClipInputs, sample RunFile, role string) {
+		if c == nil {
+			return
+		}
+		for range c.Min {
+			f := sample
+			f.Role = role
+			if c.Secs != nil {
+				f.Seconds = within(f.Seconds, c.Secs.Min, c.Secs.Max)
+			}
+			out = append(out, f)
+		}
+	}
+	if v := in.Videos; v != nil {
+		role := RoleRef
+		if v.Role == RoleSource {
+			role = RoleSource
+		}
+		clips(v, SampleClip, role)
+	}
+	clips(in.Audio, SampleSound, RoleRef)
+	return out
+}
+
+// within brings x into a span of seconds, where 0 is no bound.
+func within(x, lo, hi float64) float64 {
+	if lo > 0 && x < lo {
+		x = lo
+	}
+	if hi > 0 && x > hi {
+		x = hi
+	}
+	return x
 }
 
 // FreePlan is what Resolve keeps of the free allowance's plan of an offer:
@@ -66,7 +134,10 @@ type Run struct {
 }
 
 // ResolvedField is one field of a resolved run, with where its value came
-// from: SetByYou, DefaultFromFramy, DefaultFromInput or SetByPlan.
+// from: SetByYou; SetByPlan; DefaultFromInput, a default that follows the
+// first file's shape or a length the files allow; SetByDerived, a value
+// chosen to go with another field the run set; else DefaultFromFramy, the
+// offer's default.
 type ResolvedField struct {
 	Name  string
 	Value any
@@ -124,8 +195,8 @@ func (r Resolved) JobSettings(i int) map[string]any {
 //  7. the files against the offer's limits (Inputs.Check);
 //  8. on a key, framy's default of every setting left out, at the shape of
 //     the first file (Fill);
-//  9. every field read back with where its value came from, and count
-//     split into jobs (Jobs; a free job makes one result).
+//  9. every field read back with where its value came from (SetBy), and
+//     count split into jobs (Jobs; a free job makes one result).
 //
 // models are the catalog's, for the fast mode. Every refusal is a
 // *FieldError: unsupported_field and bad_value as Settings says them,
@@ -185,7 +256,10 @@ func (v Vocabulary) Resolve(models []Model, m Model, of Offer, run Run) (Resolve
 	}
 	FillFrames(settings, m, of, out.Count.Images)
 	out.Count.Frames = frameCount(settings)
+	_, lengthSet := settings[durationParam]
 	FitDuration(settings, m, of, &out.Count)
+	_, fitted := settings[durationParam]
+	fitted = fitted && !lengthSet
 	if err := InputsOf(m, of).Check(m.Kind, out.Count); err != nil {
 		return Resolved{}, &FieldError{Code: CodeWrongInputs, Message: err.Error()}
 	}
@@ -218,6 +292,14 @@ func (v Vocabulary) Resolve(models []Model, m Model, of Offer, run Run) (Resolve
 			by = SetByPlan
 		case f.DefaultFrom == DefaultFromInput && out.Shape > 0:
 			by = DefaultFromInput
+		case len(vf.Several) > 0 || sameValue(x, f.Default):
+		case fitted && f.Param == durationParam:
+			// A length the files allow, as Veo's 8 s from a reference.
+			by = DefaultFromInput
+		default:
+			// Not the offer's default: the nearest pair of a size to a part
+			// the run set, or a default that follows another setting.
+			by = SetByDerived
 		}
 		out.Fields = append(out.Fields, ResolvedField{Name: f.Name, Value: x, SetBy: by})
 	}

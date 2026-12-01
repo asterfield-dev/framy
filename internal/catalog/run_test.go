@@ -47,7 +47,8 @@ func resolved(r Resolved) map[string]string {
 
 // Resolve takes a run's steps in the composer's order: the length a
 // reference allows, the size of an aspect, framy's defaults, and every
-// field read back with where its value came from.
+// field read back with where its value came from: Veo's 8 s from a
+// reference is the input's, not the default 6 s.
 func TestResolveTakesTheComposersSteps(t *testing.T) {
 	snap, v := fixtureSnapshot(t)
 	veo := modelByID(t, snap, "google/veo-3.1")
@@ -59,7 +60,7 @@ func TestResolveTakesTheComposersSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := resolved(r)
-	if got["duration"] != "8=default" || r.Count.Duration != 8 || r.Count.Images != 1 || !slices.Equal(r.Jobs, []int{1}) {
+	if got["duration"] != "8=input" || r.Count.Duration != 8 || r.Count.Images != 1 || !slices.Equal(r.Jobs, []int{1}) {
 		t.Fatalf("Veo from a reference: %v, count %+v, jobs %v", got, r.Count, r.Jobs)
 	}
 	if _, err := v.Resolve(snap.Models, veo, of, Run{Fields: map[string]any{"duration": 6.0}, Files: []RunFile{picture}}); fieldError(t, err).Code != CodeWrongInputs {
@@ -73,11 +74,14 @@ func TestResolveTakesTheComposersSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 	got = resolved(r)
-	if got["aspect"] != "16:9=you" || got["res"] != "2K=default" || got["effort"] != "medium=default" || got["count"] != "3=you" {
+	if got["aspect"] != "16:9=you" || got["res"] != "2K=derived" || got["effort"] != "medium=default" || got["count"] != "3=you" {
 		t.Fatalf("GPT Image at 16:9: %v", got)
 	}
 	if r.Settings["size"] != "2048x1152" || !slices.Equal(r.Jobs, []int{3}) || r.JobSettings(0)["n"] != 3 {
 		t.Fatalf("settings %v, jobs %v, job %v", r.Settings, r.Jobs, r.JobSettings(0))
+	}
+	if r, err := v.Resolve(snap.Models, veo, of, Run{}); err != nil || resolved(r)["duration"] != "6=default" {
+		t.Fatalf("Veo from words: %v, %v", err, resolved(r))
 	}
 	for _, name := range []string{"compression", "gif_frames", "gif_frame_ms"} {
 		if !slices.Contains(r.Unused, name) {
@@ -87,6 +91,33 @@ func TestResolveTakesTheComposersSteps(t *testing.T) {
 	for _, f := range r.Fields {
 		if slices.Contains(r.Unused, f.Name) {
 			t.Errorf("%s is resolved and unused", f.Name)
+		}
+	}
+}
+
+// A value framy chose to go with a field the run set is derived, not the
+// card's default: GPT Image's 4K comes at 16:9 only, and 16:9 not at the
+// default 1K.
+func TestResolveSaysWhatIsDerived(t *testing.T) {
+	snap, v := fixtureSnapshot(t)
+	gpt := modelByID(t, snap, "openai/gpt-image-2.6-flare")
+	of := offerOf(t, gpt, OpenAI)
+	for _, tc := range []struct {
+		fields      map[string]any
+		field, want string
+	}{
+		{map[string]any{"res": "4K"}, "aspect", "16:9=derived"},
+		{map[string]any{"res": "1.5K"}, "aspect", "3:2=derived"},
+		{map[string]any{"aspect": "16:9"}, "res", "2K=derived"},
+		{map[string]any{"res": "2K"}, "aspect", "1:1=default"},
+		{map[string]any{"aspect": "1:1"}, "res", "1K=default"},
+	} {
+		r, err := v.Resolve(snap.Models, gpt, of, Run{Fields: tc.fields})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := resolved(r)[tc.field]; got != tc.want {
+			t.Errorf("%v: %s = %s, want %s", tc.fields, tc.field, got, tc.want)
 		}
 	}
 }

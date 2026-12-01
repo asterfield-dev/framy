@@ -145,11 +145,17 @@ const (
 // Where a resolved field's value came from, and where a card's default
 // comes from.
 const (
-	SetByYou      = "you"
-	SetByDefault  = "default"
-	SetByInput    = "input"     // aspect from the start frame
-	SetByPlan     = "free_plan" // a field the free plan locks
-	SetByProvider = "provider"  // not sent: the provider decides
+	SetByYou     = "you"
+	SetByDefault = "default"
+	// SetByInput: from the files, as aspect from the start frame or Veo's
+	// 8 s from a reference.
+	SetByInput = "input"
+	SetByPlan  = "free_plan" // a field the free plan locks
+	// SetByDerived: framy chose it to go with another field the agent set,
+	// as aspect 16:9 for --res 4K, which does not come at the default 1:1.
+	// Only a resolved field has it, never a card's default.
+	SetByDerived  = "derived"
+	SetByProvider = "provider" // not sent: the provider decides
 )
 
 // Error codes of the agent API, of device sign-in and of the CLI, beside the
