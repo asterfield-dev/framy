@@ -4,7 +4,7 @@
 # not pinned: its repository keeps only the newest of each, and a pin would
 # break the build on the day a fix lands. The release tests and scans the
 # image it publishes instead (docs/releases.md).
-FROM golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS go
+FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS go
 
 WORKDIR /src
 
@@ -64,7 +64,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     for pid in $pids; do wait "$pid"; done; \
     cd /out/cli && sha256sum $(cut -d' ' -f3 /tmp/targets) > SHA256SUMS && cat SHA256SUMS
 
-FROM alpine:3.24@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a AS final
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS final
 
 # ffmpeg normalizes the photos people bring: HEIC, AVIF, WebP, JPEG, PNG, and
 # encodes the loops of internal/anim with libx264.
