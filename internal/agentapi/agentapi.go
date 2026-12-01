@@ -257,9 +257,14 @@ const (
 )
 
 // IdempotencyKeyLife is how long the CLI keeps the Idempotency-Key of a
-// request that starts something, keyed by the request's content: the same
-// command run again within it, after exit 6 say, sends the same key, so the
-// server answers the run the first one started instead of starting another.
+// request that starts something when its outcome is unknown: no answer, a
+// reset, a timeout, or a 5xx, after which the server may have started it.
+// The key is kept by the request's content, so the same command run again
+// within it, after exit 6 say, sends the same key and the server answers
+// with the run the first one started instead of starting another. Any
+// answer read, a 2xx or a 4xx, forgets the key at once: the agent has the
+// run, or nothing started, and the same command run again on purpose
+// starts a new run.
 const IdempotencyKeyLife = 10 * time.Minute
 
 // Exit codes of the CLI (docs/agents.md, Output).

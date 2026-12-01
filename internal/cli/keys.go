@@ -15,16 +15,27 @@ import (
 )
 
 // Once sends a request that starts something, a run that may cost money,
-// with an Idempotency-Key this machine keeps for
-// agentapi.IdempotencyKeyLife, made from the server, the person's token,
-// the route and the body: the same command run again within it sends the
-// same key, and the server answers with the run the first one started,
-// whether that one's answer was lost (exit 6) or not. A 4xx answer forgets
-// the key, since nothing started. A command that must start something new
-// each time (framy again, framy vary) sends client.NewKey() instead, and is
-// not Repeat.
+// with an Idempotency-Key. The key is kept on this machine only while the
+// outcome is unknown: when no answer was read (no answer, a reset, a
+// timeout, the command stopped), or the answer was a 5xx or a 2xx that
+// could not be read, the server may have started it, so the key is kept
+// for agentapi.IdempotencyKeyLife under a hash of the server, the person's
+// token, the route and the body. The same command run again within it
+// sends the same key, and the server answers with the run the first one
+// started instead of starting another. Any answer read, a 2xx or a 4xx,
+// forgets the key: the same command run again on purpose starts a new run.
+// A command that must start something new each time (framy again, framy
+// vary) sends client.NewKey() instead, and is not Repeat.
 func (x *Exec) Once(ctx context.Context, c *client.Client, req client.Request, out any) error {
-	key, file := x.idempotencyKey(c.Base(), req)
+	dir, hash := x.keyOf(c.Base(), req)
+	now := x.Env.Now()
+	key, made, kept := "", now, false
+	if dir != "" {
+		key, made, kept = config.KeptKey(dir, hash, now, agentapi.IdempotencyKeyLife)
+	}
+	if !kept {
+		key, made = client.NewKey(), now
+	}
 	if req.Header == nil {
 		req.Header = http.Header{}
 	} else {
@@ -32,17 +43,40 @@ func (x *Exec) Once(ctx context.Context, c *client.Client, req client.Request, o
 	}
 	req.Header.Set("Idempotency-Key", key)
 	err := c.Do(ctx, req, out)
-	var ce *client.Error
-	if file != "" && errors.As(err, &ce) && ce.Status >= 400 && ce.Status < 500 {
-		_ = config.ForgetKey(file)
+	switch {
+	case dir == "":
+	case outcomeUnknown(err):
+		if !kept {
+			_ = config.KeepKey(dir, hash, key, made)
+		}
+	case kept:
+		_ = config.ForgetKey(dir, hash)
 	}
 	return err
 }
 
-// idempotencyKey is the key kept for req, and its file; a fresh key and no
-// file when the cache folder cannot keep one, which still makes the
-// client's own retries safe.
-func (x *Exec) idempotencyKey(server string, req client.Request) (string, string) {
+// outcomeUnknown says no answer to the request was read, so the server may
+// have started it: no answer, a reset or a timeout (network), the command
+// stopped while it was sent (interrupted), a 5xx, or a 2xx whose body could
+// not be read. An error before anything was sent, a 3xx or a 4xx is known.
+func outcomeUnknown(err error) bool {
+	var ce *client.Error
+	if !errors.As(err, &ce) {
+		return false
+	}
+	switch {
+	case ce.Status >= 500:
+		return true
+	case ce.Status == 0:
+		return ce.Code == agentapi.ErrNetwork || ce.Code == agentapi.ErrInterrupted
+	default:
+		return ce.Status < 300 && ce.Code == agentapi.ErrBadResponse
+	}
+}
+
+// keyOf is the keys folder and the hash of req; no folder when the cache
+// cannot keep one, which still makes the client's own retries safe.
+func (x *Exec) keyOf(server string, req client.Request) (dir, hash string) {
 	body, _ := json.Marshal(req.Body)
 	tok := sha256.Sum256([]byte(x.authState().token))
 	h := sha256.New()
@@ -52,11 +86,7 @@ func (x *Exec) idempotencyKey(server string, req client.Request) (string, string
 	}
 	p, err := x.Paths()
 	if err != nil {
-		return client.NewKey(), ""
+		return "", ""
 	}
-	key, file, err := config.IdempotencyKey(p.Keys(), hex.EncodeToString(h.Sum(nil)), x.Env.Now(), agentapi.IdempotencyKeyLife, client.NewKey)
-	if err != nil {
-		return key, ""
-	}
-	return key, file
+	return p.Keys(), hex.EncodeToString(h.Sum(nil))
 }

@@ -173,40 +173,81 @@ func startCmd(t *testing.T) {
 		}})
 }
 
-func TestTheSameStartKeepsItsKey(t *testing.T) {
+func TestTheKeyIsKeptOnlyWhileTheOutcomeIsUnknown(t *testing.T) {
 	startCmd(t)
 	h := newHarness(t)
-	h.f.startStatus = http.StatusServiceUnavailable
-	h.run("start", "a fox").failed(t, agentapi.ExitUnavailable, agentapi.ErrUnavailable)
-	h.f.startStatus = 0
-	h.run("start", "a fox")
-	h.run("start", "a hen")
-	h.clock.now = h.clock.now.Add(agentapi.IdempotencyKeyLife)
-	h.run("start", "a fox")
-	k := h.f.keys
-	// The first try was sent 4 times, by the client's retries.
-	if len(k) != 7 || k[0] == "" || k[3] != k[0] || k[4] != k[0] || k[5] == k[0] || k[6] == k[0] {
-		t.Fatalf("keys %v: the same start within the key's life sends the same key", k)
-	}
-	// The keys of before are gone, the last one is kept.
-	entries, _ := os.ReadDir(h.paths.Keys())
-	if len(entries) != 1 {
-		t.Errorf("%d keys kept, want the last one", len(entries))
-	}
-	for _, e := range entries {
-		if info, _ := e.Info(); info.Mode().Perm() != 0o600 {
-			t.Errorf("%s: %v", e.Name(), info.Mode())
+	kept := func(want int) {
+		t.Helper()
+		entries, _ := os.ReadDir(h.paths.Keys())
+		if len(entries) != want {
+			t.Errorf("%d keys kept, want %d", len(entries), want)
+		}
+		for _, e := range entries {
+			if info, _ := e.Info(); info.Mode().Perm() != 0o600 {
+				t.Errorf("%s: %v", e.Name(), info.Mode())
+			}
 		}
 	}
 
-	// A refusal started nothing: the next try is a new request.
-	h.f.keys = nil
-	h.f.startStatus = http.StatusPaymentRequired
-	h.run("start", "a cow").failed(t, agentapi.ExitMoney, agentapi.ErrFreeLimit)
-	h.f.startStatus = 0
+	// A 5xx: the server may have started it, so the key is kept, and the
+	// same command sends it again. Its answer forgets it: the same command
+	// once more, on purpose, is a new run.
+	h.f.answerStart(http.StatusServiceUnavailable)
+	h.run("start", "a fox").failed(t, agentapi.ExitUnavailable, agentapi.ErrUnavailable)
+	kept(1)
+	h.f.answerStart(0)
+	h.run("start", "a fox")
+	kept(0)
+	h.run("start", "a fox")
+	h.run("start", "a hen")
+	k := h.f.startKeys()
+	// The first try was sent 4 times, by the client's retries.
+	if len(k) != 7 || k[0] == "" || k[3] != k[0] || k[4] != k[0] || k[5] == k[0] || k[6] == k[5] {
+		t.Fatalf("keys %v", k)
+	}
+	kept(0)
+
+	// No answer, and a 2xx that could not be read, are unknown too.
+	for _, c := range []struct {
+		status int
+		exit   int
+		code   string
+	}{{startDrop, agentapi.ExitUnavailable, agentapi.ErrNetwork}, {startGarbage, agentapi.ExitFailed, agentapi.ErrBadResponse}} {
+		h.f.forgetStartKeys()
+		h.f.answerStart(c.status)
+		h.run("start", "a hen").failed(t, c.exit, c.code)
+		kept(1)
+		h.f.answerStart(0)
+		h.run("start", "a hen")
+		if k := h.f.startKeys(); k[0] != k[len(k)-1] {
+			t.Errorf("%s: keys %v", c.code, k)
+		}
+		kept(0)
+	}
+
+	// A kept key lives agentapi.IdempotencyKeyLife.
+	h.f.forgetStartKeys()
+	h.f.answerStart(http.StatusServiceUnavailable)
 	h.run("start", "a cow")
-	if len(h.f.keys) != 2 || h.f.keys[0] == h.f.keys[1] {
-		t.Errorf("keys after a refusal %v", h.f.keys)
+	h.clock.now = h.clock.now.Add(agentapi.IdempotencyKeyLife)
+	h.f.answerStart(0)
+	h.run("start", "a cow")
+	if k := h.f.startKeys(); k[0] == k[len(k)-1] {
+		t.Errorf("a key older than its life was sent: %v", k)
+	}
+	kept(0)
+
+	// A refusal is an answer: nothing started, the key is forgotten.
+	h.f.forgetStartKeys()
+	h.f.answerStart(http.StatusServiceUnavailable)
+	h.run("start", "a dog")
+	h.f.answerStart(http.StatusPaymentRequired)
+	h.run("start", "a dog").failed(t, agentapi.ExitMoney, agentapi.ErrFreeLimit)
+	kept(0)
+	h.f.answerStart(0)
+	h.run("start", "a dog")
+	if k := h.f.startKeys(); len(k) != 6 || k[4] != k[0] || k[5] == k[0] {
+		t.Errorf("keys after a refusal %v", k)
 	}
 }
 

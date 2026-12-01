@@ -41,7 +41,8 @@ type fake struct {
 	noStatus bool
 
 	// startStatus answers POST /test/start, which a test command calls
-	// through Exec.Once; 0 is 200.
+	// through Exec.Once; 0 is 200, startDrop closes the connection,
+	// startGarbage is a 200 cut short.
 	startStatus int
 	keys        []string // the Idempotency-Key of each POST /test/start
 
@@ -85,6 +86,15 @@ func newFake(t *testing.T) *fake {
 		switch f.startStatus {
 		case 0:
 			reply(w, http.StatusOK, map[string]int{"run": len(f.keys)})
+		case startDrop:
+			conn, _, err := http.NewResponseController(w).Hijack()
+			if err == nil {
+				conn.Close()
+			}
+		case startGarbage:
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"run":`))
 		case http.StatusPaymentRequired:
 			reply(w, f.startStatus, map[string]string{"error": agentapi.ErrFreeLimit})
 		default:
@@ -203,6 +213,33 @@ func withCommand(t *testing.T, c *Command) {
 	registry = append(registry, c)
 	t.Cleanup(func() { registry = registry[:len(registry)-1] })
 }
+
+// answerStart sets how POST /test/start answers from now on. It locks: a
+// dropped connection tells the test nothing the race detector sees.
+func (f *fake) answerStart(status int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.startStatus = status
+}
+
+// startKeys is the Idempotency-Key of each POST /test/start so far.
+func (f *fake) startKeys() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.keys...)
+}
+
+func (f *fake) forgetStartKeys() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.keys = nil
+}
+
+// Answers of POST /test/start that are not a status.
+const (
+	startDrop    = -1
+	startGarbage = -2
+)
 
 // fakeClock is a time that sleeping moves on.
 type fakeClock struct {
