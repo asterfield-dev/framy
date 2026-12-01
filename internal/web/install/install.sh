@@ -12,21 +12,33 @@
 # 1. downloads the server's build for this system and its SHA256SUMS, and
 #    checks one against the other;
 # 2. for a released version, checks the build against the SHA256SUMS of the
-#    GitHub Release v<version> too, and refuses on a mismatch or when the
-#    Release has none; when GitHub cannot be reached, it says so and goes on;
-# 3. puts framy in ~/.local/bin, or in FRAMY_INSTALL_DIR, replacing an older
-#    one in a single rename;
+#    GitHub Release v<version> too, and refuses on a mismatch, when GitHub
+#    refuses (a 4xx but 408 and 429), when the Release has no SHA256SUMS or
+#    does not list the build; when GitHub does not answer in 20 s, or
+#    answers 408, 429 or 5xx, it says so and goes on;
+# 3. runs the new build, which must say it is that version, and only then
+#    puts it in ~/.local/bin, or in FRAMY_INSTALL_DIR, replacing an older
+#    framy in a single rename;
 # 4. says how to add that folder to PATH when it is not there;
 # 5. runs framy skill install, and names the next step, framy login.
 #
+# This script comes from the same server as the build, so step 2 cannot
+# check the server: a server that serves other builds can serve a script
+# without step 2 as well. It catches a build that differs from its Release
+# while the script is intact, such as a stale file in a cache or an image
+# rebuilt without a matching Release. To check the server, read this
+# script before running it, or compare the build by hand with
+# https://github.com/asterfield-dev/framy/releases/download/v<version>/SHA256SUMS
+#
 # FRAMY_RELEASES_URL replaces GitHub's address of the releases, for tests.
-# The server writes its own address, its version and whether it has builds
-# into the three lines below.
+# The server writes its own address, its version, whether that version is
+# a release's and whether it has builds into the four lines below.
 
 set -u
 
 site='@FRAMY_SITE@'
 version='@FRAMY_VERSION@'
+release='@FRAMY_RELEASE@'
 builds='@FRAMY_BUILDS@'
 
 releases="${FRAMY_RELEASES_URL:-https://github.com/asterfield-dev/framy/releases/download}"
@@ -38,16 +50,6 @@ die() {
   exit 1
 }
 
-# released: the version is a release's (0.1.0-alpha.12), which has a GitHub
-# Release, not a development build's.
-released() {
-  case $version in
-    '' | *[!0-9A-Za-z.+-]*) return 1 ;;
-    [0-9]*.[0-9]*.[0-9]*) return 0 ;;
-  esac
-  return 1
-}
-
 # fetch URL FILE: downloads URL into FILE; fails on an HTTP error.
 fetch() {
   if [ "$http" = curl ]; then
@@ -57,13 +59,13 @@ fetch() {
   fi
 }
 
-# status URL FILE: downloads URL into FILE and prints the final HTTP status,
-# or 000 when no answer came.
+# status URL FILE: downloads URL into FILE within 20 s, once, and prints
+# the final HTTP status, or 000 when no answer came in that time.
 status() {
   if [ "$http" = curl ]; then
-    curl -sSL --retry 2 -o "$2" -w '%{http_code}' "$1" 2>/dev/null || :
+    curl -sSL --connect-timeout 10 --max-time 20 -o "$2" -w '%{http_code}' "$1" 2>/dev/null || :
   else
-    wget -S -q -O "$2" "$1" 2>"$2.headers" || :
+    wget -S -q -T 20 -t 1 -O "$2" "$1" 2>"$2.headers" || :
     awk '$1 ~ /^HTTP\// { code = $2 } END { print code }' "$2.headers"
   fi
 }
@@ -127,7 +129,7 @@ main() {
   case $(uname -s) in
     Darwin) os=darwin ;;
     Linux) os=linux ;;
-    MINGW* | MSYS* | CYGWIN*) die "on Windows, install framy from PowerShell: irm $site/install.ps1 | iex" ;;
+    MINGW* | MSYS* | CYGWIN*) die "on Windows, install framy from PowerShell: [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm $site/install.ps1 | iex" ;;
     *) die "framy has no build for $(uname -s); it runs on macOS, Linux and Windows" ;;
   esac
   case $(uname -m) in
@@ -174,7 +176,7 @@ main() {
   got=$(sha256 "$tmp/$name")
   [ "$got" = "$want" ] || die "the download of $name does not match the server's SHA256SUMS ($got, not $want); nothing was installed"
 
-  if released; then
+  if [ "$release" = true ]; then
     code=$(status "$releases/v$version/SHA256SUMS" "$tmp/github-sums")
     case $code in
       200)
@@ -183,8 +185,11 @@ main() {
         [ "$gh" = "$got" ] || die "framy $version from $site differs from the GitHub Release v$version ($got, not $gh); nothing was installed"
         say "Checked against the GitHub Release v$version."
         ;;
+      '' | 000 | 408 | 429 | 5[0-9][0-9])
+        warn "GitHub could not be reached (status ${code:-000}), so framy $version was checked against the server's SHA256SUMS only."
+        ;;
       404 | 410) die "the GitHub Release v$version has no SHA256SUMS, so the server's build cannot be checked against it; nothing was installed" ;;
-      *) warn "GitHub could not be reached (status ${code:-none}), so framy $version was checked against the server's SHA256SUMS only." ;;
+      *) die "GitHub answers $code for the SHA256SUMS of the Release v$version, so the server's build cannot be checked against it; nothing was installed" ;;
     esac
   else
     say "framy $version is a development build: there is no GitHub Release to check it against."
@@ -194,11 +199,17 @@ main() {
   new="$dir/.framy-install.$$"
   cp "$tmp/$name" "$new" || die "could not write in $dir"
   chmod 755 "$new" || die "could not make $new executable"
+  # The new build must run here and say it is that version before it
+  # replaces a framy that works.
+  ran=$("$new" --json version 2>&1) || die "framy $version does not run here: $ran; nothing was installed"
+  case $ran in
+    *'"version":"'"$version"'"'*) ;;
+    *) die "the downloaded framy does not say it is $version: $ran; nothing was installed" ;;
+  esac
   # One rename replaces an older framy, even one that is running.
   mv -f "$new" "$dir/framy" || die "could not put framy in $dir"
   new=""
   fr="$dir/framy"
-  "$fr" --json version >/dev/null 2>&1 || die "$fr was installed but does not run here"
   say "Installed framy $version as $fr"
 
   case ":${PATH:-}:" in

@@ -74,12 +74,15 @@ type cliFile struct {
 // about 7 MB at the slowest speed worth waiting for.
 const cliDownloadMax = 10 * time.Minute
 
-// releaseVersion is a version the release workflow sets from a tag, as the
-// CLI reads one (client.IsVersion); anything else is a development build.
-var releaseVersion = regexp.MustCompile(`^\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z.-]+)?$`)
-
 // safeVersion is what may stand in a path of the site and in a script.
 var safeVersion = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$`)
+
+// scriptSite is a SITE_URL the installers may carry inside their quotes:
+// https, or http for localhost, a host of lowercase letters, digits, dots
+// and hyphens (an IDN as punycode), a port, and nothing else. A list of
+// what is allowed, since PowerShell also ends a quote at the typographic
+// quotes U+2018 to U+201B, which url.Parse lets through in a host.
+var scriptSite = regexp.MustCompile(`^(https://[a-z0-9.-]+|http://(localhost|127\.0\.0\.1))(:[0-9]{1,5})?$`)
 
 // sumsLine is a line of sha256sum's output; "*" marks binary mode.
 var sumsLine = regexp.MustCompile(`^([0-9a-f]{64}) [ *]([^/\\]+)$`)
@@ -98,9 +101,15 @@ func NewCLI(cfg CLIConfig) *CLI {
 	if c.version == "" {
 		c.version = "dev"
 	}
-	c.release = releaseVersion.MatchString(c.version)
+	c.release = agentapi.IsReleaseVersion(c.version)
 	site := strings.TrimRight(cfg.SiteURL, "/")
-	defer func() { c.scripts = renderInstallers(site, c.version, c.files != nil) }()
+	defer func() {
+		var err error
+		c.scripts, err = renderInstallers(site, c.version, c.release, c.files != nil)
+		if err != nil {
+			log.Warn("the installers are not served: "+agentapi.InstallShPath+" and "+agentapi.InstallPS1Path+" answer 503", "error", err)
+		}
+	}()
 	files, release, err := loadCLI(cfg.Dir, c.version, site)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -206,25 +215,28 @@ func hashFile(path string) (cliFile, error) {
 	return cliFile{path: path, sha256: hex.EncodeToString(h.Sum(nil)), size: info.Size(), mod: info.ModTime()}, nil
 }
 
-// renderInstallers writes the site's address, the version and whether
-// there are builds into the installers. Without SITE_URL there are none:
-// a script that downloads from a guessed address would install from
-// wherever the request said it came from. Both values are checked before
-// they stand inside the scripts' quotes: the address is an origin
-// (config.ParseSiteURL) and the version safeVersion.
-func renderInstallers(site, version string, builds bool) map[string][]byte {
-	if site == "" || strings.ContainsAny(site, "'\"`$ \n") || !safeVersion.MatchString(version) {
-		return nil
+// renderInstallers writes the site's address, the version, whether it is
+// a release's (agentapi.IsReleaseVersion, the one definition both scripts
+// take) and whether there are builds into the installers. Without
+// SITE_URL there are none: a script that downloads from a guessed address
+// would install from wherever the request said it came from. Both values
+// stand inside the scripts' quotes, so both must match a list of what is
+// allowed: the address scriptSite and the version safeVersion.
+func renderInstallers(site, version string, release, builds bool) (map[string][]byte, error) {
+	switch {
+	case site == "":
+		return nil, errors.New("SITE_URL is not set")
+	case !scriptSite.MatchString(site):
+		return nil, fmt.Errorf("SITE_URL %q is not https://<host>[:<port>] with a host of a-z, 0-9, dots and hyphens (or http://localhost)", site)
+	case !safeVersion.MatchString(version):
+		return nil, fmt.Errorf("the version %q cannot stand in a script", version)
 	}
-	has := "no"
-	if builds {
-		has = "yes"
-	}
-	r := strings.NewReplacer("@FRAMY_SITE@", site, "@FRAMY_VERSION@", version, "@FRAMY_BUILDS@", has)
+	r := strings.NewReplacer("@FRAMY_SITE@", site, "@FRAMY_VERSION@", version,
+		"@FRAMY_RELEASE@", fmt.Sprint(release), "@FRAMY_BUILDS@", map[bool]string{true: "yes", false: "no"}[builds])
 	return map[string][]byte{
 		agentapi.InstallShPath:  []byte(r.Replace(installSh)),
 		agentapi.InstallPS1Path: []byte(r.Replace(installPS1)),
-	}
+	}, nil
 }
 
 // Mount registers the routes on s.
@@ -249,7 +261,7 @@ func (c *CLI) serveScript(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusServiceUnavailable)
-		_, _ = io.WriteString(w, "framy: this server has no SITE_URL, so it serves no installer\n")
+		_, _ = io.WriteString(w, "framy: this server has no SITE_URL an installer can carry, so it serves none\n")
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
