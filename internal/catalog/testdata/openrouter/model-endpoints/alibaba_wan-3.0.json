@@ -1,0 +1,67 @@
+{
+ "data": {
+  "id": "alibaba/wan-3.0",
+  "name": "Alibaba: Wan 3.0",
+  "created": 1787603856,
+  "description": "Wan 3.0 is a video generation model from Alibaba for text-to-video, image-to-video, and reference-guided video generation. It produces 480p, 720p, or 1080p video with durations from 2 to 30 seconds.",
+  "architecture": {
+   "tokenizer": "Other",
+   "instruct_type": null,
+   "modality": "text+image+audio+video->video",
+   "input_modalities": [
+    "text",
+    "image",
+    "video",
+    "audio"
+   ],
+   "output_modalities": [
+    "video"
+   ]
+  },
+  "endpoints": [
+   {
+    "name": "Alibaba | alibaba/wan-3.0-20260824",
+    "model_id": "alibaba/wan-3.0",
+    "model_name": "Alibaba: Wan 3.0",
+    "context_length": 0,
+    "pricing": {
+     "prompt": "0",
+     "completion": "0",
+     "discount": 0.4
+    },
+    "provider_name": "Alibaba",
+    "tag": "alibaba",
+    "service_tier": null,
+    "quantization": "unknown",
+    "max_completion_tokens": 0,
+    "max_prompt_tokens": null,
+    "supported_parameters": [
+     "max_tokens",
+     "temperature",
+     "top_p",
+     "seed",
+     "presence_penalty",
+     "response_format"
+    ],
+    "supports_tool_choice": {
+     "none": true,
+     "auto": true,
+     "required": true,
+     "function": true
+    },
+    "status": 0,
+    "uptime_last_30m": 100,
+    "uptime_last_5m": 100,
+    "uptime_last_1d": 99.76580796252928,
+    "supports_implicit_caching": false,
+    "native_tools": {},
+    "supports_voice_cloning": false,
+    "supports_multiple_audio_references": false,
+    "supports_image_reference": false,
+    "supports_diarization": false,
+    "latency_last_30m": null,
+    "throughput_last_30m": null
+   }
+  ]
+ }
+}

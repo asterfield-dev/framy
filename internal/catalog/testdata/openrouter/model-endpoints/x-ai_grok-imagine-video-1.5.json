@@ -1,0 +1,66 @@
+{
+ "data": {
+  "id": "x-ai/grok-imagine-video-1.5",
+  "name": "SpaceXSI: Grok Imagine Video 1.5",
+  "created": 1784548100,
+  "description": "Grok Imagine Video 1.5 is a video generation model from SpaceXSI. It creates videos from text prompts, with an optional starting image to guide the scene. It can direct subject...",
+  "architecture": {
+   "tokenizer": "Grok",
+   "instruct_type": null,
+   "modality": "text+image->video",
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "output_modalities": [
+    "video"
+   ]
+  },
+  "endpoints": [
+   {
+    "name": "xAI | x-ai/grok-imagine-video-1.5-20260719",
+    "model_id": "x-ai/grok-imagine-video-1.5",
+    "model_name": "SpaceXSI: Grok Imagine Video 1.5",
+    "context_length": 0,
+    "pricing": {
+     "prompt": "0",
+     "completion": "0",
+     "discount": 0
+    },
+    "provider_name": "xAI",
+    "tag": "xai",
+    "service_tier": null,
+    "quantization": "unknown",
+    "max_completion_tokens": 0,
+    "max_prompt_tokens": null,
+    "supported_parameters": [
+     "max_tokens",
+     "temperature",
+     "top_p",
+     "seed",
+     "logprobs",
+     "top_logprobs",
+     "response_format"
+    ],
+    "supports_tool_choice": {
+     "none": true,
+     "auto": true,
+     "required": true,
+     "function": true
+    },
+    "status": 0,
+    "uptime_last_30m": null,
+    "uptime_last_5m": null,
+    "uptime_last_1d": 100,
+    "supports_implicit_caching": false,
+    "native_tools": {},
+    "supports_voice_cloning": false,
+    "supports_multiple_audio_references": false,
+    "supports_image_reference": false,
+    "supports_diarization": false,
+    "latency_last_30m": null,
+    "throughput_last_30m": null
+   }
+  ]
+ }
+}

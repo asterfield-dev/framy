@@ -56,6 +56,12 @@ type Upstream struct {
 	// saved with none, so their price errs on the dear side until the next
 	// sync.
 	NoDiscount []string
+	// NoUpstream lists the video offers whose one upstream could not be
+	// read, as their discount could not. A build carries the upstream over
+	// from the catalog before (BuildAfter), so one failed read does not take
+	// a video's own settings off its card; an answer that names no single
+	// upstream does.
+	NoUpstream []string
 }
 
 type orListing struct {
@@ -66,6 +72,7 @@ type orImageModel struct {
 	ID           string `json:"id"`
 	Name         string `json:"name"`
 	Description  string `json:"description"`
+	Created      int64  `json:"created"`
 	Architecture struct {
 		InputModalities []string `json:"input_modalities"`
 	} `json:"architecture"`
@@ -98,6 +105,7 @@ type orVideoModel struct {
 	ID                   string            `json:"id"`
 	Name                 string            `json:"name"`
 	Description          string            `json:"description"`
+	Created              int64             `json:"created"`
 	Resolutions          []string          `json:"supported_resolutions"`
 	AspectRatios         []string          `json:"supported_aspect_ratios"`
 	Sizes                []string          `json:"supported_sizes"`
@@ -241,12 +249,14 @@ func (s *OpenRouterSource) Fetch(ctx context.Context) (Upstream, error) {
 			Params:          m.SupportedParameters,
 			Routes:          frees[m.ID].apply(d.apply(routes[m.ID])),
 			ExpiresOn:       expiration(meta[m.ID].ExpirationDate),
+			Created:         unixTime(m.Created),
 		})
 	}
 	for _, m := range videos {
 		d, ok := discounts[m.ID]
 		if !ok {
 			up.NoDiscount = append(up.NoDiscount, OfferID(OpenRouter, m.ID))
+			up.NoUpstream = append(up.NoUpstream, OfferID(OpenRouter, m.ID))
 		}
 		up.Offers = append(up.Offers, Offer{
 			ID:              OfferID(OpenRouter, m.ID),
@@ -263,9 +273,18 @@ func (s *OpenRouterSource) Fetch(ctx context.Context) (Upstream, error) {
 				SKUs:        m.PricingSKUs,
 			}}),
 			ExpiresOn: expiration(meta[m.ID].ExpirationDate),
+			Created:   unixTime(m.Created),
 		})
 	}
 	return up, nil
+}
+
+// unixTime is a time OpenRouter gives in seconds, zero for none.
+func unixTime(s int64) time.Time {
+	if s <= 0 {
+		return time.Time{}
+	}
+	return time.Unix(s, 0).UTC()
 }
 
 // params turns a video model's fields into the same enum, range and boolean
