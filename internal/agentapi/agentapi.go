@@ -44,16 +44,22 @@ var CLIRoutes = []string{
 	"POST /auth/logout",
 }
 
-// TokenPrefix starts every cli token; a bearer with it is a cli session.
-const TokenPrefix = "fy_"
+// TokenPrefix starts every cli token. A bearer is a cli session when it
+// starts with it and is TokenLen long: a site or Mini App token is 43
+// characters of base64url, and about one in 262,144 of them starts with
+// "fy_" too.
+const (
+	TokenPrefix = "fy_"
+	TokenLen    = len(TokenPrefix) + 43
+)
 
 // UserCodeAlphabet is the letters of a device's user code: consonants only,
 // so a code spells no word and has no look-alikes (RFC 8628, 6.1). A code
 // is 8 of them, shown as two groups of four: "KXWP-RTMB".
 const UserCodeAlphabet = "BCDFGHJKLMNPQRSTVWXZ"
 
-// MaxLabel is the most characters of a device's label that are kept, after
-// control and bidirectional characters are removed.
+// MaxLabel is the most characters of a device's label, and of its client,
+// that are kept, after control and bidirectional characters are removed.
 const MaxLabel = 64
 
 // Fields of the vocabulary (docs/agents.md, Fields). One name means one
@@ -108,7 +114,8 @@ const (
 	MaxCountVideos = 4
 )
 
-// MaxRunIDs is the most runs one GET runs?ids= or GET events?ids= takes.
+// MaxRunIDs is the most runs one GET runs?ids= or GET events?ids= takes;
+// more is bad_request.
 const MaxRunIDs = 50
 
 // Payers of a run (docs/agents.md, Paying).
@@ -146,9 +153,10 @@ const (
 )
 
 // Error codes of the agent API, of device sign-in and of the CLI, beside the
-// codes the site's API answers (internal/api) and the job error classes
-// (internal/jobs). ExitCode maps every one of them. The four device codes
-// follow RFC 8628.
+// codes the site's API answers (internal/api, internal/auth) and the job
+// error classes (internal/jobs). Every code the agent API, the device flow
+// or the CLI answers is declared here, so ExitCode maps it and a test sees
+// it. The four device codes follow RFC 8628.
 const (
 	ErrUnsupportedField = "unsupported_field" // the model has no such field; Field, SupportedBy
 	ErrBadValue         = "bad_value"         // the model does not take the value; Field, Allowed or Min and Max
@@ -159,6 +167,11 @@ const (
 	ErrCLITooOld        = "cli_too_old"       // Meta.MinCLI is newer than the client
 	ErrInspectFirst     = "inspect_first"     // CLI only: the model's current card was not shown on this machine; Card
 	ErrRateLimited      = "rate_limited"      // CLI only: a plain-text 429 of the limiter, after Retry-After
+	ErrNetwork          = "network"           // CLI only: no answer, a reset, or a timeout of the connection
+	ErrUsage            = "usage"             // CLI only: a flag or an argument is wrong
+	ErrWaitTimeout      = "wait_timeout"      // CLI only: the wait ended and runs go on; CLIError.Runs
+	ErrCancelled        = "cancelled"         // a job was cancelled, by the person or the agent
+	ErrExpired          = "expired"           // a job ended because the provider did not finish in time
 
 	ErrAuthorizationPending = "authorization_pending"
 	ErrSlowDown             = "slow_down"
@@ -193,6 +206,11 @@ var exitCodes = map[string]int{
 	ErrCLITooOld:            ExitPerson,
 	ErrInspectFirst:         ExitInspect,
 	ErrRateLimited:          ExitUnavailable,
+	ErrNetwork:              ExitUnavailable,
+	ErrUsage:                ExitUsage,
+	ErrWaitTimeout:          ExitWaitTimeout,
+	ErrCancelled:            ExitFailed,
+	ErrExpired:              ExitFailed,
 	ErrAuthorizationPending: ExitPerson,
 	ErrSlowDown:             ExitUnavailable,
 	ErrAccessDenied:         ExitPerson,
@@ -244,6 +262,10 @@ var exitCodes = map[string]int{
 	"unsupported_type":     ExitRefused,
 	"video_too_long":       ExitRefused,
 	"wrong_inputs":         ExitRefused,
+
+	// Sign-in (internal/auth).
+	"init_data_expired": ExitPerson,
+	"init_data_invalid": ExitPerson,
 
 	// Why a job failed (internal/jobs, Class): Run.Error.Code.
 	"money":           ExitMoney,
@@ -306,29 +328,54 @@ type errorFields Error
 // errorKeys are the JSON names of Error's own fields.
 var errorKeys = jsonNames(reflect.TypeFor[errorFields]())
 
-// UnmarshalJSON reads the fields Error names and keeps the rest in Extra.
+// UnmarshalJSON reads the fields Error names, each by its exact key, and
+// keeps the rest in Extra: a key it does not name, a key in another case,
+// and a named key whose value has another type, so one odd key never costs
+// the code and the message. A body that is not a JSON object is an error;
+// the CLI then names the failure by the response's status.
 func (e *Error) UnmarshalJSON(b []byte) error {
-	var known errorFields
-	if err := json.Unmarshal(b, &known); err != nil {
-		return err
-	}
 	var all map[string]json.RawMessage
 	if err := json.Unmarshal(b, &all); err != nil {
 		return err
 	}
-	for k := range errorKeys {
-		delete(all, k)
+	good := map[string]json.RawMessage{}
+	extra := map[string]json.RawMessage{}
+	for k, v := range all {
+		if !errorKeys[k] {
+			extra[k] = v
+			continue
+		}
+		var probe errorFields
+		one, err := json.Marshal(map[string]json.RawMessage{k: v})
+		if err == nil {
+			err = json.Unmarshal(one, &probe)
+		}
+		if err != nil {
+			extra[k] = v
+			continue
+		}
+		good[k] = v
+	}
+	var known errorFields
+	if len(good) > 0 {
+		one, err := json.Marshal(good)
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(one, &known); err != nil {
+			return err
+		}
 	}
 	known.Extra = nil
-	if len(all) > 0 {
-		known.Extra = all
+	if len(extra) > 0 {
+		known.Extra = extra
 	}
 	*e = Error(known)
 	return nil
 }
 
-// MarshalJSON writes Error's fields and every key of Extra that none of
-// them uses.
+// MarshalJSON writes Error's fields and every key of Extra that is not one
+// of their names in any case.
 func (e Error) MarshalJSON() ([]byte, error) {
 	b, err := json.Marshal(errorFields(e))
 	if err != nil || len(e.Extra) == 0 {
@@ -339,11 +386,20 @@ func (e Error) MarshalJSON() ([]byte, error) {
 		return nil, err
 	}
 	for k, v := range e.Extra {
-		if _, ok := all[k]; !ok && !errorKeys[k] {
+		if !isErrorKey(k) {
 			all[k] = v
 		}
 	}
 	return json.Marshal(all)
+}
+
+func isErrorKey(k string) bool {
+	for name := range errorKeys {
+		if strings.EqualFold(name, k) {
+			return true
+		}
+	}
+	return false
 }
 
 // ForCLI is the error as the CLI prints it, with the next command to run.
@@ -399,6 +455,48 @@ type CLIError struct {
 	Extra map[string]json.RawMessage `json:"extra,omitempty"`
 }
 
+// DryRun is the data of a dry run: the plan, and the card when the model's
+// current card was not printed on this machine before.
+type DryRun struct {
+	Plan Plan  `json:"plan"`
+	Card *Card `json:"card,omitempty"`
+}
+
+// RunResult is a finished run as the CLI prints it, with the local paths of
+// what it downloaded.
+type RunResult struct {
+	Run Run `json:"run"`
+	// Files are the results in --out, <run>-<n>.<ext>, in the order of
+	// Run.Results; each has a sidecar <run>-<n>.framy.json beside it.
+	Files []string `json:"files"`
+	// Joined is <run>-joined.mp4, for a continuation.
+	Joined string `json:"joined,omitempty"`
+	// Sheet is the contact sheet's path, absent with --sheet none.
+	Sheet string `json:"sheet,omitempty"`
+}
+
+// Events of a line of NDJSON.
+const (
+	LineRun       = "run"       // a run changed; Run
+	LineHeartbeat = "heartbeat" // every 30 s; Running, At
+	LineResult    = "result"    // the last line; OK and Data or Error
+)
+
+// Line is one line of NDJSON that the CLI prints while it waits (framy
+// wait, and a run without --no-wait). The last line is LineResult: OK with
+// Data, every run done; or not OK with Error, whose code is wait_timeout
+// (Runs still going, exit 7) or the code of the first job that failed, a
+// partial run included.
+type Line struct {
+	Event   string      `json:"event"`
+	Run     *Run        `json:"run,omitempty"`
+	Running []int64     `json:"running,omitempty"`
+	At      *time.Time  `json:"at,omitempty"`
+	OK      *bool       `json:"ok,omitempty"`
+	Data    []RunResult `json:"data,omitempty"`
+	Error   *CLIError   `json:"error,omitempty"`
+}
+
 // Meta is GET meta.
 type Meta struct {
 	API int `json:"api"`
@@ -444,7 +542,9 @@ type Fields struct {
 }
 
 // Estimate is a price with how far to trust it, in USD, as the server's
-// price.Estimate has it. Amounts never round down.
+// price.Estimate has it. Amounts never round down. For unknown the amounts
+// mean nothing: read Kind before a figure, and sort=price and max_usd put
+// an unknown price last and leave it out.
 type Estimate struct {
 	Kind string `json:"kind"`
 	// USD is the likely price; MaxUSD the most it can be, equal to USD when
@@ -543,16 +643,20 @@ type PaySource struct {
 	Only []string `json:"only,omitempty"`
 }
 
-// CardInput is one role a model takes.
+// CardInput is one medium of one role a model takes: a card has one per
+// role and medium, so a ref that takes pictures, clips and sounds is three,
+// each with its own limits. TotalSecs bounds the seconds of all the files
+// of that role and medium together.
 type CardInput struct {
-	Role     string   `json:"role"`
-	Media    []string `json:"media"`
-	Min      int      `json:"min"`
-	Max      int      `json:"max"`
-	MinSecs  float64  `json:"min_seconds,omitempty"`
-	MaxSecs  float64  `json:"max_seconds,omitempty"`
-	MaxBytes int64    `json:"max_bytes,omitempty"`
-	Note     string   `json:"note,omitempty"`
+	Role      string  `json:"role"`
+	Media     string  `json:"media"` // image, video, audio
+	Min       int     `json:"min"`
+	Max       int     `json:"max"`
+	MinSecs   float64 `json:"min_seconds,omitempty"`
+	MaxSecs   float64 `json:"max_seconds,omitempty"`
+	TotalSecs float64 `json:"total_seconds,omitempty"`
+	MaxBytes  int64   `json:"max_bytes,omitempty"`
+	Note      string  `json:"note,omitempty"`
 }
 
 // CardField is one field a model has.
@@ -741,8 +845,12 @@ type Charge struct {
 	USD    *float64 `json:"usd"`
 	Label  string   `json:"label"`
 	// Free says the free allowance paid; USD is then framy's cost, not the
-	// person's.
-	Free bool `json:"free,omitempty"`
+	// person's. FreeLeft and FreeLimit are the free slots of the run's kind
+	// after it, FreesAt when the next one opens.
+	Free      bool       `json:"free,omitempty"`
+	FreeLeft  *int       `json:"free_left,omitempty"`
+	FreeLimit int        `json:"free_limit,omitempty"`
+	FreesAt   *time.Time `json:"frees_at,omitempty"`
 }
 
 // Job is one job of a run.

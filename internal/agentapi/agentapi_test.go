@@ -35,7 +35,7 @@ func TestNamesAreUnique(t *testing.T) {
 func TestCardAndSummary(t *testing.T) {
 	card := Card{
 		ModelInfo: ModelInfo{ID: "a/b", ShortID: "b", CardVersion: "v"},
-		Inputs:    []CardInput{{Role: RoleRef, Media: []string{"image"}, Max: 4}},
+		Inputs:    []CardInput{{Role: RoleRef, Media: "image", Max: 4}},
 		Fields:    []CardField{{Name: FieldAspect, Type: "enum", Values: []any{"16:9"}, DefaultFrom: SetByDefault}},
 		Example:   "framy image",
 	}
@@ -122,19 +122,60 @@ func TestErrorKeepsUnknownKeys(t *testing.T) {
 	}
 }
 
+// TestErrorSurvivesOddKeys keeps the code and the message when a known key
+// has another type or comes in another case.
+func TestErrorSurvivesOddKeys(t *testing.T) {
+	for _, in := range []string{
+		`{"error":"free_limit","message":"m","frees_at":1700000000}`,
+		`{"error":"free_limit","message":"m","min":"1"}`,
+		`{"error":"free_limit","message":"m","FIELD":"f"}`,
+	} {
+		var e Error
+		if err := json.Unmarshal([]byte(in), &e); err != nil {
+			t.Errorf("%s: %v", in, err)
+			continue
+		}
+		if e.Code != "free_limit" || e.Message != "m" || e.Field != "" || e.FreesAt != nil || e.Min != nil || len(e.Extra) != 1 {
+			t.Errorf("%s: %+v", in, e)
+		}
+		out, err := json.Marshal(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(out), `"FIELD"`) && strings.Contains(string(out), `"field"`) {
+			t.Errorf("%s: both cases written: %s", in, out)
+		}
+	}
+	var e Error
+	if err := json.Unmarshal([]byte(`{"error":{"code":"x"},"message":"m"}`), &e); err != nil || e.Code != "" || e.Message != "m" {
+		t.Errorf("an object for error: %+v, %v", e, err)
+	}
+	if err := json.Unmarshal([]byte(`<html>502</html>`), &e); err == nil {
+		t.Error("a body that is not JSON must fail, so the CLI names it by status")
+	}
+}
+
 // TestExitCodesCoverEveryCode reads the codes of the site's API and the
 // job error classes from their sources, so a code added there fails here
 // until it has an exit code.
 func TestExitCodesCoverEveryCode(t *testing.T) {
-	sources := map[string]*regexp.Regexp{
-		"../api/*.go":     regexp.MustCompile(`(?m)^\s*code\w*\s*=\s*"([a-z_]+)"`),
-		"../jobs/jobs.go": regexp.MustCompile(`(?m)^\s*\w+\s+Class\s*=\s*"([a-z_]+)"`),
-		"agentapi.go":     regexp.MustCompile(`(?m)^\s*Err\w+\s*=\s*"([a-z_]+)"`),
+	code := regexp.MustCompile(`(?m)^\s*code\w*(?:\s+string)?\s*=\s*"([a-z_]+)"`)
+	sources := []struct {
+		glob     string
+		re       *regexp.Regexp
+		optional bool // the package may not exist yet
+	}{
+		{"../api/*.go", code, false},
+		{"../agent/*.go", code, true},
+		{"../auth/*.go", regexp.MustCompile(`writeError\(w, [^,]+, "([a-z_]+)"`), false},
+		{"../jobs/jobs.go", regexp.MustCompile(`(?m)^\s*\w+\s+Class\s*=\s*"([a-z_]+)"`), false},
+		{"agentapi.go", regexp.MustCompile(`(?m)^\s*Err\w+\s*=\s*"([a-z_]+)"`), false},
 	}
 	found := 0
-	for glob, re := range sources {
+	for _, src := range sources {
+		glob, re := src.glob, src.re
 		files, err := filepath.Glob(glob)
-		if err != nil || len(files) == 0 {
+		if err != nil || (len(files) == 0 && !src.optional) {
 			t.Fatalf("no sources at %s: %v", glob, err)
 		}
 		for _, f := range files {
@@ -161,7 +202,7 @@ func TestExitCodesCoverEveryCode(t *testing.T) {
 // TestExitCodesAreKnown keeps the table to the exit codes the doc names.
 func TestExitCodesAreKnown(t *testing.T) {
 	for code, exit := range exitCodes {
-		if exit < ExitFailed || exit > ExitInspect || exit == ExitWaitTimeout {
+		if exit < ExitFailed || exit > ExitInspect || (exit == ExitWaitTimeout) != (code == ErrWaitTimeout) {
 			t.Errorf("%s maps to exit %d", code, exit)
 		}
 	}

@@ -33,7 +33,7 @@ An agent that needs a picture or a clip today has to know a dozen providers, eac
 | Piece | Where | Issue |
 |:--|:--|:--|
 | This contract | `docs/agents.md`, `internal/agentapi` | #63 |
-| Sign-in for devices | `internal/auth`, migration `037` | #65 |
+| Sign-in for devices | `internal/auth`, `internal/web/ratelimit.go`, migration `037` | #65 |
 | The site's side of sign-in, sessions in the settings | `internal/web/app` | #66 |
 | Fields and model cards | `catalog/fields.yaml`, `internal/catalog`, `internal/agent` | #67 |
 | Quote and runs in fields, the payer, one event stream | `internal/agent`, migration `038` | #68 |
@@ -53,7 +53,7 @@ A device code flow, so it works where the agent runs: a laptop, a container, a s
 1. `framy login` calls `POST /auth/device` with `{client, label}`: the client's name and version (`framy-cli/0.1.0-alpha.12`) and a label the CLI makes from the host and the agent it runs under, if it can tell (`Claude Code on MacBook-Pro`). framy answers `{device_code, user_code, verification_uri, verification_uri_complete, expires_in, interval}`. `device_code` is 32 random bytes in base64url. `user_code` is 8 letters of `agentapi.UserCodeAlphabet` (`BCDFGHJKLMNPQRSTVWXZ`: consonants, so no words and no look-alikes), shown as `KXWP-RTMB`; `verification_uri_complete` is `<SITE_URL>/link?c=KXWP-RTMB`.
 2. The CLI prints the link and the code, opens the browser when there is one, and polls `POST /auth/device/token` with `{device_code}` every `interval` seconds. Until the person answers: 400 `authorization_pending`; polling faster: 400 `slow_down` with the new `interval`, and the CLI waits that long; refused: `access_denied`; past 10 minutes: `expired_token`. These four codes follow RFC 8628 on purpose, and they are always JSON, never the limiter's plain-text 429.
 3. On `/link`, a person signed in sees what the device says of itself (its label and client, plainly marked as the device's own words), the country the request came from beside the country of their own browser (both as `CF-IPCountry` says, with a plain warning when they differ), and the code, and connects it with one press; a person not signed in signs in with Telegram first and comes back to the same page. The page asks the person to check that the code matches the one in their terminal. `GET /api/device/{user_code}` gives the page what to show (`agentapi.DeviceRequest`) and `POST /api/device/{user_code}/approve` or `/deny` answers.
-4. The next poll returns `{token, token_type: "Bearer", expires_in, user_id}` once. The token is `fy_` and 43 characters of base64url (32 random bytes); a bearer that starts with `fy_` is a `cli` session, and framy keeps only the SHA-256 of the whole string, prefix included, as for every session.
+4. The next poll returns `{token, token_type: "Bearer", expires_in, user_id}` once. The token is `fy_` and 43 characters of base64url (32 random bytes); a bearer that starts with `fy_` and is 46 characters long (`agentapi.TokenLen`) is a `cli` session, since a site or Mini App token of 43 characters can start with `fy_` too; framy keeps only the SHA-256 of the whole string, prefix included, as for every session.
 
 Rules:
 
@@ -61,8 +61,9 @@ Rules:
 - Stacks: the device code's row keeps the stack of the server that made it; approving and polling find it only on the same stack, and the session it makes belongs to that stack, as every session has since migration `032`.
 - A session of kind `cli` lasts 90 days from its last use, renewed at most once a day as the site's is (**Proposal**); `expires_in` counts from now. Sign out everywhere and deleting the account end it with the rest.
 - Every session gets a public id (a `uuid` with the database's default `gen_random_uuid()`, so a released binary that inserts sessions without it keeps working), a label, the client, and the time of its last use, written at most once an hour per session, so the settings can list and end them one by one.
-- The label is kept to `agentapi.MaxLabel` (64) characters after control and bidirectional characters are removed. The device writes it, so the page never shows it as framy's words.
-- Rate limits: starting a flow is `ClassAuth` by address. Polling has its own class keyed by the device code, so logins behind one shared address do not starve each other; polling faster than `interval` answers `slow_down`. The three `/api/device/{user_code}` routes are `ClassAuth` by address and by person, which, with 20^8 codes alive for 10 minutes, keeps guessing a code out of reach.
+- Migration `037` widens the CHECK of `session.kind` as AGENTS.md says for a table with rows: `NOT VALID`, and the `-- not additive:` line the migration test asks for.
+- The label and the client are each kept to `agentapi.MaxLabel` (64) characters after control and bidirectional characters are removed. The device writes them, so the page never shows them as framy's words.
+- Rate limits (`internal/web/ratelimit.go`): starting a flow is `ClassAuth` by address (20 a minute). Polling is a class of its own keyed by the device code, one request per `interval` with a burst of 2, so logins behind one shared address do not starve each other; polling faster answers `slow_down`. The three `/api/device/{user_code}` routes are a class of their own, 20 a minute by address and 10 a minute by person, so `ClassAuth` and its other routes stay as they are; with 20^8 codes alive for 10 minutes, guessing one stays out of reach.
 - `framy logout` calls `POST /auth/logout` with its token, which deletes that session (a test proves it), and deletes the token file.
 - Nothing of the flow is logged: no code, no token, no label beyond its length.
 
@@ -95,8 +96,8 @@ Under `/api/agent/v1/`, registered on the `web.Server` as every route is. A requ
 | `GET status` | The person, the free meters, the connections with spending, storage | default |
 | `POST quote` | A plan: the model, the payer, every field resolved, the price; for one model or several to compare | default |
 | `POST runs` | Start a run (one model, `count` results); `Idempotency-Key` required | job |
-| `GET runs?ids=` | Many runs at once, at most 50 | default |
-| `GET runs?status=&limit=&before=` | The person's recent runs, newest first, a page at a time | default |
+| `GET runs?ids=` | Many runs at once, at most 50 (more is `bad_request`) | default |
+| `GET runs?status=&limit=&before=` | The person's recent runs from every surface, newest first, a page at a time; drafts of the chat are not runs | default |
 | `GET runs/{id}` | One run with its jobs, results, cost and payer | default |
 | `POST runs/{id}/cancel` | Cancel the run's jobs that are still queued | default |
 | `GET events?ids=` | One SSE stream for many runs, at most 50 | default |
@@ -106,7 +107,9 @@ The limiter's per-address buckets apply before the per-person ones, so several a
 
 Uploads stay on the existing routes: `POST /api/uploads` for a picture (raw body, at most 50 MB), `POST /api/videos/uploads`, a presigned PUT and `POST /api/videos` for a clip or a sound (at most 100 MB through Cloudflare), `POST /api/files/{id}/last-frame` for the last frame of a clip. The CLI uses them as the site does.
 
-Errors keep the form of the site's API: a status, `{"error": "<code>", "message": "…"}` and fields the code names. `agentapi.Error` keeps every key it does not name in `Extra`, so the site's own (`setting`, `limit`, `until`, `provider`, `max_bytes` and more) reach the agent. An error never asks the agent to guess: `unsupported_field` names the field and the models that have it, `bad_value` the values allowed or the range (`min`, `max`), `price_changed` and `payer_changed` the new plan. A refusal that is not JSON, the limiter's plain-text 429, becomes `rate_limited` on the CLI.
+Errors keep the form of the site's API: a status, `{"error": "<code>", "message": "…"}` and fields the code names. `agentapi.Error` keeps every key it does not name in `Extra`, so the site's own (`setting`, `limit`, `until`, `provider`, `max_bytes` and more) reach the agent. An error never asks the agent to guess: `unsupported_field` names the field and the models that have it, `bad_value` the values allowed or the range (`min`, `max`), `price_changed` and `payer_changed` the new plan. A response that is not a JSON error gets its code on the CLI from its status: the limiter's plain-text 429 is `rate_limited`, a 5xx (Cloudflare's HTML 502, 504 or 524 included) is `unavailable`, and no answer, a reset or a timeout is `network`; all three are exit 6. Trying again is safe: every route but `POST runs` and the uploads only reads, and `POST runs` with the same `Idempotency-Key` starts nothing twice.
+
+Lists in the agent API's JSON are never `null`: an empty list is `[]`.
 
 `meta.min_cli` lets the server stop an old CLI that would misread it: the CLI then refuses to run and says to run `framy update`.
 
@@ -146,7 +149,7 @@ Inputs are not fields but roles, each a flag that takes a file (a local path, or
 | `end` | `--end` | The last frame of a video | `frame_images: last_frame` |
 | `source` | `--source` | The video a model edits or upscales | a clip in the role `source` |
 
-Going on from a video is not a role: `--continue <run>` names a run of the person's (`812`, or `812-2` for its second result), not a file. See Paying for who pays it.
+Going on from a video is not a role: `--continue <run>` names a run of the person's (`812`, or `812-2` for its second result), not a file. The run goes on with the model that made that video; see Paying for who pays it.
 
 Rules of the mapping:
 
@@ -160,12 +163,12 @@ Rules of the mapping:
 
 `GET /api/agent/v1/models/{id}` and `framy model <id>`: everything an agent needs to use one model, and nothing it has to look up elsewhere.
 
-- **Name and id.** A model's id is its catalog id (`google/veo-3.1`); its short id is the part after the slash (`veo-3.1`) unless the overlay names another, and either works everywhere. When two shown models would share a short id, neither gets one: the sync logs the clash and the full ids keep working, so a new model on OpenRouter never stops the hourly catalog. Two short ids written in the overlay that clash fail a test.
+- **Name and id.** A model's id is its catalog id (`google/veo-3.1`); its short id is the part after the slash (`veo-3.1`) unless the overlay names another, and either works everywhere. When two shown models would share a short id, the one the overlay names keeps it, else the older by OpenRouter's `created`, and the other goes without one; the sync logs the clash. So a new model on OpenRouter never stops the hourly catalog and never takes a short id that scripts and skills already use. Two short ids written in the overlay that clash fail a test.
 - **What it is.** Kind, maker, the note in English, whether it is free, deprecated or outdated and by what.
 - **Pay with.** Each source the person could pay with for this model: the free allowance (with what it locks), and each connected key (provider, last four characters, status), the other providers shown as not connected.
-- **Inputs.** Each role with its media, how many, and its limits (seconds, bytes, total), and the rules between them, written as sentences: "not with `--start` or `--end`", "with `--ref`, `--duration` is 8".
+- **Inputs.** One entry per role and medium (a `ref` that takes pictures, clips and sounds is three), each with how many and its limits (seconds of each file and of all together, bytes), and the rules between them, written as sentences: "not with `--start` or `--end`", "with `--ref`, `--duration` is 8".
 - **Fields.** Each field the model has: its values or range, its default and where the default comes from (`default`, `input`, `free_plan`, `provider`), whether it changes the price, the price of each value where the server can price it, and the conditions under which it applies ("only with `--format gif`"). `combos`, where not every pair of values exists.
-- **Price.** The estimate at the defaults with its kind (`exact`, `about`, `up_to`, `from`, `unknown`), and the typical time of a run when framy has measured it.
+- **Price.** The estimate at the defaults with its kind (`exact`, `about`, `up_to`, `from`, `unknown`), and the typical time of a run when framy has measured it. The amounts of an `unknown` estimate mean nothing; `sort=price` puts it last and `max_usd` leaves it out.
 - **Example.** One command that runs the model with its most used inputs.
 - **Version.** A hash of the inputs, fields, values, defaults, combinations and rules, not of prices: it changes when what an agent must know changes.
 
@@ -188,12 +191,12 @@ The owner wants an agent to know every field of a model before it uses it **(own
 `auto` chooses in this order:
 
 1. the free allowance, when the whole run fits a free plan (its model, its locked fields, the inputs it takes) and the person has a slot left for every result of it;
-2. otherwise the cheapest source among the person's connected keys whose offer has every field and input the run asks for, skipping keys whose status says they cannot pay now (`invalid`, `no_credits`, `needs_billing`, `needs_verification`); a source named exactly is tried whatever its status;
+2. otherwise the cheapest source among the person's connected keys whose offer has every field and input the run asks for. A key marked `invalid` is skipped. A key marked `no_credits`, `needs_billing` or `needs_verification` comes after the keys without a problem, but is still used when it is the only one, as the site does, since a run is how such a status gets fixed; the plan then says so in `payer.why`. A source named exactly on an `invalid` key is refused with `connection_invalid`;
 3. at an equal price, the maker's own API before OpenRouter, which takes about 5.5% when credits are bought.
 
 A continuation is paid by the provider that made the video it goes on from, on the person's key, never free, as the site's continuation is: `auto` resolves to that source, and any other source is `bad_value`.
 
-The plan names the payer before a run ("will charge OpenAI, key …x7Qk, about $0.04"); the run says it after ("charged OpenAI, key …x7Qk, $0.041 by OpenAI's bill", or "free, 3 of 5 left, the next frees at 14:20 UTC"). When the provider reports no cost, the charge says so (`kind: estimate`, the estimate labelled as one, or `unknown`). `framy config set pay openrouter` changes the default on one machine.
+The plan names the payer before a run ("will charge OpenAI, key …x7Qk, about $0.04"); the run says it after ("charged OpenAI, key …x7Qk, $0.041 by OpenAI's bill", or "free, 3 of 5 left, the next frees at 14:20 UTC"). When the provider reports no cost, the charge says so (`kind: estimate`, the estimate labelled as one, or `unknown`). A free run's charge carries the slots left and when the next frees. `framy config set pay openrouter` changes the default on one machine.
 
 A run carries what the agent was shown, as the site's does: the CLI quotes first and sends the plan's payer and `estimate.shown` as `shown` (`agentapi.Shown`). The server refuses with the new plan, which the CLI shows and does not run:
 
@@ -207,7 +210,7 @@ OpenRouter alone tells what is left on a key; `framy status` shows it. OpenAI an
 A run is one `POST runs` in the vocabulary (`agentapi.RunRequest`): the kind, the model, the prompt, the payer, the fields, the inputs by role and file id, `count`, `continue` and what the agent was shown. The server turns it into the composer's own request (offer, settings, inputs) and from there it is the same job, the same queue, the same free allowance and the same price checks.
 
 - **Count.** At most 6 pictures or 4 videos. Where the model makes several results in one call (`n`), one job makes them, or as few jobs of `n`'s maximum as it takes; where it makes one, each result is a job of the run, as the site's frames are. On the free allowance every result takes a slot, and a run asking more than are left is not free.
-- **Handle.** The run's id is its first job's, and any of its jobs' ids finds it. Its status sums up its jobs' (`queued`, `running`, `done`, `partial`, `failed`, `cancelled`), its results are numbered from 1 across its jobs, and its charge is the sum of theirs. `wait`, `get`, `again`, `vary`, the sheet and `--continue` all take the run.
+- **Handle.** The run's id is its first job's, and any of its jobs' ids finds it. A job made on the site or in chat is a run of its own (a frame of several models on the site is one run per job), its request written in the vocabulary as far as it maps. Its status sums up its jobs' (`queued`, `running`, `done`, `partial`, `failed`, `cancelled`), its results are numbered from 1 across its jobs, and its charge is the sum of theirs. `wait`, `get`, `again`, `vary`, the sheet and `--continue` all take the run.
 - **Surface.** Runs from the API are surface `cli` (migration `038`), counted and shown in the library as any other. Migration `038` widens the surface's CHECK as AGENTS.md says (`NOT VALID`, the `not additive` line) and keeps `deliver` on the job, since the sender of DMs reads only the site's runs today.
 - **Telegram.** Not delivered to the person's DM unless the run asks (`deliver: true`) **(owner)**; the person's own switch for those messages wins over the run's ask.
 - **Waiting.** `POST runs` answers at once. `framy wait` follows many runs on one stream (`GET events?ids=`, an `event: run` with the whole run as its data on every change, and a comment as a heartbeat every 30 s). It gives up waiting (not the runs) at `--timeout`, 100 seconds by default, under the 120 seconds Claude Code's shell gives a command unless asked for more; it then exits 7, names the runs still going, and the agent waits again: `wait` is safe to repeat. One person holds at most 3 streams, the site's tabs included; on `too_many_streams` the CLI asks `GET runs?ids=` every few seconds instead.
@@ -257,21 +260,22 @@ An edit of a picture is `framy image` with `--ref`; an edit of a video is `framy
 The CLI is read by agents first:
 
 - On a terminal it prints short text. Anywhere else, or with `--json`, it prints one JSON object on stdout, `agentapi.Envelope`: `{"ok": true, "data": …}` or `{"ok": false, "error": {"code", "message", "hint", …}}` (`agentapi.CLIError`). `hint` is the next command to run, when there is one. The CLI's error carries its code under `code`; the server's carries it under `error`.
-- Commands that wait (`wait`, and a run without `--no-wait`) print NDJSON: one object per change and per heartbeat, and the result as the last line.
+- A dry run's `data` is `agentapi.DryRun`: the plan, and the card when it was not printed on this machine before. A finished run's is `agentapi.RunResult`: the run and the local paths of its files, its joined clip and its sheet.
+- Commands that wait (`wait`, and a run without `--no-wait`) print NDJSON, each line an `agentapi.Line`: `run` on every change, `heartbeat` every 30 s with the runs still going, and `result` last, with `ok` and `data` when every run is done, or `ok: false` and an error: `wait_timeout` with the runs still going, or the code of the first job that failed, a `partial` run included.
 - Nothing goes to stderr but what a person debugging would need; nothing interactive happens without a terminal.
 
-Exit codes, `agentapi.ExitCode` maps every code to one, and a test keeps every code of the site's API, every job error class and every code of the agent API in that table:
+Exit codes: `agentapi.ExitCode` maps every code to one. Every code the agent API, the device flow or the CLI answers is declared in `internal/agentapi`, and a test reads the codes of `internal/api`, `internal/agent`, `internal/auth`, the job error classes and `agentapi` from their sources, so a code without an exit code fails it. A run that ended without every result exits with the code of its first failed job: a job's error class, or `cancelled` or `expired`.
 
 | Exit | Meaning | What the agent does |
 |:--|:--|:--|
 | 0 | Done | Go on |
 | 1 | framy or the provider failed | Tell the person; trying again may cost money |
-| 2 | The command was wrong: a flag, an argument, an id that does not exist | Fix the command |
+| 2 | The command was wrong: a flag or an argument (`usage`), an id that does not exist | Fix the command |
 | 3 | The person must act: sign in, update the CLI, or use the site | Ask the person |
 | 4 | Paying: no slot, no connection, a key that cannot pay, the price or the payer changed | Show the person the plan; never switch payer on its own |
 | 5 | Refused: a field, a value, an input, moderation, the provider's refusal | Change what was refused; never repeat it unchanged |
-| 6 | framy or the provider is busy or down | Wait and try again |
-| 7 | The wait ended and runs go on | `framy wait` again |
+| 6 | framy or the provider is busy or down, or the network failed | Wait and try again |
+| 7 | `wait_timeout`: the wait ended and runs go on | `framy wait` again |
 | 8 | `inspect_first` | Read the card that came with it, then run again |
 
 ## The skill
@@ -294,6 +298,7 @@ framy serves its own CLI **(owner)**, from the server itself (**Proposal**):
 - The Docker image carries the CLI for macOS (arm64, amd64), Linux (amd64, arm64) and Windows (amd64), built from the same source with the same version, and `SHA256SUMS`. A stack serves the CLI of its own build, so the CLI and the API it talks to are always one release, a test image from a `dev` commit included, and no bucket or token holds them. The release workflow also attaches the files to the GitHub Release.
 - The site serves `/install.sh`, `/install.ps1`, `/cli/latest.json` (the version the server runs, its files and checksums) and the files under `/cli/`.
 - The installer puts `framy` in `~/.local/bin` (`%LOCALAPPDATA%\Programs\framy` on Windows) with no sudo, checks the checksum, says how to add the folder to `PATH` when it is not there, and runs `framy skill install`.
+- The checksums the server serves guard the download, not the server: they come from the same place as the files. For a released version the installer and `framy update` also compare with the `SHA256SUMS` of the GitHub Release and refuse on a mismatch, and say so when GitHub cannot be reached (**Proposal**).
 - `framy update` does the same from inside the binary.
 
 ## The site
