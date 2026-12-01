@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/i18n"
 )
 
@@ -98,6 +99,18 @@ var agentsFuncs = template.FuncMap{"words": func(s string) template.HTML {
 	return template.HTML(b.String())
 }}
 
+// The two lines that install the CLI, for a site at site. They are the lines of the prompt in the
+// translations (web.agent.prompt, with {site}), which a test holds to these, and of /llms.txt; the
+// paths are the ones the site serves (agentapi). Windows PowerShell 5.1 offers TLS 1.0 and 1.1 only
+// unless told otherwise, and the site refuses them, so the line enables TLS 1.2 (3072) first.
+// TODO(#90): take the Windows line from the constant that PR puts beside agentapi.InstallPS1Path.
+func installShLine(site string) string {
+	return "curl -fsSL " + site + agentapi.InstallShPath + " | sh"
+}
+func installPS1Line(site string) string {
+	return "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm " + site + agentapi.InstallPS1Path + " | iex"
+}
+
 // agentPrompt is the prompt a person hands to an agent, in English: the one
 // the site's button gives in the page's language (web.agent.prompt).
 func agentPrompt(site string) string {
@@ -119,8 +132,8 @@ func llmsText(site string) string {
 	b.WriteString("> framy makes images and videos with AI models from the command line, for AI agents: it knows every model's inputs, fields and price before a run, the free allowance and the person's own keys.\n\n")
 	fmt.Fprintf(&b, "An agent runs the `framy` CLI. The person signs in once, by confirming in their browser the link that `framy login` prints. The site, %s, is where they sign in, connect their keys and see every run.\n\n", site)
 	b.WriteString("## Install\n\n")
-	fmt.Fprintf(&b, "- macOS and Linux: `curl -fsSL %s/install.sh | sh`\n", site)
-	fmt.Fprintf(&b, "- Windows (PowerShell): `irm %s/install.ps1 | iex`\n", site)
+	fmt.Fprintf(&b, "- macOS and Linux: `%s`\n", installShLine(site))
+	fmt.Fprintf(&b, "- Windows (PowerShell): `%s`\n", installPS1Line(site))
 	b.WriteString("- It installs locally into ~/.local/bin (%LOCALAPPDATA%\\Programs\\framy on Windows), no sudo.\n")
 	b.WriteString("- `framy skill install` teaches the agent to use framy; `framy login` prints the link the person confirms.\n\n")
 	b.WriteString("## Commands\n\n")
@@ -129,9 +142,9 @@ func llmsText(site string) string {
 	}
 	b.WriteString("\n## Docs\n\n")
 	fmt.Fprintf(&b, "- [framy for agents](%s/agents): what framy gives an agent, the prompt that hands it over, the commands and the pipeline\n", site)
-	fmt.Fprintf(&b, "- [Install script](%s/install.sh): macOS and Linux\n", site)
-	fmt.Fprintf(&b, "- [Install script for Windows](%s/install.ps1): PowerShell\n", site)
-	fmt.Fprintf(&b, "- [Latest CLI version](%s/cli/latest.json): the version the server runs, its files and checksums\n\n", site)
+	fmt.Fprintf(&b, "- [Install script](%s%s): macOS and Linux\n", site, agentapi.InstallShPath)
+	fmt.Fprintf(&b, "- [Install script for Windows](%s%s): PowerShell\n", site, agentapi.InstallPS1Path)
+	fmt.Fprintf(&b, "- [Latest CLI version](%s%s): the version the server runs, its files and checksums\n\n", site, agentapi.CLILatestPath)
 	b.WriteString("## Optional\n\n")
 	fmt.Fprintf(&b, "- [framy](%s/): the site: sign in, connect keys, create, and the library of every run\n", site)
 	return b.String()

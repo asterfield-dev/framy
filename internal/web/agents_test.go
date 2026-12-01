@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/i18n"
 )
 
@@ -80,7 +81,7 @@ func TestAgentsPage(t *testing.T) {
 	if prompt != want {
 		t.Errorf("the prompt is\n%s\nwant\n%s", prompt, want)
 	}
-	for _, line := range []string{"curl -fsSL " + testSite + "/install.sh | sh", "irm " + testSite + "/install.ps1 | iex", "framy skill install", "framy login"} {
+	for _, line := range []string{installShLine(testSite), installPS1Line(testSite), "framy skill install", "framy login"} {
 		if !strings.Contains(prompt, line) {
 			t.Errorf("the prompt lacks %q", line)
 		}
@@ -163,7 +164,7 @@ func TestLLMsTxt(t *testing.T) {
 		t.Errorf("sections %v", heads)
 	}
 	for _, want := range []string{
-		"`curl -fsSL " + testSite + "/install.sh | sh`", "`irm " + testSite + "/install.ps1 | iex`", "`framy skill install`", "`framy login`",
+		"`" + installShLine(testSite) + "`", "`" + installPS1Line(testSite) + "`", "`framy skill install`", "`framy login`",
 		"[framy for agents](" + testSite + "/agents)",
 	} {
 		if !strings.Contains(body, want) {
@@ -194,7 +195,7 @@ func TestLLMsTxt(t *testing.T) {
 // have it. The place of the address is the one {site} of the line, filled
 // by the page, so the line in the translations file never has a host.
 func TestAgentPromptKeepsItsCommands(t *testing.T) {
-	commands := []string{"`curl -fsSL {site}/install.sh | sh`", "`irm {site}/install.ps1 | iex`", "`framy skill install`", "`framy login`", "sudo"}
+	commands := []string{"`" + installShLine("{site}") + "`", "`" + installPS1Line("{site}") + "`", "`framy skill install`", "`framy login`", "sudo"}
 	for _, code := range i18n.Codes() {
 		line := i18n.T(code, "web.agent.prompt")
 		for _, c := range commands {
@@ -212,7 +213,7 @@ func TestAgentPromptKeepsItsCommands(t *testing.T) {
 		if strings.Contains(line, "~/") || strings.Contains(line, "%LOCALAPPDATA%") {
 			t.Errorf("[%s] a path in the prompt", code)
 		}
-		if n := len([]rune(line)); n > 460 {
+		if n := len([]rune(line)); n > 620 {
 			t.Errorf("[%s] the prompt is %d characters; it is meant to be short", code, n)
 		}
 	}
@@ -309,6 +310,48 @@ func TestAgentNeedsAreTheContracts(t *testing.T) {
 	for i, row := range rows {
 		if row[0] != agentNeeds[i].Need || row[1] != agentNeeds[i].Gives {
 			t.Errorf("row %d of docs/agents.md is %q | %q, the page's is %q | %q", i+1, row[0], row[1], agentNeeds[i].Need, agentNeeds[i].Gives)
+		}
+	}
+}
+
+// Every address /llms.txt gives answers 200 from the server: the pages, the scripts and the CLI's
+// release, the paths of them being agentapi's. The scripts answer 503 without SITE_URL and the
+// release 404 without builds of the CLI, so the site here has both.
+func TestLLMsTxtPathsAnswer(t *testing.T) {
+	dir := t.TempDir()
+	writeCLI(t, dir, fakeBuild)
+	app, err := NewApp(WithSite(testSite))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := New(Config{R2Endpoint: testR2, CSPExtra: app.CSP()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Mount(srv)
+	NewCLI(CLIConfig{Dir: dir, Version: "v0.1.0-alpha.12", SiteURL: testSite}).Mount(srv)
+	s := &site{Server: srv}
+
+	body := s.get(t, "/llms.txt").Body.String()
+	named := map[string]bool{}
+	for _, m := range regexp.MustCompile(regexp.QuoteMeta(testSite) + "(/[^\\s)`|;]*)").FindAllStringSubmatch(body, -1) {
+		named[m[1]] = true
+	}
+	for _, want := range []string{"/", "/agents", agentapi.InstallShPath, agentapi.InstallPS1Path, agentapi.CLILatestPath} {
+		if !named[want] {
+			t.Errorf("llms.txt does not name %s (it names %v)", want, named)
+		}
+	}
+	for path := range named {
+		if rr := s.get(t, path); rr.Code != 200 {
+			t.Errorf("llms.txt names %s, which answers %d", path, rr.Code)
+		}
+	}
+	// The page names the same scripts, in the lines a person copies.
+	page := s.get(t, "/agents").Body.String()
+	for _, line := range []string{installShLine(testSite), installPS1Line(testSite)} {
+		if !strings.Contains(html.UnescapeString(page), line) {
+			t.Errorf("/agents lacks %q", line)
 		}
 	}
 }
