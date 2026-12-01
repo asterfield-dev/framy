@@ -204,7 +204,44 @@ func TestPGDeviceStore(t *testing.T) {
 	if n, err := prod.DeleteExpired(ctx, end.Add(-time.Second)); err != nil || n != 0 {
 		t.Errorf("DeleteExpired before = %d, %v", n, err)
 	}
-	if n, err := prod.DeleteExpired(ctx, end.Add(time.Second)); err != nil || n != 1 {
+
+	// The next start on a stack takes that stack's expired sign-ins with it,
+	// and leaves another stack's and the ones still alive.
+	ofProd := DeviceLogin{DeviceHash: sha256.Sum256([]byte("p1")), UserHash: sha256.Sum256([]byte("P1")), Created: now, Expires: now.Add(deviceLife)}
+	alive := DeviceLogin{DeviceHash: sha256.Sum256([]byte("t2")), UserHash: sha256.Sum256([]byte("T2")), Created: now.Add(time.Minute), Expires: end.Add(time.Minute)}
+	for _, x := range []struct {
+		p *PGSessions
+		d DeviceLogin
+	}{{prod, ofProd}, {test, alive}} {
+		if err := x.p.StartDevice(ctx, x.d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next := DeviceLogin{DeviceHash: sha256.Sum256([]byte("t3")), UserHash: sha256.Sum256([]byte("T3")), Created: end, Expires: end.Add(deviceLife)}
+	if err := test.StartDevice(ctx, next); err != nil {
+		t.Fatal(err)
+	}
+	rows := map[string]int{}
+	r, err := store.Pool().Query(ctx, `SELECT stack, count(*) FROM framy.device_login GROUP BY stack`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for r.Next() {
+		var stack string
+		var n int
+		if err := r.Scan(&stack, &n); err != nil {
+			t.Fatal(err)
+		}
+		rows[stack] = n
+	}
+	if r.Err() != nil || rows[""] != 1 || rows["test"] != 2 {
+		t.Errorf("rows by stack after the next start: %v, %v", rows, r.Err())
+	}
+	if _, ok, _ := test.FindDevice(ctx, alive.UserHash, end); !ok {
+		t.Error("a start took a sign-in still alive")
+	}
+	// The sweep, a day later, takes what no start came for.
+	if n, err := prod.DeleteExpired(ctx, end.Add(deviceLife+time.Minute)); err != nil || n != 3 {
 		t.Errorf("DeleteExpired after = %d, %v", n, err)
 	}
 }

@@ -210,6 +210,12 @@ func TestDeviceCodeExpires(t *testing.T) {
 	}
 	h.clock.Advance(10*time.Minute + time.Second)
 	agent.wantPoll(code.DeviceCode, agentapi.ErrExpiredToken)
+	// A start takes the sign-ins that expired with it: of the three made
+	// here, only the new one is kept.
+	agent.start("framy-cli/0.1.0", "laptop")
+	if n := h.sessions.(*memSessions).deviceCount(); n != 1 {
+		t.Errorf("%d sign-ins kept after a start, want only the new one", n)
+	}
 	// Garbage and codes framy never made are the same answer.
 	agent.wantPoll("not a device code", agentapi.ErrExpiredToken)
 	if dc, _, _ := newToken(); dc != "" {
@@ -568,8 +574,12 @@ func TestDeviceRateLimits(t *testing.T) {
 		}
 		mustJSON(t, r.body, &code)
 	}
-	if refused != 10 {
-		t.Errorf("starting was refused at %d, want 10 (the auth class's burst)", refused)
+	if refused != 3 {
+		t.Errorf("starting was refused at %d, want 3 (its class's burst)", refused)
+	}
+	// The rest of /auth keeps its own allowance.
+	if r := agent.anon.do(http.MethodPost, "/auth/logout", ""); r.code != http.StatusNoContent {
+		t.Errorf("logout after starting was refused: %d", r.code)
 	}
 	for i := range 40 {
 		h.clock.Advance(5 * time.Second)

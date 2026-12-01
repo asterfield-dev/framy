@@ -39,6 +39,10 @@ const (
 	// an HMAC, so there is nothing to guess, and everyone who opens the Mini
 	// App calls it, many of them from behind one carrier address.
 	ClassMiniApp Class = "miniapp"
+	// ClassDeviceStart is POST /auth/device, which starts a device sign-in
+	// for the CLI: the one route that writes a row for nobody signed in, so
+	// it is held tighter than the rest of /auth.
+	ClassDeviceStart Class = "device_start"
 	// ClassDevicePoll is the CLI's polling of a device sign-in, POST
 	// /auth/device/token: one poll per interval of each device code, with a
 	// burst of 2 for a timer or a network that jitters. It is counted by the
@@ -67,6 +71,8 @@ func classOfPath(p string) Class {
 	switch {
 	case p == "/auth/miniapp":
 		return ClassMiniApp
+	case p == "/auth/device":
+		return ClassDeviceStart
 	case p == "/auth/device/token":
 		return ClassDevicePoll
 	case underPath(p, "/auth"), underPath(p, "/oauth"):
@@ -109,15 +115,16 @@ type Limits map[Class]ClassLimit
 // traffic says otherwise.
 func DefaultLimits() Limits {
 	return Limits{
-		ClassDefault:    {IP: perSecond(30, 120)},
-		ClassAuth:       {IP: perMinute(20, 10)},
-		ClassMiniApp:    {IP: perMinute(120, 60)},
-		ClassDevicePoll: {Key: every(DevicePollEvery, 2)},
-		ClassDevice:     {IP: perMinute(20, 10), Person: perMinute(10, 5)},
-		ClassUpload:     {IP: perMinute(40, 40), Person: perMinute(20, 20)},
-		ClassJob:        {IP: perMinute(20, 20), Person: perMinute(10, 10)},
-		ClassHook:       {IP: perSecond(20, 100)},
-		ClassHealth:     {IP: perSecond(1, 10)},
+		ClassDefault:     {IP: perSecond(30, 120)},
+		ClassAuth:        {IP: perMinute(20, 10)},
+		ClassMiniApp:     {IP: perMinute(120, 60)},
+		ClassDeviceStart: {IP: perMinute(6, 3)},
+		ClassDevicePoll:  {Key: every(DevicePollEvery, 2)},
+		ClassDevice:      {IP: perMinute(20, 10), Person: perMinute(10, 5)},
+		ClassUpload:      {IP: perMinute(40, 40), Person: perMinute(20, 20)},
+		ClassJob:         {IP: perMinute(20, 20), Person: perMinute(10, 10)},
+		ClassHook:        {IP: perSecond(20, 100)},
+		ClassHealth:      {IP: perSecond(1, 10)},
 	}
 }
 

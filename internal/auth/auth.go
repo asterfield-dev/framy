@@ -655,8 +655,9 @@ func (a *Auth) newSession(r *http.Request, userID int64, kind Kind, expires time
 
 // Sweep removes the sessions and tokens that expired more than sweepGrace
 // ago, and says how many. A row that has expired is never accepted, so this
-// only keeps the table small; the service calls it at start and every hour
-// on the stack that keeps the shared tables.
+// only keeps the tables small; the service calls it at start and every hour
+// on every stack. StartDevice deletes its stack's expired device sign-ins
+// sooner.
 func (a *Auth) Sweep(ctx context.Context) (int64, error) {
 	return a.sessions.DeleteExpired(ctx, a.now().Add(-sweepGrace))
 }

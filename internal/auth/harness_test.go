@@ -136,6 +136,11 @@ func (m *memSessions) StartDevice(_ context.Context, d DeviceLogin) error {
 	if m.err != nil {
 		return m.err
 	}
+	for h, o := range m.devices {
+		if !o.Expires.After(d.Created) {
+			delete(m.devices, h)
+		}
+	}
 	for _, o := range m.devices {
 		if o.UserHash == d.UserHash {
 			return ErrUserCodeTaken
@@ -411,7 +416,7 @@ func newHarness(t *testing.T, opts ...func(*harnessOpts)) *harness {
 	wcfg := web.Config{Person: a.PersonKey, R2Endpoint: "https://abc123.r2.cloudflarestorage.com", TrustedProxies: o.proxies, Refuse: Gate, Now: clock.Now}
 	if !o.withLimits {
 		// Polling keeps its real limit: it is how slow_down is made.
-		wcfg.Limits = web.Limits{web.ClassAuth: web.ClassLimit{}, web.ClassDevice: web.ClassLimit{}}
+		wcfg.Limits = web.Limits{web.ClassAuth: web.ClassLimit{}, web.ClassDeviceStart: web.ClassLimit{}, web.ClassDevice: web.ClassLimit{}}
 	}
 	if o.limits != nil {
 		wcfg.Limits = o.limits

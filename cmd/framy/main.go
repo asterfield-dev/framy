@@ -94,7 +94,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	defer stop()
 
 	if !cfg.Primary() {
-		log.Info("stack", "name", cfg.Stack, "upkeep", "production's")
+		log.Info("stack", "name", cfg.Stack, "upkeep", "production's, but the sweep of sessions")
 	}
 	store, err := connect(ctx, cfg.DatabaseURL, cfg.Stack, log)
 	if err != nil {
@@ -399,7 +399,8 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 			}
 		})
 	}
-	// The tables both stacks share have one keeper, production.
+	// The tables both stacks share have one keeper, production; every stack
+	// sweeps expired sessions and device sign-ins (upkeepOf).
 	keep := upkeepOf(cfg, files != nil)
 	if keep.catalog {
 		syncer := &catalog.Syncer{
@@ -564,10 +565,13 @@ type upkeep struct{ catalog, rates, unused, sessions, forget, thumbs bool }
 
 // upkeepOf: production keeps them, so two releases never write their own
 // versions over each other (a catalog of dev's overlay over production's
-// every hour); the test bot keeps none. bucket says the process has one.
+// every hour); the test bot keeps only the sweep of sessions and device
+// sign-ins. A row that expired is never accepted, so either stack may delete
+// it, and the test bot runs a release that knows a new table, such as
+// device_login, before production does. bucket says the process has one.
 func upkeepOf(cfg config.Config, bucket bool) upkeep {
 	if !cfg.Primary() {
-		return upkeep{}
+		return upkeep{sessions: true}
 	}
 	return upkeep{catalog: cfg.CatalogEvery > 0, rates: cfg.FXSync, unused: true, sessions: true, forget: true, thumbs: bucket}
 }

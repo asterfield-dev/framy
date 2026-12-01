@@ -178,7 +178,7 @@ func TestOnLimitSendsTheBrowserOn(t *testing.T) {
 
 func TestStrictClassesAreStricterThanTheDefault(t *testing.T) {
 	d := DefaultLimits()
-	for _, c := range []Class{ClassAuth, ClassDevice, ClassUpload, ClassJob} {
+	for _, c := range []Class{ClassAuth, ClassDeviceStart, ClassDevice, ClassUpload, ClassJob} {
 		if d[c].IP.Rate >= d[ClassDefault].IP.Rate || d[c].IP.Burst >= d[ClassDefault].IP.Burst {
 			t.Errorf("%s allows an address %+v, no less than the default %+v", c, d[c].IP, d[ClassDefault].IP)
 		}
@@ -198,7 +198,7 @@ func TestStrictClassesAreStricterThanTheDefault(t *testing.T) {
 func TestDevicePollingIsCountedByItsKey(t *testing.T) {
 	for path, want := range map[string]Class{
 		"/auth/device/token":            ClassDevicePoll,
-		"/auth/device":                  ClassAuth,
+		"/auth/device":                  ClassDeviceStart,
 		"/auth/logout":                  ClassAuth,
 		"/api/device/BCDF-GHJK":         ClassDevice,
 		"/api/device/BCDF-GHJK/approve": ClassDevice,
@@ -210,6 +210,11 @@ func TestDevicePollingIsCountedByItsKey(t *testing.T) {
 	}
 	if l := DefaultLimits()[ClassDevicePoll]; l.IP.Burst != 0 || l.Person.Burst != 0 || l.Key != every(DevicePollEvery, 2) {
 		t.Errorf("device polling: %+v", l)
+	}
+	// Starting one writes a row for nobody signed in: 6 a minute, 3 at once,
+	// tighter than the rest of /auth.
+	if l, auth := DefaultLimits()[ClassDeviceStart], DefaultLimits()[ClassAuth]; l.IP != perMinute(6, 3) || l.IP.Rate >= auth.IP.Rate {
+		t.Errorf("starting a device sign-in: %+v", l)
 	}
 
 	clk := newClock()

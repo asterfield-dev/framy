@@ -114,6 +114,9 @@ type Sessions interface {
 	DeleteExpired(ctx context.Context, before time.Time) (int64, error)
 
 	// StartDevice stores a new device sign-in, or answers ErrUserCodeTaken.
+	// The stack's sign-ins that expired by d.Created go first: a poll of a
+	// code that is gone answers as one of a code that expired, so the table
+	// holds no more than a sign-in's life of starts.
 	StartDevice(ctx context.Context, d DeviceLogin) error
 	// FindDevice finds the device sign-in with this user code hash that has
 	// not expired at now.
@@ -335,8 +338,12 @@ func (p *PGSessions) DeleteExpired(ctx context.Context, before time.Time) (int64
 	return tag.RowsAffected() + devices.RowsAffected(), err
 }
 
-// StartDevice implements Sessions.
+// StartDevice implements Sessions. The delete of the expired rows goes by
+// device_login_by_expiry.
 func (p *PGSessions) StartDevice(ctx context.Context, d DeviceLogin) error {
+	if _, err := p.pool.Exec(ctx, `DELETE FROM device_login WHERE stack = $1 AND expires_at <= $2`, p.stack, d.Created); err != nil {
+		return err
+	}
 	_, err := p.pool.Exec(ctx,
 		`INSERT INTO device_login (device_hash, user_hash, stack, client, label, country, created_at, expires_at)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
