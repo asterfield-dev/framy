@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/cli/client"
 	"github.com/asterfield-dev/framy/internal/cli/config"
+	"github.com/asterfield-dev/framy/internal/cli/shellarg"
 )
 
 // Failure is how a command fails: the error the CLI prints
@@ -26,6 +26,10 @@ type Failure struct {
 	text texter
 	// noHint: there is no next command, so the code's own is not given.
 	noHint bool
+	// written, when set, is told once the failure was written, with
+	// whether stdout took it whole: the gate puts the record of the card
+	// it refuses with in place only then.
+	written func(ok bool)
 }
 
 func (f *Failure) Error() string { return f.Code + ": " + f.Message }
@@ -135,21 +139,9 @@ func (x *Exec) hintFor(code string) string {
 	return ""
 }
 
-// commandLine is the command as it was run, quoted for a shell.
+// commandLine is the command as it was run, quoted for the shell of the
+// system it runs on (shellarg), with a prompt read from stdin inline
+// (replayArgs).
 func (x *Exec) commandLine() string {
-	parts := []string{"framy"}
-	for _, a := range x.Env.Args {
-		parts = append(parts, shellQuote(a))
-	}
-	return strings.Join(parts, " ")
-}
-
-// shellQuote quotes s for a POSIX shell when it needs it.
-func shellQuote(s string) string {
-	if s != "" && strings.IndexFunc(s, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("/._-:=@,+%", r))
-	}) < 0 {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	return "framy " + shellarg.Join(x.Env.GOOS, replayArgs(x.Env.Args, x.stdinPrompt))
 }

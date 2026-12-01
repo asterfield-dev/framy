@@ -203,6 +203,7 @@ const (
 // internal/cli refuses a literal.
 const (
 	ErrSignIn            = "sign_in"            // nobody signed in, or a token the server or the CLI refuses
+	ErrBadRequest        = "bad_request"        // a request the server cannot read as it is; Field. The CLI gives it to a local file of a type the server refuses
 	ErrInterrupted       = "interrupted"        // the command was stopped (the job class of a stopped job)
 	ErrUnavailable       = "unavailable"        // framy or a provider is down; a 5xx in front of framy
 	ErrTooLarge          = "too_large"          // a body over the limit; a 413 in front of framy
@@ -328,7 +329,7 @@ var exitCodes = map[string]int{
 	// The site's API (internal/api).
 	"bad_cut":              ExitRefused,
 	"bad_key":              ExitRefused,
-	"bad_request":          ExitUsage,
+	ErrBadRequest:          ExitUsage,
 	"busy":                 ExitUnavailable,
 	"cannot_continue":      ExitRefused,
 	"check_unavailable":    ExitUnavailable,
@@ -564,6 +565,9 @@ type CLIError struct {
 	Plan        *Plan      `json:"plan,omitempty"`
 	FreesAt     *time.Time `json:"frees_at,omitempty"`
 	// Card comes with inspect_first: the whole card the agent must read.
+	// It comes with local_error too when the CLI showed the card but could
+	// not record that it did (its cache folder cannot be written), so that
+	// the agent is not refused again and again.
 	Card *Card `json:"card,omitempty"`
 	// Runs comes with a wait that timed out: the runs still going.
 	Runs []int64 `json:"runs,omitempty"`
@@ -738,6 +742,29 @@ type ModelSummary struct {
 // Models is GET models.
 type Models struct {
 	Models []ModelSummary `json:"models"`
+}
+
+// Picks is the data of framy pick: the models of GET models that fit the
+// need, best first, at most --limit of them. The CLI ranks them from the
+// list's data alone: with --fast the shortest typical time first; then
+// those that are current and that the person can pay for now, the
+// catalog's suggestions, the free allowance's models, the cheapest.
+type Picks struct {
+	Picks []Pick `json:"picks"`
+	// Fit is how many models fit the need; Picks are the first of them.
+	Fit int `json:"fit"`
+	// Next is the command that shows the first pick's card.
+	Next string `json:"next,omitempty"`
+}
+
+// Pick is one model of Picks with the reason for its place, one line the
+// CLI writes from the line's data: "suggested by framy; cheapest that
+// fits; payable now", and with --fast the typical time first, "typically
+// ~45 s; fastest that fits". The price and the typical time are the
+// line's own.
+type Pick struct {
+	ModelSummary
+	Reason string `json:"reason"`
 }
 
 // Card is GET models/{id}: everything an agent needs to run one model.

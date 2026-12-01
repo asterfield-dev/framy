@@ -64,56 +64,81 @@ type document interface {
 }
 
 // ok writes a command's result. After lines, the result is the last line;
-// its data is the runs (finish checks).
-func (o *Output) ok(data any) {
+// its data is the runs (finish checks). It gives the cards the output
+// carried whole, for the inspect gate, and the error of writing it: a card
+// counts as shown only when the write went through.
+func (o *Output) ok(data any) ([]*agentapi.Card, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.json && o.streaming {
 		runs, _ := data.([]agentapi.RunResult)
-		writeLine(o.stdout, agentapi.Line{Event: agentapi.LineResult, OK: ptr(true), Data: runs})
-		return
+		return nil, writeLine(o.stdout, agentapi.Line{Event: agentapi.LineResult, OK: ptr(true), Data: runs})
 	}
 	if d, ok := data.(document); ok && !o.jsonFlag {
-		io.WriteString(o.stdout, d.document())
-		return
+		_, err := io.WriteString(o.stdout, d.document())
+		return nil, err
 	}
 	if o.json {
-		writeLine(o.stdout, agentapi.Envelope{OK: true, Data: data})
-		return
+		// JSON carries every card in the data whole.
+		return cardsIn(data), writeLine(o.stdout, agentapi.Envelope{OK: true, Data: data})
 	}
 	if t, ok := data.(texter); ok {
-		t.writeText(o.stdout)
-		return
+		// Text carries the cards writeCardText wrote, and no others.
+		p := &printer{w: o.stdout}
+		t.writeText(p)
+		return p.cards, p.err
 	}
 	b, err := json.MarshalIndent(data, "", "  ")
 	if err != nil {
-		fmt.Fprintf(o.stdout, "%v\n", data)
-		return
+		_, err = fmt.Fprintf(o.stdout, "%v\n", data)
+		return nil, err
 	}
-	fmt.Fprintf(o.stdout, "%s\n", b)
+	_, err = fmt.Fprintf(o.stdout, "%s\n", b)
+	return nil, err
+}
+
+// printer is the writer a texter writes to: it keeps the first error of
+// the writes, and the cards writeCardText wrote whole.
+type printer struct {
+	w     io.Writer
+	err   error
+	cards []*agentapi.Card
+}
+
+func (p *printer) Write(b []byte) (int, error) {
+	if p.err != nil {
+		return 0, p.err
+	}
+	n, err := p.w.Write(b)
+	p.err = err
+	return n, err
 }
 
 // fail writes a failure: the envelope on stdout as JSON; for a person, the
-// failure's own text (doctor's table) on stdout and the error on stderr.
-func (o *Output) fail(f *Failure) {
+// failure's own text (doctor's table, a refused run's card) on stdout and
+// the error on stderr. It gives the error of stdout, nil when stdout took
+// all of it.
+func (o *Output) fail(f *Failure) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.json {
 		e := f.CLIError
 		if o.streaming {
-			writeLine(o.stdout, agentapi.Line{Event: agentapi.LineResult, OK: ptr(false), Error: &e})
-			return
+			return writeLine(o.stdout, agentapi.Line{Event: agentapi.LineResult, OK: ptr(false), Error: &e})
 		}
-		writeLine(o.stdout, agentapi.Envelope{OK: false, Error: &e})
-		return
+		return writeLine(o.stdout, agentapi.Envelope{OK: false, Error: &e})
 	}
+	var err error
 	if f.text != nil {
-		f.text.writeText(o.stdout)
+		p := &printer{w: o.stdout}
+		f.text.writeText(p)
+		err = p.err
 	}
 	fmt.Fprintf(o.stderr, "error: %s (%s)\n", f.Message, f.Code)
 	if f.Hint != "" {
 		fmt.Fprintf(o.stderr, "next: %s\n", f.Hint)
 	}
+	return err
 }
 
 // Stream is the output of a command that waits (framy wait, a run without
@@ -160,7 +185,7 @@ func (s *Stream) Heartbeat(running []int64) {
 
 // writeLine writes v as one line of JSON. HTML is not escaped: a prompt, a
 // message or Markdown with <, > or & reaches the agent as it is.
-func writeLine(w io.Writer, v any) {
+func writeLine(w io.Writer, v any) error {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
@@ -168,5 +193,6 @@ func writeLine(w io.Writer, v any) {
 		b.Reset()
 		enc.Encode(agentapi.Envelope{Error: &agentapi.CLIError{Code: agentapi.ErrLocal, Message: "the output could not be written as JSON: " + err.Error()}})
 	}
-	w.Write(b.Bytes())
+	_, err := w.Write(b.Bytes())
+	return err
 }

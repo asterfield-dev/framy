@@ -5,9 +5,12 @@ import (
 	"flag"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/asterfield-dev/framy/internal/cli/shellarg"
 )
 
 // durationValue is a flag of a time span: "100" is seconds, as agents write
@@ -76,4 +79,67 @@ func (x *Exec) IsSet(name string) bool {
 		})
 	}
 	return set
+}
+
+// strayBoolValue finds a flag that is true or false followed by a word
+// that is one: "--free false", which the flag package reads as --free and
+// an argument "false". Arguments after -- are the command's own.
+func strayBoolValue(fs *flag.FlagSet, args []string) (name, value string, ok bool) {
+	for i, a := range args {
+		if a == "--" {
+			return "", "", false
+		}
+		n := strings.TrimLeft(a, "-")
+		if n == a || n == "" || strings.Contains(n, "=") || i+1 >= len(args) {
+			continue
+		}
+		f := fs.Lookup(n)
+		if f == nil {
+			continue
+		}
+		if b, isBool := f.Value.(interface{ IsBoolFlag() bool }); !isBool || !b.IsBoolFlag() {
+			continue
+		}
+		switch v := strings.ToLower(args[i+1]); v {
+		case "true", "yes", "on", "1":
+			return n, "true", true
+		case "false", "no", "off", "0":
+			return n, "false", true
+		}
+	}
+	return "", "", false
+}
+
+// strayBoolError is the usage error of "--free false": it names the
+// flag and how to write it.
+func strayBoolError(name, value string) *Failure {
+	f := usageError("--%s takes its value after =: write --%s=%s, or --%s alone for true", name, name, value, name)
+	f.Field = strings.ReplaceAll(name, "-", "_")
+	return f
+}
+
+// flagError is the usage error of a command line the flag package refused.
+// On a command with a prompt (one with --prompt-file), an unknown flag may
+// be a prompt that starts with -: the error says to put it after --, and
+// when the argument cannot be a flag (it has a space), the hint is the
+// command with the prompt moved there.
+func flagError(fs *flag.FlagSet, args []string, err error, goos string) *Failure {
+	f := usageError("%s", err.Error())
+	name, undefined := strings.CutPrefix(err.Error(), "flag provided but not defined: -")
+	if !undefined || fs.Lookup("prompt-file") == nil || len(args) == 0 {
+		return f
+	}
+	f.Message += "; put -- before a prompt that starts with -"
+	for i, a := range args[1:] {
+		if a == "--" {
+			break
+		}
+		n, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-"), "=")
+		if !strings.HasPrefix(a, "-") || n != name || !strings.ContainsAny(a, " \t\n") {
+			continue
+		}
+		rest := append(slices.Clone(args[:i+1]), args[i+2:]...)
+		return f.hint("framy " + shellarg.Join(goos, append(rest, "--", a)))
+	}
+	return f
 }
