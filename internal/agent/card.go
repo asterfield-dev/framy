@@ -74,7 +74,7 @@ var samplePicture = func() catalog.RunFile {
 
 // build describes every shown model of the catalog.
 func build(models []catalog.Model, v catalog.Vocabulary) *catalogView {
-	cv := &catalogView{byID: map[string]*view{}, byShort: map[string]*view{}}
+	cv := &catalogView{models: models, byID: map[string]*view{}, byShort: map[string]*view{}}
 	b := builder{v: v, models: models}
 	shared := map[string]bool{}
 	for _, m := range models {

@@ -749,12 +749,17 @@ type Shown struct {
 // into the composer's own request; from there it is the same job.
 type RunRequest struct {
 	// Kind is image or video. It may be left out: the server takes the
-	// model's own; a kind the model does not make is bad_value.
+	// model's own; a kind the model does not make is bad_value on kind.
 	Kind   string `json:"kind,omitempty"`
 	Model  string `json:"model"` // id or short id
 	Prompt string `json:"prompt"`
 	Pay    string `json:"pay,omitempty"` // auto when empty
-	// Fields are the vocabulary's, by name. count is one of them.
+	// Fields are the vocabulary's, by name. count is one of them. A value
+	// has its field's JSON type: a number for an integer or a range field
+	// (duration: 8, count: 2), a string for an enum or a text field
+	// (aspect: "16:9", res: "2K"), true or false for a boolean. auto is the
+	// one string duration takes. Any other type is bad_value, with the
+	// values allowed or the range.
 	Fields map[string]any `json:"fields,omitempty"`
 	Inputs []Input        `json:"inputs,omitempty"`
 	// Continue is the video this run goes on from: on the model and the
@@ -800,9 +805,13 @@ type ResolvedField struct {
 // Plan is what a run would be: the answer of POST quote, and the plan of a
 // run.
 type Plan struct {
-	Model    string          `json:"model"`
-	Kind     string          `json:"kind"`
-	Payer    Payer           `json:"payer"`
+	Model string `json:"model"`
+	Kind  string `json:"kind"`
+	Payer Payer  `json:"payer"`
+	// Fields are the fields of the run's offer that apply to it, each with
+	// its value and where it came from; a field framy sends nothing for is
+	// set_by provider with no value. Unused are the offer's fields the
+	// agent did not set.
 	Fields   []ResolvedField `json:"fields"`
 	Unused   []string        `json:"unused,omitempty"`
 	Inputs   []Input         `json:"inputs,omitempty"`
@@ -811,8 +820,11 @@ type Plan struct {
 	// the model makes them in one call, more where it does not.
 	Count int `json:"count"`
 	Jobs  int `json:"jobs"`
-	// Refusal is why the run would be refused now, when it would; the plan
-	// is still given so the agent sees what to change.
+	// Refusal is why the run would be refused now, when the reason is who
+	// pays (a code of exit 4: free_limit, free_closed, not_free, no_payer,
+	// no_connection, connection_invalid); the plan is still given, with the
+	// payer it would have been, so the agent sees what to change. A refusal
+	// of a field, a value or an input answers the quote itself.
 	Refusal *Error `json:"refusal,omitempty"`
 	// CardVersion is the model's card version this plan was made against.
 	CardVersion string `json:"card_version"`
@@ -821,7 +833,9 @@ type Plan struct {
 // Quote is the answer of POST quote.
 type Quote struct {
 	Plan Plan `json:"plan"`
-	// Compare is the same run on each model asked, in the order asked.
+	// Compare is the same run on each model asked, in the order asked, at
+	// most 20. A model that cannot take the run has a plan of the model,
+	// the count and the refusal alone. Compare does not go with Continue.
 	Compare []Plan `json:"compare,omitempty"`
 }
 

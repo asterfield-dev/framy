@@ -351,10 +351,11 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	}
 	jobAPI.Register(site)
 	// The agent API (docs/agents.md): the vocabulary, the model list and
-	// the cards, for anyone; the rest of it needs a person.
+	// the cards, for anyone; the rest of it needs a person, and its runs go
+	// through the site's job path.
 	agent.New(agent.Config{
 		Store: store, Vocabulary: catalogFiles.Vocabulary, Person: signIn.Identify, Keys: people, Allowance: allowance,
-		Version: version, Log: log.With("component", "agent"),
+		Jobs: jobAPI, Version: version, Log: log.With("component", "agent"),
 	}).Register(site)
 	// The listener ends with ctx, and ends every open stream with it, so that
 	// a stop is not held up by a connection that has no end of its own.

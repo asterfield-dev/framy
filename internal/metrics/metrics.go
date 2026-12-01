@@ -219,7 +219,7 @@ var (
 	OpenRouterHooks  = registerVec("framy_openrouter_hooks_total", "OpenRouter video webhooks, by result: woken, duplicate, ignored, bad_path, bad_signature, error.", "result")
 	StreamsOpen      = registerGauge("framy_sse_streams_open", "Job event streams open now.")
 	Busy             = registerVec("framy_busy_total", "Requests answered 503 busy, by what was full: photo_slots, photo_person, clip_queue, clip_person, clip_slots.", "what")
-	AgentRequests    = registerVec("framy_agent_requests_total", "Requests to the agent API, by route: meta, fields, models, model.", "route")
+	AgentRequests    = registerVec("framy_agent_requests_total", "Requests to the agent API, by route: meta, fields, models, model, quote.", "route")
 
 	// The jobs: what they cost, how long they took, why they failed, and
 	// how many wait.

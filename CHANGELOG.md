@@ -56,6 +56,15 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   the other gets none, the sync says so, and the catalog is still saved. A
   model shown again after a while takes no short id back.
 - `framy_agent_requests_total{route}` counts the agent API's requests.
+- `POST /api/agent/v1/quote` plans a run in the vocabulary as the site would
+  start it: the payer, the offer, every field with where its value came
+  from, the jobs a `count` takes and the price, priced and checked by the
+  very code of the site's quote. `pay: auto` takes the free allowance when
+  the whole run fits a plan and a slot is left for every result, else the
+  cheapest key whose offer has every field and input asked, a key without a
+  problem first and a maker's own API before OpenRouter at an equal price.
+  A run nobody can pay now still gets its plan, with the refusal (exit 4);
+  `compare` prices the same run on up to 20 more models.
 
 ### Fixed
 

@@ -64,6 +64,9 @@ const (
 	DM      Surface = "dm"
 	// Guest is a chat framy is not in, from a guest message.
 	Guest Surface = "guest"
+	// CLI is the agent API (POST /api/agent/v1/runs): framy's CLI, or any
+	// agent that speaks the API.
+	CLI Surface = "cli"
 )
 
 // New is a job about to be created.

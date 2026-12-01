@@ -1,0 +1,487 @@
+// SPDX-License-Identifier: Apache-2.0
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/asterfield-dev/framy/internal/agentapi"
+	"github.com/asterfield-dev/framy/internal/api"
+	"github.com/asterfield-dev/framy/internal/catalog"
+	"github.com/asterfield-dev/framy/internal/jobs"
+)
+
+// Jobs is the site's job path, which the agent API prices, checks and
+// makes its runs through, so a run in the vocabulary is the job the
+// composer would make of the same choices: *api.API.
+type Jobs interface {
+	// QuoteRuns prices and checks runs as POST /api/quote does.
+	QuoteRuns(r *http.Request, user int64, specs []api.RunSpec) ([]api.Quoted, error)
+	// Files are the person's files among ids, in their order.
+	Files(ctx context.Context, user int64, ids []int64) ([]api.InputAsset, error)
+	// Job and Press read the person's jobs: one, and the batch it is part
+	// of. api.ErrNotFound for anyone else's.
+	Job(ctx context.Context, user, id int64) (api.State, error)
+	Press(ctx context.Context, user, id int64) ([]api.State, error)
+	// ContinuationOf is a job as a run that goes on from it sees it.
+	ContinuationOf(ctx context.Context, user, id int64) (api.Continuation, error)
+}
+
+// Codes the agent API answers beside the contract's own, as the site's API
+// answers them.
+const (
+	codeSignIn       = "sign_in"
+	codeUnavailable  = "unavailable"
+	codeBadRequest   = "bad_request"
+	codeTooLarge     = "too_large"
+	codeUnknownInput = "unknown_input"
+	codeCannotCont   = "cannot_continue"
+	codeFreeLimit    = "free_limit"
+)
+
+// The limits of a run's request, as the site's.
+const (
+	maxInputs = 16
+)
+
+// refusal is an answer that is not a success.
+type refusal struct {
+	status     int
+	body       agentapi.Error
+	retryAfter time.Duration
+}
+
+func newRefusal(status int, code, message string) *refusal {
+	return &refusal{status: status, body: agentapi.Error{Code: code, Message: message}}
+}
+
+func badRequest(field, message string) *refusal {
+	e := newRefusal(http.StatusBadRequest, codeBadRequest, message)
+	e.body.Field = field
+	return e
+}
+
+func badValue(field, message string, allowed ...any) *refusal {
+	e := newRefusal(http.StatusUnprocessableEntity, agentapi.ErrBadValue, message)
+	e.body.Field, e.body.Allowed = field, allowed
+	return e
+}
+
+// fromSite is the site's refusal in the agent API's words: the same body,
+// read as agentapi.Error, so its every key reaches the agent.
+func fromSite(e *api.Refusal) *refusal {
+	out := &refusal{status: e.Status(), retryAfter: e.RetryAfter()}
+	if err := json.Unmarshal(e.JSON(), &out.body); err != nil {
+		out.body = agentapi.Error{Code: e.Code()}
+	}
+	return out
+}
+
+// fromField is a refusal of the mapping of fields (catalog.FieldError).
+func fromField(e *catalog.FieldError) *refusal {
+	out := newRefusal(http.StatusUnprocessableEntity, e.Code, e.Message)
+	out.body.Field, out.body.Allowed, out.body.Min, out.body.Max = e.Field, e.Allowed, e.Min, e.Max
+	return out
+}
+
+func (e *refusal) write(w http.ResponseWriter) {
+	if e.retryAfter > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(max(1, int((e.retryAfter+time.Second-1)/time.Second))))
+	}
+	writeJSON(w, e.status, e.body)
+}
+
+// require is the signed-in person of a route that needs one, or false
+// after answering 401, or 503 when the sessions could not be read.
+func (a *API) require(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	if a.cfg.Person == nil {
+		newRefusal(http.StatusUnauthorized, codeSignIn, "sign in first: framy login").write(w)
+		return 0, false
+	}
+	id, ok, err := a.cfg.Person(r)
+	switch {
+	case err != nil:
+		a.log.Error("look up the person of a request", "path", r.URL.Path, "error", err)
+		e := newRefusal(http.StatusServiceUnavailable, codeUnavailable, "framy cannot tell who is signed in just now; try again")
+		e.retryAfter = 5 * time.Second
+		e.write(w)
+		return 0, false
+	case !ok || id == 0:
+		newRefusal(http.StatusUnauthorized, codeSignIn, "sign in first: framy login").write(w)
+		return 0, false
+	}
+	return id, true
+}
+
+// readJSON reads the body, one JSON object of known fields, into v. A
+// field the server does not know is refused rather than dropped: it could
+// be one that changes what is paid.
+func readJSON(r *http.Request, v any) *refusal {
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			return newRefusal(http.StatusRequestEntityTooLarge, codeTooLarge, "the request is too big")
+		}
+		msg := "the body must be a JSON object"
+		var typ *json.UnmarshalTypeError
+		switch {
+		case errors.As(err, &typ):
+			msg += ": field " + typ.Field + " has the wrong type"
+		case strings.HasPrefix(err.Error(), "json: unknown field"):
+			msg += ": " + strings.TrimPrefix(err.Error(), "json: ") + "; framy update may know it"
+		}
+		return badRequest("", msg)
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return badRequest("", "the body must be one JSON object")
+	}
+	return nil
+}
+
+// runInput is one file of a run, with its medium: image, video or audio.
+type runInput struct {
+	in    agentapi.Input
+	media string
+	// asset is the person's file; nil for a file a quote names by Meta.
+	asset *api.InputAsset
+}
+
+func (i runInput) size() (int, int) {
+	if i.asset != nil {
+		return i.asset.Width, i.asset.Height
+	}
+	return i.in.Meta.Width, i.in.Meta.Height
+}
+
+func mediaOf(contentType string) string {
+	kind, _, _ := strings.Cut(contentType, "/")
+	switch kind {
+	case "image", "video", "audio":
+		return kind
+	}
+	return ""
+}
+
+// asked is a RunRequest read and checked against what holds for every
+// model: the model it names, the fields apart from count and fast, the
+// files with their media in the order the run takes them (the start, the
+// end, then the rest as given), and the video it goes on from.
+type asked struct {
+	req   agentapi.RunRequest
+	vw    *view
+	count int
+	// fast is what the agent set of fast, nil when it set none.
+	fast *bool
+	// fields are the request's, count and fast included, for the mapping
+	// to check against each offer.
+	fields map[string]any
+	inputs []runInput
+	files  catalog.RunFiles
+	pay    string
+	cont   *continuedJob
+}
+
+// continuedJob is the job a run goes on from, and what it made.
+type continuedJob struct {
+	job int64
+	c   api.Continuation
+}
+
+// sources the agent may name, besides auto.
+var sources = []string{agentapi.PayFree, agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini}
+
+// readRun checks a RunRequest and reads the files and the run it names. A
+// quote may name files by Meta; a run takes only the person's files.
+func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.RunRequest, quote bool) (*asked, *refusal, error) {
+	ctx := r.Context()
+	x := &asked{req: req, count: 1, pay: req.Pay}
+	if x.pay == "" {
+		x.pay = agentapi.PayAuto
+	}
+	if x.pay != agentapi.PayAuto && !slices.Contains(sources, x.pay) {
+		return nil, badValue("pay", "pay is auto, free, openrouter, openai or gemini", agentapi.PayAuto, agentapi.PayFree,
+			agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini), nil
+	}
+	if req.Kind != "" && req.Kind != agentapi.KindImage && req.Kind != agentapi.KindVideo {
+		return nil, badValue("kind", "kind is image or video", agentapi.KindImage, agentapi.KindVideo), nil
+	}
+	if len(req.Inputs) > maxInputs {
+		return nil, badRequest("inputs", fmt.Sprintf("at most %d input files", maxInputs)), nil
+	}
+	if cont := req.Continue; cont != nil {
+		if cont.Run <= 0 || cont.Result < 0 {
+			return nil, badRequest("continue", "continue names a run of yours and, for a run of several, its result"), nil
+		}
+		job, bad, err := a.continuedJob(ctx, user, *cont)
+		if err != nil || bad != nil {
+			return nil, bad, err
+		}
+		cj, err := a.cfg.Jobs.ContinuationOf(ctx, user, job)
+		if errors.Is(err, api.ErrNotFound) {
+			return nil, cannotContinue(cont.Run, fmt.Sprintf("run %d is not one of yours", cont.Run)), nil
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		x.cont = &continuedJob{job: job, c: cj}
+		if req.Model == "" {
+			req.Model = cj.ModelID
+		}
+	}
+
+	model := req.Model
+	if model == "" {
+		return nil, badRequest("model", "model is needed: an id or a short id from framy models"), nil
+	}
+	if x.vw = c.lookup(model); x.vw == nil {
+		return nil, newRefusal(http.StatusNotFound, agentapi.ErrUnknownModel,
+			"no model has the id or short id "+model+"; framy models lists them"), nil
+	}
+	if req.Kind != "" && req.Kind != string(x.vw.m.Kind) {
+		return nil, badValue("kind", fmt.Sprintf("%s makes %ss", x.vw.m.ID, x.vw.m.Kind), string(x.vw.m.Kind)), nil
+	}
+	x.req.Kind, x.req.Model = string(x.vw.m.Kind), x.vw.m.ID
+
+	x.fields = map[string]any{}
+	for name, v := range req.Fields {
+		if v == nil {
+			continue
+		}
+		if bad := a.typed(x.vw, name, v); bad != nil {
+			return nil, bad, nil
+		}
+		x.fields[name] = v
+	}
+	if v, ok := x.fields[agentapi.FieldCount]; ok {
+		n, _ := v.(float64)
+		most := agentapi.MaxCountImages
+		if x.vw.m.Kind == catalog.Video {
+			most = agentapi.MaxCountVideos
+		}
+		if n != math.Trunc(n) || n < 1 || n > float64(most) {
+			e := badValue(agentapi.FieldCount, fmt.Sprintf("count is a whole number from 1 to %d", most))
+			e.body.Min, e.body.Max = ptr(1), ptr(float64(most))
+			return nil, e, nil
+		}
+		x.count = int(n)
+	}
+	if v, ok := x.fields[agentapi.FieldFast]; ok {
+		b := v.(bool)
+		x.fast = &b
+	}
+
+	// The files, by role.
+	var ids []int64
+	for i, in := range req.Inputs {
+		field := fmt.Sprintf("inputs[%d]", i)
+		switch {
+		case !slices.Contains([]string{agentapi.RoleRef, agentapi.RoleStart, agentapi.RoleEnd, agentapi.RoleSource}, in.Role):
+			return nil, badValue(field+".role", "a role is ref, start, end or source",
+				agentapi.RoleRef, agentapi.RoleStart, agentapi.RoleEnd, agentapi.RoleSource), nil
+		case in.File < 0, in.File == 0 && in.Meta == nil:
+			return nil, badRequest(field+".file", "file is the id of a file of yours"), nil
+		case in.File == 0 && !quote:
+			return nil, badRequest(field+".file", "a run takes uploaded files: upload it first, then name its id"), nil
+		case in.File != 0 && in.Meta != nil:
+			return nil, badRequest(field, "name a file by its id or by meta, not both"), nil
+		}
+		if in.Meta != nil {
+			if msg := api.FileMeta(*in.Meta).Problem(); msg != "" {
+				return nil, badRequest(field+".meta", msg), nil
+			}
+			continue
+		}
+		ids = append(ids, in.File)
+	}
+	var found map[int64]api.InputAsset
+	if len(ids) > 0 {
+		assets, err := a.cfg.Jobs.Files(ctx, user, ids)
+		if err != nil {
+			return nil, nil, err
+		}
+		found = make(map[int64]api.InputAsset, len(assets))
+		for _, as := range assets {
+			found[as.ID] = as
+		}
+	}
+	var first, rest []runInput
+	x.files.Roles = map[string]int{}
+	for i, in := range req.Inputs {
+		ri := runInput{in: in}
+		if in.Meta != nil {
+			ri.media = mediaOf(in.Meta.ContentType)
+		} else {
+			as, ok := found[in.File]
+			if !ok {
+				e := newRefusal(http.StatusUnprocessableEntity, codeUnknownInput, fmt.Sprintf("file %d is not one of your files", in.File))
+				e.body.Field = fmt.Sprintf("inputs[%d].file", i)
+				return nil, e, nil
+			}
+			ri.asset, ri.media = &as, mediaOf(as.ContentType)
+		}
+		if ri.media == "" {
+			return nil, badValue(fmt.Sprintf("inputs[%d]", i), "an input is a picture, a clip or a sound"), nil
+		}
+		x.files.Roles[in.Role]++
+		if in.Role == agentapi.RoleStart || in.Role == agentapi.RoleEnd {
+			if ri.media != "image" {
+				return nil, badValue(fmt.Sprintf("inputs[%d].role", i), "--"+in.Role+" is a picture"), nil
+			}
+			first = append(first, ri)
+			continue
+		}
+		if in.Role == agentapi.RoleSource && ri.media != "video" {
+			return nil, badValue(fmt.Sprintf("inputs[%d].role", i), "--source is a clip"), nil
+		}
+		rest = append(rest, ri)
+	}
+	// The start, then the end: frame_images names them in that order.
+	slices.SortStableFunc(first, func(p, q runInput) int {
+		return boolInt(p.in.Role == agentapi.RoleEnd) - boolInt(q.in.Role == agentapi.RoleEnd)
+	})
+	x.inputs = append(first, rest...)
+	for _, in := range x.inputs {
+		if w, h := in.size(); w > 0 && h > 0 {
+			x.files.Shape = float64(w) / float64(h)
+			break
+		}
+	}
+	return x, nil, nil
+}
+
+// typed refuses a value of the wrong JSON type for its field: a number
+// for an integer or a range, and for a duration, whose one word is auto; a
+// string for an enum or a text; true or false for a boolean. A field the
+// vocabulary does not know is left to the mapping, which names it.
+func (a *API) typed(vw *view, name string, v any) *refusal {
+	vf, ok := a.cfg.Vocabulary.Field(name)
+	if !ok {
+		return nil
+	}
+	_, isNumber := v.(float64)
+	_, isString := v.(string)
+	_, isBool := v.(bool)
+	var fits bool
+	var says string
+	switch {
+	case vf.Type == catalog.Enum && vf.Unit == "seconds":
+		fits, says = isNumber || v == "auto", "a number of seconds, or auto"
+	case vf.Type == catalog.Enum || vf.Type == catalog.Text:
+		fits, says = isString, "a string"
+	case vf.Type == catalog.Boolean:
+		fits, says = isBool, "true or false"
+	default:
+		fits, says = isNumber, "a number"
+	}
+	if fits {
+		return nil
+	}
+	e := badValue(name, fmt.Sprintf("%s is %s, not %s", name, says, string(jsonOf(v))))
+	if vf.Type == catalog.Boolean {
+		e.body.Allowed = []any{false, true}
+	}
+	for _, o := range vw.offers {
+		if f, ok := o.om.Field(name); ok {
+			e.body.Allowed, e.body.Min, e.body.Max = f.Values, f.Min, f.Max
+			if f.Type == catalog.Boolean {
+				e.body.Allowed = []any{false, true}
+			}
+			break
+		}
+	}
+	if name == agentapi.FieldCount {
+		most := agentapi.MaxCountImages
+		if vw.m.Kind == catalog.Video {
+			most = agentapi.MaxCountVideos
+		}
+		e.body.Allowed, e.body.Min, e.body.Max = nil, ptr(1), ptr(float64(most))
+	}
+	return e
+}
+
+func ptr(f float64) *float64 { return &f }
+
+func cannotContinue(run int64, msg string) *refusal {
+	e := newRefusal(http.StatusUnprocessableEntity, codeCannotCont, msg)
+	e.body.Extra = map[string]json.RawMessage{"continue": json.RawMessage(strconv.FormatInt(run, 10))}
+	return e
+}
+
+// runJobs is the run job id is part of, in order: the jobs of one POST
+// runs share a batch and are surface cli, and only such a batch is one
+// run; any other job, a site press of several models included, is a run of
+// its own (docs/agents.md, Runs). The run's id is its first job's.
+// api.ErrNotFound for a job that is not the person's.
+func runJobs(ctx context.Context, j Jobs, user, id int64) ([]api.State, error) {
+	st, err := j.Job(ctx, user, id)
+	if err != nil {
+		return nil, err
+	}
+	if st.Surface != string(jobs.CLI) || st.Batch == "" {
+		return []api.State{st}, nil
+	}
+	press, err := j.Press(ctx, user, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(press) == 0 {
+		return []api.State{st}, nil
+	}
+	return press, nil
+}
+
+// continuedJob is the job of a run whose video a run goes on from: its
+// only video, or its result'th.
+func (a *API) continuedJob(ctx context.Context, user int64, c agentapi.Continue) (int64, *refusal, error) {
+	states, err := runJobs(ctx, a.cfg.Jobs, user, c.Run)
+	if errors.Is(err, api.ErrNotFound) {
+		return 0, cannotContinue(c.Run, fmt.Sprintf("run %d is not one of yours", c.Run)), nil
+	}
+	if err != nil {
+		return 0, nil, err
+	}
+	if c.Result == 0 && len(states) == 1 {
+		// The site's check says why a job that is not done, or made no
+		// video, cannot go on.
+		return states[0].ID, nil, nil
+	}
+	type video struct {
+		job   int64
+		first bool
+	}
+	var videos []video
+	n := 0
+	for _, st := range states {
+		firstOfJob := true
+		for _, f := range st.Results {
+			n++
+			if !strings.HasPrefix(f.ContentType, "video/") {
+				continue
+			}
+			if c.Result == 0 || c.Result == n {
+				videos = append(videos, video{st.ID, firstOfJob})
+			}
+			firstOfJob = false
+		}
+	}
+	switch {
+	case c.Result == 0 && len(videos) != 1:
+		return 0, cannotContinue(c.Run, fmt.Sprintf("run %d has %d videos; name one as %d-<n>", c.Run, len(videos), c.Run)), nil
+	case len(videos) == 0:
+		return 0, cannotContinue(c.Run, fmt.Sprintf("run %d has no video %d", c.Run, c.Result)), nil
+	case !videos[0].first:
+		return 0, cannotContinue(c.Run, fmt.Sprintf("result %d of run %d is not the first video of its job, and only that one goes on", c.Result, c.Run)), nil
+	}
+	return videos[0].job, nil, nil
+}
