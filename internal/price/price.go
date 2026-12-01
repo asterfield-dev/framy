@@ -365,9 +365,11 @@ func (c *calc) seconds() (lo, hi float64, ok bool) {
 		return v.Seconds, v.Seconds, true
 	}
 	if p, ok := c.of.Params["duration"]; ok && len(p.Values) > 0 {
+		// No length, or auto (Seedance 2.5's -1): the model picks one of the
+		// lengths it lists.
 		var ds []float64
 		for _, x := range p.Values {
-			if f, err := strconv.ParseFloat(fmt.Sprint(x), 64); err == nil {
+			if f, err := strconv.ParseFloat(fmt.Sprint(x), 64); err == nil && f > 0 {
 				ds = append(ds, f)
 			}
 		}

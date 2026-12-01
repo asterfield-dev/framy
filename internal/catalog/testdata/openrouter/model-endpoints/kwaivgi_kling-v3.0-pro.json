@@ -1,0 +1,21 @@
+{
+ "data": {
+  "id": "kwaivgi/kling-v3.0-pro",
+  "name": "Kling: Video v3.0 Pro",
+  "created": 1777496206,
+  "description": "Kling v3.0 Pro is Kuaishou's premium video generation model, offering higher visual quality than the Standard tier. It supports text-to-video and image-to-video workflows, with first-frame and...",
+  "architecture": {
+   "tokenizer": "Other",
+   "instruct_type": null,
+   "modality": "text+image->video",
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "output_modalities": [
+    "video"
+   ]
+  },
+  "endpoints": []
+ }
+}
