@@ -35,7 +35,7 @@ func status(ctx context.Context, x *Exec) (any, error) {
 		return nil, err
 	}
 	var st agentapi.Status
-	if err := c.Do(ctx, client.Request{Method: http.MethodGet, Path: agentapi.PathPrefix + "status"}, &st); err != nil {
+	if err := c.Do(ctx, client.Request{Method: http.MethodGet, Path: agentapi.PathPrefix + "status", Auth: client.Bearer}, &st); err != nil {
 		return nil, err
 	}
 	return statusOut{Server: c.Base(), Status: st}, nil

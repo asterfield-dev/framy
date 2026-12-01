@@ -103,7 +103,7 @@ func logout(ctx context.Context, x *Exec) (any, error) {
 	}
 	var first error
 	for _, t := range tokens {
-		err := c.Do(ctx, client.Request{Method: http.MethodPost, Path: "/auth/logout", Token: t,
+		err := c.Do(ctx, client.Request{Method: http.MethodPost, Path: "/auth/logout", Auth: client.Bearer, Token: t,
 			Idempotent: true, SkipVersionCheck: true, Timeout: 20 * time.Second}, nil)
 		if err != nil && first == nil {
 			first = err

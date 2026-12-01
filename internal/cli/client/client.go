@@ -196,21 +196,38 @@ func Sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
+// Auth says whether a request carries the bearer token. Every request
+// says it, and none carries the token by default: the server's gate
+// answers a cli token 403 not_for_agents on any route outside
+// agentapi.CLIRoutes, and the device flow, GET meta, downloads and the
+// install scripts are such routes.
+type Auth int
+
+const (
+	// Anonymous sends no Authorization, even when the client has a token.
+	Anonymous Auth = iota + 1
+	// Bearer sends the client's token, or Request.Token, to the server's
+	// own origin; another origin (a presigned link) never gets it. The
+	// CLI uses it only on agentapi.CLIRoutes.
+	Bearer
+)
+
 // Request is one call.
 type Request struct {
 	Method string
 	// Path is the route on the server, "/api/agent/v1/status". An absolute
-	// URL is allowed (a presigned link), and gets the token only when it
-	// is on the server's own origin.
+	// URL is allowed (a presigned link), and gets the token only when the
+	// request is Bearer and on the server's own origin.
 	Path  string
 	Query url.Values
 	// Body is sent as JSON when it is not nil.
 	Body   any
 	Header http.Header
-	// Token replaces the client's token for this request; NoAuth sends
-	// none.
-	Token  string
-	NoAuth bool
+	// Auth is Bearer or Anonymous. A request that says neither is the
+	// CLI's bug, refused with local_error before anything is sent.
+	Auth Auth
+	// Token replaces the client's token for a Bearer request.
+	Token string
 	// Idempotent lets a request of a method that is not idempotent be sent
 	// again after a lost connection or an answer coded unavailable (framy's
 	// own, or a 5xx in front of it): a poll, or a POST with an
@@ -427,15 +444,20 @@ func checkHeaders(req Request, auth string) error {
 	return nil
 }
 
-// target is the URL of req and the token it may carry: the server's own
-// origin gets it, any other address never does.
+// target is the URL of req and the token it carries: a Bearer request to
+// the server's own origin gets it, an Anonymous one and any other address
+// never do.
 func (c *Client) target(req Request) (string, string, error) {
-	tok := c.token
-	if req.Token != "" {
-		tok = req.Token
-	}
-	if req.NoAuth {
-		tok = ""
+	tok := ""
+	switch {
+	case req.Auth == Bearer:
+		tok = c.token
+		if req.Token != "" {
+			tok = req.Token
+		}
+	case req.Auth != Anonymous || req.Token != "":
+		return "", "", &Error{Code: agentapi.ErrLocal, Method: req.Method, Path: routeOf(req.Path),
+			Message: fmt.Sprintf("%s %s does not say whether it sends the token; this is a bug of framy", req.Method, routeOf(req.Path))}
 	}
 	var u *url.URL
 	if strings.HasPrefix(req.Path, "https://") || strings.HasPrefix(req.Path, "http://") {
@@ -485,7 +507,7 @@ func (c *Client) Meta(ctx context.Context) (*agentapi.Meta, error) {
 		return c.meta, c.metaErr
 	}
 	var m agentapi.Meta
-	err := c.Do(ctx, Request{Method: http.MethodGet, Path: agentapi.PathPrefix + "meta", NoAuth: true, SkipVersionCheck: true}, &m)
+	err := c.Do(ctx, Request{Method: http.MethodGet, Path: agentapi.PathPrefix + "meta", Auth: Anonymous, SkipVersionCheck: true}, &m)
 	if IsCode(err, agentapi.ErrInterrupted) {
 		return nil, err
 	}

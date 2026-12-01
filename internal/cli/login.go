@@ -198,7 +198,7 @@ func startLogin(ctx context.Context, x *Exec, c *client.Client, srv string) (*co
 		Method: http.MethodPost,
 		Path:   "/auth/device",
 		Body:   agentapi.DeviceStart{Client: "framy-cli/" + x.Env.Build.Version, Label: label},
-		NoAuth: true,
+		Auth:   client.Anonymous,
 	}, &dc)
 	if err != nil {
 		return nil, err
@@ -284,7 +284,7 @@ func pollLogin(ctx context.Context, x *Exec, c *client.Client, pend *config.Pend
 			Method:     http.MethodPost,
 			Path:       "/auth/device/token",
 			Body:       agentapi.DevicePoll{DeviceCode: pend.DeviceCode},
-			NoAuth:     true,
+			Auth:       client.Anonymous,
 			Idempotent: true,
 			Attempts:   1,
 			Timeout:    pollTimeout,
@@ -355,7 +355,7 @@ func finishLogin(ctx context.Context, x *Exec, c *client.Client, pend *config.Pe
 	if old != "" && old != tok.Token {
 		// The replaced token is gone from this machine; end its session
 		// too, so the list on the site holds no session nobody can use.
-		_ = c.Do(ctx, client.Request{Method: http.MethodPost, Path: "/auth/logout", Token: old, Idempotent: true,
+		_ = c.Do(ctx, client.Request{Method: http.MethodPost, Path: "/auth/logout", Auth: client.Bearer, Token: old, Idempotent: true,
 			SkipVersionCheck: true, Timeout: 10 * time.Second}, nil)
 	}
 	return loginOut{

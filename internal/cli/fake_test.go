@@ -41,13 +41,14 @@ type fake struct {
 	// noStatus answers GET status with the mux's 404.
 	noStatus bool
 
-	// startStatus answers POST /test/start, which a test command calls
+	// startStatus answers POST startPath, which a test command calls
 	// through Exec.Once; 0 is 200, startDrop closes the connection,
 	// startGarbage is a 200 cut short, startHang tells arrived and never
 	// answers.
 	startStatus int
-	keys        []string // the Idempotency-Key of each POST /test/start
+	keys        []string // the Idempotency-Key of each POST startPath
 	arrived     chan struct{}
+	refused     []string // requests the gate refused for their token
 
 	starts    []agentapi.DeviceStart
 	pollCount int
@@ -83,7 +84,7 @@ func newFake(t *testing.T) *fake {
 	mux.HandleFunc("POST /auth/device/token", f.handleToken)
 	mux.HandleFunc("POST /auth/logout", f.handleLogout)
 	mux.HandleFunc("GET /api/agent/v1/status", f.handleStatus)
-	mux.HandleFunc("POST /test/start", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST "+startPath, func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.keys = append(f.keys, r.Header.Get("Idempotency-Key"))
 		status, n := f.startStatus, len(f.keys)
@@ -115,14 +116,41 @@ func newFake(t *testing.T) *fake {
 			reply(w, status, map[string]string{"error": agentapi.ErrUnavailable})
 		}
 	})
+	// The gate of the server: a token outside agentapi.CLIRoutes is 403
+	// not_for_agents, and in a test the CLI's bug.
+	gate := http.NewServeMux()
+	for _, p := range agentapi.CLIRoutes {
+		gate.Handle(p, http.NotFoundHandler())
+	}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.agents = append(f.agents, r.Header.Get("User-Agent"))
 		f.mu.Unlock()
+		if r.Header.Get("Authorization") != "" {
+			if _, pattern := gate.Handler(r); pattern == "" {
+				f.mu.Lock()
+				f.refused = append(f.refused, r.Method+" "+r.URL.Path)
+				f.mu.Unlock()
+				reply(w, http.StatusForbidden, map[string]string{"error": agentapi.ErrNotForAgents})
+				return
+			}
+		}
 		mux.ServeHTTP(w, r)
 	}))
 	t.Cleanup(f.srv.Close)
+	t.Cleanup(func() {
+		if r := f.gateRefused(); len(r) > 0 {
+			t.Errorf("the CLI sent its token outside agentapi.CLIRoutes: %v", r)
+		}
+	})
 	return f
+}
+
+// gateRefused is every request the gate refused for its token.
+func (f *fake) gateRefused() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.refused...)
 }
 
 // tok is a token of framy's form made of one letter: fy_ and 43 of it.
@@ -228,7 +256,7 @@ func withCommand(t *testing.T, c *Command) {
 	t.Cleanup(func() { registry = registry[:len(registry)-1] })
 }
 
-// answerStart sets how POST /test/start answers from now on. It locks: a
+// answerStart sets how POST startPath answers from now on. It locks: a
 // dropped connection tells the test nothing the race detector sees.
 func (f *fake) answerStart(status int) {
 	f.mu.Lock()
@@ -236,7 +264,7 @@ func (f *fake) answerStart(status int) {
 	f.startStatus = status
 }
 
-// startKeys is the Idempotency-Key of each POST /test/start so far.
+// startKeys is the Idempotency-Key of each POST startPath so far.
 func (f *fake) startKeys() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -249,7 +277,11 @@ func (f *fake) forgetStartKeys() {
 	f.keys = nil
 }
 
-// Answers of POST /test/start that are not a status.
+// startPath is a route of the agent API that starts something, as POST
+// runs does.
+const startPath = agentapi.PathPrefix + "test/start"
+
+// Answers of POST startPath that are not a status.
 const (
 	startDrop    = -1
 	startGarbage = -2

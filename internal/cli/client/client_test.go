@@ -59,7 +59,7 @@ func TestRetriesHonourRetryAfter(t *testing.T) {
 	s := &sleeps{}
 	c := newTest(t, srv, "0.1.0", s)
 	var out struct{ N int }
-	if err := c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x"}, &out); err != nil {
+	if err := c.Do(context.Background(), Request{Auth: Bearer, Method: http.MethodGet, Path: "/x"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if out.N != 1 || calls.Load() != 3 {
@@ -82,19 +82,19 @@ func TestA503IsNotRetriedForAPost(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := newTest(t, srv, "0.1.0", &sleeps{})
-	err := c.Do(context.Background(), Request{Method: http.MethodPost, Path: "/x", Body: map[string]int{"a": 1}}, nil)
+	err := c.Do(context.Background(), Request{Auth: Bearer, Method: http.MethodPost, Path: "/x", Body: map[string]int{"a": 1}}, nil)
 	if !IsCode(err, "unavailable") || calls.Load() != 1 {
 		t.Fatalf("err %v after %d calls; a POST without Idempotent is sent once", err, calls.Load())
 	}
 	calls.Store(0)
-	err = c.Do(context.Background(), Request{Method: http.MethodPost, Path: "/x", Idempotent: true}, nil)
+	err = c.Do(context.Background(), Request{Auth: Bearer, Method: http.MethodPost, Path: "/x", Idempotent: true}, nil)
 	if !IsCode(err, "unavailable") || calls.Load() != defaultAttempts {
 		t.Fatalf("err %v after %d calls; an idempotent POST is sent %d times", err, calls.Load(), defaultAttempts)
 	}
 	calls.Store(0)
 	h := http.Header{}
 	h.Set("Idempotency-Key", "k1")
-	_ = c.Do(context.Background(), Request{Method: http.MethodPost, Path: "/x", Header: h}, nil)
+	_ = c.Do(context.Background(), Request{Auth: Bearer, Method: http.MethodPost, Path: "/x", Header: h}, nil)
 	if calls.Load() != defaultAttempts {
 		t.Errorf("a POST with an Idempotency-Key was sent %d times, want %d", calls.Load(), defaultAttempts)
 	}
@@ -118,7 +118,7 @@ func TestA429IsRetriedForAnyMethod(t *testing.T) {
 	defer srv.Close()
 	s := &sleeps{}
 	c := newTest(t, srv, "0.1.0", s)
-	if err := c.Do(context.Background(), Request{Method: http.MethodPost, Path: "/x"}, nil); err != nil {
+	if err := c.Do(context.Background(), Request{Auth: Bearer, Method: http.MethodPost, Path: "/x"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if calls.Load() != 2 || len(s.d) != 1 || s.d[0] != time.Second {
@@ -138,7 +138,7 @@ func TestALongRetryAfterComesBack(t *testing.T) {
 	defer srv.Close()
 	s := &sleeps{}
 	c := newTest(t, srv, "0.1.0", s)
-	err := c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x"}, nil)
+	err := c.Do(context.Background(), Request{Auth: Bearer, Method: http.MethodGet, Path: "/x"}, nil)
 	var e *Error
 	if !errors.As(err, &e) || e.Code != agentapi.ErrRateLimited || e.RetryAfter != 10*time.Minute || len(s.d) != 0 {
 		t.Fatalf("err %#v, waits %v; a Retry-After past a minute is the caller's", err, s.d)
@@ -168,12 +168,12 @@ func TestConnectionErrorsAreRetriedForIdempotentRequestsOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x"}, nil)
+	err = c.Do(context.Background(), Request{Auth: Bearer, Method: http.MethodGet, Path: "/x"}, nil)
 	if !IsCode(err, agentapi.ErrNetwork) || len(s.d) != defaultAttempts-1 {
 		t.Fatalf("GET: err %v, waits %v", err, s.d)
 	}
 	s.d = nil
-	err = c.Do(context.Background(), Request{Method: http.MethodPost, Path: "/x"}, nil)
+	err = c.Do(context.Background(), Request{Auth: Bearer, Method: http.MethodPost, Path: "/x"}, nil)
 	if !IsCode(err, agentapi.ErrNetwork) || len(s.d) != 0 {
 		t.Fatalf("POST: err %v, waits %v; a POST that may have arrived is not sent again", err, s.d)
 	}
@@ -202,15 +202,15 @@ func TestErrorsKeepEveryFieldOfTheServer(t *testing.T) {
 	ctx := context.Background()
 
 	var e *Error
-	err := c.Do(ctx, Request{Method: http.MethodPost, Path: "/bad"}, nil)
+	err := c.Do(ctx, Request{Auth: Bearer, Method: http.MethodPost, Path: "/bad"}, nil)
 	if !errors.As(err, &e) || e.Code != agentapi.ErrBadValue || e.API.Field != "aspect" || len(e.API.Allowed) != 2 || string(e.API.Extra["newer_field"]) != "7" {
 		t.Fatalf("got %#v", err)
 	}
-	err = c.Do(ctx, Request{Method: http.MethodGet, Path: "/gone?ids=1"}, nil)
+	err = c.Do(ctx, Request{Auth: Bearer, Method: http.MethodGet, Path: "/gone?ids=1"}, nil)
 	if !errors.As(err, &e) || e.Code != agentapi.ErrServerTooOld || strings.Contains(e.Message, "ids") {
 		t.Fatalf("a route the server lacks: %#v", err)
 	}
-	err = c.Do(ctx, Request{Method: http.MethodPost, Path: "/html"}, nil)
+	err = c.Do(ctx, Request{Auth: Bearer, Method: http.MethodPost, Path: "/html"}, nil)
 	if !errors.As(err, &e) || e.Code != "unavailable" || e.Status != http.StatusBadGateway {
 		t.Fatalf("a proxy's page: %#v", err)
 	}
@@ -257,7 +257,7 @@ func TestAnAnswerThatIsNotFramysIsCodedByStatus(t *testing.T) {
 	} {
 		calls.Store(0)
 		c := newTest(t, srv, "0.1.0", &sleeps{})
-		err := c.Do(ctx, Request{Method: tc.method, Path: tc.path}, nil)
+		err := c.Do(ctx, Request{Auth: Bearer, Method: tc.method, Path: tc.path}, nil)
 		var e *Error
 		if !errors.As(err, &e) || e.Code != tc.code || calls.Load() != tc.calls {
 			t.Errorf("%s %s: %v after %d calls; want %s after %d", tc.method, tc.path, err, calls.Load(), tc.code, tc.calls)
@@ -287,7 +287,7 @@ func TestTheServerMustServeThisCLI(t *testing.T) {
 
 	old := newTest(t, srv, "0.1.9", &sleeps{})
 	for range 3 {
-		err := old.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x"}, nil)
+		err := old.Do(context.Background(), Request{Auth: Bearer, Method: http.MethodGet, Path: "/x"}, nil)
 		if !IsCode(err, agentapi.ErrCLITooOld) {
 			t.Fatalf("an old CLI: %v", err)
 		}
@@ -297,12 +297,12 @@ func TestTheServerMustServeThisCLI(t *testing.T) {
 	}
 	for _, v := range []string{"0.2.0", "v0.2.1", "dev"} {
 		c := newTest(t, srv, v, &sleeps{})
-		if err := c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x"}, nil); err != nil {
+		if err := c.Do(context.Background(), Request{Auth: Bearer, Method: http.MethodGet, Path: "/x"}, nil); err != nil {
 			t.Errorf("CLI %s: %v", v, err)
 		}
 	}
 	skip := newTest(t, srv, "0.1.0", &sleeps{})
-	if err := skip.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x", SkipVersionCheck: true}, nil); err != nil {
+	if err := skip.Do(context.Background(), Request{Auth: Bearer, Method: http.MethodGet, Path: "/x", SkipVersionCheck: true}, nil); err != nil {
 		t.Errorf("SkipVersionCheck: %v", err)
 	}
 }
@@ -326,7 +326,7 @@ func TestHeadersAndTheTokenGoOnlyToTheServer(t *testing.T) {
 	c := newTest(t, srv, "0.1.0-alpha.12", &sleeps{})
 	ctx := context.Background()
 
-	if err := c.Do(ctx, Request{Method: http.MethodGet, Path: "/x"}, nil); err != nil {
+	if err := c.Do(ctx, Request{Auth: Bearer, Method: http.MethodGet, Path: "/x"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := seen.Get("User-Agent"); got != "framy-cli/0.1.0-alpha.12 (linux/arm64)" {
@@ -335,13 +335,13 @@ func TestHeadersAndTheTokenGoOnlyToTheServer(t *testing.T) {
 	if got := seen.Get("Authorization"); got != "Bearer fy_test" {
 		t.Errorf("Authorization %q", got)
 	}
-	if err := c.Do(ctx, Request{Method: http.MethodGet, Path: "/x", Token: "fy_other"}, nil); err != nil || seen.Get("Authorization") != "Bearer fy_other" {
+	if err := c.Do(ctx, Request{Auth: Bearer, Method: http.MethodGet, Path: "/x", Token: "fy_other"}, nil); err != nil || seen.Get("Authorization") != "Bearer fy_other" {
 		t.Errorf("Token: %v, %q", err, seen.Get("Authorization"))
 	}
-	if err := c.Do(ctx, Request{Method: http.MethodGet, Path: "/x", NoAuth: true}, nil); err != nil || seen.Get("Authorization") != "" {
+	if err := c.Do(ctx, Request{Method: http.MethodGet, Path: "/x", Auth: Anonymous}, nil); err != nil || seen.Get("Authorization") != "" {
 		t.Errorf("NoAuth: %v, %q", err, seen.Get("Authorization"))
 	}
-	if err := c.Do(ctx, Request{Method: http.MethodGet, Path: other.URL + "/file?X-Amz-Signature=s"}, nil); err != nil {
+	if err := c.Do(ctx, Request{Auth: Bearer, Method: http.MethodGet, Path: other.URL + "/file?X-Amz-Signature=s"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if seen.Get("Authorization") != "" {
@@ -425,7 +425,7 @@ func TestOneBudgetCoversEveryAttemptAndWait(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x"}, nil)
+	err = c.Do(context.Background(), Request{Auth: Bearer, Method: http.MethodGet, Path: "/x"}, nil)
 	var e *Error
 	// Sent at 0, 25 and 50 s; a fourth after 75 s would pass the minute.
 	if !errors.As(err, &e) || e.Code != agentapi.ErrRateLimited || calls.Load() != 3 || e.RetryAfter != 25*time.Second {
@@ -435,7 +435,7 @@ func TestOneBudgetCoversEveryAttemptAndWait(t *testing.T) {
 	// A Retry-After longer than what is left is not waited at all.
 	calls.Store(0)
 	ck.d = nil
-	err = c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x", Timeout: 20 * time.Second}, nil)
+	err = c.Do(context.Background(), Request{Auth: Bearer, Method: http.MethodGet, Path: "/x", Timeout: 20 * time.Second}, nil)
 	if !errors.As(err, &e) || calls.Load() != 1 || len(ck.d) != 0 || e.RetryAfter != 25*time.Second {
 		t.Fatalf("err %v after %d calls, waits %v", err, calls.Load(), ck.d)
 	}
@@ -454,7 +454,7 @@ func TestFramysOwn429IsAnAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x"}, nil)
+	err = c.Do(context.Background(), Request{Auth: Bearer, Method: http.MethodGet, Path: "/x"}, nil)
 	if !IsCode(err, agentapi.ErrFreeLimit) || calls.Load() != 1 || len(s.d) != 0 {
 		t.Fatalf("err %v after %d calls, waits %v", err, calls.Load(), s.d)
 	}
@@ -478,7 +478,7 @@ func TestATokenWithALineBreakIsNotSent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x"}, nil)
+	err = c.Do(context.Background(), Request{Auth: Bearer, Method: http.MethodGet, Path: "/x"}, nil)
 	if !IsCode(err, agentapi.ErrSignIn) || calls.Load() != 0 || len(s.d) != 0 {
 		t.Fatalf("err %v after %d calls, waits %v", err, calls.Load(), s.d)
 	}
@@ -496,7 +496,7 @@ func TestADevelopmentBuildAsksNoMeta(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := newTest(t, srv, "dev", &sleeps{})
-	if err := c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x"}, nil); err != nil || meta.Load() != 0 {
+	if err := c.Do(context.Background(), Request{Auth: Bearer, Method: http.MethodGet, Path: "/x"}, nil); err != nil || meta.Load() != 0 {
 		t.Errorf("err %v, meta asked %d times", err, meta.Load())
 	}
 }
@@ -515,7 +515,7 @@ func TestTheRealClientFollowsNoRedirect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = c.Do(context.Background(), Request{Method: http.MethodPost, Path: "/x", Body: map[string]int{"a": 1}}, nil)
+	err = c.Do(context.Background(), Request{Auth: Bearer, Method: http.MethodPost, Path: "/x", Body: map[string]int{"a": 1}}, nil)
 	if !IsCode(err, agentapi.ErrHTTP) || reached.Load() != 0 {
 		t.Fatalf("err %v, the other host was reached %d times", err, reached.Load())
 	}
@@ -555,8 +555,47 @@ func TestTheRealClientKeepsToItsBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	err = c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x", Timeout: 300 * time.Millisecond}, nil)
+	err = c.Do(context.Background(), Request{Auth: Bearer, Method: http.MethodGet, Path: "/x", Timeout: 300 * time.Millisecond}, nil)
 	if took := time.Since(start); !IsCode(err, agentapi.ErrNetwork) || took > 5*time.Second {
 		t.Fatalf("err %v after %v", err, took)
+	}
+}
+
+// TestEveryRequestSaysWhetherItSendsTheToken: no route gets the token by
+// default. A request that says neither Bearer nor Anonymous, or gives a
+// token to an Anonymous one, is the CLI's bug and is not sent.
+func TestEveryRequestSaysWhetherItSendsTheToken(t *testing.T) {
+	var hits atomic.Int32
+	var auth atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		auth.Store(r.Header.Get("Authorization"))
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	c := newTest(t, srv, "dev", &sleeps{})
+	ctx := context.Background()
+	for _, req := range []Request{
+		{Method: http.MethodGet, Path: "/x"},
+		{Method: http.MethodGet, Path: "/x", Auth: Anonymous, Token: "fy_other"},
+	} {
+		if err := c.Do(ctx, req, nil); !IsCode(err, agentapi.ErrLocal) {
+			t.Errorf("%+v: %v", req, err)
+		}
+		if resp, err := c.Open(ctx, req); !IsCode(err, agentapi.ErrLocal) {
+			if resp != nil {
+				resp.Body.Close()
+			}
+			t.Errorf("Open %+v: %v", req, err)
+		}
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("%d requests sent", hits.Load())
+	}
+	if err := c.Do(ctx, Request{Method: http.MethodGet, Path: "/x", Auth: Anonymous}, nil); err != nil || auth.Load() != "" {
+		t.Errorf("Anonymous: %v, %q", err, auth.Load())
+	}
+	if err := c.Do(ctx, Request{Method: http.MethodGet, Path: "/x", Auth: Bearer}, nil); err != nil || auth.Load() != "Bearer fy_test" {
+		t.Errorf("Bearer: %v, %q", err, auth.Load())
 	}
 }

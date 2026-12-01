@@ -240,7 +240,7 @@ func doctorSession(ctx context.Context, x *Exec, reachable, hasToken bool) check
 		return check{Name: "session", Result: checkSkip, Detail: err.Error()}
 	}
 	var st agentapi.Status
-	err = c.Do(ctx, client.Request{Method: http.MethodGet, Path: agentapi.PathPrefix + "status", SkipVersionCheck: true}, &st)
+	err = c.Do(ctx, client.Request{Method: http.MethodGet, Path: agentapi.PathPrefix + "status", Auth: client.Bearer, SkipVersionCheck: true}, &st)
 	if err != nil {
 		f := x.failure(err)
 		detail := f.Message

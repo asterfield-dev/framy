@@ -81,6 +81,8 @@ An agent's token sits in a file that any process of the agent can read, and an a
 
 Every other route answers a `cli` token 403 `not_for_agents`: the account and its deletion, the keys, sharing, signing out everywhere, the sessions, and approving a device, which would let one token make more. Those stay with the site's and the Mini App's sessions. The list is data in `internal/agentapi`, checked where the session is read, with a test for each route outside it.
 
+The gate refuses a `cli` token on public routes too: the device flow (`/auth/device`, `/auth/device/token`), `/cli/` and the install scripts. So the CLI's client never sends its token by default. Every request says whether it is authenticated (`client.Bearer`) or anonymous (`client.Anonymous`), and one that says neither is the CLI's bug, `local_error`, before anything is sent. `framy login`'s start and polls, `GET meta`, the downloads of `framy update` and any other public route go anonymous, even with a token on disk; `Bearer` is for `agentapi.CLIRoutes` only, and reaches the server's own origin only. The CLI's tests run against a fake server with this gate.
+
 ## Sessions in the settings
 
 The settings gain "Devices and agents": every session of the person on this stack, browsers, the Mini App and agents alike, with its label, the client, when it was made and last used, and an End button; the session the page itself runs on is marked and has Sign out instead. Sign out everywhere stays where it is. `GET /api/sessions` lists them (`agentapi.Session`), `DELETE /api/sessions/{id}` ends one of the person's own (anyone else's is 404). Both, like the `/api/device` routes, are for the site's and the Mini App's sessions only.

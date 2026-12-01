@@ -286,6 +286,30 @@ func TestLoginOpensOnlyTheServersPages(t *testing.T) {
 	}
 }
 
+// TestLoginSendsNoTokenToTheDeviceFlow: the gate answers a cli token 403
+// not_for_agents outside agentapi.CLIRoutes, so the start and the polls of
+// framy login go without one, even with a stale token on disk, in JSON and
+// on a terminal. The fake's gate fails the test on any token it refuses.
+func TestLoginSendsNoTokenToTheDeviceFlow(t *testing.T) {
+	for _, term := range []bool{false, true} {
+		h := newHarness(t)
+		h.term = term
+		h.saveToken(h.f.srv.URL, tok("s"), 0o600)
+		if !term {
+			h.started()
+		}
+		if r := h.run("login"); r.code != 0 {
+			t.Fatalf("terminal %v: exit %d: %s", term, r.code, r.stdout)
+		}
+		if len(h.f.starts) == 0 || h.f.pollCount == 0 {
+			t.Fatalf("terminal %v: %d starts, %d polls", term, len(h.f.starts), h.f.pollCount)
+		}
+		if r := h.f.gateRefused(); len(r) > 0 {
+			t.Errorf("terminal %v: the gate refused %v", term, r)
+		}
+	}
+}
+
 func TestLoginEndsTheTokenItReplaces(t *testing.T) {
 	h := newHarness(t)
 	h.saveToken(h.f.srv.URL, tok("o"), 0o600)

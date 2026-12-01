@@ -171,7 +171,7 @@ func startCmd(t *testing.T, name string, budget time.Duration) {
 					return nil, err
 				}
 				var out map[string]int
-				err = x.Once(ctx, c, client.Request{Method: http.MethodPost, Path: "/test/start", Body: map[string]string{"prompt": x.Args[0]}}, &out)
+				err = x.Once(ctx, c, client.Request{Method: http.MethodPost, Path: startPath, Auth: client.Bearer, Body: map[string]string{"prompt": x.Args[0]}}, &out)
 				return out, err
 			}
 		}})
