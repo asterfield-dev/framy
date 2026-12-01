@@ -1,0 +1,346 @@
+// SPDX-License-Identifier: Apache-2.0
+package framy
+
+import (
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/asterfield-dev/framy/internal/agentapi"
+)
+
+func read(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// frontmatter and body of the rendered skill.
+func parts(t *testing.T) (front, body string) {
+	t.Helper()
+	text := string(Render("0.1.0-alpha.12"))
+	rest, ok := strings.CutPrefix(text, "---\n")
+	if !ok {
+		t.Fatal("SKILL.md does not start with ---")
+	}
+	front, body, ok = strings.Cut(rest, "\n---\n")
+	if !ok {
+		t.Fatal("the frontmatter is not closed")
+	}
+	return front, body
+}
+
+// TestFrontmatter keeps to what Claude Code, Codex and the Agent Skills
+// format read (code.claude.com/docs/en/skills, developers.openai.com/codex/
+// skills, agentskills.io/specification): a name that is the folder's, a
+// description of at most 1024 characters that says when to use the skill
+// and has no angle brackets (Claude Code shows them escaped), and the
+// stamp in metadata, a map the format keeps for the author.
+func TestFrontmatter(t *testing.T) {
+	front, _ := parts(t)
+	fields := map[string]string{}
+	for _, line := range strings.Split(front, "\n") {
+		if k, v, ok := strings.Cut(line, ":"); ok && !strings.HasPrefix(line, " ") {
+			fields[k] = strings.TrimSpace(v)
+		}
+	}
+	if fields["name"] != Name || Name != "framy" {
+		t.Errorf("name %q", fields["name"])
+	}
+	d := fields["description"]
+	if len(d) == 0 || len(d) > 1024 {
+		t.Errorf("description is %d characters; the format takes 1 to 1024", len(d))
+	}
+	if strings.ContainsAny(d, "<>") {
+		t.Errorf("description has angle brackets: %q", d)
+	}
+	for _, trigger := range []string{"image", "video", "edit", "generate"} {
+		if !strings.Contains(strings.ToLower(d), trigger) {
+			t.Errorf("description lacks %q, so an agent may not pick the skill for it", trigger)
+		}
+	}
+	if _, ok := fields["metadata"]; !ok {
+		t.Error("no metadata map for the stamp")
+	}
+	for k := range fields {
+		switch k {
+		case "name", "description", "metadata":
+		default:
+			t.Errorf("frontmatter key %q: only the fields every agent reads (name, description, metadata) belong here", k)
+		}
+	}
+	if strings.Count(string(source), placeholder) != 1 {
+		t.Errorf("the source must have %s exactly once", placeholder)
+	}
+}
+
+// TestShortAndPlain: an agent reads the whole file each time it uses
+// framy, so every line costs, and no text a person or an agent reads has a
+// dash for a pause (AGENTS.md).
+func TestShortAndPlain(t *testing.T) {
+	text := string(Render("0.1.0-alpha.12"))
+	if n := strings.Count(text, "\n"); n > 150 {
+		t.Errorf("SKILL.md is %d lines; move what is rarely needed out, or cut", n)
+	}
+	for _, dash := range []string{"—", "–", "―"} {
+		if strings.Contains(text, dash) {
+			t.Errorf("SKILL.md has the dash %q", dash)
+		}
+	}
+	if strings.Contains(text, "\r") {
+		t.Error("Render left a carriage return")
+	}
+	if strings.Contains(text, placeholder) {
+		t.Error("Render left the placeholder")
+	}
+}
+
+func TestRenderAndStamp(t *testing.T) {
+	for _, v := range []string{"0.1.0-alpha.12", "1.2.3", "0.2.0-rc.1+build.5", "dev"} {
+		got, ok := Stamp(Render(v))
+		if !ok || got != v {
+			t.Errorf("Render(%q) is stamped %q (%v)", v, got, ok)
+		}
+	}
+	// A version that would break the YAML is a development build's.
+	for _, v := range []string{"", "1\"\n---", "a b", "1.0\r\nx"} {
+		if got, ok := Stamp(Render(v)); !ok || got != "dev" {
+			t.Errorf("Render(%q) is stamped %q (%v), want dev", v, got, ok)
+		}
+	}
+}
+
+func TestStamp(t *testing.T) {
+	for _, tc := range []struct {
+		name, text, want string
+		ok               bool
+	}{
+		{"quoted", "---\nname: framy\nmetadata:\n  framy-version: \"0.1.0\"\n---\nbody", "0.1.0", true},
+		{"single quotes", "---\nmetadata:\n  framy-version: '0.1.0'\n---\n", "0.1.0", true},
+		{"no quotes", "---\nmetadata:\n  framy-version: 0.1.0\n---\n", "0.1.0", true},
+		{"tab", "---\nmetadata:\n\tframy-version: 0.1.0\n---\n", "0.1.0", true},
+		{"windows line ends", "---\r\nname: framy\r\nmetadata:\r\n  framy-version: \"0.1.0\"\r\n---\r\nbody\r\n", "0.1.0", true},
+		{"foreign", "---\nname: framy\ndescription: mine\n---\nbody", "", false},
+		{"no frontmatter", "framy-version: 0.1.0\n", "", false},
+		{"in the body", "---\nname: framy\n---\n  framy-version: \"0.1.0\"\n", "", false},
+		{"not under metadata", "---\nframy-version: 0.1.0\n---\n", "", false},
+		{"empty", "---\nmetadata:\n  framy-version: \"\"\n---\n", "", false},
+		{"nothing", "", "", false},
+	} {
+		got, ok := Stamp([]byte(tc.text))
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("%s: %q %v, want %q %v", tc.name, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+// contract is docs/agents.md and the wire package's source: what the skill
+// may name.
+type contract struct {
+	doc, api string
+	// commands are the first words after "framy" in the command table.
+	commands map[string]bool
+	flags    map[string]bool
+	words    map[string]bool
+}
+
+func loadContract(t *testing.T) contract {
+	t.Helper()
+	c := contract{
+		doc:      read(t, "../../docs/agents.md"),
+		api:      read(t, "../../internal/agentapi/agentapi.go"),
+		commands: map[string]bool{},
+		flags:    map[string]bool{},
+		words:    map[string]bool{},
+	}
+	// The Commands table: | `framy login`, `logout` | What |
+	_, table, ok := strings.Cut(c.doc, "\n## Commands\n")
+	if !ok {
+		t.Fatal("docs/agents.md has no Commands section")
+	}
+	table, _, _ = strings.Cut(table, "\n## ")
+	span := regexp.MustCompile("`([^`]+)`")
+	for _, row := range strings.Split(table, "\n") {
+		if !strings.HasPrefix(row, "| `") {
+			continue
+		}
+		first, _, _ := strings.Cut(strings.TrimPrefix(row, "|"), "|")
+		for _, m := range span.FindAllStringSubmatch(first, -1) {
+			name := strings.TrimPrefix(m[1], "framy ")
+			if w := strings.Fields(name); len(w) > 0 {
+				c.commands[w[0]] = true
+			}
+		}
+	}
+	if len(c.commands) < 20 {
+		t.Fatalf("read %d commands from the table: %v", len(c.commands), c.commands)
+	}
+	// The flags are those of the contract: written in the document, or a
+	// field or a role of the vocabulary.
+	flag := regexp.MustCompile(`--[a-z][a-z0-9-]*`)
+	for _, f := range flag.FindAllString(c.doc, -1) {
+		c.flags[f] = true
+	}
+	for _, n := range []string{
+		agentapi.FieldAspect, agentapi.FieldRes, agentapi.FieldDuration, agentapi.FieldEffort, agentapi.FieldPlanning,
+		agentapi.FieldInputDetail, agentapi.FieldCount, agentapi.FieldFormat, agentapi.FieldCompression,
+		agentapi.FieldBackground, agentapi.FieldGIFFrames, agentapi.FieldGIFFrameMS, agentapi.FieldSound,
+		agentapi.FieldSeed, agentapi.FieldAvoid, agentapi.FieldSearch, agentapi.FieldImageSearch,
+		agentapi.FieldUpscale, agentapi.FieldCreativity, agentapi.FieldFast,
+		agentapi.RoleRef, agentapi.RoleStart, agentapi.RoleEnd, agentapi.RoleSource,
+	} {
+		c.flags["--"+strings.ReplaceAll(n, "_", "-")] = true
+	}
+	// Every word of the document and of the wire package: a name in the
+	// skill that is in neither is invented.
+	word := regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
+	for _, w := range word.FindAllString(c.doc+"\n"+c.api, -1) {
+		c.words[w] = true
+	}
+	return c
+}
+
+// TestNamesOnlyWhatTheContractHas keeps the skill from drifting from
+// docs/agents.md and internal/agentapi: every command it runs is in the
+// command table, every flag is one of the contract's, and every code or key
+// in code marks (sign_in, inspect_first, verification_uri_complete) is in
+// the contract or the wire types.
+func TestNamesOnlyWhatTheContractHas(t *testing.T) {
+	c := loadContract(t)
+	front, body := parts(t)
+	text := front + "\n" + body
+
+	span := regexp.MustCompile("`([^`\n]+)`")
+	flag := regexp.MustCompile(`--[a-z][a-z0-9-]*`)
+	snake := regexp.MustCompile(`^[a-z]+(_[a-z]+)+$`)
+	spans := 0
+	for _, m := range span.FindAllStringSubmatch(text, -1) {
+		s := m[1]
+		spans++
+		// A command line: framy <command> ...
+		if strings.HasPrefix(s, "framy ") {
+			w := strings.Fields(s)
+			name := w[1]
+			if strings.HasPrefix(name, "-") || strings.HasPrefix(name, "<") {
+				continue
+			}
+			if !c.commands[name] {
+				t.Errorf("`%s`: framy has no command %q in the table of docs/agents.md", s, name)
+			}
+		}
+		for _, f := range flag.FindAllString(s, -1) {
+			if !c.flags[f] {
+				t.Errorf("`%s`: %s is not a flag of the contract", s, f)
+			}
+		}
+		if snake.MatchString(s) && !c.words[s] {
+			t.Errorf("`%s` is in neither docs/agents.md nor internal/agentapi", s)
+		}
+	}
+	// Flags and commands also written outside code marks.
+	for _, f := range flag.FindAllString(text, -1) {
+		if !c.flags[f] {
+			t.Errorf("%s is not a flag of the contract", f)
+		}
+	}
+	if spans < 40 {
+		t.Errorf("found only %d code spans: the check reads nothing", spans)
+	}
+}
+
+// TestExitCodes: the table has a row for every exit code of the contract,
+// and each code it names in that row has that exit code.
+func TestExitCodes(t *testing.T) {
+	_, body := parts(t)
+	rows := map[int]string{}
+	row := regexp.MustCompile(`^\| (\d) \|`)
+	for _, line := range strings.Split(body, "\n") {
+		if m := row.FindStringSubmatch(line); m != nil {
+			n, _ := strconv.Atoi(m[1])
+			rows[n] = line
+		}
+	}
+	for n := agentapi.ExitOK; n <= agentapi.ExitInspect; n++ {
+		if rows[n] == "" {
+			t.Errorf("no row for exit %d", n)
+		}
+	}
+	if len(rows) != agentapi.ExitInspect+1 {
+		t.Errorf("rows for exits %v; the contract has 0 to %d", rows, agentapi.ExitInspect)
+	}
+	code := regexp.MustCompile("`([a-z]+(?:_[a-z]+)+)`")
+	for n, line := range rows {
+		for _, m := range code.FindAllStringSubmatch(line, -1) {
+			if got := agentapi.ExitCode(m[1]); got != n && agentapi.ExitCode(m[1]) != agentapi.ExitFailed {
+				t.Errorf("exit %d row names %s, whose exit code is %d", n, m[1], got)
+			}
+		}
+	}
+	// The codes the prose ties to an exit.
+	for _, tc := range []struct {
+		code string
+		exit int
+	}{
+		{agentapi.ErrWaitTimeout, 7}, {agentapi.ErrInspectFirst, 8}, {agentapi.ErrCLITooOld, 3},
+		{agentapi.ErrPayerChanged, 4}, {"price_changed", 4}, {"sign_in", 3}, {agentapi.ErrAuthorizationPending, 3},
+	} {
+		if got := agentapi.ExitCode(tc.code); got != tc.exit {
+			t.Errorf("%s exits %d, the skill says %d", tc.code, got, tc.exit)
+		}
+		if !strings.Contains(body, "`"+tc.code+"`") {
+			t.Errorf("the skill does not name %s", tc.code)
+		}
+	}
+}
+
+// TestSaysWhatTheContractAsks: each point docs/agents.md, The skill, asks
+// the skill to say is there.
+func TestSaysWhatTheContractAsks(t *testing.T) {
+	_, body := parts(t)
+	for _, want := range []string{
+		"framy login --json",                  // sign in, with the link and the code for the person
+		"user_code",                           //
+		"framy status",                        // the pipeline, in order
+		"framy pick",                          //
+		"framy models",                        //
+		"framy model <id>",                    //
+		"--dry-run",                           //
+		"--no-wait",                           //
+		"framy wait",                          //
+		"sheet",                               //
+		"framy again",                         //
+		"framy vary",                          //
+		"--continue",                          //
+		"what it cost and who paid",           // the report
+		"framy fields",                        // the vocabulary is the truth
+		"inspect_first",                       // the gate
+		"Never loop on a refusal",             // money
+		"Never switch `--pay`",                //
+		"payer_changed",                       //
+		"price_changed",                       //
+		"a few cents",                         //
+		"raise your shell tool's own timeout", // waiting
+		"wait_timeout",                        //
+		"--json",                              // output
+		"hint",                                //
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the skill lacks %q", want)
+		}
+	}
+	order := []string{"`framy status`", "`framy pick", "`framy model <id>`", "--dry-run", "--no-wait", "sheet", "`framy again", "cost and who paid"}
+	at := 0
+	for _, w := range order {
+		i := strings.Index(body[at:], w)
+		if i < 0 {
+			t.Errorf("%q is missing or out of order in the pipeline", w)
+			continue
+		}
+		at += i
+	}
+}
