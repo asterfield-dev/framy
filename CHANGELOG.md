@@ -13,6 +13,29 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ### Added
 
+- **The `framy` command line program, its core.** `go build -o framy
+  ./cmd/framy-cli` builds it for macOS, Linux and Windows, with nothing of
+  the server inside (a test checks its imports). It signs in with a device
+  code (`framy login`: an agent's first call ends at once with the link and
+  the code for the person, and the next one waits for the answer, since the
+  person takes longer than an agent's command may last), signs out
+  (`framy logout`), shows the free runs left and the keys' spending
+  (`framy status`, once the server has the agent API), checks the install,
+  the token, the server and the skill (`framy doctor`), keeps a machine's
+  defaults (`framy config`: the payer, the output folder, the sheet) and
+  prints its version. Its output follows docs/agents.md: text on a
+  terminal, one JSON envelope anywhere else, and an exit code for every
+  error code, from the contract's table. The NDJSON writer for the commands
+  that wait is in place for `framy wait` and the runs.
+- An agent gets JSON even when it runs `framy` in a terminal of its own
+  (Cursor, Gemini CLI, Codex), and every command that does not wait ends
+  within 90 seconds, retries included, inside the 120 an agent's shell
+  allows. A command that starts a run keeps its idempotency key for 10
+  minutes when the outcome is unknown: no answer, a reset, a timeout, an
+  interrupted command, a 5xx, or a 2xx whose body could not be read.
+  Running it again then finds the run the server may have started instead
+  of paying for a second one. Any read 2xx or 4xx forgets the key, so the
+  same command run again on purpose starts a new run.
 - **Agents sign in with a device code.** `framy login` asks for a code, the
   person confirms it on the site, and the CLI gets a token of its own
   (`fy_…`) that lasts 90 days from its last use. The token reaches only the
