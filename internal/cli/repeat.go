@@ -4,10 +4,12 @@ package cli
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -38,13 +40,21 @@ import (
 // results are not sent to Telegram unless --deliver says so, whatever the
 // first run did.
 //
-// Keys. again's request is the same each time, so its Idempotency-Key is
-// the one of Exec.Once: a command whose outcome is unknown (exit 6) and is
-// run again within ten minutes gets the run the first one started, and
-// every answered one forgets its key, so again run on purpose makes a new
-// run. vary's seeds are new each command, so its keys are too, and running
-// it again after an unknown outcome starts runs of its own: its hint is
-// framy jobs --running.
+// Keys. again's key is kept by the command, never by the plan (Exec.OnceBy,
+// as framy image does): the request of the run, the payer as the command
+// gave it and whether the results are delivered. A command whose outcome is
+// unknown (exit 6) and is run again within ten minutes gets the run the
+// first one started, whatever the quote says by then, and every answered
+// one forgets its key, so again run on purpose makes a new run. vary's
+// seeds are new each command, so its requests are too, and running it again
+// after an unknown outcome starts runs of its own: its hint is framy jobs
+// --running.
+//
+// The price of vary is that of its runs: --count runs of one result, each
+// shown the price of one, so the plan says n times that. The quote of n
+// results at once is asked only for its payer (several runs side by side
+// may not be paid by the one that pays one), in parts of what the model
+// takes at once.
 
 var againCmd = &Command{
 	Name:    "again",
@@ -142,6 +152,10 @@ func repeat(ctx context.Context, x *Exec, o *repeatOpts, vary bool) (any, error)
 		return nil, err
 	}
 	req := repeatRequest(src, pay, o.deliver)
+	// What makes this command the same when it is run again: the request as
+	// the run had it and the flags gave it, before the settings fill in the
+	// payer and before any quote.
+	same := againKey{Request: req}
 	if req.Pay == "" {
 		s, err := x.Settings()
 		if err != nil {
@@ -158,33 +172,18 @@ func repeat(ctx context.Context, x *Exec, o *repeatOpts, vary bool) (any, error)
 		}
 	}
 
-	// The plan is the price of the whole command: one request, or the
-	// first with --count n results for vary.
-	ask := reqs[0]
-	if n > 1 {
-		ask = withFields(ask, agentapi.FieldCount, n)
-	}
-	plan, err := x.quotePlan(ctx, c, ask)
+	// Each run is of one request, and is shown the price of it; the plan is
+	// n of them.
+	one, err := x.quotePlan(ctx, c, reqs[0])
 	if err != nil {
 		return nil, err
 	}
-	// Each run of a vary is shown the price of one: the same quote with
-	// one result.
-	one := plan
+	plan := one
 	if n > 1 {
-		if one, err = x.quotePlan(ctx, c, reqs[0]); err != nil {
+		if err := x.samePayer(ctx, c, reqs[0], n, one); err != nil {
 			return nil, err
 		}
-	}
-
-	if n > 1 && (one.Payer.Source != plan.Payer.Source || one.Payer.Offer != plan.Payer.Offer || one.Payer.Last4 != plan.Payer.Last4) {
-		// Several runs side by side, where one would be paid by another
-		// source than all of them (the free allowance with fewer slots
-		// than runs): the agent chooses, never the CLI.
-		f := fail(agentapi.ErrPayerChanged, "%d runs would not all be paid by %s, as the plan says: one would be paid by %s; name the payer with --pay",
-			n, payerText(plan.Payer), payerText(one.Payer)).hint("framy status")
-		f.Plan = &plan
-		return nil, f
+		plan = timesRuns(one, n)
 	}
 
 	if o.dryRun {
@@ -214,7 +213,13 @@ func repeat(ctx context.Context, x *Exec, o *repeatOpts, vary bool) (any, error)
 	for _, r := range reqs {
 		r.Model = plan.Model
 		r.Shown = shown
-		run, again, err := x.postRun(ctx, c, r, nil)
+		// again keeps its key by the command; vary's requests are new each
+		// time, so the body keeps theirs.
+		var key any
+		if !vary {
+			key = same
+		}
+		run, again, err := x.postRun(ctx, c, r, key)
 		if err != nil {
 			return nil, x.repeatRefused(err, started, n, &o.wait)
 		}
@@ -235,6 +240,103 @@ func repeat(ctx context.Context, x *Exec, o *repeatOpts, vary bool) (any, error)
 		x.Out.progress(replayedText)
 	}
 	return x.waitRuns(ctx, c, x.Out.Stream(), started, dir, &o.wait)
+}
+
+// againKey is what keeps the Idempotency-Key of framy again: the command,
+// not what the quote said.
+type againKey struct {
+	Request agentapi.RunRequest `json:"again"`
+}
+
+// samePayer checks that n runs side by side are paid as one is: the quote
+// of n results at once, in parts of the most the model takes at once, has
+// the payer of one result. Where one would be paid by another source than
+// all of them (the free allowance with fewer slots than runs), the agent
+// chooses, never the CLI. A model that takes no count has nothing to
+// quote; each run is shown its payer all the same, and POST runs refuses
+// the one that would change.
+func (x *Exec) samePayer(ctx context.Context, c *client.Client, first agentapi.RunRequest, n int, one agentapi.Plan) error {
+	part := n
+	for left := n; left > 1; {
+		take := min(part, left)
+		if take < 2 {
+			break
+		}
+		p, err := x.quotePlan(ctx, c, withFields(first, agentapi.FieldCount, take))
+		if err != nil {
+			if limit, ok := countLimit(err); ok && limit >= 1 && limit < take {
+				part = limit
+				continue
+			}
+			if isUnsupported(err, agentapi.FieldCount) {
+				return nil
+			}
+			return err
+		}
+		if p.Payer.Source != one.Payer.Source || p.Payer.Offer != one.Payer.Offer || p.Payer.Last4 != one.Payer.Last4 {
+			f := fail(agentapi.ErrPayerChanged, "%d runs would not all be paid by %s, as the plan says: %d of them would be paid by %s; name the payer with --pay",
+				n, payerText(one.Payer), take, payerText(p.Payer)).hint("framy status")
+			f.Plan = &p
+			return f
+		}
+		left -= take
+	}
+	return nil
+}
+
+// apiErrorOf is the server's error in err, as the quote's refusals come back
+// (a client error, or the failure made of one).
+func apiErrorOf(err error) (code, field string, max *float64, ok bool) {
+	var f *Failure
+	var ce *client.Error
+	switch {
+	case errors.As(err, &f):
+		return f.Code, f.Field, f.Max, true
+	case errors.As(err, &ce):
+		return ce.Code, ce.API.Field, ce.API.Max, true
+	}
+	return "", "", nil, false
+}
+
+// countLimit is the most results a refusal of count says the model takes.
+func countLimit(err error) (int, bool) {
+	code, field, max, ok := apiErrorOf(err)
+	if !ok || code != agentapi.ErrBadValue || field != agentapi.FieldCount || max == nil {
+		return 0, false
+	}
+	return int(*max), true
+}
+
+// isUnsupported says err is the model having no such field.
+func isUnsupported(err error, field string) bool {
+	code, f, _, ok := apiErrorOf(err)
+	return ok && code == agentapi.ErrUnsupportedField && f == field
+}
+
+// timesRuns is the plan of n runs of one's, each paid the price of one: the
+// estimate n times, which is what POST runs charges.
+func timesRuns(one agentapi.Plan, n int) agentapi.Plan {
+	p := one
+	k := float64(n)
+	round := func(v float64) float64 { return math.Round(v*k*1e6) / 1e6 }
+	e := &p.Estimate
+	e.USD, e.MaxUSD, e.Shown = round(e.USD), round(e.MaxUSD), round(e.Shown)
+	switch e.Kind {
+	case agentapi.EstimateExact:
+		e.Label = usd(e.Shown)
+	case agentapi.EstimateAbout:
+		e.Label = "about " + usd(e.Shown)
+	case agentapi.EstimateUpTo:
+		e.Label = "up to " + usd(e.Shown)
+	case agentapi.EstimateFrom:
+		e.Label = "from " + usd(e.Shown)
+	}
+	if e.Kind != agentapi.EstimateUnknown && e.Label != "" {
+		e.Label += fmt.Sprintf(" in all (%d runs)", n)
+	}
+	p.Count *= n
+	p.Jobs *= n
+	return p
 }
 
 // runsOut is the runs a command started and did not wait for.
@@ -259,7 +361,9 @@ func (x *Exec) repeatSource(ctx context.Context, c *client.Client, arg string) (
 		if r.Request.Model == "" {
 			return agentapi.RunRequest{}, fail(agentapi.ErrBadResponse, "framy sent run %d without its request, so it cannot be made again", id)
 		}
-		return r.Request, nil
+		req := r.Request
+		req.Pay = payerOfRun(req.Pay, r.Charge)
+		return req, nil
 	}
 	if arg == "" {
 		f := usageError("give a run, such as 812, or the sidecar of one of its results")
@@ -271,6 +375,20 @@ func (x *Exec) repeatSource(ctx context.Context, c *client.Client, arg string) (
 		return agentapi.RunRequest{}, err
 	}
 	return requestOfSidecar(s), nil
+}
+
+// payerOfRun is the payer a run is made again with: the one that paid for
+// it, when its request left it to auto and a charge says who that was, so a
+// run paid by OpenAI is made again at OpenAI and not wherever auto picks
+// now. A request that named its payer keeps it.
+func payerOfRun(pay string, ch *agentapi.Charge) string {
+	if pay != "" && pay != agentapi.PayAuto || ch == nil {
+		return pay
+	}
+	if p, err := parsePay(ch.Source); err == nil && p != agentapi.PayAuto {
+		return p
+	}
+	return pay
 }
 
 // repeatRequest is a run's request as it is made again: the same, with the
@@ -336,7 +454,10 @@ func (x *Exec) variations(req agentapi.RunRequest, n int) ([]agentapi.RunRequest
 // A plan that changed (payer_changed, price_changed) carries the new plan to
 // show the person; the same command run again prices it afresh. When runs
 // were started already, they are named, and the hint waits for them: the
-// command again would start more.
+// command again would start more. When the answer to the run that failed was
+// never read (outcomeUnknown), that run may exist and be charged as well: the
+// message says so, the ids stay in runs, and the hint is framy jobs
+// --running, which lists it with the others.
 func (x *Exec) repeatRefused(err error, started []agentapi.Run, n int, o *waitOpts) error {
 	f := x.failure(err)
 	if len(started) == 0 {
@@ -352,9 +473,14 @@ func (x *Exec) repeatRefused(err error, started []agentapi.Run, n int, o *waitOp
 		ids[i] = r.ID
 		results[i] = agentapi.RunResult{Run: r, Files: []string{}}
 	}
-	f.Message += fmt.Sprintf("; %d of %d runs started before it: %s", len(started), n, joinIDs(ids))
+	if outcomeUnknown(err) {
+		f.Message += fmt.Sprintf("; run %d of %d may have started and been charged, with no answer read; %d started before it: %s", len(started)+1, n, len(started), joinIDs(ids))
+		f.Hint = "framy jobs --running"
+	} else {
+		f.Message += fmt.Sprintf("; %d of %d runs started before it: %s", len(started), n, joinIDs(ids))
+		f.Hint = x.waitHint(ids, o)
+	}
 	f.Runs = ids
-	f.Hint = x.waitHint(ids, o)
 	f.data = results
 	return f
 }

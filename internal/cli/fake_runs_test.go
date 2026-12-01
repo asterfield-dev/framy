@@ -65,6 +65,9 @@ type fakeRuns struct {
 	// result is paid by the payer: the free allowance with fewer slots
 	// than results.
 	payerForMany *agentapi.Payer
+	// manyDiscount takes this share off each result of a run of several, as
+	// a card that prices a count differently does.
+	manyDiscount float64
 
 	fakeFollow
 }
@@ -120,6 +123,12 @@ func (r *fakeRuns) adjust(p *agentapi.Plan, req agentapi.RunRequest) {
 	}
 	if n, _ := req.Fields[agentapi.FieldCount].(float64); r.payerForMany != nil && n > 1 {
 		p.Payer = *r.payerForMany
+	}
+	if n, _ := req.Fields[agentapi.FieldCount].(float64); r.manyDiscount > 0 && n > 1 {
+		k := n * (1 - r.manyDiscount)
+		e := &p.Estimate
+		e.USD, e.MaxUSD, e.Shown = e.USD*k, e.MaxUSD*k, e.Shown*k
+		e.Label = usd(e.Shown)
 	}
 	if r.planRefusal != nil {
 		e := *r.planRefusal
