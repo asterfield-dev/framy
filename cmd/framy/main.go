@@ -268,6 +268,8 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		CSPExtra:       app.CSP(),
 		TrustedProxies: cfg.Web.TrustedProxies,
 		Person:         signIn.PersonKey,
+		// A CLI's token reaches only the routes of docs/agents.md.
+		Refuse: auth.Gate,
 	})
 	if err != nil {
 		return err

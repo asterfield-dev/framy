@@ -1024,6 +1024,12 @@ type DeviceRequest struct {
 	ExpiresAt   time.Time `json:"expires_at"`
 }
 
+// Sessions is GET /api/sessions: the person's sessions on this stack, the
+// last used first.
+type Sessions struct {
+	Sessions []Session `json:"sessions"`
+}
+
 // Session is one line of GET /api/sessions: the sessions of the person on
 // this stack.
 type Session struct {

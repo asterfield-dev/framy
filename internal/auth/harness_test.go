@@ -5,10 +5,12 @@ package auth
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -46,15 +48,20 @@ func (c *testClock) Advance(d time.Duration) {
 type memSessions struct {
 	mu      sync.Mutex
 	rows    map[[32]byte]Session
+	devices map[[32]byte]DeviceLogin
 	lookups int
 	extends int
+	used    int
+	ids     int
 	err     error
 	// inLookup, when set, is called after a lookup read its row and before it
 	// answers.
 	inLookup func()
 }
 
-func newMemSessions() *memSessions { return &memSessions{rows: map[[32]byte]Session{}} }
+func newMemSessions() *memSessions {
+	return &memSessions{rows: map[[32]byte]Session{}, devices: map[[32]byte]DeviceLogin{}}
+}
 
 func (m *memSessions) Create(_ context.Context, s Session) error {
 	m.mu.Lock()
@@ -62,8 +69,149 @@ func (m *memSessions) Create(_ context.Context, s Session) error {
 	if m.err != nil {
 		return m.err
 	}
-	m.rows[s.Hash] = s
+	m.store(s)
 	return nil
+}
+
+// store keeps s with a public id of its own, as the database's default
+// gives one.
+func (m *memSessions) store(s Session) {
+	m.ids++
+	s.ID = fmt.Sprintf("00000000-0000-4000-8000-%012x", m.ids)
+	m.rows[s.Hash] = s
+}
+
+func (m *memSessions) Used(_ context.Context, hash [32]byte, now, expires time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return false, m.err
+	}
+	m.used++
+	s, ok := m.rows[hash]
+	if !ok || !s.Expires.After(now) {
+		return false, nil
+	}
+	s.LastUsed = now
+	if expires.After(s.Expires) {
+		s.Expires = expires
+	}
+	m.rows[hash] = s
+	return true, nil
+}
+
+func (m *memSessions) List(_ context.Context, userID int64, now time.Time) ([]Session, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return nil, m.err
+	}
+	var out []Session
+	for _, s := range m.rows {
+		if s.UserID == userID && s.Expires.After(now) {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+func (m *memSessions) DeleteID(_ context.Context, userID int64, id string) ([32]byte, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return [32]byte{}, false, m.err
+	}
+	for h, s := range m.rows {
+		if s.UserID == userID && s.ID == id {
+			delete(m.rows, h)
+			return h, true, nil
+		}
+	}
+	return [32]byte{}, false, nil
+}
+
+func (m *memSessions) StartDevice(_ context.Context, d DeviceLogin) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return m.err
+	}
+	for _, o := range m.devices {
+		if o.UserHash == d.UserHash {
+			return ErrUserCodeTaken
+		}
+	}
+	d.State = DevicePending
+	m.devices[d.DeviceHash] = d
+	return nil
+}
+
+func (m *memSessions) FindDevice(_ context.Context, userHash [32]byte, now time.Time) (DeviceLogin, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return DeviceLogin{}, false, m.err
+	}
+	for _, d := range m.devices {
+		if d.UserHash == userHash && d.Expires.After(now) {
+			return d, true, nil
+		}
+	}
+	return DeviceLogin{}, false, nil
+}
+
+func (m *memSessions) AnswerDevice(_ context.Context, userHash [32]byte, userID int64, approve bool, now time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return false, m.err
+	}
+	for k, d := range m.devices {
+		if d.UserHash == userHash && d.State == DevicePending && d.Expires.After(now) {
+			d.State, d.UserID = DeviceDenied, userID
+			if approve {
+				d.State = DeviceApproved
+			}
+			m.devices[k] = d
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (m *memSessions) PollDevice(_ context.Context, deviceHash [32]byte, now time.Time, s Session) (Poll, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return Poll{}, m.err
+	}
+	d, ok := m.devices[deviceHash]
+	if !ok || !d.Expires.After(now) {
+		return Poll{}, nil
+	}
+	out := Poll{State: d.State, UserID: d.UserID}
+	switch d.State {
+	case DevicePending:
+		return out, nil
+	case DeviceApproved:
+		s.UserID, s.Kind, s.Label, s.Client = d.UserID, KindCLI, d.Label, d.Client
+		m.store(s)
+	}
+	delete(m.devices, deviceHash)
+	return out, nil
+}
+
+func (m *memSessions) row(hash [32]byte) (Session, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.rows[hash]
+	return s, ok
+}
+
+func (m *memSessions) deviceCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.devices)
 }
 
 func (m *memSessions) Lookup(_ context.Context, hash [32]byte, kind Kind, now time.Time) (Session, bool, error) {
@@ -121,6 +269,11 @@ func (m *memSessions) DeleteUser(_ context.Context, userID int64) (int64, error)
 		if s.UserID == userID {
 			delete(m.rows, h)
 			n++
+		}
+	}
+	for h, d := range m.devices {
+		if d.UserID == userID {
+			delete(m.devices, h)
 		}
 	}
 	return n, nil
@@ -219,6 +372,9 @@ type harnessOpts struct {
 	// withLimits keeps the real rate limits; otherwise the auth class is
 	// unlimited, since a test makes many sign-ins from one address.
 	withLimits bool
+	// proxies are the trusted proxies; a test request comes from
+	// 192.0.2.1.
+	proxies []netip.Prefix
 }
 
 func newHarness(t *testing.T, opts ...func(*harnessOpts)) *harness {
@@ -252,9 +408,10 @@ func newHarness(t *testing.T, opts ...func(*harnessOpts)) *harness {
 		t.Fatal(err)
 	}
 	h.auth = a
-	wcfg := web.Config{Person: a.PersonKey, R2Endpoint: "https://abc123.r2.cloudflarestorage.com"}
+	wcfg := web.Config{Person: a.PersonKey, R2Endpoint: "https://abc123.r2.cloudflarestorage.com", TrustedProxies: o.proxies, Refuse: Gate, Now: clock.Now}
 	if !o.withLimits {
-		wcfg.Limits = web.Limits{web.ClassAuth: web.ClassLimit{}}
+		// Polling keeps its real limit: it is how slow_down is made.
+		wcfg.Limits = web.Limits{web.ClassAuth: web.ClassLimit{}, web.ClassDevice: web.ClassLimit{}}
 	}
 	if o.limits != nil {
 		wcfg.Limits = o.limits
@@ -274,6 +431,11 @@ func newHarness(t *testing.T, opts ...func(*harnessOpts)) *harness {
 		a.Renew(w, r)
 		writeJSON(w, http.StatusOK, map[string]int64{"id": id})
 	})))
+	// A route of the agent API, which a CLI's token reaches.
+	srv.Handle("GET /api/agent/v1/status", a.Require(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id, _ := a.Person(r)
+		writeJSON(w, http.StatusOK, map[string]int64{"id": id})
+	})))
 	srv.Handle("GET /api/open", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, ok := a.Person(r)
 		writeJSON(w, http.StatusOK, map[string]any{"id": id, "ok": ok})
@@ -286,6 +448,9 @@ func withSessions(s Sessions) func(*harnessOpts) { return func(o *harnessOpts) {
 func withPeople(p People) func(*harnessOpts)     { return func(o *harnessOpts) { o.people = p } }
 func withoutClient() func(*harnessOpts)          { return func(o *harnessOpts) { o.noClient = true } }
 func withRealLimits() func(*harnessOpts)         { return func(o *harnessOpts) { o.withLimits = true } }
+func withTrustedProxy() func(*harnessOpts) {
+	return func(o *harnessOpts) { o.proxies = []netip.Prefix{netip.MustParsePrefix("192.0.2.1/32")} }
+}
 
 type syncWriter struct {
 	mu sync.Mutex
@@ -335,6 +500,8 @@ type browser struct {
 	h       *harness
 	cookies map[string]string
 	bearer  string
+	// ua is the User-Agent the browser sends, when set.
+	ua string
 }
 
 func (h *harness) browser() *browser { return &browser{h: h, cookies: map[string]string{}} }
@@ -374,6 +541,9 @@ func (b *browser) do(method, target string, body string, headers ...string) resp
 	}
 	if b.bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+b.bearer)
+	}
+	if b.ua != "" {
+		req.Header.Set("User-Agent", b.ua)
 	}
 	for i := 0; i+1 < len(headers); i += 2 {
 		req.Header.Set(headers[i], headers[i+1])
@@ -427,6 +597,10 @@ func (b *browser) signIn(returnTo string) resp {
 
 // me asks /api/me, which sits behind Require.
 func (b *browser) me() resp { return b.get("/api/me") }
+
+// status asks a route of the agent API, which sits behind Require and
+// takes a CLI's token.
+func (b *browser) status() resp { return b.get("/api/agent/v1/status") }
 
 // signedIn reports who the site thinks this browser is.
 func (b *browser) signedIn() (int64, bool) {

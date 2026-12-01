@@ -16,6 +16,12 @@
 //     it lasts and given again to the same initData. Cookies in the Telegram
 //     Web iframe are unreliable, so the Mini App carries
 //     `Authorization: Bearer <token>`.
+//   - The CLI signs in with a device code (device.go, docs/agents.md): the
+//     person confirms the code on the site, and the CLI gets a bearer token
+//     that starts with "fy_" and lasts CLISessionLife from its last use.
+//
+// Every session has a public id, a label, the client and when it was last
+// used, so the settings can list them and end one (sessions.go).
 //
 // Other code asks two things of an *Auth: Person for who a request is from,
 // and Require to refuse a handler's requests from nobody. PersonKey is
@@ -66,7 +72,11 @@ const (
 	SessionLife = 30 * 24 * time.Hour
 	// renewEvery is how stale a session's end may get before Renew moves it:
 	// at most one write per session a day, however often the site loads.
+	// A CLI's session is renewed the same way, by any request it signs.
 	renewEvery = 24 * time.Hour
+	// lastUsedEvery is how stale a session's last use may get before a
+	// request writes it again: at most one write per session an hour.
+	lastUsedEvery = time.Hour
 	// MiniAppTokenLife is how long a Mini App's bearer token lasts at most.
 	// It ends with the initData it was exchanged for, MaxInitDataAge after
 	// Telegram signed it, however late the exchange: one launch is good for
@@ -134,14 +144,16 @@ type Config struct {
 // concurrent use.
 type Auth struct {
 	clientID, clientSecret string
-	redirectURL            string
-	issuer                 string
-	http                   *http.Client
-	sessions               Sessions
-	people                 People
-	initData               *Verifier
-	log                    *slog.Logger
-	now                    func() time.Time
+	// origin is the site's, where the person answers a device code.
+	origin      string
+	redirectURL string
+	issuer      string
+	http        *http.Client
+	sessions    Sessions
+	people      People
+	initData    *Verifier
+	log         *slog.Logger
+	now         func() time.Time
 	// loginKey signs the login cookie. It is derived from the client
 	// secret, so it outlives a restart and stays the stack's own.
 	loginKey []byte
@@ -225,6 +237,7 @@ func New(cfg Config) (*Auth, error) {
 		if err != nil {
 			return nil, fmt.Errorf("auth: SiteURL %w", err)
 		}
+		a.origin = origin
 		a.redirectURL = origin + "/auth/callback"
 		if a.loginKey, err = hkdf.Key(sha256.New, []byte(cfg.ClientSecret), nil, loginKeyInfo, sha256.Size); err != nil {
 			return nil, fmt.Errorf("auth: the key of the login cookie: %w", err)
@@ -245,9 +258,11 @@ func (a *Auth) SiteEnabled() bool { return a.clientID != "" }
 //	POST /auth/logout/all   ends every session and token of the person
 //	POST /auth/miniapp      {"init_data": "..."} -> a bearer token
 //
-// The two a browser navigates to send it back to the site with
-// ?sign_in=unavailable when they are over their rate limit, as when Telegram
-// cannot be reached, so the person reads why on the page they came from.
+// and the device sign-in of the CLI (device.go) and the sessions of the
+// settings (sessions.go). The two a browser navigates to send it back to the
+// site with ?sign_in=unavailable when they are over their rate limit, as
+// when Telegram cannot be reached, so the person reads why on the page they
+// came from.
 func (a *Auth) Mount(site *web.Server) {
 	site.Handle("GET /auth/login", a.Login(), web.OnLimit(unavailablePath))
 	site.Handle("GET /auth/callback", a.Callback(), web.OnLimit(unavailablePath))
@@ -255,6 +270,22 @@ func (a *Auth) Mount(site *web.Server) {
 	site.Handle("POST /auth/logout/all", a.Require(a.LogoutAll()))
 	// initData is a kilobyte or two.
 	site.Handle("POST /auth/miniapp", a.MiniApp(), web.Body(16<<10))
+
+	// Starting a device sign-in is in the auth class, as every route under
+	// /auth is. Polling is a query on the primary key, made every few
+	// seconds for up to ten minutes: web.ClassDevicePoll counts it by its
+	// device code, not by address, and refuses it with slow_down.
+	small := web.Body(4 << 10)
+	site.Handle("POST /auth/device", a.DeviceStart(), small)
+	site.Handle("POST /auth/device/token", a.DevicePoll(), small, web.KeyedBy(pollKey), web.OnLimitWith(PollRefused()))
+	// The routes under /api/device are web.ClassDevice, by address and by
+	// person, which keeps anyone from trying codes faster than a person
+	// types them.
+	site.Handle("GET /api/device/{code}", a.DeviceShow())
+	site.Handle("POST /api/device/{code}/approve", a.DeviceAnswer(true), small)
+	site.Handle("POST /api/device/{code}/deny", a.DeviceAnswer(false), small)
+	site.Handle("GET /api/sessions", a.ListSessions())
+	site.Handle("DELETE /api/sessions/{id}", a.EndSession())
 }
 
 // setCard keeps the name and photo of a sign-in for the site to show. It is
@@ -267,7 +298,8 @@ func (a *Auth) setCard(ctx context.Context, userID int64, name, photoURL string)
 }
 
 // Person is the signed-in person behind the request: the Telegram user id
-// from the session cookie or from `Authorization: Bearer`. It is cheap. A
+// from the session cookie or from `Authorization: Bearer` (a Mini App's or a
+// CLI's token). It is cheap. A
 // session found is remembered for cacheTTL, so most calls are a map lookup,
 // and a call that is not is one query on the primary key. A request that
 // carries a bearer token is judged by it alone; a bad token does not fall back
@@ -300,12 +332,20 @@ func (a *Auth) PersonKey(r *http.Request) string {
 
 type personKey struct{}
 
+// caller is who Require found: the person, and the session the request
+// signed in with.
+type caller struct {
+	user int64
+	kind Kind
+	hash [32]byte
+}
+
 // Require answers 401 `{"error":"sign_in"}` to a request from nobody, and 503
 // `{"error":"unavailable"}` when it cannot tell. Otherwise it runs h, in
 // which Person is answered from the request without another lookup.
 func (a *Auth) Require(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		id, ok, err := a.identify(r)
+		c, ok, err := a.callerOf(r)
 		switch {
 		case err != nil:
 			a.log.Error("look up a session", "error", err)
@@ -314,13 +354,14 @@ func (a *Auth) Require(h http.Handler) http.Handler {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="framy"`)
 			writeError(w, http.StatusUnauthorized, "sign_in")
 		default:
-			h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), personKey{}, id)))
+			h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), personKey{}, c)))
 		}
 	})
 }
 
-// RevokeAll ends every session and token of the person, on the site and in
-// the Mini App, and says how many there were. It is what "sign out
+// RevokeAll ends every session and token of the person, on the site, in
+// the Mini App and of the CLI, and every device sign-in they approved that
+// has not given its token yet, and says how many sessions there were. It is what "sign out
 // everywhere" and deleting an account call.
 func (a *Auth) RevokeAll(ctx context.Context, userID int64) (int64, error) {
 	n, err := a.sessions.DeleteUser(ctx, userID)
@@ -331,28 +372,50 @@ func (a *Auth) RevokeAll(ctx context.Context, userID int64) (int64, error) {
 // identify finds the person of a request. (0, false, nil) is nobody; an
 // error is a database that did not answer.
 func (a *Auth) identify(r *http.Request) (int64, bool, error) {
-	if id, ok := r.Context().Value(personKey{}).(int64); ok {
-		return id, true, nil
+	c, ok, err := a.callerOf(r)
+	return c.user, ok, err
+}
+
+// callerOf is identify with the session the request signed in with.
+func (a *Auth) callerOf(r *http.Request) (caller, bool, error) {
+	if c, ok := r.Context().Value(personKey{}).(caller); ok {
+		return c, true, nil
 	}
 	kind, hash, ok := credential(r)
-	if !ok {
-		return 0, false, nil
+	if !ok || (kind == KindCLI && !agentRoute(r)) {
+		return caller{}, false, nil
 	}
-	return a.lookup(r.Context(), kind, hash)
+	user, ok, err := a.lookup(r.Context(), kind, hash)
+	if err != nil || !ok {
+		return caller{}, false, err
+	}
+	return caller{user: user, kind: kind, hash: hash}, true, nil
 }
 
 // credential reads what the request signs in with. A bearer token is looked
 // for first, and if there is one the cookie is not looked at.
 func credential(r *http.Request) (Kind, [32]byte, bool) {
 	if tok, present := bearer(r); present {
-		h, ok := hashToken(tok)
-		return KindMiniApp, h, ok
+		return bearerToken(tok)
 	}
 	if c, err := r.Cookie(SessionCookie); err == nil {
 		h, ok := hashToken(c.Value)
 		return KindSite, h, ok
 	}
 	return "", [32]byte{}, false
+}
+
+// bearerToken reads a bearer token: a CLI's when isCLIToken says so,
+// a Mini App's otherwise. ok is false for one of neither shape.
+func bearerToken(tok string) (Kind, [32]byte, bool) {
+	if isCLIToken(tok) {
+		if _, ok := hashToken(tok[len(cliPrefix):]); !ok {
+			return KindCLI, [32]byte{}, false
+		}
+		return KindCLI, sha256.Sum256([]byte(tok)), true
+	}
+	h, ok := hashToken(tok)
+	return KindMiniApp, h, ok
 }
 
 // bearer returns the token of `Authorization: Bearer <token>`. present is
@@ -389,6 +452,7 @@ func (a *Auth) find(ctx context.Context, kind Kind, hash [32]byte) (cached, bool
 	if err != nil || !found {
 		return cached{}, false, err
 	}
+	s = a.markUsed(ctx, hash, s, now)
 	e := cached{user: s.UserID, kind: kind, until: minTime(s.Expires, now.Add(cacheTTL)), expires: s.Expires}
 	a.cacheMu.Lock()
 	if a.gen == gen {
@@ -399,6 +463,34 @@ func (a *Auth) find(ctx context.Context, kind Kind, hash [32]byte) (cached, bool
 	}
 	a.cacheMu.Unlock()
 	return e, true, nil
+}
+
+// markUsed writes a session's last use when it is lastUsedEvery stale, and
+// keeps a CLI's session going while it is used: one renewed more than
+// renewEvery ago lasts CLISessionLife from now. It runs when a lookup went
+// to the database, which a session does at most once per cacheTTL in each
+// process, so it costs a write an hour at most. A failure is only logged:
+// the session works on, and the next lookup tries again.
+func (a *Auth) markUsed(ctx context.Context, hash [32]byte, s Session, now time.Time) Session {
+	var expires time.Time
+	if s.Kind == KindCLI && s.Expires.Sub(now) <= CLISessionLife-renewEvery {
+		expires = now.Add(CLISessionLife)
+	}
+	if expires.IsZero() && !s.LastUsed.IsZero() && now.Sub(s.LastUsed) < lastUsedEvery {
+		return s
+	}
+	found, err := a.sessions.Used(ctx, hash, now, expires)
+	if err != nil {
+		a.log.Warn("write the last use of a session", "error", err)
+		return s
+	}
+	if found {
+		s.LastUsed = now
+		if expires.After(s.Expires) {
+			s.Expires = expires
+		}
+	}
+	return s
 }
 
 // Renew keeps the site session of the request going while it is used. The
@@ -546,13 +638,16 @@ func (a *Auth) unmint(match func(mintedToken) bool) {
 // newSession stores a session for the person that ends at expires and
 // returns the secret that opens it, with its hash. The site's secret lives
 // only in the cookie; a Mini App's is also kept for its launch while it
-// lasts (mint).
-func (a *Auth) newSession(ctx context.Context, userID int64, kind Kind, expires time.Time) (secret string, hash [32]byte, err error) {
+// lasts (mint). Its label and client are the system and the browser the
+// request's User-Agent names, for the list in the settings.
+func (a *Auth) newSession(r *http.Request, userID int64, kind Kind, expires time.Time) (secret string, hash [32]byte, err error) {
 	secret, hash, err = newToken()
 	if err != nil {
 		return "", hash, err
 	}
-	if err := a.sessions.Create(ctx, Session{Hash: hash, UserID: userID, Kind: kind, Created: a.now(), Expires: expires}); err != nil {
+	s := Session{Hash: hash, UserID: userID, Kind: kind, Created: a.now(), Expires: expires}
+	s.Client, s.Label = describeAgent(r.UserAgent())
+	if err := a.sessions.Create(r.Context(), s); err != nil {
 		return "", hash, err
 	}
 	return secret, hash, nil
@@ -618,14 +713,14 @@ func clearCookie(w http.ResponseWriter, name string) {
 }
 
 // Logout ends the session of the cookie and the token of the Authorization
-// header, whichever the request has, clears the cookie and answers 204. A
+// header (a Mini App's or a CLI's), whichever the request has, clears the cookie and answers 204. A
 // request with neither is answered 204 too: the person is signed out either
 // way.
 func (a *Auth) Logout() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var hashes [][32]byte
 		if tok, present := bearer(r); present {
-			if h, ok := hashToken(tok); ok {
+			if _, h, ok := bearerToken(tok); ok {
 				hashes = append(hashes, h)
 			}
 		}

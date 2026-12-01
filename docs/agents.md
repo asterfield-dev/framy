@@ -52,7 +52,7 @@ A device code flow, so it works where the agent runs: a laptop, a container, a s
 
 1. `framy login` calls `POST /auth/device` with `{client, label}`: the client's name and version (`framy-cli/0.1.0-alpha.12`) and a label the CLI makes from the host and the agent it runs under, if it can tell (`Claude Code on MacBook-Pro`). framy answers `{device_code, user_code, verification_uri, verification_uri_complete, expires_in, interval}`. `device_code` is 32 random bytes in base64url. `user_code` is 8 letters of `agentapi.UserCodeAlphabet` (`BCDFGHJKLMNPQRSTVWXZ`: consonants, so no words and no look-alikes), shown as `KXWP-RTMB`; `verification_uri_complete` is `<SITE_URL>/link?c=KXWP-RTMB`.
 2. The CLI prints the link and the code, opens the browser when there is one, and polls `POST /auth/device/token` with `{device_code}` every `interval` seconds. Until the person answers: 400 `authorization_pending`; polling faster: 400 `slow_down` with the new `interval`, and the CLI waits that long; refused: `access_denied`; past 10 minutes: `expired_token`. These four codes follow RFC 8628 on purpose, and they are always JSON, never the limiter's plain-text 429.
-3. On `/link`, a person signed in sees what the device says of itself (its label and client, plainly marked as the device's own words), the country the request came from beside the country of their own browser (both as `CF-IPCountry` says, with a plain warning when they differ), and the code, and connects it with one press; a person not signed in signs in with Telegram first and comes back to the same page. The page asks the person to check that the code matches the one in their terminal. `GET /api/device/{user_code}` gives the page what to show (`agentapi.DeviceRequest`) and `POST /api/device/{user_code}/approve` or `/deny` answers.
+3. On `/link`, a person signed in sees what the device says of itself (its label and client, plainly marked as the device's own words), the country the request came from beside the country of their own browser (both as `CF-IPCountry` says, with a plain warning when they differ), and the code, and connects it with one press; a person not signed in signs in with Telegram first and comes back to the same page. The page asks the person to check that the code matches the one in their terminal. `GET /api/device/{user_code}` gives the page what to show (`agentapi.DeviceRequest`) and `POST /api/device/{user_code}/approve` or `/deny` answers. A code that is unknown, expired or already answered is 404 to all three, except the same answer sent again by the person who gave it, which is 204, so a second press or a retried request is not an error.
 4. The next poll returns `{token, token_type: "Bearer", expires_in, user_id}` once. The token is `fy_` and 43 characters of base64url (32 random bytes); a bearer that starts with `fy_` and is 46 characters long (`agentapi.TokenLen`) is a `cli` session, since a site or Mini App token of 43 characters can start with `fy_` too; framy keeps only the SHA-256 of the whole string, prefix included, as for every session.
 
 Rules:
@@ -81,7 +81,7 @@ Every other route answers a `cli` token 403 `not_for_agents`: the account and it
 
 ## Sessions in the settings
 
-The settings gain "Devices and agents": every session of the person on this stack, browsers, the Mini App and agents alike, with its label, the client, when it was made and last used, and an End button; the session the page itself runs on is marked and has Sign out instead. Sign out everywhere stays where it is. `GET /api/sessions` lists them (`agentapi.Session`), `DELETE /api/sessions/{id}` ends one of the person's own (anyone else's is 404). Both, like the `/api/device` routes, are for the site's and the Mini App's sessions only.
+The settings gain "Devices and agents": every session of the person on this stack, browsers, the Mini App and agents alike, with its label, the client, when it was made and last used, and an End button; the session the page itself runs on is marked and has Sign out instead. Sign out everywhere stays where it is. `GET /api/sessions` lists them, the last used first (`agentapi.Sessions`: `{"sessions": [...]}` of `agentapi.Session`, as `GET /api/jobs` wraps its list), `DELETE /api/sessions/{id}` ends one of the person's own (anyone else's is 404). Both, like the `/api/device` routes, are for the site's and the Mini App's sessions only.
 
 ## The agent API
 
@@ -310,7 +310,7 @@ framy serves its own CLI **(owner)**, from the server itself (**Proposal**):
 
 ## Metrics
 
-`framy_agent_requests_total{route}`, `framy_device_logins_total{result}`, `framy_agent_runs_total{kind,payer}` and the CLI's major version on requests as `framy_agent_clients_total{version}` with only the versions the server serves, so a label never grows without bound.
+`framy_agent_requests_total{route}`, `framy_device_logins_total{result}` (`started`, `approved`, `denied`, `issued`, `expired`, `slow_down`, `error`), `framy_agent_runs_total{kind,payer}` and the CLI's major version on requests as `framy_agent_clients_total{version}` with only the versions the server serves, so a label never grows without bound.
 
 ## Order of the work
 
