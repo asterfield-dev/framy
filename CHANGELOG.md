@@ -20,7 +20,21 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   `effort` is GPT Image's `quality` and Gemini's `thinking_level`, `seed` is
   a whole number where the catalog only says a route takes one. The hourly
   sync logs a parameter the vocabulary does not map (`catalog field not
-  mapped`), so a new one shows up before an agent needs it.
+  mapped`), so a new one shows up before an agent needs it, and one an offer
+  cannot send yet (`catalog field cannot be sent`): a video's own setting on
+  OpenRouter, such as Veo's `negativePrompt`, while the catalog does not know
+  the one upstream it goes under.
+- One function turns an agent's run into the job of an offer, in the
+  composer's order (`catalog.Resolve`): the fast mode, the files by role,
+  the fields, the free plan's locks, the frames and the length the files
+  allow, the defaults, and every field read back with where its value came
+  from. A card's prices come from it, and the quote and the runs will. The
+  site's frames and length now come from the same functions
+  (`catalog.FillFrames`, `catalog.FitDuration`), with the site unchanged.
+- GPT Image on OpenAI says in the catalog that `output_compression` goes
+  only with JPEG or WebP, and that a transparent background needs PNG or
+  WebP (`needs`, a new key of a hand-written parameter). An agent's card
+  states both, and a run that breaks one is refused before a job is made.
 - `GET /api/agent/v1/meta`, `fields`, `models` and `models/{id}`, for anyone.
   A model's card lists who can pay for it, its inputs with their limits, its
   fields with their values, defaults and the price of each value, the pairs
@@ -29,9 +43,10 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   know changes. The list filters by `kind`, `can`, `free` and `max_usd` and
   sorts by `price`, `time` or `name`, the catalog's suggestions first.
 - Every shown model has a short id, the part of its id after the slash
-  (`veo-3.1`), unless the overlay names another (`short_id`). Two shown
-  models that would share one get none, and the sync says so; the catalog
-  is still saved.
+  (`veo-3.1`), unless the overlay names another (`short_id`). When two shown
+  models would share one, the one the overlay names keeps it, else the one
+  OpenRouter listed first; the other gets none, the sync says so, and the
+  catalog is still saved.
 - `framy_agent_requests_total{route}` counts the agent API's requests.
 
 ### Fixed

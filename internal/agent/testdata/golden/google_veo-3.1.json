@@ -13,7 +13,7 @@
     "label": "$2.40"
   },
   "free": false,
-  "card_version": "537b854501387fef",
+  "card_version": "68806b83097a6b00",
   "pay": [
     {
       "source": "openrouter",
@@ -69,21 +69,24 @@
           "usd": 2.4,
           "max_usd": 2.4,
           "shown": 2.4,
-          "label": "$2.40"
+          "label": "$2.40",
+          "offer": "openrouter:google/veo-3.1"
         },
         "4K": {
           "kind": "exact",
           "usd": 3.6,
           "max_usd": 3.6,
           "shown": 3.6,
-          "label": "$3.60"
+          "label": "$3.60",
+          "offer": "openrouter:google/veo-3.1"
         },
         "720p": {
           "kind": "exact",
           "usd": 2.4,
           "max_usd": 2.4,
           "shown": 2.4,
-          "label": "$2.40"
+          "label": "$2.40",
+          "offer": "openrouter:google/veo-3.1"
         }
       }
     },
@@ -104,21 +107,24 @@
           "usd": 1.6,
           "max_usd": 1.6,
           "shown": 1.6,
-          "label": "$1.60"
+          "label": "$1.60",
+          "offer": "openrouter:google/veo-3.1"
         },
         "6": {
           "kind": "exact",
           "usd": 2.4,
           "max_usd": 2.4,
           "shown": 2.4,
-          "label": "$2.40"
+          "label": "$2.40",
+          "offer": "openrouter:google/veo-3.1"
         },
         "8": {
           "kind": "exact",
           "usd": 3.2,
           "max_usd": 3.2,
           "shown": 3.2,
-          "label": "$3.20"
+          "label": "$3.20",
+          "offer": "openrouter:google/veo-3.1"
         }
       }
     },
@@ -136,14 +142,16 @@
           "usd": 2.4,
           "max_usd": 2.4,
           "shown": 2.4,
-          "label": "$2.40"
+          "label": "$2.40",
+          "offer": "openrouter:google/veo-3.1"
         },
         "4": {
           "kind": "exact",
           "usd": 9.6,
           "max_usd": 9.6,
           "shown": 9.6,
-          "label": "$9.60"
+          "label": "$9.60",
+          "offer": "openrouter:google/veo-3.1"
         }
       }
     },
@@ -163,14 +171,16 @@
           "usd": 1.2,
           "max_usd": 1.2,
           "shown": 1.2,
-          "label": "$1.20"
+          "label": "$1.20",
+          "offer": "openrouter:google/veo-3.1"
         },
         "true": {
           "kind": "exact",
           "usd": 2.4,
           "max_usd": 2.4,
           "shown": 2.4,
-          "label": "$2.40"
+          "label": "$2.40",
+          "offer": "openrouter:google/veo-3.1"
         }
       }
     },
@@ -180,11 +190,6 @@
       "min": 0,
       "max": 2147483647,
       "default_from": "provider"
-    },
-    {
-      "name": "avoid",
-      "type": "text",
-      "default_from": "provider"
     }
   ],
   "rules": [
@@ -193,6 +198,9 @@
     "--end needs --start.",
     "Without --aspect, aspect follows the shape of the first input.",
     "Each result of --count is a job of its own, charged on its own."
+  ],
+  "unmapped": [
+    "negativePrompt"
   ],
   "example": "framy video \"a red fox trots through fresh snow at dawn, the camera follows\" --model veo-3.1"
 }

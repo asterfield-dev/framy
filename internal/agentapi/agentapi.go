@@ -501,6 +501,8 @@ type Line struct {
 type Meta struct {
 	API int `json:"api"`
 	// Server is the server's version, and the version of the CLI it serves.
+	// It and MinCLI are written alike, without the tag's v: 0.1.0-alpha.12.
+	// The CLI compares them as semantic versions.
 	Server string `json:"server"`
 	// MinCLI is the oldest CLI version the server still serves.
 	MinCLI          string     `json:"min_cli"`
@@ -556,8 +558,13 @@ type Estimate struct {
 	Shown float64 `json:"shown"`
 	// Label is the figure as the person reads it: "about $0.04".
 	Label string `json:"label"`
-	// Note says why the price is only a floor, for from.
+	// Note says why the price is only a floor, for from; on a card's price
+	// of one value, also what else it is priced at, where that is not the
+	// default ("at --aspect 16:9; 4K does not come at 1:1").
 	Note string `json:"note,omitempty"`
+	// Offer is the offer a card's price of one value is priced on, the
+	// first of the model's offers that takes the value.
+	Offer string `json:"offer,omitempty"`
 	// Discount is the share OpenRouter takes off the listed price, 0.4 for
 	// 40%; ListUSD the listed price.
 	Discount float64 `json:"discount,omitempty"`

@@ -1,0 +1,415 @@
+{
+  "id": "heygen/heygen-video-1",
+  "short_id": "heygen-video-1",
+  "kind": "video",
+  "name": "HeyGen Video",
+  "maker": "HeyGen",
+  "price": {
+    "kind": "exact",
+    "usd": 0,
+    "max_usd": 0,
+    "shown": 0,
+    "label": "free"
+  },
+  "free": true,
+  "payable": true,
+  "suggested": true,
+  "card_version": "365345258f3c901c",
+  "description": "HeyGen Video is a general-purpose video generation model from HeyGen.",
+  "pay": [
+    {
+      "source": "free",
+      "offer": "openrouter:heygen/heygen-video-1",
+      "connected": true,
+      "locks": {
+        "duration": 5,
+        "res": "768p"
+      }
+    },
+    {
+      "source": "openrouter",
+      "offer": "openrouter:heygen/heygen-video-1",
+      "connected": false
+    }
+  ],
+  "inputs": [
+    {
+      "role": "ref",
+      "media": "image",
+      "min": 0,
+      "max": 9
+    },
+    {
+      "role": "start",
+      "media": "image",
+      "min": 0,
+      "max": 1
+    },
+    {
+      "role": "ref",
+      "media": "video",
+      "min": 0,
+      "max": 3,
+      "total_seconds": 15,
+      "max_bytes": 32000000
+    },
+    {
+      "role": "ref",
+      "media": "audio",
+      "min": 0,
+      "max": 3,
+      "max_bytes": 32000000
+    }
+  ],
+  "fields": [
+    {
+      "name": "aspect",
+      "type": "enum",
+      "values": [
+        "21:9",
+        "16:9",
+        "4:3",
+        "1:1",
+        "3:4",
+        "9:16"
+      ],
+      "default": "16:9",
+      "default_from": "input"
+    },
+    {
+      "name": "res",
+      "type": "enum",
+      "values": [
+        "480p",
+        "768p",
+        "1080p",
+        "2K"
+      ],
+      "default": "768p",
+      "default_from": "default",
+      "pricing": true,
+      "prices": {
+        "1080p": {
+          "kind": "exact",
+          "usd": 0.5,
+          "max_usd": 0.5,
+          "shown": 0.5,
+          "label": "$0.50",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "2K": {
+          "kind": "exact",
+          "usd": 0.5,
+          "max_usd": 0.5,
+          "shown": 0.5,
+          "label": "$0.50",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "480p": {
+          "kind": "exact",
+          "usd": 0.1,
+          "max_usd": 0.1,
+          "shown": 0.1,
+          "label": "$0.10",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "768p": {
+          "kind": "exact",
+          "usd": 0.18,
+          "max_usd": 0.18,
+          "shown": 0.18,
+          "label": "$0.18",
+          "offer": "openrouter:heygen/heygen-video-1"
+        }
+      }
+    },
+    {
+      "name": "duration",
+      "type": "enum",
+      "values": [
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30
+      ],
+      "default": 5,
+      "default_from": "default",
+      "pricing": true,
+      "prices": {
+        "10": {
+          "kind": "exact",
+          "usd": 0.36,
+          "max_usd": 0.36,
+          "shown": 0.36,
+          "label": "$0.36",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "11": {
+          "kind": "exact",
+          "usd": 0.396,
+          "max_usd": 0.396,
+          "shown": 0.396,
+          "label": "$0.40",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "12": {
+          "kind": "exact",
+          "usd": 0.432,
+          "max_usd": 0.432,
+          "shown": 0.432,
+          "label": "$0.44",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "13": {
+          "kind": "exact",
+          "usd": 0.468,
+          "max_usd": 0.468,
+          "shown": 0.468,
+          "label": "$0.47",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "14": {
+          "kind": "exact",
+          "usd": 0.504,
+          "max_usd": 0.504,
+          "shown": 0.504,
+          "label": "$0.51",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "15": {
+          "kind": "exact",
+          "usd": 0.54,
+          "max_usd": 0.54,
+          "shown": 0.54,
+          "label": "$0.54",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "16": {
+          "kind": "up_to",
+          "usd": 0.615,
+          "max_usd": 1.2,
+          "shown": 1.2,
+          "label": "up to $1.20",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "17": {
+          "kind": "up_to",
+          "usd": 0.69,
+          "max_usd": 1.275,
+          "shown": 1.275,
+          "label": "up to $1.28",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "18": {
+          "kind": "up_to",
+          "usd": 0.765,
+          "max_usd": 1.35,
+          "shown": 1.35,
+          "label": "up to $1.35",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "19": {
+          "kind": "up_to",
+          "usd": 0.84,
+          "max_usd": 1.425,
+          "shown": 1.425,
+          "label": "up to $1.43",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "20": {
+          "kind": "up_to",
+          "usd": 0.915,
+          "max_usd": 1.5,
+          "shown": 1.5,
+          "label": "up to $1.50",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "21": {
+          "kind": "up_to",
+          "usd": 0.99,
+          "max_usd": 1.575,
+          "shown": 1.575,
+          "label": "up to $1.58",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "22": {
+          "kind": "up_to",
+          "usd": 1.065,
+          "max_usd": 1.65,
+          "shown": 1.65,
+          "label": "up to $1.65",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "23": {
+          "kind": "up_to",
+          "usd": 1.14,
+          "max_usd": 1.725,
+          "shown": 1.725,
+          "label": "up to $1.73",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "24": {
+          "kind": "up_to",
+          "usd": 1.215,
+          "max_usd": 1.8,
+          "shown": 1.8,
+          "label": "up to $1.80",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "25": {
+          "kind": "up_to",
+          "usd": 1.29,
+          "max_usd": 1.875,
+          "shown": 1.875,
+          "label": "up to $1.88",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "26": {
+          "kind": "up_to",
+          "usd": 1.365,
+          "max_usd": 1.95,
+          "shown": 1.95,
+          "label": "up to $1.95",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "27": {
+          "kind": "up_to",
+          "usd": 1.44,
+          "max_usd": 2.025,
+          "shown": 2.025,
+          "label": "up to $2.03",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "28": {
+          "kind": "up_to",
+          "usd": 1.515,
+          "max_usd": 2.1,
+          "shown": 2.1,
+          "label": "up to $2.10",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "29": {
+          "kind": "up_to",
+          "usd": 1.59,
+          "max_usd": 2.175,
+          "shown": 2.175,
+          "label": "up to $2.18",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "30": {
+          "kind": "up_to",
+          "usd": 1.665,
+          "max_usd": 2.25,
+          "shown": 2.25,
+          "label": "up to $2.25",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "5": {
+          "kind": "exact",
+          "usd": 0.18,
+          "max_usd": 0.18,
+          "shown": 0.18,
+          "label": "$0.18",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "6": {
+          "kind": "exact",
+          "usd": 0.216,
+          "max_usd": 0.216,
+          "shown": 0.216,
+          "label": "$0.22",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "7": {
+          "kind": "exact",
+          "usd": 0.252,
+          "max_usd": 0.252,
+          "shown": 0.252,
+          "label": "$0.26",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "8": {
+          "kind": "exact",
+          "usd": 0.288,
+          "max_usd": 0.288,
+          "shown": 0.288,
+          "label": "$0.29",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "9": {
+          "kind": "exact",
+          "usd": 0.324,
+          "max_usd": 0.324,
+          "shown": 0.324,
+          "label": "$0.33",
+          "offer": "openrouter:heygen/heygen-video-1"
+        }
+      }
+    },
+    {
+      "name": "count",
+      "type": "integer",
+      "min": 1,
+      "max": 4,
+      "default": 1,
+      "default_from": "default",
+      "pricing": true,
+      "prices": {
+        "1": {
+          "kind": "exact",
+          "usd": 0.18,
+          "max_usd": 0.18,
+          "shown": 0.18,
+          "label": "$0.18",
+          "offer": "openrouter:heygen/heygen-video-1"
+        },
+        "4": {
+          "kind": "exact",
+          "usd": 0.72,
+          "max_usd": 0.72,
+          "shown": 0.72,
+          "label": "$0.72",
+          "offer": "openrouter:heygen/heygen-video-1"
+        }
+      }
+    },
+    {
+      "name": "seed",
+      "type": "integer",
+      "min": 0,
+      "max": 2147483647,
+      "default_from": "provider"
+    }
+  ],
+  "rules": [
+    "--start and --end do not go with --ref.",
+    "At most 15 files in all.",
+    "Without --aspect, aspect follows the shape of the first input.",
+    "Each result of --count is a job of its own, charged on its own.",
+    "With --pay free, a run sets no field; its locks say what it gets.",
+    "With --pay free, a run takes at most one picture, as --start."
+  ],
+  "example": "framy video \"a red fox trots through fresh snow at dawn, the camera follows\" --model heygen-video-1"
+}

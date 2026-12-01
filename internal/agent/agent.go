@@ -13,6 +13,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,7 +26,9 @@ import (
 )
 
 // MinCLI is the oldest CLI the server serves: the first release with the
-// CLI. A change an older CLI would misread raises it.
+// CLI. A change an older CLI would misread raises it. Meta writes it and
+// the server's version alike, without the tag's v, and the CLI compares
+// them as semantic versions.
 const MinCLI = "0.1.0-alpha.12"
 
 // DefaultCatalogTTL is how often the catalog is read again from the
@@ -120,7 +123,7 @@ func (a *API) meta(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	out := agentapi.Meta{API: agentapi.Version, Server: a.cfg.Version, MinCLI: MinCLI}
+	out := agentapi.Meta{API: agentapi.Version, Server: strings.TrimPrefix(a.cfg.Version, "v"), MinCLI: MinCLI}
 	if !c.synced.IsZero() {
 		at := c.synced.UTC()
 		out.CatalogSyncedAt = &at

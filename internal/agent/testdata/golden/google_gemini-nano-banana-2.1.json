@@ -14,7 +14,7 @@
   },
   "free": false,
   "suggested": true,
-  "card_version": "3114b2081a0e6fe8",
+  "card_version": "9682e3ace255abb4",
   "pay": [
     {
       "source": "gemini",
@@ -91,21 +91,24 @@
           "usd": 0.033624,
           "max_usd": 0.033624,
           "shown": 0.033624,
-          "label": "about $0.034"
+          "label": "about $0.034",
+          "offer": "gemini:gemini-nano-banana-2.1"
         },
         "2K": {
           "kind": "about",
           "usd": 0.050424,
           "max_usd": 0.050424,
           "shown": 0.050424,
-          "label": "about $0.051"
+          "label": "about $0.051",
+          "offer": "gemini:gemini-nano-banana-2.1"
         },
         "4K": {
           "kind": "about",
           "usd": 0.113424,
           "max_usd": 0.113424,
           "shown": 0.113424,
-          "label": "about $0.12"
+          "label": "about $0.12",
+          "offer": "gemini:gemini-nano-banana-2.1"
         }
       }
     },
@@ -133,6 +136,41 @@
         "max"
       ],
       "default_from": "provider",
+      "pricing": true,
+      "prices": {
+        "high": {
+          "kind": "about",
+          "usd": 0.035304,
+          "max_usd": 0.035304,
+          "shown": 0.035304,
+          "label": "about $0.036",
+          "offer": "gemini:gemini-nano-banana-2.1"
+        },
+        "low": {
+          "kind": "about",
+          "usd": 0.034044,
+          "max_usd": 0.034044,
+          "shown": 0.034044,
+          "label": "about $0.035",
+          "offer": "gemini:gemini-nano-banana-2.1"
+        },
+        "max": {
+          "kind": "about",
+          "usd": 0.036984,
+          "max_usd": 0.036984,
+          "shown": 0.036984,
+          "label": "about $0.037",
+          "offer": "gemini:gemini-nano-banana-2.1"
+        },
+        "medium": {
+          "kind": "about",
+          "usd": 0.034464,
+          "max_usd": 0.034464,
+          "shown": 0.034464,
+          "label": "about $0.035",
+          "offer": "gemini:gemini-nano-banana-2.1"
+        }
+      },
       "sources": [
         "gemini"
       ]
@@ -151,14 +189,16 @@
           "usd": 0.033624,
           "max_usd": 0.033624,
           "shown": 0.033624,
-          "label": "about $0.034"
+          "label": "about $0.034",
+          "offer": "gemini:gemini-nano-banana-2.1"
         },
         "6": {
           "kind": "about",
           "usd": 0.201744,
           "max_usd": 0.201744,
           "shown": 0.201744,
-          "label": "about $0.21"
+          "label": "about $0.21",
+          "offer": "gemini:gemini-nano-banana-2.1"
         }
       }
     },
@@ -202,6 +242,7 @@
     }
   ],
   "rules": [
+    "The prices of --input-detail are for one 1024x1024 picture as --ref.",
     "Without --aspect, aspect follows the shape of the first input.",
     "Each result of --count is a job of its own, charged on its own."
   ],

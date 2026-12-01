@@ -12,7 +12,7 @@
     "label": "$0.70"
   },
   "free": false,
-  "card_version": "9e2ba0e15b0cfd50",
+  "card_version": "866080ba24b4a716",
   "pay": [
     {
       "source": "openrouter",
@@ -91,21 +91,24 @@
           "usd": 1.4,
           "max_usd": 1.4,
           "shown": 1.4,
-          "label": "$1.40"
+          "label": "$1.40",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "480p": {
           "kind": "exact",
           "usd": 0.34,
           "max_usd": 0.34,
           "shown": 0.34,
-          "label": "$0.34"
+          "label": "$0.34",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "720p": {
           "kind": "exact",
           "usd": 0.7,
           "max_usd": 0.7,
           "shown": 0.7,
-          "label": "$0.70"
+          "label": "$0.70",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         }
       }
     },
@@ -152,203 +155,232 @@
           "usd": 1.4,
           "max_usd": 1.4,
           "shown": 1.4,
-          "label": "$1.40"
+          "label": "$1.40",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "11": {
           "kind": "exact",
           "usd": 1.54,
           "max_usd": 1.54,
           "shown": 1.54,
-          "label": "$1.54"
+          "label": "$1.54",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "12": {
           "kind": "exact",
           "usd": 1.68,
           "max_usd": 1.68,
           "shown": 1.68,
-          "label": "$1.68"
+          "label": "$1.68",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "13": {
           "kind": "exact",
           "usd": 1.82,
           "max_usd": 1.82,
           "shown": 1.82,
-          "label": "$1.82"
+          "label": "$1.82",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "14": {
           "kind": "exact",
           "usd": 1.96,
           "max_usd": 1.96,
           "shown": 1.96,
-          "label": "$1.96"
+          "label": "$1.96",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "15": {
           "kind": "exact",
           "usd": 2.1,
           "max_usd": 2.1,
           "shown": 2.1,
-          "label": "$2.10"
+          "label": "$2.10",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "16": {
           "kind": "exact",
           "usd": 2.24,
           "max_usd": 2.24,
           "shown": 2.24,
-          "label": "$2.24"
+          "label": "$2.24",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "17": {
           "kind": "exact",
           "usd": 2.38,
           "max_usd": 2.38,
           "shown": 2.38,
-          "label": "$2.38"
+          "label": "$2.38",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "18": {
           "kind": "exact",
           "usd": 2.52,
           "max_usd": 2.52,
           "shown": 2.52,
-          "label": "$2.52"
+          "label": "$2.52",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "19": {
           "kind": "exact",
           "usd": 2.66,
           "max_usd": 2.66,
           "shown": 2.66,
-          "label": "$2.66"
+          "label": "$2.66",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "2": {
           "kind": "exact",
           "usd": 0.28,
           "max_usd": 0.28,
           "shown": 0.28,
-          "label": "$0.28"
+          "label": "$0.28",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "20": {
           "kind": "exact",
           "usd": 2.8,
           "max_usd": 2.8,
           "shown": 2.8,
-          "label": "$2.80"
+          "label": "$2.80",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "21": {
           "kind": "exact",
           "usd": 2.94,
           "max_usd": 2.94,
           "shown": 2.94,
-          "label": "$2.94"
+          "label": "$2.94",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "22": {
           "kind": "exact",
           "usd": 3.08,
           "max_usd": 3.08,
           "shown": 3.08,
-          "label": "$3.08"
+          "label": "$3.08",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "23": {
           "kind": "exact",
           "usd": 3.22,
           "max_usd": 3.22,
           "shown": 3.22,
-          "label": "$3.22"
+          "label": "$3.22",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "24": {
           "kind": "exact",
           "usd": 3.36,
           "max_usd": 3.36,
           "shown": 3.36,
-          "label": "$3.36"
+          "label": "$3.36",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "25": {
           "kind": "exact",
           "usd": 3.5,
           "max_usd": 3.5,
           "shown": 3.5,
-          "label": "$3.50"
+          "label": "$3.50",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "26": {
           "kind": "exact",
           "usd": 3.64,
           "max_usd": 3.64,
           "shown": 3.64,
-          "label": "$3.64"
+          "label": "$3.64",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "27": {
           "kind": "exact",
           "usd": 3.78,
           "max_usd": 3.78,
           "shown": 3.78,
-          "label": "$3.78"
+          "label": "$3.78",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "28": {
           "kind": "exact",
           "usd": 3.92,
           "max_usd": 3.92,
           "shown": 3.92,
-          "label": "$3.92"
+          "label": "$3.92",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "29": {
           "kind": "exact",
           "usd": 4.06,
           "max_usd": 4.06,
           "shown": 4.06,
-          "label": "$4.06"
+          "label": "$4.06",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "3": {
           "kind": "exact",
           "usd": 0.42,
           "max_usd": 0.42,
           "shown": 0.42,
-          "label": "$0.42"
+          "label": "$0.42",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "30": {
           "kind": "exact",
           "usd": 4.2,
           "max_usd": 4.2,
           "shown": 4.2,
-          "label": "$4.20"
+          "label": "$4.20",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "4": {
           "kind": "exact",
           "usd": 0.56,
           "max_usd": 0.56,
           "shown": 0.56,
-          "label": "$0.56"
+          "label": "$0.56",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "5": {
           "kind": "exact",
           "usd": 0.7,
           "max_usd": 0.7,
           "shown": 0.7,
-          "label": "$0.70"
+          "label": "$0.70",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "6": {
           "kind": "exact",
           "usd": 0.84,
           "max_usd": 0.84,
           "shown": 0.84,
-          "label": "$0.84"
+          "label": "$0.84",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "7": {
           "kind": "exact",
           "usd": 0.98,
           "max_usd": 0.98,
           "shown": 0.98,
-          "label": "$0.98"
+          "label": "$0.98",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "8": {
           "kind": "exact",
           "usd": 1.12,
           "max_usd": 1.12,
           "shown": 1.12,
-          "label": "$1.12"
+          "label": "$1.12",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "9": {
           "kind": "exact",
           "usd": 1.26,
           "max_usd": 1.26,
           "shown": 1.26,
-          "label": "$1.26"
+          "label": "$1.26",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         }
       }
     },
@@ -366,14 +398,16 @@
           "usd": 0.7,
           "max_usd": 0.7,
           "shown": 0.7,
-          "label": "$0.70"
+          "label": "$0.70",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         },
         "4": {
           "kind": "exact",
           "usd": 2.8,
           "max_usd": 2.8,
           "shown": 2.8,
-          "label": "$2.80"
+          "label": "$2.80",
+          "offer": "openrouter:alibaba/wan-3.0-prime"
         }
       }
     },

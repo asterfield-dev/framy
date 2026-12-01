@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,13 +15,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
-	catalogfiles "github.com/asterfield-dev/framy/catalog"
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/catalog"
+	"github.com/asterfield-dev/framy/internal/catalog/catalogtest"
 	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/web"
@@ -28,59 +28,12 @@ import (
 
 var update = flag.Bool("update", false, "write the golden cards anew")
 
-// The catalog's fixtures: OpenRouter's answers of 27 October 2026.
-const fixtures = "../catalog/testdata/openrouter"
-
-var (
-	fixtureOnce  sync.Once
-	fixtureSnap  catalog.Snapshot
-	fixtureFiles catalog.Files
-	fixtureErr   error
-)
-
-// fixture builds the catalog from the fixtures and the embedded files, as
-// the sync does. Seedance 2.5 lists -1 among its lengths, as OpenRouter has
-// since November: the model picks the length.
+// fixture is the catalog built from OpenRouter's answers of 27 October
+// 2026 and the embedded files, as the sync builds it (catalogtest.Built).
 func fixture(t *testing.T) (catalog.Snapshot, catalog.Vocabulary) {
 	t.Helper()
-	fixtureOnce.Do(func() {
-		listing := map[string]string{"/api/v1/models": "models.json", "/api/v1/images/models": "images.json", "/api/v1/videos/models": "videos.json"}
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if name, ok := listing[r.URL.Path]; ok {
-				http.ServeFile(w, r, filepath.Join(fixtures, name))
-				return
-			}
-			id, ok := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/images/models/"), "/endpoints")
-			if !ok {
-				http.NotFound(w, r)
-				return
-			}
-			http.ServeFile(w, r, filepath.Join(fixtures, "endpoints", strings.ReplaceAll(id, "/", "_")+".json"))
-		}))
-		defer srv.Close()
-		var up catalog.Upstream
-		up, fixtureErr = (&catalog.OpenRouterSource{Base: srv.URL + "/api/v1", HTTP: srv.Client(), Parallel: 4}).Fetch(context.Background())
-		if fixtureErr != nil {
-			return
-		}
-		for i, of := range up.Offers {
-			if of.ID == "openrouter:bytedance/seedance-2.5" {
-				d := of.Params["duration"]
-				d.Values = append([]any{-1.0}, d.Values...)
-				of.Params = cloneParams(of.Params)
-				of.Params["duration"] = d
-				up.Offers[i] = of
-			}
-		}
-		if fixtureFiles, fixtureErr = catalog.LoadFiles(catalogfiles.FS); fixtureErr != nil {
-			return
-		}
-		fixtureSnap = catalog.Build(up, fixtureFiles, time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC))
-	})
-	if fixtureErr != nil {
-		t.Fatal(fixtureErr)
-	}
-	return fixtureSnap, fixtureFiles.Vocabulary
+	snap, files := catalogtest.Built(t)
+	return snap, files.Vocabulary
 }
 
 func cloneParams(p map[string]catalog.Param) map[string]catalog.Param {
@@ -93,17 +46,7 @@ func cloneParams(p map[string]catalog.Param) map[string]catalog.Param {
 
 // shownOnly is the catalog as the database gives it: shown models with
 // their shown offers.
-func shownOnly(models []catalog.Model) []catalog.Model {
-	var out []catalog.Model
-	for _, m := range models {
-		if !m.Shown() {
-			continue
-		}
-		m.Offers = slices.DeleteFunc(slices.Clone(m.Offers), func(of catalog.Offer) bool { return of.Hidden != "" })
-		out = append(out, m)
-	}
-	return out
-}
+func shownOnly(models []catalog.Model) []catalog.Model { return catalogtest.Shown(models) }
 
 type fakeStore struct {
 	models  []catalog.Model
@@ -182,35 +125,50 @@ func (h *harness) decode(path string, signedIn bool, v any) {
 }
 
 // The golden cards: every sentence, value, default and price a card says
-// of the models #67 names, for nobody signed in.
+// of the models #67 names, for nobody signed in; and as a person sees two:
+// GPT Image with their OpenAI key, and HeyGen on the free plan with a video
+// slot left.
 func TestGoldenCards(t *testing.T) {
 	h := newHarness(t, Config{})
 	for _, id := range []string{
 		"google/veo-3.1", "openai/gpt-image-2.6-flare", "google/gemini-nano-banana-2.1",
 		"bytedance/seedance-2.5", "black-forest-labs/flux-video-upscale", "alibaba/wan-3.0", "alibaba/wan-3.0-prime",
 	} {
-		code, body := h.get("models/"+id, false)
-		if code != http.StatusOK {
-			t.Fatalf("%s: %d %s", id, code, body)
-		}
-		var pretty bytes.Buffer
-		if err := json.Indent(&pretty, body, "", "  "); err != nil {
+		golden(t, h, id, false, strings.ReplaceAll(id, "/", "_"))
+	}
+	conn := keys.Connection{Provider: catalog.OpenAI, Last4: "x7Qk", Status: keys.Valid}
+	person := newHarness(t, Config{Keys: fakeKeys{conn}, Allowance: fakeAllowance{
+		Images: free.Meter{Used: 2, Limit: 5}, Videos: free.Meter{Used: 0, Limit: 1},
+	}})
+	golden(t, person, "openai/gpt-image-2.6-flare", true, "person-with-openai-key_openai_gpt-image-2.6-flare")
+	golden(t, person, "heygen/heygen-video-1", true, "person-on-free-plan_heygen_heygen-video-1")
+}
+
+// golden compares the card of a model with testdata/golden/<name>.json, or
+// writes it there with -update.
+func golden(t *testing.T, h *harness, id string, signedIn bool, name string) {
+	t.Helper()
+	code, body := h.get("models/"+id, signedIn)
+	if code != http.StatusOK {
+		t.Fatalf("%s: %d %s", id, code, body)
+	}
+	var pretty bytes.Buffer
+	if err := json.Indent(&pretty, body, "", "  "); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join("testdata", "golden", name+".json")
+	if *update {
+		if err := os.WriteFile(path, pretty.Bytes(), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		path := filepath.Join("testdata", "golden", strings.ReplaceAll(id, "/", "_")+".json")
-		if *update {
-			if err := os.WriteFile(path, pretty.Bytes(), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			continue
-		}
-		want, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatalf("%v; run go test ./internal/agent -run TestGoldenCards -update", err)
-		}
-		if !bytes.Equal(pretty.Bytes(), want) {
-			t.Errorf("the card of %s changed; check it and run with -update:\n%s", id, pretty.String())
-		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("%v; run go test ./internal/agent -run TestGoldenCards -update", err)
+	}
+	if !bytes.Equal(pretty.Bytes(), want) {
+		t.Errorf("the card %s changed; check it and run with -update:\n%s", name, pretty.String())
 	}
 }
 
@@ -235,8 +193,14 @@ func TestEveryCard(t *testing.T) {
 				t.Errorf("%s: %q", c.ID, r)
 			}
 		}
-		if len(c.Unmapped) > 0 {
-			t.Errorf("%s: unmapped %v", c.ID, c.Unmapped)
+		// What the fixtures leave unsendable (no upstream named) is listed,
+		// and nothing else.
+		unmapped := slices.Clone(c.Unmapped)
+		for _, o := range vw.offers {
+			unmapped = slices.DeleteFunc(unmapped, func(p string) bool { return slices.Contains(o.om.Unsendable, p) })
+		}
+		if len(unmapped) > 0 {
+			t.Errorf("%s: unmapped %v", c.ID, unmapped)
 		}
 		for _, f := range c.Fields {
 			switch {
@@ -481,7 +445,7 @@ func TestMetaAndFields(t *testing.T) {
 	h := newHarness(t, Config{Version: "v0.1.0-alpha.12"})
 	var m agentapi.Meta
 	h.decode("meta", false, &m)
-	if m.API != agentapi.Version || m.Server != "v0.1.0-alpha.12" || m.MinCLI != MinCLI || m.CatalogSyncedAt == nil {
+	if m.API != agentapi.Version || m.Server != "0.1.0-alpha.12" || m.MinCLI != MinCLI || m.CatalogSyncedAt == nil {
 		t.Fatalf("meta %+v", m)
 	}
 	var f agentapi.Fields
@@ -534,12 +498,67 @@ func TestTheVocabularyIsTheContracts(t *testing.T) {
 		t.Fatalf("seed %v..%v, count %v", *seed.Min, *seed.Max, count.Several)
 	}
 	if catalog.CodeUnsupportedField != agentapi.ErrUnsupportedField || catalog.CodeBadValue != agentapi.ErrBadValue ||
-		agentapi.ExitCode(catalog.CodeWrongInputs) != agentapi.ExitRefused {
+		agentapi.ExitCode(catalog.CodeWrongInputs) != agentapi.ExitRefused || agentapi.ExitCode(catalog.CodeNotFree) != agentapi.ExitMoney ||
+		agentapi.ExitCode(catalog.CodeCannotContinue) != agentapi.ExitRefused {
 		t.Fatal("the mapping's error codes are not the contract's")
+	}
+	if catalog.SetByYou != agentapi.SetByYou || catalog.SetByPlan != agentapi.SetByPlan || catalog.DefaultFromFramy != agentapi.SetByDefault ||
+		catalog.DefaultFromInput != agentapi.SetByInput || catalog.DefaultFromProvider != agentapi.SetByProvider {
+		t.Fatal("where a value came from is not in the contract's words")
 	}
 	for _, from := range []string{catalog.DefaultFromFramy, catalog.DefaultFromInput, catalog.DefaultFromProvider} {
 		if !slices.Contains([]string{agentapi.SetByDefault, agentapi.SetByInput, agentapi.SetByProvider}, from) {
 			t.Fatalf("default from %s", from)
 		}
+	}
+}
+
+// max_usd keeps a model only when the most a run at the defaults can cost
+// is known and within it: an unknown price has no figure, and a from price
+// only a floor.
+func TestABudgetNeedsACeiling(t *testing.T) {
+	for _, tc := range []struct {
+		e    *agentapi.Estimate
+		want bool
+	}{
+		{nil, false},
+		{&agentapi.Estimate{Kind: agentapi.EstimateUnknown}, false},
+		{&agentapi.Estimate{Kind: agentapi.EstimateFrom, USD: 0.1, MaxUSD: 0.1}, false},
+		{&agentapi.Estimate{Kind: agentapi.EstimateAbout, USD: 0.1, MaxUSD: 0.1}, true},
+		{&agentapi.Estimate{Kind: agentapi.EstimateUpTo, USD: 0.1, MaxUSD: 0.6}, false},
+		{&agentapi.Estimate{Kind: agentapi.EstimateExact, USD: 0.5, MaxUSD: 0.5}, true},
+	} {
+		if got := withinBudget(tc.e, 0.5); got != tc.want {
+			t.Errorf("%+v within $0.50 = %v", tc.e, got)
+		}
+	}
+}
+
+// The version covers the ways to pay as every agent sees them, and not who
+// is connected with which key.
+func TestCardVersionCoversThePay(t *testing.T) {
+	snap, v := fixture(t)
+	c := build(shownOnly(snap.Models), v).byID["heygen/heygen-video-1"].card
+	if c.Pay[0].Source != agentapi.PayFree {
+		t.Fatalf("pay %+v", c.Pay)
+	}
+	version := func(edit func(*agentapi.Card)) string {
+		x := c
+		x.Pay = slices.Clone(c.Pay)
+		x.Pay[0].Locks = maps.Clone(c.Pay[0].Locks)
+		edit(&x)
+		return versionOf(x)
+	}
+	if version(func(*agentapi.Card) {}) != c.CardVersion {
+		t.Fatal("the same card gave another version")
+	}
+	if version(func(x *agentapi.Card) { x.Pay[0].Locks["duration"] = 10 }) == c.CardVersion {
+		t.Fatal("other locks kept the version")
+	}
+	if version(func(x *agentapi.Card) { x.Pay[1].Only = []string{"seed"} }) == c.CardVersion {
+		t.Fatal("another only kept the version")
+	}
+	if version(func(x *agentapi.Card) { x.Pay[1].Connected, x.Pay[1].Last4, x.Pay[1].Status = true, "x7Qk", "valid" }) != c.CardVersion {
+		t.Fatal("a connection changed the version")
 	}
 }

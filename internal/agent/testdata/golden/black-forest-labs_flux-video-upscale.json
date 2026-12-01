@@ -12,7 +12,7 @@
     "label": "about $0.77"
   },
   "free": false,
-  "card_version": "6a39c4d6eb459e9b",
+  "card_version": "5d0e493bfb16a2fd",
   "description": "FLUX Video Upscale is a video upscaling model from Black Forest Labs.",
   "pay": [
     {
@@ -46,14 +46,16 @@
           "usd": 0.769042969,
           "max_usd": 0.769042969,
           "shown": 0.769042969,
-          "label": "about $0.77"
+          "label": "about $0.77",
+          "offer": "openrouter:black-forest-labs/flux-video-upscale"
         },
         "4": {
           "kind": "about",
           "usd": 3.076171875,
           "max_usd": 3.076171875,
           "shown": 3.076171875,
-          "label": "about $3.08"
+          "label": "about $3.08",
+          "offer": "openrouter:black-forest-labs/flux-video-upscale"
         }
       }
     },
@@ -71,14 +73,16 @@
           "usd": 0.43258667,
           "max_usd": 0.43258667,
           "shown": 0.43258667,
-          "label": "about $0.44"
+          "label": "about $0.44",
+          "offer": "openrouter:black-forest-labs/flux-video-upscale"
         },
         "3": {
           "kind": "about",
           "usd": 1.73034668,
           "max_usd": 1.73034668,
           "shown": 1.73034668,
-          "label": "about $1.74"
+          "label": "about $1.74",
+          "offer": "openrouter:black-forest-labs/flux-video-upscale"
         }
       }
     },
@@ -98,14 +102,16 @@
           "usd": 1.098632813,
           "max_usd": 1.098632813,
           "shown": 1.098632813,
-          "label": "about $1.10"
+          "label": "about $1.10",
+          "offer": "openrouter:black-forest-labs/flux-video-upscale"
         },
         "precise": {
           "kind": "about",
           "usd": 0.769042969,
           "max_usd": 0.769042969,
           "shown": 0.769042969,
-          "label": "about $0.77"
+          "label": "about $0.77",
+          "offer": "openrouter:black-forest-labs/flux-video-upscale"
         }
       }
     }

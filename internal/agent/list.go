@@ -125,9 +125,7 @@ func (f filter) keeps(s agentapi.ModelSummary) bool {
 		return false
 	case f.free != nil && s.Free != *f.free:
 		return false
-	case !math.IsNaN(f.maxUSD) && (s.Price == nil || s.Price.Kind == agentapi.EstimateUnknown || s.Price.MaxUSD > f.maxUSD+1e-12):
-		// The most a run at the defaults can cost: an unknown price fits no
-		// bound.
+	case !math.IsNaN(f.maxUSD) && !withinBudget(s.Price, f.maxUSD):
 		return false
 	}
 	for _, c := range f.can {
@@ -136,6 +134,16 @@ func (f filter) keeps(s agentapi.ModelSummary) bool {
 		}
 	}
 	return true
+}
+
+// withinBudget reports whether the most a run at the defaults can cost is
+// known and at most max: an unknown price has no figure, and a from price
+// only a floor.
+func withinBudget(e *agentapi.Estimate, max float64) bool {
+	if e == nil || e.Kind == agentapi.EstimateUnknown || e.Kind == agentapi.EstimateFrom {
+		return false
+	}
+	return e.MaxUSD <= max+1e-12
 }
 
 // order is the list's order: the one asked for, else the catalog's
