@@ -99,6 +99,9 @@ type New struct {
 	// BatchFrames is the frame of each result the job makes, in order.
 	Batch       string
 	BatchFrames []int32
+	// Deliver: the run asked for its results in the person's DM, as a run of
+	// the agent API may (surface cli); the person's own switch still wins.
+	Deliver bool
 }
 
 // TelegramUpdate is the dedupe key of a job a Telegram update starts.

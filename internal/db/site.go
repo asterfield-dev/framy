@@ -37,8 +37,9 @@ type SiteResult struct {
 }
 
 // SiteResults are the jobs this stack's site made that ended done after
-// since and that no sender has taken, oldest first, at most limit of them. A
-// deleted job is left out.
+// since and that no sender has taken, oldest first, at most limit of them,
+// and the runs of the agent API that asked for the DM (surface cli,
+// deliver). A deleted job is left out.
 //
 // The jobs of one press come together, after its last job ended, and next
 // to each other: a press is held back while one of its jobs has not ended,
@@ -51,16 +52,16 @@ func (s *Store) SiteResults(ctx context.Context, since time.Time, limit int) ([]
 	rows, err := s.pool.Query(ctx, `
 		WITH press AS (
 			SELECT b.user_id, b.batch, max(b.finished_at) AS last_end FROM job b
-			WHERE b.surface = 'site' AND b.batch IS NOT NULL AND b.stack = $3 AND b.finished_at > $1
+			WHERE (b.surface = 'site' OR (b.surface = 'cli' AND b.deliver)) AND b.batch IS NOT NULL AND b.stack = $3 AND b.finished_at > $1
 			GROUP BY b.user_id, b.batch
 		), ended AS (
 			SELECT j.id, j.finished_at AS at FROM job j
-			WHERE j.surface = 'site' AND j.status = 'done' AND j.deleted_at IS NULL AND j.stack = $3
+			WHERE (j.surface = 'site' OR (j.surface = 'cli' AND j.deliver)) AND j.status = 'done' AND j.deleted_at IS NULL AND j.stack = $3
 			  AND j.batch IS NULL AND j.finished_at > $1
 			UNION ALL
 			SELECT j.id, p.last_end FROM press p
 			JOIN job j ON j.user_id = p.user_id AND j.batch = p.batch
-			WHERE j.surface = 'site' AND j.status = 'done' AND j.deleted_at IS NULL AND j.stack = $3
+			WHERE (j.surface = 'site' OR (j.surface = 'cli' AND j.deliver)) AND j.status = 'done' AND j.deleted_at IS NULL AND j.stack = $3
 		)
 		SELECT j.id, j.user_id, j.prompt, j.kind, COALESCE(m.name, o.name, j.model_id), COALESCE(p.deliver_to_telegram, true),
 		       COALESCE(j.batch, ''), j.batch_frames

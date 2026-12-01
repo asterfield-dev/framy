@@ -52,7 +52,8 @@ type State struct {
 
 	// Model, Prompt and Settings are what was asked for: the model's id, the
 	// person's words and the settings the run went with, defaults included.
-	// Surface is where it was asked: site, mini_app, group or dm.
+	// Surface is where it was asked: site, mini_app, group, dm, guest or
+	// cli.
 	Model    string
 	Prompt   string
 	Settings map[string]any
@@ -61,6 +62,8 @@ type State struct {
 	// empty for a job of its own; BatchFrames is the frame of each result.
 	Batch       string
 	BatchFrames []int32
+	// Deliver: a run of the agent API asked for its results in the DM.
+	Deliver bool
 
 	CreatedAt  time.Time
 	FinishedAt *time.Time
@@ -173,7 +176,7 @@ type pgData struct{ pool *pgxpool.Pool }
 const stateColumns = `id, event_seq, status, kind, offer_id, free, error_class, COALESCE(provider_message, error), retry_at,
 	estimate_usd::float8, estimate, actual_usd::float8,
 	currency, fx_rate::float8, fx_date, created_at, finished_at, grounding,
-	model_id, prompt, settings, surface, COALESCE(batch, ''), batch_frames, provider_message IS NOT NULL`
+	model_id, prompt, settings, surface, COALESCE(batch, ''), batch_frames, provider_message IS NOT NULL, deliver`
 
 func scanState(row pgx.Row) (State, error) {
 	var (
@@ -190,7 +193,7 @@ func scanState(row pgx.Row) (State, error) {
 		&s.ID, &s.Seq, &s.Status, &s.Kind, &s.Offer, &s.Free, &errCls, &errText, &s.RetryAt,
 		&s.EstimateUSD, &estim, &s.ActualUSD,
 		&cur, &rate, &s.FXDate, &s.CreatedAt, &s.FinishedAt, &ground,
-		&s.Model, &s.Prompt, &settings, &s.Surface, &s.Batch, &s.BatchFrames, &s.Said)
+		&s.Model, &s.Prompt, &settings, &s.Surface, &s.Batch, &s.BatchFrames, &s.Said, &s.Deliver)
 	if err != nil {
 		return State{}, err
 	}
