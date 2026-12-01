@@ -18,11 +18,6 @@ type Sheets interface {
 	Sheet(ctx context.Context, userID int64, req storage.SheetRequest, gate storage.Gate) (storage.Sheet, error)
 }
 
-// sheetDeadline bounds the drawing of one sheet, which a client that left
-// does not stop: asking again finds it kept. It stays under the route's
-// write deadline.
-const sheetDeadline = 150 * time.Second
-
 // sheetSides is the long side of a cell, in px, at each density.
 var sheetSides = map[string]int{
 	agentapi.DensityLow:  192,
@@ -56,9 +51,10 @@ func (a *API) sheet(w http.ResponseWriter, r *http.Request) {
 		storageDown(w)
 		return
 	}
-	// The drawing outlives a client that leaves, so the slot it waits for
-	// is given up only when the client leaves first.
-	ctx, cancel := context.WithTimeout(a.bg, sheetDeadline)
+	// The drawing outlives a client that leaves, so asking again finds the
+	// sheet; the slot it waits for is given up only when the client leaves
+	// first. The store bounds the drawing by the size of its files.
+	ctx, cancel := context.WithTimeout(a.bg, a.cfg.UploadWait+storage.SheetTimeLimit)
 	defer cancel()
 	gate := func(ctx context.Context) (func(), error) { return a.clipSlot(ctx, r.Context()) }
 	sh, err := a.cfg.Sheets.Sheet(ctx, user, req, gate)
@@ -154,30 +150,36 @@ func (a *API) sheetError(r *http.Request, err error) *apiError {
 		e := newError(http.StatusServiceUnavailable, codeBusy, "clips are being worked on; try again in a moment")
 		e.retryAfter = 3 * time.Second
 		return e
-	case errors.Is(err, storage.ErrNotFound):
-		return newError(http.StatusNotFound, codeNotFound, "no such run or file of yours")
-	case errors.Is(err, storage.ErrRunActive):
-		return newError(http.StatusConflict, codeJobActive, "the run has not finished; ask for its sheet once it has")
-	case errors.Is(err, storage.ErrNoResults):
-		return newError(http.StatusNotFound, codeNotFound, "the run made no files")
-	case errors.Is(err, storage.ErrNoPicture):
-		return newError(http.StatusUnprocessableEntity, codeUnsupportedType, "a sheet shows pictures and clips, not sounds or other sheets")
-	case errors.Is(err, storage.ErrTooManyCells):
-		return badRequest("", fmt.Sprintf("a sheet shows at most %d files; the run made more", agentapi.SheetCellsMax))
-	case errors.Is(err, media.ErrTooLarge), errors.Is(err, media.ErrVideoTooLarge):
-		return newError(http.StatusUnprocessableEntity, codePictureTooLarge, "the file has too many pixels for a sheet")
-	case errors.Is(err, media.ErrUnsupported), errors.Is(err, media.ErrUnsupportedVideo):
-		return newError(http.StatusUnprocessableEntity, codeUnsupportedType, "a sheet cannot show the file")
-	case errors.Is(err, media.ErrUnreadable), errors.Is(err, media.ErrUnreadableVideo):
-		return newError(http.StatusUnprocessableEntity, codeUnreadable, "the file cannot be read")
 	case errors.Is(err, context.Canceled):
 		e := newError(http.StatusServiceUnavailable, codeShuttingDown, "framy restarted while the sheet was drawn; ask again")
 		e.retryAfter = 10 * time.Second
 		return e
 	case errors.Is(err, context.DeadlineExceeded):
-		e := newError(http.StatusServiceUnavailable, codeBusy, "the sheet took too long; try again, or with fewer frames")
-		e.retryAfter = 10 * time.Second
+		// The drawing's time, or a subprocess's: a file that can be read
+		// may go through when framy is less busy.
+		e := newError(http.StatusServiceUnavailable, codeBusy, "the sheet took too long; try again later, or with fewer files")
+		e.retryAfter = 30 * time.Second
 		return e
+	case errors.Is(err, storage.ErrNotFound):
+		return newError(http.StatusNotFound, codeNotFound, "no such run or file of yours")
+	case errors.Is(err, storage.ErrRunActive):
+		return newError(http.StatusConflict, codeJobActive, "the run has not finished; ask for its sheet once it has")
+	case errors.Is(err, storage.ErrNoResults):
+		return newError(http.StatusUnprocessableEntity, agentapi.ErrNoResults, "the run ended without a file to show")
+	case errors.Is(err, storage.ErrNoPicture):
+		return newError(http.StatusUnprocessableEntity, codeUnsupportedType, "a sheet shows pictures and clips, not sounds or other sheets")
+	case errors.Is(err, storage.ErrTooManyCells):
+		return badRequest("", fmt.Sprintf("a sheet shows at most %d files", agentapi.SheetCellsMax))
+	case errors.Is(err, storage.ErrTooBig):
+		return newError(http.StatusRequestEntityTooLarge, codeTooLarge, "the file is too big for a sheet")
+	case errors.Is(err, media.ErrTooLarge):
+		return newError(http.StatusRequestEntityTooLarge, codePictureTooLarge, "the picture has too many pixels; the limit is 64 megapixels")
+	case errors.Is(err, media.ErrVideoTooLarge):
+		return newError(http.StatusRequestEntityTooLarge, codeFrameTooLarge, "the clip's frames have too many pixels; the limit is 64 megapixels")
+	case errors.Is(err, media.ErrUnsupported), errors.Is(err, media.ErrUnsupportedVideo):
+		return newError(http.StatusUnprocessableEntity, codeUnsupportedType, "a sheet cannot show the file")
+	case errors.Is(err, media.ErrUnreadable), errors.Is(err, media.ErrUnreadableVideo):
+		return newError(http.StatusUnprocessableEntity, codeUnreadable, "the file cannot be read")
 	}
 	return a.internalError(r, err)
 }

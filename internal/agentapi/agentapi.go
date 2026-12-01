@@ -172,6 +172,7 @@ const (
 	ErrWaitTimeout      = "wait_timeout"      // CLI only: the wait ended and runs go on; CLIError.Runs
 	ErrCancelled        = "cancelled"         // a job was cancelled, by the person or the agent
 	ErrExpired          = "expired"           // a job ended because the provider did not finish in time
+	ErrNoResults        = "no_results"        // POST sheets: the run ended without a file to show
 
 	ErrAuthorizationPending = "authorization_pending"
 	ErrSlowDown             = "slow_down"
@@ -211,6 +212,7 @@ var exitCodes = map[string]int{
 	ErrWaitTimeout:          ExitWaitTimeout,
 	ErrCancelled:            ExitFailed,
 	ErrExpired:              ExitFailed,
+	ErrNoResults:            ExitRefused,
 	ErrAuthorizationPending: ExitPerson,
 	ErrSlowDown:             ExitUnavailable,
 	ErrAccessDenied:         ExitPerson,

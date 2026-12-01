@@ -4,6 +4,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -213,12 +214,15 @@ func TestWhatASheetRunsIntoIsAnswered(t *testing.T) {
 	}{
 		{"somebody else's", storage.ErrNotFound, http.StatusNotFound, "not_found", 0},
 		{"still running", storage.ErrRunActive, http.StatusConflict, "job_active", 0},
-		{"no results", storage.ErrNoResults, http.StatusNotFound, "not_found", 0},
+		{"no results", storage.ErrNoResults, http.StatusUnprocessableEntity, "no_results", 0},
 		{"a sound", &storage.FileError{File: 72, Err: storage.ErrNoPicture}, http.StatusUnprocessableEntity, "unsupported_type", 72},
 		{"too many", storage.ErrTooManyCells, http.StatusBadRequest, "bad_request", 0},
 		{"unreadable", &storage.FileError{File: 73, Err: media.ErrUnreadableVideo}, http.StatusUnprocessableEntity, "unreadable", 73},
-		{"too large", &storage.FileError{File: 74, Err: media.ErrTooLarge}, http.StatusUnprocessableEntity, "picture_too_large", 74},
+		{"too many pixels", &storage.FileError{File: 74, Err: media.ErrTooLarge}, http.StatusRequestEntityTooLarge, "picture_too_large", 74},
+		{"too big", &storage.FileError{File: 76, Err: storage.ErrTooBig}, http.StatusRequestEntityTooLarge, "too_large", 76},
 		{"too long", context.DeadlineExceeded, http.StatusServiceUnavailable, "busy", 0},
+		// ffmpeg out of time on a file: busy, not unreadable.
+		{"a slow file", &storage.FileError{File: 77, Err: fmt.Errorf("ffmpeg: %w", context.DeadlineExceeded)}, http.StatusServiceUnavailable, "busy", 77},
 		{"broken", &storage.FileError{File: 75, Err: errors.New("the bucket said no")}, http.StatusInternalServerError, "internal", 0},
 	} {
 		f.set(c.err, true)
