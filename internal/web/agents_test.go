@@ -81,7 +81,7 @@ func TestAgentsPage(t *testing.T) {
 	if prompt != want {
 		t.Errorf("the prompt is\n%s\nwant\n%s", prompt, want)
 	}
-	for _, line := range []string{installShLine(testSite), installPS1Line(testSite), "framy skill install", "framy login"} {
+	for _, line := range []string{agentapi.InstallShCommand(testSite), agentapi.InstallPS1Command(testSite), "framy skill install", "framy login"} {
 		if !strings.Contains(prompt, line) {
 			t.Errorf("the prompt lacks %q", line)
 		}
@@ -164,7 +164,7 @@ func TestLLMsTxt(t *testing.T) {
 		t.Errorf("sections %v", heads)
 	}
 	for _, want := range []string{
-		"`" + installShLine(testSite) + "`", "`" + installPS1Line(testSite) + "`", "`framy skill install`", "`framy login`",
+		"`" + agentapi.InstallShCommand(testSite) + "`", "`" + agentapi.InstallPS1Command(testSite) + "`", "`framy skill install`", "`framy login`",
 		"[framy for agents](" + testSite + "/agents)",
 	} {
 		if !strings.Contains(body, want) {
@@ -195,7 +195,7 @@ func TestLLMsTxt(t *testing.T) {
 // have it. The place of the address is the one {site} of the line, filled
 // by the page, so the line in the translations file never has a host.
 func TestAgentPromptKeepsItsCommands(t *testing.T) {
-	commands := []string{"`" + installShLine("{site}") + "`", "`" + installPS1Line("{site}") + "`", "`framy skill install`", "`framy login`", "sudo"}
+	commands := []string{"`" + agentapi.InstallShCommand("{site}") + "`", "`" + agentapi.InstallPS1Command("{site}") + "`", "`framy skill install`", "`framy login`", "sudo"}
 	for _, code := range i18n.Codes() {
 		line := i18n.T(code, "web.agent.prompt")
 		for _, c := range commands {
@@ -349,7 +349,7 @@ func TestLLMsTxtPathsAnswer(t *testing.T) {
 	}
 	// The page names the same scripts, in the lines a person copies.
 	page := s.get(t, "/agents").Body.String()
-	for _, line := range []string{installShLine(testSite), installPS1Line(testSite)} {
+	for _, line := range []string{agentapi.InstallShCommand(testSite), agentapi.InstallPS1Command(testSite)} {
 		if !strings.Contains(html.UnescapeString(page), line) {
 			t.Errorf("/agents lacks %q", line)
 		}

@@ -99,18 +99,6 @@ var agentsFuncs = template.FuncMap{"words": func(s string) template.HTML {
 	return template.HTML(b.String())
 }}
 
-// The two lines that install the CLI, for a site at site. They are the lines of the prompt in the
-// translations (web.agent.prompt, with {site}), which a test holds to these, and of /llms.txt; the
-// paths are the ones the site serves (agentapi). Windows PowerShell 5.1 offers TLS 1.0 and 1.1 only
-// unless told otherwise, and the site refuses them, so the line enables TLS 1.2 (3072) first.
-// TODO(#90): take the Windows line from the constant that PR puts beside agentapi.InstallPS1Path.
-func installShLine(site string) string {
-	return "curl -fsSL " + site + agentapi.InstallShPath + " | sh"
-}
-func installPS1Line(site string) string {
-	return "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm " + site + agentapi.InstallPS1Path + " | iex"
-}
-
 // agentPrompt is the prompt a person hands to an agent, in English: the one
 // the site's button gives in the page's language (web.agent.prompt).
 func agentPrompt(site string) string {
@@ -132,8 +120,8 @@ func llmsText(site string) string {
 	b.WriteString("> framy makes images and videos with AI models from the command line, for AI agents: it knows every model's inputs, fields and price before a run, the free allowance and the person's own keys.\n\n")
 	fmt.Fprintf(&b, "An agent runs the `framy` CLI. The person signs in once, by confirming in their browser the link that `framy login` prints. The site, %s, is where they sign in, connect their keys and see every run.\n\n", site)
 	b.WriteString("## Install\n\n")
-	fmt.Fprintf(&b, "- macOS and Linux: `%s`\n", installShLine(site))
-	fmt.Fprintf(&b, "- Windows (PowerShell): `%s`\n", installPS1Line(site))
+	fmt.Fprintf(&b, "- macOS and Linux: `%s`\n", agentapi.InstallShCommand(site))
+	fmt.Fprintf(&b, "- Windows (PowerShell): `%s`\n", agentapi.InstallPS1Command(site))
 	b.WriteString("- It installs locally into ~/.local/bin (%LOCALAPPDATA%\\Programs\\framy on Windows), no sudo.\n")
 	b.WriteString("- `framy skill install` teaches the agent to use framy; `framy login` prints the link the person confirms.\n\n")
 	b.WriteString("## Commands\n\n")
