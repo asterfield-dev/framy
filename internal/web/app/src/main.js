@@ -70,7 +70,7 @@ async function guestToAccount() {
 // Mini App, which shows it until Telegram's script has dressed the page, never
 // follows it as a link: that would leave its launch data behind.
 function logo() {
-  return h("a", { class: "logo", href: "/", onclick: (e) => { if (!S.mini && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) return; e.preventDefault(); go("create"); } },
+  return h("a", { class: "logo", href: "/", "aria-label": "framy", onclick: (e) => { if (!S.mini && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) return; e.preventDefault(); go("create"); } },
     h("img", { src: MARK, alt: "" }), h("span", {}, "framy"));
 }
 // The header is drawn anew on every change of view; a tab pressed with the keyboard keeps the focus.
@@ -82,17 +82,16 @@ function renderTop() {
   fitTop();
   placeSegs(top);
 }
-// What the header holds depends on the language and the width, so it is measured: with no room it gives
-// way in two steps, the name beside the mark (tight), then Give to your agent (tighter). The Sign in
-// button may also be cut by its own ellipsis rather than push the header wider, which counts as no room.
+// What the header holds depends on the language and the width, so it is measured. The mark keeps its
+// name; with no room Give to your agent is the one that goes (tight), and stays in the settings. The
+// Sign in button may also be cut by its own ellipsis rather than push the header wider, which counts as
+// no room.
 function fitTop() {
   const top = $("#top");
   if (!top || $("#app").hidden) return;
-  top.classList.remove("tight", "tighter");
+  top.classList.remove("tight");
   const over = () => top.scrollWidth > top.clientWidth || [...top.querySelectorAll(".signin > span")].some((s) => s.offsetParent && s.scrollWidth > s.clientWidth);
-  if (!over()) return;
-  top.classList.add("tight");
-  if (over()) top.classList.add("tighter");
+  if (over()) top.classList.add("tight");
 }
 
 function mount() {

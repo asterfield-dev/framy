@@ -72,7 +72,7 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   names a version GitHub cannot answer for is refused, and running out of
   time is never mistaken for GitHub being down. `framy update --check`
   only says whether there is one.
-- **Give to your agent.** A button in the header of the site and the Mini App opens a small panel with a prompt to paste into a coding agent: install the framy CLI with one line, run `framy skill install` and `framy login`, and send the link it prints. The prompt is in the page's language, in all sixteen, with the commands kept literal and the site's own address in them. Where the header has no room, the name beside the mark goes first and then the button, so a narrow phone may show the mark alone.
+- **Give to your agent.** A button in the header of the site and the Mini App opens a small panel with a prompt to paste into a coding agent: install the framy CLI with one line, run `framy skill install` and `framy login`, and send the link and the code it prints. The prompt is in the page's language, in all sixteen, with the commands kept literal and the site's own address in them. The name beside the mark stays; where the header has no room the button gives way, and the settings keep the same entry. If the clipboard is refused, the words are selected and copied from the selection.
 - **`/agents`**, a page in English on what framy gives an agent, with the prompt, the commands and the pipeline, and **`/llms.txt`**, the same in short for an agent that was given only the site's address, in the llms.txt convention. Both name the configured `SITE_URL`.
 
 ### Changed

@@ -78,14 +78,14 @@ p {margin: 0;}
 @media (max-width: 479px) {.signin > .t {display: none;} .signin > .ts {display: block;}}
 @media (max-width: 359px) {.top:has(.signin) .logo span {display: none;}}
 /* Give to your agent: the icon of a terminal, with its words from a wide screen on (they are the button's
-   name for a screen reader either way). A header with no room for it gives way in two steps (fitTop in
-   main.js): the name beside the mark goes first, then this button. */
+   name for a screen reader either way). A header with no room for it gives it up (fitTop in main.js), the
+   name beside the mark staying; the settings keep the same entry. */
 .agentbtn {flex: none; width: 44px; height: 40px; padding: 0; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--deep); font-weight: 600; white-space: nowrap;}
 @media (min-width: 900px) {
   .agentbtn {width: auto; padding: 0 14px;}
-  .agentbtn::before {content: attr(data-t); content: attr(data-t) / "";}
+  .agentbtn::before {order: 1; content: attr(data-t); content: attr(data-t) / "";}
 }
-.top.tight .logo span, .top.tighter .agentbtn {display: none;}
+.top.tight .agentbtn {display: none;}
 /* With the language beside it the line is tight up to 400 px: Catalan's "Inicia la sessió" needs
    the room the gaps give up, and Arabic's "تسجيل الدخول" the room the free space and the gap beside
    it leave, in the wider faces of Android (Noto Sans Arabic, 104 px) and Linux (DejaVu Sans, 114 px). */

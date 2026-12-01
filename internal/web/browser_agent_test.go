@@ -235,3 +235,77 @@ func TestBrowserAgentsPage(t *testing.T) {
 		})
 	}
 }
+
+// A person signed in keeps the name beside the mark from 360 px, and the entry to Give to your agent is
+// in the settings whether or not the header had room for its button: the row opens the same panel, and
+// closing it goes back to the settings.
+func TestBrowserAgentInSettings(t *testing.T) {
+	f := &fakePrefs{}
+	ps := fakeSite(t, func(srv *Server) { f.mount(srv) })
+	for _, c := range []struct {
+		lang string
+		w    int64
+	}{{"ar", 360}, {"ru", 360}, {"de", 360}, {"ar", 390}, {"ru", 390}, {"de", 390}, {"ar", 430}, {"ru", 430}, {"de", 430}} {
+		ctx := browserAs(t, ps.URL, c.w, 844, opened{lang: c.lang, phone: true})
+		got := js[map[string]any](t, ctx, pageHelpers+`
+	const top = document.querySelector("#top"), name = top.querySelector(".logo span"), btn = document.querySelector("#agentBtn");
+	const out = { name: vis(name), button: vis(btn), tight: top.classList.contains("tight"), logo: top.querySelector(".logo").getAttribute("aria-label"),
+	  page: document.documentElement.scrollWidth - innerWidth };
+	document.querySelector("#meBtn").click();
+	await until(() => vis(document.querySelector("#prefs")));
+	await wait(500);
+	const row = document.querySelector('#prefsBody [data-k="p-agent"]');
+	out.row = row ? row.querySelector("b").textContent : "";
+	out.rowName = row ? row.querySelector("button").getAttribute("aria-label") : "";
+	row.querySelector("button").click();
+	await until(() => vis(document.querySelector("#agent")));
+	await wait(500);
+	out.panel = vis(document.querySelector("#agent")); out.prefsHidden = document.querySelector("#prefs").hidden;
+	document.querySelector("#agent .x").click();
+	await until(() => !document.querySelector("#prefs").hidden);
+	await wait(300);
+	out.back = !document.querySelector("#prefs").hidden && document.querySelector("#agent").hidden;
+	return out;`)
+		if got["name"] != true || got["logo"] != "framy" || got["button"] == got["tight"] || got["page"].(float64) > 0 {
+			t.Errorf("%s at %d: the header: %v", c.lang, c.w, got)
+		}
+		if got["row"] == "" || got["row"] != got["rowName"] || got["panel"] != true || got["prefsHidden"] != true || got["back"] != true {
+			t.Errorf("%s at %d: the entry in the settings: %v", c.lang, c.w, got)
+		}
+		noErrors(t, ctx)
+	}
+}
+
+// Where the clipboard is refused (a frame without its permission, a WebView that denies it) the words of
+// the panel are selected and copied from the selection; only when that fails too the person is told to
+// copy them, with the words selected for it.
+func TestBrowserAgentCopyFallback(t *testing.T) {
+	ts := fakeAPI(t)
+	for _, c := range []struct {
+		name  string
+		exec  string
+		toast string
+	}{{"execCommand works", "true", "The prompt is copied."}, {"nothing works", "false", "Could not copy"}} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := browser(t, ts.URL, 390, 844, true)
+			got := js[map[string]any](t, ctx, pageHelpers+`
+	const asked = [];
+	Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => { throw new DOMException("denied", "NotAllowedError"); } } });
+	document.execCommand = (cmd) => { asked.push([cmd, getSelection().toString()]); return `+c.exec+`; };
+	document.querySelector("#agentBtn").click();
+	await until(() => vis(document.querySelector("#agent")));
+	await wait(600);
+	document.querySelector("#agent .acopy").click();
+	await until(() => document.querySelector(".toast"));
+	return { asked, toast: document.querySelector(".toast").textContent, selected: getSelection().toString(), prompt: document.querySelector("#aprompt").textContent };`)
+			asked := got["asked"].([]any)
+			if len(asked) != 1 || asked[0].([]any)[0] != "copy" || asked[0].([]any)[1] != got["prompt"] || got["selected"] != got["prompt"] {
+				t.Errorf("the selection copied: %v, selected %q", asked, got["selected"])
+			}
+			if !strings.Contains(got["toast"].(string), c.toast) {
+				t.Errorf("the toast is %q, want %q", got["toast"], c.toast)
+			}
+			noErrors(t, ctx)
+		})
+	}
+}
