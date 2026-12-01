@@ -157,6 +157,54 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   request finds it again instead of drawing it twice. An answer comes
   within 90 s: a sheet still being drawn then is 503 `busy`, and the same
   request asked again joins the drawing or gets the sheet.
+- **The image carries the `framy` CLI, and the site serves it.** Builds for
+  macOS (arm64, amd64), Linux (amd64, arm64) and Windows (amd64), made from
+  the same source and with the same version as the server, and their
+  `SHA256SUMS`, sit in `/usr/share/framy/cli`. `/cli/latest.json` names the
+  server's version and every build with its checksum and size, and
+  `/cli/<version>/<file>` serves the files of that version alone, so a CLI
+  installed from a stack is always the release of its API. The service
+  checks each file against `SHA256SUMS` at the start and serves none when
+  one differs. The GitHub Release of each version gets the same five files
+  and `SHA256SUMS`, taken out of the published image.
+- **Deploy a version only once its GitHub Release has `SHA256SUMS`**
+  (docs/releases.md, The CLI on the Release). The release workflow now
+  publishes the Release with the CLI attached and checked before it tags the
+  image, so a tag never exists without its files. The builds carry the
+  commit's time, not the run's, so a run started again makes the same bytes.
+  A published Release's files are never replaced: a run whose builds differ
+  from them stops with an error.
+- **`CLI_DIR`** names the folder of the CLI's builds; the default is the
+  image's `/usr/share/framy/cli`, and nothing on the host changes.
+- **Installers on the site.** `curl -fsSL <site>/install.sh | sh` on macOS
+  and Linux, and on Windows
+  `[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm <site>/install.ps1 | iex`
+  (the first half lets Windows PowerShell 5.1 use TLS 1.2), install the CLI
+  of the server they come from into a folder of the person's own, with no
+  sudo or administrator rights. Each checks the build against the server's
+  `SHA256SUMS` and, for a released version, against the GitHub Release, and
+  refuses a build the Release does not have. The new build has to run
+  before it replaces a framy that works. Then the installer says how to
+  put the folder on `PATH`, or on Windows adds it to the user's Path
+  without touching the entries already there, and runs `framy skill
+  install`. Both need a `SITE_URL` of the form `https://<host>[:<port>]`,
+  which every stack has; with another the service logs one line and the
+  installers answer 503.
+- **`framy update`** replaces the binary with the server's version when it
+  is newer, checked the same way and run once before it replaces anything,
+  and then installs the skill again with the new binary. A server that
+  names a version GitHub cannot answer for is refused, and running out of
+  time is never mistaken for GitHub being down. `framy update --check`
+  only says whether there is one.
+- **Give to your agent.** A button in the header of the site and the Mini App opens a small panel with a prompt to paste into a coding agent: install the framy CLI with one line, run `framy skill install` and `framy login`, and send the link and the code it prints. The prompt is in the page's language, in all sixteen, with the commands kept literal and the site's own address in them. The name beside the mark stays; where the header has no room the button gives way, and the settings keep the same entry. If the clipboard is refused, the words are selected and copied from the selection.
+- **`/agents`**, a page in English on what framy gives an agent, with the prompt, the commands and the pipeline, and **`/llms.txt`**, the same in short for an agent that was given only the site's address, in the llms.txt convention. Both name the configured `SITE_URL`.
+
+### Changed
+
+- **The image is about 33 MB larger** (14 MB compressed): the five builds of
+  the CLI. They build in a stage of their own beside the server's, from only
+  the CLI's packages, with Go's build cache kept between builds on the same
+  machine; CI keeps the stages in GitHub's cache.
 
 ### Fixed
 

@@ -297,26 +297,42 @@ func TestBrowserAddTile(t *testing.T) {
 }
 
 // TestBrowserSignInButton checks the sign-in button in the header of a phone:
-// its line is whole in every language from 320 px, its name is the whole
-// line, and from 360 px the name framy stands beside the mark.
+// its line is whole in every language from 320 px and its name is the whole
+// line. The name framy stays beside the mark from 360 px (the owner's rule);
+// Give to your agent stands beside the account where there is room, and where
+// there is none it leaves the header and is in the settings.
 func TestBrowserSignInButton(t *testing.T) {
 	ts := fakeAPI(t)
 	for _, c := range []struct {
 		lang string
 		w    int64
-	}{{"en", 360}, {"de", 360}, {"ca", 360}, {"ar", 360}, {"es", 320}, {"ca", 320}, {"ca", 430}, {"en", 1440}} {
+	}{{"en", 360}, {"de", 360}, {"ca", 360}, {"ar", 360}, {"ru", 360}, {"ar", 390}, {"ru", 390}, {"de", 390}, {"ar", 430}, {"ru", 430}, {"de", 430},
+		{"es", 320}, {"ca", 320}, {"ca", 430}, {"en", 1440}} {
 		ctx := browserAs(t, ts.URL, c.w, 780, opened{lang: c.lang, phone: c.w < 960})
 		got := js[map[string]any](t, ctx, pageHelpers+`
 		const b = document.querySelector("#top .signin"), shown = [...b.querySelectorAll(":scope > span")].filter(vis);
-		const name = document.querySelector("#top .logo span");
+		const name = document.querySelector("#top .logo span"), top = document.querySelector("#top");
 		return { shown: shown.map((s) => s.textContent), cut: shown.some((s) => s.scrollWidth > s.clientWidth), label: b.getAttribute("aria-label"),
-		  framy: vis(name), right: Math.round(b.getBoundingClientRect().right), page: document.documentElement.scrollWidth - innerWidth };`)
+		  framy: vis(name), tight: top.classList.contains("tight"), agent: vis(document.querySelector("#agentBtn")),
+		  logo: document.querySelector("#top .logo").getAttribute("aria-label"),
+		  right: Math.round(b.getBoundingClientRect().right), page: document.documentElement.scrollWidth - innerWidth };`)
 		shown := got["shown"].([]any)
 		if len(shown) != 1 || got["cut"] != false || got["label"] == "" || got["page"].(float64) > 0 || got["right"].(float64) > float64(c.w) {
 			t.Errorf("%s at %d: %v", c.lang, c.w, got)
 		}
+		if got["logo"] != "framy" {
+			t.Errorf("%s at %d: the mark's link is named %v", c.lang, c.w, got["logo"])
+		}
+		// The name beside the mark is there from 360 px, whatever the language and the button.
 		if want := c.w >= 360; got["framy"] != want {
 			t.Errorf("%s at %d: the name beside the mark shown %v, want %v", c.lang, c.w, got["framy"], want)
+		}
+		// The button and "tight" say the same thing: it is shown or it has given its place up.
+		if got["agent"] == got["tight"] {
+			t.Errorf("%s at %d: the button shown %v, the header tight %v", c.lang, c.w, got["agent"], got["tight"])
+		}
+		if c.w >= 1440 && (got["tight"] != false || got["agent"] != true) {
+			t.Errorf("%s at %d: the header gives way on a wide screen: %v", c.lang, c.w, got)
 		}
 		// The short line is on a phone only; the whole one is the name everywhere.
 		if (c.w >= 480) != (shown[0] == got["label"]) {

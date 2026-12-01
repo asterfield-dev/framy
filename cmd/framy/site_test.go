@@ -97,6 +97,7 @@ func testSite(t *testing.T, passed int) *web.Server {
 	mountSite(site, siteRoutes{
 		app: app, signIn: signIn, health: http.NotFoundHandler(), connect: connector,
 		share: func(http.ResponseWriter, *http.Request) {}, api: jobAPI, agent: agent.New(agent.Config{Log: log}),
+		cli:   web.NewCLI(web.CLIConfig{Dir: t.TempDir(), Version: "v0.1.0", SiteURL: "https://framy.test", Log: log}),
 		hooks: hooksOn, pool: pool, log: log,
 	})
 	return site

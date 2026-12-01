@@ -37,6 +37,9 @@ type siteRoutes struct {
 	api   *api.API
 	// agent is the agent API under agentapi.PathPrefix (docs/agents.md).
 	agent *agent.API
+	// cli serves the framy CLI the image carries, for the installers and
+	// framy update (docs/agents.md, Install and updates).
+	cli *web.CLI
 	// OpenRouter's video webhooks (#32), mounted when hooks are on.
 	hooks config.Hooks
 	pool  *pgxpool.Pool
@@ -88,5 +91,8 @@ func mountSite(site *web.Server, r siteRoutes) {
 	// names.
 	r.api.Register(site)
 	r.agent.Register(site)
+	// The CLI's builds under /cli/, which no token reaches: framy update
+	// asks for them anonymously.
+	r.cli.Mount(site)
 	mountOpenRouterHook(site, r.hooks, r.pool, r.queue, r.log)
 }

@@ -13,6 +13,7 @@ import { anim, morph, opt, placeSegs, DUR } from "./motion.js";
 import { signOut, signOutAll, forget, refreshMe } from "./run.js";
 import { launchGone } from "./errors.js";
 import { keepDraft } from "./draft.js";
+import { openAgent } from "./agent.js";
 import { LANGS, CURRENCIES } from "assets:lists";
 
 const PROVIDERS = ["openrouter", "openai", "gemini"];
@@ -562,6 +563,9 @@ function drawPrefs() {
     h("div", { class: "group", "data-k": "g-dev" }, t("prefs.devices")),
     ...sessionRows(),
     h("div", { class: "group", "data-k": "g-acc" }, t("prefs.account")),
+    // Where Give to your agent stands when the header has no room for its button (fitTop in main.js).
+    sheetRow("agent", ic("agent"), t("agent.button"), "",
+      h("button", { type: "button", "aria-label": t("agent.button"), "aria-haspopup": "dialog", onclick: () => openAgent(() => openPrefs()) }, ic("chev"))),
     st ? sheetRow("store", ic("stack"), t("prefs.stored", { n: fmtNum(st.files) }), t("prefs.stored_sub", { size: size(st.bytes) })) : null,
     whoRow(),
     sheetRow("del", ic("trash"), t("prefs.delete"), accSub,
