@@ -5,7 +5,8 @@
 # user's Path in the registry, and framy.exe set aside. CI's TestInstallPS1
 # runs the script under pwsh on Linux, where it stops after placing the
 # file. A Windows runner costs more and starts slower, so this runs only
-# when the script, what serves it or the PATH advice changes.
+# when the script, what serves it, the PATH advice or the CLI's start (the
+# new framy.exe removes the old one and installs the skill) changes.
 name: Windows installer
 
 on:
@@ -17,6 +18,9 @@ on:
       - internal/web/install_test.go
       - internal/web/install_windows_test.go
       - internal/cli/pathenv/**
+      - internal/cli/cli.go
+      - internal/cli/update.go
+      - cmd/framy-cli/**
       - internal/agentapi/agentapi.go
       - .github/workflows/windows-installer.yml
   pull_request:
@@ -26,6 +30,9 @@ on:
       - internal/web/install_test.go
       - internal/web/install_windows_test.go
       - internal/cli/pathenv/**
+      - internal/cli/cli.go
+      - internal/cli/update.go
+      - cmd/framy-cli/**
       - internal/agentapi/agentapi.go
       - .github/workflows/windows-installer.yml
   workflow_dispatch:
