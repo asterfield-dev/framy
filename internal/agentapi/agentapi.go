@@ -828,7 +828,9 @@ type Shown struct {
 // RunRequest is the body of POST quote and POST runs. The server turns it
 // into the composer's own request; from there it is the same job.
 type RunRequest struct {
-	Kind   string `json:"kind"`
+	// Kind is image or video. It may be left out: the server takes the
+	// model's own; a kind the model does not make is bad_value.
+	Kind   string `json:"kind,omitempty"`
 	Model  string `json:"model"` // id or short id
 	Prompt string `json:"prompt"`
 	Pay    string `json:"pay,omitempty"` // auto when empty
