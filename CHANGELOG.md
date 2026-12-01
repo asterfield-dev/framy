@@ -11,6 +11,41 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.11 - 2026-12-01
+
+The same code as alpha.10 in an image rebuilt on Alpine's current packages.
+Nothing a person sees in Telegram changes; no migrations and no changes on
+the host.
+
+### Security
+
+- **OpenSSL, libxml2, expat and Mbed TLS are updated in the image.** The
+  weekly scan found high-severity fixes the released image lacked: OpenSSL
+  3.5.9-r1 (CVE-2026-95691, CVE-2026-95692, CVE-2026-88823, CVE-2026-107496),
+  libxml2 2.13.9-r5 (CVE-2026-86138 to CVE-2026-86144, CVE-2026-11979),
+  expat 2.11.0 and Mbed TLS 3.6.8. The image takes them from `apk upgrade` at
+  build time; the code is unchanged.
+- `main` gets this release, so the weekly scan reads the image production
+  runs: alpha.10 never reached `main`, and the scan kept reading alpha.9.
+
+## v0.1.0-alpha.10 - 2026-11-17
+
+The GitHub organization FreshLabDev is now asterfield-dev, and the bot moves
+with it. Nothing a person sees in Telegram changes.
+
+### Changed
+
+- **Images are published as `ghcr.io/asterfield-dev/framy`.** The organization
+  was renamed, and GitHub Container Registry does not redirect the old name:
+  `ghcr.io/freshlabdev/framy` answers 403. Point the deployment's image at the
+  new path; every earlier digest is there under it too.
+- tg moves from `v0.2.0-alpha.3.0.20261031203103-b5a82887d903` to
+  `v0.4.0-alpha.2`, whose module path is `github.com/asterfield-dev/tg`.
+  `SendMediaGroup` takes `tg.MediaGroupOptions` instead of a thread id; albums
+  are sent as before.
+- Links, the module path and the docs point at `github.com/asterfield-dev`.
+  Old links still redirect.
+
 ## v0.1.0-alpha.9 - 2026-11-16
 
 A fix for several frames on the free Recraft model, and the older Recraft
