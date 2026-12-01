@@ -13,6 +13,10 @@ RUN go mod download
 
 COPY . .
 
+# The server and the CLI build in stages of their own, which BuildKit runs
+# side by side; each names the version it was given.
+FROM build AS server
+
 ARG VERSION=dev
 ARG COMMIT=none
 ARG DATE=unknown
@@ -20,6 +24,29 @@ ARG DATE=unknown
 RUN CGO_ENABLED=0 go build -trimpath \
     -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${DATE}" \
     -o /out/framy ./cmd/framy
+
+# The framy CLI for every system the site serves it to
+# (agentapi.CLITargets), from the same source and with the same version as
+# the server, and their SHA256SUMS (docs/agents.md, Install and updates).
+FROM build AS cli
+
+ARG VERSION=dev
+ARG COMMIT=none
+ARG DATE=unknown
+
+RUN set -eu; \
+    mkdir -p /out/cli; \
+    pids=""; \
+    for target in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64; do \
+      os="${target%/*}"; arch="${target#*/}"; name="framy-${os}-${arch}"; \
+      if [ "$os" = windows ]; then name="${name}.exe"; fi; \
+      CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
+        -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${DATE}" \
+        -o "/out/cli/${name}" ./cmd/framy-cli & \
+      pids="$pids $!"; \
+    done; \
+    for pid in $pids; do wait "$pid"; done; \
+    cd /out/cli && sha256sum framy-* > SHA256SUMS && cat SHA256SUMS
 
 FROM alpine:3.24@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
 
@@ -42,7 +69,11 @@ WORKDIR /app
 
 # Migrations and the catalog files are embedded in the binary; there is
 # nothing else to copy.
-COPY --from=build /out/framy /app/framy
+COPY --from=server /out/framy /app/framy
+
+# The CLI the site serves under /cli/ (CLI_DIR). Root's and read-only to
+# the service, which checks each file against SHA256SUMS at the start.
+COPY --from=cli /out/cli /usr/share/framy/cli
 
 # docker inspect answers which build is running without starting it.
 ARG VERSION=dev

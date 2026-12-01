@@ -36,6 +36,23 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   Running it again then finds the run the server may have started instead
   of paying for a second one. Any read 2xx or 4xx forgets the key, so the
   same command run again on purpose starts a new run.
+- **The image carries the `framy` CLI, and the site serves it.** Builds for
+  macOS (arm64, amd64), Linux (amd64, arm64) and Windows (amd64), made from
+  the same source and with the same version as the server, and their
+  `SHA256SUMS`, sit in `/usr/share/framy/cli`. `/cli/latest.json` names the
+  server's version and every build with its checksum and size, and
+  `/cli/<version>/<file>` serves the files of that version alone, so a CLI
+  installed from a stack is always the release of its API. The service
+  checks each file against `SHA256SUMS` at the start and serves none when
+  one differs. The GitHub Release of each version gets the same five files
+  and `SHA256SUMS`, taken out of the published image.
+- **`CLI_DIR`** names the folder of the CLI's builds; the default is the
+  image's `/usr/share/framy/cli`, and nothing on the host changes.
+
+### Changed
+
+- **The image is about 33 MB larger** (14 MB compressed): the five builds of
+  the CLI. They build in a stage of their own beside the server's.
 
 ## v0.1.0-alpha.11 - 2026-12-01
 

@@ -274,6 +274,9 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	}
 	app.Mount(site)
 	signIn.Mount(site)
+	// The framy CLI this image carries, for the installers and framy
+	// update (docs/agents.md, Install and updates).
+	web.NewCLI(web.CLIConfig{Dir: cfg.CLIDir, Version: version, SiteURL: cfg.SiteURL, Log: log.With("component", "cli")}).Mount(site)
 	// Whether framy works: the public /healthz says only that, and the
 	// metrics listener gives each part with the version and the commit.
 	checks := health.New(health.Config{
