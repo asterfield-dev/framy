@@ -288,7 +288,9 @@ func (v Vocabulary) Resolve(models []Model, m Model, of Offer, run Run) (Resolve
 		switch {
 		case yours:
 			by = SetByYou
-		case fixed != nil && f.Param != "" && fixed[f.Param] != nil:
+		case fixed != nil && f.Param != "" && fixed[f.Param] != nil && len(vf.Several) == 0:
+			// A free plan fixes n, the results of a job, never count, the
+			// results of the run: each takes a job and a slot of its own.
 			by = SetByPlan
 		case f.DefaultFrom == DefaultFromInput && out.Shape > 0:
 			by = DefaultFromInput

@@ -146,6 +146,16 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   request finds it again instead of drawing it twice. An answer comes
   within 90 s: a sheet still being drawn then is 503 `busy`, and the same
   request asked again joins the drawing or gets the sheet.
+- `POST /api/agent/v1/quote` plans a run in the vocabulary as the site would
+  start it: the payer, the offer, every field with where its value came
+  from, the jobs a `count` takes and the price, priced and checked by the
+  very code of the site's quote. `pay: auto` takes the free allowance when
+  the whole run fits a plan and a slot is left for every result, else the
+  cheapest key whose offer has every field and input asked, a key without a
+  problem first and a maker's own API before OpenRouter at an equal price.
+  A run nobody can pay now still gets its plan, with the refusal (exit 4)
+  and the person's keys that could pay once replaced, each with its status;
+  `compare` prices the same run on up to 20 more models.
 - **The image carries the `framy` CLI, and the site serves it.** Builds for
   macOS (arm64, amd64), Linux (amd64, arm64) and Windows (amd64), made from
   the same source and with the same version as the server, and their

@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: Apache-2.0
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"time"
+
+	"github.com/asterfield-dev/framy/internal/catalog"
+	"github.com/asterfield-dev/framy/internal/price"
+)
+
+// The site's job path as the agent API (internal/agent) takes it. The agent
+// API turns a run in the vocabulary of fields into the composer's own
+// request, and from there the run is priced, checked and queued by the
+// code of POST /api/quote, POST /api/jobs and POST /api/batches, so the
+// same choices cost the same and send the same on every surface
+// (docs/agents.md, Runs).
+
+// RunSpec is one run as the composer asks for it.
+type RunSpec struct {
+	// Offer is the id of an offer in the catalog.
+	Offer  string
+	Prompt string
+	// Settings are the offer's own, as far as the run sets them; framy fills
+	// the rest as it does for the site (catalog.Fill, or the free plan's).
+	Settings map[string]any
+	// Inputs are ids of the person's files, in the order the run takes
+	// them: the frames first. Files are files not uploaded yet, by what a
+	// client read of them, for a quote only.
+	Inputs []int64
+	Files  []FileMeta
+	// Free: the free allowance pays; otherwise the person's own key at the
+	// offer's provider.
+	Free bool
+	// Continues is a job of the person's whose video the run goes on from, 0
+	// for none.
+	Continues int64
+}
+
+// item is the run as POST /api/quote takes it.
+func (s RunSpec) item() quoteItem {
+	pay := payKey
+	if s.Free {
+		pay = payFree
+	}
+	return quoteItem{Offer: s.Offer, Pay: pay, Prompt: s.Prompt, Settings: s.Settings, Inputs: s.Inputs, Files: s.Files, Continues: s.Continues}
+}
+
+// FileMeta is what a client read of a file before uploading it.
+type FileMeta = fileMeta
+
+// Problem says what is wrong with f, "" when nothing is.
+func (f FileMeta) Problem() string {
+	_, msg := f.problem()
+	return msg
+}
+
+// Data is what the API reads of the job and asset rows: the pool's, unless
+// WithData gives another.
+type Data = data
+
+// WithData is cfg reading the job and asset rows from d instead of the
+// pool, for the tests of a package that builds on the API.
+func WithData(cfg Config, d Data) Config {
+	cfg.data = d
+	return cfg
+}
+
+// Refusal is an answer of the site's API that is not a success: a status,
+// a code, a message and the fields the code names.
+type Refusal = apiError
+
+// Status is the HTTP status of the answer.
+func (e *apiError) Status() int { return e.status }
+
+// Code is the error code, as in {"error": code}.
+func (e *apiError) Code() string { return e.code }
+
+// RetryAfter is the wait Retry-After says, 0 for none.
+func (e *apiError) RetryAfter() time.Duration { return e.retryAfter }
+
+// JSON is the body of the answer, as the site writes it.
+func (e *apiError) JSON() []byte {
+	body := map[string]any{"error": e.code, "message": e.message}
+	for k, v := range e.extra {
+		body[k] = v
+	}
+	b, err := json.Marshal(body)
+	if err != nil {
+		b, _ = json.Marshal(map[string]any{"error": e.code, "message": e.message})
+	}
+	return b
+}
+
+// Quoted is one run priced and checked as POST /api/quote prices and checks
+// it, in USD.
+type Quoted struct {
+	Model    catalog.Model
+	Offer    catalog.Offer
+	Estimate price.Estimate
+	// Settings are the ones the run would go with, the continuation's
+	// setting left out.
+	Settings map[string]any
+	// Inputs are the person's kept files the run takes, as found.
+	Inputs []InputAsset
+	// Refusal is why POST /api/jobs would refuse the run now; nil when it
+	// would go. An offer not offered now is refused as unknown_offer, and
+	// nothing else of Quoted is then set.
+	Refusal *Refusal
+}
+
+// QuoteRuns prices and checks runs of a signed-in person as POST
+// /api/quote does, with one read of their files and keys for all of them.
+// An error is framy's own, logged already.
+func (a *API) QuoteRuns(r *http.Request, user int64, specs []RunSpec) ([]Quoted, error) {
+	items := make([]quoteItem, len(specs))
+	for i, s := range specs {
+		items[i] = s.item()
+	}
+	rd, err := a.quoteReads(r, user, items)
+	if err != nil {
+		return nil, a.internalError(r, err)
+	}
+	out := make([]Quoted, len(items))
+	for i, it := range items {
+		one, fatal := a.quoteOne(r, user, rd, it)
+		if fatal != nil {
+			return nil, fatal
+		}
+		out[i] = Quoted{Model: one.m, Offer: one.offer, Estimate: one.est, Inputs: one.inputs, Refusal: one.refusal}
+		if one.found {
+			out[i].Settings = withoutContinuation(one.settings)
+		}
+	}
+	return out, nil
+}
+
+// Error makes a Refusal an error, for one that stands for framy's own
+// failure.
+func (e *apiError) Error() string { return e.code + ": " + e.message }
+
+// Files are the person's files among ids, in the order of ids; fewer when
+// some are not theirs or do not exist.
+func (a *API) Files(ctx context.Context, user int64, ids []int64) ([]InputAsset, error) {
+	return a.data.Inputs(ctx, user, ids)
+}
+
+// Job is a job of the person's: ErrNotFound for anyone else's and for one
+// they deleted.
+func (a *API) Job(ctx context.Context, user, id int64) (State, error) {
+	return a.data.State(ctx, user, id)
+}
+
+// Press is the jobs of the batch job id is part of, in order, for its
+// owner; empty for a job of no batch.
+func (a *API) Press(ctx context.Context, user, id int64) ([]State, error) {
+	return a.data.Batch(ctx, user, id)
+}
+
+// ContinuationOf is a job of the person's as a run that goes on from it
+// sees it: ErrNotFound for anyone else's.
+func (a *API) ContinuationOf(ctx context.Context, user, id int64) (Continuation, error) {
+	return a.data.Continuation(ctx, user, id)
+}

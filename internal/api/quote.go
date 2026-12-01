@@ -117,8 +117,7 @@ func (a *API) quoteRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user := a.anyone(r)
-	signedIn := user != 0
-	models, byOffer, _, err := a.catalog.get(ctx, a.cfg.Store, a.now())
+	rd, err := a.quoteReads(r, user, req.Items)
 	if err != nil {
 		a.internal(w, r, err)
 		return
@@ -128,37 +127,6 @@ func (a *API) quoteRoute(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		a.internal(w, r, err)
 		return
-	}
-
-	// What only a person has: their files, and their connections.
-	var (
-		assets map[int64]InputAsset
-		conns  []keys.Connection
-	)
-	if signedIn {
-		var ids []int64
-		needKeys := false
-		for _, it := range req.Items {
-			ids = append(ids, it.Inputs...)
-			needKeys = needKeys || it.Pay == payKey
-		}
-		if len(ids) > 0 {
-			found, err := a.data.Inputs(ctx, user, ids)
-			if err != nil {
-				a.internal(w, r, err)
-				return
-			}
-			assets = make(map[int64]InputAsset, len(found))
-			for _, in := range found {
-				assets[in.ID] = in
-			}
-		}
-		if needKeys {
-			if conns, err = a.connections(r, user); err != nil {
-				a.internal(w, r, err)
-				return
-			}
-		}
 	}
 
 	out := quoteJSON{Currency: q.Code, Items: make([]quoteItemJSON, 0, len(req.Items))}
@@ -172,121 +140,36 @@ func (a *API) quoteRoute(w http.ResponseWriter, r *http.Request) {
 	for i, it := range req.Items {
 		item := quoteItemJSON{Offer: it.Offer}
 		runKeys[i], most[i] = "\x00"+strconv.Itoa(i), 1
-		m, offer, ok := offerIn(models, byOffer, it.Offer)
-		if !ok {
-			item.Refusal = refusalJSON(newError(http.StatusUnprocessableEntity, codeUnknownOffer, "no such offer, or it is not offered now"))
+		one, fatal := a.quoteOne(r, user, rd, it)
+		if fatal != nil {
+			fatal.write(w)
+			return
+		}
+		if !one.found {
+			item.Refusal = refusalJSON(one.refusal)
 			out.Items = append(out.Items, item)
 			continue
 		}
-		var inputs []InputAsset
-		missing := false
-		for _, id := range it.Inputs {
-			in, ok := assets[id]
-			if !ok {
-				missing = true
-				continue
-			}
-			inputs = append(inputs, in)
-		}
-		settings := map[string]any{}
-		for k, v := range it.Settings {
-			settings[k] = v
-		}
-		files := len(it.Inputs) + len(it.Files)
-		var plan free.Plan
-		isFree := false
-		if it.Pay == payFree {
-			plan, isFree = free.PlanOf(offer.ID)
-			if isFree {
-				fillFree(settings, plan, files)
-			}
-		}
-		var source *InputAsset
-		var cannot *apiError
-		switch {
-		case it.Continues == 0:
-		case !signedIn:
-			cannot = newError(http.StatusUnprocessableEntity, codeCannotContinue, "sign in to continue a video of yours").with("continues", it.Continues)
-		default:
-			c, aerr := a.continuation(r, user, it.Continues, m, offer, it.Pay == payFree)
-			switch {
-			case aerr != nil && aerr.status == http.StatusInternalServerError:
-				aerr.write(w)
-				return
-			case aerr != nil:
-				cannot = aerr
-			default:
-				settings[c.setting], source = c.providerJobID, &c.video
-			}
-		}
-		count := countOf(settings, inputs, it.Files)
-		count.Continues = source != nil
-		catalog.FillFrames(settings, m, offer, count.Images)
-		count.Frames = frameCount(settings)
-		catalog.FitDuration(settings, m, offer, &count)
-		if !isFree {
-			// The kept files come first, then those still in the browser.
-			sizes := assetSizes(inputs)
-			for _, f := range it.Files {
-				sizes = append(sizes, [2]int{f.Width, f.Height})
-			}
-			fillDefaults(settings, offer, shapeOf(sizes...))
-		}
-		preq := priceRequest(m, it.Prompt, settings, inputs, source)
-		addFiles(&preq, m, it.Files)
-		est := price.Of(m, offer, preq)
+		est := one.est
 		item.Estimate = estimateJSONOf(est.USD, &est, q.Code, q.PerUSD, lang)
 		item.Estimate.RateDate = out.RateDate
-		item.Settings = withoutContinuation(settings)
+		item.Settings = withoutContinuation(one.settings)
 		if req.Batch {
 			pay := payKey
-			if isFree {
+			if one.isFree {
 				pay = payFree
 			} else {
 				paid = append(paid, est)
-				most[i] = catalog.AtOnce(offer)
+				most[i] = catalog.AtOnce(one.offer)
 				if est.Free {
 					// As createBatch does (atOnce): one image a run.
 					most[i] = 1
 				}
 			}
-			runKeys[i] = sameRun(offer.ID, pay, settings, it.Prompt, it.Inputs, it.Files, it.Continues)
+			runKeys[i] = sameRun(one.offer.ID, pay, one.settings, it.Prompt, it.Inputs, it.Files, it.Continues)
 		}
-
-		wrong := checkSettings(m, offer, it.Settings)
-		if wrong == nil {
-			wrong = checkInputs(m, offer, count)
-		}
-		if wrong == nil {
-			wrong = checkLengths(inputs)
-		}
-		switch {
-		case wrong != nil:
-			item.Refusal = refusalJSON(wrong)
-		case cannot != nil:
-			item.Refusal = refusalJSON(cannot)
-		case !signedIn || it.Pay == "":
-		case missing:
-			item.Refusal = refusalJSON(newError(http.StatusUnprocessableEntity, codeUnknownInput, "an input is not one of your files"))
-		case it.Pay == payKey:
-			if e := checkConnection(conns, offer.Provider); e != nil {
-				item.Refusal = refusalJSON(e)
-			}
-		case !isFree:
-			item.Refusal = refusalJSON(a.refusal(&free.NotFreeError{Reason: offer.ID + " is not a model of the free allowance"}))
-		case a.cfg.Allowance != nil:
-			err := a.cfg.Allowance.Check(ctx, jobs.Admission{
-				UserID: user, Offer: offer.ID, Kind: offer.Kind, Settings: settings, Inputs: files,
-				Videos: count.VideoSecs, EstimateUSD: est.Most(), FreeVariant: est.Free,
-			})
-			if err != nil {
-				e := a.refusal(err)
-				if e == nil {
-					a.internal(w, r, err)
-					return
-				}
-				item.Refusal = refusalJSON(e)
-			}
+		if one.refusal != nil {
+			item.Refusal = refusalJSON(one.refusal)
 		}
 		out.Items = append(out.Items, item)
 	}
@@ -299,6 +182,168 @@ func (a *API) quoteRoute(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// quoteReads is what the quotes of one request read once: the catalog, and
+// what only a person has, their kept files among the inputs and their
+// connections.
+type quoteReads struct {
+	signedIn bool
+	models   []catalog.Model
+	byOffer  map[string]int
+	assets   map[int64]InputAsset
+	conns    []keys.Connection
+}
+
+// quoteReads reads what quoting items needs. user 0 is nobody signed in.
+func (a *API) quoteReads(r *http.Request, user int64, items []quoteItem) (quoteReads, error) {
+	ctx := r.Context()
+	rd := quoteReads{signedIn: user != 0}
+	var err error
+	if rd.models, rd.byOffer, _, err = a.catalog.get(ctx, a.cfg.Store, a.now()); err != nil {
+		return quoteReads{}, err
+	}
+	if !rd.signedIn {
+		return rd, nil
+	}
+	var ids []int64
+	needKeys := false
+	for _, it := range items {
+		ids = append(ids, it.Inputs...)
+		needKeys = needKeys || it.Pay == payKey
+	}
+	if len(ids) > 0 {
+		found, err := a.data.Inputs(ctx, user, ids)
+		if err != nil {
+			return quoteReads{}, err
+		}
+		rd.assets = make(map[int64]InputAsset, len(found))
+		for _, in := range found {
+			rd.assets[in.ID] = in
+		}
+	}
+	if needKeys {
+		if rd.conns, err = a.connections(r, user); err != nil {
+			return quoteReads{}, err
+		}
+	}
+	return rd, nil
+}
+
+// quoted is one run priced as POST /api/quote prices it, and why POST
+// /api/jobs would refuse it now. found is false for an offer that is not
+// offered now; refusal then says so.
+type quoted struct {
+	found    bool
+	m        catalog.Model
+	offer    catalog.Offer
+	est      price.Estimate
+	settings map[string]any
+	isFree   bool
+	inputs   []InputAsset
+	refusal  *apiError
+}
+
+// quoteOne prices one item. fatal is the answer to framy's own failure,
+// logged already.
+func (a *API) quoteOne(r *http.Request, user int64, rd quoteReads, it quoteItem) (quoted, *apiError) {
+	ctx := r.Context()
+	signedIn := rd.signedIn
+	m, offer, ok := offerIn(rd.models, rd.byOffer, it.Offer)
+	if !ok {
+		return quoted{refusal: newError(http.StatusUnprocessableEntity, codeUnknownOffer, "no such offer, or it is not offered now")}, nil
+	}
+	var inputs []InputAsset
+	missing := false
+	for _, id := range it.Inputs {
+		in, ok := rd.assets[id]
+		if !ok {
+			missing = true
+			continue
+		}
+		inputs = append(inputs, in)
+	}
+	settings := map[string]any{}
+	for k, v := range it.Settings {
+		settings[k] = v
+	}
+	files := len(it.Inputs) + len(it.Files)
+	var plan free.Plan
+	isFree := false
+	if it.Pay == payFree {
+		plan, isFree = free.PlanOf(offer.ID)
+		if isFree {
+			fillFree(settings, plan, files)
+		}
+	}
+	var source *InputAsset
+	var cannot *apiError
+	switch {
+	case it.Continues == 0:
+	case !signedIn:
+		cannot = newError(http.StatusUnprocessableEntity, codeCannotContinue, "sign in to continue a video of yours").with("continues", it.Continues)
+	default:
+		c, aerr := a.continuation(r, user, it.Continues, m, offer, it.Pay == payFree)
+		switch {
+		case aerr != nil && aerr.status == http.StatusInternalServerError:
+			return quoted{}, aerr
+		case aerr != nil:
+			cannot = aerr
+		default:
+			settings[c.setting], source = c.providerJobID, &c.video
+		}
+	}
+	count := countOf(settings, inputs, it.Files)
+	count.Continues = source != nil
+	catalog.FillFrames(settings, m, offer, count.Images)
+	count.Frames = frameCount(settings)
+	catalog.FitDuration(settings, m, offer, &count)
+	if !isFree {
+		// The kept files come first, then those still in the browser.
+		sizes := assetSizes(inputs)
+		for _, f := range it.Files {
+			sizes = append(sizes, [2]int{f.Width, f.Height})
+		}
+		fillDefaults(settings, offer, shapeOf(sizes...))
+	}
+	preq := priceRequest(m, it.Prompt, settings, inputs, source)
+	addFiles(&preq, m, it.Files)
+	est := price.Of(m, offer, preq)
+	out := quoted{found: true, m: m, offer: offer, est: est, settings: settings, isFree: isFree, inputs: inputs}
+
+	wrong := checkSettings(m, offer, it.Settings)
+	if wrong == nil {
+		wrong = checkInputs(m, offer, count)
+	}
+	if wrong == nil {
+		wrong = checkLengths(inputs)
+	}
+	switch {
+	case wrong != nil:
+		out.refusal = wrong
+	case cannot != nil:
+		out.refusal = cannot
+	case !signedIn || it.Pay == "":
+	case missing:
+		out.refusal = newError(http.StatusUnprocessableEntity, codeUnknownInput, "an input is not one of your files")
+	case it.Pay == payKey:
+		out.refusal = checkConnection(rd.conns, offer.Provider)
+	case !isFree:
+		out.refusal = a.refusal(&free.NotFreeError{Reason: offer.ID + " is not a model of the free allowance"})
+	case a.cfg.Allowance != nil:
+		err := a.cfg.Allowance.Check(ctx, jobs.Admission{
+			UserID: user, Offer: offer.ID, Kind: offer.Kind, Settings: settings, Inputs: files,
+			Videos: count.VideoSecs, EstimateUSD: est.Most(), FreeVariant: est.Free,
+		})
+		if err != nil {
+			e := a.refusal(err)
+			if e == nil {
+				return quoted{}, a.internalError(r, err)
+			}
+			out.refusal = e
+		}
+	}
+	return out, nil
 }
 
 // withoutContinuation is settings less the ones framy fills from the job a
@@ -396,19 +441,28 @@ func decodeQuote(r *http.Request) (quoteRequest, *apiError) {
 			return req, e
 		}
 		for j, f := range it.Files {
-			field := fmt.Sprintf("%sfiles[%d]", prefix, j)
-			image, video, sound := strings.HasPrefix(f.ContentType, "image/"), strings.HasPrefix(f.ContentType, "video/"), strings.HasPrefix(f.ContentType, "audio/")
-			switch {
-			case !image && !video && !sound:
-				return req, badRequest(field+".content_type", "a file is an image/…, a video/… or an audio/…")
-			case f.Width < 0 || f.Height < 0 || f.Width > maxSide || f.Height > maxSide:
-				return req, badRequest(field, fmt.Sprintf("a picture side is 0 to %d px", maxSide))
-			case f.Bytes < 0 || badNumber(f.Seconds) || badNumber(f.FPS) || f.Seconds > maxSeconds:
-				return req, badRequest(field, "bytes, seconds and fps are numbers of the file")
+			if field, msg := f.problem(); msg != "" {
+				return req, badRequest(fmt.Sprintf("%sfiles[%d]%s", prefix, j, field), msg)
 			}
 		}
 	}
 	return req, nil
+}
+
+// problem says what is wrong with what a client read of a file: the field
+// after the file's own name ("" or ".content_type") and why, or "" when
+// nothing is.
+func (f fileMeta) problem() (field, msg string) {
+	image, video, sound := strings.HasPrefix(f.ContentType, "image/"), strings.HasPrefix(f.ContentType, "video/"), strings.HasPrefix(f.ContentType, "audio/")
+	switch {
+	case !image && !video && !sound:
+		return ".content_type", "a file is an image/…, a video/… or an audio/…"
+	case f.Width < 0 || f.Height < 0 || f.Width > maxSide || f.Height > maxSide:
+		return "", fmt.Sprintf("a picture side is 0 to %d px", maxSide)
+	case f.Bytes < 0 || badNumber(f.Seconds) || badNumber(f.FPS) || f.Seconds > maxSeconds:
+		return "", "bytes, seconds and fps are numbers of the file"
+	}
+	return "", ""
 }
 
 func badNumber(f float64) bool { return math.IsNaN(f) || math.IsInf(f, 0) || f < 0 }
