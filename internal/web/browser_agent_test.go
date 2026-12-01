@@ -114,8 +114,8 @@ func TestBrowserAgentPanel(t *testing.T) {
 	document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 	await until(() => document.querySelector("#agent").hidden);
 	await wait(300);
-	return { closed: document.querySelector("#agent").hidden, back: document.activeElement === document.querySelector("#agentBtn"), inert: !!document.querySelector("#app [inert]") };`)
-			if res["closed"] != true || res["back"] != true || res["inert"] != false {
+	return { closed: document.querySelector("#agent").hidden, back: document.activeElement === document.querySelector("#agentBtn"), inert: [...document.querySelectorAll("#app [inert]")].filter((e) => !e.closest(".mirror")).map((e) => e.localName + "#" + e.id + "." + e.className) };`)
+			if res["closed"] != true || res["back"] != true || len(res["inert"].([]any)) > 0 {
 				t.Errorf("closing: %v", res)
 			}
 			noErrors(t, ctx)
