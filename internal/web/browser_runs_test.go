@@ -1855,7 +1855,8 @@ func TestBrowserVideoSettings(t *testing.T) {
 // TestBrowserPlanning checks GPT Image 2.6's complexity, "Planning", on a
 // direct OpenAI offer: a row of its own with OpenAI's high picked and no
 // prices, since it has no fee, what is picked going with the quote, and no
-// such row on OpenRouter, which has no complexity.
+// such row on an OpenRouter offer without complexity (2.5's; 2.6's has it
+// as a pass-through).
 func TestBrowserPlanning(t *testing.T) {
 	runs := &fakeRuns{}
 	ts := fakeSiteWith(t, runs.mount, func(cat map[string]any) {
@@ -1905,6 +1906,52 @@ func TestBrowserPlanning(t *testing.T) {
 	}
 	if s["first"] != "high" || s["low"] != "low" || s["now"] != "low" {
 		t.Errorf("quoted %v, then %v after Low, picked %v", s["first"], s["low"], s["now"])
+	}
+	noErrors(t, ctx)
+}
+
+// TestBrowserThinking checks K3 Edit's effort, its thinking_mode, a
+// pass-through of Krea's route: "Thinking" with Krea's fast picked, a price
+// on each value, since high costs more, and what is picked going with the
+// quote.
+func TestBrowserThinking(t *testing.T) {
+	runs := &fakeRuns{}
+	ts := fakeSiteWith(t, runs.mount, func(cat map[string]any) {
+		for _, m := range cat["models"].([]any) {
+			if m := m.(map[string]any); m["id"] == "krea/k3-edit" {
+				o := m["offers"].([]any)[0].(map[string]any)
+				o["params"].(map[string]any)["thinking_mode"] = map[string]any{"type": "enum", "values": []any{"fast", "high"}, "default": "fast", "passthrough": true}
+				o["defaults"].(map[string]any)["thinking_mode"] = "fast"
+			}
+		}
+	})
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	s := js[map[string]any](t, ctx, pageHelpers+`
+	const quotes = [], fetch0 = window.fetch;
+	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) quotes.push(JSON.parse(o.body)); return fetch0(u, o); };
+	const rows = () => [...document.querySelectorAll("#how [data-k^='h-f-']")].filter(vis).map((r) => r.querySelector(".lt").textContent);
+	const sent = () => quotes.flatMap((q) => q.items).filter((i) => i.offer === "openrouter:krea/k3-edit").map((i) => i.settings.thinking_mode);
+	document.querySelector("#how .mhead").click();
+	await wait(700);
+	const q = document.querySelector("#pksearch");
+	q.value = "K3 Edit";
+	q.dispatchEvent(new Event("input", { bubbles: true }));
+	await wait(800);
+	document.querySelector("#pkrows .frow .fhit").click();
+	await wait(900);
+	const seg = () => document.querySelector('#how [data-seg="set-thinking_mode"]');
+	if (!seg()) return { rows: rows() };
+	const values = [...seg().querySelectorAll(":scope > button")].map((b) => b.firstChild.textContent + (b.getAttribute("aria-checked") === "true" ? "*" : ""));
+	const prices = [...seg().querySelectorAll(":scope > button")].filter((b) => b.textContent.includes("$")).length;
+	const first = sent().at(-1);
+	seg().querySelector('[data-v="high"]').click();
+	await wait(900);
+	return { rows: rows(), values, prices, first, high: sent().at(-1), now: seg().querySelector('[aria-checked="true"]')?.dataset.v };`)
+	if !strings.Contains(fmt.Sprint(s["rows"]), "Thinking") || fmt.Sprint(s["values"]) != "[Fast* High]" || s["prices"] != float64(2) {
+		t.Errorf("K3 Edit: rows %v, values %v, %v prices", s["rows"], s["values"], s["prices"])
+	}
+	if s["first"] != "fast" || s["high"] != "high" || s["now"] != "high" {
+		t.Errorf("quoted %v, then %v after High, picked %v", s["first"], s["high"], s["now"])
 	}
 	noErrors(t, ctx)
 }

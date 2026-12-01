@@ -17,10 +17,12 @@ import (
 // shape is the width over the height of the first file the run takes, 0
 // when it takes none: the result then keeps that shape.
 //
-// Only the settings the composer draws get one (drawn); the rest stay the
-// provider's, as does a setting that some upstream of OpenRouter would not
-// take with that value, since sending it would narrow the upstreams
-// OpenRouter may try while the estimate counts the cheapest.
+// Only the settings the composer draws get one (drawn), a route's own
+// options among them (Param.Passthrough: GPT Image 2.6's complexity and K3
+// Edit's thinking_mode on OpenRouter); the rest stay the provider's, as does
+// a setting that some upstream of OpenRouter would not take with that
+// value, since sending it would narrow the upstreams OpenRouter may try
+// while the estimate counts the cheapest.
 func Defaults(of Offer, shape float64) map[string]any {
 	return defaults(of, shape, nil)
 }
@@ -32,7 +34,7 @@ func defaults(of Offer, shape float64, chosen map[string]any) map[string]any {
 	out := map[string]any{}
 	var dependent []string
 	for name, p := range of.Params {
-		if !isDrawn(name, p) || p.Passthrough {
+		if !isDrawn(name, p) {
 			continue
 		}
 		if _, ratio := of.Params["aspect_ratio"]; name == "size" && (of.Kind == Video || ratio) {
@@ -78,12 +80,12 @@ func defaults(of Offer, shape float64, chosen map[string]any) map[string]any {
 // seed and an image's size as booleans that only say a route takes the
 // field, so a boolean is a toggle only for sound, Google Search and Google
 // Image Search. A GIF's frames and their length are drawn while the result
-// is a GIF.
+// is a GIF. thinking_mode is K3 Edit's effort, a pass-through of its route.
 var drawn = map[string]bool{
 	"aspect_ratio": true, "size": true, "resolution": true, "quality": true, "background": true,
-	"thinking_level": true, "n": true, "duration": true, "generate_audio": true, "google_search": true,
-	"image_search": true, "upscale_factor": true, "creativity": true, "complexity": true,
-	"frame_count": true, "frame_duration_ms": true,
+	"thinking_level": true, "thinking_mode": true, "n": true, "duration": true, "generate_audio": true,
+	"google_search": true, "image_search": true, "upscale_factor": true, "creativity": true,
+	"complexity": true, "frame_count": true, "frame_duration_ms": true,
 }
 
 // isDrawn: the composer draws the setting. The format is drawn only where it

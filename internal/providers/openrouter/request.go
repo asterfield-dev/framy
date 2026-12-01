@@ -17,7 +17,14 @@ import (
 var reserved = map[string]bool{
 	"model": true, "prompt": true, "provider": true, "input_references": true,
 	"user": true, "stream": true, "session_id": true, "trace": true,
+	"response_format": true,
 }
+
+// responseFormat asks for the images inline. It is OpenRouter's default, but
+// the Images API also answers with a signed link instead (response_format
+// url, docs read 1 December 2026), and framy reads only b64_json, so it asks
+// rather than rely on the default staying.
+const responseFormat = "b64_json"
 
 // Kinds of values the Images API takes.
 type valueKind int
@@ -85,7 +92,7 @@ func imageRequest(j jobs.Job) (map[string]any, error) {
 		return nil, err
 	}
 
-	body := map[string]any{"model": of.ProviderModelID, "prompt": j.Prompt}
+	body := map[string]any{"model": of.ProviderModelID, "prompt": j.Prompt, "response_format": responseFormat}
 	options := map[string]map[string]any{}
 	for _, name := range slices.Sorted(maps.Keys(settings)) {
 		if !passthrough(of, name) {

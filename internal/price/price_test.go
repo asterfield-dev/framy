@@ -163,6 +163,10 @@ func TestEstimates(t *testing.T) {
 		// docs/research/images.md, 5.2: 8 references at 2K cost 0.06 + 8 × 0.07.
 		{"k3 edit at 2K with 8 references", "openrouter:krea/k3-edit", Request{Settings: set{"resolution": "2K"}, Images: images(8)}, 0.62, 0, Exact},
 		{"k3 edit at 1K with 8 references", "openrouter:krea/k3-edit", Request{Settings: set{"resolution": "1K"}, Images: images(8)}, 0.19, 0, Exact},
+		// thinking_mode is K3 Edit's effort: high adds $0.02 a request.
+		{"k3 edit thinking fast", "openrouter:krea/k3-edit", Request{Settings: set{"resolution": "1K", "thinking_mode": "fast"}, Images: images(1)}, 0.05, 0, Exact},
+		{"k3 edit thinking high", "openrouter:krea/k3-edit", Request{Settings: set{"resolution": "1K", "thinking_mode": "high"}, Images: images(1)}, 0.07, 0, Exact},
+		{"muse image, two of them", "openrouter:meta/muse-image", Request{Settings: set{"aspect_ratio": "1:1", "n": 2.0}, Images: images(3)}, 0.02, 0, Exact},
 		{"krea without style references", "openrouter:krea/krea-2-medium", Request{Settings: set{"resolution": "1K"}}, 0.03, 0, Exact},
 		{"recraft styles once per request", "openrouter:recraft/recraft-v4-styles", Request{Images: images(1)}, 0.04, 0, Exact},
 		{"grok low at 2K with a reference", "openrouter:x-ai/grok-imagine-image-2.0", Request{Settings: set{"quality": "low", "resolution": "2K"}, Images: images(1)}, 0.07, 0, Exact},

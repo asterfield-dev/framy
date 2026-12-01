@@ -21,6 +21,13 @@ const catalogFixtures = "../../catalog/testdata/openrouter"
 // fixtureOffers builds the catalog from the fixtures, the way the sync does.
 func fixtureOffers(t *testing.T) []catalog.Offer {
 	t.Helper()
+	return fixtureUpstream(t).Offers
+}
+
+// fixtureUpstream is OpenRouter's listings as the sync reads them, before
+// the overlay.
+func fixtureUpstream(t *testing.T) catalog.Upstream {
+	t.Helper()
 	listing := map[string]string{
 		"/api/v1/models":        "models.json",
 		"/api/v1/images/models": "images.json",
@@ -43,7 +50,7 @@ func fixtureOffers(t *testing.T) []catalog.Offer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return up.Offers
+	return up
 }
 
 func offerNamed(t *testing.T, offers []catalog.Offer, id string) catalog.Offer {

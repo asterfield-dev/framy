@@ -12635,6 +12635,24 @@
     "ja": "思考",
     "ar": "درجة التفكير"
   },
+  "web.set.thinking_mode": {
+    "en": "Thinking",
+    "ru": "Обдумывание",
+    "uk": "Глибина роздумів",
+    "es": "Reflexión",
+    "fr": "Réflexion",
+    "de": "Denktiefe",
+    "it": "Riflessione",
+    "pl": "Głębia myślenia",
+    "cs": "Hloubka úvahy",
+    "tr": "Düşünme",
+    "sv": "Tänkenivå",
+    "be": "Глыбіня разважанняў",
+    "ca": "Reflexió",
+    "zh": "思考程度",
+    "ja": "思考",
+    "ar": "درجة التفكير"
+  },
   "web.set.upscale_factor": {
     "en": "Upscale",
     "ru": "Увеличение",
@@ -13444,6 +13462,24 @@
     "zh": "忠实原图",
     "ja": "忠実",
     "ar": "دقيق"
+  },
+  "web.val.fast": {
+    "en": "Fast",
+    "ru": "Быстро",
+    "uk": "Швидко",
+    "es": "Rápida",
+    "fr": "Rapide",
+    "de": "Schnell",
+    "it": "Rapida",
+    "pl": "Szybko",
+    "cs": "Rychle",
+    "tr": "Hızlı",
+    "sv": "Snabb",
+    "be": "Хутка",
+    "ca": "Ràpida",
+    "zh": "快速",
+    "ja": "高速",
+    "ar": "سريعة"
   },
   "web.val.gif": {
     "en": "GIF",
