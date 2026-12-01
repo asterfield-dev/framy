@@ -75,6 +75,11 @@ type Param struct {
 	// only with output_format gif. A setting it leaves out gets no default
 	// and is not sent (Applies, Fill).
 	Only map[string][]any `json:"only,omitempty" yaml:"only,omitempty"`
+	// Needs, where a hand-written descriptor says so, is when one value of
+	// the setting goes: while every setting it names has one of the values
+	// listed, as set or as its default. GPT Image's background transparent
+	// needs output_format png or webp. A key is the value as text (Allows).
+	Needs map[string]map[string][]any `json:"needs,omitempty" yaml:"needs,omitempty"`
 	// Passthrough marks a setting the provider takes among its own options
 	// rather than as a field of the request. The overlay supplies its values,
 	// since OpenRouter lists only the names.

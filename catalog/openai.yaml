@@ -52,10 +52,16 @@ models:
         type: enum
         values: [1024x1024, 1536x1024, 1024x1536, 2048x2048, 2048x1152, 1152x2048, 3840x2160, 2160x3840]
       quality: {type: enum, values: [low, medium, high, xhigh, max]}
-      # A GIF goes without one: OpenAI takes none with it.
-      background: {type: enum, values: [auto, transparent, opaque], only: {output_format: [png, jpeg, webp]}}
+      # A GIF goes without one: OpenAI takes none with it. A transparent
+      # one needs a format that keeps it.
+      background:
+        type: enum
+        values: [auto, transparent, opaque]
+        only: {output_format: [png, jpeg, webp]}
+        needs: {transparent: {output_format: [png, webp]}}
       output_format: {type: enum, values: [png, jpeg, webp, gif], default: png}
-      output_compression: {type: range, min: 0, max: 100}
+      # Only a lossy format is compressed.
+      output_compression: {type: range, min: 0, max: 100, only: {output_format: [jpeg, webp]}}
       n: {type: range, min: 1, max: 10}
       input_references: {type: range, min: 0, max: 16}
       # How much the model plans before it renders: low for a focused
@@ -78,10 +84,16 @@ models:
         type: enum
         values: [1024x1024, 1536x1024, 1024x1536, 2048x2048, 2048x1152, 1152x2048, 3840x2160, 2160x3840]
       quality: {type: enum, values: [low, medium, high, xhigh, max]}
-      # A GIF goes without one: OpenAI takes none with it.
-      background: {type: enum, values: [auto, transparent, opaque], only: {output_format: [png, jpeg, webp]}}
+      # A GIF goes without one: OpenAI takes none with it. A transparent
+      # one needs a format that keeps it.
+      background:
+        type: enum
+        values: [auto, transparent, opaque]
+        only: {output_format: [png, jpeg, webp]}
+        needs: {transparent: {output_format: [png, webp]}}
       output_format: {type: enum, values: [png, jpeg, webp, gif], default: png}
-      output_compression: {type: range, min: 0, max: 100}
+      # Only a lossy format is compressed.
+      output_compression: {type: range, min: 0, max: 100, only: {output_format: [jpeg, webp]}}
       n: {type: range, min: 1, max: 10}
       input_references: {type: range, min: 0, max: 16}
       # How much the model plans before it renders: low for a focused
@@ -104,9 +116,12 @@ models:
         type: enum
         values: [1024x1024, 1536x1024, 1024x1536, 2048x2048, 2048x1152, 1152x2048, 3840x2160, 2160x3840]
       quality: {type: enum, values: [low, medium, high, xhigh, max]}
-      background: {type: enum, values: [auto, transparent, opaque]}
+      background:
+        type: enum
+        values: [auto, transparent, opaque]
+        needs: {transparent: {output_format: [png, webp]}}
       output_format: {type: enum, values: [png, jpeg, webp]}
-      output_compression: {type: range, min: 0, max: 100}
+      output_compression: {type: range, min: 0, max: 100, only: {output_format: [jpeg, webp]}}
       n: {type: range, min: 1, max: 10}
       input_references: {type: range, min: 0, max: 16}
     pricing:
@@ -123,9 +138,12 @@ models:
         type: enum
         values: [1024x1024, 1536x1024, 1024x1536, 2048x2048, 2048x1152, 1152x2048, 3840x2160, 2160x3840]
       quality: {type: enum, values: [low, medium, high, xhigh, max]}
-      background: {type: enum, values: [auto, transparent, opaque]}
+      background:
+        type: enum
+        values: [auto, transparent, opaque]
+        needs: {transparent: {output_format: [png, webp]}}
       output_format: {type: enum, values: [png, jpeg, webp]}
-      output_compression: {type: range, min: 0, max: 100}
+      output_compression: {type: range, min: 0, max: 100, only: {output_format: [jpeg, webp]}}
       n: {type: range, min: 1, max: 10}
       input_references: {type: range, min: 0, max: 16}
     pricing:
@@ -145,7 +163,7 @@ models:
       # A transparent background is still in preview on this model.
       background: {type: enum, values: [auto, opaque]}
       output_format: {type: enum, values: [png, jpeg, webp]}
-      output_compression: {type: range, min: 0, max: 100}
+      output_compression: {type: range, min: 0, max: 100, only: {output_format: [jpeg, webp]}}
       n: {type: range, min: 1, max: 10}
       input_references: {type: range, min: 0, max: 16}
     pricing:

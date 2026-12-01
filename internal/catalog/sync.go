@@ -110,9 +110,13 @@ func (s *Syncer) SyncOnce(ctx context.Context) error {
 	}
 	// A parameter no field of the vocabulary maps: an agent cannot set it,
 	// and its card lists it under unmapped until catalog/fields.yaml does.
-	unmapped := s.Files.Vocabulary.Unmapped(snap)
+	unmapped, unsendable := s.Files.Vocabulary.Unmapped(snap)
 	for _, w := range unmapped {
 		s.Log.Warn("catalog field not mapped", "detail", w)
+	}
+	// A field an offer cannot send is left off its card until it can.
+	for _, w := range unsendable {
+		s.Log.Warn("catalog field cannot be sent", "detail", w, "why", "the catalog names no one upstream for the video's own setting")
 	}
 	saved, err := s.Store.SaveCatalog(ctx, snap, started)
 	if err != nil {
@@ -124,7 +128,7 @@ func (s *Syncer) SyncOnce(ctx context.Context) error {
 	s.Log.Info("catalog synced",
 		"models", saved.Models, "offers", saved.Offers,
 		"added", saved.Added, "restored", saved.Restored, "disabled", saved.Disabled,
-		"kept", len(snap.Keep), "warnings", len(snap.Warnings), "unpriced", len(unpriced), "unmapped", len(unmapped), "discounted", discounted,
+		"kept", len(snap.Keep), "warnings", len(snap.Warnings), "unpriced", len(unpriced), "unmapped", len(unmapped), "unsendable", len(unsendable), "discounted", discounted,
 		"took", s.now().Sub(started).Round(time.Millisecond).String())
 	return nil
 }

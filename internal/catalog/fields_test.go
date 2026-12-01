@@ -58,7 +58,7 @@ func TestTheVocabularyMapsEveryShownOffer(t *testing.T) {
 	if offers < 90 {
 		t.Fatalf("only %d shown offers", offers)
 	}
-	if got := v.Unmapped(snap); len(got) != 0 {
+	if got, _ := v.Unmapped(snap); len(got) != 0 {
 		t.Fatalf("Unmapped = %v", got)
 	}
 }
@@ -190,6 +190,13 @@ func TestFieldsGoToSettingsAndBack(t *testing.T) {
 	snap, v := fixtureSnapshot(t)
 	kinds := map[string]bool{}
 	shownOffers(snap, func(m Model, of Offer) {
+		if of.Kind == Video && of.Provider == OpenRouter && len(of.Routes) == 1 && of.Routes[0].Upstream == "" {
+			// A video's own settings go out once the catalog knows its one
+			// upstream, as it does when OpenRouter's answer names one.
+			r := of.Routes[0]
+			r.Upstream = "upstream"
+			of.Routes = []Route{r}
+		}
 		om := v.Map(m, of)
 		for _, f := range om.Fields {
 			vf, _ := v.Field(f.Name)
@@ -267,6 +274,9 @@ func TestSettingsRefuseWhatTheOfferDoesNotTake(t *testing.T) {
 		{"a size it does not list", gpt, direct, map[string]any{"aspect": "3:2", "res": "2K"}, RunFiles{}, CodeBadValue, "res", "[1.5K]"},
 		{"an end alone", veo, veo.Offers[0], nil, RunFiles{Roles: map[string]int{RoleEnd: 1}}, CodeWrongInputs, RoleEnd, ""},
 		{"a count above the most", veo, veo.Offers[0], map[string]any{"count": 5.0}, RunFiles{}, CodeBadValue, "count", "1..4"},
+		{"compression of a PNG", gpt, direct, map[string]any{"compression": 80.0}, RunFiles{}, CodeUnsupportedField, "compression", ""},
+		{"a transparent JPEG", gpt, direct, map[string]any{"background": "transparent", "format": "jpeg"}, RunFiles{}, CodeBadValue, "background", "[opaque auto]"},
+		{"fast before the fast model", modelByID(t, snap, "alibaba/wan-3.0"), modelByID(t, snap, "alibaba/wan-3.0").Offers[0], map[string]any{"fast": true}, RunFiles{}, CodeBadValue, "fast", "[false]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := v.Settings(tc.m, tc.of, tc.fields, tc.files)
@@ -279,6 +289,81 @@ func TestSettingsRefuseWhatTheOfferDoesNotTake(t *testing.T) {
 				t.Fatalf("error = %+v", fe)
 			}
 		})
+	}
+}
+
+// What a value or a field goes only with is met by the value set, else the
+// default: a JPEG takes compression, and a transparent background a PNG.
+func TestSettingsMeetWhatAValueNeeds(t *testing.T) {
+	snap, v := fixtureSnapshot(t)
+	gpt := modelByID(t, snap, "openai/gpt-image-2.6-flare")
+	direct := gpt.Offers[0]
+	for _, fields := range []map[string]any{
+		{"compression": 80.0, "format": "jpeg"},
+		{"background": "transparent"},
+		{"background": "transparent", "format": "webp"},
+		{"background": "opaque", "format": "jpeg"},
+	} {
+		if _, err := v.Settings(gpt, direct, fields, RunFiles{}); err != nil {
+			t.Errorf("%v: %v", fields, err)
+		}
+	}
+	f, _ := v.Map(gpt, direct).Field("background")
+	if fmt.Sprint(f.Needs) != "map[transparent:map[format:[png webp]]]" {
+		t.Fatalf("background needs %v", f.Needs)
+	}
+}
+
+// A condition on a parameter no field maps cannot be met by a run: the
+// field that goes only with it is not mapped, nor the value that needs it,
+// and the sync names both.
+func TestAConditionOnAnUnmappedParameter(t *testing.T) {
+	snap, v := fixtureSnapshot(t)
+	gpt := modelByID(t, snap, "openai/gpt-image-2.6-flare")
+	of := withParam(gpt.Offers[0], "tint", Param{Type: Enum, Values: []any{"warm", "cold"}})
+	c := of.Params["output_compression"]
+	c.Only = map[string][]any{"tint": {"warm"}}
+	of = withParam(of, "output_compression", c)
+	b := of.Params["background"]
+	b.Needs = map[string]map[string][]any{"transparent": {"tint": {"cold"}}}
+	of = withParam(of, "background", b)
+	om := v.Map(gpt, of)
+	if _, ok := om.Field("compression"); ok {
+		t.Fatal("compression is mapped")
+	}
+	bg, _ := om.Field("background")
+	if fmt.Sprint(bg.Values) != "[opaque auto]" || len(bg.Needs) > 0 {
+		t.Fatalf("background %v needs %v", bg.Values, bg.Needs)
+	}
+	for _, want := range []string{"background=transparent", "output_compression", "tint"} {
+		if !slices.Contains(om.Unmapped, want) {
+			t.Errorf("%s is not among the unmapped %v", want, om.Unmapped)
+		}
+	}
+}
+
+// A video's own setting on OpenRouter goes under its one upstream's tag:
+// while the catalog knows none, no field stands for it.
+func TestAnUnsendableSettingIsNoField(t *testing.T) {
+	snap, v := fixtureSnapshot(t)
+	veo := modelByID(t, snap, "google/veo-3.1")
+	var of Offer
+	for _, o := range veo.Offers {
+		if o.Provider == OpenRouter {
+			of = o
+		}
+	}
+	if !of.Params["negativePrompt"].Passthrough {
+		t.Fatalf("negativePrompt = %+v", of.Params["negativePrompt"])
+	}
+	of.Routes = nil
+	om := v.Map(veo, of)
+	if _, ok := om.Field("avoid"); ok || !slices.Equal(om.Unsendable, []string{"negativePrompt"}) || slices.Contains(om.Unmapped, "negativePrompt") {
+		t.Fatalf("without an upstream: fields %v, unsendable %v, unmapped %v", om.Names(), om.Unsendable, om.Unmapped)
+	}
+	of.Routes = []Route{{Upstream: "google-vertex"}}
+	if om := v.Map(veo, of); !slices.Contains(om.Names(), "avoid") || len(om.Unsendable) > 0 {
+		t.Fatalf("with an upstream: fields %v, unsendable %v", om.Names(), om.Unsendable)
 	}
 }
 
@@ -306,6 +391,12 @@ func TestSettingsOfASize(t *testing.T) {
 		if err != nil || s["size"] != tc.want {
 			t.Errorf("%v at shape %v: %v, %v; want size %s", tc.fields, tc.shape, s, err, tc.want)
 		}
+	}
+	// No 16:9 at the default 1K: the res nearest it, as the composer's
+	// shapes pick one, not the first the offer lists.
+	reordered := withParam(of, "size", Param{Type: Enum, Values: []any{"3840x2160", "2048x1152", "1024x1024"}})
+	if s, err := v.Settings(gpt, reordered, map[string]any{"aspect": "16:9"}, RunFiles{}); err != nil || s["size"] != "2048x1152" {
+		t.Errorf("16:9 of %v: %v, %v", reordered.Params["size"].Values, s, err)
 	}
 	// Veo's size is a duplicate of its aspect ratio and resolution.
 	veo := modelByID(t, snap, "google/veo-3.1")

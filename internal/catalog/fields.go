@@ -339,6 +339,11 @@ type OfferFields struct {
 	// purpose.
 	Unmapped []string
 	Known    []string
+	// Unsendable are parameters a field maps that the offer cannot send
+	// now: a video's own setting on OpenRouter while the catalog does not
+	// know its one upstream, which the setting goes under (Route.Upstream).
+	// No field stands for them until it does.
+	Unsendable []string
 
 	sizes []sizePair
 }
@@ -358,8 +363,11 @@ type OfferField struct {
 	Default     any
 	DefaultFrom string
 	// Only is when the field applies: every field named has one of the
-	// values listed, as set or as its default.
-	Only map[string][]any
+	// values listed, as set or as its default. Needs is the same for one
+	// value of the field, by its text: background transparent needs format
+	// png or webp (Param.Needs).
+	Only  map[string][]any
+	Needs map[string]map[string][]any
 	// Param is the offer's parameter, and Part which part of a size it is;
 	// Param is empty for the fast mode and for a count the offer makes in
 	// several jobs.
@@ -455,6 +463,11 @@ func (v Vocabulary) Map(m Model, of Offer) OfferFields {
 				// A trait may name a parameter another field maps.
 				continue
 			}
+			if !sendable(of, p) {
+				used[pm.Param] = true
+				out.Unsendable = append(out.Unsendable, pm.Param)
+				continue
+			}
 			if slices.ContainsFunc(pm.Unless, func(other string) bool { _, has := params[other]; return has }) {
 				used[pm.Param] = true
 				hide(pm.Param)
@@ -543,27 +556,48 @@ func (v Vocabulary) Map(m Model, of Offer) OfferFields {
 			out.Fields[i].DefaultFrom = DefaultFromProvider
 		}
 	}
-	// Only, in the vocabulary's words.
-	for i := range out.Fields {
-		f := &out.Fields[i]
+	// Only and Needs, in the vocabulary's words. A run cannot meet a
+	// condition on a parameter no field maps, so a field that goes only with
+	// one is not mapped, nor is a value that needs one.
+	all := OfferFields{Fields: slices.Clone(out.Fields)}
+	var kept []OfferField
+	for _, f := range all.Fields {
 		p, ok := params[f.Param]
-		if !ok || f.Part != "" || len(p.Only) == 0 {
+		if !ok || f.Part != "" {
+			kept = append(kept, f)
 			continue
 		}
-		f.Only = map[string][]any{}
-		for other, values := range p.Only {
-			j := slices.IndexFunc(out.Fields, func(g OfferField) bool { return g.Param == other && g.Part == "" })
-			if j < 0 {
-				f.Only["param:"+other] = values
+		if len(p.Only) > 0 {
+			only, ok := all.inWords(p.Only)
+			if !ok {
+				delete(used, f.Param)
 				continue
 			}
-			for _, x := range values {
-				if w, ok := out.Fields[j].word(x); ok {
-					f.Only[out.Fields[j].Name] = append(f.Only[out.Fields[j].Name], w)
-				}
-			}
+			f.Only = only
 		}
+		for _, value := range slices.Sorted(maps.Keys(p.Needs)) {
+			i := slices.IndexFunc(p.Values, func(x any) bool { return valueText(x) == value })
+			if i < 0 {
+				continue
+			}
+			w, ok := f.word(p.Values[i])
+			if !ok {
+				continue
+			}
+			needs, ok := all.inWords(p.Needs[value])
+			if !ok {
+				f.Values = slices.DeleteFunc(slices.Clone(f.Values), func(x any) bool { return sameValue(x, w) })
+				out.Unmapped = append(out.Unmapped, f.Param+"="+value)
+				continue
+			}
+			if f.Needs == nil {
+				f.Needs = map[string]map[string][]any{}
+			}
+			f.Needs[valueText(w)] = needs
+		}
+		kept = append(kept, f)
 	}
+	out.Fields = kept
 	for name := range v.roleParams() {
 		if _, ok := params[name]; ok {
 			used[name] = true
@@ -584,6 +618,34 @@ func (v Vocabulary) Map(m Model, of Offer) OfferFields {
 }
 
 func ptr(f float64) *float64 { return &f }
+
+// inWords turns a condition on parameters into one on the fields that map
+// them, or false when a parameter named has no field.
+func (o OfferFields) inWords(cond map[string][]any) (map[string][]any, bool) {
+	out := map[string][]any{}
+	for other, values := range cond {
+		j := slices.IndexFunc(o.Fields, func(g OfferField) bool { return g.Param == other && g.Part == "" })
+		if j < 0 {
+			return nil, false
+		}
+		for _, x := range values {
+			if w, ok := o.Fields[j].word(x); ok {
+				out[o.Fields[j].Name] = append(out[o.Fields[j].Name], w)
+			}
+		}
+	}
+	return out, true
+}
+
+// sendable reports whether the adapter can send the parameter: a video's
+// own setting on OpenRouter (Passthrough) goes under the tag of its one
+// upstream, and the adapter refuses it while the catalog names none.
+func sendable(of Offer, p Param) bool {
+	if !p.Passthrough || of.Kind != Video || of.Provider != OpenRouter {
+		return true
+	}
+	return len(of.Routes) == 1 && of.Routes[0].Upstream != ""
+}
 
 // paramsOf are the parameters a field may stand for on model m: the one its
 // trait names first, as the overlay's effort does, then the ones listed.
@@ -787,18 +849,31 @@ type RunFiles struct {
 
 // Settings turns the fields a run sets into the offer's own settings, and
 // the frames among its files into frame_images. It refuses a field the
-// offer does not have (unsupported_field) and a value it does not take
-// (bad_value, with the values it takes), never dropping either. A field
-// left out is not in the result: Fill gives it the composer's default, as
-// on the site, and a free run takes its plan's settings instead.
+// offer does not have (unsupported_field), a value it does not take
+// (bad_value, with the values it takes), a field whose condition (Only) the
+// run does not meet (unsupported_field) and a value whose condition (Needs)
+// it does not (bad_value, with the values that meet it), never dropping
+// any. Every error is a *FieldError.
 //
-// count is not a setting of one job: Settings checks it, and Jobs splits it
-// into jobs. fast is not a setting either: the run goes to the model's fast
-// mode (FastOffer), and Settings takes fast only as that mode's own value.
+// Settings is one step of a run, and Resolve takes every step in the
+// composer's order; a caller that runs a job uses Resolve. Settings alone:
+//
+//   - fills no default: a field left out is not in the result (Fill, with
+//     the shape of the first file, or the free plan's settings);
+//   - checks count and leaves it out, since it is not a setting of one job
+//     (Jobs splits it);
+//   - takes fast only as a fast model's own value: fast on a model whose
+//     fast mode is another model is bad_value until the run moves there
+//     (FastOffer);
+//   - checks no free plan's locks, and no file but the frames: the roles,
+//     counts and lengths are Inputs.Check's;
+//   - picks the res of a size set by aspect alone without saying which
+//     (FieldsOf reads it back).
 func (v Vocabulary) Settings(m Model, of Offer, fields map[string]any, files RunFiles) (map[string]any, error) {
 	om := v.Map(m, of)
 	out := map[string]any{}
 	parts := map[string]any{}
+	chosen := map[string]any{}
 	for _, name := range slices.Sorted(maps.Keys(fields)) {
 		val := fields[name]
 		if val == nil {
@@ -816,10 +891,12 @@ func (v Vocabulary) Settings(m Model, of Offer, fields map[string]any, files Run
 		if err != nil {
 			return nil, err
 		}
+		chosen[name] = w
 		switch {
 		case vf.FastMode:
 			if w == true && m.Traits.FastOf == "" {
-				return nil, fmt.Errorf("catalog: %s runs fast as %s; resolve it with FastOffer first", m.ID, m.Traits.Fast)
+				return nil, &FieldError{Code: CodeBadValue, Field: name, Allowed: []any{false},
+					Message: fmt.Sprintf("%s runs fast as %s; Resolve moves the run there", m.ID, m.Traits.Fast)}
 			}
 			if w == false && m.Traits.FastOf != "" {
 				return nil, &FieldError{Code: CodeBadValue, Field: name, Allowed: []any{true},
@@ -845,8 +922,24 @@ func (v Vocabulary) Settings(m Model, of Offer, fields map[string]any, files Run
 			continue
 		}
 		if !Applies(of, f.Param, out) {
-			return nil, &FieldError{Code: CodeUnsupportedField, Field: f.Name, Message: f.Name + " goes only with " + onlyWords(f.Only)}
+			return nil, &FieldError{Code: CodeUnsupportedField, Field: f.Name, Message: flagOf(f.Name) + " goes only with " + onlyWords(f.Only)}
 		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(chosen)) {
+		f, _ := om.Field(name)
+		w := chosen[name]
+		needs := f.Needs[valueText(w)]
+		if len(needs) == 0 || Allows(of, f.Param, f.param(w), out) {
+			continue
+		}
+		var allowed []any
+		for _, x := range f.Values {
+			if Allows(of, f.Param, f.param(x), out) {
+				allowed = append(allowed, x)
+			}
+		}
+		return nil, &FieldError{Code: CodeBadValue, Field: name, Allowed: allowed,
+			Message: fmt.Sprintf("%s %s needs %s", flagOf(name), valueText(w), onlyWords(needs))}
 	}
 	frames, err := framesOf(of, files.Roles)
 	if err != nil {
@@ -858,7 +951,7 @@ func (v Vocabulary) Settings(m Model, of Offer, fields map[string]any, files Run
 	return out, nil
 }
 
-// onlyWords says a condition: "--format gif".
+// onlyWords says a condition: "--format gif", "--format png or webp".
 func onlyWords(only map[string][]any) string {
 	var parts []string
 	for _, name := range slices.Sorted(maps.Keys(only)) {
@@ -866,7 +959,11 @@ func onlyWords(only map[string][]any) string {
 		for i, x := range only[name] {
 			words[i] = valueText(x)
 		}
-		parts = append(parts, flagOf(name)+" "+strings.Join(words, ", "))
+		said := strings.Join(words, "")
+		if len(words) > 1 {
+			said = strings.Join(words[:len(words)-1], ", ") + " or " + words[len(words)-1]
+		}
+		parts = append(parts, flagOf(name)+" "+said)
 	}
 	return strings.Join(parts, " and ")
 }
@@ -1014,10 +1111,14 @@ func (o OfferFields) size(of Offer, parts map[string]any, shape float64) (any, e
 				Message: fmt.Sprintf("with aspect %s, res is one of %s, not %s", aspect, listWords(allowed), res)}
 		}
 	case hasAspect:
+		// The res nearest the default's, as the composer's shapes pick it.
 		pick = with(func(s sizePair) bool { return s.aspect == aspect })
-		if i := slices.IndexFunc(pick, func(s sizePair) bool { return s.res == def.res }); i > 0 {
-			pick = pick[i:]
-		}
+		target, _ := resolutionOf(of.Kind, def.res)
+		slices.SortStableFunc(pick, func(a, b sizePair) int {
+			x, _ := resolutionOf(of.Kind, a.res)
+			y, _ := resolutionOf(of.Kind, b.res)
+			return nearer(math.Abs(math.Log(x/target)), math.Abs(math.Log(y/target)))
+		})
 	default:
 		pick = with(func(s sizePair) bool { return s.res == res })
 		target := shape
@@ -1027,17 +1128,21 @@ func (o OfferFields) size(of Offer, parts map[string]any, shape float64) (any, e
 		slices.SortStableFunc(pick, func(a, b sizePair) int {
 			x, _ := ratioOf(a.aspect)
 			y, _ := ratioOf(b.aspect)
-			dx, dy := math.Abs(math.Log(x/target)), math.Abs(math.Log(y/target))
-			switch {
-			case dx < dy-1e-9:
-				return -1
-			case dy < dx-1e-9:
-				return 1
-			}
-			return 0
+			return nearer(math.Abs(math.Log(x/target)), math.Abs(math.Log(y/target)))
 		})
 	}
 	return pick[0].value, nil
+}
+
+// nearer orders two distances, the one shorter first; ties keep the order.
+func nearer(dx, dy float64) int {
+	switch {
+	case dx < dy-1e-9:
+		return -1
+	case dy < dx-1e-9:
+		return 1
+	}
+	return 0
 }
 
 // FieldsOf turns an offer's settings back into the vocabulary: the field of
@@ -1113,9 +1218,9 @@ func Jobs(of Offer, count int) []int {
 
 // Unmapped lists the parameters of the snapshot's shown offers that the
 // vocabulary maps to nothing, for the sync to log: a new parameter shows up
-// before an agent needs it.
-func (v Vocabulary) Unmapped(snap Snapshot) []string {
-	var out []string
+// before an agent needs it. unsendable lists those a field maps that the
+// offer cannot send now (OfferFields.Unsendable).
+func (v Vocabulary) Unmapped(snap Snapshot) (unmapped, unsendable []string) {
 	for _, m := range snap.Models {
 		if !m.Shown() {
 			continue
@@ -1124,12 +1229,16 @@ func (v Vocabulary) Unmapped(snap Snapshot) []string {
 			if of.Hidden != "" {
 				continue
 			}
-			for _, p := range v.Map(m, of).Unmapped {
-				out = append(out, fmt.Sprintf("%s: %s", of.ID, p))
+			om := v.Map(m, of)
+			for _, p := range om.Unmapped {
+				unmapped = append(unmapped, fmt.Sprintf("%s: %s", of.ID, p))
+			}
+			for _, p := range om.Unsendable {
+				unsendable = append(unsendable, fmt.Sprintf("%s: %s", of.ID, p))
 			}
 		}
 	}
-	return out
+	return unmapped, unsendable
 }
 
 // Shown reports whether the picker shows the model: it is not hidden, and
