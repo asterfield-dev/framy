@@ -52,6 +52,8 @@ const (
 	// loginKeyInfo names what the key derived from the client secret is
 	// for, so it is used for nothing else.
 	loginKeyInfo = "framy sign-in cookie"
+	// deviceKeyInfo names the key of the codes of a device sign-in.
+	deviceKeyInfo = "framy device codes"
 	// maxPending is how many sign-ins a browser keeps open at once; a
 	// newer one pushes the oldest out.
 	maxPending = 3

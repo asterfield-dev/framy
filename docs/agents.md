@@ -57,7 +57,7 @@ A device code flow, so it works where the agent runs: a laptop, a container, a s
 
 Rules:
 
-- A device code is good for 10 minutes and one approval. Its hash is stored, not the code; the user code is stored as a hash too, and looked up by it.
+- A device code is good for 10 minutes and one approval. Neither code is stored, only its HMAC-SHA256 under a key the server derives from its Telegram Login client secret, and each is looked up by it. A plain hash of the user code would protect nothing: 20^8 codes are tried in seconds, and whoever read the table could approve someone's pending sign-in into their own account.
 - Stacks: the device code's row keeps the stack of the server that made it; approving and polling find it only on the same stack, and the session it makes belongs to that stack, as every session has since migration `032`.
 - A session of kind `cli` lasts 90 days from its last use, renewed at most once a day as the site's is (**Proposal**); `expires_in` counts from now. Sign out everywhere and deleting the account end it with the rest.
 - Every session gets a public id (a `uuid` with the database's default `gen_random_uuid()`, so a released binary that inserts sessions without it keeps working), a label, the client, and the time of its last use, written at most once an hour per session, so the settings can list and end them one by one.

@@ -57,7 +57,8 @@ const (
 )
 
 // DeviceLogin is a row of framy.device_login: a `framy login` waiting for the
-// person (RFC 8628). Neither code is in it, only their SHA-256.
+// person (RFC 8628). Neither code is in it, only their HMAC-SHA256
+// (Auth.codeHash).
 type DeviceLogin struct {
 	DeviceHash, UserHash   [32]byte
 	Client, Label, Country string

@@ -154,9 +154,11 @@ type Auth struct {
 	initData    *Verifier
 	log         *slog.Logger
 	now         func() time.Time
-	// loginKey signs the login cookie. It is derived from the client
-	// secret, so it outlives a restart and stays the stack's own.
-	loginKey []byte
+	// loginKey signs the login cookie, and deviceKey keys the codes of a
+	// device sign-in (codeHash). Both are derived from the client secret,
+	// so they outlive a restart and stay the stack's own.
+	loginKey  []byte
+	deviceKey []byte
 
 	provMu sync.Mutex
 	prov   *provider
@@ -241,6 +243,9 @@ func New(cfg Config) (*Auth, error) {
 		a.redirectURL = origin + "/auth/callback"
 		if a.loginKey, err = hkdf.Key(sha256.New, []byte(cfg.ClientSecret), nil, loginKeyInfo, sha256.Size); err != nil {
 			return nil, fmt.Errorf("auth: the key of the login cookie: %w", err)
+		}
+		if a.deviceKey, err = hkdf.Key(sha256.New, []byte(cfg.ClientSecret), nil, deviceKeyInfo, sha256.Size); err != nil {
+			return nil, fmt.Errorf("auth: the key of device codes: %w", err)
 		}
 	}
 	return a, nil

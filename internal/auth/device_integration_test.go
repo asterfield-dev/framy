@@ -55,9 +55,14 @@ func TestPGDeviceSignIn(t *testing.T) {
 			t.Errorf("the row holds a code: %s", row)
 		}
 	}
-	userSum := sha256.Sum256([]byte(plain))
+	// The codes are kept keyed: a plain SHA-256 of the user code, which
+	// trying 20^8 codes undoes, is not in the row.
+	userSum, plainSum := h.auth.codeHash(userCodeKind, plain), sha256.Sum256([]byte(plain))
 	if !strings.Contains(row, hex.EncodeToString(userSum[:])) || !strings.Contains(row, `"country": "DE"`) {
-		t.Errorf("the row lacks the user code's hash or the country: %s", row)
+		t.Errorf("the row lacks the user code's HMAC or the country: %s", row)
+	}
+	if strings.Contains(row, hex.EncodeToString(plainSum[:])) {
+		t.Errorf("the row holds the user code's plain SHA-256: %s", row)
 	}
 
 	var link agentapi.DeviceRequest

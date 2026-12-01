@@ -3,6 +3,8 @@
 package auth
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -563,10 +565,37 @@ func TestDeviceSignInNeedsTheSite(t *testing.T) {
 	if r.code != http.StatusServiceUnavailable {
 		t.Errorf("%d %s", r.code, r.body)
 	}
+	// Nor is there a key to find one by.
+	dc, _, _ := newToken()
+	if r := h.browser().do(http.MethodPost, "/auth/device/token", `{"device_code":"`+dc+`"}`); r.code != http.StatusServiceUnavailable {
+		t.Errorf("poll: %d %s", r.code, r.body)
+	}
 }
 
-// Starting is the auth class by address; polling is not, since a CLI polls
-// every five seconds for up to ten minutes, and is held by the interval.
+// The codes are kept as HMAC-SHA256 under the stack's own key: not the
+// plain SHA-256 that trying 20^8 user codes undoes, one kind of code never
+// the other's, and another key another value.
+func TestCodesAreKeyed(t *testing.T) {
+	h := newHarness(t)
+	code := "BCDFGHJK"
+	got := h.auth.codeHash(userCodeKind, code)
+	if got != h.auth.codeHash(userCodeKind, code) {
+		t.Fatal("the same code hashes two ways")
+	}
+	if got == sha256.Sum256([]byte(code)) || got == h.auth.codeHash(deviceCodeKind, code) {
+		t.Error("a user code is kept as a plain hash or as a device code")
+	}
+	if len(h.auth.deviceKey) != sha256.Size || bytes.Equal(h.auth.deviceKey, h.auth.loginKey) {
+		t.Errorf("the device key is %d bytes, or the login cookie's", len(h.auth.deviceKey))
+	}
+	other := &Auth{deviceKey: bytes.Repeat([]byte{1}, sha256.Size)}
+	if other.codeHash(userCodeKind, code) == got {
+		t.Error("another key gives the same value")
+	}
+}
+
+// Starting has a class of its own by address; polling is held per device
+// code, since a CLI polls every five seconds for up to ten minutes.
 func TestDeviceRateLimits(t *testing.T) {
 	h := newHarness(t, withRealLimits())
 	agent := h.cli()

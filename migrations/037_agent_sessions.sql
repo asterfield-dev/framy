@@ -27,8 +27,11 @@ ALTER TABLE session
   ADD COLUMN last_used_at TIMESTAMPTZ;
 
 -- A device sign-in waiting for the person (RFC 8628). Neither code is kept,
--- only its SHA-256: device_hash is the CLI's secret, user_hash the eight
--- letters the person types or follows a link with. A row lives ten
+-- only its HMAC-SHA256 under a key derived from the stack's Telegram Login
+-- client secret: device_hash is the CLI's secret, user_hash the eight
+-- letters the person types or follows a link with, which a plain hash would
+-- not hide from whoever read the table (20^8 codes are tried in seconds).
+-- So a copy of the table alone answers no pending sign-in. A row lives ten
 -- minutes; the poll that finds it approved makes the session and deletes it
 -- in one transaction, so a code gives one token. It is answered and polled
 -- on the stack that made it, and its session is of that stack. How often a

@@ -4,6 +4,7 @@ package auth
 
 import (
 	"bytes"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
@@ -112,7 +113,29 @@ func normalUserCode(s string) (string, bool) {
 // showUserCode writes a code as XXXX-XXXX.
 func showUserCode(code string) string { return code[:4] + "-" + code[4:] }
 
-func hashUserCode(code string) [32]byte { return sha256.Sum256([]byte(code)) }
+// The kinds of code a device sign-in keeps, as codeHash names them.
+const (
+	deviceCodeKind = "device"
+	userCodeKind   = "user"
+)
+
+// codeHash is how a code of a device sign-in is kept and looked up:
+// HMAC-SHA256 under deviceKey, which only this stack's Login client secret
+// gives. A user code is 8 letters of 20, about 2^34.6 values: a plain hash
+// of it is undone by trying them all, and whoever read device_login could
+// then answer someone's pending sign-in into their own account. The device
+// code is 256 random bits and needs no key, but is kept the same way. kind
+// keeps the two apart. A new client secret makes the sign-ins under way
+// unknown, which costs ten minutes at most.
+func (a *Auth) codeHash(kind, code string) [32]byte {
+	m := hmac.New(sha256.New, a.deviceKey)
+	m.Write([]byte(kind))
+	m.Write([]byte{0})
+	m.Write([]byte(code))
+	var out [32]byte
+	copy(out[:], m.Sum(nil))
+	return out
+}
 
 // isCLIToken reports whether a bearer token is a CLI's: the prefix and
 // agentapi.TokenLen characters. A site's or the Mini App's token is 43
@@ -200,13 +223,13 @@ func (a *Auth) DeviceStart() http.Handler {
 		// would take a table of billions.
 		for range 3 {
 			var userCode string
-			if device, d.DeviceHash, err = newToken(); err != nil {
+			if device, _, err = newToken(); err != nil {
 				break
 			}
 			if userCode, err = newUserCode(); err != nil {
 				break
 			}
-			d.UserHash = hashUserCode(userCode)
+			d.DeviceHash, d.UserHash = a.codeHash(deviceCodeKind, device), a.codeHash(userCodeKind, userCode)
 			if err = a.sessions.StartDevice(r.Context(), d); !errors.Is(err, ErrUserCodeTaken) {
 				user = userCode
 				break
@@ -244,7 +267,14 @@ func (a *Auth) DevicePoll() http.Handler {
 			writeError(w, http.StatusBadRequest, "bad_request")
 			return
 		}
-		hash, ok := hashToken(req.DeviceCode)
+		// Without the site no sign-in was started here, and there is no key
+		// to look one up by.
+		if !a.SiteEnabled() {
+			writeError(w, http.StatusServiceUnavailable, "unavailable")
+			return
+		}
+		_, ok := hashToken(req.DeviceCode)
+		hash := a.codeHash(deviceCodeKind, req.DeviceCode)
 		if !ok {
 			metrics.DeviceLogins.Inc("expired")
 			writeDeviceError(w, agentapi.Error{Code: agentapi.ErrExpiredToken, Message: "this device code is not known; run framy login again"})
@@ -332,11 +362,11 @@ func writeDeviceError(w http.ResponseWriter, e agentapi.Error) {
 // said.
 func (a *Auth) deviceOf(w http.ResponseWriter, r *http.Request, userID int64) ([32]byte, DeviceLogin, bool) {
 	code, ok := normalUserCode(r.PathValue("code"))
-	if !ok {
+	if !ok || !a.SiteEnabled() {
 		writeError(w, http.StatusNotFound, "not_found")
 		return [32]byte{}, DeviceLogin{}, false
 	}
-	hash := hashUserCode(code)
+	hash := a.codeHash(userCodeKind, code)
 	d, found, err := a.sessions.FindDevice(r.Context(), hash, a.now())
 	switch {
 	case err != nil:
