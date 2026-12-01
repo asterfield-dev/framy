@@ -153,7 +153,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   the whole run fits a plan and a slot is left for every result, else the
   cheapest key whose offer has every field and input asked, a key without a
   problem first and a maker's own API before OpenRouter at an equal price.
-  A run nobody can pay now still gets its plan, with the refusal (exit 4);
+  A run nobody can pay now still gets its plan, with the refusal (exit 4)
+  and the person's keys that could pay once replaced, each with its status;
   `compare` prices the same run on up to 20 more models.
 
 ### Fixed

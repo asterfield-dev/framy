@@ -2,6 +2,7 @@
 package agent
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"reflect"
@@ -14,6 +15,7 @@ import (
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/api"
 	"github.com/asterfield-dev/framy/internal/catalog"
+	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/price"
@@ -376,7 +378,7 @@ func TestAContinuationPaysWhereTheVideoWasMade(t *testing.T) {
 	w.refused(other, http.StatusUnprocessableEntity, agentapi.ErrBadValue)
 	gone := run("")
 	gone.Continue.Run = 501
-	w.refused(gone, http.StatusUnprocessableEntity, "cannot_continue")
+	w.refused(gone, http.StatusNotFound, codeNotFound)
 	w.data.add(7, api.State{ID: 502, Status: jobs.Running, Kind: catalog.Video, Surface: string(jobs.Site)})
 	w.data.conts[502] = api.Continuation{ModelID: omni, Provider: catalog.Gemini, Status: jobs.Running}
 	running := run("")
@@ -428,9 +430,35 @@ func TestAQuoteRefuses(t *testing.T) {
 	if code, body := w.do(http.MethodPost, agentapi.PathPrefix+"quote", `{"model": "veo-3.1", "colour": "red"}`); code != http.StatusBadRequest || !strings.Contains(string(body), "unknown field") {
 		t.Errorf("%d %s", code, body)
 	}
-	notMine := req(nanoBanana, nil)
-	notMine.Inputs = []agentapi.Input{{Role: agentapi.RoleRef, File: 404}}
-	w.refused(notMine, http.StatusUnprocessableEntity, codeUnknownInput)
+	// Another person's file is answered as one that does not exist, byte
+	// for byte; so is another person's run to go on from.
+	w.fileOf(8, 31, "image/png", 1024, 1024, 0)
+	byFile := func(id int64) []byte {
+		q := req(nanoBanana, nil)
+		q.Inputs = []agentapi.Input{{Role: agentapi.RoleRef, File: id}}
+		code, body := w.do(http.MethodPost, agentapi.PathPrefix+"quote", q)
+		if code != http.StatusNotFound || !strings.Contains(string(body), `"not_found"`) {
+			t.Errorf("file %d: %d %s", id, code, body)
+		}
+		return body
+	}
+	if theirs, none := byFile(31), byFile(404); !bytes.Equal(theirs, none) {
+		t.Errorf("another person's file %s, no file %s", theirs, none)
+	}
+	w.data.add(8, api.State{ID: 604, Status: jobs.Done, Kind: catalog.Video, Surface: string(jobs.Site),
+		Results: []api.Result{{ID: 78, ContentType: "video/mp4", Seconds: 5}}})
+	w.data.conts[604] = api.Continuation{ModelID: omni, Provider: catalog.Gemini, ProviderJobID: "int-8", Status: jobs.Done}
+	byRun := func(run int64) []byte {
+		q := agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{Prompt: "on", Continue: &agentapi.Continue{Run: run}}}
+		code, body := w.do(http.MethodPost, agentapi.PathPrefix+"quote", q)
+		if code != http.StatusNotFound || !strings.Contains(string(body), `"not_found"`) {
+			t.Errorf("run %d: %d %s", run, code, body)
+		}
+		return body
+	}
+	if theirs, none := byRun(604), byRun(999); !bytes.Equal(theirs, none) {
+		t.Errorf("another person's run %s, no run %s", theirs, none)
+	}
 	frame := req(wan, nil)
 	w.file(21, "video/mp4", 1280, 720, 4)
 	frame.Inputs = []agentapi.Input{{Role: agentapi.RoleStart, File: 21}}
@@ -525,7 +553,7 @@ func TestTheRunOfAJob(t *testing.T) {
 		{agentapi.Continue{Run: 600}, 0, "cannot_continue"},
 		{agentapi.Continue{Run: 600, Result: 3}, 0, "cannot_continue"},
 		{agentapi.Continue{Run: 603}, 603, ""},
-		{agentapi.Continue{Run: 604}, 0, "cannot_continue"},
+		{agentapi.Continue{Run: 604}, 0, codeNotFound},
 	} {
 		job, bad, err := w.agent.continuedJob(t.Context(), 7, tc.c)
 		switch {
@@ -586,12 +614,183 @@ func TestAClipOfUnknownLength(t *testing.T) {
 		if unknown.Refusal != nil || e.Kind != agentapi.EstimateFrom || e.MaxUSD != e.USD || e.USD != shortest.Estimate.USD || e.USD <= 0 {
 			t.Errorf("%s: %+v, at the shortest clip %+v", tc.model, e, shortest.Estimate)
 		}
-		if !strings.Contains(e.Note, tc.at+" has no seconds") || !strings.Contains(e.Note, "exact once the file is uploaded") ||
-			!strings.Contains(e.Note, "("+strconv.FormatFloat(tc.least, 'f', -1, 64)+" s)") || !strings.HasPrefix(e.Label, "from ") {
+		if !strings.Contains(e.Note, tc.at+" ("+strconv.FormatFloat(tc.least, 'f', -1, 64)+" s) has no seconds") ||
+			!strings.Contains(e.Note, "exact once the file is uploaded") || !strings.HasPrefix(e.Label, "from ") {
 			t.Errorf("%s: %q %q", tc.model, e.Note, e.Label)
 		}
 		if longer.Estimate.USD <= e.USD || longer.Estimate.Kind == agentapi.EstimateFrom {
 			t.Errorf("%s: a 10 s clip %+v, the floor %+v", tc.model, longer.Estimate, e)
 		}
+	}
+}
+
+// Clips of unknown length in roles of different floors are each named with
+// the length it is priced at.
+func TestEachClipOfUnknownLengthHasItsFloor(t *testing.T) {
+	m := catalog.Model{Kind: catalog.Video, Traits: catalog.Traits{
+		SourceVideo: &catalog.SourceVideo{MinSeconds: 2},
+		References:  &catalog.References{Video: 1, VideoClip: &catalog.Clip{MinSeconds: 1}},
+	}}
+	clip := &agentapi.FileMeta{ContentType: "video/webm", Bytes: 1 << 20}
+	x := &asked{inputs: []runInput{
+		{in: agentapi.Input{Role: agentapi.RoleSource, Meta: clip}, media: "video", at: 0},
+		{in: agentapi.Input{Role: agentapi.RoleRef, Meta: clip}, media: "video", at: 1},
+	}}
+	e := floorFor(price.Estimate{Kind: price.Exact, USD: 0.5, MaxUSD: 0.5}, x, m)
+	if e.Kind != price.From || !strings.HasPrefix(e.Note, "inputs[0] (2 s) and inputs[1] (1 s) have no seconds") {
+		t.Errorf("%+v", e)
+	}
+}
+
+// A value of the wrong type for a field the model does not have is
+// unsupported_field, naming the models that have it, never bad_value.
+func TestAFieldTheModelLacksIsUnsupportedWhateverItsType(t *testing.T) {
+	w := newWorld(t)
+	w.connect(catalog.OpenRouter, keys.Valid)
+	for _, v := range []any{3, "high"} {
+		q := agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{Model: mai, Prompt: "a fox", Fields: map[string]any{"effort": v}}}
+		if e := w.refused(q, http.StatusUnprocessableEntity, agentapi.ErrUnsupportedField); e.Field != "effort" || !slices.Contains(e.SupportedBy, gptImage) {
+			t.Errorf("%v: %+v", v, e)
+		}
+	}
+}
+
+// When nothing can pay, the person's keys that could once replaced are
+// named, with their status and what to do.
+func TestTheKeysPassedOverAreNamed(t *testing.T) {
+	run := func(model string, fields map[string]any) agentapi.QuoteRequest {
+		return agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{Model: model, Prompt: "a fox", Fields: fields}}
+	}
+	w := newWorld(t)
+	w.connect(catalog.OpenAI, keys.Invalid)
+	p := w.quote(run(gptImage, nil)).Plan
+	e := p.Refusal
+	if e == nil || e.Code != agentapi.ErrNoPayer || !slices.Equal(e.Keys, []agentapi.KeyState{{Source: agentapi.PayOpenAI, Last4: "xope", Status: "invalid"}}) ||
+		!strings.Contains(e.Message, "replace your OpenAI key (invalid)") || !strings.Contains(e.Message, "connect OpenRouter") {
+		t.Errorf("%+v", e)
+	}
+
+	w = newWorld(t)
+	usage(w, 5, 0)
+	w.connect(catalog.OpenRouter, keys.Invalid)
+	e = w.quote(run(mai, nil)).Plan.Refusal
+	if e == nil || e.Code != codeFreeLimit || len(e.Keys) != 1 || e.Keys[0].Status != "invalid" ||
+		!strings.Contains(e.Message, "replace your OpenRouter key (invalid)") || e.FreesAt == nil {
+		t.Errorf("%+v", e)
+	}
+
+	w = newWorld(t)
+	e = w.quote(run(gptImage, nil)).Plan.Refusal
+	if e == nil || e.Code != agentapi.ErrNoPayer || len(e.Keys) != 0 || !strings.HasPrefix(e.Message, "connect a key for") {
+		t.Errorf("no keys at all: %+v", e)
+	}
+}
+
+// pay: free on a run the allowance does not take plans it as it would run
+// on a key, its fields and jobs real, priced, and refused with not_free; it
+// never looks free.
+func TestAFreeRunTheAllowanceDoesNotTake(t *testing.T) {
+	w := newWorld(t)
+	for _, tc := range []struct {
+		model  string
+		fields map[string]any
+	}{
+		{gptImage, nil},
+		{"black-forest-labs/flux-3-image-klein", map[string]any{"res": "2K"}},
+		{mai, map[string]any{"aspect": "16:9"}},
+	} {
+		p := w.quote(agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{Model: tc.model, Prompt: "a fox", Pay: agentapi.PayFree, Fields: tc.fields}}).Plan
+		if p.Refusal == nil || p.Refusal.Code != agentapi.ErrNotFree || p.Payer.Source != agentapi.PayFree ||
+			p.Estimate.Label == "free" || p.Estimate.Kind == "" || p.Jobs != 1 || len(p.Fields) == 0 {
+			t.Errorf("%s: %+v", tc.model, p)
+		}
+		if _, hasPlan := free.PlanOf(p.Payer.Offer); !hasPlan && p.Payer.FreeLeft != nil {
+			t.Errorf("%s: free_left on an offer of no plan: %+v", tc.model, p.Payer)
+		}
+		for _, f := range p.Fields {
+			if f.SetBy == agentapi.SetByPlan {
+				t.Errorf("%s: %+v", tc.model, f)
+			}
+		}
+	}
+}
+
+// A card's price and a quote's of the same run say the same: at each
+// offer's defaults and at every price per value a card lists.
+func TestCardPriceIsQuotePrice(t *testing.T) {
+	w := newWorld(t)
+	for _, p := range []string{catalog.OpenRouter, catalog.OpenAI, catalog.Gemini} {
+		w.connect(p, keys.Valid)
+	}
+	c, err := w.agent.cache.get(t.Context(), w.agent.cfg.Store, w.agent.cfg.Vocabulary, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta := func(f catalog.RunFile) *agentapi.FileMeta {
+		ct := map[string]string{"image": "image/png", "video": "video/mp4", "audio": "audio/mpeg"}[f.Media]
+		return &agentapi.FileMeta{ContentType: ct, Bytes: f.Bytes, Width: f.Width, Height: f.Height, Seconds: f.Seconds, FPS: f.FPS}
+	}
+	compared := 0
+	for _, vw := range c.views {
+		prompt := imagePrompt
+		if vw.m.Kind == catalog.Video {
+			prompt = videoPrompt
+		}
+		quote := func(o offerView, fields map[string]any, extra ...catalog.RunFile) agentapi.Estimate {
+			req := agentapi.RunRequest{Model: vw.m.ID, Prompt: prompt, Pay: o.source, Fields: fields}
+			for _, f := range append(catalog.Needed(vw.m, o.of), extra...) {
+				req.Inputs = append(req.Inputs, agentapi.Input{Role: f.Role, Meta: meta(f)})
+			}
+			code, body := w.do(http.MethodPost, agentapi.PathPrefix+"quote", agentapi.QuoteRequest{RunRequest: req})
+			var q agentapi.Quote
+			if code != http.StatusOK || json.Unmarshal(body, &q) != nil {
+				t.Fatalf("%s via %s: %d %s", vw.m.ID, o.source, code, body)
+			}
+			return q.Plan.Estimate
+		}
+		same := func(what string, card, got agentapi.Estimate) {
+			compared++
+			// The card adds a note of its own for a part of a size.
+			card.Offer, card.At, card.Note = "", nil, ""
+			got.Note = ""
+			if !sameJSON(card, got) {
+				t.Errorf("%s %s: card %+v, quote %+v", vw.m.ID, what, card, got)
+			}
+		}
+		for _, o := range vw.offers {
+			same("via "+o.source, estimateOf(o.est), quote(o, nil))
+		}
+		for _, cf := range vw.card.Fields {
+			for key, e := range cf.Prices {
+				i := slices.IndexFunc(vw.offers, func(o offerView) bool { return o.of.ID == e.Offer })
+				o := vw.offers[i]
+				f, _ := o.om.Field(cf.Name)
+				var x any
+				values := slices.Clone(cf.Values)
+				if cf.Min != nil {
+					values = append(values, *cf.Min, *cf.Max)
+				}
+				for _, v := range values {
+					if word(v) == key {
+						x = v
+					}
+				}
+				fields := map[string]any{cf.Name: x}
+				for other, allowed := range f.Only {
+					fields[other] = allowed[0]
+				}
+				for other, allowed := range f.Needs[word(x)] {
+					fields[other] = allowed[0]
+				}
+				var extra []catalog.RunFile
+				if cf.Name == agentapi.FieldInputDetail {
+					extra = append(extra, samplePicture)
+				}
+				same(cf.Name+"="+key, e, quote(o, fields, extra...))
+			}
+		}
+	}
+	if compared < 100 {
+		t.Errorf("only %d prices compared", compared)
 	}
 }

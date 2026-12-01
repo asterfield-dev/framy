@@ -99,13 +99,15 @@ type siteData struct {
 	api.Data
 	mu     sync.Mutex
 	assets map[int64]api.InputAsset
+	// files are the owners of the assets.
+	files  map[int64]int64
 	states map[int64]api.State
 	owners map[int64]int64
 	conts  map[int64]api.Continuation
 }
 
 func newSiteData() *siteData {
-	return &siteData{assets: map[int64]api.InputAsset{}, states: map[int64]api.State{}, owners: map[int64]int64{}, conts: map[int64]api.Continuation{}}
+	return &siteData{assets: map[int64]api.InputAsset{}, files: map[int64]int64{}, states: map[int64]api.State{}, owners: map[int64]int64{}, conts: map[int64]api.Continuation{}}
 }
 
 func (d *siteData) add(user int64, st api.State) {
@@ -119,7 +121,7 @@ func (d *siteData) ByKey(context.Context, string) (int64, bool, error) { return 
 func (d *siteData) Inputs(_ context.Context, user int64, ids []int64) ([]api.InputAsset, error) {
 	var out []api.InputAsset
 	for _, id := range ids {
-		if as, ok := d.assets[id]; ok && user == 7 {
+		if as, ok := d.assets[id]; ok && d.files[id] == user {
 			out = append(out, as)
 		}
 	}
@@ -257,7 +259,13 @@ func (w *world) connect(provider string, status keys.Status) {
 
 // file keeps a file of person 7's.
 func (w *world) file(id int64, contentType string, width, height int, seconds float64) {
+	w.fileOf(7, id, contentType, width, height, seconds)
+}
+
+// fileOf keeps a file of the person's.
+func (w *world) fileOf(user, id int64, contentType string, width, height int, seconds float64) {
 	w.data.assets[id] = api.InputAsset{ID: id, ContentType: contentType, Width: width, Height: height, Bytes: 100_000, Seconds: seconds}
+	w.data.files[id] = user
 }
 
 func (w *world) do(method, path string, body any, hdr ...string) (int, []byte) {

@@ -427,8 +427,13 @@ type Error struct {
 	Min         *float64 `json:"min,omitempty"`
 	Max         *float64 `json:"max,omitempty"`
 	SupportedBy []string `json:"supported_by,omitempty"`
-	// Sources with no_payer: the sources that could pay if connected.
+	// Sources with no_payer: the sources that could pay if connected, or
+	// if the key there were replaced.
 	Sources []string `json:"sources,omitempty"`
+	// Keys with no_payer and free_limit: the person's keys that could pay
+	// the run as asked but cannot now, each with its status (invalid: the
+	// provider refused the key), so the agent can say which to replace.
+	Keys []KeyState `json:"keys,omitempty"`
 	// Plan comes with price_changed and payer_changed: the plan as it is
 	// now, which the CLI shows and does not run.
 	Plan *Plan `json:"plan,omitempty"`
@@ -438,6 +443,13 @@ type Error struct {
 	Interval int `json:"interval,omitempty"`
 	// Extra holds the keys of the body that Error does not name.
 	Extra map[string]json.RawMessage `json:"-"`
+}
+
+// KeyState is a key of the person's that a run passed over.
+type KeyState struct {
+	Source string `json:"source"`
+	Last4  string `json:"last4"`
+	Status string `json:"status"`
 }
 
 type errorFields Error
