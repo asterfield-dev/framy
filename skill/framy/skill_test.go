@@ -4,6 +4,7 @@ package framy
 import (
 	"fmt"
 	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -236,6 +237,11 @@ func problems(t *testing.T, c contract, body string) []string {
 		if snake.MatchString(s) && !c.words[s] {
 			add("`%s` is in neither docs/agents.md nor internal/agentapi", s)
 		}
+		if jsonPath.MatchString(s) {
+			if p := badPath(s); p != "" {
+				add("`%s`: %s", s, p)
+			}
+		}
 	}
 	for _, f := range flag.FindAllString(body, -1) {
 		if !c.flags[f] {
@@ -290,6 +296,86 @@ func problems(t *testing.T, c contract, body string) []string {
 	return out
 }
 
+// pathRoots are the JSON objects a dotted name in the skill starts from:
+// error.card is the card in the error of the envelope, charge.free the
+// free flag of a run's charge. data is the run that --no-wait gives.
+var pathRoots = map[string]reflect.Type{
+	"error":  reflect.TypeOf(agentapi.CLIError{}),
+	"plan":   reflect.TypeOf(agentapi.Plan{}),
+	"charge": reflect.TypeOf(agentapi.Charge{}),
+	"run":    reflect.TypeOf(agentapi.Run{}),
+	"data":   reflect.TypeOf(agentapi.Run{}),
+}
+
+// extraKeys are the keys of error.extra that the CLI writes.
+var extraKeys = []string{
+	agentapi.ExtraUserCode, agentapi.ExtraVerificationURI, agentapi.ExtraVerificationURIComplete,
+	agentapi.ExtraExpiresAt, agentapi.ExtraBrowser, agentapi.ExtraResumed, agentapi.ExtraRetryAfter,
+	agentapi.ExtraChecks, agentapi.ExtraRemoved, agentapi.ExtraPath,
+}
+
+// jsonPath is a dotted name such as error.card or charge.free.
+var jsonPath = regexp.MustCompile(`^(error|plan|charge|run|data|extra)(\.[a-z_]+)+$`)
+
+// badPath says why a dotted name does not lead to a key of the wire types,
+// or "" when it does. A name is read through the json tags of the structs,
+// and error.extra and extra take the keys the CLI writes.
+func badPath(path string) string {
+	parts := strings.Split(path, ".")
+	var cur reflect.Type
+	i := 1
+	if parts[0] == "extra" {
+		return badExtra(path, parts[1:])
+	}
+	cur = pathRoots[parts[0]]
+	for ; i < len(parts); i++ {
+		for cur.Kind() == reflect.Ptr || cur.Kind() == reflect.Slice {
+			cur = cur.Elem()
+		}
+		if cur == reflect.TypeOf(agentapi.CLIError{}) && parts[i] == "extra" {
+			return badExtra(path, parts[i+1:])
+		}
+		if cur.Kind() != reflect.Struct {
+			return fmt.Sprintf("%s: %s is not an object with keys", path, parts[i-1])
+		}
+		var next reflect.Type
+		for f := 0; f < cur.NumField() && next == nil; f++ {
+			field := cur.Field(f)
+			name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+			switch {
+			case name == parts[i]:
+				next = field.Type
+			case field.Anonymous && name == "":
+				// An embedded struct's keys are the outer one's.
+				if sub := field.Type; sub.Kind() == reflect.Struct {
+					for g := 0; g < sub.NumField(); g++ {
+						if n, _, _ := strings.Cut(sub.Field(g).Tag.Get("json"), ","); n == parts[i] {
+							next = sub.Field(g).Type
+						}
+					}
+				}
+			}
+		}
+		if next == nil {
+			return fmt.Sprintf("%s: %s has no key %q", path, cur.Name(), parts[i])
+		}
+		cur = next
+	}
+	return ""
+}
+
+func badExtra(path string, rest []string) string {
+	if len(rest) != 1 {
+		return ""
+	}
+	for _, k := range extraKeys {
+		if k == rest[0] {
+			return ""
+		}
+	}
+	return fmt.Sprintf("%s: the CLI writes no extra key %q", path, rest[0])
+}
+
 func keys(m map[int]bool) []int {
 	var out []int
 	for k := range m {
@@ -324,6 +410,10 @@ func TestTheCheckCatchesDrift(t *testing.T) {
 		{"a one-word code in a row", "| 1 | framy or the provider failed |", "| 1 | `busy`, framy or the provider failed |", "busy"},
 		{"a code in the wrong row", "| 7 | `wait_timeout` |", "| 7 | `timeout` |", "timeout"},
 		{"a code in prose with another exit", "(exit 4), show", "(exit 5), show", "price_changed"},
+		{"a path to a flag that is not there", "`charge.free`", "`charge.freed`", "has no key \"freed\""},
+		{"a path to a key of the error that is not there", "`error.runs`", "`error.run`", "has no key \"run\""},
+		{"a path to a key that is not there, second", "`error.card`", "`error.cards`", "has no key \"cards\""},
+		{"an extra key the CLI does not write", "`extra.retry_after`", "`extra.retry_in`", "extra key"},
 		{"a missing row", "| 8 | `inspect_first` |", "| 9 | `inspect_first` |", "no row for exit 8"},
 	} {
 		text := strings.Replace(body, tc.from, tc.to, 1)
@@ -409,5 +499,16 @@ func TestSaysWhatTheContractAsks(t *testing.T) {
 			continue
 		}
 		at += i
+	}
+}
+
+// TestTheKeysItNamesAreWritten: the keys the skill names under error.extra
+// are keys the CLI writes.
+func TestTheKeysItNamesAreWritten(t *testing.T) {
+	_, body := parts(t)
+	for _, k := range []string{agentapi.ExtraVerificationURIComplete, agentapi.ExtraUserCode, agentapi.ExtraResumed, agentapi.ExtraRetryAfter} {
+		if badExtra("extra."+k, []string{k}) != "" || !strings.Contains(body, k) {
+			t.Errorf("the skill does not name the extra key %s, or the CLI does not write it", k)
+		}
 	}
 }

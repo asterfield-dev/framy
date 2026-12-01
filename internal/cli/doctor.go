@@ -277,18 +277,26 @@ func doctorSkill(x *Exec) check {
 			found = append(found, f.Dir+" ("+f.Version+")")
 		default:
 			found = append(found, f.Dir+" ("+f.Version+")")
-			fixable = true
-			if cmp, ok := client.CompareVersions(f.Version, version); ok && cmp > 0 {
-				stale = append(stale, fmt.Sprintf("%s is %s, newer than this binary's %s", f.Dir, f.Version, version))
-			} else {
+			cmp, ok := client.CompareVersions(f.Version, version)
+			switch {
+			case ok && cmp > 0:
+				// install leaves a newer skill alone: the binary is behind.
+				stale = append(stale, fmt.Sprintf("%s is %s, newer than this binary's %s; framy update brings the binary up", f.Dir, f.Version, version))
+			case f.Link != "":
+				// install leaves a link alone: the file it points at is the one to update.
+				stale = append(stale, fmt.Sprintf("%s is %s, not this binary's %s, and SKILL.md is a link to %s; update the link's target, or framy skill install --force replaces the link", f.Dir, f.Version, version, f.Link))
+			default:
 				stale = append(stale, fmt.Sprintf("%s is %s, not this binary's %s", f.Dir, f.Version, version))
+				fixable = true
 			}
 		}
 	}
 	if len(found) == 0 {
 		var where []string
+		// The places install would write: not Claude Code's where there
+		// is no Claude Code.
 		for _, p := range places {
-			if p.Default {
+			if p.Default && (p.Always || dirExists(p.Root)) {
 				where = append(where, p.Dir)
 			}
 		}

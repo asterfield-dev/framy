@@ -453,7 +453,13 @@ func TestDoctorSaysWhichSkillVersionIsInstalled(t *testing.T) {
 		return check{}
 	}
 
+	// Without Claude Code, doctor does not send the person to its folder.
 	c := skillCheck()
+	if c.Result != checkWarn || c.Hint != "framy skill install" || strings.Contains(c.Detail, h.skillDir(".claude")) || !strings.Contains(c.Detail, h.skillDir(".agents", "skills", "framy")) {
+		t.Errorf("none installed, no Claude Code: %+v", c)
+	}
+	h.mkdir(".claude")
+	c = skillCheck()
 	if c.Result != checkWarn || c.Hint != "framy skill install" || !strings.Contains(c.Detail, h.skillDir(".claude", "skills", "framy")) {
 		t.Errorf("none installed: %+v", c)
 	}
@@ -472,7 +478,9 @@ func TestDoctorSaysWhichSkillVersionIsInstalled(t *testing.T) {
 
 	writeFile(t, h.skillDir(".codex", "skills", "framy", "SKILL.md"), stamped("0.3.0"))
 	c = skillCheck()
-	if c.Result != checkWarn || !strings.Contains(c.Detail, "newer than this binary's") {
+	// install leaves a newer copy alone, so doctor does not send the person
+	// to it: the binary is what is behind.
+	if c.Result != checkWarn || c.Hint != "" || !strings.Contains(c.Detail, "newer than this binary's") || !strings.Contains(c.Detail, "framy update") {
 		t.Errorf("newer: %+v", c)
 	}
 
@@ -604,4 +612,26 @@ func TestAnEmptySkillIsNothing(t *testing.T) {
 	if got, _ := h.install("--agent", "agents"); got["agents"].Action != skillInstalled {
 		t.Errorf("%+v", got["agents"])
 	}
+}
+
+// A link is left alone by install, so doctor names the target to update
+// and does not send the person to a command that skips it.
+func TestDoctorOnALinkedOlderSkill(t *testing.T) {
+	h := newHarness(t)
+	h.saveToken(h.f.srv.URL, h.f.token, 0o600)
+	store := filepath.Join(t.TempDir(), "dotfiles", "SKILL.md")
+	writeFile(t, store, stamped("0.1.0-alpha.11"))
+	symlink(t, store, h.skillDir(".agents", "skills", "framy", "SKILL.md"))
+	var out doctorOut
+	h.run("doctor").data(t, &out)
+	for _, c := range out.Checks {
+		if c.Name != "skill" {
+			continue
+		}
+		if c.Result != checkWarn || c.Hint != "" || !strings.Contains(c.Detail, "link to "+store) || !strings.Contains(c.Detail, "update the link's target") || !strings.Contains(c.Detail, "--force") {
+			t.Errorf("linked older: %+v", c)
+		}
+		return
+	}
+	t.Fatal("no skill check")
 }

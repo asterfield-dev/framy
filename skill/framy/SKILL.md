@@ -24,7 +24,7 @@ metadata:
 4. `framy image "a red fox" --model <id> --dry-run`: the plan, with the payer, every field resolved and the price. Nothing is made or charged. If `plan.refusal` is set the run would be refused: fix that first. `plan.estimate` is the price of the whole run, every `--count` result included. Use `framy video` for a clip, and `framy quote --models a,b,c` to price one run on several models.
 5. The same command without `--dry-run` makes it. Add `--no-wait` for a video or anything slow: `data` is then the run and its `id` is what `framy wait` takes.
 6. Look at the contact sheet first (`sheet` in the result, one picture of every result, its cells numbered like the files), then open only the files you need.
-7. Change one thing at a time: `framy again <run>`, `framy vary <run> --count 4` (new seeds), `framy video --continue <run>` to go on from a clip, or the same command with one field changed.
+7. For another result or a change, one thing at a time: `framy again <run>`, `framy vary <run> --count 4` (new seeds), `framy video --continue <run>` to go on from a clip, or the same command with one field changed. Dry-run these too (`framy vary <run> --count 4 --dry-run`) and apply the money rule as for a new run. A command that got an answer, run again, starts a new run and costs again: for another result of the same request use `again` or `vary`. A command whose outcome is unknown (exit 6, interrupted) can be run again as it is: within 10 minutes it returns the same run, not a second charge.
 8. Tell the person what was made, where the files are, and what it cost and who paid: `charge.label` of the run says it the way they read it. A free run (`charge.free`) cost them nothing, whatever `charge.usd` says: tell them how many free runs are left (`free_left`) instead. `url` of the run is its page on the site.
 
 ## Inputs and fields
@@ -40,7 +40,7 @@ A run on a model whose current card this machine has not shown is refused with `
 ## Money
 
 - The plan names the payer: the free allowance, or one of the person's own keys. `--pay free|openrouter|openai|gemini` names one; the default `auto` takes the free allowance first, then the cheapest key.
-- Before a paid run whose `plan.estimate.shown` is over 0.25 USD, or whose estimate is `from` or `unknown`, tell the person the price, the payer and that it is an estimate if it is one, and wait for their yes, unless they already agreed to a budget in this conversation. Free runs never ask. A video costs more than an image: dry-run every one.
+- Before a paid run (`again`, `vary` and `--continue` included) whose `plan.estimate.shown` is over 0.25 USD, or whose estimate is `from` or `unknown`, tell the person the price, the payer and that it is an estimate if it is one, and wait for their yes, unless they already agreed to a budget in this conversation. Free runs never ask. A video costs more than an image: dry-run every one.
 - Never loop on a refusal, and never repeat a refused command unchanged, with one exception: after `payer_changed` or `price_changed` (exit 4), show the person the new plan in `error.plan`, and once they agree under the rule above, run the same command again (framy prices it afresh).
 - Never switch `--pay` to get past a refusal or to spend a key the person did not expect.
 
