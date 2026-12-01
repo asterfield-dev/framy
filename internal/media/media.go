@@ -366,14 +366,45 @@ func (c *Converter) run(ctx context.Context, name string, args []string) ([]byte
 
 // runFor is run with its own timeout, for the longer work of a clip.
 func (c *Converter) runFor(ctx context.Context, timeout time.Duration, name string, args []string) ([]byte, error) {
+	return c.runLimited(ctx, timeout, 0, name, args)
+}
+
+// errOutputTooLong: a subprocess printed more than it may.
+var errOutputTooLong = errors.New("printed more than framy reads")
+
+// limitedBuffer keeps up to max bytes, all of them when max is 0, and
+// refuses the write that would go past: the subprocess then finds its
+// output closed and stops. It has no ReadFrom, which would pass Write by.
+type limitedBuffer struct {
+	buf  bytes.Buffer
+	max  int64
+	over bool
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	if b.max > 0 && int64(b.buf.Len()+len(p)) > b.max {
+		b.over = true
+		return 0, errOutputTooLong
+	}
+	return b.buf.Write(p)
+}
+
+// runLimited is runFor that reads at most limit bytes of the output, 0 for
+// no limit, for a subprocess whose output grows with the file.
+func (c *Converter) runLimited(ctx context.Context, timeout time.Duration, limit int64, name string, args []string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = []string{}
 	cmd.WaitDelay = 5 * time.Second
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
+	stdout := &limitedBuffer{max: limit}
+	var stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = stdout, &stderr
+	err := cmd.Run()
+	if stdout.over {
+		return nil, fmt.Errorf("%s: %w (%d bytes)", filepath.Base(name), errOutputTooLong, limit)
+	}
+	if err != nil {
 		msg := strings.TrimSpace(stderr.String())
 		if len(msg) > stderrTail {
 			msg = "…" + msg[len(msg)-stderrTail:]
@@ -386,5 +417,5 @@ func (c *Converter) runFor(ctx context.Context, timeout time.Duration, name stri
 		}
 		return nil, fmt.Errorf("%s: %w", filepath.Base(name), err)
 	}
-	return stdout.Bytes(), nil
+	return stdout.buf.Bytes(), nil
 }

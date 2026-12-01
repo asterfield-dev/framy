@@ -99,10 +99,7 @@ func (c *Converter) Frames(ctx context.Context, in, dir string, n, side int) ([]
 		"-f", "image2", "-y", "file:" + filepath.Join(strings.ReplaceAll(dir, "%", "%%"), "frame-%02d.png"),
 	}
 	if _, err := c.runFor(ctx, c.videoTimeout(), c.ffmpeg(), args); err != nil {
-		if ctx.Err() != nil {
-			return nil, err
-		}
-		return nil, fmt.Errorf("%w: %v", ErrUnreadableVideo, err)
+		return nil, unreadable(ctx, ErrUnreadableVideo, err)
 	}
 	// A frame the decoder dropped moves the rest one frame on; the frames
 	// written are the first of those asked for, in order.
@@ -120,22 +117,35 @@ func (c *Converter) Frames(ctx context.Context, in, dir string, n, side int) ([]
 	return out, nil
 }
 
+// maxFrameTimes bounds what ffprobe prints of a clip's packets, about 35
+// bytes each: some 240 000 frames, over an hour at 60 a second. A clip of
+// more, which only a provider could send, is not read. A variable, so a
+// test can lower it.
+var maxFrameTimes int64 = 8 << 20
+
+// unreadable is what a subprocess of a sheet ran into, as the caller is
+// told it: a timeout, its own or ctx's, stays one, since asking again may
+// go through; anything else is the file's, as kind.
+func unreadable(ctx context.Context, kind, err error) error {
+	if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return fmt.Errorf("%w: %v", kind, err)
+}
+
 // frameTimes are the times of the clip's frames in seconds, as its stream
 // stamps them, in the order they are shown: read from its packets, which
 // needs no decoding. A packet the container marks to be dropped, the start
 // of a cut an edit list made, shows no frame.
 func (c *Converter) frameTimes(ctx context.Context, k clip, in string) ([]float64, error) {
-	raw, err := c.runFor(ctx, c.videoTimeout(), c.ffprobe(), []string{
+	raw, err := c.runLimited(ctx, c.videoTimeout(), maxFrameTimes, c.ffprobe(), []string{
 		"-hide_banner", "-v", "error", "-protocol_whitelist", "file",
 		"-select_streams", strconv.Itoa(k.videoIndex),
 		"-show_entries", "packet=pts,flags:stream=time_base",
-		"-of", "json", "-f", k.demuxer, "file:" + in,
+		"-of", "json=c=1", "-f", k.demuxer, "file:" + in,
 	})
 	if err != nil {
-		if ctx.Err() != nil {
-			return nil, err
-		}
-		return nil, fmt.Errorf("%w: %v", ErrUnreadableVideo, err)
+		return nil, unreadable(ctx, ErrUnreadableVideo, err)
 	}
 	var out struct {
 		Packets []struct {
@@ -263,10 +273,7 @@ func (c *Converter) Fit(ctx context.Context, in, out string, side int) (width, h
 		"-c:v", "png", "-f", "image2", "-update", "1", "-y", "file:" + out,
 	}
 	if _, err := c.run(ctx, c.ffmpeg(), args); err != nil {
-		if ctx.Err() != nil {
-			return 0, 0, err
-		}
-		return 0, 0, fmt.Errorf("%w: %v", ErrUnreadable, err)
+		return 0, 0, unreadable(ctx, ErrUnreadable, err)
 	}
 	cfg, err := pngConfig(out)
 	if err != nil {

@@ -12,10 +12,13 @@ import (
 	"image/png"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestSpreadTakesTheFirstAndTheLastFrame(t *testing.T) {
@@ -57,13 +60,20 @@ func TestSpreadTakesTheFirstAndTheLastFrame(t *testing.T) {
 // still of it says which frame it is, so a frame off by one is seen.
 func numberedClip(t *testing.T, rate, secs string, extra ...string) string {
 	t.Helper()
+	return numbered(t, "mp4", "", rate, secs, extra...)
+}
+
+// numbered is numberedClip in container, with more filters after the
+// numbers.
+func numbered(t *testing.T, container, filters, rate, secs string, extra ...string) string {
+	t.Helper()
 	args := []string{
 		"-f", "lavfi", "-i", "color=c=black:s=640x360:r=" + rate + ":d=" + secs,
-		"-vf", "format=yuv420p,geq=lum='if(bitand(N,pow(2,floor(X/80))),235,16)':cb=128:cr=128",
+		"-vf", "format=yuv420p,geq=lum='if(bitand(N,pow(2,floor(X/80))),235,16)':cb=128:cr=128" + filters,
 		// B-frames: the packets come in another order than the frames show.
 		"-c:v", "libx264", "-preset", "veryfast", "-bf", "3", "-pix_fmt", "yuv420p",
 	}
-	return filepath.Join(makeClip(t, append(append(args, extra...), "-f", "mp4")...), In)
+	return filepath.Join(makeClip(t, append(append(args, extra...), "-f", container)...), In)
 }
 
 // frameNumber reads the number a still of numberedClip shows.
@@ -97,6 +107,9 @@ func TestTheFramesOfAClip(t *testing.T) {
 		{"started late", numberedClip(t, "24", "2", "-output_ts_offset", "1.5"), 4, []int{0, 16, 31, 47}},
 		// Fewer frames than asked: each of them.
 		{"three frames", numberedClip(t, "24", "0.125"), 9, []int{0, 1, 2}},
+		{"one frame", numberedClip(t, "24", "0.04"), 4, []int{0}},
+		// Another container, read with its own demuxer.
+		{"matroska", numbered(t, "matroska", "", "24", "2"), 4, []int{0, 16, 31, 47}},
 	} {
 		t.Run(k.name, func(t *testing.T) {
 			stills, err := c.Frames(ctx, k.clip, t.TempDir(), k.n, 320)
@@ -118,6 +131,83 @@ func TestTheFramesOfAClip(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A clip whose frame rate changes, 60 a second for a second and then 10,
+// as a phone's may: the frames are at even times, not every so many frames.
+func TestAVaryingClipsFramesAreAtEvenTimes(t *testing.T) {
+	c := videoConverter(t)
+	clip := numbered(t, "mp4", ",select='lt(n,60)+not(mod(n-60,6))'", "60", "2", "-fps_mode", "vfr")
+	stills, err := c.Frames(context.Background(), clip, t.TempDir(), 5, 192)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []struct {
+		frame int
+		at    float64
+	}{{0, 0}, {29, 29.0 / 60}, {57, 0.95}, {84, 1.4}, {114, 1.9}}
+	if len(stills) != len(want) {
+		t.Fatalf("%d stills", len(stills))
+	}
+	for i, s := range stills {
+		if got := frameNumber(t, s.Path); got != want[i].frame || math.Abs(s.At-want[i].at) > 0.002 {
+			t.Errorf("still %d is frame %d at %.4f s, want %d at %.4f", i+1, got, s.At, want[i].frame, want[i].at)
+		}
+	}
+}
+
+func TestAnHDRClipsFramesComeToSDR(t *testing.T) {
+	c := videoConverter(t)
+	dir := t.TempDir()
+	cmd := exec.Command("ffmpeg", "-hide_banner", "-v", "error", "-nostdin",
+		"-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=1",
+		"-vf", "setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc,format=yuv420p10le",
+		"-c:v", "libx264", "-preset", "ultrafast",
+		"-f", "mp4", "-y", filepath.Join(dir, In))
+	if b, err := cmd.CombinedOutput(); err != nil {
+		if os.Getenv("FRAMY_MEDIA_TESTS") != "" {
+			t.Fatalf("a 10-bit clip: %v: %s", err, b)
+		}
+		t.Skipf("this ffmpeg makes no 10-bit H.264: %s", b)
+	}
+	stills, err := c.Frames(context.Background(), filepath.Join(dir, In), t.TempDir(), 4, 192)
+	if err != nil || len(stills) != 4 {
+		t.Fatalf("%d stills, %v", len(stills), err)
+	}
+	if b := readPNG(t, stills[3].Path).Bounds(); b.Dx() != 192 || b.Dy() != 108 {
+		t.Errorf("a still of %v", b)
+	}
+}
+
+// A subprocess that runs out of time says so: asking again may go
+// through, where a file that cannot be read never will.
+func TestASheetsTimeoutIsNoUnreadableFile(t *testing.T) {
+	c := videoConverter(t)
+	slow := filepath.Join(t.TempDir(), "ffmpeg")
+	if err := os.WriteFile(slow, []byte("#!/bin/sh\nexec sleep 30\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stuck := &Converter{FFmpeg: slow, FFprobe: c.FFprobe, Timeout: 500 * time.Millisecond, VideoTimeout: 500 * time.Millisecond}
+	ctx := context.Background()
+	_, err := stuck.Frames(ctx, numberedClip(t, "24", "1"), t.TempDir(), 4, 192)
+	if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrUnreadableVideo) {
+		t.Errorf("frames: %v", err)
+	}
+	_, _, err = stuck.Fit(ctx, filepath.Join("testdata", "iphone.heic"), filepath.Join(t.TempDir(), "cell.png"), 192)
+	if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrUnreadable) {
+		t.Errorf("fit: %v", err)
+	}
+}
+
+// What ffprobe prints of a clip's frames is bounded.
+func TestFrameTimesAreBounded(t *testing.T) {
+	c := videoConverter(t)
+	defer func(n int64) { maxFrameTimes = n }(maxFrameTimes)
+	maxFrameTimes = 512
+	_, err := c.Frames(context.Background(), numberedClip(t, "24", "2"), t.TempDir(), 4, 192)
+	if !errors.Is(err, ErrUnreadableVideo) || !strings.Contains(err.Error(), "printed more") {
+		t.Errorf("%v", err)
 	}
 }
 
