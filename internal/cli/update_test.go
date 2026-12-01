@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -39,13 +40,15 @@ type releaseServer struct {
 	skill     string
 	downloads int
 	noLatest  bool
+	// hooks answer a path in place of the server, outside its lock.
+	hooks map[string]http.HandlerFunc
 }
 
 func newReleaseServer(t *testing.T, version string) *releaseServer {
 	if runtime.GOOS == "windows" {
 		t.Skip("the builds are shell scripts")
 	}
-	rs := &releaseServer{t: t, version: version, builds: map[string][]byte{}, served: map[string][]byte{}, skill: "unknown"}
+	rs := &releaseServer{t: t, version: version, builds: map[string][]byte{}, served: map[string][]byte{}, skill: "unknown", hooks: map[string]http.HandlerFunc{}}
 	rs.srv = httptest.NewServer(http.HandlerFunc(rs.serve))
 	t.Cleanup(rs.srv.Close)
 	rs.setVersion(version)
@@ -88,6 +91,13 @@ func sha(b []byte) string {
 }
 
 func (rs *releaseServer) serve(w http.ResponseWriter, r *http.Request) {
+	rs.mu.Lock()
+	hook := rs.hooks[r.URL.Path]
+	rs.mu.Unlock()
+	if hook != nil {
+		hook(w, r)
+		return
+	}
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
 	p := r.URL.Path
@@ -328,6 +338,13 @@ func TestUpdateRefusesADownloadThatDiffers(t *testing.T) {
 			rs.github = []byte(strings.Repeat("ab", 32) + "  framy-linux-arm64\n")
 		},
 		"a Release without SHA256SUMS": func(rs *releaseServer) { rs.github = nil },
+		"a Release that is gone":       func(rs *releaseServer) { rs.githubStatus = http.StatusGone },
+		// GitHub refusing is never GitHub being unreachable: a server can
+		// bring a 400 or a 414 about with the version it names.
+		"GitHub refusing":         func(rs *releaseServer) { rs.githubStatus = http.StatusForbidden },
+		"GitHub's bad request":    func(rs *releaseServer) { rs.githubStatus = http.StatusBadRequest },
+		"GitHub's path too long":  func(rs *releaseServer) { rs.githubStatus = http.StatusRequestURITooLong },
+		"GitHub's 2xx of nothing": func(rs *releaseServer) { rs.githubStatus = http.StatusNoContent },
 		"a Release without the build": func(rs *releaseServer) {
 			rs.github = []byte(strings.Repeat("ab", 32) + "  framy-darwin-arm64\n")
 		},
@@ -343,6 +360,13 @@ func TestUpdateRefusesADownloadThatDiffers(t *testing.T) {
 			if !strings.Contains(e["message"].(string), "nothing was replaced") {
 				t.Errorf("message %v", e["message"])
 			}
+			if want := agentapi.ChecksumGitHub; name == "the server's checksum" {
+				if extra(e)[agentapi.ExtraSource] != agentapi.ChecksumServer {
+					t.Errorf("extra %v", extra(e))
+				}
+			} else if extra(e)[agentapi.ExtraSource] != want {
+				t.Errorf("extra %v", extra(e))
+			}
 			if readFile(t, exe) != before {
 				t.Error("the binary was replaced")
 			}
@@ -354,22 +378,25 @@ func TestUpdateRefusesADownloadThatDiffers(t *testing.T) {
 }
 
 func TestUpdateGoesOnWhenGitHubIsUnreachable(t *testing.T) {
+	for _, status := range []int{http.StatusServiceUnavailable, http.StatusBadGateway, http.StatusRequestTimeout, http.StatusTooManyRequests} {
+		h := newHarness(t)
+		rs := newReleaseServer(t, "0.1.0-alpha.13")
+		exe := installed(t, h, rs)
+		rs.githubStatus = status
+		var out agentapi.Update
+		h.run("update").data(t, &out)
+		if !out.Updated || out.GitHub != agentapi.GitHubUnreachable || len(out.Notes) != 2 || !strings.Contains(out.Notes[0], "GitHub could not be reached") {
+			t.Errorf("%d: update %+v", status, out)
+		}
+		if readFile(t, exe) != string(rs.builds["framy-linux-arm64"]) {
+			t.Errorf("%d: the binary was not replaced", status)
+		}
+	}
+	var out agentapi.Update
 	h := newHarness(t)
 	rs := newReleaseServer(t, "0.1.0-alpha.13")
-	exe := installed(t, h, rs)
-	rs.githubStatus = http.StatusServiceUnavailable
-	var out agentapi.Update
-	h.run("update").data(t, &out)
-	if !out.Updated || out.GitHub != agentapi.GitHubUnreachable || len(out.Notes) != 2 || !strings.Contains(out.Notes[0], "GitHub could not be reached") {
-		t.Errorf("update %+v", out)
-	}
-	if readFile(t, exe) != string(rs.builds["framy-linux-arm64"]) {
-		t.Error("the binary was not replaced")
-	}
 
 	// No answer at all.
-	h = newHarness(t)
-	rs = newReleaseServer(t, "0.1.0-alpha.13")
 	installed(t, h, rs)
 	githubReleases = "http://127.0.0.1:1/gh"
 	out = agentapi.Update{}
@@ -379,18 +406,147 @@ func TestUpdateGoesOnWhenGitHubIsUnreachable(t *testing.T) {
 	}
 }
 
+// TestUpdateRefusesAVersionGitHubCannotAnswerFor: the version names the
+// Release that checks the server, so a version GitHub would answer 400 or
+// 414 for (a NUL byte, 9000 characters) is a bad answer, refused before
+// anything is downloaded; it never turns the check into "unreachable".
+func TestUpdateRefusesAVersionGitHubCannotAnswerFor(t *testing.T) {
+	for _, v := range []string{
+		"99.0.0-a\u0000b",
+		"99.0.0-a%00b",
+		"99.0.0-a b",
+		"1.2.3-" + strings.Repeat("a", agentapi.MaxReleaseVersion),
+		"1.2.3-" + strings.Repeat("a", 9000),
+	} {
+		h := newHarness(t)
+		rs := newReleaseServer(t, v)
+		exe := installed(t, h, rs)
+		before := readFile(t, exe)
+		e := h.run("update").failed(t, agentapi.ExitFailed, agentapi.ErrBadResponse)
+		if !strings.Contains(e["message"].(string), "which is no version") || readFile(t, exe) != before || rs.downloads != 0 {
+			t.Errorf("%.20q: %v, %d downloads", v, e, rs.downloads)
+		}
+	}
+	// The longest a release may be is a release.
+	h := newHarness(t)
+	v := "1.2.3-" + strings.Repeat("a", agentapi.MaxReleaseVersion-6)
+	rs := newReleaseServer(t, v)
+	installed(t, h, rs)
+	var out agentapi.Update
+	h.run("update").data(t, &out)
+	if !out.Updated || out.Latest != v || out.GitHub != agentapi.GitHubMatch {
+		t.Errorf("update %+v", out)
+	}
+}
+
+// TestUpdateOutOfTimeOrStopped: the update's own time running out is
+// network with a longer --timeout as the next command, and a stop is
+// interrupted, wherever it happens: in the download, cut off too, in the
+// check with GitHub or in the run of the new build. Nothing is replaced and
+// nothing is left beside the binary.
+func TestUpdateOutOfTimeOrStopped(t *testing.T) {
+	const ghPath = "/gh/v0.1.0-alpha.13/SHA256SUMS"
+	const filePath = "/cli/0.1.0-alpha.13/framy-linux-arm64"
+	// half sends the first half of the build and keeps the rest back.
+	half := func(rs *releaseServer, w http.ResponseWriter) {
+		b := rs.builds["framy-linux-arm64"]
+		w.Header().Set("Content-Length", fmt.Sprint(len(b)))
+		_, _ = w.Write(b[:len(b)/2])
+		w.(http.Flusher).Flush()
+	}
+	cases := []struct {
+		name string
+		// set makes the server misbehave; stop stops the run.
+		set  func(rs *releaseServer, stop context.CancelFunc)
+		args []string
+		exit int
+		code string
+		want string
+	}{
+		{"the download out of time", func(rs *releaseServer, _ context.CancelFunc) {
+			rs.hooks[filePath] = func(w http.ResponseWriter, r *http.Request) { half(rs, w); <-r.Context().Done() }
+		}, []string{"--timeout", "1"}, agentapi.ExitUnavailable, agentapi.ErrNetwork, "ran out of the update's time (--timeout); nothing was replaced"},
+		{"the download stopped", func(rs *releaseServer, stop context.CancelFunc) {
+			rs.hooks[filePath] = func(w http.ResponseWriter, r *http.Request) { half(rs, w); stop(); <-r.Context().Done() }
+		}, nil, agentapi.ExitCode(agentapi.ErrInterrupted), agentapi.ErrInterrupted, "was stopped; nothing was replaced"},
+		{"the download cut off", func(rs *releaseServer, _ context.CancelFunc) {
+			rs.hooks[filePath] = func(w http.ResponseWriter, r *http.Request) {
+				half(rs, w)
+				conn, _, err := w.(http.Hijacker).Hijack()
+				if err == nil {
+					conn.Close()
+				}
+			}
+		}, nil, agentapi.ExitUnavailable, agentapi.ErrNetwork, "broke off after"},
+		{"the check with GitHub out of time", func(rs *releaseServer, _ context.CancelFunc) {
+			rs.hooks[ghPath] = func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }
+		}, []string{"--timeout", "1"}, agentapi.ExitUnavailable, agentapi.ErrNetwork, "the check of framy 0.1.0-alpha.13 with GitHub ran out of the update's time"},
+		{"the check with GitHub stopped", func(rs *releaseServer, stop context.CancelFunc) {
+			rs.hooks[ghPath] = func(w http.ResponseWriter, r *http.Request) { stop(); <-r.Context().Done() }
+		}, nil, agentapi.ExitCode(agentapi.ErrInterrupted), agentapi.ErrInterrupted, "the check of framy 0.1.0-alpha.13 with GitHub was stopped"},
+		{"the run of the new build out of time", func(rs *releaseServer, _ context.CancelFunc) {
+			b := []byte("#!/bin/sh\nexec sleep 30\n")
+			rs.builds["framy-linux-arm64"] = b
+			rs.github = []byte(sha(b) + "  framy-linux-arm64\n")
+		}, []string{"--timeout", "1"}, agentapi.ExitUnavailable, agentapi.ErrNetwork, "the run of the downloaded framy 0.1.0-alpha.13 ran out of the update's time"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t)
+			rs := newReleaseServer(t, "0.1.0-alpha.13")
+			exe := installed(t, h, rs)
+			before := readFile(t, exe)
+			ctx, stop := context.WithCancel(context.Background())
+			defer stop()
+			h.ctx = ctx
+			c.set(rs, stop)
+			e := h.run(append([]string{"update"}, c.args...)...).failed(t, c.exit, c.code)
+			if !strings.Contains(e["message"].(string), c.want) {
+				t.Errorf("message %v", e["message"])
+			}
+			if wantHint := c.code == agentapi.ErrNetwork && c.args != nil; wantHint != (e["hint"] == "framy update --timeout 300") {
+				t.Errorf("hint %v", e["hint"])
+			}
+			if readFile(t, exe) != before {
+				t.Error("the binary was replaced")
+			}
+			if l := leftovers(t, exe); len(l) != 0 {
+				t.Errorf("left in the folder: %v", l)
+			}
+		})
+	}
+}
+
+// TestUpdateKeepsTheMode: the new binary gets the old one's mode, with the
+// owner's execute bit.
+func TestUpdateKeepsTheMode(t *testing.T) {
+	for _, mode := range []os.FileMode{0o700, 0o750, 0o755} {
+		h := newHarness(t)
+		rs := newReleaseServer(t, "0.1.0-alpha.13")
+		exe := installed(t, h, rs)
+		if err := os.Chmod(exe, mode); err != nil {
+			t.Fatal(err)
+		}
+		var out agentapi.Update
+		h.run("update").data(t, &out)
+		if info, err := os.Stat(exe); !out.Updated || err != nil || info.Mode().Perm() != mode {
+			t.Errorf("%v: updated %v, mode %v", mode, out.Updated, info.Mode())
+		}
+	}
+}
+
 func TestUpdateRefusesADevelopmentBuild(t *testing.T) {
 	h := newHarness(t)
 	rs := newReleaseServer(t, "0.1.0-alpha.13")
 	installed(t, h, rs)
 	h.version = "dev"
 	e := h.run("update").failed(t, agentapi.ExitPerson, agentapi.ErrDevBuild)
-	if e["hint"] != "curl -fsSL "+rs.srv.URL+"/install.sh | sh" {
+	if e["hint"] != agentapi.InstallShCommand(rs.srv.URL) {
 		t.Errorf("hint %v", e["hint"])
 	}
 	h.goos = "windows"
 	e = h.run("update").failed(t, agentapi.ExitPerson, agentapi.ErrDevBuild)
-	if e["hint"] != "irm "+rs.srv.URL+"/install.ps1 | iex" {
+	if e["hint"] != agentapi.InstallPS1Command(rs.srv.URL) {
 		t.Errorf("hint %v", e["hint"])
 	}
 
@@ -447,7 +603,7 @@ func TestUpdateNeverUsesSudo(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 	e := h.run("update").failed(t, agentapi.ExitFailed, agentapi.ErrLocal)
-	if e["hint"] != "curl -fsSL "+rs.srv.URL+"/install.sh | sh" || !strings.Contains(e["message"].(string), "never uses sudo") {
+	if e["hint"] != agentapi.InstallShCommand(rs.srv.URL) || !strings.Contains(e["message"].(string), "never uses sudo") {
 		t.Errorf("error %v", e)
 	}
 }

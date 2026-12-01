@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -49,6 +50,11 @@ const (
 // githubReleases is agentapi.CLIReleases; a test points it at a fake.
 var githubReleases = agentapi.CLIReleases
 
+// devVersion is the version a development build of the server may name in
+// latest.json (web's safeVersion): no release, so dev_build. Anything else
+// that is not a release's version is a bad answer.
+var devVersion = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$`)
+
 var updateCmd = &Command{
 	Name:    "update",
 	Summary: "Replace this framy and its skill with the version the server serves",
@@ -63,9 +69,7 @@ var updateCmd = &Command{
 		var timeout time.Duration
 		durationFlag(fs, &timeout, "timeout", updateTimeout, "the most seconds the whole update takes, its download of about 7 MB included")
 		return func(ctx context.Context, x *Exec) (any, error) {
-			if timeout <= 0 {
-				return nil, usageError("--timeout must be more than zero")
-			}
+			// durationFlag refuses 0, a negative span, NaN and infinities.
 			ctx, cancel := context.WithTimeout(ctx, timeout)
 			defer cancel()
 			return runUpdate(ctx, x, *check)
@@ -94,7 +98,16 @@ func runUpdate(ctx context.Context, x *Exec, check bool) (any, error) {
 		return nil, err
 	}
 	host := hostOf(srv)
-	if !client.IsVersion(rel.Version) {
+	// The version names the GitHub Release that checks the server, so it
+	// must be one GitHub can answer for: strict semantic versioning, at
+	// most 64 characters. A version with a NUL byte or of 9000 characters
+	// makes GitHub answer 400 or 414, which must never pass for GitHub
+	// being unreachable.
+	if !agentapi.IsReleaseVersion(rel.Version) {
+		if !devVersion.MatchString(rel.Version) {
+			return nil, fail(agentapi.ErrBadResponse, "%s names framy version %q in %s, which is no version; nothing was replaced", host, rel.Version, agentapi.CLILatestPath).
+				with(agentapi.ExtraLatest, rel.Version)
+		}
 		return nil, fail(agentapi.ErrDevBuild, "%s runs a development build of framy (%s); framy update installs released versions only", host, rel.Version).
 			with(agentapi.ExtraLatest, rel.Version)
 	}
@@ -121,7 +134,7 @@ func runUpdate(ctx context.Context, x *Exec, check bool) (any, error) {
 		exe = r
 	}
 
-	tmp, sum, err := download(ctx, x, cl, rel.Version, file, filepath.Dir(exe))
+	tmp, sum, err := download(ctx, x, cl, rel.Version, file, exe)
 	if err != nil {
 		return nil, err
 	}
@@ -149,6 +162,9 @@ func runUpdate(ctx context.Context, x *Exec, check bool) (any, error) {
 
 	skill, err := runFramy(ctx, exe, "skill", "install")
 	switch {
+	case err != nil && ctx.Err() != nil:
+		f := stoppedUpdate(ctx, fmt.Sprintf("framy was updated to %s, but its framy skill install", rel.Version), false)
+		return nil, f.hint("framy skill install").with(agentapi.ExtraUpdate, out)
 	case err != nil:
 		return nil, fail(agentapi.ErrLocal, "framy was updated to %s, but its framy skill install did not run: %v", rel.Version, err).
 			hint("framy skill install").with(agentapi.ExtraUpdate, out)
@@ -169,13 +185,38 @@ func runUpdate(ctx context.Context, x *Exec, check bool) (any, error) {
 	return updateOut(out), nil
 }
 
-// download writes the server's build into a new file in dir, beside the
+// stoppedUpdate is the failure of an update whose context ended while what
+// was under way: network when its time ran out, with a longer --timeout as
+// the next command, or interrupted when it was stopped. before says
+// nothing was replaced yet. It is nil while ctx goes on.
+func stoppedUpdate(ctx context.Context, what string, before bool) *Failure {
+	tail := ""
+	if before {
+		tail = "; nothing was replaced"
+	}
+	switch {
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return fail(agentapi.ErrNetwork, "%s ran out of the update's time (--timeout)%s", what, tail).
+			hint("framy update --timeout 300")
+	case ctx.Err() != nil:
+		return fail(agentapi.ErrInterrupted, "%s was stopped%s", what, tail)
+	}
+	return nil
+}
+
+// download writes the server's build into a new file beside exe, the
 // binary it replaces, so that putting it in place is one rename, and
-// checks its size and checksum against latest.json. It gives the file and
-// its checksum; on any failure the file is gone.
-func download(ctx context.Context, x *Exec, cl *client.Client, version string, file *agentapi.CLIFile, dir string) (path, sum string, err error) {
+// checks its size and checksum against latest.json. The file gets exe's
+// mode, with the owner's execute bit. It gives the file and its checksum;
+// on any failure the file is gone.
+func download(ctx context.Context, x *Exec, cl *client.Client, version string, file *agentapi.CLIFile, exe string) (path, sum string, err error) {
 	if file.Bytes <= 0 || file.Bytes > maxBuild {
 		return "", "", fail(agentapi.ErrBadResponse, "%s says its build is %d bytes", hostOf(cl.Base()), file.Bytes)
+	}
+	dir := filepath.Dir(exe)
+	mode := os.FileMode(0o755)
+	if info, err := os.Stat(exe); err == nil {
+		mode = info.Mode().Perm() | 0o100
 	}
 	ext := ""
 	if x.Env.GOOS == "windows" {
@@ -199,27 +240,26 @@ func download(ctx context.Context, x *Exec, cl *client.Client, version string, f
 		Auth: client.Anonymous, SkipVersionCheck: true, Header: http.Header{"Accept": {"application/octet-stream"}},
 	})
 	if err != nil {
+		if f := stoppedUpdate(ctx, "the download of framy "+version, true); f != nil {
+			return "", "", f
+		}
 		return "", "", err
 	}
 	defer resp.Body.Close()
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, file.Bytes+1))
 	if err != nil {
-		switch {
-		case errors.Is(ctx.Err(), context.DeadlineExceeded):
-			return "", "", fail(agentapi.ErrNetwork, "the download of framy %s ran out of time after %d of %d bytes; give it longer with --timeout", version, n, file.Bytes).
-				hint("framy update --timeout 300")
-		case ctx.Err() != nil:
-			return "", "", fail(agentapi.ErrInterrupted, "the download of framy %s was stopped after %d of %d bytes", version, n, file.Bytes)
+		if f := stoppedUpdate(ctx, fmt.Sprintf("the download of framy %s, after %d of %d bytes,", version, n, file.Bytes), true); f != nil {
+			return "", "", f
 		}
-		return "", "", fail(agentapi.ErrNetwork, "the download of framy %s broke off after %d of %d bytes: %v", version, n, file.Bytes, err)
+		return "", "", fail(agentapi.ErrNetwork, "the download of framy %s broke off after %d of %d bytes: %v; nothing was replaced", version, n, file.Bytes, err)
 	}
 	sum = hex.EncodeToString(h.Sum(nil))
 	if n != file.Bytes || sum != file.SHA256 {
 		return "", "", fail(agentapi.ErrChecksumMismatch, "the download of %s (%d bytes, %s) is not what %s's latest.json says (%d bytes, %s); nothing was replaced",
 			file.Name, n, sum, hostOf(cl.Base()), file.Bytes, file.SHA256).with(agentapi.ExtraSource, agentapi.ChecksumServer)
 	}
-	if err := f.Chmod(0o755); err != nil && x.Env.GOOS != "windows" {
+	if err := f.Chmod(mode); err != nil && x.Env.GOOS != "windows" {
 		return "", "", fail(agentapi.ErrLocal, "could not make the download executable: %v", err)
 	}
 	if err := f.Close(); err != nil {
@@ -231,29 +271,45 @@ func download(ctx context.Context, x *Exec, cl *client.Client, version string, f
 // checkGitHub compares the download with the SHA256SUMS of the GitHub
 // Release of its version. The server's checksums come from where the file
 // came from, so they guard the download and not the server; the Release
-// is the check of the server. A Release without the file refuses, as a
-// mismatch does: a server could otherwise name a version GitHub never had.
-// Only GitHub not answering lets the update go on, and says so.
+// is the check of the server. GitHub refusing (any 4xx but 408 and 429), a
+// Release without SHA256SUMS and one that does not list the file all
+// refuse, as a mismatch does: a server could otherwise name a version
+// GitHub never had. Only GitHub not answering (no answer, a cut answer,
+// 408, 429, 5xx, or none in its 20 s) lets the update go on, and says so.
+// The update's own time running out, or a stop, is that failure, never
+// GitHub being unreachable.
 func checkGitHub(ctx context.Context, x *Exec, version, name, sum string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, githubTimeout)
+	gctx, cancel := context.WithTimeout(ctx, githubTimeout)
 	defer cancel()
 	link := githubReleases + "/v" + url.PathEscape(version) + "/" + agentapi.CLISums
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
+	req, err := http.NewRequestWithContext(gctx, http.MethodGet, link, nil)
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("User-Agent", client.UserAgent(x.Env.Build.Version, x.Env.GOOS, x.Env.GOARCH))
-	resp, err := githubClient(x).Do(req)
-	if err != nil {
+	unreachable := func() (string, error) {
+		if f := stoppedUpdate(ctx, "the check of framy "+version+" with GitHub", true); f != nil {
+			return "", f
+		}
 		return agentapi.GitHubUnreachable, nil
 	}
+	resp, err := githubClient(x).Do(req)
+	if err != nil {
+		return unreachable()
+	}
 	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone:
-		return "", fail(agentapi.ErrChecksumMismatch, "the GitHub Release v%s has no %s, so the server's framy %s cannot be checked against it; nothing was replaced", version, agentapi.CLISums, version).
+	refuse := func(why string) (string, error) {
+		return "", fail(agentapi.ErrChecksumMismatch, "%s, so the server's framy %s cannot be checked against it; nothing was replaced", why, version).
 			with(agentapi.ExtraSource, agentapi.ChecksumGitHub)
-	case resp.StatusCode != http.StatusOK:
-		return agentapi.GitHubUnreachable, nil
+	}
+	switch s := resp.StatusCode; {
+	case s == http.StatusOK:
+	case s == http.StatusRequestTimeout || s == http.StatusTooManyRequests || s >= 500:
+		return unreachable()
+	case s == http.StatusNotFound || s == http.StatusGone:
+		return refuse(fmt.Sprintf("the GitHub Release v%s has no %s", version, agentapi.CLISums))
+	default:
+		return refuse(fmt.Sprintf("GitHub answers %d for the %s of the Release v%s", s, agentapi.CLISums, version))
 	}
 	want := ""
 	sc := bufio.NewScanner(io.LimitReader(resp.Body, 64<<10))
@@ -264,11 +320,10 @@ func checkGitHub(ctx context.Context, x *Exec, version, name, sum string) (strin
 		}
 	}
 	if sc.Err() != nil {
-		return agentapi.GitHubUnreachable, nil
+		return unreachable()
 	}
 	if want == "" {
-		return "", fail(agentapi.ErrChecksumMismatch, "the GitHub Release v%s lists no %s, so the server's build cannot be checked against it; nothing was replaced", version, name).
-			with(agentapi.ExtraSource, agentapi.ChecksumGitHub)
+		return refuse(fmt.Sprintf("the GitHub Release v%s lists no %s", version, name))
 	}
 	if want != sum {
 		return "", fail(agentapi.ErrChecksumMismatch, "framy %s from the server (%s) differs from the GitHub Release v%s (%s); nothing was replaced", version, sum, version, want).
@@ -299,10 +354,15 @@ func githubClient(x *Exec) *http.Client {
 }
 
 // checkRuns runs the new build before it replaces anything: it must start
-// on this machine and say it is the version the server named.
+// on this machine and say it is the version the server named. The
+// update's time running out, or a stop, is that failure, not a build that
+// does not run.
 func checkRuns(ctx context.Context, path, version string) error {
 	env, err := runFramy(ctx, path, "version")
 	if err != nil {
+		if f := stoppedUpdate(ctx, "the run of the downloaded framy "+version, true); f != nil {
+			return f
+		}
 		return fail(agentapi.ErrBadResponse, "the downloaded framy %s does not run here: %v; nothing was replaced", version, err)
 	}
 	var v struct {
@@ -416,9 +476,9 @@ func pathNote(x *Exec, srv, exe string) string {
 // installCommand is the line that installs framy from srv afresh.
 func installCommand(goos, srv string) string {
 	if goos == "windows" {
-		return "irm " + srv + agentapi.InstallPS1Path + " | iex"
+		return agentapi.InstallPS1Command(srv)
 	}
-	return "curl -fsSL " + srv + agentapi.InstallShPath + " | sh"
+	return agentapi.InstallShCommand(srv)
 }
 
 func hostOf(srv string) string {
