@@ -2,6 +2,7 @@
 package framy
 
 import (
+	"fmt"
 	"os"
 	"regexp"
 	"strconv"
@@ -205,58 +206,45 @@ func loadContract(t *testing.T) contract {
 	return c
 }
 
-// TestNamesOnlyWhatTheContractHas keeps the skill from drifting from
-// docs/agents.md and internal/agentapi: every command it runs is in the
-// command table, every flag is one of the contract's, and every code or key
-// in code marks (sign_in, inspect_first, verification_uri_complete) is in
-// the contract or the wire types.
-func TestNamesOnlyWhatTheContractHas(t *testing.T) {
-	c := loadContract(t)
-	front, body := parts(t)
-	text := front + "\n" + body
+// problems are what is wrong with a text of the skill against the
+// contract, one line each: a command that is not in the table, a flag that
+// is not the contract's, a word in code marks that is in neither the
+// document nor the wire types, a code in a row of the exit table with
+// another exit code, a code in a sentence that says another exit, and an
+// exit code without a row.
+func problems(t *testing.T, c contract, body string) []string {
+	t.Helper()
+	var out []string
+	add := func(format string, a ...any) { out = append(out, fmt.Sprintf(format, a...)) }
 
 	span := regexp.MustCompile("`([^`\n]+)`")
 	flag := regexp.MustCompile(`--[a-z][a-z0-9-]*`)
 	snake := regexp.MustCompile(`^[a-z]+(_[a-z]+)+$`)
-	spans := 0
-	for _, m := range span.FindAllStringSubmatch(text, -1) {
+	for _, m := range span.FindAllStringSubmatch(body, -1) {
 		s := m[1]
-		spans++
-		// A command line: framy <command> ...
 		if strings.HasPrefix(s, "framy ") {
-			w := strings.Fields(s)
-			name := w[1]
-			if strings.HasPrefix(name, "-") || strings.HasPrefix(name, "<") {
-				continue
-			}
-			if !c.commands[name] {
-				t.Errorf("`%s`: framy has no command %q in the table of docs/agents.md", s, name)
+			name := strings.Fields(s)[1]
+			if !strings.HasPrefix(name, "-") && !strings.HasPrefix(name, "<") && !c.commands[name] {
+				add("`%s`: framy has no command %q in the table of docs/agents.md", s, name)
 			}
 		}
 		for _, f := range flag.FindAllString(s, -1) {
 			if !c.flags[f] {
-				t.Errorf("`%s`: %s is not a flag of the contract", s, f)
+				add("`%s`: %s is not a flag of the contract", s, f)
 			}
 		}
 		if snake.MatchString(s) && !c.words[s] {
-			t.Errorf("`%s` is in neither docs/agents.md nor internal/agentapi", s)
+			add("`%s` is in neither docs/agents.md nor internal/agentapi", s)
 		}
 	}
-	// Flags and commands also written outside code marks.
-	for _, f := range flag.FindAllString(text, -1) {
+	for _, f := range flag.FindAllString(body, -1) {
 		if !c.flags[f] {
-			t.Errorf("%s is not a flag of the contract", f)
+			add("%s is not a flag of the contract", f)
 		}
 	}
-	if spans < 40 {
-		t.Errorf("found only %d code spans: the check reads nothing", spans)
-	}
-}
 
-// TestExitCodes: the table has a row for every exit code of the contract,
-// and each code it names in that row has that exit code.
-func TestExitCodes(t *testing.T) {
-	_, body := parts(t)
+	// The table: a code in a row has the row's exit code, one-word codes
+	// (busy, timeout, moderation) included.
 	rows := map[int]string{}
 	row := regexp.MustCompile(`^\| (\d) \|`)
 	for _, line := range strings.Split(body, "\n") {
@@ -267,34 +255,98 @@ func TestExitCodes(t *testing.T) {
 	}
 	for n := agentapi.ExitOK; n <= agentapi.ExitInspect; n++ {
 		if rows[n] == "" {
-			t.Errorf("no row for exit %d", n)
+			add("no row for exit %d", n)
 		}
 	}
-	if len(rows) != agentapi.ExitInspect+1 {
-		t.Errorf("rows for exits %v; the contract has 0 to %d", rows, agentapi.ExitInspect)
-	}
-	code := regexp.MustCompile("`([a-z]+(?:_[a-z]+)+)`")
+	word := regexp.MustCompile("`([a-z][a-z_]*)`")
 	for n, line := range rows {
-		for _, m := range code.FindAllStringSubmatch(line, -1) {
-			if got := agentapi.ExitCode(m[1]); got != n && agentapi.ExitCode(m[1]) != agentapi.ExitFailed {
-				t.Errorf("exit %d row names %s, whose exit code is %d", n, m[1], got)
+		for _, m := range word.FindAllStringSubmatch(line, -1) {
+			if agentapi.Known(m[1]) && agentapi.ExitCode(m[1]) != n {
+				add("the row of exit %d names %s, whose exit code is %d", n, m[1], agentapi.ExitCode(m[1]))
 			}
 		}
 	}
-	// The codes the prose ties to an exit.
-	for _, tc := range []struct {
-		code string
-		exit int
-	}{
-		{agentapi.ErrWaitTimeout, 7}, {agentapi.ErrInspectFirst, 8}, {agentapi.ErrCLITooOld, 3},
-		{agentapi.ErrPayerChanged, 4}, {"price_changed", 4}, {"sign_in", 3}, {agentapi.ErrAuthorizationPending, 3},
+
+	// Prose: in a sentence that says "exit N", each code has that exit.
+	exitNum := regexp.MustCompile(`(?i)\bexit (\d)\b`)
+	for _, sentence := range regexp.MustCompile(`[.;\n|]`).Split(body, -1) {
+		if strings.HasPrefix(strings.TrimSpace(sentence), "| ") {
+			continue
+		}
+		nums := map[int]bool{}
+		for _, m := range exitNum.FindAllStringSubmatch(sentence, -1) {
+			n, _ := strconv.Atoi(m[1])
+			nums[n] = true
+		}
+		if len(nums) == 0 {
+			continue
+		}
+		for _, m := range word.FindAllStringSubmatch(sentence, -1) {
+			if agentapi.Known(m[1]) && !nums[agentapi.ExitCode(m[1])] {
+				add("%q says exit %v, and %s exits %d", strings.TrimSpace(sentence), keys(nums), m[1], agentapi.ExitCode(m[1]))
+			}
+		}
+	}
+	return out
+}
+
+func keys(m map[int]bool) []int {
+	var out []int
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
+}
+
+// TestNamesOnlyWhatTheContractHas keeps the skill from drifting from
+// docs/agents.md and internal/agentapi (internal/cli's test goes on with
+// the commands' own flags and verbs).
+func TestNamesOnlyWhatTheContractHas(t *testing.T) {
+	c := loadContract(t)
+	front, body := parts(t)
+	for _, p := range problems(t, c, front+"\n"+body) {
+		t.Error(p)
+	}
+	if n := len(regexp.MustCompile("`[^`\n]+`").FindAllString(body, -1)); n < 40 {
+		t.Errorf("found only %d code spans: the check reads nothing", n)
+	}
+}
+
+// TestTheCheckCatchesDrift runs the check on skills with one thing wrong,
+// each of which it must refuse.
+func TestTheCheckCatchesDrift(t *testing.T) {
+	c := loadContract(t)
+	_, body := parts(t)
+	for _, tc := range []struct{ name, from, to, want string }{
+		{"a command", "`framy status`", "`framy frobnicate`", "no command"},
+		{"a flag", "`--can ref`", "`--can-do ref`", "not a flag"},
+		{"a code", "`wait_timeout`", "`wait_forever`", "neither docs"},
+		{"a one-word code in a row", "| 1 | framy or the provider failed |", "| 1 | `busy`, framy or the provider failed |", "busy"},
+		{"a code in the wrong row", "| 7 | `wait_timeout` |", "| 7 | `timeout` |", "timeout"},
+		{"a code in prose with another exit", "(exit 4), show", "(exit 5), show", "price_changed"},
+		{"a missing row", "| 8 | `inspect_first` |", "| 9 | `inspect_first` |", "no row for exit 8"},
 	} {
-		if got := agentapi.ExitCode(tc.code); got != tc.exit {
-			t.Errorf("%s exits %d, the skill says %d", tc.code, got, tc.exit)
+		text := strings.Replace(body, tc.from, tc.to, 1)
+		if text == body {
+			t.Fatalf("%s: the skill has no %q to change", tc.name, tc.from)
 		}
-		if !strings.Contains(body, "`"+tc.code+"`") {
-			t.Errorf("the skill does not name %s", tc.code)
+		got := strings.Join(problems(t, c, text), "\n")
+		if !strings.Contains(got, tc.want) {
+			t.Errorf("%s: not caught (wanted %q):\n%s", tc.name, tc.want, got)
 		}
+	}
+}
+
+// TestNoDollarBeforeADigit: Claude Code replaces $0, $1 and $ARGUMENTS in
+// a skill with the arguments it was invoked with, and an escape would show
+// as a stray backslash in other agents. So prices are written in words.
+func TestNoDollarBeforeADigit(t *testing.T) {
+	text := string(Render("0.1.0-alpha.12"))
+	if m := regexp.MustCompile(`\$(\d|ARGUMENTS|\{)`).FindString(text); m != "" {
+		t.Errorf("SKILL.md has %q, which Claude Code would substitute", m)
+	}
+	if strings.Contains(text, "\\$") {
+		t.Error("SKILL.md escapes a dollar sign")
 	}
 }
 
@@ -303,31 +355,46 @@ func TestExitCodes(t *testing.T) {
 func TestSaysWhatTheContractAsks(t *testing.T) {
 	_, body := parts(t)
 	for _, want := range []string{
-		"framy login --json",                  // sign in, with the link and the code for the person
-		"user_code",                           //
-		"framy status",                        // the pipeline, in order
-		"framy pick",                          //
-		"framy models",                        //
-		"framy model <id>",                    //
-		"--dry-run",                           //
-		"--no-wait",                           //
-		"framy wait",                          //
-		"sheet",                               //
-		"framy again",                         //
-		"framy vary",                          //
-		"--continue",                          //
-		"what it cost and who paid",           // the report
-		"framy fields",                        // the vocabulary is the truth
-		"inspect_first",                       // the gate
-		"Never loop on a refusal",             // money
-		"Never switch `--pay`",                //
-		"payer_changed",                       //
-		"price_changed",                       //
-		"a few cents",                         //
-		"raise your shell tool's own timeout", // waiting
-		"wait_timeout",                        //
-		"--json",                              // output
-		"hint",                                //
+		"framy login --json",          // sign in, with the link and the code for the person
+		"user_code",                   //
+		"resumed",                     //
+		"framy status",                // the pipeline, in order
+		"framy pick",                  //
+		"framy models",                //
+		"framy model <id>",            //
+		"--dry-run",                   //
+		"--no-wait",                   //
+		"framy wait",                  //
+		"framy get",                   //
+		"sheet",                       //
+		"framy again",                 //
+		"framy vary",                  //
+		"--continue",                  //
+		"what it cost and who paid",   // the report
+		"charge.label",                //
+		"free_left",                   //
+		"framy fields",                // the vocabulary is the truth
+		"inspect_first",               // the gate
+		"error.card",                  //
+		"Never loop on a refusal",     // money
+		"Never switch `--pay`",        //
+		"payer_changed",               //
+		"price_changed",               //
+		"plan.estimate.shown",         //
+		"0.25 USD",                    //
+		"`from` or `unknown`",         //
+		"Free runs never ask",         //
+		"Never reword a prompt",       // moderation
+		"moderation",                  //
+		"error.frees_at",              // paying
+		"no_payer",                    //
+		"your shell tool's own limit", // waiting
+		"wait_timeout",                //
+		"error.runs",                  //
+		"extra.retry_after",           // exit 6
+		"--json",                      // output
+		"FRAMY_OUTPUT=json",           //
+		"hint",                        //
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the skill lacks %q", want)

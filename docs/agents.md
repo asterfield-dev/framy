@@ -298,35 +298,35 @@ Running a command again is safe when it does nothing twice: it reads, it waits, 
 - when to use framy, and that `framy login` needs the person's confirmation in the browser;
 - the pipeline: `framy status` → `framy pick` or `framy models` → `framy model <id>` → `--dry-run` → the run (`--no-wait` for a long video) → `framy wait` → look at the sheet first, then the files → `again`, `vary`, `--continue` or one field changed → tell the person what was made, where it is, what it cost and who paid;
 - that the vocabulary is the only names to use, and `framy fields` and the card are the truth, not memory;
-- money: say the price before a paid run of more than a few cents, never loop on a refusal, never switch the payer to spend money the person did not expect;
-- waiting: a longer `framy wait --timeout` needs a longer timeout of the agent's own shell tool;
+- money: before a paid run whose `plan.estimate.shown` is over 0.25 USD, or whose estimate is `from` or `unknown`, say the price and wait for the person's yes, unless they already agreed to a budget in the conversation; a free run never asks; never loop on a refusal; never switch the payer to spend money the person did not expect; and when the provider refuses content (`moderation`, `faces`, `region`), tell the person what was refused and change the request only as they say, never reword a prompt to get past a filter. The skill writes no dollar sign before a digit, which Claude Code would take for an argument of the skill (a test checks);
+- waiting: a shell tool may stop a command after about two minutes, so `framy wait` defaults to 100 s; a longer `--timeout` needs a longer limit of the agent's own shell tool;
 - what each exit code asks of the agent.
 
 The scenario checks of #77 test it on Claude Code and Codex, on dry runs and the free allowance only.
 
-A test reads this document and `internal/agentapi` and fails when the skill names a command that is not in the table of Commands, a flag that is neither in this document nor a field or a role of the vocabulary, or a code that is in neither, and when its table of exit codes lacks one or gives a code another exit. So the skill cannot drift from the contract.
+A test reads this document, `internal/agentapi` and the commands' own flags, and fails when the skill names a command that is not in the table of Commands, a verb or a flag the command does not have (its flags where the command is built, else the contract's), a code that is in neither the document nor the wire types, a code with an exit code other than the one the skill gives it, or a number (the 100 s of a wait) that the code does not use; and when its table lacks an exit code. So the skill cannot drift from the contract.
 
 ### Install
 
-`framy skill install [--agent claude|codex|agents|all] [--dir <folder>] [--force]` writes `SKILL.md`, stamped with the binary's version in `metadata.framy-version`, into:
+`framy skill install [--agent claude|codex|agents]... [--dir <skills folder>] [--force]` writes `SKILL.md`, stamped with the binary's version in `metadata.framy-version`, into:
 
 | Agent | Folder | By default |
 |:--|:--|:--|
 | `claude` | `~/.claude/skills/framy` (`$CLAUDE_CONFIG_DIR/skills/framy` when that is set) | where `~/.claude` exists |
-| `codex` | `~/.codex/skills/framy` (`$CODEX_HOME/skills/framy` when that is set) | where `~/.codex` exists |
-| `agents` | `~/.agents/skills/framy` | always: the folder any agent of the Agent Skills format reads |
+| `agents` | `~/.agents/skills/framy` | always: the folder Codex and any other agent of the Agent Skills format read |
+| `codex` | `~/.codex/skills/framy` (`$CODEX_HOME/skills/framy` when that is set) | never: Codex reads `~/.agents/skills` too, and would list the skill twice |
 
-`--agent` names one place (or `all`) and writes it even where the agent's folder does not exist yet. `--dir` writes into exactly that folder, which then holds `SKILL.md`, and goes with no `--agent`. On Windows the home folder is `%USERPROFILE%`.
+`--agent` names the places to write and may be repeated (`--agent claude --agent codex`); it writes a place even where the agent's folder does not exist yet. `--dir` names a skills folder (a project's `.claude/skills` or `.agents/skills`) and writes `<dir>/framy/SKILL.md`, so the skill's folder always has its name; it goes with no `--agent`. On Windows the home folder is `%USERPROFILE%`. Two places that are one folder on the disk (`~/.claude/skills` a link to `~/.agents/skills`) are written once, and the second is `skipped`.
 
 What it does in each place, and says in the output (`places`, each with `agent`, `path`, `action`, `version`, `was` and a `reason`):
 
-- `installed`: nothing was there.
-- `updated`: a skill with framy's stamp was there and differs from this binary's, whether older or the same version edited (or, with `--force`, any other `SKILL.md`). The file is written whole and replaced at once, so an agent never reads half of it.
+- `installed`: nothing was there (an empty file is nothing).
+- `updated`: a skill with framy's stamp was there and differs from this binary's, whether older or the same version edited (or, with `--force`, any other `SKILL.md`). The file is flushed and replaced at once, so an agent never reads half of it.
 - `up_to_date`: the same file (line ends do not count).
-- `skipped`: the agent's folder is not there (by default only); a `SKILL.md` is there that framy did not write, which is the person's own and is left alone unless `--force`; or a newer skill is there (an older binary does not turn it back, unless `--force`). A skipped place is not a failure: the exit is 0.
+- `skipped`: the place is not one of the defaults (Codex, or Claude Code where `~/.claude` does not exist); a `SKILL.md` is there that framy did not write, which is the person's own; a `SKILL.md` that is a symbolic link (to a file kept in dotfiles or a store, which a plain file would take the place of); or a newer skill (an older binary does not turn it back). `--force` replaces any of these, a link included. A skipped place is not a failure: the exit is 0.
 - `failed`: the file could not be written. Any failed place ends the command with `local_error` (exit 1), the places in `extra.places`.
 
-`framy skill show` prints the skill as this binary writes it, for an agent that has no skill folder (`content` in JSON). `framy skill path` lists the places where a skill is installed, with its version and whether framy wrote it (one path a line in text). `framy doctor` reports each installed copy against the binary's version (`framy skill install` is its hint when one is older or missing; a `SKILL.md` framy did not write is the person's and is no problem).
+`framy skill show` prints the skill as this binary writes it, for an agent that has no skill folder. It is a document to read, an exception to the envelope: it writes the Markdown as it is, in text and in JSON mode alike, and only an explicit `--json` gives the envelope (`content`). `framy skill path` lists the places where a skill is installed, once for each folder, with its version and whether framy wrote it (one path a line in text); `warning` says when Codex would list the skill twice, as when both `~/.codex/skills/framy` and `~/.agents/skills/framy` hold framy's. `framy doctor` reports each installed copy against the binary's version and warns in that case too (`framy skill install` is its hint when one is older or missing; a `SKILL.md` framy did not write is the person's and is no problem).
 
 ## Install and updates
 

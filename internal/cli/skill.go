@@ -22,7 +22,6 @@ const (
 	agentClaude = "claude"
 	agentCodex  = "codex"
 	agentAgents = "agents"
-	agentAll    = "all"
 	// agentDir is the place --dir names.
 	agentDir = "dir"
 )
@@ -38,24 +37,38 @@ const (
 
 var skillCmd = &Command{
 	Name:    "skill",
-	Summary: "Install the skill that teaches an agent framy, print it, or say where it is installed",
-	Usage:   "framy skill install [--agent claude|codex|agents|all] [--dir <folder>] [--force] | show | path",
+	Summary: "Install the skill that teaches an agent framy, print it (as Markdown, not JSON, unless --json), or say where it is installed",
+	Usage:   "framy skill install [--agent claude|codex|agents]... [--dir <skills folder>] [--force] | show | path",
 	Example: "framy skill install",
 	MinArgs: 1,
 	MaxArgs: 1,
 	Setup: func(fs *flag.FlagSet) Runner {
 		var o skillOpts
-		fs.StringVar(&o.agent, "agent", "", "install for one agent: claude, codex, agents (the folder other agents read) or all; by default for Claude Code and Codex where their folders exist, and for agents always")
-		fs.StringVar(&o.dir, "dir", "", "install into exactly this folder, which then holds SKILL.md")
-		fs.BoolVar(&o.force, "force", false, "replace a SKILL.md that framy did not write, or a newer one")
+		fs.Var(&o.agents, "agent", "install for this agent only: claude, codex or agents (the folder every agent of the Agent Skills format reads); repeat it for several. By default claude where ~/.claude exists, and agents always; codex only when named, since it reads agents too")
+		fs.StringVar(&o.dir, "dir", "", "install into the skills folder DIR, as DIR/framy/SKILL.md (a project's .claude/skills or .agents/skills)")
+		fs.BoolVar(&o.force, "force", false, "replace a SKILL.md that framy did not write, a link, or a newer one")
 		return func(ctx context.Context, x *Exec) (any, error) { return runSkill(x, o) }
 	},
 }
 
+// agentList is the repeatable --agent.
+type agentList []string
+
+func (a *agentList) String() string { return strings.Join(*a, ",") }
+
+func (a *agentList) Set(v string) error {
+	for _, s := range strings.Split(v, ",") {
+		if s = strings.ToLower(strings.TrimSpace(s)); s != "" {
+			*a = append(*a, s)
+		}
+	}
+	return nil
+}
+
 type skillOpts struct {
-	agent string
-	dir   string
-	force bool
+	agents agentList
+	dir    string
+	force  bool
 }
 
 func runSkill(x *Exec, o skillOpts) (any, error) {
@@ -64,7 +77,7 @@ func runSkill(x *Exec, o skillOpts) (any, error) {
 	case "install":
 		return skillInstall(x, o)
 	case "show", "path":
-		if o.agent != "" || o.dir != "" || o.force {
+		if len(o.agents) > 0 || o.dir != "" || o.force {
 			return nil, usageError("--agent, --dir and --force are for framy skill install").hint("framy skill --help")
 		}
 	default:
@@ -78,17 +91,17 @@ func runSkill(x *Exec, o skillOpts) (any, error) {
 		return nil, err
 	}
 	out := skillPaths{Places: []skillFound{}}
-	for _, p := range places {
-		st := inspectSkill(p.Dir)
-		if !st.Found {
-			continue
-		}
-		out.Places = append(out.Places, skillFound{Agent: p.Agent, Path: p.Dir, Version: st.Version, Framy: st.Ours})
+	found := installedSkills(places)
+	for _, f := range found {
+		out.Places = append(out.Places, skillFound{Agent: f.Agent, Path: f.Dir, Version: f.Version, Framy: f.Ours})
 	}
+	out.Warning = duplicateInAgents(found)
 	return out, nil
 }
 
-// skillShown is framy skill show: the skill as this binary writes it.
+// skillShown is framy skill show: the skill as this binary writes it. It is
+// a document to read, so it is written as it is, in text or in JSON mode,
+// and only an explicit --json wraps it in the envelope.
 type skillShown struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
@@ -96,6 +109,9 @@ type skillShown struct {
 }
 
 func (s skillShown) writeText(w io.Writer) { io.WriteString(w, s.Content) }
+
+// document says what to write when no one asked for the envelope.
+func (s skillShown) document() string { return s.Content }
 
 // skillFound is a skill that is installed in a place.
 type skillFound struct {
@@ -110,7 +126,8 @@ type skillFound struct {
 
 // skillPaths is framy skill path: where the skill is installed.
 type skillPaths struct {
-	Places []skillFound `json:"places"`
+	Places  []skillFound `json:"places"`
+	Warning string       `json:"warning,omitempty"`
 }
 
 func (s skillPaths) writeText(w io.Writer) {
@@ -131,9 +148,10 @@ type skillPlace struct {
 	Root string
 	// Dir is the skill's folder, which holds SKILL.md.
 	Dir string
-	// Always: written whether or not Root exists. The folder of agents
-	// has no program of its own to find.
-	Always bool
+	// Default: written when no --agent is named, where Root exists.
+	// Always: and where it does not. Codex is neither: it reads
+	// ~/.agents/skills too, and would list the skill twice.
+	Default, Always bool
 }
 
 // skillPlaces are the three places of the contract, under the home folder,
@@ -143,11 +161,13 @@ type skillPlace struct {
 // %USERPROFILE%\.claude\skills\framy.
 func skillPlaces(env *Env) ([]skillPlace, error) {
 	root := func(override, folder string) (string, error) {
-		if d := env.Getenv(override); d != "" && filepath.IsAbs(d) {
-			return d, nil
+		if override != "" {
+			if d := env.Getenv(override); d != "" && filepath.IsAbs(d) {
+				return d, nil
+			}
 		}
 		if env.Home == "" {
-			return "", fail(agentapi.ErrLocal, "no home folder to put the skill in; $HOME is not set").hint("framy skill install --dir <folder>")
+			return "", fail(agentapi.ErrLocal, "no home folder to put the skill in; $HOME is not set").hint("framy skill install --dir <skills folder>")
 		}
 		return filepath.Join(env.Home, folder), nil
 	}
@@ -163,16 +183,19 @@ func skillPlaces(env *Env) ([]skillPlace, error) {
 	if err != nil {
 		return nil, err
 	}
-	place := func(agent, root string, always bool) skillPlace {
-		return skillPlace{Agent: agent, Root: root, Dir: filepath.Join(root, "skills", skillpkg.Name), Always: always}
+	place := func(agent, root string, def, always bool) skillPlace {
+		return skillPlace{Agent: agent, Root: root, Dir: filepath.Join(root, "skills", skillpkg.Name), Default: def, Always: always}
 	}
-	return []skillPlace{place(agentClaude, claude, false), place(agentCodex, codex, false), place(agentAgents, agents, true)}, nil
+	return []skillPlace{place(agentClaude, claude, true, false), place(agentCodex, codex, false, false), place(agentAgents, agents, true, true)}, nil
 }
 
 // skillState is what a place holds.
 type skillState struct {
-	// Found says a SKILL.md is there.
+	// Found says a SKILL.md is there: a file, or a link, even one that
+	// leads nowhere. An empty file is nothing (a write that was cut short).
 	Found bool
+	// Link is the target of a SKILL.md that is a symbolic link.
+	Link string
 	// Ours says it has framy's stamp; Version is the stamp.
 	Ours    bool
 	Version string
@@ -181,15 +204,102 @@ type skillState struct {
 }
 
 func inspectSkill(dir string) skillState {
-	b, err := os.ReadFile(filepath.Join(dir, skillpkg.FileName))
+	path := filepath.Join(dir, skillpkg.FileName)
+	li, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return skillState{}
 	}
 	if err != nil {
 		return skillState{Found: true, Err: err}
 	}
+	var st skillState
+	if li.Mode()&os.ModeSymlink != 0 {
+		st.Link, _ = os.Readlink(path)
+		if st.Link == "" {
+			st.Link = "?"
+		}
+	}
+	b, err := os.ReadFile(path)
+	switch {
+	case err != nil && st.Link != "":
+		// A link to nothing is still a link, which install leaves alone.
+		st.Found = true
+		return st
+	case err != nil:
+		return skillState{Found: true, Err: err}
+	case len(bytes.TrimSpace(b)) == 0 && st.Link == "":
+		return skillState{}
+	}
 	v, ours := skillpkg.Stamp(b)
-	return skillState{Found: true, Ours: ours, Version: v, Content: b}
+	st.Found, st.Ours, st.Version, st.Content = true, ours, v, b
+	return st
+}
+
+// sameFolder says two folders are one on the disk, as when ~/.claude/skills
+// is a link to ~/.agents/skills. A folder that is not there is not the
+// same as another.
+func sameFolder(a, b os.FileInfo) bool {
+	return a != nil && b != nil && os.SameFile(a, b)
+}
+
+func statDir(dir string) os.FileInfo {
+	st, err := os.Stat(dir)
+	if err != nil {
+		return nil
+	}
+	return st
+}
+
+// installedFolder is a place with a skill in it.
+type installedFolder struct {
+	skillPlace
+	skillState
+}
+
+// installedSkills are the places that hold a SKILL.md, once each: a folder
+// that is the same as an earlier one is left out.
+func installedSkills(places []skillPlace) []installedFolder {
+	var out []installedFolder
+	var seen []os.FileInfo
+next:
+	for _, p := range places {
+		st := inspectSkill(p.Dir)
+		if !st.Found {
+			continue
+		}
+		info := statDir(p.Dir)
+		for _, s := range seen {
+			if sameFolder(s, info) {
+				continue next
+			}
+		}
+		if info != nil {
+			seen = append(seen, info)
+		}
+		out = append(out, installedFolder{p, st})
+	}
+	return out
+}
+
+// duplicateInAgents says when Codex would list the skill twice: its own
+// folder and ~/.agents both hold framy's.
+func duplicateInAgents(found []installedFolder) string {
+	var codex, agents bool
+	for _, f := range found {
+		if !f.Ours {
+			continue
+		}
+		switch f.Agent {
+		case agentCodex:
+			codex = true
+		case agentAgents:
+			agents = true
+		}
+	}
+	if codex && agents {
+		return "framy's skill is in both ~/.codex/skills and ~/.agents/skills, and Codex reads both, so it may list the skill twice; delete the folder in ~/.codex/skills"
+	}
+	return ""
 }
 
 // skillPlaceOut is what install did in one place.
@@ -242,33 +352,37 @@ func skillInstall(x *Exec, o skillOpts) (any, error) {
 	var targets []target
 	switch {
 	case o.dir != "":
-		if o.agent != "" {
-			return nil, usageError("--dir names the folder itself; it does not go with --agent").hint("framy skill --help")
+		if len(o.agents) > 0 {
+			return nil, usageError("--dir names a skills folder itself; it does not go with --agent").hint("framy skill --help")
 		}
 		dir, err := filepath.Abs(o.dir)
 		if err != nil {
 			return nil, usageError("--dir %q: %v", o.dir, err)
 		}
-		targets = []target{{skillPlace: skillPlace{Agent: agentDir, Dir: dir}}}
+		targets = []target{{skillPlace: skillPlace{Agent: agentDir, Dir: filepath.Join(dir, skillpkg.Name)}}}
 	default:
 		places, err := skillPlaces(x.Env)
 		if err != nil {
 			return nil, err
 		}
-		agent := strings.ToLower(strings.TrimSpace(o.agent))
-		known := map[string]bool{"": true, agentClaude: true, agentCodex: true, agentAgents: true, agentAll: true}
-		if !known[agent] {
-			f := usageError("--agent %q: it takes claude, codex, agents or all", o.agent).hint("framy skill --help")
-			f.Field, f.Allowed = "agent", []any{agentClaude, agentCodex, agentAgents, agentAll}
-			return nil, f
+		named := map[string]bool{}
+		for _, a := range o.agents {
+			if a != agentClaude && a != agentCodex && a != agentAgents {
+				f := usageError("--agent %q: it takes claude, codex or agents", a).hint("framy skill --help")
+				f.Field, f.Allowed = "agent", []any{agentClaude, agentCodex, agentAgents}
+				return nil, f
+			}
+			named[a] = true
 		}
 		for _, p := range places {
 			t := target{skillPlace: p}
 			switch {
-			case agent == agentAll || agent == p.Agent:
+			case named[p.Agent]:
 				// Asked for: written even where the agent's folder is not.
-			case agent != "":
+			case len(named) > 0:
 				continue
+			case !p.Default:
+				t.skip = fmt.Sprintf("Codex reads ~/.agents/skills too, so the skill is not written twice; --agent %s writes %s", p.Agent, p.Dir)
 			case !p.Always && !dirExists(p.Root):
 				t.skip = fmt.Sprintf("%s does not exist, so this agent is not installed here; --agent %s installs anyway", p.Root, p.Agent)
 			}
@@ -278,13 +392,28 @@ func skillInstall(x *Exec, o skillOpts) (any, error) {
 
 	out := skillInstallOut{Version: version}
 	failed := 0
+	var done []os.FileInfo
+	var doneAgents []string
 	for _, t := range targets {
 		r := skillPlaceOut{Agent: t.Agent, Path: t.Dir}
+		same := ""
+		if info := statDir(t.Dir); info != nil {
+			for i, d := range done {
+				if sameFolder(d, info) {
+					same = doneAgents[i]
+				}
+			}
+		}
 		switch {
 		case t.skip != "":
 			r.Action, r.Reason = skillSkipped, t.skip
+		case same != "":
+			r.Action, r.Reason = skillSkipped, "the same folder as the "+same+" place, which is done"
 		default:
 			r = installSkillIn(t.Dir, t.Agent, want, version, o.force)
+			if info := statDir(t.Dir); info != nil && r.Action != skillFailed {
+				done, doneAgents = append(done, info), append(doneAgents, t.Agent)
+			}
 		}
 		if r.Action == skillFailed {
 			failed++
@@ -317,7 +446,9 @@ func dirExists(p string) bool {
 // installSkillIn writes the skill into dir when it should: nothing there,
 // a skill framy wrote (an older one, or one that differs), or anything
 // with force. A SKILL.md framy did not write is left alone, and so is a
-// newer one, which an older binary must not turn back.
+// link (it points at a file the person keeps elsewhere, and a plain file
+// would take its place) and a newer skill, which an older binary must not
+// turn back.
 func installSkillIn(dir, agent string, want []byte, version string, force bool) skillPlaceOut {
 	r := skillPlaceOut{Agent: agent, Path: dir, Version: version}
 	st := inspectSkill(dir)
@@ -338,6 +469,14 @@ func installSkillIn(dir, agent string, want []byte, version string, force bool) 
 		return write(skillUpdated, "replaced a SKILL.md that could not be read (--force)")
 	case !st.Found:
 		return write(skillInstalled, "")
+	case st.Link != "":
+		if !force {
+			r.Action, r.Version = skillSkipped, ""
+			r.Reason = fmt.Sprintf("SKILL.md is a link to %s; framy leaves links alone, so update the target, or --force replaces the link", st.Link)
+			return r
+		}
+		st.Version = ""
+		return write(skillUpdated, "replaced a link (--force)")
 	case !st.Ours:
 		if !force {
 			r.Action, r.Version = skillSkipped, ""
@@ -360,8 +499,9 @@ func installSkillIn(dir, agent string, want []byte, version string, force bool) 
 	return write(skillUpdated, "")
 }
 
-// writeSkill writes SKILL.md in dir through a file of its own that is then
-// renamed, so an agent that reads the skill never sees half of it.
+// writeSkill writes SKILL.md in dir through a file of its own that is
+// flushed to the disk and then renamed, so an agent that reads the skill
+// never sees half of it, nor an empty file after a crash.
 func writeSkill(dir string, content []byte) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -372,6 +512,9 @@ func writeSkill(dir string, content []byte) error {
 	}
 	name := tmp.Name()
 	_, err = tmp.Write(content)
+	if err == nil {
+		err = tmp.Sync()
+	}
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}

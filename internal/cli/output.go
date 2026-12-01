@@ -24,7 +24,9 @@ type Output struct {
 	stdout io.Writer
 	stderr io.Writer
 	json   bool
-	now    func() time.Time
+	// jsonFlag: --json was given, not only guessed from where stdout goes.
+	jsonFlag bool
+	now      func() time.Time
 	// streaming: the command wrote lines, so its result is a LineResult
 	// line rather than an envelope.
 	streaming bool
@@ -53,6 +55,14 @@ func (o *Output) progress(text string) {
 	}
 }
 
+// document is data that is a text to read, such as the skill: it is written
+// as it is, in text or in JSON mode, unless --json was asked for in so many
+// words (an exception to the envelope, made for what agents read as a
+// document).
+type document interface {
+	document() string
+}
+
 // ok writes a command's result. After lines, the result is the last line;
 // its data is the runs (finish checks).
 func (o *Output) ok(data any) {
@@ -61,6 +71,10 @@ func (o *Output) ok(data any) {
 	if o.json && o.streaming {
 		runs, _ := data.([]agentapi.RunResult)
 		writeLine(o.stdout, agentapi.Line{Event: agentapi.LineResult, OK: ptr(true), Data: runs})
+		return
+	}
+	if d, ok := data.(document); ok && !o.jsonFlag {
+		io.WriteString(o.stdout, d.document())
 		return
 	}
 	if o.json {

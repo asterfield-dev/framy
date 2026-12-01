@@ -64,7 +64,8 @@ func stamped(version string) string {
 
 func TestSkillInstallGoesWhereTheAgentsAre(t *testing.T) {
 	h := newHarness(t)
-	h.mkdir(".claude") // Claude Code is here, Codex is not
+	h.mkdir(".claude") // Claude Code is here, Codex is too
+	h.mkdir(".codex")
 
 	got, out := h.install()
 	if out.Version != harnessVersion {
@@ -78,11 +79,12 @@ func TestSkillInstallGoesWhereTheAgentsAre(t *testing.T) {
 	if p := got["agents"]; p.Action != skillInstalled || p.Path != agents {
 		t.Errorf("agents %+v", p)
 	}
-	if p := got["codex"]; p.Action != skillSkipped || !strings.Contains(p.Reason, ".codex") || !strings.Contains(p.Reason, "--agent codex") {
+	// Codex reads ~/.agents/skills, so it is not written too.
+	if p := got["codex"]; p.Action != skillSkipped || !strings.Contains(p.Reason, "~/.agents/skills") || !strings.Contains(p.Reason, "--agent codex") {
 		t.Errorf("codex %+v", p)
 	}
-	if _, err := os.Stat(h.skillDir(".codex")); !os.IsNotExist(err) {
-		t.Error("a folder for Codex was made though Codex is not here")
+	if _, err := os.Stat(h.skillDir(".codex", "skills")); !os.IsNotExist(err) {
+		t.Error("a skill was written for Codex by default")
 	}
 	want := string(skillpkg.Render(harnessVersion))
 	for _, d := range []string{claude, agents} {
@@ -94,10 +96,8 @@ func TestSkillInstallGoesWhereTheAgentsAre(t *testing.T) {
 		t.Errorf("stamp %q %v", v, ok)
 	}
 
-	// With Codex there too, it gets the skill.
-	h.mkdir(".codex")
 	got, _ = h.install()
-	if got["codex"].Action != skillInstalled || got["claude"].Action != skillUpToDate || got["agents"].Action != skillUpToDate {
+	if got["claude"].Action != skillUpToDate || got["agents"].Action != skillUpToDate {
 		t.Errorf("second run %+v", got)
 	}
 }
@@ -130,15 +130,24 @@ func TestSkillInstallForOneAgent(t *testing.T) {
 		}
 	}
 
-	h := newHarness(t)
-	got, out := h.install("--agent", "ALL")
-	if len(out.Places) != 3 || got["claude"].Action != skillInstalled || got["codex"].Action != skillInstalled || got["agents"].Action != skillInstalled {
-		t.Errorf("--agent all: %+v", out)
+	// The flag may be repeated, or take a list.
+	for _, args := range [][]string{{"--agent", "claude", "--agent", "CODEX"}, {"--agent", "claude,codex"}} {
+		h := newHarness(t)
+		got, out := h.install(args...)
+		if len(out.Places) != 2 || got["claude"].Action != skillInstalled || got["codex"].Action != skillInstalled {
+			t.Errorf("%v: %+v", args, out)
+		}
+		if _, err := os.Stat(h.skillDir(".agents")); !os.IsNotExist(err) {
+			t.Errorf("%v wrote ~/.agents too", args)
+		}
 	}
 
-	e := h.run("skill", "install", "--agent", "cursor").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
-	if allowed, _ := e["allowed"].([]any); len(allowed) != 4 || e["field"] != "agent" {
-		t.Errorf("error %v", e)
+	h := newHarness(t)
+	for _, bad := range []string{"all", "cursor"} {
+		e := h.run("skill", "install", "--agent", bad).failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
+		if allowed, _ := e["allowed"].([]any); len(allowed) != 3 || e["field"] != "agent" {
+			t.Errorf("--agent %s: error %v", bad, e)
+		}
 	}
 }
 
@@ -212,21 +221,26 @@ func TestSkillInstallLeavesAForeignSkillAlone(t *testing.T) {
 
 func TestSkillInstallInto(t *testing.T) {
 	h := newHarness(t)
-	dir := filepath.Join(t.TempDir(), "my", "framy-skill")
-	got, out := h.install("--dir", dir)
+	skills := filepath.Join(t.TempDir(), "project", ".claude", "skills")
+	dir := filepath.Join(skills, "framy")
+	got, out := h.install("--dir", skills)
 	if len(out.Places) != 1 || got["dir"].Path != dir || got["dir"].Action != skillInstalled {
 		t.Errorf("--dir %+v", out)
 	}
+	// The skill's folder is named as the skill is.
 	if readSkill(t, dir) != string(skillpkg.Render(harnessVersion)) {
-		t.Error("the skill is not in the folder itself")
+		t.Error("the skill is not in <dir>/framy")
+	}
+	if _, err := os.Stat(filepath.Join(skills, "SKILL.md")); !os.IsNotExist(err) {
+		t.Error("a SKILL.md was written at the root of the skills folder, where no agent reads it")
 	}
 	if _, err := os.Stat(h.skillDir(".agents")); !os.IsNotExist(err) {
 		t.Error("--dir also wrote the default places")
 	}
-	if got, _ := h.install("--dir", dir); got["dir"].Action != skillUpToDate {
+	if got, _ := h.install("--dir", skills); got["dir"].Action != skillUpToDate {
 		t.Errorf("again %+v", got["dir"])
 	}
-	h.run("skill", "install", "--dir", dir, "--agent", "claude").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
+	h.run("skill", "install", "--dir", skills, "--agent", "claude").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
 }
 
 func TestSkillInstallFollowsTheAgentsOwnFolders(t *testing.T) {
@@ -279,7 +293,7 @@ func TestSkillInstallFailureIsReportedPlace(t *testing.T) {
 	h := newHarness(t)
 	// ~/.claude/skills is a file, so nothing can be made inside it.
 	writeFile(t, h.skillDir(".claude", "skills"), "in the way")
-	r := h.run("skill", "install", "--agent", "all")
+	r := h.run("skill", "install", "--agent", "claude", "--agent", "codex", "--agent", "agents")
 	e := r.failed(t, agentapi.ExitFailed, agentapi.ErrLocal)
 	places, _ := extra(e)["places"].([]any)
 	if len(places) != 3 {
@@ -298,7 +312,7 @@ func TestSkillInstallFailureIsReportedPlace(t *testing.T) {
 	}
 
 	h.term = true
-	r = h.run("skill", "install", "--agent", "all")
+	r = h.run("skill", "install", "--agent", "claude", "--agent", "codex", "--agent", "agents")
 	if !strings.Contains(r.stdout, "failed") || !strings.Contains(r.stdout, "up to date") || !strings.Contains(r.stderr, "error: the skill could not be written in 1 of 3 places") {
 		t.Errorf("text:\n%s\nstderr: %s", r.stdout, r.stderr)
 	}
@@ -328,18 +342,26 @@ func TestSkillInstallText(t *testing.T) {
 	}
 }
 
-func TestSkillShow(t *testing.T) {
+func TestSkillShowIsTheDocument(t *testing.T) {
 	h := newHarness(t)
-	var out skillShown
-	h.run("skill", "show").data(t, &out)
-	if out.Name != "framy" || out.Version != harnessVersion || out.Content != string(skillpkg.Render(harnessVersion)) {
-		t.Errorf("show %q %q", out.Name, out.Version)
+	want := string(skillpkg.Render(harnessVersion))
+	// Not on a terminal, where the output is JSON: still the Markdown.
+	if r := h.run("skill", "show"); r.code != 0 || r.stdout != want {
+		t.Errorf("show without a terminal: exit %d\n%q", r.code, r.stdout)
 	}
 	h.term = true
-	if r := h.run("skill", "show"); r.stdout != out.Content {
-		t.Errorf("text is not the skill itself:\n%s", r.stdout)
+	if r := h.run("skill", "show"); r.stdout != want {
+		t.Errorf("show on a terminal:\n%q", r.stdout)
 	}
+	// Asked for in so many words, the envelope.
 	h.term = false
+	for _, args := range [][]string{{"skill", "show", "--json"}, {"--json", "skill", "show"}} {
+		var out skillShown
+		h.run(args...).data(t, &out)
+		if out.Name != "framy" || out.Version != harnessVersion || out.Content != want {
+			t.Errorf("%v: %q %q", args, out.Name, out.Version)
+		}
+	}
 	h.run("skill", "show", "--force").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
 }
 
@@ -456,8 +478,130 @@ func TestDoctorSaysWhichSkillVersionIsInstalled(t *testing.T) {
 
 	// framy skill install repairs the older one, and doctor agrees.
 	writeFile(t, h.skillDir(".codex", "skills", "framy", "SKILL.md"), stamped("0.1.0-alpha.3"))
-	h.install()
+	h.install("--agent", "claude", "--agent", "codex")
 	if c = skillCheck(); c.Result != checkOK {
 		t.Errorf("after install: %+v", c)
+	}
+}
+
+func symlink(t *testing.T, target, link string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("no symbolic links here: %v", err)
+	}
+}
+
+// A SKILL.md that is a link points at a file kept elsewhere (dotfiles, a
+// store): a plain file would take the link's place and the next switch of
+// the store would stop on it.
+func TestSkillInstallLeavesALinkAlone(t *testing.T) {
+	for _, tc := range []struct {
+		name, target string // target's text; "" makes a link to nothing
+	}{
+		{"a link to framy's own older copy", stamped("0.1.0-alpha.11")},
+		{"a link to a foreign file", "---\nname: framy\n---\nmine\n"},
+		{"a link to nothing", ""},
+	} {
+		h := newHarness(t)
+		store := filepath.Join(t.TempDir(), "dotfiles", "SKILL.md")
+		if tc.target != "" {
+			writeFile(t, store, tc.target)
+		}
+		dir := h.skillDir(".agents", "skills", "framy")
+		symlink(t, store, filepath.Join(dir, "SKILL.md"))
+
+		got, _ := h.install("--agent", "agents")
+		p := got["agents"]
+		if p.Action != skillSkipped || !strings.Contains(p.Reason, "link to "+store) || !strings.Contains(p.Reason, "--force") {
+			t.Errorf("%s: %+v", tc.name, p)
+		}
+		if li, err := os.Lstat(filepath.Join(dir, "SKILL.md")); err != nil || li.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("%s: the link is gone: %v", tc.name, err)
+		}
+		if b, _ := os.ReadFile(store); tc.target != "" && string(b) != tc.target {
+			t.Errorf("%s: the target was written through the link", tc.name)
+		}
+
+		got, _ = h.install("--agent", "agents", "--force")
+		if got["agents"].Action != skillUpdated || !strings.Contains(got["agents"].Reason, "link") {
+			t.Errorf("%s --force: %+v", tc.name, got["agents"])
+		}
+		if li, err := os.Lstat(filepath.Join(dir, "SKILL.md")); err != nil || li.Mode()&os.ModeSymlink != 0 {
+			t.Errorf("%s --force: SKILL.md is still a link", tc.name)
+		}
+		if b, _ := os.ReadFile(store); tc.target != "" && string(b) != tc.target {
+			t.Errorf("%s --force: the target changed", tc.name)
+		}
+	}
+}
+
+// A skill folder that is a link is followed: the file in it is a file.
+func TestSkillInstallFollowsALinkedFolder(t *testing.T) {
+	h := newHarness(t)
+	store := filepath.Join(t.TempDir(), "store", "framy")
+	writeFile(t, filepath.Join(store, "SKILL.md"), stamped("0.1.0-alpha.11"))
+	symlink(t, store, h.skillDir(".agents", "skills", "framy"))
+	got, _ := h.install("--agent", "agents")
+	if got["agents"].Action != skillUpdated || readSkill(t, store) != string(skillpkg.Render(harnessVersion)) {
+		t.Errorf("%+v", got["agents"])
+	}
+}
+
+// ~/.claude/skills a link to ~/.agents/skills is one folder: written once,
+// listed once.
+func TestTheSameFolderTwice(t *testing.T) {
+	h := newHarness(t)
+	h.mkdir(".claude")
+	h.mkdir(".agents", "skills")
+	symlink(t, h.skillDir(".agents", "skills"), h.skillDir(".claude", "skills"))
+
+	got, out := h.install()
+	if len(out.Places) != 3 {
+		t.Fatalf("%+v", out)
+	}
+	if got["claude"].Action != skillInstalled || got["agents"].Action != skillSkipped || !strings.Contains(got["agents"].Reason, "the same folder as the claude place") {
+		t.Errorf("claude %+v, agents %+v", got["claude"], got["agents"])
+	}
+	var paths skillPaths
+	h.run("skill", "path").data(t, &paths)
+	if len(paths.Places) != 1 || paths.Places[0].Agent != "claude" {
+		t.Errorf("path lists the same file twice: %+v", paths)
+	}
+	h.install()
+	if got, _ := h.install(); got["claude"].Action != skillUpToDate {
+		t.Errorf("again: %+v", got["claude"])
+	}
+}
+
+// Codex reads ~/.agents/skills too: both folders holding framy's skill
+// make it appear twice, and path and doctor say so.
+func TestCodexListsTheSkillTwice(t *testing.T) {
+	h := newHarness(t)
+	h.saveToken(h.f.srv.URL, h.f.token, 0o600)
+	h.install("--agent", "agents", "--agent", "codex")
+	var paths skillPaths
+	h.run("skill", "path").data(t, &paths)
+	if len(paths.Places) != 2 || !strings.Contains(paths.Warning, "twice") {
+		t.Errorf("path %+v", paths)
+	}
+	var out doctorOut
+	h.run("doctor").data(t, &out)
+	for _, c := range out.Checks {
+		if c.Name == "skill" && (c.Result != checkWarn || !strings.Contains(c.Detail, "twice")) {
+			t.Errorf("doctor %+v", c)
+		}
+	}
+}
+
+// A write cut short leaves an empty file, which is nothing, not someone's
+// own skill.
+func TestAnEmptySkillIsNothing(t *testing.T) {
+	h := newHarness(t)
+	writeFile(t, h.skillDir(".agents", "skills", "framy", "SKILL.md"), " \n")
+	if got, _ := h.install("--agent", "agents"); got["agents"].Action != skillInstalled {
+		t.Errorf("%+v", got["agents"])
 	}
 }
