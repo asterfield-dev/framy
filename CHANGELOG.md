@@ -51,20 +51,29 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   on 1 December match to the cent (12 frames of 512×512 at medium: 1,835
   tokens, $0.055).
 - A GIF has frame sizes of its own, from 432×768 to 1536×1024, in place of
-  the picture sizes. The composer and the chat offer only those whose sheet
-  fits the frames, step the size down as frames are added, and go back to a
-  picture size when the format is a picture again. A GIF nobody chose a
-  size for gets 960×960 at 9 frames.
+  the picture sizes, named by their long side in pixels ("960 px"). The
+  sheet is held to the four limits of a picture: 655,360 to 8,294,400
+  pixels, at most 3,840 px a side and 3:1, so 2 frames of 512×512, 768×432
+  or 1280×720 are not offered. The composer and the chat offer only the
+  sizes whose sheet fits the frames and step the size down as frames are
+  added; on the site the size chosen comes back when frames are taken away
+  or the format is a picture again. The API refuses a sheet that does not
+  fit. A GIF nobody chose a size for gets 960×960 at 9 frames, and Again or
+  Try again on a GIF made at the old default makes one at frames that fit.
+- The composer prices Image and GIF as pressing them makes the run, with
+  the size and the frames the person chose, not the settings of the format
+  on screen.
 - GPT Image 2.6's token count is rounded up after its factor, as OpenAI
   support described: 196 × 4.2 is billed as 824 tokens, not 823.2. A
   low-quality 1024×1024 picture is now $0.02472 against $0.02469.
 
 ### Fixed
 
-- A GIF whose sheet OpenAI would not draw, over 8,294,400 pixels or 3,840 px
-  a side, is refused in the quote and on create with `unknown_setting` on
-  `size` and a message that says to pick smaller frames or fewer of them.
-  Before, it was priced and sent.
+- A GIF whose sheet OpenAI would not draw, outside a picture's limits
+  (655,360 to 8,294,400 pixels, 3,840 px a side, 3:1), is refused in the
+  quote and on create with `unknown_setting` on `size` and a message that
+  says to pick other frames or another number of them. Before, it was
+  priced and sent.
 - Seedance 2.5 no longer offers a length of -1. OpenRouter lists it since
   11 November to let the model pick the length; framy showed it as a length
   and priced it as the shortest, so the lower end of the estimate went below

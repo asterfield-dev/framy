@@ -5,7 +5,7 @@ import { $, $$, h, ic, isPhone, inFlow, MAC, keepFocus } from "./dom.js";
 import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll, follow, EASE, SPRING, OUT, motion, DUR } from "./motion.js";
 import { t, fmtNum, fmtIn, fmtSecs, fmtList, spaced } from "./i18n.js";
 import { C, PNAME, vname, famLogo, lg, provMark, freePlan, pays, offerOf, facts, factEl, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
-  label, show, ordered, ratioNum, ratioOfSize, sizeK, resScore, needsVideo, OPEN, SEED_MAX, GIF, applies, stillOf, gifSizes, withFormat } from "./catalog.js";
+  label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, OPEN, SEED_MAX, GIF, applies, stillOf, gifSizes, frameK } from "./catalog.js";
 import { S, M, images, clip, payOf, usable, keyOk, connection, freeLeft, freeLimit, freesAt, freePer, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
   maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths,
   FR, MAXFR, scopeFr, newFrame, common, wanted, setModelHere, setPayHere, setWantedHere, tidy, ownBits, hasOwn, plan, paidItems, cutLimits, cutNeeded, renewFiles, renewRefused } from "./state.js";
@@ -365,7 +365,7 @@ function ownMark(fr, reset) {
   return h("button", { type: "button", class: "ownmark", title: t("fr.back_all"), onclick: () => act(() => { reset(); render(); }) }, t("fr.only", { n: FR().indexOf(fr) + 1 }), ic("close"));
 }
 export const miniShape = (r, k = 18) => h("span", { class: "shp", style: { width: Math.max(4, r >= 1 ? k : k * r) + "px", height: Math.max(4, r >= 1 ? k / r : k) + "px" } });
-const bitText = (b) => (b.k === "model" ? vname(b.m) : b.k === "pay" ? (b.pay === "free" ? t("pay.free") : PNAME[b.pay] || b.pay) : show(b.k, b.v));
+const bitText = (b, set) => (b.k === "model" ? vname(b.m) : b.k === "pay" ? (b.pay === "free" ? t("pay.free") : PNAME[b.pay] || b.pay) : show(b.k, b.v, set));
 function framesSec() {
   const P = plan(), sel = S.scope[S.kind], n = P.length, max = MAXFR[S.kind];
   const lab = h("span", { class: "lab" }, ic("stack"), h("span", { class: "lt" }, t("fr.label")), h("span", { class: "labr" }, h("span", { class: "right fcount" }, framesCount(P))));
@@ -393,7 +393,7 @@ export function framesNote(P = plan(), phone = isPhone()) {
   if (fr) {
     const bits = ownBits(fr);
     if (!bits.length && !phone) return null;
-    return h("p", { class: "fnote", "data-k": "h-fnote" }, (bits.length ? t("fr.own", { what: bits.map(bitText).join(" · ") }) : t("fr.own_none")) + " ",
+    return h("p", { class: "fnote", "data-k": "h-fnote" }, (bits.length ? t("fr.own", { what: bits.map((b) => bitText(b, wanted())).join(" · ") }) : t("fr.own_none")) + " ",
       bits.length ? h("button", { type: "button", class: "link-t", onclick: () => act(() => { fr.own = { wanted: {} }; render(); }) }, t("fr.same")) : null,
       bits.length && phone ? " · " : null,
       phone ? h("button", { type: "button", class: "link-t", onclick: () => removeFrame(fr) }, t("fr.remove")) : null);
@@ -681,7 +681,8 @@ function formatField(m, pay, o, s) {
     setWanted("output_format", x);
     render();
   });
-  const priceWith = (x) => h("small", {}, priceEl(altItem(m, pay, withFormat(o, s, x))));
+  // Each is priced as the press makes it: what the person chose, in that format.
+  const priceWith = (x) => h("small", {}, priceEl(altItem(m, pay, settings(m, pay, { ...wanted(), output_format: x }))));
   const seg = h("div", { class: "seg", role: "radiogroup", "aria-label": label("output_format"), "data-seg": key }, [still, GIF].map((x) =>
     opt({ key, v: x, on: (x === GIF) === gif, pick: () => set(x) }, h("span", { class: "row" }, ic(x === GIF ? "loop" : "image"), show("output_format", x)), priceWith(x))));
   const out = [fieldSec("output_format", label("output_format"), SICON.output_format, fieldBits("output_format", v, null), seg)];
@@ -743,7 +744,7 @@ function loopStrip(strip, n, ms) {
    A GIF's are the frame sizes whose sheet fits its frames (settings, fitSize). */
 function sizeFields(m, pay, o, s) {
   const gif = s.output_format === GIF && o.params.size.gif_values;
-  const all = (gif ? gifSizes(o, s.frame_count) : o.params.size.values).map(String), v = String(s.size), src = sourceRatio();
+  const all = (gif ? gifSizes(o, s.frame_count) : o.params.size.values).map(String), v = String(s.size), src = sourceRatio(), sizeK = gif ? frameK : pictureK;
   const R = [...new Set(all.map(ratioOfSize))], K = [...new Set(all.map(sizeK))].sort((a, b) => resScore(a) - resScore(b));
   const cr = ratioOfSize(v), ck = sizeK(v), find = (r, k) => all.find((x) => ratioOfSize(x) === r && sizeK(x) === k);
   const set = (x) => act(() => { setWanted("size", x); render(); });

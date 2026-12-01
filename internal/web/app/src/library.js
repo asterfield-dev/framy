@@ -948,7 +948,7 @@ addEventListener("resize", () => { if (FULL) FULL.strip.scrollLeft = dirOf() * F
 const WHERE = new Set(["mini_app", "dm", "group", "guest"]);
 function facts(j) {
   const s = j.settings || {}, out = [];
-  for (const n of SHOWN) if (s[n] != null && s[n] !== "") out.push(factEl([SICON[n] || "info", show(n, s[n])]));
+  for (const n of SHOWN) if (s[n] != null && s[n] !== "") out.push(factEl([SICON[n] || "info", show(n, s[n], s)]));
   const when = fmtWhen(Date.parse(j.created_at));
   const where = WHERE.has(j.surface) ? t("view.where_" + j.surface) : "";
   return [out.length ? h("div", { class: "facts vfacts" }, out) : null, h("p", { class: "vwhen" }, when, where ? h("br") : null, where)];

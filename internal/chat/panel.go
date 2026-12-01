@@ -119,6 +119,10 @@ func (f *Flow) stateOf(ctx context.Context, run db.ChatRun) (state, error) {
 	s := state{inputs: inputs}
 	s.id, s.model, s.offer, s.many = run.JobID, model, offer, severalResults(run)
 	s.settings = wholeNumbers(run.Settings)
+	// A GIF made before its sheet was priced (9 frames of 1024x1024 by the
+	// old default) gets frames that fit, so Again and Try again make a run
+	// that can go.
+	catalog.FitGIF(offer, s.settings)
 	s.taken, s.album, s.note = run.Taken, run.Album, run.Note
 	for _, a := range inputs {
 		if strings.HasPrefix(a.ContentType, "video/") {

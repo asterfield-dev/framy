@@ -27,6 +27,16 @@ func TestGIFSheet(t *testing.T) {
 		{1536, 1024, 2, 3072, 1024, true},
 		{1536, 1024, 5, 4608, 2048, false},
 		{432, 768, 16, 1728, 3072, true},
+		// Each of the four limits alone: the side (5.0 MP, 2.99:1), the
+		// least pixels, and 3:1.
+		{1936, 1296, 2, 3872, 1296, false},
+		{1920, 1280, 2, 3840, 1280, true},
+		{512, 512, 2, 1024, 512, false},
+		{512, 512, 3, 1024, 1024, true},
+		{16, 16, 9, 48, 48, false},
+		{768, 432, 2, 1536, 432, false},
+		{1280, 720, 2, 2560, 720, false},
+		{1536, 1024, 2, 3072, 1024, true},
 	} {
 		sw, sh := GIFSheet(tc.w, tc.h, tc.frames)
 		if sw != tc.sw || sh != tc.sh || GIFFits(tc.w, tc.h, tc.frames) != tc.fits {

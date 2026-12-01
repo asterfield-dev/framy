@@ -22,10 +22,11 @@
 # row, and bills the sheet as a still of its size: three measured GIFs
 # match that to the cent, so framy estimates a GIF so (owner, 1 December
 # 2026; it priced every frame as a still before) and bills it by the usage
-# OpenAI reports. The sheet has the limits of one picture, at most
-# 8,294,400 pixels and 3840 px a side, so 9 frames of 1024x1024 (a sheet of
-# 3072x3072) do not fit: a GIF takes the frame sizes of gif_values, smaller
-# than any still's, those whose sheet fits its frames (catalog.SizeChoices).
+# OpenAI reports. The sheet has the four limits of one picture, 655,360 to
+# 8,294,400 pixels, at most 3840 px a side and 3:1 (catalog.GIFFits), so 9
+# frames of 1024x1024 (a sheet of 3072x3072) do not fit, nor 2 of 512x512
+# (1024x512): a GIF takes the frame sizes of gif_values, smaller than any
+# still's, those whose sheet fits its frames (catalog.SizeChoices).
 # 960x960 is the largest square for 9 frames, 720x720 for 16.
 #
 # Left out on purpose:

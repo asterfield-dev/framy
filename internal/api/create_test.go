@@ -813,8 +813,18 @@ func TestAGIFTooLargeIsRefused(t *testing.T) {
 		t.Errorf("4 frames of 1024x1024: %d %v", resp.StatusCode, jsonOf(t, resp))
 	}
 
+	// A sheet under a picture's least pixels is refused as well: 2 frames
+	// of 512x512 are a sheet of 1024x512.
+	resp = r.post(alice, "/api/jobs", nextKey(), body(testOffer, "key", `"settings":{"output_format":"gif","frame_count":2,"size":"512x512"}`))
+	if m := jsonOf(t, resp); resp.StatusCode != http.StatusUnprocessableEntity || m["setting"] != "size" || !strings.Contains(m["message"].(string), "1024x512") {
+		t.Errorf("2 frames of 512x512: %d %v", resp.StatusCode, m)
+	}
+
+	// The quote says the same, and a GIF that fits on a key the person has
+	// is not refused at all.
 	q := quoteRig(t)
 	q.store.offers[testOffer] = withGIF(q.store.offers[testOffer])
+	q.conns.list = []keys.Connection{{Provider: catalog.OpenRouter, Status: keys.Valid}}
 	_, out := quoteOf(t, q, alice, `{"items":[
 		{"offer":"`+testOffer+`","pay":"key","settings":{"output_format":"gif","size":"960x960","frame_count":16}},
 		{"offer":"`+testOffer+`","pay":"key","settings":{"output_format":"gif","size":"960x960"}}
@@ -823,7 +833,7 @@ func TestAGIFTooLargeIsRefused(t *testing.T) {
 	if r, _ := got[0]["refusal"].(map[string]any); r["error"] != "unknown_setting" || r["setting"] != "size" {
 		t.Errorf("16 frames of 960x960: %v", got[0])
 	}
-	if r, ok := got[1]["refusal"].(map[string]any); ok && r["error"] == "unknown_setting" {
-		t.Errorf("9 frames of 960x960: %v", got[1])
+	if r, ok := got[1]["refusal"]; ok {
+		t.Errorf("9 frames of 960x960 are refused: %v", r)
 	}
 }

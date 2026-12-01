@@ -186,6 +186,25 @@ func gifCatalog() []catalog.Model {
 		Offers: []catalog.Offer{offerOf(catalog.OpenAI, "openai/gpt-image-2.6-sunburst", params)}}}
 }
 
+// A GIF that failed at the old default, 9 frames of 1024x1024, whose sheet
+// OpenAI does not draw: Try again makes a draft of frames that fit, priced
+// and sent as such, not the run that failed again.
+func TestTryAgainOnAGIFTooLargeForItsSheet(t *testing.T) {
+	h, id := failedRun(t, jobs.Refused)
+	h.store.models = gifCatalog()
+	h.flow.cfg.Keys = fakeKeys{conns: []keys.Connection{{Provider: catalog.OpenAI, Status: keys.Valid}}}
+	job := h.store.jobs[id]
+	job.n.Offer, job.n.Free = h.store.models[0].Offers[0], false
+	job.n.Settings = map[string]any{"output_format": "gif", "size": "1024x1024", "frame_count": 9, "frame_duration_ms": 200, "quality": "medium"}
+	if err := h.onCard(id, 7, actRetry, "cq-1"); err != nil {
+		t.Fatal(err)
+	}
+	draft := h.store.jobs[id+1]
+	if draft == nil || draft.status != jobs.Draft || draft.n.Settings["size"] != "960x960" || draft.n.Settings["frame_count"] != 9 {
+		t.Fatalf("draft = %+v", draft)
+	}
+}
+
 // /img asks for a GIF as the site does: Image or GIF on the preview, and
 // a GIF brings its frames and their length, 9 of 200 ms until changed, and
 // leaves the background, which OpenAI takes none of with a GIF. Its sizes

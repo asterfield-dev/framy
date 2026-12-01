@@ -11,12 +11,17 @@ import (
 // ⌈√F⌉ to a row, in as many rows as they fill. OpenAI bills that sheet as it
 // would a still of its size, which three measured GIFs match to the cent
 // (owner, 1 December 2026, in place of "as many frames, as many pictures"
-// of 6 November), and the sheet has the limits of one picture: at most
-// 8,294,400 pixels and 3,840 px a side. Empty cells of the last row count:
-// 7 frames make a sheet of 3×3.
+// of 6 November), and the sheet has the limits of one picture: 655,360 to
+// 8,294,400 pixels, at most 3,840 px a side and at most 3:1. Empty cells of
+// the last row count: 7 frames make a sheet of 3×3. That the sheet has a
+// still's lower limits too is not measured (no measured GIF comes near
+// them); a sheet under them is priced outside the range of OpenAI's
+// calculator, so it is not offered either.
 const (
+	GIFSheetMinPixels = 655_360
 	GIFSheetMaxPixels = 8_294_400
 	GIFSheetMaxSide   = 3840
+	GIFSheetMaxRatio  = 3
 	// gifFrames is OpenAI's frame_count when none is set.
 	gifFrames = 9
 )
@@ -32,10 +37,11 @@ func GIFSheet(w, h, frames int) (sw, sh int) {
 }
 
 // GIFFits says whether OpenAI draws a GIF of frames frames of w×h: its sheet
-// is within the limits of one picture.
+// is within the four limits of one picture.
 func GIFFits(w, h, frames int) bool {
 	sw, sh := GIFSheet(w, h, frames)
-	return sw*sh <= GIFSheetMaxPixels && sw <= GIFSheetMaxSide && sh <= GIFSheetMaxSide
+	return sw*sh >= GIFSheetMinPixels && sw*sh <= GIFSheetMaxPixels && sw <= GIFSheetMaxSide && sh <= GIFSheetMaxSide &&
+		max(sw, sh) <= GIFSheetMaxRatio*min(sw, sh)
 }
 
 // IsGIF says whether the run makes a GIF: its output_format, as set or by
@@ -79,8 +85,8 @@ func CheckGIF(of Offer, settings map[string]any) error {
 		return nil
 	}
 	sw, sh := GIFSheet(int(w), int(h), frames)
-	return fmt.Errorf("a GIF of %d frames of %v is drawn as one sheet of %dx%d, and OpenAI draws at most %d pixels and %d px a side: pick smaller frames or fewer of them",
-		frames, v, sw, sh, GIFSheetMaxPixels, GIFSheetMaxSide)
+	return fmt.Errorf("a GIF of %d frames of %v is drawn as one sheet of %dx%d, and OpenAI draws %d to %d pixels, at most %d px a side and %d:1: pick other frames or another number of them",
+		frames, v, sw, sh, GIFSheetMinPixels, GIFSheetMaxPixels, GIFSheetMaxSide, GIFSheetMaxRatio)
 }
 
 // SizeChoices are the sizes a run of these settings may take: on a GIF the
