@@ -56,6 +56,96 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   the other gets none, the sync says so, and the catalog is still saved. A
   model shown again after a while takes no short id back.
 - `framy_agent_requests_total{route}` counts the agent API's requests.
+- **The `framy` command line program, its core.** `go build -o framy
+  ./cmd/framy-cli` builds it for macOS, Linux and Windows, with nothing of
+  the server inside (a test checks its imports). It signs in with a device
+  code (`framy login`: an agent's first call ends at once with the link and
+  the code for the person, and the next one waits for the answer, since the
+  person takes longer than an agent's command may last), signs out
+  (`framy logout`), shows the free runs left and the keys' spending
+  (`framy status`, once the server has the agent API), checks the install,
+  the token, the server and the skill (`framy doctor`), keeps a machine's
+  defaults (`framy config`: the payer, the output folder, the sheet) and
+  prints its version. Its output follows docs/agents.md: text on a
+  terminal, one JSON envelope anywhere else, and an exit code for every
+  error code, from the contract's table. The NDJSON writer for the commands
+  that wait is in place for `framy wait` and the runs.
+- An agent gets JSON even when it runs `framy` in a terminal of its own
+  (Cursor, Gemini CLI, Codex), and every command that does not wait ends
+  within 90 seconds, retries included, inside the 120 an agent's shell
+  allows. A command that starts a run keeps its idempotency key for 10
+  minutes when the outcome is unknown: no answer, a reset, a timeout, an
+  interrupted command, a 5xx, or a 2xx whose body could not be read.
+  Running it again then finds the run the server may have started instead
+  of paying for a second one. Any read 2xx or 4xx forgets the key, so the
+  same command run again on purpose starts a new run.
+- **The framy skill, and `framy skill install`.** `skill/framy/SKILL.md`
+  teaches an agent when to use framy, how to sign in (hand the person the
+  link and the code, then wait), the pipeline from `framy status` to the
+  report of what was made, what it cost and who paid, the vocabulary of
+  fields, the first-run gate, when to ask the person before spending, what to
+  do when the provider refuses content (tell the person, never reword a
+  prompt to get past a filter), how to wait under a shell tool's time limit,
+  and what each exit code asks of it. It is in the format Claude Code and
+  Codex both read and is embedded in the binary. `framy skill install` writes
+  it into `~/.claude/skills/framy` where `~/.claude` exists and into
+  `~/.agents/skills/framy` always, which Codex reads too (`--agent codex`
+  writes `~/.codex/skills/framy`, `--dir` a project's skills folder); it
+  stamps the binary's version into the file, updates an older copy, leaves a
+  `SKILL.md` it did not write, or a link, alone unless `--force`, and says
+  for each place what it did. `framy skill show` prints the skill as
+  Markdown and `framy skill path` says where it is installed. `framy doctor`
+  now compares each installed copy with the binary's version. A test keeps
+  the skill to the commands, verbs, flags, codes and numbers of
+  docs/agents.md, `internal/agentapi` and the commands themselves.
+- **`framy` finds models, and keeps track of the model cards it has
+  shown.** `framy fields` prints the vocabulary of fields and roles with
+  their meanings; `framy models` lists the models with their price at the
+  defaults, typical time, and whether they are free and payable now,
+  filtered by kind, the roles and fields they must have, a price bound, and
+  sorted; `framy model <id>` prints a model's whole card, in text as fully
+  as in JSON; `framy pick` ranks the models that fit a need, each with a
+  one-line reason, and with `--fast` the quickest first; `framy quote`
+  prices a run without running it, on one model or several. The CLI records
+  each card it prints whole, one small file per model in the cache folder
+  (or in a folder of its own in the temp folder when the cache cannot be
+  written), so CLIs started in parallel lose no record. The runs that come
+  next (`framy image`, `framy video`) will refuse a model whose current card
+  this machine has not shown, with `inspect_first` and the card; the check
+  and its refusal are in place for them. One grammar of flags serves the
+  quote now and the runs next: a flag per field and `--field name=value`
+  for any field, converted by the field's type (`--duration 8` is a number,
+  `auto` a word), true or false fields that stand alone, `--ref` again for
+  each file, the prompt from `--prompt-file` or stdin, and `--` before a
+  prompt that starts with `-`. A local file is described by type, size,
+  width and height, and a clip's seconds and frame rate are read from its
+  MP4 boxes (fragmented ones included) or a WAV's header, with nothing
+  uploaded for a quote; a length the CLI cannot read is left out, never
+  sent as 0 seconds, and a file of a type framy does not take is refused
+  before anything is sent.
+- **Agents sign in with a device code.** `framy login` asks for a code, the
+  person confirms it on the site, and the CLI gets a token of its own
+  (`fy_…`) that lasts 90 days from its last use. The token reaches only the
+  agent API, uploads and its own sign-out; every other route answers it 403
+  `not_for_agents`. This is the server side: `POST /auth/device`,
+  `POST /auth/device/token`, `GET /api/device/{user_code}` with `/approve`
+  and `/deny`, `GET /api/sessions` and `DELETE /api/sessions/{id}`. The
+  `/link` page and the list in the settings come with #66. An address
+  starts at most 6 sign-ins a minute; a CLI that polls faster than every
+  5 seconds is told `slow_down`. Sign-ins are counted in
+  `framy_device_logins_total{result}`.
+- **Contact sheets for agents** (#69). `POST /api/agent/v1/sheets` draws one
+  JPEG of a run's results or of files the person names: a cell for each
+  picture and 4 to 36 frames of each clip, taken at even times from its
+  first frame to its last, each cell numbered in its corner, at 192, 320 or
+  512 px a cell. The answer says which file and which result of the run
+  each cell shows, and the time of a clip's frame, so an agent can look at
+  one picture instead of many and name "the third". The sheet is kept as the
+  person's file for 24 hours after it was last asked for, counted in their
+  storage and deleted with the account or with any file it shows; the same
+  request finds it again instead of drawing it twice. An answer comes
+  within 90 s: a sheet still being drawn then is 503 `busy`, and the same
+  request asked again joins the drawing or gets the sheet.
 - `POST /api/agent/v1/quote` plans a run in the vocabulary as the site would
   start it: the payer, the offer, every field with where its value came
   from, the jobs a `count` takes and the price, priced and checked by the
@@ -71,6 +161,22 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - A video whose length the model picks (Seedance 2.5's `duration` -1) is
   priced from the shortest length the model lists to the longest. The
   estimate read -1 as a length and priced from below zero.
+
+### Migrations
+
+- `037_agent_sessions.sql`: sessions get the kind `cli`, a public id, a
+  label, the client and the time of their last use, and the table
+  `device_login` keeps a device sign-in for its ten minutes, its two codes
+  only as HMAC under a key of the stack's own. The widened
+  check of the kind is `NOT VALID`; every new column has a default, so a
+  release before it keeps signing people in.
+- `039_sheet.sql`: the file kind `sheet`, and the columns that say what a
+  sheet shows, what was asked for it and when. A release before it passes
+  sheets by, counts them in storage and deletes them with the account; a
+  sheet of a file such a release deletes goes at the next hourly sweep of a
+  release with it. Its checks, the widened `asset_kind_check` and the four
+  on the new columns, go in `NOT VALID` and scan no row; a later migration
+  validates them.
 
 ## v0.1.0-alpha.11 - 2026-12-01
 
