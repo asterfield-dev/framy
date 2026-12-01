@@ -178,15 +178,98 @@ func TestOnLimitSendsTheBrowserOn(t *testing.T) {
 
 func TestStrictClassesAreStricterThanTheDefault(t *testing.T) {
 	d := DefaultLimits()
-	for _, c := range []Class{ClassAuth, ClassUpload, ClassJob} {
+	for _, c := range []Class{ClassAuth, ClassDeviceStart, ClassDevice, ClassUpload, ClassJob} {
 		if d[c].IP.Rate >= d[ClassDefault].IP.Rate || d[c].IP.Burst >= d[ClassDefault].IP.Burst {
 			t.Errorf("%s allows an address %+v, no less than the default %+v", c, d[c].IP, d[ClassDefault].IP)
 		}
 	}
-	for _, c := range []Class{ClassUpload, ClassJob} {
+	for _, c := range []Class{ClassDevice, ClassUpload, ClassJob} {
 		if d[c].Person.Burst == 0 {
 			t.Errorf("%s has no per-person limit", c)
 		}
+	}
+}
+
+// The CLI's polling of a device sign-in is counted by the route's key, the
+// device code, one per DevicePollEvery with a burst of 2, and not by
+// address: many CLIs behind one address do not starve each other. Over it
+// the route answers its own refusal, not a 429, and the handler still reads
+// the whole body after the key has read it.
+func TestDevicePollingIsCountedByItsKey(t *testing.T) {
+	for path, want := range map[string]Class{
+		"/auth/device/token":            ClassDevicePoll,
+		"/auth/device":                  ClassDeviceStart,
+		"/auth/logout":                  ClassAuth,
+		"/api/device/BCDF-GHJK":         ClassDevice,
+		"/api/device/BCDF-GHJK/approve": ClassDevice,
+		"/api/devices":                  ClassDefault,
+	} {
+		if got := classOfPath(path); got != want {
+			t.Errorf("%s is in %q, want %q", path, got, want)
+		}
+	}
+	if l := DefaultLimits()[ClassDevicePoll]; l.IP.Burst != 0 || l.Person.Burst != 0 || l.Key != every(DevicePollEvery, 2) {
+		t.Errorf("device polling: %+v", l)
+	}
+	// Starting one writes a row for nobody signed in: 6 a minute, 3 at once,
+	// tighter than the rest of /auth.
+	if l, auth := DefaultLimits()[ClassDeviceStart], DefaultLimits()[ClassAuth]; l.IP != perMinute(6, 3) || l.IP.Rate >= auth.IP.Rate {
+		t.Errorf("starting a device sign-in: %+v", l)
+	}
+
+	clk := newClock()
+	s := newSite(t, Config{Now: clk.Now})
+	poll := func(code string) *httptest.ResponseRecorder {
+		return s.do(t, req{method: http.MethodPost, target: "/auth/device/token", body: `{"device_code":"` + code + `"}`})
+	}
+	before := limitedCount(t, ClassDevicePoll)
+	for i := range 40 {
+		code := fmt.Sprint("code", i)
+		for j := range 2 {
+			if rr := poll(code); rr.Code != http.StatusOK || rr.Body.String() != `{"device_code":"`+code+`"}` {
+				t.Fatalf("poll %d of %s: %d %q", j, code, rr.Code, rr.Body.String())
+			}
+		}
+	}
+	rr := poll("code0")
+	if rr.Code != http.StatusBadRequest || rr.Body.String() != `{"error":"slow_down"}` || rr.Header().Get("Retry-After") != "" {
+		t.Fatalf("a third poll at once: %d %q %v", rr.Code, rr.Body.String(), rr.Header())
+	}
+	if got := limitedCount(t, ClassDevicePoll); got != before+1 {
+		t.Errorf("framy_http_rate_limited_total{class=device_poll}: %d -> %d", before, got)
+	}
+	clk.Advance(DevicePollEvery)
+	if rr := poll("code0"); rr.Code != http.StatusOK {
+		t.Errorf("after the interval: %d", rr.Code)
+	}
+	if rr := poll("code0"); rr.Code != http.StatusBadRequest {
+		t.Errorf("at once after it: %d", rr.Code)
+	}
+	// A request the key says nothing of is not counted by key.
+	for range 5 {
+		if rr := poll(""); rr.Code != http.StatusOK {
+			t.Fatalf("no key: %d", rr.Code)
+		}
+	}
+}
+
+// A refusal of the default class, counted before the route is known, is
+// answered by the route's OnLimitWith too: a CLI behind a busy address gets
+// slow_down, not a 429.
+func TestTheDefaultClassAnswersWithTheRoutesRefusal(t *testing.T) {
+	s := newSite(t, Config{Now: newClock().Now, Limits: Limits{ClassDefault: {IP: perSecond(1, 1)}}})
+	poll := req{method: http.MethodPost, target: "/auth/device/token", body: `{"device_code":"a"}`, remote: "203.0.113.8:1"}
+	if rr := s.do(t, poll); rr.Code != http.StatusOK {
+		t.Fatalf("first: %d", rr.Code)
+	}
+	poll.body = `{"device_code":"b"}`
+	if rr := s.do(t, poll); rr.Code != http.StatusBadRequest || rr.Body.String() != `{"error":"slow_down"}` {
+		t.Errorf("over the default class: %d %q", rr.Code, rr.Body.String())
+	}
+	ping := req{target: "/api/ping", remote: "203.0.113.9:1"}
+	s.do(t, ping)
+	if rr := s.do(t, ping); rr.Code != http.StatusTooManyRequests {
+		t.Errorf("a route without it: %d", rr.Code)
 	}
 }
 

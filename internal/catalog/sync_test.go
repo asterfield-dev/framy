@@ -6,9 +6,11 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 )
 
@@ -136,4 +138,95 @@ func TestRunWaitsOutTheHourAfterARestart(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+// priorStore gives back the catalog it saved last, as db.Store does.
+type priorStore struct{ fakeStore }
+
+func (p *priorStore) Catalog(context.Context) ([]Model, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.saves) == 0 {
+		return nil, nil
+	}
+	return ShownModels(p.saves[len(p.saves)-1].Models), nil
+}
+
+// A sync builds after the catalog before: the store's where it gives it
+// back, else the one the sync saved last. A model shown again after a while
+// takes no short id from the one that held it meanwhile, and one failed
+// read of a video's endpoints keeps the upstream it had. With no catalog
+// before, the oldest by created keeps the short id.
+func TestSyncBuildsAfterTheCatalogBefore(t *testing.T) {
+	files, err := LoadFiles(fstest.MapFS{"overlay.yaml": {Data: []byte("models: {}\n")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	older, newer := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	image := func(model string, created time.Time, runs bool) Offer {
+		of := Offer{ID: OfferID(OpenRouter, model), Provider: OpenRouter, ProviderModelID: model, Kind: Image, Name: "X: Same", Created: created}
+		if runs {
+			of.Routes = []Route{{Provider: "x"}}
+		}
+		return of
+	}
+	video := func(upstream string) Offer {
+		return Offer{ID: "openrouter:v/clip", Provider: OpenRouter, ProviderModelID: "v/clip", Kind: Video, Name: "V: Clip",
+			Routes: []Route{{Upstream: upstream}}, Created: older}
+	}
+	// A, the older, is hidden while no route runs it; B takes the name.
+	hidden := Upstream{Offers: []Offer{image("a/same", older, false), image("b/same", newer, true), video("v-up")}}
+	// A is back, and the video's endpoints did not answer.
+	back := Upstream{Offers: []Offer{image("a/same", older, true), image("b/same", newer, true), video("")}, NoUpstream: []string{"openrouter:v/clip"}}
+
+	check := func(name string, snap Snapshot, a, b, upstream string) {
+		t.Helper()
+		got := map[string]string{}
+		for _, m := range snap.Models {
+			got[m.ID] = ShortIDOf(m)
+			if !m.Shown() {
+				got[m.ID] = "hidden"
+			}
+		}
+		clip := modelByID(t, snap, "v/clip").Offers[0].Routes[0].Upstream
+		if got["a/same"] != a || got["b/same"] != b || clip != upstream {
+			t.Errorf("%s: short ids %v, the video under %q", name, got, clip)
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		store interface {
+			Store
+			saved() []Snapshot
+		}
+	}{
+		{"after the last sync", &fakeStore{}},
+		{"after the store's", &priorStore{}},
+	} {
+		src := &fakeSource{up: hidden}
+		syncer := func() *Syncer {
+			return &Syncer{Source: src, Files: files, Store: tc.store, Log: quiet(), Now: func() time.Time { return fixtureDay }}
+		}
+		s := syncer()
+		if err := s.SyncOnce(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		check(tc.name+", A hidden", tc.store.saved()[0], "hidden", "same", "v-up")
+		src.up = back
+		if _, fromStore := tc.store.(*priorStore); fromStore {
+			// A restart: nothing in memory, the store's catalog is the one.
+			s = syncer()
+		}
+		if err := s.SyncOnce(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		check(tc.name+", A back", tc.store.saved()[1], "", "same", "v-up")
+	}
+	check("no catalog before", Build(back, files, fixtureDay), "same", "", "")
+}
+
+func (f *fakeStore) saved() []Snapshot {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.saves)
 }

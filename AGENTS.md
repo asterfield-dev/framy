@@ -6,8 +6,10 @@ careful with people's keys, and production-minded.
 ## Project Shape
 
 - framy makes images and videos with the models of OpenRouter, OpenAI and
-  Google. The website is the main interface; almost everything it does also
-  works in the Mini App and in an ordinary Telegram chat. The product is in
+  Google. Since 1 December 2026 it is built around a CLI for AI agents
+  ([`docs/agents.md`](docs/agents.md)); the website is the person's main
+  interface, and almost everything it does also works in the Mini App and in
+  an ordinary Telegram chat. The product is in
   [`docs/design.md`](docs/design.md), the research behind it (in Russian, with
   sources) in [`docs/research/`](docs/research/README.md). Read the design
   before changing behavior.
@@ -35,6 +37,11 @@ careful with people's keys, and production-minded.
   Continue, the settings with the keys of each provider, the default models
   and the DM switch, and the library with the viewer of a run at `/r/<id>`.
   The editor of a result is still to come.
+- Since 1 December 2026 framy is built first as a tool for AI agents: the
+  `framy` CLI (`cmd/framy-cli`), its skill (`skill/framy`) and the agent API
+  under `/api/agent/v1/`. Their contract is [`docs/agents.md`](docs/agents.md)
+  and the wire types `internal/agentapi`; change both together, and read the
+  contract before touching any of them.
 - The service is one Go binary (module `github.com/asterfield-dev/framy`):
   the HTTP server (site, Mini App, API, SSE, OAuth callbacks, provider
   webhooks), the bot, the job workers, the hourly catalog sync and the
@@ -321,6 +328,22 @@ skip a failure. They are those of `internal/media`, `internal/storage`,
 with one goes into that loop of `ci.yml`.
 `internal/media/testdata/make.swift` regenerates the iPhone fixtures on macOS.
 
+CI's image job also starts the image as a stack starts it, with a stand-in
+for the Bot API and a database of its own (`.github/scripts/cli-smoke.sh`),
+and checks the framy CLI it serves under `/cli/`. It needs Docker, Go and a
+PostgreSQL on the host's network, as the media tests do; it takes free ports
+and removes its database and files on any exit. It runs on Linux only, as in
+CI: the containers use `--network host`, which on a Mac is Docker's virtual
+machine and not the Mac, and the script runs the image's `framy-linux-<arch>`
+on the host.
+On a Mac, push and let CI run it. On a Linux machine:
+
+```sh
+docker build --build-arg VERSION=v0.0.0-ci.1 -t framy:ci .
+FRAMY_TEST_DATABASE_URL=postgres://framy:framy@localhost:5432/framy_test?sslmode=disable \
+  .github/scripts/cli-smoke.sh framy:ci 0.0.0-ci.1
+```
+
 The browser tests take about five minutes on a laptop and a little under
 seven in CI, and go test stops a package at ten minutes, so run them as CI
 does, with a timeout of their own (and Chrome at `CHROME_PATH`):
@@ -331,6 +354,12 @@ go test -tags=browser -run Browser -timeout 20m ./internal/web/
 
 CI prints each test's time (`-v`); when a run nears 15 minutes, split the tests
 or speed them up before raising the limit again.
+
+In a pull request CI runs them only when it changes what they build on: a
+package the browser tests of `internal/web` import, `go.mod`, `go.sum` or
+CI itself (`.github/scripts/web-scope.sh`, which says which file decided).
+A change of the CLI alone skips them, and its job is green. A push to `dev`
+or `main` and a release run them always, so a merge still meets them.
 
 The browser tests run on `internal/web/testdata/catalog.json`, `GET
 /api/catalog` over the OpenRouter fixture of `internal/catalog` and the
