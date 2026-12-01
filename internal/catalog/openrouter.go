@@ -56,6 +56,12 @@ type Upstream struct {
 	// saved with none, so their price errs on the dear side until the next
 	// sync.
 	NoDiscount []string
+	// NoUpstream lists the video offers whose one upstream could not be
+	// read, as their discount could not. A build carries the upstream over
+	// from the catalog before (BuildAfter), so one failed read does not take
+	// a video's own settings off its card; an answer that names no single
+	// upstream does.
+	NoUpstream []string
 }
 
 type orListing struct {
@@ -250,6 +256,7 @@ func (s *OpenRouterSource) Fetch(ctx context.Context) (Upstream, error) {
 		d, ok := discounts[m.ID]
 		if !ok {
 			up.NoDiscount = append(up.NoDiscount, OfferID(OpenRouter, m.ID))
+			up.NoUpstream = append(up.NoUpstream, OfferID(OpenRouter, m.ID))
 		}
 		up.Offers = append(up.Offers, Offer{
 			ID:              OfferID(OpenRouter, m.ID),

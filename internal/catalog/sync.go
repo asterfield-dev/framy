@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/asterfield-dev/framy/internal/metrics"
@@ -20,6 +21,13 @@ type Source interface {
 type Store interface {
 	SaveCatalog(context.Context, Snapshot, time.Time) (Saved, error)
 	CatalogSyncedAt(context.Context) (time.Time, error)
+}
+
+// PriorStore is a store that gives back the catalog it saved: its shown
+// models with their shown offers (db.Store.Catalog). A sync builds after it
+// (BuildAfter).
+type PriorStore interface {
+	Catalog(context.Context) ([]Model, error)
 }
 
 // Saved is what a save changed, by offer id.
@@ -45,6 +53,11 @@ type Syncer struct {
 	// Check lists what the price estimate cannot read in a snapshot; the
 	// sync logs each line as a warning and saves the snapshot anyway.
 	Check func(Snapshot) []string
+
+	mu sync.Mutex
+	// last is the snapshot the last sync saved: the catalog before, where
+	// the store cannot give it back.
+	last []Model
 }
 
 // Run syncs until ctx ends. After a restart it waits out what is left of the
@@ -81,7 +94,7 @@ func (s *Syncer) SyncOnce(ctx context.Context) error {
 		s.Log.Error("catalog fetch failed; catalog unchanged", "error", err)
 		return err
 	}
-	snap := Build(up, s.Files, started)
+	snap := BuildAfter(s.prior(ctx), up, s.Files, started)
 	for _, w := range snap.Warnings {
 		s.Log.Warn("catalog overlay mismatch", "detail", w)
 	}
@@ -124,6 +137,9 @@ func (s *Syncer) SyncOnce(ctx context.Context) error {
 		s.Log.Error("catalog save failed; catalog unchanged", "error", err)
 		return err
 	}
+	s.mu.Lock()
+	s.last = ShownModels(snap.Models)
+	s.mu.Unlock()
 	metrics.CatalogSyncs.Inc()
 	s.Log.Info("catalog synced",
 		"models", saved.Models, "offers", saved.Offers,
@@ -131,6 +147,23 @@ func (s *Syncer) SyncOnce(ctx context.Context) error {
 		"kept", len(snap.Keep), "warnings", len(snap.Warnings), "unpriced", len(unpriced), "unmapped", len(unmapped), "unsendable", len(unsendable), "discounted", discounted,
 		"took", s.now().Sub(started).Round(time.Millisecond).String())
 	return nil
+}
+
+// prior is the catalog before a build: the store's, else the one the last
+// sync saved, nil before the first.
+func (s *Syncer) prior(ctx context.Context) []Model {
+	if ps, ok := s.Store.(PriorStore); ok {
+		models, err := ps.Catalog(ctx)
+		switch {
+		case err != nil:
+			s.Log.Warn("catalog before not read; building after the last sync's", "error", err)
+		case len(models) > 0:
+			return models
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.last
 }
 
 func (s *Syncer) now() time.Time {
