@@ -395,7 +395,9 @@ func (a *Auth) DeviceShow() http.Handler {
 // DeviceAnswer is POST /api/device/{user_code}/approve, or /deny when
 // approve is false: the signed-in person answers a sign-in that waits, and
 // the CLI's next poll learns it. A sign-in is answered once: the same answer
-// again from the same person is 204 as the first, anything else 404.
+// again from the same person is 204 as the first while the CLI has not
+// taken it, anything else 404. The poll that takes it deletes the row, and
+// the code is 404 from then on.
 func (a *Auth) DeviceAnswer(approve bool) http.Handler {
 	want, result := DeviceDenied, "denied"
 	if approve {
