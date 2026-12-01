@@ -1,0 +1,21 @@
+{
+ "data": {
+  "id": "minimax/hailuo-2.3",
+  "name": "MiniMax: Hailuo 2.3",
+  "created": 1776702740,
+  "description": "Hailuo 2.3 is a video generation model from MiniMax. It accepts text prompts and reference images as input and generates video output, supporting both text-to-video and image-to-video workflows. It...",
+  "architecture": {
+   "tokenizer": "Other",
+   "instruct_type": null,
+   "modality": "text+image->video",
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "output_modalities": [
+    "video"
+   ]
+  },
+  "endpoints": []
+ }
+}

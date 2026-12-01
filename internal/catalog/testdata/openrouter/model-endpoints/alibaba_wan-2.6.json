@@ -1,0 +1,21 @@
+{
+ "data": {
+  "id": "alibaba/wan-2.6",
+  "name": "Alibaba: Wan 2.6",
+  "created": 1774659190,
+  "description": "Alibaba's most advanced video generation model, supporting over 10 visual creation capabilities in a unified system. Wan 2.6 generates 1080p video at 24fps from text, images, reference videos, or...",
+  "architecture": {
+   "tokenizer": "Other",
+   "instruct_type": null,
+   "modality": "text+image->video",
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "output_modalities": [
+    "video"
+   ]
+  },
+  "endpoints": []
+ }
+}

@@ -1,0 +1,69 @@
+{
+ "data": {
+  "id": "google/gemini-omni-1.1-flash",
+  "name": "Google: Gemini Omni 1.1 Flash",
+  "created": 1793825668,
+  "description": "Gemini Omni 1.1 Flash is Google's native multimodal video generation and editing model, the generally available successor to Gemini Omni Flash Preview. It is suited for text-to-video, image-to-video,...",
+  "architecture": {
+   "tokenizer": "Gemini",
+   "instruct_type": null,
+   "modality": "text+image+video->text+video",
+   "input_modalities": [
+    "text",
+    "image",
+    "video"
+   ],
+   "output_modalities": [
+    "text",
+    "video"
+   ]
+  },
+  "endpoints": [
+   {
+    "name": "Google AI Studio | google/gemini-omni-1.1-flash-20260911",
+    "model_id": "google/gemini-omni-1.1-flash",
+    "model_name": "Google: Gemini Omni 1.1 Flash",
+    "context_length": 131072,
+    "pricing": {
+     "prompt": "0.0000015",
+     "completion": "0.000009",
+     "web_search": "0.014",
+     "discount": 0
+    },
+    "provider_name": "Google AI Studio",
+    "tag": "google-ai-studio",
+    "service_tier": null,
+    "quantization": "unknown",
+    "max_completion_tokens": 65536,
+    "max_prompt_tokens": null,
+    "supported_parameters": [
+     "reasoning",
+     "include_reasoning",
+     "max_tokens",
+     "temperature",
+     "top_p",
+     "seed",
+     "reasoning_effort"
+    ],
+    "supports_tool_choice": {
+     "none": true,
+     "auto": true,
+     "required": true,
+     "function": true
+    },
+    "status": 0,
+    "uptime_last_30m": null,
+    "uptime_last_5m": null,
+    "uptime_last_1d": 100,
+    "supports_implicit_caching": false,
+    "native_tools": {},
+    "supports_voice_cloning": false,
+    "supports_multiple_audio_references": false,
+    "supports_image_reference": false,
+    "supports_diarization": false,
+    "latency_last_30m": null,
+    "throughput_last_30m": null
+   }
+  ]
+ }
+}

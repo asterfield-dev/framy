@@ -27,6 +27,7 @@ func init() {
 		quoteCmd,
 		imageCmd,
 		videoCmd,
+		skillCmd,
 		doctorCmd,
 		configCmd,
 		versionCmd,

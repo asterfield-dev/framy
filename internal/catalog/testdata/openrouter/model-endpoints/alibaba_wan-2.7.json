@@ -1,0 +1,21 @@
+{
+ "data": {
+  "id": "alibaba/wan-2.7",
+  "name": "Alibaba: Wan 2.7",
+  "created": 1776211362,
+  "description": "Wan 2.7 is a video generation model from Alibaba. It supports text-to-video, image-to-video with first and last frame control, and reference-to-video, where multiple reference images guide the style...",
+  "architecture": {
+   "tokenizer": "Other",
+   "instruct_type": null,
+   "modality": "text+image->video",
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "output_modalities": [
+    "video"
+   ]
+  },
+  "endpoints": []
+ }
+}
