@@ -182,6 +182,11 @@ const (
 	ErrConfigUnreadable  = "config_unreadable"  // CLI only: config.json or the folder of the CLI's files cannot be read
 	ErrLocal             = "local_error"        // CLI only: the CLI failed on this machine, as a file it could not write
 
+	// The server's CLI (CLIRelease). The site answers it on
+	// CLILatestPath when the image carries no builds of the CLI, as a
+	// laptop's go run does not.
+	ErrNoCLIBuild = "no_cli_build" // the server carries no build of the CLI, or none for this system
+
 	ErrAuthorizationPending = "authorization_pending"
 	ErrSlowDown             = "slow_down"
 	ErrAccessDenied         = "access_denied"
@@ -309,6 +314,7 @@ var exitCodes = map[string]int{
 	ErrCredentialsUnsafe:    ExitPerson,
 	ErrConfigUnreadable:     ExitPerson,
 	ErrLocal:                ExitFailed,
+	ErrNoCLIBuild:           ExitFailed,
 	ErrCancelled:            ExitFailed,
 	ErrExpired:              ExitFailed,
 	ErrAuthorizationPending: ExitPerson,
@@ -598,6 +604,76 @@ type Line struct {
 	OK      *bool       `json:"ok,omitempty"`
 	Data    []RunResult `json:"data,omitempty"`
 	Error   *CLIError   `json:"error,omitempty"`
+}
+
+// The CLI a server serves (docs/agents.md, Install and updates). The
+// server's image carries a build of the CLI for each of CLITargets, made
+// from the same source and with the same version as the server, and their
+// SHA256SUMS; the site serves them, and the GitHub Release of a version
+// has the same files. A server serves the CLI of its own version only, so a
+// CLI and the API it was installed from are one release.
+const (
+	// CLILatestPath answers a CLIRelease, or 404 ErrNoCLIBuild.
+	CLILatestPath = "/cli/latest.json"
+	// CLIFilesPath is where the files are: /cli/<version>/<name> and
+	// /cli/<version>/SHA256SUMS, for the server's own version only.
+	CLIFilesPath = "/cli/"
+	// CLISums is the checksums' file, in the format of sha256sum.
+	CLISums = "SHA256SUMS"
+	// CLIReleases is where GitHub keeps the files of a release, under
+	// v<version>/: the installer and framy update compare the server's
+	// files with the SHA256SUMS there.
+	CLIReleases = "https://github.com/asterfield-dev/framy/releases/download"
+)
+
+// CLITarget is a system the CLI is built for, as GOOS and GOARCH name it.
+type CLITarget struct {
+	OS   string
+	Arch string
+}
+
+// CLITargets are the systems the image carries the CLI for, in the order
+// CLIRelease lists them. The Dockerfile builds the same list; a test of
+// internal/web compares them.
+var CLITargets = []CLITarget{
+	{"darwin", "arm64"},
+	{"darwin", "amd64"},
+	{"linux", "amd64"},
+	{"linux", "arm64"},
+	{"windows", "amd64"},
+}
+
+// CLIFileName is the name of the CLI's build for a system:
+// framy-darwin-arm64, framy-windows-amd64.exe.
+func CLIFileName(goos, goarch string) string {
+	name := "framy-" + goos + "-" + goarch
+	if goos == "windows" {
+		name += ".exe"
+	}
+	return name
+}
+
+// CLIRelease is GET CLILatestPath: the version of the CLI the server
+// serves, which is its own, and its builds.
+type CLIRelease struct {
+	// Version is the server's version without its "v" ("0.1.0-alpha.12"),
+	// or "dev" for a development build, which has no GitHub Release.
+	Version string    `json:"version"`
+	Files   []CLIFile `json:"files"`
+	// SumsURL is the SHA256SUMS of the files.
+	SumsURL string `json:"sums_url"`
+}
+
+// CLIFile is the CLI's build for one system.
+type CLIFile struct {
+	OS   string `json:"os"`
+	Arch string `json:"arch"`
+	// Name is CLIFileName(OS, Arch).
+	Name string `json:"name"`
+	// URL is SITE_URL/cli/<version>/<name>.
+	URL    string `json:"url"`
+	SHA256 string `json:"sha256"`
+	Bytes  int64  `json:"bytes"`
 }
 
 // Meta is GET meta.
