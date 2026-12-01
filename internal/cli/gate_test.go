@@ -3,12 +3,16 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"flag"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
@@ -54,17 +58,25 @@ func withProbe(t *testing.T) {
 	t.Cleanup(func() { registry = old })
 }
 
-func (h *harness) seen(t *testing.T) *config.Seen {
+// seen is the gate's record of model (a full id) on the harness's server,
+// from the cache folder or the fallback.
+func (h *harness) seen(model string) (config.SeenCard, bool) {
+	dirs := []string{h.paths.Seen()}
+	if d, err := config.FallbackDir(h.env["TMPDIR"], false); err == nil {
+		dirs = append(dirs, config.Seen(d))
+	}
+	return config.LookupSeen(dirs, h.env["FRAMY_URL"], model)
+}
+
+// blockedDir is a folder no one can make, root included: it sits under a
+// file.
+func blockedDir(t *testing.T) string {
 	t.Helper()
-	b, err := os.ReadFile(h.paths.Seen())
-	if err != nil {
-		t.Fatalf("seen.json: %v", err)
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
 	}
-	var s config.Seen
-	if err := json.Unmarshal(b, &s); err != nil {
-		t.Fatalf("seen.json is not JSON: %v\n%s", err, b)
-	}
-	return &s
+	return filepath.Join(file, "dir")
 }
 
 func TestTheGateRefusesTheFirstRun(t *testing.T) {
@@ -79,29 +91,37 @@ func TestTheGateRefusesTheFirstRun(t *testing.T) {
 	if e["hint"] != "framy gate-probe wan-3.0 wan-1" || !strings.Contains(e["message"].(string), "has not shown the card of alibaba/wan-3.0") {
 		t.Errorf("error %v", e)
 	}
-	if c, ok := h.seen(t).Lookup(h.f.srv.URL, "wan-3.0"); !ok || c.CardVersion != "wan-1" || c.ShortID != "wan-3.0" || !c.SeenAt.Equal(h.clock.Now()) {
+	if c, ok := h.seen("alibaba/wan-3.0"); !ok || c.CardVersion != "wan-1" || !c.SeenAt.Equal(h.clock.Now()) {
 		t.Errorf("seen %+v %v", c, ok)
 	}
+	// Records are kept by the full id alone.
+	if _, ok := h.seen("wan-3.0"); ok {
+		t.Error("a record under the short id")
+	}
 
-	// The same command again runs, by the short id or the id, and asks
-	// for no card.
+	// The same command again runs. By the full id the record answers
+	// alone; a short id is resolved by the card first.
 	asks := len(h.f.cat.cardAsks)
 	var out map[string]string
-	h.run("gate-probe", "wan-3.0", "wan-1").data(t, &out)
 	h.run("gate-probe", "alibaba/wan-3.0", "wan-1").data(t, &out)
 	if out["ran"] != "alibaba/wan-3.0" || len(h.f.cat.cardAsks) != asks {
 		t.Errorf("ran %v, cards asked %v", out, h.f.cat.cardAsks[asks:])
 	}
-
-	// Without a version the gate asks the card for the current one.
-	h.run("gate-probe", "wan-3.0").data(t, &out)
+	h.run("gate-probe", "wan-3.0", "wan-1").data(t, &out)
 	if len(h.f.cat.cardAsks) != asks+1 {
 		t.Errorf("cards asked %v", h.f.cat.cardAsks[asks:])
 	}
 
-	// Another server's record does not count here.
-	h.env["FRAMY_URL"] = strings.Replace(h.f.srv.URL, "127.0.0.1", "localhost", 1)
-	h.run("gate-probe", "wan-3.0", "wan-1").failed(t, agentapi.ExitInspect, agentapi.ErrInspectFirst)
+	// Without a version the gate asks the card for the current one.
+	h.run("gate-probe", "alibaba/wan-3.0").data(t, &out)
+	if len(h.f.cat.cardAsks) != asks+2 {
+		t.Errorf("cards asked %v", h.f.cat.cardAsks[asks:])
+	}
+
+	// Another server's record does not count there.
+	other := newFake(t)
+	h.env["FRAMY_URL"] = other.srv.URL
+	h.run("gate-probe", "alibaba/wan-3.0", "wan-1").failed(t, agentapi.ExitInspect, agentapi.ErrInspectFirst)
 }
 
 func TestTheGateAfterFramyModel(t *testing.T) {
@@ -128,51 +148,130 @@ func TestTheGateAfterFramyModel(t *testing.T) {
 	// was shown: the card the agent read is what counts.
 	h.run("gate-probe", "gpt-image-2.6-flare", "flare-1").data(t, &out)
 
-	// framy model in text marks the card too.
+	// framy model in text marks the card too: writeCardText wrote it.
 	h.f.cat.cards["alibaba/wan-3.0"].CardVersion = "wan-9"
 	h.term = true
 	if r := h.run("model", "wan-3.0"); r.code != 0 {
 		t.Fatalf("model: %d %s", r.code, r.stderr)
 	}
 	h.term = false
-	h.run("gate-probe", "wan-3.0", "wan-9").data(t, &out)
+	h.run("gate-probe", "alibaba/wan-3.0", "wan-9").data(t, &out)
 
 	// A card that failed to come is not marked.
 	h.run("model", "nope").failed(t, agentapi.ExitUsage, agentapi.ErrUnknownModel)
-	if _, ok := h.seen(t).Lookup(h.f.srv.URL, "nope"); ok {
+	if _, ok := h.seen("nope"); ok {
 		t.Error("a missing card was marked")
 	}
 }
 
-func TestTheGateTreatsACorruptFileAsEmpty(t *testing.T) {
+// failingWriter takes nothing: a full disk, a closed pipe.
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("no space left on device") }
+
+func TestACardIsShownOnlyWhenWritten(t *testing.T) {
 	withProbe(t)
 	h := newHarness(t)
-	for _, junk := range []string{"{not json", `{"servers": 3}`, "", `{"servers": {"x": {"m": {"card_version": 4}}}}`} {
-		if err := os.MkdirAll(h.paths.Cache, 0o700); err != nil {
-			t.Fatal(err)
+	h.stdout = failingWriter{}
+	for _, term := range []bool{false, true} {
+		h.term = term
+		if r := h.run("model", "wan-3.0"); r.code != agentapi.ExitFailed || !strings.Contains(r.stderr, "could not write its output: no space left") {
+			t.Errorf("term %v: exit %d, stderr %q", term, r.code, r.stderr)
 		}
-		if err := os.WriteFile(h.paths.Seen(), []byte(junk), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		h.run("gate-probe", "wan-3.0", "wan-1").failed(t, agentapi.ExitInspect, agentapi.ErrInspectFirst)
-		if _, ok := h.seen(t).Lookup(h.f.srv.URL, "alibaba/wan-3.0"); !ok {
-			t.Errorf("%q was not written again", junk)
-		}
-		var out map[string]string
-		h.run("gate-probe", "wan-3.0", "wan-1").data(t, &out)
+	}
+	h.stdout, h.term = nil, false
+	if _, ok := h.seen("alibaba/wan-3.0"); ok {
+		t.Error("a card that was not written was marked")
+	}
+
+	// Text counts the cards writeCardText wrote, not those the data
+	// carries.
+	o := &Output{stdout: io.Discard}
+	if cards, err := o.ok(silentCard{ID: "x/y", CardVersion: "1"}); len(cards) != 0 || err != nil {
+		t.Errorf("text without the card: %v %v", cards, err)
+	}
+	if cards, err := o.ok(cardOut{ModelInfo: agentapi.ModelInfo{ID: "x/y", CardVersion: "1"}}); len(cards) != 1 || err != nil {
+		t.Errorf("text with the card: %v %v", cards, err)
+	}
+	o.json = true
+	if cards, _ := o.ok(silentCard{ID: "x/y", CardVersion: "1"}); len(cards) != 1 {
+		t.Errorf("JSON carrying the card: %v", cards)
 	}
 }
 
-func TestTheGateWhenSeenCannotBeWritten(t *testing.T) {
+// silentCard carries a card in its JSON but leaves it out of its text.
+type silentCard agentapi.ModelInfo
+
+func (c silentCard) printedCards() []*agentapi.Card {
+	return []*agentapi.Card{{ModelInfo: agentapi.ModelInfo(c)}}
+}
+
+func (silentCard) writeText(w io.Writer) { io.WriteString(w, "a card was here\n") }
+
+func TestTheGateTreatsACorruptRecordAsNone(t *testing.T) {
 	withProbe(t)
 	h := newHarness(t)
-	// The cache folder sits under a file, which no one can make a folder
-	// under, root included.
-	blocker := filepath.Join(t.TempDir(), "file")
-	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+	path := config.SeenFile(h.paths.Seen(), h.env["FRAMY_URL"], "alibaba/wan-3.0")
+	for _, junk := range []string{"{not json", `{"model": 3}`, "", `{"model": "alibaba/wan-3.0", "card_version": ""}`, `{"model": "other/x", "card_version": "wan-1"}`} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(junk), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		h.run("gate-probe", "alibaba/wan-3.0", "wan-1").failed(t, agentapi.ExitInspect, agentapi.ErrInspectFirst)
+		if _, ok := h.seen("alibaba/wan-3.0"); !ok {
+			t.Errorf("%q was not written again", junk)
+		}
+		var out map[string]string
+		h.run("gate-probe", "alibaba/wan-3.0", "wan-1").data(t, &out)
+	}
+}
+
+func TestTheGateWithoutACardVersion(t *testing.T) {
+	withProbe(t)
+	h := newHarness(t)
+	h.f.cat.cards["alibaba/wan-3.0"].CardVersion = ""
+	h.run("model", "wan-3.0").failed(t, agentapi.ExitFailed, agentapi.ErrBadResponse)
+	h.run("gate-probe", "wan-3.0", "").failed(t, agentapi.ExitFailed, agentapi.ErrBadResponse)
+	if _, ok := h.seen("alibaba/wan-3.0"); ok {
+		t.Error("a card without a version was recorded")
+	}
+	// An empty version never passes, whatever is recorded.
+	if (seenHere{dirs: []string{h.paths.Seen()}, server: h.f.srv.URL}).has("alibaba/wan-3.0", "") {
+		t.Error("an empty version passed")
+	}
+}
+
+func TestTheGateFallsBackToTheTempFolder(t *testing.T) {
+	withProbe(t)
+	h := newHarness(t)
+	h.paths.Cache = blockedDir(t)
+	h.run("gate-probe", "wan-3.0", "wan-1").failed(t, agentapi.ExitInspect, agentapi.ErrInspectFirst)
+	dir, err := config.FallbackDir(h.env["TMPDIR"], false)
+	if err != nil {
 		t.Fatal(err)
 	}
-	h.paths.Cache = filepath.Join(blocker, "framy")
+	if info, err := os.Stat(dir); runtime.GOOS != "windows" && (err != nil || info.Mode().Perm() != 0o700) {
+		t.Errorf("fallback %v %v", info.Mode(), err)
+	}
+	// The record in the fallback is read the next time.
+	var out map[string]string
+	h.run("gate-probe", "wan-3.0", "wan-1").data(t, &out)
+
+	// No $HOME and no cache folder, as in a sandbox: the fallback still
+	// keeps the record.
+	h2 := newHarness(t)
+	h2.noHome = true
+	h2.run("gate-probe", "wan-3.0", "wan-1").failed(t, agentapi.ExitInspect, agentapi.ErrInspectFirst)
+	h2.run("gate-probe", "wan-3.0", "wan-1").data(t, &out)
+}
+
+func TestTheGateWhenNothingCanBeRecorded(t *testing.T) {
+	withProbe(t)
+	h := newHarness(t)
+	h.paths.Cache = blockedDir(t)
+	h.env["TMPDIR"] = blockedDir(t)
 	e := h.run("gate-probe", "wan-3.0", "wan-1").failed(t, agentapi.ExitFailed, agentapi.ErrLocal)
 	card, _ := e["card"].(map[string]any)
 	if card["id"] != "alibaba/wan-3.0" || !strings.Contains(e["message"].(string), "XDG_CACHE_HOME") {
@@ -189,6 +288,33 @@ func TestTheGateWhenSeenCannotBeWritten(t *testing.T) {
 	r.data(t, &c)
 	if !strings.Contains(r.stderr, "could not record that it showed the card of alibaba/wan-3.0") {
 		t.Errorf("stderr %q", r.stderr)
+	}
+}
+
+func TestTheFallbackIsRefusedWhenNotOurs(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need a privilege on Windows")
+	}
+	tmp := t.TempDir()
+	elsewhere := t.TempDir()
+	dir := filepath.Join(tmp, "framy-"+strconv.Itoa(os.Getuid()))
+	if err := os.Symlink(elsewhere, dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := config.FallbackDir(tmp, true); err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Errorf("a symlink was taken: %v", err)
+	}
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := config.FallbackDir(tmp, true); err != nil || got != dir {
+		t.Fatalf("our own folder: %s %v", got, err)
+	}
+	if info, _ := os.Stat(dir); info.Mode().Perm() != 0o700 {
+		t.Errorf("mode %v", info.Mode())
 	}
 }
 
@@ -211,10 +337,9 @@ func TestTheGateOfADryRun(t *testing.T) {
 	h.run("gate-probe", "seedance-2.5", "seed-1").data(t, &out)
 
 	// A dry run that failed printed no card, and marked none.
-	h.f.cat.cards["bytedance/seedance-2.5"].CardVersion = "seed-2"
 	delete(h.f.cat.cards, "bytedance/seedance-2.5")
 	h.run("gate-probe", "seedance-2.5", "seed-2", "--dry-run").failed(t, agentapi.ExitUsage, agentapi.ErrUnknownModel)
-	if c, _ := h.seen(t).Lookup(h.f.srv.URL, "seedance-2.5"); c.CardVersion != "seed-1" {
+	if c, _ := h.seen("bytedance/seedance-2.5"); c.CardVersion != "seed-1" {
 		t.Errorf("seen %+v", c)
 	}
 }
@@ -235,36 +360,57 @@ func TestTheGateInText(t *testing.T) {
 	if !strings.Contains(r.stderr, "(inspect_first)") || !strings.Contains(r.stderr, "next: framy gate-probe wan-3.0 wan-1") {
 		t.Errorf("stderr %q", r.stderr)
 	}
+
+	// On Windows the hint is quoted for PowerShell.
+	h.goos = "windows"
+	h.term = false
+	h.f.cat.cards["alibaba/wan-3.0"].CardVersion = "wan-2"
+	e := h.run("gate-probe", "wan-3.0", "it's @new").failed(t, agentapi.ExitInspect, agentapi.ErrInspectFirst)
+	if e["hint"] != "framy gate-probe wan-3.0 'it''s @new'" {
+		t.Errorf("hint %v", e["hint"])
+	}
 }
 
-func TestSeenKeepsOtherRecords(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "cache", "seen.json")
-	if s := config.LoadSeen(path); len(s.Servers) != 0 {
-		t.Errorf("a missing file is %+v", s)
-	}
+// TestSeenRecordsInParallel records 160 cards from 8 writers at once into
+// one folder, as CLIs started in parallel do: every record is kept.
+func TestSeenRecordsInParallel(t *testing.T) {
+	dir := t.TempDir()
 	at := (&fakeClock{}).Now()
-	if err := config.RecordSeen(path, "https://a", map[string]config.SeenCard{"m/x": {ShortID: "x", CardVersion: "1", SeenAt: at}}); err != nil {
-		t.Fatal(err)
+	var wg sync.WaitGroup
+	errs := make(chan error, 160)
+	for w := range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range 20 {
+				id := fmt.Sprintf("maker/model-%d-%d", w, i)
+				errs <- config.RecordSeen(dir, "https://a", config.SeenCard{Model: id, CardVersion: "v" + id, SeenAt: at})
+			}
+		}()
 	}
-	if err := config.RecordSeen(path, "https://b", map[string]config.SeenCard{"m/y": {ShortID: "y", CardVersion: "2", SeenAt: at}}); err != nil {
-		t.Fatal(err)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
-	// The overlay gave the short id x to another model: the old record no
-	// longer answers for it.
-	if err := config.RecordSeen(path, "https://a", map[string]config.SeenCard{"n/x": {ShortID: "x", CardVersion: "3", SeenAt: at}}); err != nil {
-		t.Fatal(err)
+	lost := 0
+	for w := range 8 {
+		for i := range 20 {
+			id := fmt.Sprintf("maker/model-%d-%d", w, i)
+			if c, ok := config.LookupSeen([]string{dir}, "https://a", id); !ok || c.CardVersion != "v"+id {
+				lost++
+			}
+		}
 	}
-	s := config.LoadSeen(path)
-	if c, ok := s.Lookup("https://a", "x"); !ok || c.CardVersion != "3" {
-		t.Errorf("x on a: %+v", c)
+	if lost > 0 {
+		t.Errorf("%d of 160 records lost", lost)
 	}
-	if c, ok := s.Lookup("https://a", "m/x"); !ok || c.CardVersion != "1" {
-		t.Errorf("m/x on a: %+v", c)
+	if _, ok := config.LookupSeen([]string{dir}, "https://b", "maker/model-0-0"); ok {
+		t.Error("another server's record answered")
 	}
-	if _, ok := s.Lookup("https://b", "y"); !ok {
-		t.Error("b's record was lost")
-	}
-	if info, err := os.Stat(path); runtime.GOOS != "windows" && (err != nil || info.Mode().Perm() != 0o600) {
+	if info, err := os.Stat(config.SeenFile(dir, "https://a", "maker/model-0-0")); runtime.GOOS != "windows" && (err != nil || info.Mode().Perm() != 0o600) {
 		t.Errorf("mode %v %v", info.Mode(), err)
 	}
 }

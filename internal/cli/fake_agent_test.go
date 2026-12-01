@@ -24,6 +24,8 @@ type fakeCatalog struct {
 	payable map[string]bool
 	// lenient quotes a field the model lacks instead of refusing it.
 	lenient bool
+	// nulls answers every list as null, as a careless server might.
+	nulls bool
 
 	// What the CLI sent.
 	modelQueries []string
@@ -179,6 +181,16 @@ func (f *fake) handleFields(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.cat.fieldsAsks++
+	if f.cat.nulls {
+		out := f.cat.fields
+		out.Roles = nil
+		out.Fields = slices.Clone(out.Fields)
+		for i := range out.Fields {
+			out.Fields[i].Kinds = nil
+		}
+		reply(w, http.StatusOK, out)
+		return
+	}
 	reply(w, http.StatusOK, f.cat.fields)
 }
 
@@ -207,6 +219,9 @@ func (f *fake) handleModels(w http.ResponseWriter, r *http.Request) {
 		s := summaryOf(card)
 		if f.signedIn(r) {
 			s.Payable = ptr(f.cat.payable[id])
+		}
+		if f.cat.nulls {
+			s.Roles, s.FieldNames = nil, nil
 		}
 		keep := (q.Get("kind") == "" || s.Kind == q.Get("kind")) && (q.Get("free") != "true" || s.Free)
 		if maxUSD >= 0 && (s.Price == nil || s.Price.Kind == "unknown" || s.Price.MaxUSD > maxUSD) {
@@ -254,6 +269,9 @@ func (f *fake) handleCard(w http.ResponseWriter, r *http.Request) {
 	if f.signedIn(r) {
 		out.Payable = ptr(f.cat.payable[card.ID])
 	}
+	if f.cat.nulls {
+		out.Pay, out.Inputs, out.Fields = nil, nil, nil
+	}
 	reply(w, http.StatusOK, out)
 }
 
@@ -264,12 +282,12 @@ func (f *fake) handleQuote(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	c := f.cat
 	if !f.signedIn(r) {
-		reply(w, http.StatusUnauthorized, map[string]string{"error": "sign_in"})
+		reply(w, http.StatusUnauthorized, map[string]string{"error": agentapi.ErrSignIn})
 		return
 	}
 	var req agentapi.QuoteRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		reply(w, http.StatusBadRequest, map[string]string{"error": "bad_request", "message": err.Error()})
+		reply(w, http.StatusBadRequest, map[string]string{"error": agentapi.ErrBadRequest, "message": err.Error()})
 		return
 	}
 	f.cat.quotes = append(f.cat.quotes, req)
@@ -278,8 +296,12 @@ func (f *fake) handleQuote(w http.ResponseWriter, r *http.Request) {
 		if card == nil {
 			return agentapi.Plan{}, &agentapi.Error{Code: agentapi.ErrUnknownModel, Message: "no model " + model}
 		}
+		kind := req.Kind
+		if kind == "" {
+			kind = card.Kind
+		}
 		p := agentapi.Plan{
-			Model: card.ID, Kind: req.Kind, Inputs: req.Inputs, Count: 1, Jobs: 1, CardVersion: card.CardVersion,
+			Model: card.ID, Kind: kind, Inputs: req.Inputs, Count: 1, Jobs: 1, CardVersion: card.CardVersion,
 			Payer:    agentapi.Payer{Source: "openrouter", Offer: "openrouter:" + card.ID, Last4: "x7Qk", Why: "the cheapest of your keys with every field this run asks for"},
 			Estimate: *card.Price, Fields: []agentapi.ResolvedField{},
 		}
@@ -314,9 +336,15 @@ func (f *fake) handleQuote(w http.ResponseWriter, r *http.Request) {
 	for _, m := range req.Compare {
 		p, refusal := plan(m)
 		if refusal != nil {
-			p.Model, p.Refusal = m, refusal
+			p.Model, p.Refusal, p.Fields = m, refusal, nil
 		}
 		out.Compare = append(out.Compare, p)
+	}
+	if c.nulls {
+		out.Plan.Fields = nil
+		for i := range out.Compare {
+			out.Compare[i].Fields = nil
+		}
 	}
 	reply(w, http.StatusOK, out)
 }

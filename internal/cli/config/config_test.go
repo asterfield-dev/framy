@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/asterfield-dev/framy/internal/cli/shellarg"
 )
 
 func TestDefaultPaths(t *testing.T) {
@@ -66,7 +68,7 @@ func TestCredentialsArePrivate(t *testing.T) {
 	}
 	_, err = LoadCredentials(path)
 	var loose *LooseError
-	if !errors.As(err, &loose) || loose.Path != path || !strings.Contains(loose.Error(), "0640") || loose.Fix() != "chmod 600 "+shellQuote(path) {
+	if !errors.As(err, &loose) || loose.Path != path || !strings.Contains(loose.Error(), "0640") || loose.Fix() != "chmod 600 "+shellarg.Quote(runtime.GOOS, path) {
 		t.Fatalf("a file the group can read: %v", err)
 	}
 	if c, err := LoadCredentialsAnyway(path); err != nil || c.Servers["https://framy.ws04.cc"].Token != "fy_a" {

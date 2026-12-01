@@ -332,6 +332,13 @@ type harness struct {
 	term   bool
 	goos   string
 	opened []string
+	// stdin is what the command reads on stdin; stdout, when set, takes
+	// the output in place of the result's buffer.
+	stdin  string
+	stdout io.Writer
+	// noHome runs without $HOME and without the test's folders, as a
+	// sandbox does: the CLI has no folder of its own.
+	noHome bool
 }
 
 func newHarness(t *testing.T) *harness {
@@ -344,7 +351,11 @@ func newHarness(t *testing.T) *harness {
 		home:  filepath.Join(dir, "home"),
 		goos:  "linux",
 	}
-	h.env = map[string]string{"FRAMY_URL": h.f.srv.URL}
+	// The temp folder of the gate's fallback is the test's own.
+	h.env = map[string]string{"FRAMY_URL": h.f.srv.URL, "TMPDIR": filepath.Join(dir, "tmp")}
+	if err := os.MkdirAll(h.env["TMPDIR"], 0o700); err != nil {
+		t.Fatal(err)
+	}
 	return h
 }
 
@@ -362,9 +373,14 @@ func (h *harness) run(args ...string) result {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	code := Main(ctx, Env{
+	var stdout io.Writer = &out
+	if h.stdout != nil {
+		stdout = h.stdout
+	}
+	env := Env{
 		Args:       args,
-		Stdout:     &out,
+		Stdin:      strings.NewReader(h.stdin),
+		Stdout:     stdout,
 		Stderr:     &errb,
 		Getenv:     func(k string) string { return h.env[k] },
 		Terminal:   h.term,
@@ -383,7 +399,11 @@ func (h *harness) run(args ...string) result {
 			h.opened = append(h.opened, link)
 			return nil
 		},
-	})
+	}
+	if h.noHome {
+		env.Paths, env.Home = nil, ""
+	}
+	code := Main(ctx, env)
 	return result{code: code, stdout: out.String(), stderr: errb.String()}
 }
 

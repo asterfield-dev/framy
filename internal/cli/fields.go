@@ -18,6 +18,7 @@ var fieldsCmd = &Command{
 	Summary: "The vocabulary of fields every model shares, and the roles of the inputs, with what each means",
 	Usage:   "framy fields",
 	Example: "framy fields --json",
+	Repeat:  true,
 	Setup: func(fs *flag.FlagSet) Runner {
 		return func(ctx context.Context, x *Exec) (any, error) {
 			v, err := x.vocabulary(ctx)
@@ -42,12 +43,7 @@ func (x *Exec) vocabulary(ctx context.Context) (*agentapi.Fields, error) {
 	if err := c.Do(ctx, client.Request{Method: http.MethodGet, Path: agentapi.PathPrefix + "fields", Auth: client.Bearer}, &v); err != nil {
 		return nil, err
 	}
-	if v.Fields == nil {
-		v.Fields = []agentapi.FieldDef{}
-	}
-	if v.Roles == nil {
-		v.Roles = []agentapi.RoleDef{}
-	}
+	normFields(&v)
 	x.vocab = &v
 	return x.vocab, nil
 }

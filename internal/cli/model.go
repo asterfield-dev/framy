@@ -23,6 +23,7 @@ var modelCmd = &Command{
 	Example: "framy model gpt-image-2.6-flare",
 	MinArgs: 1,
 	MaxArgs: 1,
+	Repeat:  true,
 	Setup: func(fs *flag.FlagSet) Runner {
 		return func(ctx context.Context, x *Exec) (any, error) {
 			card, err := x.fetchCard(ctx, x.Args[0])
@@ -69,6 +70,7 @@ func modelPath(id string) string {
 // card itself.
 type cardOut agentapi.Card
 
+// printedCards: as JSON the card is the data, whole.
 func (c cardOut) printedCards() []*agentapi.Card {
 	card := agentapi.Card(c)
 	return []*agentapi.Card{&card}
@@ -80,10 +82,14 @@ func (c cardOut) writeText(w io.Writer) {
 }
 
 // writeCardText writes a whole card for a person or an agent reading text:
-// every input, field, rule and way to pay, nothing left out. A command
-// whose data carries a card prints it with this, so the card it records as
-// seen is the card it showed.
+// every input, field, rule and way to pay, nothing left out. It is what
+// makes a card printed in text: written to the output's printer, the card
+// counts as seen once the output is written (Output.ok), so the card the
+// gate records is the card the text showed.
 func writeCardText(w io.Writer, c *agentapi.Card) {
+	if p, ok := w.(*printer); ok {
+		p.cards = append(p.cards, c)
+	}
 	title := c.Name
 	if title == "" {
 		title = c.ID
@@ -109,6 +115,9 @@ func writeCardText(w io.Writer, c *agentapi.Card) {
 		price += "; typically " + secondsText(c.TypicalSeconds)
 	}
 	fmt.Fprintln(w, price)
+	if d := estimateDetail(c.Price); d != "" {
+		fmt.Fprintf(w, "  %s\n", d)
+	}
 	if marks := modelMarks(c.ModelInfo); len(marks) > 0 {
 		fmt.Fprintln(w, strings.Join(marks, "; "))
 	}
@@ -259,6 +268,9 @@ func pricesText(f agentapi.CardField) string {
 	for i, k := range keys {
 		e := f.Prices[k]
 		parts[i] = k + " " + estimateText(&e)
+		if d := estimateDetail(&e); d != "" {
+			parts[i] += " (" + d + ")"
+		}
 	}
 	return strings.Join(parts, ", ")
 }
@@ -346,6 +358,9 @@ func paySourceText(p agentapi.PaySource) string {
 	default:
 		parts = append(parts, "not connected")
 	}
+	if p.Offer != "" {
+		parts = append(parts, "offer "+p.Offer)
+	}
 	if len(p.Locks) > 0 {
 		parts = append(parts, "locks "+comboText(p.Locks))
 	}
@@ -401,6 +416,22 @@ func estimateText(e *agentapi.Estimate) string {
 		return "price unknown"
 	}
 	return usd(e.Shown)
+}
+
+// estimateDetail is what an estimate says beside its label: the listed
+// price and the share taken off it, and why a price is only a floor.
+func estimateDetail(e *agentapi.Estimate) string {
+	if e == nil {
+		return ""
+	}
+	var parts []string
+	if e.ListUSD > 0 && e.Discount > 0 {
+		parts = append(parts, fmt.Sprintf("listed at %s, %s%% off", usd(e.ListUSD), number(math.Round(e.Discount*1000)/10)))
+	}
+	if e.Note != "" {
+		parts = append(parts, e.Note)
+	}
+	return strings.Join(parts, "; ")
 }
 
 // secondsText is a typical time: "~45 s", "~3 min".

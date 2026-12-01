@@ -159,7 +159,8 @@ func TestModelCard(t *testing.T) {
 		"at the defaults: about $0.044; typically ~40 s",
 		"payable now; suggested",
 		"card version flare-1",
-		"  openai      not connected; only this way has --res, --planning",
+		"  openai      not connected; offer openai:gpt-image-2.6-flare; only this way has --res, --planning",
+		"  openrouter  key ...x7Qk (valid); offer openrouter:openai/gpt-image-2.6-flare",
 		"  openrouter  key ...x7Qk (valid)",
 		"  --ref  image  up to 16",
 		"  --aspect  1:1, 3:2, 16:9\n      default from the first input, else 1:1; changes the price\n      prices: 1:1 about $0.044, 16:9 about $0.05",
@@ -187,8 +188,13 @@ func TestModelCard(t *testing.T) {
 			t.Errorf("text lacks %q:\n%s", want, r.stdout)
 		}
 	}
+	// A price that is only a floor says why, and a discounted one its
+	// listed price.
+	h.f.cat.cards["alibaba/wan-3.0"].Price = &agentapi.Estimate{Kind: "from", USD: 0.5, MaxUSD: 0.5, Shown: 0.5, Label: "from $0.50",
+		Note: "each second of a ref clip adds to it", Discount: 0.4, ListUSD: 0.8333}
 	r = h.run("model", "wan-3.0")
 	for _, want := range []string{
+		"at the defaults: from $0.50; typically ~2 min\n  listed at $0.833, 40% off; each second of a ref clip adds to it\n",
 		"  --ref    video  up to 5; 1 to 15 s each; 15 s in all; up to 100 MB each",
 		"  --duration  2, 5, 10\n      default 5; changes the price\n      prices: 2 $0.20, 5 $0.50, 10 $1.00",
 		"  --sound  true or false\n      default true",
@@ -220,9 +226,33 @@ func TestPick(t *testing.T) {
 		t.Errorf("pick %+v", p)
 	}
 
+	// With --fast the time comes first, before what can be paid for now,
+	// and each reason starts with it; an unknown time goes last.
+	h.run("pick", "--kind", "video", "--fast").data(t, &p)
+	if p.Fit != 3 || len(p.Picks) != 3 || p.Picks[0].ShortID != "seedance-2.5" || p.Picks[1].ShortID != "wan-3.0" || p.Picks[2].ShortID != "veo-2" {
+		t.Fatalf("fast: %+v", p)
+	}
+	if p.Picks[0].Reason != "typically ~60 s; fastest that fits; suggested by framy; not payable now" ||
+		!strings.HasPrefix(p.Picks[1].Reason, "typically ~2 min; cheapest that fits") || !strings.HasPrefix(p.Picks[2].Reason, "typical time unknown; ") ||
+		p.Next != "framy model seedance-2.5" {
+		t.Errorf("fast reasons: %q, %q, %q", p.Picks[0].Reason, p.Picks[1].Reason, p.Picks[2].Reason)
+	}
+	// Among equal times what can be paid for now comes first.
+	h.f.cat.cards["alibaba/wan-3.0"].TypicalSeconds = 60
 	h.run("pick", "--kind", "video", "--fast", "--limit", "1").data(t, &p)
-	if p.Fit != 3 || len(p.Picks) != 1 || p.Picks[0].ShortID != "wan-3.0" {
-		t.Errorf("fast: %+v", p)
+	if p.Picks[0].ShortID != "wan-3.0" {
+		t.Errorf("a tie: %+v", p.Picks)
+	}
+	h.f.cat.cards["alibaba/wan-3.0"].TypicalSeconds = 95
+
+	// A stray false after a flag that is true or false names the fix.
+	e := h.run("pick", "--fast", "false").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
+	if !strings.Contains(e["message"].(string), "write --fast=false") || e["field"] != "fast" {
+		t.Errorf("stray false: %v", e)
+	}
+	e = h.run("models", "--free", "false").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
+	if !strings.Contains(e["message"].(string), "write --free=false") || e["field"] != "free" {
+		t.Errorf("stray false: %v", e)
 	}
 	// Among the payable images the suggested one leads; the free one next.
 	h.run("pick", "--kind", "image").data(t, &p)

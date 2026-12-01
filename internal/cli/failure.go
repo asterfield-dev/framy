@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/cli/client"
 	"github.com/asterfield-dev/framy/internal/cli/config"
+	"github.com/asterfield-dev/framy/internal/cli/shellarg"
 )
 
 // Failure is how a command fails: the error the CLI prints
@@ -135,21 +135,8 @@ func (x *Exec) hintFor(code string) string {
 	return ""
 }
 
-// commandLine is the command as it was run, quoted for a shell.
+// commandLine is the command as it was run, quoted for the shell of the
+// system it runs on (shellarg).
 func (x *Exec) commandLine() string {
-	parts := []string{"framy"}
-	for _, a := range x.Env.Args {
-		parts = append(parts, shellQuote(a))
-	}
-	return strings.Join(parts, " ")
-}
-
-// shellQuote quotes s for a POSIX shell when it needs it.
-func shellQuote(s string) string {
-	if s != "" && strings.IndexFunc(s, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("/._-:=@,+%", r))
-	}) < 0 {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	return "framy " + shellarg.Join(x.Env.GOOS, x.Env.Args)
 }

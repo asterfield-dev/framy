@@ -3,6 +3,7 @@ package cli
 
 import (
 	"bytes"
+	"flag"
 	"image"
 	"image/png"
 	"os"
@@ -42,7 +43,8 @@ func TestQuote(t *testing.T) {
 	h.run("quote", "a fox trots", "--model", "wan-3.0", "--duration", "10", "--sound=false", "--seed", "7",
 		"--avoid", "rain", "--start", frame, "--end", "@812", "--continue", "800-2").data(t, &q)
 	req := h.lastQuote(t)
-	if req.Kind != "video" || req.Model != "wan-3.0" || req.Prompt != "a fox trots" || req.Pay != "auto" || len(req.Compare) != 0 {
+	// Without --kind the kind is left out: the server takes the model's.
+	if req.Kind != "" || req.Model != "wan-3.0" || req.Prompt != "a fox trots" || req.Pay != "auto" || len(req.Compare) != 0 {
 		t.Errorf("request %+v", req)
 	}
 	// Numbers arrive as JSON numbers, the boolean as a boolean.
@@ -63,23 +65,34 @@ func TestQuote(t *testing.T) {
 	if req.Continue == nil || req.Continue.Run != 800 || req.Continue.Result != 2 {
 		t.Errorf("continue %+v", req.Continue)
 	}
-	if q.Plan.Model != "alibaba/wan-3.0" || q.Plan.CardVersion != "wan-1" || q.Plan.Payer.Source != "openrouter" {
+	if q.Plan.Model != "alibaba/wan-3.0" || q.Plan.Kind != "video" || q.Plan.CardVersion != "wan-1" || q.Plan.Payer.Source != "openrouter" {
 		t.Errorf("plan %+v", q.Plan)
 	}
-	// Nothing was uploaded: the fake has no upload route, and the quote
-	// was the only POST.
-	for _, a := range h.f.cat.cardAsks {
-		if a != "wan-3.0" {
-			t.Errorf("asked the card of %s", a)
-		}
+	// A quote asks no card, and uploads nothing: the fake has no upload
+	// route, and the quote was the only POST.
+	if len(h.f.cat.cardAsks) != 0 {
+		t.Errorf("asked the cards of %v", h.f.cat.cardAsks)
+	}
+	h.run("quote", "a fox", "--model", "gpt-image-2.6-flare", "--kind", "image", "--aspect", "16:9").data(t, &q)
+	if h.lastQuote(t).Kind != "image" {
+		t.Errorf("kind %q", h.lastQuote(t).Kind)
 	}
 
-	// The kind is the model's own unless --kind says; --kind asks no card.
-	asks := len(h.f.cat.cardAsks)
-	h.run("quote", "a fox", "--model", "gpt-image-2.6-flare", "--kind", "image", "--aspect", "16:9").data(t, &q)
-	if h.lastQuote(t).Kind != "image" || len(h.f.cat.cardAsks) != asks {
-		t.Errorf("kind %q, cards asked %v", h.lastQuote(t).Kind, h.f.cat.cardAsks[asks:])
+	// A real fragmented MP4 goes with its length; a WebM's is unknown,
+	// left out rather than 0, and the text says so.
+	h.run("quote", "a fox", "--model", "wan-3.0", "--ref", "filemeta/testdata/frag.mp4", "--ref", "filemeta/testdata/clip.webm").data(t, &q)
+	ins := h.lastQuote(t).Inputs
+	if len(ins) != 2 || ins[0].Meta.ContentType != "video/mp4" || ins[0].Meta.Seconds != 2.128 || ins[0].Meta.Width != 64 ||
+		ins[1].Meta.ContentType != "video/webm" || ins[1].Meta.Seconds != 0 {
+		t.Errorf("inputs %+v %+v", ins[0].Meta, ins[1].Meta)
 	}
+	h.term = true
+	r := h.run("quote", "a fox", "--model", "wan-3.0", "--ref", "filemeta/testdata/frag.mp4", "--ref", "filemeta/testdata/clip.webm")
+	if !strings.Contains(r.stdout, "--ref  a local file, video/mp4, 11.5 KB, 64x48, 2.128 s, 9.398 fps") ||
+		!strings.Contains(r.stdout, "--ref  a local file, video/webm, 3.4 KB, length unknown") {
+		t.Errorf("inputs in text:\n%s", r.stdout)
+	}
+	h.term = false
 
 	// Fields left alone are not sent.
 	h.run("quote", "a fox", "--model", "gpt-image-2.6-flare").data(t, &q)
@@ -118,6 +131,13 @@ func TestQuoteCompare(t *testing.T) {
 	if req := h.lastQuote(t); req.Model != "wan-3.0" || strings.Join(req.Compare, ",") != "seedance-2.5" {
 		t.Errorf("request %+v", req)
 	}
+	// The same model by its id and its short id is priced once: the plan
+	// names its full id.
+	var once agentapi.Quote
+	h.run("quote", "a fox", "--model", "wan-3.0", "--models", "alibaba/wan-3.0,seedance-2.5,bytedance/seedance-2.5").data(t, &once)
+	if len(once.Compare) != 1 || once.Compare[0].Model != "bytedance/seedance-2.5" {
+		t.Errorf("compare %+v", once.Compare)
+	}
 
 	h.term = true
 	r := h.run("quote", "a fox", "--models", "gpt-image-2.6-flare,gemini-nano-banana-2.1,nope", "--kind", "image", "--aspect", "16:9")
@@ -141,7 +161,7 @@ func TestQuoteCompare(t *testing.T) {
 func TestQuoteRefusals(t *testing.T) {
 	h := newHarness(t)
 	// A quote needs a person; the card and the fields do not.
-	h.run("quote", "a fox", "--model", "wan-3.0", "--seed", "1").failed(t, agentapi.ExitPerson, "sign_in")
+	h.run("quote", "a fox", "--model", "wan-3.0", "--seed", "1").failed(t, agentapi.ExitPerson, agentapi.ErrSignIn)
 	if len(h.f.cat.cardAsks) != 0 || h.f.cat.fieldsAsks != 0 {
 		t.Errorf("asked the card %v and the fields %d times before the sign-in", h.f.cat.cardAsks, h.f.cat.fieldsAsks)
 	}
@@ -196,6 +216,11 @@ func TestRunFlagsGrammar(t *testing.T) {
 		{[]string{"--sound=No"}, "sound", false},
 		{[]string{"--fast"}, "fast", true},
 		{[]string{"--avoid", "  rain "}, "avoid", "  rain "},
+		{[]string{"--field", "aspect=16:9"}, "aspect", "16:9"},
+		{[]string{"--field", "input-detail=max"}, "input_detail", "max"},
+		{[]string{"--field", "duration=8"}, "duration", float64(8)},
+		{[]string{"--field", "avoid=a=b"}, "avoid", "a=b"},
+		{[]string{"--field", "sound=false"}, "sound", false},
 	} {
 		req := ok(tc.args...)
 		if len(req.Fields) != 1 || req.Fields[tc.field] != tc.want {
@@ -232,7 +257,12 @@ func TestRunFlagsGrammar(t *testing.T) {
 		{[]string{"--aspect", ""}, "aspect", "takes a value"},
 		{[]string{"--sound", "false"}, "sound", "--sound=false"},
 		{[]string{"--fast", "true"}, "fast", "--fast=true"},
-		{[]string{"--aspect", "1:1", "--aspect", "16:9"}, "", "given twice"},
+		{[]string{"--aspect", "1:1", "--aspect", "16:9"}, "aspect", "given twice"},
+		{[]string{"--aspect", "16:9", "--field", "aspect=1:1"}, "aspect", "the field aspect is given twice, as --aspect and as --field aspect=1:1"},
+		{[]string{"--field", "input_detail=low", "--input-detail", "max"}, "input_detail", "given twice"},
+		{[]string{"--field", "aspect"}, "", "takes name=value"},
+		{[]string{"--field", "=1"}, "", "takes name=value"},
+		{[]string{"--field", "bogus=1"}, "bogus", "the server has no field bogus"},
 		{[]string{"--start", frame, "--start", "@2"}, "", "given twice"},
 		{[]string{"--model", "x"}, "", "given twice"},
 		{[]string{"--ref", "@"}, "", "not a file id"},
@@ -279,29 +309,130 @@ func TestRunFlagsGrammar(t *testing.T) {
 		t.Errorf("error %v", e)
 	}
 
-	// After --, a word that looks like a flag is the prompt.
+	// After --, a word that looks like a flag is the prompt: -h asks no
+	// help there.
 	var out agentapi.Quote
-	h.run("quote", "--model", "wan-3.0", "--kind", "video", "--", "--sound false").data(t, &out)
-	if h.lastQuote(t).Prompt != "--sound false" {
+	for _, p := range []string{"--sound false", "-x", "-h", "-1 degrees below"} {
+		h.run("quote", "--model", "wan-3.0", "--", p).data(t, &out)
+		if h.lastQuote(t).Prompt != p {
+			t.Errorf("prompt %q, want %q", h.lastQuote(t).Prompt, p)
+		}
+	}
+	// Without --, such a prompt is an unknown flag, and the error says
+	// what to do; for one with a space the hint is the command that works.
+	e = h.run("quote", "-1 degrees below", "--model", "wan-3.0").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
+	if !strings.Contains(e["message"].(string), "put -- before a prompt that starts with -") || e["hint"] != "framy quote --model wan-3.0 -- '-1 degrees below'" {
+		t.Errorf("error %v", e)
+	}
+	e = h.run("quote", "-x", "--model", "wan-3.0").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
+	if !strings.Contains(e["message"].(string), "put -- before a prompt") || e["hint"] != "framy quote --help" {
+		t.Errorf("error %v", e)
+	}
+	// A command without a prompt says nothing of it.
+	e = h.run("models", "-x").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
+	if strings.Contains(e["message"].(string), "prompt") {
+		t.Errorf("error %v", e)
+	}
+
+	// --prompt-file reads a file, or stdin with -, without the line
+	// breaks at its end.
+	pf := filepath.Join(t.TempDir(), "prompt.txt")
+	if err := os.WriteFile(pf, []byte("-a fox says \"hi\"\nand leaves\n\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.run("quote", "--model", "wan-3.0", "--prompt-file", pf).data(t, &out)
+	if h.lastQuote(t).Prompt != "-a fox says \"hi\"\nand leaves" {
 		t.Errorf("prompt %q", h.lastQuote(t).Prompt)
+	}
+	h.stdin = "a fox from stdin\n"
+	h.run("quote", "--model", "wan-3.0", "--prompt-file", "-").data(t, &out)
+	if h.lastQuote(t).Prompt != "a fox from stdin" {
+		t.Errorf("prompt %q", h.lastQuote(t).Prompt)
+	}
+	before = len(h.f.cat.quotes)
+	for _, tc := range []struct {
+		args []string
+		says string
+	}{
+		{[]string{"quote", "a fox", "--model", "wan-3.0", "--prompt-file", pf}, "given twice"},
+		{[]string{"quote", "--model", "wan-3.0", "--prompt-file", filepath.Join(t.TempDir(), "none")}, "no such file"},
+		{[]string{"quote", "--model", "wan-3.0", "--prompt-file", t.TempDir()}, "not a file"},
+		{[]string{"quote", "-", "--model", "wan-3.0"}, "--prompt-file -"},
+	} {
+		e := h.run(tc.args...).failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
+		if !strings.Contains(e["message"].(string), tc.says) {
+			t.Errorf("%v: %v", tc.args, e)
+		}
+	}
+	h.stdin = "  \n"
+	h.run("quote", "--model", "wan-3.0", "--prompt-file", "-").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
+	h.stdin = strings.Repeat("я", maxPromptBytes/2+1)
+	h.run("quote", "--model", "wan-3.0", "--prompt-file", "-").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
+	h.stdin = ""
+	if len(h.f.cat.quotes) != before {
+		t.Errorf("%d refused prompts reached the server", len(h.f.cat.quotes)-before)
+	}
+
+	// A local file named with @ is ./@name.
+	dir := t.TempDir()
+	at := filepath.Join(dir, "@x")
+	if err := os.WriteFile(at, mustRead(t, frame), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wd, _ := os.Getwd()
+	t.Chdir(dir)
+	h.run("quote", "a fox", "--model", "wan-3.0", "--ref", "./@x").data(t, &out)
+	if in := h.lastQuote(t).Inputs; len(in) != 1 || in[0].Meta == nil || in[0].Meta.ContentType != "image/png" {
+		t.Errorf("./@x: %+v", in)
+	}
+	h.run("quote", "a fox", "--model", "wan-3.0", "--ref", "@x").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
+	t.Chdir(wd)
+
+	// A file the server would refuse for its type is refused here, with
+	// the server's code, before anything is sent.
+	notes := filepath.Join(t.TempDir(), "notes.txt")
+	if err := os.WriteFile(notes, []byte("a red fox\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before = len(h.f.cat.quotes)
+	e = h.run("quote", "a fox", "--model", "wan-3.0", "--ref", notes).failed(t, agentapi.ExitUsage, agentapi.ErrBadRequest)
+	if !strings.Contains(e["message"].(string), "is text/plain, which framy does not take") || e["field"] != "ref" || len(h.f.cat.quotes) != before {
+		t.Errorf("error %v", e)
 	}
 }
 
+func mustRead(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
 func TestStrayBoolValue(t *testing.T) {
+	fs := flag.NewFlagSet("quote", flag.ContinueOnError)
+	addRunFlags(fs)
+	fs.Bool("json", false, "")
 	for _, tc := range []struct {
-		args []string
-		ok   bool
+		args  []string
+		name  string
+		value string
 	}{
-		{[]string{"quote", "p", "--sound", "false"}, true},
-		{[]string{"quote", "p", "-image-search", "TRUE"}, true},
-		{[]string{"quote", "p", "--sound=false"}, false},
-		{[]string{"quote", "p", "--sound", "a fox"}, false},
-		{[]string{"quote", "--", "--sound", "false"}, false},
-		{[]string{"quote", "p", "--avoid", "false"}, false},
-		{[]string{"quote", "p", "--sound"}, false},
+		{[]string{"p", "--sound", "false"}, "sound", "false"},
+		{[]string{"p", "-image-search", "TRUE"}, "image-search", "true"},
+		{[]string{"p", "--fast", "no"}, "fast", "false"},
+		{[]string{"p", "--json", "0"}, "json", "false"},
+		{[]string{"p", "--sound=false"}, "", ""},
+		{[]string{"p", "--sound", "a fox"}, "", ""},
+		{[]string{"--", "--sound", "false"}, "", ""},
+		{[]string{"p", "--avoid", "false"}, "", ""},
+		{[]string{"p", "--sound"}, "", ""},
+		{[]string{"p", "--nothing", "false"}, "", ""},
 	} {
-		if _, _, ok := strayBoolValue(tc.args); ok != tc.ok {
-			t.Errorf("%q: %v", tc.args, ok)
+		name, value, ok := strayBoolValue(fs, tc.args)
+		if ok != (tc.name != "") || name != tc.name || value != tc.value {
+			t.Errorf("%q: %s %s %v", tc.args, name, value, ok)
 		}
 	}
 }

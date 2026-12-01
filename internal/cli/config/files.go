@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+
+	"github.com/asterfield-dev/framy/internal/cli/shellarg"
 )
 
 // LooseError is a private file that others than its owner may read. The
@@ -24,7 +26,7 @@ func (e *LooseError) Error() string {
 }
 
 // Fix is the command that makes the file private again.
-func (e *LooseError) Fix() string { return "chmod 600 " + shellQuote(e.Path) }
+func (e *LooseError) Fix() string { return "chmod 600 " + shellarg.Quote(runtime.GOOS, e.Path) }
 
 // checkPrivate refuses a file group or others can read or write. Windows
 // keeps access in ACLs, which the mode bits Go reports do not show, so the
@@ -118,27 +120,4 @@ func remove(path string) error {
 		return err
 	}
 	return nil
-}
-
-// shellQuote quotes s for a POSIX shell when it needs it.
-func shellQuote(s string) string {
-	safe := s != ""
-	for _, r := range s {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '/' || r == '.' || r == '_' || r == '-' || r == ':' || r == '~') {
-			safe = false
-			break
-		}
-	}
-	if safe {
-		return s
-	}
-	out := []byte{'\''}
-	for i := 0; i < len(s); i++ {
-		if s[i] == '\'' {
-			out = append(out, `'\''`...)
-			continue
-		}
-		out = append(out, s[i])
-	}
-	return string(append(out, '\''))
 }

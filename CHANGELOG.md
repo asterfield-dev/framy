@@ -36,22 +36,31 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   Running it again then finds the run the server may have started instead
   of paying for a second one. Any read 2xx or 4xx forgets the key, so the
   same command run again on purpose starts a new run.
-- **`framy` finds models, and an agent reads a model's card before its
-  first run.** `framy fields` prints the vocabulary of fields and roles with
+- **`framy` finds models, and keeps track of the model cards it has
+  shown.** `framy fields` prints the vocabulary of fields and roles with
   their meanings; `framy models` lists the models with their price at the
   defaults, typical time, and whether they are free and payable now,
   filtered by kind, the roles and fields they must have, a price bound, and
-  sorted; `framy model <id>` prints a model's whole card; `framy pick` ranks
-  the models that fit a need, each with a one-line reason; `framy quote`
-  prices a run without running it, on one model or several. A run on a
-  model whose current card this machine has not printed is refused with
-  `inspect_first` and the card (`seen.json` in the cache folder), so the
-  agent sees every field before it spends anything; `framy model` or a dry
-  run counts as reading it. One grammar of flags serves the quote now and
-  the runs next: a flag per field, converted by the field's type, true or
-  false fields that stand alone, `--ref` again for each file, local files
-  described by type, size, width and height, and a clip's seconds and
-  frame rate read from its MP4 boxes, with nothing uploaded for a quote.
+  sorted; `framy model <id>` prints a model's whole card, in text as fully
+  as in JSON; `framy pick` ranks the models that fit a need, each with a
+  one-line reason, and with `--fast` the quickest first; `framy quote`
+  prices a run without running it, on one model or several. The CLI records
+  each card it prints whole, one small file per model in the cache folder
+  (or in a folder of its own in the temp folder when the cache cannot be
+  written), so CLIs started in parallel lose no record. The runs that come
+  next (`framy image`, `framy video`) will refuse a model whose current card
+  this machine has not shown, with `inspect_first` and the card; the check
+  and its refusal are in place for them. One grammar of flags serves the
+  quote now and the runs next: a flag per field and `--field name=value`
+  for any field, converted by the field's type (`--duration 8` is a number,
+  `auto` a word), true or false fields that stand alone, `--ref` again for
+  each file, the prompt from `--prompt-file` or stdin, and `--` before a
+  prompt that starts with `-`. A local file is described by type, size,
+  width and height, and a clip's seconds and frame rate are read from its
+  MP4 boxes (fragmented ones included) or a WAV's header, with nothing
+  uploaded for a quote; a length the CLI cannot read is left out, never
+  sent as 0 seconds, and a file of a type framy does not take is refused
+  before anything is sent.
 
 ## v0.1.0-alpha.11 - 2026-12-01
 

@@ -18,10 +18,11 @@ import (
 var quoteCmd = &Command{
 	Name:    "quote",
 	Summary: "Plan a run without running it: the payer and why, every field and where its value comes from, the price; --models compares",
-	Usage: `framy quote "<prompt>" --model <id> [--models <id>,<id>] [--kind image|video] [--<field> <value>]... ` +
-		`[--ref <file>]... [--start <file>] [--end <file>] [--source <file>] [--continue <run>[-<n>]] [--pay <source>]`,
+	Usage:   `framy quote "<prompt>" --model <id> [--models <id>,<id>] [--kind image|video]` + runUsage,
 	Example: `framy quote "a red fox in fresh snow at dawn" --model gpt-image-2.6-flare --aspect 16:9 --models gemini-nano-banana-2.1`,
 	MaxArgs: -1,
+	// A quote only reads.
+	Repeat: true,
 	Setup: func(fs *flag.FlagSet) Runner {
 		rf := addRunFlags(fs)
 		models := fs.String("models", "", "more models to price the same run on, comma-separated; without --model the first is the plan's")
@@ -36,6 +37,13 @@ func quote(ctx context.Context, x *Exec, rf *runFlags, models, kind string) (any
 	prompt, err := rf.prompt(x)
 	if err != nil {
 		return nil, err
+	}
+	switch kind {
+	case "", agentapi.KindImage, agentapi.KindVideo:
+	default:
+		f := usageError("--kind is image or video, not %q", kind)
+		f.Field, f.Allowed = "kind", []any{agentapi.KindImage, agentapi.KindVideo}
+		return nil, f
 	}
 	model := rf.model.text
 	var compare []string
@@ -64,20 +72,8 @@ func quote(ctx context.Context, x *Exec, rf *runFlags, models, kind string) (any
 		return nil, err
 	}
 
-	switch kind {
-	case "":
-		card, err := x.fetchCard(ctx, model)
-		if err != nil {
-			return nil, err
-		}
-		kind = card.Kind
-	case agentapi.KindImage, agentapi.KindVideo:
-	default:
-		f := usageError("--kind is image or video, not %q", kind)
-		f.Field, f.Allowed = "kind", []any{agentapi.KindImage, agentapi.KindVideo}
-		return nil, f
-	}
-
+	// Without --kind the kind is left out, and the server takes the
+	// model's own.
 	spec, err := rf.spec(ctx, x, kind, prompt)
 	if err != nil {
 		return nil, err
@@ -95,10 +91,28 @@ func quote(ctx context.Context, x *Exec, rf *runFlags, models, kind string) (any
 	if err != nil {
 		return nil, x.withModelHint(err, model)
 	}
-	if q.Plan.Fields == nil {
-		q.Plan.Fields = []agentapi.ResolvedField{}
-	}
+	normQuote(&q)
+	q.Compare = distinctPlans(q.Plan.Model, q.Compare)
 	return quoteOut(q), nil
+}
+
+// distinctPlans drops the compared plans of a model already priced: the
+// same model asked by its id and its short id is one model, known only
+// once the server answers with the full id.
+func distinctPlans(model string, plans []agentapi.Plan) []agentapi.Plan {
+	seen := map[string]bool{model: true}
+	out := plans[:0]
+	for _, p := range plans {
+		if seen[p.Model] {
+			continue
+		}
+		seen[p.Model] = true
+		out = append(out, p)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // withModelHint gives a refusal about a field the card of model as the
@@ -222,8 +236,12 @@ func inputArgText(in agentapi.Input) string {
 	if m.Width > 0 && m.Height > 0 {
 		parts = append(parts, fmt.Sprintf("%dx%d", m.Width, m.Height))
 	}
-	if m.Seconds > 0 {
+	switch {
+	case m.Seconds > 0:
 		parts = append(parts, number(m.Seconds)+" s")
+	case !strings.HasPrefix(m.ContentType, "image/"):
+		// The CLI could not read the length, so it sent none: never 0 s.
+		parts = append(parts, "length unknown")
 	}
 	if m.FPS > 0 {
 		parts = append(parts, number(m.FPS)+" fps")

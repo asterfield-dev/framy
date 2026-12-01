@@ -6,27 +6,32 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"math"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/cli/filemeta"
+	"github.com/asterfield-dev/framy/internal/cli/shellarg"
 )
 
 // The grammar of a run's flags (docs/agents.md, Fields and Commands), one
 // for framy quote now and for framy image and framy video (#72):
 //
 //	framy <command> "<prompt>" --model <id> [--<field> <value>]...
-//	    [--ref <file>]... [--start <file>] [--end <file>] [--source <file>]
-//	    [--continue <run>[-<n>]] [--pay auto|free|openrouter|openai|gemini]
+//	    [--field <name>=<value>]... [--ref <file>]... [--start <file>]
+//	    [--end <file>] [--source <file>] [--continue <run>[-<n>]]
+//	    [--pay auto|free|openrouter|openai|gemini] [--prompt-file <path|->]
 //
-// A command declares the flags in its Setup with addRunFlags, and its
-// runner reads them with (*runFlags).spec, which gives the request in the
-// vocabulary and the files of its inputs:
+// A command declares the flags in its Setup with addRunFlags, ends its
+// Usage with runUsage, and its runner reads them with (*runFlags).prompt
+// and (*runFlags).spec, which gives the request in the vocabulary and the
+// files of its inputs:
 //
 //	Setup: func(fs *flag.FlagSet) Runner {
 //		rf := addRunFlags(fs)
@@ -38,32 +43,50 @@ import (
 // spec.Request has the kind, the model, the prompt, the payer, the fields
 // and the continuation; its Inputs are empty. spec.Files are the inputs in
 // the order the flags were given: a quote reads each local file's
-// FileMeta (quoteInputs) and uploads nothing; a run uploads each local
-// file and sends the file ids. A file id given as @123 goes as it is.
+// FileMeta (quoteInputs) and uploads nothing; a run reads each with
+// readInput, which refuses a type the server refuses, then uploads it and
+// sends the file ids. A file id given as @123 goes as it is.
 //
 // The rules:
 //
+//   - The prompt is the one argument, or the text of --prompt-file (a path,
+//     or - for stdin); both at once is a usage error. A prompt that starts
+//     with - goes after --, which ends the flags: framy quote --model m --
+//     "-1 degrees". An unknown flag on a command with a prompt says so.
 //   - Fields. One flag per field of the vocabulary (the Field* constants of
-//     agentapi), named as the field with - for _: --aspect, --input-detail.
-//     Each is read as text and converted by the field's type in GET fields
-//     (convertField): an integer or a range to a number, a boolean to true
-//     or false, an enum to the vocabulary's own value when it lists its
-//     values, else to a number when the field counts a unit (duration's
-//     seconds) and the text is one, else to the text. Text that is not of
-//     the type is a usage error naming the field and what it takes; whether
-//     the model takes the value is the server's to say (bad_value).
-//   - Only fields given are sent (read with fs.Visit): a field left alone
-//     gets the composer's default, never a value the CLI made up.
-//   - A field that is true or false (sound, search, image_search, fast)
-//     stands alone for true and takes =false for false: --sound,
-//     --sound=false. "--sound false" is a usage error that says so, since
-//     the flag package would read "false" as the prompt.
+//     agentapi), named as the field with - for _: --aspect, --input-detail;
+//     and --field <name>=<value> for any field of the vocabulary, one the
+//     CLI has no flag for included, given once per field. A field given
+//     twice, by its flag or by --field, is a usage error naming it.
+//   - Each value is read as text and converted by the field's type in GET
+//     fields (convertField): an integer or a range to a number, a boolean
+//     to true or false, an enum to the vocabulary's own value when it lists
+//     its values (a number stays a number), else to a number when the
+//     field counts a unit (duration's seconds) and the text is one, else to
+//     the text: --duration 8 is 8, --duration auto is "auto". Text that is
+//     not of the type is a usage error naming the field and what it takes;
+//     whether the model takes the value is the server's to say (bad_value).
+//   - Only fields given are sent: a field left alone gets the composer's
+//     default, never a value the CLI made up.
+//   - A field that is true or false (sound, search, image_search, fast) has
+//     three states: not given, --sound for true, --sound=false for false.
+//     "--sound false" is a usage error that says to write --sound=false
+//     (Main checks it for every flag that is true or false).
 //   - Roles take a local path or @<file id>; --ref may be given again and
-//     again, --start, --end and --source once. A path that is not a file is
-//     a usage error before anything is sent.
+//     again, --start, --end and --source once. A local file whose name
+//     starts with @ is ./@name. A path that is not a file is a usage error
+//     before anything is sent.
 //   - --continue takes a run (812) or one result of it (812-2).
 //   - --pay is one source; without it, framy config's pay (auto).
-//   - A field, a role or --continue given twice is a usage error.
+
+// runUsage ends the Usage of a command with a run's flags.
+const runUsage = ` [--<field> <value>]... [--field <name>=<value>]... [--ref <file>]... [--start <file>] [--end <file>]` +
+	` [--source <file>] [--continue <run>[-<n>]] [--pay <source>] [--prompt-file <path|->]` +
+	` (a prompt that starts with - goes after --: --model <id> -- "-1 degrees")`
+
+// maxPromptBytes bounds --prompt-file: a prompt is at most 32,000
+// characters, which UTF-8 writes in at most four bytes each.
+const maxPromptBytes = 4 * 32000
 
 // boolFields are the fields that are true or false, whose flag stands alone
 // for true. The flag package needs to know before it parses; GET fields
@@ -88,12 +111,23 @@ var payers = []string{agentapi.PayAuto, agentapi.PayFree, agentapi.PayOpenRouter
 
 // runFlags are a run's flags as parsed.
 type runFlags struct {
-	fs    *flag.FlagSet
-	model onceFlag
-	pay   onceFlag
-	cont  onceFlag
+	fs         *flag.FlagSet
+	model      onceFlag
+	pay        onceFlag
+	cont       onceFlag
+	promptFile onceFlag
+	// fields are the field flags and --field in the order given.
+	fields []givenField
 	// files are the role flags in the order given.
 	files []inputFile
+}
+
+// givenField is one field as the command line gave it.
+type givenField struct {
+	name string
+	text string
+	// via is how it was given: --aspect, or --field aspect=16:9.
+	via string
 }
 
 // inputFile is one input as the command line gave it: a local file, or a
@@ -118,15 +152,16 @@ func addRunFlags(fs *flag.FlagSet) *runFlags {
 	r := &runFlags{fs: fs}
 	fs.Var(&r.model, "model", "the model, by `id` or short id (framy models lists them)")
 	for _, name := range runFieldNames {
-		f := &fieldFlag{name: name, boolean: slices.Contains(boolFields, name)}
+		f := &fieldFlag{name: name, r: r, boolean: slices.Contains(boolFields, name)}
 		usage := "the `value` of the field " + name + "; framy fields says what it means, framy model which values a model takes"
 		if f.boolean {
 			usage = "the field " + name + ", true alone or --" + flagName(name) + "=false; framy fields says what it means"
 		}
 		fs.Var(f, flagName(name), usage)
 	}
+	fs.Var(&anyField{r: r}, "field", "any field of framy fields as `name=value`, one the CLI has no flag for included; give it again for more")
 	for _, role := range runRoles {
-		usage := "a `file` in the role " + role + ": a local path, or @<file id> for one of yours"
+		usage := "a `file` in the role " + role + ": a local path, or @<file id> for one of yours (./@name for a file named with @)"
 		if role == agentapi.RoleRef {
 			usage += "; give it again for more"
 		}
@@ -134,33 +169,47 @@ func addRunFlags(fs *flag.FlagSet) *runFlags {
 	}
 	fs.Var(&r.cont, "continue", "go on from a video of yours: a `run` (812), or one result of it (812-2)")
 	fs.Var(&r.pay, "pay", "who pays, a `source`: auto, free, openrouter, openai or gemini (default: framy config's pay, auto)")
+	fs.Var(&r.promptFile, "prompt-file", "read the prompt from a file, or from stdin with -, instead of the argument (`path`)")
 	return r
 }
 
 // flagName is the flag of a field or a role: input_detail is input-detail.
 func flagName(name string) string { return strings.ReplaceAll(name, "_", "-") }
 
-// fieldFlag is a field's flag: text until spec converts it.
+// fieldFlag is a field's own flag: --aspect 16:9.
 type fieldFlag struct {
 	name    string
-	text    string
-	set     bool
+	r       *runFlags
 	boolean bool
+	last    string
 }
 
-func (f *fieldFlag) String() string { return f.text }
+func (f *fieldFlag) String() string { return f.last }
 
 func (f *fieldFlag) Set(s string) error {
-	if f.set {
-		return fmt.Errorf("--%s is given twice", flagName(f.name))
-	}
-	f.text, f.set = s, true
+	f.last = s
+	f.r.fields = append(f.r.fields, givenField{name: f.name, text: s, via: "--" + flagName(f.name)})
 	return nil
 }
 
 // IsBoolFlag lets a field that is true or false stand alone: the flag
 // package then calls Set("true").
 func (f *fieldFlag) IsBoolFlag() bool { return f.boolean }
+
+// anyField is --field name=value.
+type anyField struct{ r *runFlags }
+
+func (f *anyField) String() string { return "" }
+
+func (f *anyField) Set(s string) error {
+	name, value, ok := strings.Cut(s, "=")
+	name = strings.ReplaceAll(strings.TrimSpace(name), "-", "_")
+	if !ok || name == "" {
+		return errors.New("it takes name=value, such as --field aspect=16:9")
+	}
+	f.r.fields = append(f.r.fields, givenField{name: name, text: value, via: "--field " + s})
+	return nil
+}
 
 // onceFlag is a text flag that may be given once.
 type onceFlag struct {
@@ -220,55 +269,75 @@ func parseInputArg(role, s string) (inputFile, error) {
 	return inputFile{Role: role, Path: s}, nil
 }
 
-// prompt is the prompt, the command's one argument; empty when there is
-// none. A stray true or false after a field that stands alone, and a
-// prompt split over several arguments, are usage errors that say why.
+// prompt is the prompt: the command's one argument, or the text of
+// --prompt-file; empty when there is none. A prompt given both ways, or
+// split over several arguments, is a usage error that says why.
 func (r *runFlags) prompt(x *Exec) (string, error) {
-	if name, value, ok := strayBoolValue(x.Env.Args); ok {
-		f := usageError("--%s takes its value after =: write --%s=%s, or --%s alone for true", name, name, strings.ToLower(value), name)
-		f.Field = strings.ReplaceAll(name, "-", "_")
+	if len(x.Args) > 1 {
+		return "", usageError("the prompt is one argument, and %d were given (%s); put the prompt in quotes, or use --prompt-file", len(x.Args), shellarg.Join(x.Env.GOOS, x.Args))
+	}
+	if r.promptFile.set {
+		if len(x.Args) == 1 {
+			f := usageError("the prompt is given twice, as an argument and with --prompt-file; give one")
+			f.Field = "prompt"
+			return "", f
+		}
+		return r.readPromptFile(x)
+	}
+	if len(x.Args) == 0 {
+		return "", nil
+	}
+	if x.Args[0] == "-" {
+		f := usageError("the prompt is \"-\"; to read the prompt from stdin, give --prompt-file -")
+		f.Field = "prompt"
 		return "", f
 	}
-	switch len(x.Args) {
-	case 0:
-		return "", nil
-	case 1:
-		return x.Args[0], nil
-	}
-	return "", usageError("the prompt is one argument, and %d were given (%s); put the prompt in quotes", len(x.Args), quoteArgs(x.Args))
+	return x.Args[0], nil
 }
 
-// strayBoolValue finds a field that stands alone followed by true or false
-// on the command line: "--sound false", which the flag package reads as
-// --sound and an argument "false".
-func strayBoolValue(args []string) (name, value string, ok bool) {
-	for i, a := range args {
-		if a == "--" {
-			return "", "", false
-		}
-		flagText := strings.TrimLeft(a, "-")
-		if flagText == a || strings.Contains(flagText, "=") || i+1 >= len(args) {
-			continue
-		}
-		for _, b := range boolFields {
-			if flagText != flagName(b) {
-				continue
-			}
-			switch strings.ToLower(args[i+1]) {
-			case "true", "false", "yes", "no", "on", "off", "1", "0":
-				return flagText, args[i+1], true
-			}
-		}
+// readPromptFile is the text of --prompt-file: a file, or stdin for -,
+// without the line breaks at its end.
+func (r *runFlags) readPromptFile(x *Exec) (string, error) {
+	path := r.promptFile.text
+	bad := func(format string, a ...any) (string, error) {
+		f := usageError("--prompt-file "+format, a...)
+		f.Field = "prompt"
+		return "", f
 	}
-	return "", "", false
-}
-
-func quoteArgs(args []string) string {
-	q := make([]string, len(args))
-	for i, a := range args {
-		q[i] = shellQuote(a)
+	var src io.Reader
+	if path == "-" {
+		if f, ok := x.Env.Stdin.(*os.File); ok && isTerminal(f) {
+			return bad("- reads the prompt from stdin, and stdin is a terminal here; pipe the prompt in, or give a file")
+		}
+		src = x.Env.Stdin
+	} else {
+		f, err := os.Open(path)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return bad("%s: there is no such file", path)
+			}
+			return bad("%s: %v", path, err)
+		}
+		defer f.Close()
+		if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
+			return bad("%s: not a file", path)
+		}
+		src = f
 	}
-	return strings.Join(q, " ")
+	b, err := io.ReadAll(io.LimitReader(src, maxPromptBytes+1))
+	switch {
+	case err != nil:
+		return bad("%s: %v", path, err)
+	case len(b) > maxPromptBytes:
+		return bad("%s is over %d bytes; a prompt is at most 32000 characters", path, maxPromptBytes)
+	case !utf8.Valid(b):
+		return bad("%s is not UTF-8 text", path)
+	}
+	text := strings.TrimRight(string(b), "\r\n")
+	if strings.TrimSpace(text) == "" {
+		return bad("%s is empty", path)
+	}
+	return text, nil
 }
 
 // spec reads the flags into a run of kind with prompt: the payer from the
@@ -288,30 +357,33 @@ func (r *runFlags) spec(ctx context.Context, x *Exec, kind, prompt string) (runS
 	}
 	req.Pay = pay
 
-	var given []*fieldFlag
-	r.fs.Visit(func(f *flag.Flag) {
-		if ff, ok := f.Value.(*fieldFlag); ok {
-			given = append(given, ff)
+	if len(r.fields) > 0 {
+		first := map[string]string{}
+		for _, g := range r.fields {
+			if prev, ok := first[g.name]; ok {
+				f := usageError("the field %s is given twice, as %s and as %s; give it once", g.name, prev, g.via)
+				f.Field = g.name
+				return runSpec{}, f
+			}
+			first[g.name] = g.via
 		}
-	})
-	if len(given) > 0 {
 		vocab, err := x.vocabulary(ctx)
 		if err != nil {
 			return runSpec{}, err
 		}
 		req.Fields = map[string]any{}
-		for _, ff := range given {
-			def, ok := findField(vocab, ff.name)
+		for _, g := range r.fields {
+			def, ok := findField(vocab, g.name)
 			if !ok {
-				f := usageError("the server has no field %s, so --%s cannot be sent; framy fields lists the fields it has", ff.name, flagName(ff.name)).hint("framy fields")
-				f.Field = ff.name
+				f := usageError("the server has no field %s, so %s cannot be sent; framy fields lists the fields it has", g.name, g.via).hint("framy fields")
+				f.Field = g.name
 				return runSpec{}, f
 			}
-			v, err := convertField(def, ff.text)
+			v, err := convertField(def, g.text)
 			if err != nil {
 				return runSpec{}, err
 			}
-			req.Fields[ff.name] = v
+			req.Fields[g.name] = v
 		}
 	}
 
@@ -448,8 +520,15 @@ func convertField(def agentapi.FieldDef, text string) (any, error) {
 		if t == "" {
 			return nil, bad("a value")
 		}
+		num, numErr := strconv.ParseFloat(t, 64)
+		isNum := numErr == nil && !math.IsInf(num, 0) && !math.IsNaN(num)
 		if len(def.Values) > 0 {
+			// The vocabulary's own value, a number as a number: 8 and 8.0
+			// are the 8 it lists.
 			for _, v := range def.Values {
+				if f, ok := v.(float64); ok && isNum && f == num {
+					return v, nil
+				}
 				if strings.EqualFold(valueText(v), t) {
 					return v, nil
 				}
@@ -459,14 +538,12 @@ func convertField(def agentapi.FieldDef, text string) (any, error) {
 			return nil, f
 		}
 		// An open enum that counts a unit (duration in seconds) takes
-		// numbers, and words such as auto.
-		if def.Unit != "" {
-			if v, err := strconv.ParseFloat(t, 64); err == nil && !math.IsInf(v, 0) && !math.IsNaN(v) {
-				if v == math.Trunc(v) && math.Abs(v) < 1<<53 {
-					return int64(v), nil
-				}
-				return v, nil
+		// numbers, and words such as auto as text.
+		if def.Unit != "" && isNum {
+			if num == math.Trunc(num) && math.Abs(num) < 1<<53 {
+				return int64(num), nil
 			}
+			return num, nil
 		}
 		return t, nil
 	}
@@ -484,11 +561,27 @@ func (s runSpec) quoteInputs() ([]agentapi.Input, error) {
 			out = append(out, agentapi.Input{Role: in.Role, File: in.File})
 			continue
 		}
-		m, err := filemeta.Read(in.Path)
+		m, err := readInput(in)
 		if err != nil {
-			return nil, usageError("--%s %s: %v", in.Role, in.Path, err)
+			return nil, err
 		}
 		out = append(out, agentapi.Input{Role: in.Role, Meta: &m})
 	}
 	return out, nil
+}
+
+// readInput reads what a local input is. A file that is not a picture, a
+// clip or a sound is refused here, as the server refuses it (bad_request),
+// before anything is sent or uploaded.
+func readInput(in inputFile) (agentapi.FileMeta, error) {
+	m, err := filemeta.Read(in.Path)
+	if err != nil {
+		return m, usageError("--%s %s: %v", in.Role, in.Path, err)
+	}
+	if !strings.HasPrefix(m.ContentType, "image/") && !strings.HasPrefix(m.ContentType, "video/") && !strings.HasPrefix(m.ContentType, "audio/") {
+		f := fail(agentapi.ErrBadRequest, "--%s %s is %s, which framy does not take: a file is a picture (image/...), a clip (video/...) or a sound (audio/...)", in.Role, in.Path, m.ContentType).hint("framy fields")
+		f.Field = in.Role
+		return m, f
+	}
+	return m, nil
 }

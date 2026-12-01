@@ -3,6 +3,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -17,13 +18,19 @@ import (
 // run on a model whose current card it has not printed whole on this
 // machine, and gives the card with the refusal.
 //
-// A card is recorded as seen in seen.json (config.Seen) only when the
-// command's output carries it whole: Exec.finish records the cards of the
-// data it wrote (framy model's card, a dry run's), and RequireInspected
-// records the card of its refusal just before the refusal is written, so
-// that a cache folder framy cannot write ends in a plain error instead of
-// one refusal after another. Nothing else records a card, so no command
-// can mark a card it did not show.
+// A card is recorded as seen (config.SeenCard, one file per server and
+// model) only when the command's output carried it whole and was written:
+// Exec.finish records the cards Output.ok reports, which are the cards in
+// the data for JSON and the cards writeCardText wrote for text. The refusal
+// is the one exception: RequireInspected records its card just before the
+// refusal is written, so that a machine where nothing can be recorded ends
+// in a plain error instead of one refusal after another. Nothing else
+// records a card, so no command can mark a card it did not show.
+//
+// Records are kept by the card's full id. A short id is resolved by the
+// card itself (GET models/{id} answers the full id) before any record is
+// read for it, so a short id the overlay moves to another model never
+// answers for the old one.
 //
 // For the run commands (framy image, framy video, again, vary):
 //
@@ -39,23 +46,24 @@ import (
 //   - A dry run does not refuse. Call x.DryRunCard(ctx, plan.Model,
 //     plan.CardVersion) and put the card it gives (nil when the current
 //     card was printed before) in agentapi.DryRun.Card, and return that
-//     DryRun as the command's data, or a type of its own that implements
-//     cardCarrier and prints the card whole (writeCardText) in its
-//     writeText. The card is recorded once the output is written.
+//     DryRun as the command's data. A type of its own must implement
+//     cardCarrier for JSON and print the card with writeCardText in its
+//     writeText; the card is recorded once the output is written.
 //
 // A version from the model list (agentapi.ModelSummary.CardVersion) works
-// as well as a plan's; an empty version makes the gate ask the card for
-// the current one. Forgetting to show a card the gate gave only costs one
-// more refusal later; skipping RequireInspected is the only way to run a
-// model unseen, so every command that starts a run calls it.
+// as well as a plan's; an empty version never passes, and makes the gate
+// ask the card for the current one. Forgetting to show a card the gate gave
+// only costs one more refusal later; skipping RequireInspected is the only
+// way to run a model unseen, so every command that starts a run calls it.
 
-// cardCarrier is data that prints cards whole, so writing it records them
-// as seen: framy model's card and a dry run's.
+// cardCarrier is data whose JSON carries cards whole: framy model's card,
+// a dry run of #72's own type. Text never counts by this: there a card
+// counts when writeCardText wrote it.
 type cardCarrier interface {
 	printedCards() []*agentapi.Card
 }
 
-// cardsIn are the cards data prints whole.
+// cardsIn are the cards the JSON of data carries whole.
 func cardsIn(data any) []*agentapi.Card {
 	var cards []*agentapi.Card
 	switch d := data.(type) {
@@ -81,11 +89,11 @@ func cardsIn(data any) []*agentapi.Card {
 	return out
 }
 
-// Inspected says the card of model (an id or a short id) at version was
-// printed whole on this machine for this server. An empty version is never
+// Inspected says the card of model (a full id) at version was printed
+// whole on this machine for this server. An empty version is never
 // inspected: the gate cannot tell which card it is.
 func (x *Exec) Inspected(model, version string) bool {
-	return x.loadSeen().has(model, version)
+	return x.seenRecords().has(model, version)
 }
 
 // RequireInspected is the gate before a run: nil when the card of model at
@@ -93,7 +101,7 @@ func (x *Exec) Inspected(model, version string) bool {
 // inspect_first refusal with the current card, which it records as seen.
 // See the comment at the top of this file before calling it.
 func (x *Exec) RequireInspected(ctx context.Context, model, version string) error {
-	seen := x.loadSeen()
+	seen := x.seenRecords()
 	if seen.has(model, version) {
 		return nil
 	}
@@ -125,7 +133,7 @@ func (x *Exec) RequireInspected(ctx context.Context, model, version string) erro
 // this machine, else nil. It records nothing itself: the card is recorded
 // when the dry run's output carrying it is written (Exec.finish).
 func (x *Exec) DryRunCard(ctx context.Context, model, version string) (*agentapi.Card, error) {
-	seen := x.loadSeen()
+	seen := x.seenRecords()
 	if seen.has(model, version) {
 		return nil, nil
 	}
@@ -139,46 +147,62 @@ func (x *Exec) DryRunCard(ctx context.Context, model, version string) (*agentapi
 	return card, nil
 }
 
-// unrecorded is the refusal when seen.json cannot be written: the card is
-// given all the same, but as local_error, since refusing with inspect_first
-// again and again would send the agent round in a loop.
+// unrecorded is the refusal when the card cannot be recorded in the cache
+// folder nor in the fallback folder: the card is given all the same, but as
+// local_error, since refusing with inspect_first again and again would send
+// the agent round in a loop.
 func (x *Exec) unrecorded(card *agentapi.Card, err error) *Failure {
-	where := "the cache folder"
+	fix := "make the cache folder writable"
 	if p, perr := x.Paths(); perr == nil {
-		where = p.Cache
+		fix = "make " + p.Cache + " writable"
 	}
-	fix := "make " + where + " writable"
 	if x.Env.GOOS != "windows" {
 		fix += ", or set XDG_CACHE_HOME to a folder framy can write"
 	}
-	f := fail(agentapi.ErrLocal, "the card of %s is below, but framy cannot record that it showed it (%v), so every run of it would stop at this card: %s", card.ID, err, fix)
+	f := fail(agentapi.ErrLocal, "the card of %s is below, but framy cannot record that it showed it, in the cache folder or in the temp folder (%v), so every run of it would stop at this card: %s", card.ID, err, fix)
 	f.Card = card
 	f.text = cardOut(*card)
 	f.noHint = true
 	return f
 }
 
-// seenHere is seen.json as it stands for this server.
+// seenHere are the folders of the record as they stand for this server.
 type seenHere struct {
-	seen   *config.Seen
+	dirs   []string
 	server string
 }
 
-// loadSeen reads seen.json; without a server or a folder it is empty.
-func (x *Exec) loadSeen() seenHere {
+// seenRecords are where the records are read: the cache folder's, then the
+// fallback folder's. Without a server there are none.
+func (x *Exec) seenRecords() seenHere {
 	srv, err := x.Server()
 	if err != nil {
-		return seenHere{seen: &config.Seen{}}
+		return seenHere{}
 	}
-	p, err := x.Paths()
-	if err != nil {
-		return seenHere{seen: &config.Seen{}, server: srv}
+	var dirs []string
+	if p, err := x.Paths(); err == nil {
+		dirs = append(dirs, p.Seen())
 	}
-	return seenHere{seen: config.LoadSeen(p.Seen()), server: srv}
+	if d, err := config.FallbackDir(x.tempDir(), false); err == nil {
+		dirs = append(dirs, config.Seen(d))
+	}
+	return seenHere{dirs: dirs, server: srv}
+}
+
+// tempDir is the temp folder the environment names; empty for the
+// system's.
+func (x *Exec) tempDir() string {
+	if x.Env.GOOS == "windows" {
+		return orDefault(x.Env.Getenv("TEMP"), x.Env.Getenv("TMP"))
+	}
+	return x.Env.Getenv("TMPDIR")
 }
 
 func (s seenHere) lookup(model string) (config.SeenCard, bool) {
-	return s.seen.Lookup(s.server, model)
+	if s.server == "" || len(s.dirs) == 0 {
+		return config.SeenCard{}, false
+	}
+	return config.LookupSeen(s.dirs, s.server, model)
 }
 
 // has says the card of model at version was printed; never for an empty
@@ -191,32 +215,54 @@ func (s seenHere) has(model, version string) bool {
 	return ok && c.CardVersion == version
 }
 
-// recordCards writes the cards to seen.json as printed now.
+// recordCards records the cards as printed now: in the cache folder, else
+// in the fallback folder, made only when it is needed. It fails when a card
+// fits in neither.
 func (x *Exec) recordCards(cards ...*agentapi.Card) error {
 	srv, err := x.Server()
 	if err != nil {
 		return err
 	}
-	p, err := x.Paths()
-	if err != nil {
-		return err
+	main, mainErr := "", error(nil)
+	if p, err := x.Paths(); err == nil {
+		main = p.Seen()
+	} else {
+		mainErr = err
 	}
+	fallback, fallbackErr, tried := "", error(nil), false
 	now := x.Env.Now().UTC()
-	m := map[string]config.SeenCard{}
 	for _, c := range cards {
-		if c == nil || c.ID == "" {
+		if c == nil || c.ID == "" || c.CardVersion == "" {
 			continue
 		}
-		m[c.ID] = config.SeenCard{ShortID: c.ShortID, CardVersion: c.CardVersion, SeenAt: now}
+		rec := config.SeenCard{Model: c.ID, CardVersion: c.CardVersion, SeenAt: now}
+		if main != "" {
+			if mainErr = config.RecordSeen(main, srv, rec); mainErr == nil {
+				continue
+			}
+		}
+		if !tried {
+			tried = true
+			if d, err := config.FallbackDir(x.tempDir(), true); err == nil {
+				fallback = config.Seen(d)
+			} else {
+				fallbackErr = err
+			}
+		}
+		if fallback != "" {
+			if fallbackErr = config.RecordSeen(fallback, srv, rec); fallbackErr == nil {
+				continue
+			}
+		}
+		return errors.Join(mainErr, fallbackErr)
 	}
-	return config.RecordSeen(p.Seen(), srv, m)
+	return nil
 }
 
 // recordPrinted records the cards the written output carried. It runs
 // after the output is written, so a failure to record can only be told: a
 // run of the model then shows the card again.
-func (x *Exec) recordPrinted(data any) {
-	cards := cardsIn(data)
+func (x *Exec) recordPrinted(cards []*agentapi.Card) {
 	if len(cards) == 0 {
 		return
 	}
@@ -230,7 +276,8 @@ func (x *Exec) recordPrinted(data any) {
 }
 
 // fetchCard is GET models/{id}. Anyone may ask; with a token the card
-// shows the person's own ways to pay.
+// shows the person's own ways to pay. A card without an id or a version is
+// one the gate cannot keep, so it is a bad answer.
 func (x *Exec) fetchCard(ctx context.Context, model string) (*agentapi.Card, error) {
 	if err := checkModelRef(model); err != nil {
 		return nil, err
@@ -243,8 +290,12 @@ func (x *Exec) fetchCard(ctx context.Context, model string) (*agentapi.Card, err
 	if err := c.Do(ctx, client.Request{Method: http.MethodGet, Path: modelPath(model), Auth: client.Bearer}, &card); err != nil {
 		return nil, err
 	}
-	if card.ID == "" {
+	switch {
+	case card.ID == "":
 		return nil, fail(agentapi.ErrBadResponse, "the card of %s has no id", model)
+	case card.CardVersion == "":
+		return nil, fail(agentapi.ErrBadResponse, "the card of %s has no card_version", card.ID)
 	}
+	normCard(&card)
 	return &card, nil
 }

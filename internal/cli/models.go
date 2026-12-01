@@ -23,6 +23,7 @@ var modelsCmd = &Command{
 	Summary: "The models, one line each: price at the defaults, typical time, free, payable; filtered and sorted",
 	Usage:   "framy models [--kind image|video] [--can start,end,sound] [--free] [--max-usd 0.10] [--sort price|time|name]",
 	Example: "framy models --kind video --can start,end --sort price",
+	Repeat:  true,
 	Setup: func(fs *flag.FlagSet) Runner {
 		mf := addModelFilter(fs)
 		sortBy := fs.String("sort", "", "order by price (an unknown price last), time or name; the catalog's suggestions first when not set")
@@ -115,9 +116,7 @@ func (x *Exec) listModels(ctx context.Context, q url.Values) (*agentapi.Models, 
 	if err := c.Do(ctx, client.Request{Method: http.MethodGet, Path: agentapi.PathPrefix + "models", Auth: client.Bearer, Query: q}, &ms); err != nil {
 		return nil, err
 	}
-	if ms.Models == nil {
-		ms.Models = []agentapi.ModelSummary{}
-	}
+	normModels(&ms)
 	return &ms, nil
 }
 
@@ -155,9 +154,10 @@ var pickCmd = &Command{
 	Summary: "Models that fit a need, best first, each with a reason from the list's data",
 	Usage:   "framy pick [--kind image|video] [--can start,end,sound] [--max-usd 0.50] [--fast] [--free] [--limit 5]",
 	Example: "framy pick --kind video --can start,end --max-usd 1",
+	Repeat:  true,
 	Setup: func(fs *flag.FlagSet) Runner {
 		mf := addModelFilter(fs)
-		fast := fs.Bool("fast", false, "the need is speed: the fastest typical time first")
+		fast := fs.Bool("fast", false, "the need is speed: the fastest typical time first, before what you can pay for now, and each reason gives the time")
 		limit := fs.Int("limit", 5, "how many models at most")
 		return func(ctx context.Context, x *Exec) (any, error) {
 			q, err := mf.query()
@@ -181,10 +181,11 @@ var pickCmd = &Command{
 // pickOut is framy pick's answer.
 type pickOut agentapi.Picks
 
-// pick ranks the models that fit: those that can run now and are current
-// first, then, for --fast, the fastest, then the catalog's suggestions,
-// the free allowance's models and the cheapest. The server's order (its
-// suggestions first) settles the rest.
+// pick ranks the models that fit. With fast, the shortest typical time
+// comes first, and an unknown time last. Otherwise, and among equal times,
+// those that are current and that the person can pay for now come first,
+// then the catalog's suggestions, the free allowance's models and the
+// cheapest. The server's order (its suggestions first) settles the rest.
 func pick(models []agentapi.ModelSummary, fast bool, limit int) pickOut {
 	ranked := slices.Clone(models)
 	order := make(map[string]int, len(models))
@@ -192,13 +193,6 @@ func pick(models []agentapi.ModelSummary, fast bool, limit int) pickOut {
 		order[m.ID] = i
 	}
 	slices.SortStableFunc(ranked, func(a, b agentapi.ModelSummary) int {
-		c := cmp.Or(
-			cmp.Compare(staleness(a.ModelInfo), staleness(b.ModelInfo)),
-			cmp.Compare(payRank(a.Payable), payRank(b.Payable)),
-		)
-		if c != 0 {
-			return c
-		}
 		if fast {
 			if c := lastUnknown(float64(a.TypicalSeconds), float64(b.TypicalSeconds), a.TypicalSeconds > 0, b.TypicalSeconds > 0); c != 0 {
 				return c
@@ -207,6 +201,8 @@ func pick(models []agentapi.ModelSummary, fast bool, limit int) pickOut {
 		pa, pka := knownPrice(a.Price)
 		pb, pkb := knownPrice(b.Price)
 		return cmp.Or(
+			cmp.Compare(staleness(a.ModelInfo), staleness(b.ModelInfo)),
+			cmp.Compare(payRank(a.Payable), payRank(b.Payable)),
 			-cmp.Compare(boolRank(a.Suggested), boolRank(b.Suggested)),
 			-cmp.Compare(boolRank(a.Free), boolRank(b.Free)),
 			lastUnknown(pa, pb, pka, pkb),
@@ -228,13 +224,25 @@ func pick(models []agentapi.ModelSummary, fast bool, limit int) pickOut {
 	out := pickOut{Picks: []agentapi.Pick{}, Fit: len(ranked)}
 	for _, m := range ranked[:min(limit, len(ranked))] {
 		var why []string
+		isFastest := several && m.TypicalSeconds > 0 && float64(m.TypicalSeconds) == fastest
+		if fast {
+			// Speed is the need, so the reason starts with it.
+			if m.TypicalSeconds > 0 {
+				why = append(why, "typically "+secondsText(m.TypicalSeconds))
+			} else {
+				why = append(why, "typical time unknown")
+			}
+			if isFastest {
+				why = append(why, "fastest that fits")
+			}
+		}
 		if m.Suggested {
 			why = append(why, "suggested by framy")
 		}
 		if p, ok := knownPrice(m.Price); ok && several && p == cheapest {
 			why = append(why, "cheapest that fits")
 		}
-		if several && m.TypicalSeconds > 0 && float64(m.TypicalSeconds) == fastest {
+		if !fast && isFastest {
 			why = append(why, "fastest that fits")
 		}
 		for _, mark := range modelMarks(m.ModelInfo) {
@@ -247,6 +255,7 @@ func pick(models []agentapi.ModelSummary, fast bool, limit int) pickOut {
 	if len(out.Picks) > 0 {
 		out.Next = "framy model " + modelName(out.Picks[0].ModelInfo)
 	}
+	normPicks((*agentapi.Picks)(&out))
 	return out
 }
 

@@ -58,7 +58,9 @@ type Build struct {
 // own files.
 type Env struct {
 	// Args are the arguments after the program's name.
-	Args   []string
+	Args []string
+	// Stdin is what --prompt-file - reads; nil is empty.
+	Stdin  io.Reader
 	Stdout io.Writer
 	Stderr io.Writer
 	Getenv func(string) string
@@ -88,6 +90,7 @@ func OSEnv(b Build) Env {
 	home, _ := os.UserHomeDir()
 	return Env{
 		Args:     os.Args[1:],
+		Stdin:    os.Stdin,
 		Stdout:   os.Stdout,
 		Stderr:   os.Stderr,
 		Getenv:   os.Getenv,
@@ -105,6 +108,9 @@ func isTerminal(f *os.File) bool {
 }
 
 func (e *Env) fill() {
+	if e.Stdin == nil {
+		e.Stdin = strings.NewReader("")
+	}
 	if e.Stdout == nil {
 		e.Stdout = io.Discard
 	}
@@ -256,7 +262,10 @@ func Main(ctx context.Context, env Env) (code int) {
 		return x.finish(commandHelp(cmd, fs), nil)
 	}
 	if err != nil {
-		return x.finish(nil, usageError("%s", err.Error()))
+		return x.finish(nil, flagError(fs, args, err, env.GOOS))
+	}
+	if name, value, ok := strayBoolValue(fs, args[1:]); ok {
+		return x.finish(nil, strayBoolError(name, value))
 	}
 	if modeErr != nil {
 		return x.finish(nil, modeErr)
@@ -306,9 +315,15 @@ func (x *Exec) finish(data any, err error) int {
 		x.Out.fail(f)
 		return f.Exit
 	}
-	x.Out.ok(data)
+	cards, werr := x.Out.ok(data)
+	if werr != nil {
+		// Nothing reached stdout whole, so no card counts as shown, and
+		// the command did not give its result.
+		fmt.Fprintf(x.Env.Stderr, "framy could not write its output: %v\n", werr)
+		return agentapi.ExitFailed
+	}
 	// A card written whole counts as seen by the inspect gate (gate.go).
-	x.recordPrinted(data)
+	x.recordPrinted(cards)
 	return 0
 }
 
