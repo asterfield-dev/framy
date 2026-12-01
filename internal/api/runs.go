@@ -76,6 +76,11 @@ func WithData(cfg Config, d Data) Config {
 	return cfg
 }
 
+// Changed wakes the streams that follow job, as the listener does on a
+// notice of its change: for the tests of a package that builds on the API
+// with Data of its own, which no listener follows.
+func (a *API) Changed(job int64) { a.hub.notify(job) }
+
 // Refusal is an answer of the site's API that is not a success: a status,
 // a code, a message and the fields the code names.
 type Refusal = apiError
@@ -396,8 +401,9 @@ func (st *Stream) Close() {
 // change of a job it follows, and a ": ping" comment after ping of quiet,
 // until next says nothing will change, the client goes, the person signs
 // out or framy stops. next reads the jobs as they are and answers what to
-// send, "" for nothing new; an error of its read is logged, and the next
-// wake or ping reads again.
+// send, "" for nothing new; an error of its read is logged, the frames it
+// answered with the error are still sent (next counts what it answers as
+// sent), and the next wake or ping reads again.
 func (st *Stream) Serve(w http.ResponseWriter, r *http.Request, user int64, ping time.Duration, next func(ctx context.Context) (frames string, done bool, err error)) {
 	a, ctx := st.a, r.Context()
 	h := w.Header()
@@ -437,7 +443,7 @@ func (st *Stream) Serve(w http.ResponseWriter, r *http.Request, user int64, ping
 				return
 			}
 			a.log.Warn("read the runs of a stream", "error", err)
-			frames, done = "", false
+			done = false
 		}
 		switch {
 		case frames != "":
