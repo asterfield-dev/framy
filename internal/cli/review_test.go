@@ -30,6 +30,8 @@ func TestOutputMode(t *testing.T) {
 		{"Cursor's agent in a terminal", true, map[string]string{"CURSOR_AGENT": "1"}, nil, true},
 		{"Gemini CLI's shell in a terminal", true, map[string]string{"GEMINI_CLI": "1"}, nil, true},
 		{"a person in Cursor's terminal", true, map[string]string{"CURSOR_TRACE_ID": "x"}, nil, false},
+		{"AI_AGENT=Cursor in Cursor's terminal", true, map[string]string{"CURSOR_TRACE_ID": "x", "AI_AGENT": "Cursor"}, nil, true},
+		{"AI_AGENT=cursor", true, map[string]string{"AI_AGENT": "cursor"}, nil, true},
 		{"FRAMY_OUTPUT=text in a pipe", false, map[string]string{"FRAMY_OUTPUT": "text"}, nil, false},
 		{"FRAMY_OUTPUT=json on a terminal", true, map[string]string{"FRAMY_OUTPUT": "JSON"}, nil, true},
 		{"--text over an agent", true, map[string]string{"CLAUDECODE": "1"}, []string{"--text"}, false},
@@ -157,9 +159,11 @@ func TestFRAMYTOKENIsCheckedBeforeItIsSent(t *testing.T) {
 	}
 }
 
-// startCmd starts something through Exec.Once, as framy image will.
-func startCmd(t *testing.T) {
-	withCommand(t, &Command{Name: "start", Summary: "s", Usage: "framy start <prompt>", Example: "framy start x", MinArgs: 1, MaxArgs: 1, Repeat: true,
+// startCmd starts something through Exec.Once, as framy image will, under
+// name and with budget as its Command.Budget.
+func startCmd(t *testing.T, name string, budget time.Duration) {
+	withCommand(t, &Command{Name: name, Summary: "s", Usage: "framy " + name + " <prompt>", Example: "framy " + name + " x", MinArgs: 1, MaxArgs: 1,
+		Repeat: true, Budget: budget,
 		Setup: func(*flag.FlagSet) Runner {
 			return func(ctx context.Context, x *Exec) (any, error) {
 				c, err := x.Client()
@@ -173,21 +177,24 @@ func startCmd(t *testing.T) {
 		}})
 }
 
-func TestTheKeyIsKeptOnlyWhileTheOutcomeIsUnknown(t *testing.T) {
-	startCmd(t)
-	h := newHarness(t)
-	kept := func(want int) {
-		t.Helper()
-		entries, _ := os.ReadDir(h.paths.Keys())
-		if len(entries) != want {
-			t.Errorf("%d keys kept, want %d", len(entries), want)
-		}
-		for _, e := range entries {
-			if info, _ := e.Info(); info.Mode().Perm() != 0o600 {
-				t.Errorf("%s: %v", e.Name(), info.Mode())
-			}
+// keptKeys fails t unless want keys are kept, each private.
+func (h *harness) keptKeys(t *testing.T, want int) {
+	t.Helper()
+	entries, _ := os.ReadDir(h.paths.Keys())
+	if len(entries) != want {
+		t.Errorf("%d keys kept, want %d", len(entries), want)
+	}
+	for _, e := range entries {
+		if info, _ := e.Info(); info.Mode().Perm() != 0o600 {
+			t.Errorf("%s: %v", e.Name(), info.Mode())
 		}
 	}
+}
+
+func TestTheKeyIsKeptOnlyWhileTheOutcomeIsUnknown(t *testing.T) {
+	startCmd(t, "start", 0)
+	h := newHarness(t)
+	kept := func(want int) { t.Helper(); h.keptKeys(t, want) }
 
 	// A 5xx: the server may have started it, so the key is kept, and the
 	// same command sends it again. Its answer forgets it: the same command
@@ -251,19 +258,101 @@ func TestTheKeyIsKeptOnlyWhileTheOutcomeIsUnknown(t *testing.T) {
 	}
 }
 
+// TestTheKeyOfAStopIsKept: the command stopped while its request was out,
+// or ran out of its own time; either way no answer was read.
+func TestTheKeyOfAStopIsKept(t *testing.T) {
+	startCmd(t, "start", 0)
+	startCmd(t, "soon", 300*time.Millisecond)
+	h := newHarness(t)
+
+	h.f.answerStart(startHang)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		<-h.f.arrived
+		cancel()
+	}()
+	h.ctx = ctx
+	h.run("start", "a fox").failed(t, agentapi.ExitFailed, agentapi.ErrInterrupted)
+	h.ctx = nil
+	h.keptKeys(t, 1)
+
+	h.run("soon", "a hen").failed(t, agentapi.ExitUnavailable, agentapi.ErrNetwork)
+	h.keptKeys(t, 2)
+
+	h.f.answerStart(0)
+	h.run("start", "a fox")
+	h.run("soon", "a hen")
+	k := h.f.startKeys()
+	if len(k) != 4 || k[2] != k[0] || k[3] != k[1] || k[0] == k[1] {
+		t.Errorf("keys %v", k)
+	}
+	h.keptKeys(t, 0)
+}
+
+// TestAKeptKeyOutlivesAnErrorBeforeSending: cli_too_old comes before the
+// request is sent, so the run a 5xx may have started stays reachable.
+func TestAKeptKeyOutlivesAnErrorBeforeSending(t *testing.T) {
+	startCmd(t, "start", 0)
+	h := newHarness(t)
+	h.f.answerStart(http.StatusServiceUnavailable)
+	h.run("start", "a fox").failed(t, agentapi.ExitUnavailable, agentapi.ErrUnavailable)
+	h.f.set(func() { h.f.meta.MinCLI = "0.2.0" })
+	h.run("start", "a fox").failed(t, agentapi.ExitPerson, agentapi.ErrCLITooOld)
+	h.keptKeys(t, 1)
+	h.f.set(func() { h.f.meta.MinCLI = "0.1.0-alpha.12" })
+	h.f.answerStart(0)
+	h.run("start", "a fox")
+	if k := h.f.startKeys(); k[0] != k[len(k)-1] {
+		t.Errorf("keys %v", k)
+	}
+	h.keptKeys(t, 0)
+}
+
+// TestALostKeyIsNotRepeated: when the key of an unknown outcome cannot be
+// kept, running the command again would start a second run, so the hint
+// is framy jobs --running and the message names the folder.
+func TestALostKeyIsNotRepeated(t *testing.T) {
+	startCmd(t, "start", 0)
+	h := newHarness(t)
+	if err := os.MkdirAll(h.paths.Cache, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(h.paths.Cache, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(h.paths.Cache, 0o700) })
+	if f, err := os.Create(filepath.Join(h.paths.Cache, "probe")); err == nil {
+		f.Close()
+		t.Skip("the cache folder stays writable here (root, or no POSIX modes)")
+	}
+	h.f.answerStart(startDrop)
+	e := h.run("start", "a fox").failed(t, agentapi.ExitUnavailable, agentapi.ErrNetwork)
+	if msg, _ := e["message"].(string); e["hint"] != "framy jobs --running" || !strings.Contains(msg, h.paths.Keys()) {
+		t.Errorf("hint %v, message %v", e["hint"], e["message"])
+	}
+	// A start that was answered says nothing of keys.
+	h.f.answerStart(0)
+	if r := h.run("start", "a hen"); r.code != 0 {
+		t.Errorf("exit %d: %s", r.code, r.stdout)
+	}
+}
+
 func TestDurationFlag(t *testing.T) {
-	for in, want := range map[string]time.Duration{"100": 100 * time.Second, "2.5": 2500 * time.Millisecond, "90s": 90 * time.Second, "2m": 2 * time.Minute, "0": 0} {
+	for in, want := range map[string]time.Duration{"100": 100 * time.Second, "2.5": 2500 * time.Millisecond, "90s": 90 * time.Second, "2m": 2 * time.Minute, "86400": 24 * time.Hour} {
 		if d, err := parseDuration(in); err != nil || d != want {
 			t.Errorf("%s: %v, %v", in, d, err)
 		}
 	}
-	for _, bad := range []string{"-1", "-5s", "soon", "1e9"} {
+	for _, bad := range []string{"-1", "-5s", "soon", "1e9", "0", "0s", "-0", "nan", "NaN", "inf", "+Inf", "-inf", "1e-10", "86401", "25h"} {
 		if _, err := parseDuration(bad); err == nil {
 			t.Errorf("%s was taken", bad)
 		}
 	}
 	h := newHarness(t)
-	h.run("login", "--timeout", "-3").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
+	for _, bad := range []string{"-3", "nan", "0"} {
+		h.run("login", "--timeout", bad).failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
+	}
 	var lh commandHelpOut
 	h.run("login", "--help").data(t, &lh)
 	for _, f := range lh.Flags {

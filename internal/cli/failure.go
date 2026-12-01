@@ -86,6 +86,9 @@ func (x *Exec) failure(err error) *Failure {
 	if f.Exit == 0 {
 		f.Exit = agentapi.ExitCode(f.Code)
 	}
+	if x.keyLost != "" {
+		f.Message += "; " + x.keyLost + ", so running the command again could start it twice"
+	}
 	if f.Hint == "" && !f.noHint {
 		f.Hint = x.hintFor(f.Code)
 	}
@@ -95,7 +98,8 @@ func (x *Exec) failure(err error) *Failure {
 // hintFor is the next command after a failure with code, when there is
 // one (docs/agents.md, Output). After exit 6 or 7 it is the command again
 // when the command is Repeat, and framy jobs --running when running it
-// again could start something twice.
+// again could start something twice: the command is not Repeat, or the key
+// that made it so could not be kept (x.keyLost).
 func (x *Exec) hintFor(code string) string {
 	switch code {
 	case agentapi.ErrSignIn, agentapi.ErrInitDataExpired, agentapi.ErrInitDataInvalid,
@@ -123,7 +127,7 @@ func (x *Exec) hintFor(code string) string {
 		return "framy help"
 	}
 	if c := agentapi.ExitCode(code); c == agentapi.ExitUnavailable || c == agentapi.ExitWaitTimeout {
-		if x.Cmd == nil || x.Cmd.Repeat {
+		if x.keyLost == "" && (x.Cmd == nil || x.Cmd.Repeat) {
 			return x.commandLine()
 		}
 		return "framy jobs --running"

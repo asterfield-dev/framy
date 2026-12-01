@@ -185,6 +185,10 @@ type Exec struct {
 	auth     *authState
 	cl       *client.Client
 	settings *config.Settings
+	// keyLost says why the Idempotency-Key of a request whose outcome is
+	// unknown could not be kept (Once), so running the command again
+	// could start it twice.
+	keyLost string
 }
 
 // Main runs the command line in env and returns the exit code. A panic is

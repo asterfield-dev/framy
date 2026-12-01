@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
@@ -15,19 +16,21 @@ import (
 )
 
 // Once sends a request that starts something, a run that may cost money,
-// with an Idempotency-Key. The key is kept on this machine only while the
-// outcome is unknown: when no answer was read (no answer, a reset, a
-// timeout, the command stopped), or the answer was a 5xx or a 2xx that
-// could not be read, the server may have started it, so the key is kept
-// for agentapi.IdempotencyKeyLife under a hash of the server, the person's
-// token, the route and the body. The same command run again within it
-// sends the same key, and the server answers with the run the first one
-// started instead of starting another. Any answer read, a 2xx or a 4xx,
-// forgets the key: the same command run again on purpose starts a new run.
-// A command that must start something new each time (framy again, framy
-// vary) sends client.NewKey() instead, and is not Repeat.
+// with an Idempotency-Key. The key is kept for agentapi.IdempotencyKeyLife
+// when the outcome is unknown: no answer, a reset, a timeout, an
+// interrupted command, a 5xx, or a 2xx whose body could not be read, after
+// any of which the server may have started it. It is kept under a hash of
+// the server, the person's token, the route and the body, so the same
+// command run again within that time sends the same key, and the server
+// answers with the run the first one started instead of starting another.
+// Any read 2xx or 4xx forgets it: the same command run again on purpose
+// starts a new run. An error before anything was sent leaves a kept key as
+// it is. When the key of an unknown outcome cannot be kept, Once says so in
+// x.keyLost, and the hint after exit 6 is framy jobs --running instead of
+// the command. A command that must start something new each time (framy
+// again, framy vary) sends client.NewKey() instead, and is not Repeat.
 func (x *Exec) Once(ctx context.Context, c *client.Client, req client.Request, out any) error {
-	dir, hash := x.keyOf(c.Base(), req)
+	dir, hash, derr := x.keyOf(c.Base(), req)
 	now := x.Env.Now()
 	key, made, kept := "", now, false
 	if dir != "" {
@@ -44,21 +47,33 @@ func (x *Exec) Once(ctx context.Context, c *client.Client, req client.Request, o
 	req.Header.Set("Idempotency-Key", key)
 	err := c.Do(ctx, req, out)
 	switch {
-	case dir == "":
 	case outcomeUnknown(err):
-		if !kept {
-			_ = config.KeepKey(dir, hash, key, made)
+		switch {
+		case kept:
+		case dir == "":
+			x.keyLost = fmt.Sprintf("the Idempotency-Key could not be kept, as framy has no cache folder (%v)", derr)
+		default:
+			if kerr := config.KeepKey(dir, hash, key, made); kerr != nil {
+				x.keyLost = fmt.Sprintf("the Idempotency-Key could not be kept in %s (%v)", dir, kerr)
+			}
 		}
-	case kept:
+	case kept && answered(err):
 		_ = config.ForgetKey(dir, hash)
 	}
 	return err
 }
 
+// answered says an answer to the request was read, so its outcome is
+// known, whatever it was.
+func answered(err error) bool {
+	var ce *client.Error
+	return err == nil || errors.As(err, &ce) && ce.Status > 0
+}
+
 // outcomeUnknown says no answer to the request was read, so the server may
 // have started it: no answer, a reset or a timeout (network), the command
 // stopped while it was sent (interrupted), a 5xx, or a 2xx whose body could
-// not be read. An error before anything was sent, a 3xx or a 4xx is known.
+// not be read. An error before anything was sent, a 3xx or a 4xx is not.
 func outcomeUnknown(err error) bool {
 	var ce *client.Error
 	if !errors.As(err, &ce) {
@@ -74,9 +89,9 @@ func outcomeUnknown(err error) bool {
 	}
 }
 
-// keyOf is the keys folder and the hash of req; no folder when the cache
-// cannot keep one, which still makes the client's own retries safe.
-func (x *Exec) keyOf(server string, req client.Request) (dir, hash string) {
+// keyOf is the keys folder and the hash of req; no folder, and why, when
+// framy has no cache folder.
+func (x *Exec) keyOf(server string, req client.Request) (dir, hash string, err error) {
 	body, _ := json.Marshal(req.Body)
 	tok := sha256.Sum256([]byte(x.authState().token))
 	h := sha256.New()
@@ -86,7 +101,7 @@ func (x *Exec) keyOf(server string, req client.Request) (dir, hash string) {
 	}
 	p, err := x.Paths()
 	if err != nil {
-		return "", ""
+		return "", "", err
 	}
-	return p.Keys(), hex.EncodeToString(h.Sum(nil))
+	return p.Keys(), hex.EncodeToString(h.Sum(nil)), nil
 }

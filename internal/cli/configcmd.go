@@ -58,7 +58,7 @@ func runConfig(ctx context.Context, x *Exec) (any, error) {
 	k, ok := config.LookupKey(rest[0])
 	if !ok {
 		return nil, usageError("no setting %q; the settings are %s", rest[0], strings.Join(config.KeyNames(), ", ")).
-			hint("framy config list").with("keys", config.KeyNames())
+			hint("framy config list").with(agentapi.ExtraKeys, config.KeyNames())
 	}
 	switch verb {
 	case "set":

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -42,9 +43,11 @@ type fake struct {
 
 	// startStatus answers POST /test/start, which a test command calls
 	// through Exec.Once; 0 is 200, startDrop closes the connection,
-	// startGarbage is a 200 cut short.
+	// startGarbage is a 200 cut short, startHang tells arrived and never
+	// answers.
 	startStatus int
 	keys        []string // the Idempotency-Key of each POST /test/start
+	arrived     chan struct{}
 
 	starts    []agentapi.DeviceStart
 	pollCount int
@@ -55,11 +58,12 @@ type fake struct {
 
 func newFake(t *testing.T) *fake {
 	f := &fake{
-		t:      t,
-		meta:   &agentapi.Meta{API: 1, Server: "v0.1.0-alpha.12", MinCLI: "0.1.0-alpha.12"},
-		polls:  []string{""},
-		token:  tok("a"),
-		tokens: map[string]bool{},
+		t:       t,
+		meta:    &agentapi.Meta{API: 1, Server: "v0.1.0-alpha.12", MinCLI: "0.1.0-alpha.12"},
+		polls:   []string{""},
+		token:   tok("a"),
+		tokens:  map[string]bool{},
+		arrived: make(chan struct{}, 8),
 		status: agentapi.Status{
 			UserID: 42, Name: "Ada", Pay: "auto",
 			FreeImages: agentapi.Meter{Used: 2, Limit: 5, Left: 3, WindowSeconds: 86400},
@@ -81,11 +85,21 @@ func newFake(t *testing.T) *fake {
 	mux.HandleFunc("GET /api/agent/v1/status", f.handleStatus)
 	mux.HandleFunc("POST /test/start", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
-		defer f.mu.Unlock()
 		f.keys = append(f.keys, r.Header.Get("Idempotency-Key"))
-		switch f.startStatus {
+		status, n := f.startStatus, len(f.keys)
+		f.mu.Unlock()
+		switch status {
 		case 0:
-			reply(w, http.StatusOK, map[string]int{"run": len(f.keys)})
+			reply(w, http.StatusOK, map[string]int{"run": n})
+		case startHang:
+			// The server notices a closed connection only once the
+			// body is read.
+			_, _ = io.Copy(io.Discard, r.Body)
+			f.arrived <- struct{}{}
+			select {
+			case <-r.Context().Done():
+			case <-time.After(10 * time.Second):
+			}
 		case startDrop:
 			conn, _, err := http.NewResponseController(w).Hijack()
 			if err == nil {
@@ -96,9 +110,9 @@ func newFake(t *testing.T) *fake {
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"run":`))
 		case http.StatusPaymentRequired:
-			reply(w, f.startStatus, map[string]string{"error": agentapi.ErrFreeLimit})
+			reply(w, status, map[string]string{"error": agentapi.ErrFreeLimit})
 		default:
-			reply(w, f.startStatus, map[string]string{"error": agentapi.ErrUnavailable})
+			reply(w, status, map[string]string{"error": agentapi.ErrUnavailable})
 		}
 	})
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -239,7 +253,15 @@ func (f *fake) forgetStartKeys() {
 const (
 	startDrop    = -1
 	startGarbage = -2
+	startHang    = -3
 )
+
+// set changes the fake under its lock.
+func (f *fake) set(change func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	change()
+}
 
 // fakeClock is a time that sleeping moves on.
 type fakeClock struct {
@@ -260,11 +282,13 @@ func (c *fakeClock) Sleep(ctx context.Context, d time.Duration) error {
 
 // harness runs the CLI against a fake server in a folder of its own.
 type harness struct {
-	t      *testing.T
-	f      *fake
-	clock  *fakeClock
-	paths  config.Paths
-	home   string
+	t     *testing.T
+	f     *fake
+	clock *fakeClock
+	paths config.Paths
+	home  string
+	// ctx is the context of the next runs; nil is context.Background().
+	ctx    context.Context
 	env    map[string]string
 	term   bool
 	goos   string
@@ -295,7 +319,11 @@ func (h *harness) run(args ...string) result {
 	h.t.Helper()
 	var out, errb bytes.Buffer
 	paths := h.paths
-	code := Main(context.Background(), Env{
+	ctx := h.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	code := Main(ctx, Env{
 		Args:       args,
 		Stdout:     &out,
 		Stderr:     &errb,

@@ -521,7 +521,7 @@ func (c *Client) CheckVersion(ctx context.Context) error {
 			Code:    agentapi.ErrCLITooOld,
 			Message: fmt.Sprintf("this framy CLI is %s, and %s serves %s and newer", c.version, c.base.Host, m.MinCLI),
 			API: agentapi.Error{Extra: map[string]json.RawMessage{
-				"cli": rawJSON(c.version), "min_cli": rawJSON(m.MinCLI), "server": rawJSON(m.Server),
+				agentapi.ExtraCLI: rawJSON(c.version), agentapi.ExtraMinCLI: rawJSON(m.MinCLI), agentapi.ExtraServer: rawJSON(m.Server),
 			}},
 		}
 	}

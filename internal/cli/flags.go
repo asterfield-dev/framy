@@ -4,6 +4,7 @@ package cli
 import (
 	"flag"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -11,7 +12,8 @@ import (
 
 // durationValue is a flag of a time span: "100" is seconds, as agents write
 // it and as docs/agents.md says it, and "90s", "2m" or "1m30s" work too. A
-// negative span is refused, never quietly the default.
+// span must be above 0 and at most a day: zero, a negative span, NaN or an
+// infinity is refused, never quietly the default.
 type durationValue struct{ d *time.Duration }
 
 func (v durationValue) String() string {
@@ -30,20 +32,27 @@ func (v durationValue) Set(s string) error {
 	return nil
 }
 
+const maxDuration = 24 * time.Hour
+
 func parseDuration(s string) (time.Duration, error) {
 	s = strings.TrimSpace(s)
 	if n, err := strconv.ParseFloat(s, 64); err == nil {
-		if n < 0 || n > float64(24*time.Hour/time.Second) {
-			return 0, fmt.Errorf("%q is not a number of seconds from 0 to a day", s)
+		// NaN fails every comparison, so it is named; an infinity is past
+		// a day.
+		if math.IsNaN(n) || n <= 0 || n > maxDuration.Seconds() {
+			return 0, fmt.Errorf("%q is not a number of seconds above 0 and up to a day", s)
 		}
-		return time.Duration(n * float64(time.Second)), nil
+		if d := time.Duration(n * float64(time.Second)); d > 0 {
+			return d, nil
+		}
+		return 0, fmt.Errorf("%q is shorter than a nanosecond", s)
 	}
 	d, err := time.ParseDuration(s)
 	if err != nil {
 		return 0, fmt.Errorf("%q is not a time: give seconds, 100, or 90s, 2m", s)
 	}
-	if d < 0 {
-		return 0, fmt.Errorf("%q is negative", s)
+	if d <= 0 || d > maxDuration {
+		return 0, fmt.Errorf("%q is not a time above 0 and up to a day", s)
 	}
 	return d, nil
 }

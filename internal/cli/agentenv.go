@@ -47,11 +47,17 @@ func agentName(getenv func(string) string) string {
 }
 
 // agentRuns says a coding agent runs this command, by its own marker in
-// the environment. Cursor's CURSOR_TRACE_ID is not one: every terminal of
-// Cursor's has it, a person's too.
+// the environment, AI_AGENT with any value among them. Cursor's
+// CURSOR_TRACE_ID is not one: every terminal of Cursor's has it, a
+// person's too. It decides by the markers, never by the name agentName
+// makes of them, so AI_AGENT=Cursor is an agent as AI_AGENT=cursor is.
 func agentRuns(getenv func(string) string) bool {
-	name := agentName(getenv)
-	return name != "" && !(name == "Cursor" && getenv("CURSOR_AGENT") == "" && getenv("CURSOR_EXTENSION_HOST_ROLE") != "agent-exec")
+	return agentName(func(k string) string {
+		if k == "CURSOR_TRACE_ID" {
+			return ""
+		}
+		return getenv(k)
+	}) != ""
 }
 
 // loginLabel names a sign-in for the person's list of sessions: "Claude
