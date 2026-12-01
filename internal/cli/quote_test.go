@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -442,5 +443,80 @@ func TestStrayBoolValue(t *testing.T) {
 		if ok != (tc.name != "") || name != tc.name || value != tc.value {
 			t.Errorf("%q: %s %s %v", tc.args, name, value, ok)
 		}
+	}
+}
+
+func TestReplayArgs(t *testing.T) {
+	p := "a fox"
+	for _, tc := range []struct{ in, want []string }{
+		{[]string{"quote", "--model", "m", "--prompt-file", "-"}, []string{"quote", "--model", "m", "--", p}},
+		{[]string{"quote", "--prompt-file=-", "--model", "m"}, []string{"quote", "--model", "m", "--", p}},
+		{[]string{"quote", "-prompt-file", "-", "--json"}, []string{"quote", "--json", "--", p}},
+		{[]string{"quote", "-prompt-file=-", "--model", "m", "--"}, []string{"quote", "--model", "m", "--", p}},
+	} {
+		if got := replayArgs(tc.in, &p); !slices.Equal(got, tc.want) {
+			t.Errorf("%q: %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	in := []string{"quote", "--prompt-file", "prompt.txt"}
+	if got := replayArgs(in, nil); !slices.Equal(got, in) {
+		t.Errorf("a prompt file: %q", got)
+	}
+}
+
+// TestAHintGivesAStdinPromptInline: the same command again after exit 6
+// or 8 cannot read stdin again, so it carries the prompt read there after
+// --, quoted for its shell; it runs with the same prompt. A prompt file
+// stays a prompt file.
+func TestAHintGivesAStdinPromptInline(t *testing.T) {
+	withProbe(t)
+	h := newHarness(t)
+	h.saveToken(h.f.srv.URL, h.f.token, 0o600)
+	prompt := "it's -1 degrees\nsays \"fox\""
+	h.stdin = prompt + "\n"
+
+	h.f.cat.quoteDown = true
+	e := h.run("quote", "--model", "wan-3.0", "--prompt-file", "-").failed(t, agentapi.ExitUnavailable, agentapi.ErrUnavailable)
+	want := "framy quote --model wan-3.0 -- 'it'\\''s -1 degrees\nsays \"fox\"'"
+	if e["hint"] != want {
+		t.Errorf("hint %q, want %q", e["hint"], want)
+	}
+	h.goos = "windows"
+	e = h.run("quote", "--prompt-file=-", "--model", "wan-3.0").failed(t, agentapi.ExitUnavailable, agentapi.ErrUnavailable)
+	if want := "framy quote --model wan-3.0 '--' 'it''s -1 degrees\nsays \"fox\"'"; e["hint"] != want {
+		t.Errorf("windows hint %q, want %q", e["hint"], want)
+	}
+	h.goos = "linux"
+
+	// A prompt file is read again by the hint.
+	pf := filepath.Join(t.TempDir(), "prompt.txt")
+	if err := os.WriteFile(pf, []byte(prompt), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e = h.run("quote", "--model", "wan-3.0", "--prompt-file", pf).failed(t, agentapi.ExitUnavailable, agentapi.ErrUnavailable)
+	if e["hint"] != "framy quote --model wan-3.0 --prompt-file "+pf {
+		t.Errorf("a prompt file's hint %q", e["hint"])
+	}
+
+	// The hint, run with no stdin, sends the same prompt.
+	h.f.cat.quoteDown = false
+	h.stdin = ""
+	var q agentapi.Quote
+	h.run(replayArgs([]string{"quote", "--model", "wan-3.0", "--prompt-file", "-"}, &prompt)...).data(t, &q)
+	if got := h.lastQuote(t).Prompt; got != prompt {
+		t.Errorf("the hint sent %q", got)
+	}
+
+	// Exit 8 of a run: the gate's hint is the same command, prompt inline.
+	h.stdin = "a fox\n"
+	e = h.run("run-probe", "--model", "wan-3.0", "--prompt-file", "-").failed(t, agentapi.ExitInspect, agentapi.ErrInspectFirst)
+	if e["hint"] != "framy run-probe --model wan-3.0 -- 'a fox'" {
+		t.Errorf("the gate's hint %q", e["hint"])
+	}
+	h.stdin = ""
+	var out map[string]string
+	h.run("run-probe", "--model", "wan-3.0", "--", "a fox").data(t, &out)
+	if out["prompt"] != "a fox" {
+		t.Errorf("ran %v", out)
 	}
 }

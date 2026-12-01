@@ -140,7 +140,8 @@ func (x *Exec) hintFor(code string) string {
 }
 
 // commandLine is the command as it was run, quoted for the shell of the
-// system it runs on (shellarg).
+// system it runs on (shellarg), with a prompt read from stdin inline
+// (replayArgs).
 func (x *Exec) commandLine() string {
-	return "framy " + shellarg.Join(x.Env.GOOS, x.Env.Args)
+	return "framy " + shellarg.Join(x.Env.GOOS, replayArgs(x.Env.Args, x.stdinPrompt))
 }

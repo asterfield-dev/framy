@@ -189,6 +189,9 @@ type Exec struct {
 	// could start it twice.
 	keyLost string
 	vocab   *agentapi.Fields
+	// stdinPrompt is the prompt read from stdin (--prompt-file -), which a
+	// hint gives back inline: the hint's command has no stdin to read.
+	stdinPrompt *string
 }
 
 // Main runs the command line in env and returns the exit code. A panic is

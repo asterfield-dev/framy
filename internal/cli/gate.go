@@ -43,8 +43,10 @@ import (
 //     return it from the runner exactly as it came, unwrapped: it is the
 //     inspect_first refusal (exit 8) with the whole card in CLIError.Card
 //     and as the text a person sees, and its card is recorded once the
-//     refusal is written, so the same command run again passes. Never
-//     start a run when it fails, whatever the error.
+//     refusal is written, so the same command run again passes. Read the
+//     prompt before anything that can fail, so that the hint (the same
+//     command) carries a prompt read from stdin inline (replayArgs).
+//     Never start a run when it fails, whatever the error.
 //   - A dry run does not refuse. Call x.DryRunCard(ctx, plan.Model,
 //     plan.CardVersion) and put the card it gives (nil when the current
 //     card was printed before) in agentapi.DryRun.Card, and return that

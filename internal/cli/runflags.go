@@ -346,7 +346,40 @@ func (r *runFlags) readPromptFile(x *Exec) (string, error) {
 	if strings.TrimSpace(text) == "" {
 		return bad("%s is empty", path)
 	}
+	if path == "-" {
+		x.stdinPrompt = &text
+	}
 	return text, nil
+}
+
+// replayArgs are a command's arguments as a hint gives them back. A prompt
+// read from stdin (--prompt-file -) goes inline after --, since stdin is
+// spent when the hint runs; the flag goes, in any of its spellings. A
+// prompt file stays --prompt-file <path>, which can be read again. A
+// command reads its prompt before anything that can fail with the same
+// command as its hint.
+func replayArgs(args []string, stdinPrompt *string) []string {
+	if stdinPrompt == nil {
+		return args
+	}
+	out := make([]string, 0, len(args)+2)
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			// After it there is only a prompt, which --prompt-file rules
+			// out.
+			break
+		}
+		name, _, inline := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-"), "=")
+		if strings.HasPrefix(a, "-") && name == "prompt-file" {
+			if !inline {
+				i++
+			}
+			continue
+		}
+		out = append(out, a)
+	}
+	return append(out, "--", *stdinPrompt)
 }
 
 // spec reads the flags into a run of kind with prompt: the payer from the

@@ -26,6 +26,8 @@ type fakeCatalog struct {
 	lenient bool
 	// nulls answers every list as null, as a careless server might.
 	nulls bool
+	// quoteDown answers every quote 503 unavailable.
+	quoteDown bool
 
 	// What the CLI sent.
 	modelQueries []string
@@ -283,6 +285,10 @@ func (f *fake) handleQuote(w http.ResponseWriter, r *http.Request) {
 	c := f.cat
 	if !f.signedIn(r) {
 		reply(w, http.StatusUnauthorized, map[string]string{"error": agentapi.ErrSignIn})
+		return
+	}
+	if c.quoteDown {
+		reply(w, http.StatusServiceUnavailable, map[string]string{"error": agentapi.ErrUnavailable})
 		return
 	}
 	var req agentapi.QuoteRequest

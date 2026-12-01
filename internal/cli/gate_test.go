@@ -51,10 +51,33 @@ var gateProbe = &Command{
 	},
 }
 
+// runProbe stands for a run of #72 with the run grammar: "framy run-probe
+// <prompt> --model <id>" reads its prompt first, then passes the gate.
+var runProbe = &Command{
+	Name:    "run-probe",
+	Summary: "a run with a prompt that only passes the inspect gate",
+	Usage:   "framy run-probe <prompt> --model <id>",
+	Example: "framy run-probe \"a fox\" --model wan-3.0",
+	MaxArgs: -1,
+	Setup: func(fs *flag.FlagSet) Runner {
+		rf := addRunFlags(fs)
+		return func(ctx context.Context, x *Exec) (any, error) {
+			prompt, err := rf.prompt(x)
+			if err != nil {
+				return nil, err
+			}
+			if err := x.RequireInspected(ctx, rf.model.text, ""); err != nil {
+				return nil, err
+			}
+			return map[string]string{"ran": rf.model.text, "prompt": prompt}, nil
+		}
+	},
+}
+
 func withProbe(t *testing.T) {
 	t.Helper()
 	old := registry
-	registry = append(append([]*Command{}, registry...), gateProbe)
+	registry = append(append([]*Command{}, registry...), gateProbe, runProbe)
 	t.Cleanup(func() { registry = old })
 }
 
