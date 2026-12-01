@@ -50,6 +50,10 @@ func (s *siteStore) Offer(_ context.Context, id string) (catalog.Model, catalog.
 func (s *siteStore) Quote(context.Context, string, time.Time) (fx.Quote, error) {
 	return fx.Dollar, nil
 }
+func (s *siteStore) Card(context.Context, int64) (db.Card, error) { return db.Card{Name: "Ada"}, nil }
+func (s *siteStore) Spent(context.Context, int64) (map[string]db.Spent, error) {
+	return map[string]db.Spent{catalog.OpenRouter: {USD: 4.25, Last30DaysUSD: 1.5}}, nil
+}
 func (s *siteStore) Currency(context.Context, int64) (string, error)  { return "", nil }
 func (s *siteStore) UserLang(context.Context, int64) (string, error)  { return "en", nil }
 func (s *siteStore) Catalog(context.Context) ([]catalog.Model, error) { return s.models, nil }
@@ -77,7 +81,10 @@ func (q *siteQueue) Enqueue(_ context.Context, n jobs.New) (int64, bool, error) 
 	q.next++
 	id := 9000 + q.next
 	q.jobs = append(q.jobs, n)
-	q.data.add(n.UserID, api.State{ID: id, Status: jobs.Queued, Kind: n.Offer.Kind, Offer: n.Offer.ID, Surface: string(n.Surface)})
+	est := n.Estimate.USD
+	q.data.add(n.UserID, api.State{ID: id, Seq: 1, Status: jobs.Queued, Kind: n.Offer.Kind, Offer: n.Offer.ID, Model: n.Offer.ModelID,
+		Prompt: n.Prompt, Settings: n.Settings, Surface: string(n.Surface), EstimateUSD: &est, Estimate: n.Estimate,
+		CreatedAt: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)})
 	return id, true, nil
 }
 
@@ -115,7 +122,24 @@ func (q *siteQueue) EnqueueBatch(_ context.Context, ns []jobs.New) ([]int64, boo
 	return ids, true, nil
 }
 
-func (q *siteQueue) Cancel(context.Context, int64) error { return nil }
+// Cancel cancels a queued job as the queue does: a running one is
+// jobs.ErrRunning, one that ended stays.
+func (q *siteQueue) Cancel(_ context.Context, id int64) error {
+	d := q.data
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	st := d.states[id]
+	switch st.Status {
+	case jobs.Running:
+		return jobs.ErrRunning
+	case jobs.Queued, jobs.Draft:
+		at := time.Date(2026, 12, 1, 12, 5, 0, 0, time.UTC)
+		st.Status, st.FinishedAt = jobs.Cancelled, &at
+		st.Seq++
+		d.states[id] = st
+	}
+	return nil
+}
 
 // siteData is the person's files and jobs.
 type siteData struct {
@@ -208,6 +232,23 @@ func (d *siteData) Batch(_ context.Context, user, id int64) ([]api.State, error)
 		}
 	}
 	slices.SortFunc(out, func(a, b api.State) int { return int(a.ID - b.ID) })
+	return out, nil
+}
+
+// List is a page of the person's history: no draft, newest first.
+func (d *siteData) List(_ context.Context, user int64, f api.Filter) ([]api.State, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out []api.State
+	for id, st := range d.states {
+		if d.owners[id] == user && st.Status != jobs.Draft && (f.Before == 0 || id < f.Before) {
+			out = append(out, st)
+		}
+	}
+	slices.SortFunc(out, func(a, b api.State) int { return int(b.ID - a.ID) })
+	if len(out) > f.Limit {
+		out = out[:f.Limit]
+	}
 	return out, nil
 }
 

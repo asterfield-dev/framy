@@ -1003,7 +1003,8 @@ type Connection struct {
 	Status   string  `json:"status"`
 	SpentUSD float64 `json:"spent_usd"`
 	Spent30d float64 `json:"spent_30d_usd"`
-	// LeftUSD is what the provider says is left on the key: OpenRouter only.
+	// LeftUSD is what the provider says is left on the key: OpenRouter only,
+	// and absent for now (docs/agents.md, Paying).
 	LeftUSD *float64 `json:"left_usd,omitempty"`
 }
 

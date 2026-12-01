@@ -42,6 +42,15 @@ type Jobs interface {
 	ByKey(ctx context.Context, key string) (int64, bool, error)
 	// Links are presigned links to the person's files.
 	Links(ctx context.Context, user int64, ids []int64) (map[int64]string, error)
+	// OpenStream follows jobs on one of the person's event streams, which
+	// the site's tabs count too.
+	OpenStream(user int64, jobIDs []int64) (*api.Stream, *api.Refusal)
+	// History is a page of the person's queued jobs, newest first.
+	History(ctx context.Context, user, before int64, limit int) ([]api.State, error)
+	// Cancel cancels a queued job: jobs.ErrRunning once it started.
+	Cancel(ctx context.Context, id int64) error
+	// AccountOf is the person's name, keys, spending and files.
+	AccountOf(r *http.Request, user int64) (api.Account, error)
 }
 
 // Codes the agent API answers beside the contract's own, as the site's API
@@ -54,6 +63,7 @@ const (
 	codeUnknownInput = "unknown_input"
 	codeCannotCont   = "cannot_continue"
 	codeFreeLimit    = "free_limit"
+	codeJobRunning   = "job_running"
 	codeNotFound     = "not_found"
 	codePriceChanged = "price_changed"
 )
