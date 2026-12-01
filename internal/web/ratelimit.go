@@ -64,6 +64,9 @@ const (
 	ClassHook Class = "hook"
 	// ClassHealth is /healthz, which pings the database.
 	ClassHealth Class = "health"
+	// ClassCLI is the builds of the framy CLI, /cli/<version>/<name>: about
+	// 7 MB each, so one address cannot take the home server's uplink.
+	ClassCLI Class = "cli"
 )
 
 // classOfPath gives a route its class from its path when Limit does not.
@@ -125,6 +128,7 @@ func DefaultLimits() Limits {
 		ClassJob:         {IP: perMinute(20, 20), Person: perMinute(10, 10)},
 		ClassHook:        {IP: perSecond(20, 100)},
 		ClassHealth:      {IP: perSecond(1, 10)},
+		ClassCLI:         {IP: perMinute(30, 20)},
 	}
 }
 

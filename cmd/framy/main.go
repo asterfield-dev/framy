@@ -339,6 +339,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	}
 	mountSite(site, siteRoutes{
 		app: app, signIn: signIn, health: http.HandlerFunc(checks.Public), connect: connector, share: share, api: jobAPI, agent: agentAPI,
+		cli:   web.NewCLI(web.CLIConfig{Dir: cfg.CLIDir, Version: version, SiteURL: cfg.SiteURL, Log: log.With("component", "cli")}),
 		hooks: cfg.Hooks, pool: store.Pool(), queue: queue, log: log,
 	})
 
