@@ -463,12 +463,17 @@ func (r *runFlags) payer(x *Exec) (string, error) {
 		}
 		return s.Pay(), nil
 	}
+	return parsePay(r.pay.text)
+}
+
+// parsePay reads --pay: one source.
+func parsePay(text string) (string, error) {
 	for _, p := range payers {
-		if strings.EqualFold(strings.TrimSpace(r.pay.text), p) {
+		if strings.EqualFold(strings.TrimSpace(text), p) {
 			return p, nil
 		}
 	}
-	f := usageError("--pay is %s, not %q", orList(payers), r.pay.text).hint("framy status")
+	f := usageError("--pay is %s, not %q", orList(payers), text).hint("framy status")
 	f.Field = "pay"
 	for _, p := range payers {
 		f.Allowed = append(f.Allowed, p)

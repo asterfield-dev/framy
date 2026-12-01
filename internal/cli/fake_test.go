@@ -344,8 +344,9 @@ type harness struct {
 	// noHome runs without $HOME and without the test's folders, as a
 	// sandbox does: the CLI has no folder of its own.
 	noHome bool
-	// heartbeat is Env.Heartbeat.
+	// heartbeat is Env.Heartbeat; rand is Env.Rand.
 	heartbeat time.Duration
+	rand      io.Reader
 }
 
 func newHarness(t *testing.T) *harness {
@@ -419,6 +420,7 @@ func (h *harness) run(args ...string) result {
 			return nil
 		},
 		Heartbeat: h.heartbeat,
+		Rand:      h.rand,
 	}
 	if h.noHome {
 		env.Paths, env.Home = nil, ""

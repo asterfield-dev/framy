@@ -70,6 +70,9 @@ func (x *Exec) fetchRun(ctx context.Context, c *client.Client, r agentapi.Run, d
 	type want struct {
 		file agentapi.File
 		path string
+		// side is the sidecar to write beside a result; nil for the joined
+		// clip, which belongs to no result.
+		side *agentapi.Sidecar
 	}
 	var all []want
 	for i, f := range r.Results {
@@ -77,10 +80,11 @@ func (x *Exec) fetchRun(ctx context.Context, c *client.Client, r agentapi.Run, d
 		if n <= 0 {
 			n = i + 1
 		}
-		all = append(all, want{f, filepath.Join(dir, resultName(r.ID, n, f.ContentType))})
+		side := sidecarOf(r, f, n)
+		all = append(all, want{f, filepath.Join(dir, resultName(r.ID, n, f.ContentType)), &side})
 	}
 	if r.Joined != nil {
-		all = append(all, want{*r.Joined, filepath.Join(dir, joinedName(r.ID, r.Joined.ContentType))})
+		all = append(all, want{*r.Joined, filepath.Join(dir, joinedName(r.ID, r.Joined.ContentType)), nil})
 	}
 	if len(all) == 0 {
 		return []string{}, "", nil
@@ -115,6 +119,13 @@ func (x *Exec) fetchRun(ctx context.Context, c *client.Client, r agentapi.Run, d
 		}
 		if err != nil {
 			return files, joined, downloadFailure(err, filepath.Base(wf.path))
+		}
+		if wf.side != nil {
+			// The sidecar goes where the file is, whether this command
+			// fetched it or found it.
+			if err := writeSidecar(filepath.Join(dir, sidecarName(r.ID, wf.side.Result)), *wf.side); err != nil {
+				return files, joined, err
+			}
 		}
 		if r.Joined != nil && i == len(all)-1 {
 			joined = wf.path

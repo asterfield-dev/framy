@@ -14,6 +14,7 @@ package cli
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"flag"
 	"fmt"
@@ -86,6 +87,8 @@ type Env struct {
 	// Heartbeat is how often a command that waits writes a heartbeat
 	// line; 0 is every 30 s.
 	Heartbeat time.Duration
+	// Rand is where framy vary's seeds come from; nil is crypto/rand.
+	Rand io.Reader
 }
 
 // OSEnv is the environment of this process.
@@ -143,6 +146,9 @@ func (e *Env) fill() {
 	}
 	if e.OpenURL == nil {
 		e.OpenURL = openURL
+	}
+	if e.Rand == nil {
+		e.Rand = rand.Reader
 	}
 }
 

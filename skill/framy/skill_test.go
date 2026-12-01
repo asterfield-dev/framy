@@ -298,13 +298,14 @@ func problems(t *testing.T, c contract, body string) []string {
 
 // pathRoots are the JSON objects a dotted name in the skill starts from:
 // error.card is the card in the error of the envelope, charge.free the
-// free flag of a run's charge. data is the run that --no-wait gives.
+// free flag of a run's charge. data is the RunResult that --no-wait gives:
+// the run is data.run.
 var pathRoots = map[string]reflect.Type{
 	"error":  reflect.TypeOf(agentapi.CLIError{}),
 	"plan":   reflect.TypeOf(agentapi.Plan{}),
 	"charge": reflect.TypeOf(agentapi.Charge{}),
 	"run":    reflect.TypeOf(agentapi.Run{}),
-	"data":   reflect.TypeOf(agentapi.Run{}),
+	"data":   reflect.TypeOf(agentapi.RunResult{}),
 }
 
 // extraKeys are the keys of error.extra that the CLI writes.

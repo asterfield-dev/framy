@@ -151,6 +151,20 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   downloads its results, `framy jobs` lists the person's runs
   (`--running` for queued and running together), and `framy cancel`
   cancels a run's queued jobs.
+- **A result can be made again, or with new seeds, from its sidecar.**
+  Beside every result the CLI downloads, `<run>-<n>.framy.json` says how it
+  was made: the model, the prompt, the seed, every field, the payer asked
+  for, what the run cost and who paid, and the files it came from by id.
+  `framy again <run>` sends the same request, the seed included;
+  `framy vary <run> --count 4` sends it in four runs, each with a new random
+  seed of its own, so every result has a seed it can be made again with.
+  Either takes the sidecar in place of the run's id, and `--dry-run` gives
+  the plan and its price first, the price of all four for a vary. Both
+  quote, stop at a plan the server would refuse, pass the inspect gate and
+  start with the payer and price the plan showed; the payer is the run's own
+  unless `--pay` names another, and the results go to Telegram only with
+  `--deliver`. `again` run twice on purpose makes two runs, and the same
+  command after a lost answer gets the run the first one started.
 - **Agents sign in with a device code.** `framy login` asks for a code, the
   person confirms it on the site, and the CLI gets a token of its own
   (`fy_…`) that lasts 90 days from its last use. The token reaches only the
