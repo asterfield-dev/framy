@@ -113,13 +113,19 @@ release itself says it was not checked.
 A release run that failed can be started again. When the image of its tag is
 already in GHCR, the run builds nothing: it keeps that image and its digest and
 only writes the notes and the GitHub Release, a draft left by a failed run
-included, with the same files uploaded over the same names. A new build would carry another
-date and that day's packages, and move the tag away from the digest production
-may already pin. An image that turned out wrong is followed by the next cut,
-never rebuilt under its tag. A run that failed in the media tests or the scan
-of its image, or before its Release was published, gave that image no tag: it
-stays in GHCR by its digest alone, nothing points at it, and the next run
-builds again.
+included, with the same files uploaded over the same names. A new build would
+carry that day's packages and move the tag away from the digest production may
+already pin. An image that turned out wrong is followed by the next cut, never
+rebuilt under its tag. A run that failed in the media tests or the scan of its
+image, or before its Release was published, gave that image no tag: it stays in
+GHCR by its digest alone, nothing points at it, and the next run builds again.
+
+A run that failed after publishing the Release, in tagging the image, also
+builds again. The CLI comes out with the same bytes: its date is the commit's,
+not the run's, and the Go image and modules are pinned. A published Release's
+files are never replaced, since installs and `framy update` may already check
+against them. The run compares the Release's `SHA256SUMS` with the new image's,
+uploads nothing when they match, and stops with an error when they differ.
 
 ## The CLI on the Release
 
@@ -140,7 +146,8 @@ a released version whose Release has none. So the release workflow:
    (`.github/scripts/cli-from-image.sh`);
 3. creates the Release as a draft with them, compares the Release's
    `SHA256SUMS` and file sizes with the image's, publishes it, and only then
-   tags the image. A run started again uploads the same files over them.
+   tags the image. A run started again replaces the files of a draft only;
+   those of a published Release must match the image's, or the run stops.
 
 They come from the image, not from a build of their own, so they are the bytes
 its site serves.

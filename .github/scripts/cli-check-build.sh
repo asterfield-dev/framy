@@ -3,7 +3,10 @@
 # Checks one build of the framy CLI without running it: the system it is
 # for, no cgo and -trimpath from what Go wrote into it (go version -m), and
 # the version its -X main.version put in its data. Go records no ldflags of
-# a -trimpath build, so the version is looked for as the bytes it is. For
+# a -trimpath build, so the version is looked for as the bytes it is, and
+# exactly: the linker puts the -X string between NULs, so v1.0.0 must stand
+# alone between two, and v1.0.0-rc.1 or crypto/internal/entropy/v1.0.0 is
+# not it. For
 # the builds the runner cannot run (cli-smoke.sh, cli-from-image.sh). Needs
 # go.
 #
@@ -27,8 +30,11 @@ fail=""
 [ "$(setting GOARCH)" = "$arch" ] || fail="$fail GOARCH=$(setting GOARCH), not $arch;"
 [ "$(setting CGO_ENABLED)" = 0 ] || fail="$fail CGO_ENABLED=$(setting CGO_ENABLED);"
 [ "$(setting -trimpath)" = true ] || fail="$fail not -trimpath;"
-if [ "$version" != dev ] && ! LC_ALL=C grep -aqF "v$version" "$file"; then
-  fail="$fail no v$version in it;"
+# Every NUL a line end: the version must be a line of its own. grep -c
+# reads it all, so tr ends without a broken pipe that pipefail would see.
+if [ "$version" != dev ]; then
+  found="$(LC_ALL=C tr '\0' '\n' <"$file" | LC_ALL=C grep -acxF -- "v$version" || :)"
+  [ "${found:-0}" -gt 0 ] || fail="$fail no v$version in it;"
 fi
 if [ -n "$fail" ]; then
   echo "$(basename "$file"):$fail"

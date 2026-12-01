@@ -89,7 +89,10 @@ jobs:
             exit 1
           fi
           echo "commit=${commit}" >>"$GITHUB_OUTPUT"
-          echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$GITHUB_OUTPUT"
+          # The commit's own time, not the run's: a run started again builds
+          # the CLI with the same bytes (-X main.date), as -trimpath and the
+          # Go image's digest keep the rest the same.
+          echo "date=$(TZ=UTC0 git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd "${commit}")" >>"$GITHUB_OUTPUT"
           echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >>"$GITHUB_OUTPUT"
 
       - name: Extract changelog section
@@ -261,7 +264,21 @@ jobs:
           if [ -n "${CLI_DIR}" ]; then
             files=("${CLI_DIR}"/*)
           fi
-          if gh release view "${TAG}" --json isDraft >/dev/null 2>&1; then
+          if draft="$(gh release view "${TAG}" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            # A published Release's files may already be what a stack
+            # serves and checks against: they are never replaced. The same
+            # files need no upload; other ones stop the run.
+            if [ "${draft}" = false ] && [ -n "${CLI_DIR}" ] &&
+              gh release view "${TAG}" --json assets --jq '.assets[].name' | grep -qxF SHA256SUMS; then
+              published="$(mktemp -d)"
+              gh release download "${TAG}" --pattern SHA256SUMS --dir "${published}"
+              if ! cmp -s "${published}/SHA256SUMS" "${CLI_DIR}/SHA256SUMS"; then
+                echo "::error::${TAG} is published with a CLI whose SHA256SUMS differs from this image's. Stacks and installs check against the published files, so they are not replaced. Deploy the image the published Release came from, or release the next version."
+                diff "${published}/SHA256SUMS" "${CLI_DIR}/SHA256SUMS" || true
+                exit 1
+              fi
+              files=()
+            fi
             gh release edit "${TAG}" --title "${TAG}" --notes-file "${NOTES_FILE}" "${flags[@]}"
             if [ "${#files[@]}" -gt 0 ]; then
               gh release upload "${TAG}" "${files[@]}" --clobber

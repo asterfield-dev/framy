@@ -159,7 +159,10 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - **Deploy a version only once its GitHub Release has `SHA256SUMS`**
   (docs/releases.md, The CLI on the Release). The release workflow now
   publishes the Release with the CLI attached and checked before it tags the
-  image, so a tag never exists without its files.
+  image, so a tag never exists without its files. The builds carry the
+  commit's time, not the run's, so a run started again makes the same bytes.
+  A published Release's files are never replaced: a run whose builds differ
+  from them stops with an error.
 - **`CLI_DIR`** names the folder of the CLI's builds; the default is the
   image's `/usr/share/framy/cli`, and nothing on the host changes.
 
