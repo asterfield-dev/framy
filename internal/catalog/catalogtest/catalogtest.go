@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package catalogtest builds the catalog for tests of the packages that read
-// it: OpenRouter's answers of 27 October 2026 (internal/catalog/testdata)
-// and the embedded catalog files, as the sync builds it. Runs lists the
-// runs of an offer that a test pushes through a step of a job, one per value
-// of every field and per role.
+// it: OpenRouter's answers of 27 October 2026 (internal/catalog/testdata),
+// the /models/{id}/endpoints of every video model and of the free variant
+// as OpenRouter gave them on 1 December 2026, and the embedded catalog
+// files, as the sync builds it. Runs lists the runs of an offer that a test
+// pushes through a step of a job, one per value of every field and per role.
 package catalogtest
 
 import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -32,25 +34,71 @@ var (
 	err   error
 )
 
-// Built is the catalog built from the fixtures, made once. Seedance 2.5
-// lists -1 among its lengths, as OpenRouter has since November: the model
-// picks the length.
+// When is the day the fixtures were read, the time a build is made at.
+var When = time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC)
+
+// Built is the catalog built from the fixtures with no catalog before, made
+// once. Seedance 2.5 lists -1 among its lengths, as OpenRouter has since
+// November: the model picks the length.
 func Built(t testing.TB) (catalog.Snapshot, catalog.Files) {
 	t.Helper()
-	once.Do(func() { snap, files, err = build() })
+	once.Do(func() {
+		files, err = catalog.LoadFiles(catalogfiles.FS)
+		if err != nil {
+			return
+		}
+		srv := server(nil)
+		defer srv.Close()
+		snap, err = build(srv, files, nil)
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return snap, files
 }
 
-func build() (catalog.Snapshot, catalog.Files, error) {
+// Build builds the catalog from the fixtures after prior, the catalog
+// before (nil for none), as the sync does, with the paths in fail answering
+// 503: "/api/v1/models/google/veo-3.1/endpoints" fails Veo's upstream.
+func Build(t testing.TB, prior []catalog.Model, fail ...string) catalog.Snapshot {
+	t.Helper()
+	f, err := catalog.LoadFiles(catalogfiles.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := server(fail)
+	defer srv.Close()
+	out, err := build(srv, f, prior)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// server serves the fixtures, the paths in fail with 503.
+func server(fail []string) *httptest.Server {
 	_, here, _, _ := runtime.Caller(0)
 	fixtures := filepath.Join(filepath.Dir(here), "..", "testdata", "openrouter")
 	listing := map[string]string{"/api/v1/models": "models.json", "/api/v1/images/models": "images.json", "/api/v1/videos/models": "videos.json"}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if slices.Contains(fail, r.URL.Path) {
+			http.Error(w, "down", http.StatusServiceUnavailable)
+			return
+		}
 		if name, ok := listing[r.URL.Path]; ok {
 			http.ServeFile(w, r, filepath.Join(fixtures, name))
+			return
+		}
+		if rest, ok := strings.CutPrefix(r.URL.Path, "/api/v1/models/"); ok {
+			// /models/{id}/endpoints: the video models' and the free
+			// variant's. An image model has none, so no discount is read.
+			id, ok := strings.CutSuffix(rest, "/endpoints")
+			name := filepath.Join(fixtures, "model-endpoints", strings.NewReplacer("/", "_", ":", "_").Replace(id)+".json")
+			if _, err := os.Stat(name); !ok || err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			http.ServeFile(w, r, name)
 			return
 		}
 		id, ok := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/images/models/"), "/endpoints")
@@ -60,10 +108,13 @@ func build() (catalog.Snapshot, catalog.Files, error) {
 		}
 		http.ServeFile(w, r, filepath.Join(fixtures, "endpoints", strings.ReplaceAll(id, "/", "_")+".json"))
 	}))
-	defer srv.Close()
-	up, err := (&catalog.OpenRouterSource{Base: srv.URL + "/api/v1", HTTP: srv.Client(), Parallel: 4}).Fetch(context.Background())
+}
+
+func build(srv *httptest.Server, f catalog.Files, prior []catalog.Model) (catalog.Snapshot, error) {
+	src := &catalog.OpenRouterSource{Base: srv.URL + "/api/v1", HTTP: srv.Client(), Parallel: 4, Now: func() time.Time { return When }}
+	up, err := src.Fetch(context.Background())
 	if err != nil {
-		return catalog.Snapshot{}, catalog.Files{}, err
+		return catalog.Snapshot{}, err
 	}
 	for i, of := range up.Offers {
 		if of.ID == "openrouter:bytedance/seedance-2.5" {
@@ -78,26 +129,12 @@ func build() (catalog.Snapshot, catalog.Files, error) {
 			up.Offers[i] = of
 		}
 	}
-	f, err := catalog.LoadFiles(catalogfiles.FS)
-	if err != nil {
-		return catalog.Snapshot{}, catalog.Files{}, err
-	}
-	return catalog.Build(up, f, time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC)), f, nil
+	return catalog.BuildAfter(prior, up, f, When), nil
 }
 
 // Shown are the shown models with their shown offers, as the database
 // gives them.
-func Shown(models []catalog.Model) []catalog.Model {
-	var out []catalog.Model
-	for _, m := range models {
-		if !m.Shown() {
-			continue
-		}
-		m.Offers = slices.DeleteFunc(slices.Clone(m.Offers), func(of catalog.Offer) bool { return of.Hidden != "" })
-		out = append(out, m)
-	}
-	return out
-}
+func Shown(models []catalog.Model) []catalog.Model { return catalog.ShownModels(models) }
 
 // Case is one run of an offer.
 type Case struct {
@@ -106,11 +143,11 @@ type Case struct {
 }
 
 // Sample files of each medium, within every model's limits that the
-// fixtures have.
+// fixtures have: the ones a card's prices are taken with.
 var (
-	Picture = catalog.RunFile{Media: "image", Width: 1024, Height: 1024, Bytes: 300_000}
-	Clip    = catalog.RunFile{Media: "video", Width: 1280, Height: 720, Seconds: 5, Bytes: 4_000_000, FPS: 30}
-	Sound   = catalog.RunFile{Media: "audio", Seconds: 5, Bytes: 100_000}
+	Picture = catalog.SamplePicture
+	Clip    = catalog.SampleClip
+	Sound   = catalog.SampleSound
 )
 
 // Runs are the runs of an offer a card describes: one at the defaults, one
@@ -120,7 +157,7 @@ var (
 // cannot run without.
 func Runs(v catalog.Vocabulary, m catalog.Model, of catalog.Offer) []Case {
 	om := v.Map(m, of)
-	base := needed(m, of)
+	base := catalog.Needed(m, of)
 	with := func(name string, fields map[string]any, extra ...catalog.RunFile) Case {
 		return Case{Name: name, Run: catalog.Run{Fields: fields, Files: append(slices.Clone(base), extra...)}}
 	}
@@ -181,7 +218,7 @@ func Runs(v catalog.Vocabulary, m catalog.Model, of catalog.Offer) []Case {
 // up here. A pair the card rules out is a run Resolve refuses.
 func Pairs(v catalog.Vocabulary, m catalog.Model, of catalog.Offer) []Case {
 	om := v.Map(m, of)
-	base := needed(m, of)
+	base := catalog.Needed(m, of)
 	var out []Case
 	for i, f := range om.Fields {
 		for _, g := range om.Fields[i+1:] {
@@ -213,38 +250,6 @@ func valuesOf(f catalog.OfferField) []any {
 	return nil
 }
 
-// needed are the files a model cannot run without: a start frame, a
-// source, a reference picture.
-func needed(m catalog.Model, of catalog.Offer) []catalog.RunFile {
-	in := catalog.InputsOf(m, of)
-	var out []catalog.RunFile
-	switch img := in.Images; {
-	case img == nil || img.Min == 0:
-	case m.Kind == catalog.Video && img.Frames > 0:
-		f := Picture
-		f.Role = catalog.RoleStart
-		out = append(out, f)
-	default:
-		for range img.Min {
-			f := Picture
-			f.Role = catalog.RoleRef
-			out = append(out, f)
-		}
-	}
-	if v := in.Videos; v != nil && v.Min > 0 {
-		f := Clip
-		f.Role = catalog.RoleRef
-		if v.Role == catalog.RoleSource {
-			f.Role = catalog.RoleSource
-		}
-		if v.Secs != nil {
-			f.Seconds = within(f.Seconds, v.Secs.Min, v.Secs.Max)
-		}
-		out = append(out, f)
-	}
-	return out
-}
-
 func hasFrame(files []catalog.RunFile) bool {
 	return slices.ContainsFunc(files, func(f catalog.RunFile) bool { return f.Role == catalog.RoleStart })
 }
@@ -257,17 +262,6 @@ func clipOf(in catalog.Inputs, f catalog.RunFile) *catalog.ClipInputs {
 		return in.Audio
 	}
 	return nil
-}
-
-// within brings x into a span of seconds, where 0 is no bound.
-func within(x, lo, hi float64) float64 {
-	if lo > 0 && x < lo {
-		x = lo
-	}
-	if hi > 0 && x > hi {
-		x = hi
-	}
-	return x
 }
 
 func text(x any) string {
@@ -301,4 +295,15 @@ func Job(r catalog.Resolved, run catalog.Run, i int) jobs.Job {
 		})
 	}
 	return j
+}
+
+// within brings x into a span of seconds, where 0 is no bound.
+func within(x, lo, hi float64) float64 {
+	if lo > 0 && x < lo {
+		x = lo
+	}
+	if hi > 0 && x > hi {
+		x = hi
+	}
+	return x
 }

@@ -17,13 +17,28 @@ import (
 // sends, and so does the run of each free plan. A value the card offers
 // that the adapter refuses would be priced, then fail. So would a pair of
 // values (catalogtest.Pairs) that Resolve lets through and the adapter does
-// not.
+// not. The request is the one Submit builds: a free variant's where the job
+// goes there (freeRoute, freeRequest), and a video's own settings under its
+// one upstream (provider.options), whose tags are OpenRouter's.
 func TestEveryRunOfACardIsSent(t *testing.T) {
 	snap, files := catalogtest.Built(t)
 	v, models := files.Vocabulary, catalogtest.Shown(snap.Models)
+	var toFree, options int
+	upstreams := map[string]bool{}
 	send := func(j jobs.Job) error {
 		if j.Kind == catalog.Video {
-			_, err := videoRequest(j, "")
+			body, err := videoRequest(j, "")
+			if p, ok := body["provider"].(map[string]any); ok {
+				for tag := range p["options"].(map[string]any) {
+					options++
+					upstreams[tag] = true
+				}
+			}
+			return err
+		}
+		if r, ok := freeRoute(j, catalogtest.When); ok {
+			toFree++
+			_, err := freeRequest(j, r)
 			return err
 		}
 		_, err := imageRequest(j)
@@ -66,4 +81,8 @@ func TestEveryRunOfACardIsSent(t *testing.T) {
 	if runs < 300 {
 		t.Fatalf("only %d runs", runs)
 	}
+	if toFree < 10 || options < 30 || !upstreams["google-vertex"] {
+		t.Fatalf("%d jobs went to a free variant and %d sent a video's own settings, under %v", toFree, options, upstreams)
+	}
+	t.Logf("%d runs: %d jobs to a free variant, %d with a video's own settings under %v", runs, toFree, options, upstreams)
 }

@@ -22,14 +22,17 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   sync logs a parameter the vocabulary does not map (`catalog field not
   mapped`), so a new one shows up before an agent needs it, and one an offer
   cannot send yet (`catalog field cannot be sent`): a video's own setting on
-  OpenRouter, such as Veo's `negativePrompt`, while the catalog does not know
-  the one upstream it goes under.
+  OpenRouter, such as Kling's `negative_prompt`, while OpenRouter names no
+  one upstream it goes under. A read of that upstream that fails keeps the
+  one the catalog had, so one bad answer changes no card.
 - One function turns an agent's run into the job of an offer, in the
   composer's order (`catalog.Resolve`): the fast mode, the files by role,
   the fields, the free plan's locks, the frames and the length the files
   allow, the defaults, and every field read back with where its value came
-  from. A card's prices come from it, and the quote and the runs will. The
-  site's frames and length now come from the same functions
+  from: the agent, a default, an input (Veo's 8 s from a picture), the free
+  plan, or `derived`, chosen to go with another field the agent set (16:9
+  for `--res 4K`). A card's prices come from it, and the quote and the runs
+  will. The site's frames and length now come from the same functions
   (`catalog.FillFrames`, `catalog.FitDuration`), with the site unchanged.
 - GPT Image on OpenAI says in the catalog that `output_compression` goes
   only with JPEG or WebP, and that a transparent background needs PNG or
@@ -40,15 +43,18 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   fields with their values, defaults and the price of each value (with the
   offer it is priced on and, in `at`, any field it is priced at that is not
   the card's default, such as 4K at 16:9), the pairs of aspect and res that
-  exist, and its rules as sentences made from the catalog's data; its
-  `card_version` changes only when what an agent must know changes. The
-  list filters by `kind`, `can`, `free` and `max_usd` and sorts by `price`,
-  `time` or `name`, the catalog's suggestions first.
+  exist, and its rules as sentences made from the catalog's data. A model
+  that cannot run without files, such as an edit model, is priced with the
+  fewest it takes, and its prices name them in `at` (`{"ref": 1}`). A
+  card's `card_version` changes only when what an agent must know changes.
+  The list filters by `kind`, `can`, `free` and `max_usd` and sorts by
+  `price`, `time` or `name`, the catalog's suggestions first.
 - Every shown model has a short id, the part of its id after the slash
   (`veo-3.1`), unless the overlay names another (`short_id`). When two shown
   models would share one, the one the overlay names keeps it, else the one
-  OpenRouter listed first; the other gets none, the sync says so, and the
-  catalog is still saved.
+  that held it in the catalog before, else the one OpenRouter listed first;
+  the other gets none, the sync says so, and the catalog is still saved. A
+  model shown again after a while takes no short id back.
 - `framy_agent_requests_total{route}` counts the agent API's requests.
 
 ### Fixed

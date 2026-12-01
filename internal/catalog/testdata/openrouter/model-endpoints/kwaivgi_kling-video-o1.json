@@ -1,0 +1,21 @@
+{
+ "data": {
+  "id": "kwaivgi/kling-video-o1",
+  "name": "Kling: Video O1",
+  "created": 1776704777,
+  "description": "Kling Video O1 is a video generation model from Kuaishou. It supports text and image inputs with video output, enabling text-to-video and image-to-video workflows. It is suited for cinematic...",
+  "architecture": {
+   "tokenizer": "Other",
+   "instruct_type": null,
+   "modality": "text+image->video",
+   "input_modalities": [
+    "text",
+    "image"
+   ],
+   "output_modalities": [
+    "video"
+   ]
+  },
+  "endpoints": []
+ }
+}

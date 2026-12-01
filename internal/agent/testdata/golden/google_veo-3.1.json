@@ -13,7 +13,7 @@
     "label": "$2.40"
   },
   "free": false,
-  "card_version": "68806b83097a6b00",
+  "card_version": "ab330eab4213e68c",
   "pay": [
     {
       "source": "openrouter",
@@ -190,6 +190,11 @@
       "min": 0,
       "max": 2147483647,
       "default_from": "provider"
+    },
+    {
+      "name": "avoid",
+      "type": "text",
+      "default_from": "provider"
     }
   ],
   "rules": [
@@ -198,9 +203,6 @@
     "--end needs --start.",
     "Without --aspect, aspect follows the shape of the first input.",
     "Each result of --count is a job of its own, charged on its own."
-  ],
-  "unmapped": [
-    "negativePrompt"
   ],
   "example": "framy video \"a red fox trots through fresh snow at dawn, the camera follows\" --model veo-3.1"
 }

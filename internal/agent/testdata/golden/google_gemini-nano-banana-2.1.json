@@ -144,7 +144,10 @@
           "max_usd": 0.035304,
           "shown": 0.035304,
           "label": "about $0.036",
-          "offer": "gemini:gemini-nano-banana-2.1"
+          "offer": "gemini:gemini-nano-banana-2.1",
+          "at": {
+            "ref": 1
+          }
         },
         "low": {
           "kind": "about",
@@ -152,7 +155,10 @@
           "max_usd": 0.034044,
           "shown": 0.034044,
           "label": "about $0.035",
-          "offer": "gemini:gemini-nano-banana-2.1"
+          "offer": "gemini:gemini-nano-banana-2.1",
+          "at": {
+            "ref": 1
+          }
         },
         "max": {
           "kind": "about",
@@ -160,7 +166,10 @@
           "max_usd": 0.036984,
           "shown": 0.036984,
           "label": "about $0.037",
-          "offer": "gemini:gemini-nano-banana-2.1"
+          "offer": "gemini:gemini-nano-banana-2.1",
+          "at": {
+            "ref": 1
+          }
         },
         "medium": {
           "kind": "about",
@@ -168,7 +177,10 @@
           "max_usd": 0.034464,
           "shown": 0.034464,
           "label": "about $0.035",
-          "offer": "gemini:gemini-nano-banana-2.1"
+          "offer": "gemini:gemini-nano-banana-2.1",
+          "at": {
+            "ref": 1
+          }
         }
       },
       "sources": [

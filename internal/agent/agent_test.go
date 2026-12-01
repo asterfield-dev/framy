@@ -502,7 +502,7 @@ func TestTheVocabularyIsTheContracts(t *testing.T) {
 		agentapi.ExitCode(catalog.CodeCannotContinue) != agentapi.ExitRefused {
 		t.Fatal("the mapping's error codes are not the contract's")
 	}
-	if catalog.SetByYou != agentapi.SetByYou || catalog.SetByPlan != agentapi.SetByPlan || catalog.DefaultFromFramy != agentapi.SetByDefault ||
+	if catalog.SetByYou != agentapi.SetByYou || catalog.SetByPlan != agentapi.SetByPlan || catalog.SetByDerived != agentapi.SetByDerived || catalog.DefaultFromFramy != agentapi.SetByDefault ||
 		catalog.DefaultFromInput != agentapi.SetByInput || catalog.DefaultFromProvider != agentapi.SetByProvider {
 		t.Fatal("where a value came from is not in the contract's words")
 	}
@@ -582,5 +582,88 @@ func TestAPriceSaysWhatItIsAt(t *testing.T) {
 	}
 	if e := prices["4K"]; e.Offer != prices["2K"].Offer {
 		t.Errorf("4K on %s, 2K on %s", e.Offer, prices["2K"].Offer)
+	}
+}
+
+// A model that cannot run without files keeps its price: the card prices it
+// with the fewest it takes and says so in at, and every shown offer
+// resolves at its defaults. The five here need a picture as --ref; their
+// prices were exact on ef364304, and these fields changed the price.
+func TestAModelThatNeedsFilesKeepsItsPrice(t *testing.T) {
+	snap, v := fixture(t)
+	models := shownOnly(snap.Models)
+	cv := build(models, v)
+	for id, pricing := range map[string][]string{
+		"krea/k3-edit":                         {"res", "count"},
+		"recraft/recraft-v4-styles":            {"count"},
+		"recraft/recraft-v4-styles-pro":        {"count"},
+		"recraft/recraft-v4-styles-vector":     {"count"},
+		"recraft/recraft-v4-styles-pro-vector": {"count"},
+	} {
+		vw := cv.byID[id]
+		if vw == nil {
+			t.Fatalf("%s is not shown", id)
+		}
+		e := vw.infoFor(payer{}, nil).Price
+		if e == nil || e.Kind != agentapi.EstimateExact || !maps.Equal(e.At, map[string]any{agentapi.RoleRef: 1}) {
+			t.Errorf("%s: price %+v", id, e)
+		}
+		var got []string
+		for _, f := range vw.card.Fields {
+			if f.Pricing {
+				got = append(got, f.Name)
+				for value, p := range f.Prices {
+					if p.At[agentapi.RoleRef] != 1 {
+						t.Errorf("%s: %s %s is at %v", id, f.Name, value, p.At)
+					}
+				}
+			}
+		}
+		if !slices.Equal(got, pricing) {
+			t.Errorf("%s: pricing fields %v, want %v", id, got, pricing)
+		}
+		if !slices.Contains(vw.card.Rules, "The prices on this card are for a 1024x1024 picture as --ref.") {
+			t.Errorf("%s: rules %q", id, vw.card.Rules)
+		}
+	}
+	b := builder{v: v, models: models}
+	for _, m := range models {
+		for _, of := range m.Offers {
+			if _, _, _, ok := b.estimate(m, of, nil, nil); !ok {
+				t.Errorf("%s does not resolve at its defaults", of.ID)
+			}
+		}
+	}
+}
+
+// One failed read of a video's endpoints changes nothing an agent sees: the
+// build carries Veo's upstream over from the catalog before, so --avoid
+// stays on its card and card_version stays. With no catalog before, the
+// field goes, as it would on a first sync.
+func TestAFailedEndpointsReadKeepsTheCard(t *testing.T) {
+	_, v := fixture(t)
+	const veo, failing = "google/veo-3.1", "/api/v1/models/google/veo-3.1/endpoints"
+	cardOf := func(snap catalog.Snapshot) agentapi.Card {
+		t.Helper()
+		vw := build(shownOnly(snap.Models), v).byID[veo]
+		if vw == nil {
+			t.Fatalf("%s is not shown", veo)
+		}
+		return vw.card
+	}
+	avoids := func(c agentapi.Card) bool {
+		return slices.ContainsFunc(c.Fields, func(f agentapi.CardField) bool { return f.Name == agentapi.FieldAvoid })
+	}
+	before := catalogtest.Build(t, nil)
+	want := cardOf(before)
+	if !avoids(want) {
+		t.Fatal("Veo has no --avoid with its upstream read")
+	}
+	after := cardOf(catalogtest.Build(t, catalogtest.Shown(before.Models), failing))
+	if after.CardVersion != want.CardVersion || !avoids(after) {
+		t.Errorf("after a failed read: version %s, want %s; --avoid %v", after.CardVersion, want.CardVersion, avoids(after))
+	}
+	if first := cardOf(catalogtest.Build(t, nil, failing)); avoids(first) || first.CardVersion == want.CardVersion {
+		t.Errorf("a first sync with the read failed keeps --avoid")
 	}
 }

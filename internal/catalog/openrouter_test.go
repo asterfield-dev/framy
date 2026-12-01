@@ -17,7 +17,9 @@ import (
 )
 
 // The fixtures are OpenRouter's answers of 27 October 2026, descriptions cut
-// short: the three listings and the endpoints of every image model.
+// short: the three listings and the endpoints of every image model; and its
+// answers of 1 December 2026 on /models/{id}/endpoints for every video model
+// and for the free variant.
 const fixtures = "testdata/openrouter"
 
 // fixtureServer serves the fixtures; override replaces a path's answer.
@@ -38,8 +40,8 @@ func fixtureServer(t *testing.T, override map[string]http.HandlerFunc) *httptest
 			return
 		}
 		if rest, ok := strings.CutPrefix(r.URL.Path, "/api/v1/models/"); ok {
-			// /models/{id}/endpoints, kept only for the free variants: a
-			// model with no file has no discount read.
+			// /models/{id}/endpoints, kept for the video models and the
+			// free variant: an image model has no file, so no discount read.
 			id, ok := strings.CutSuffix(rest, "/endpoints")
 			name := filepath.Join(fixtures, "model-endpoints", strings.NewReplacer("/", "_", ":", "_").Replace(id)+".json")
 			if _, err := os.Stat(name); !ok || err != nil {
@@ -326,6 +328,9 @@ func TestFetchReadsDiscounts(t *testing.T) {
 		// A discount of 150% is a broken answer, not a free model.
 		"/api/v1/models/alibaba/wan-3.0/endpoints": answer(
 			`{"data":{"endpoints":[{"tag":"alibaba","pricing":{"discount":1.5}}]}}`),
+		"/api/v1/models/google/veo-3.1-fast/endpoints": func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "down", http.StatusServiceUnavailable)
+		},
 	})
 	up, err := source(srv).Fetch(context.Background())
 	if err != nil {
@@ -336,12 +341,23 @@ func TestFetchReadsDiscounts(t *testing.T) {
 		t.Fatalf("heygen discount = %v, want 0.5", heygen.Routes[0].Discount)
 	}
 	// A video model's one upstream names its route, so its own options can
-	// be addressed; one whose upstreams were not read stays unnamed.
+	// be addressed; one whose upstreams were not read stays unnamed and is
+	// named in NoUpstream, and one with no upstream listed (Kling, gone from
+	// OpenRouter) stays unnamed but was read.
 	if r := heygen.Routes[0]; r.Upstream != "heygen" || r.Provider != "" {
 		t.Errorf("heygen's route is %+v", r)
 	}
-	if u := offerByID(t, up.Offers, "openrouter:google/veo-3.1").Routes[0].Upstream; u != "" {
-		t.Errorf("veo's unread route is under %q", u)
+	if u := offerByID(t, up.Offers, "openrouter:google/veo-3.1").Routes[0].Upstream; u != "google-vertex" {
+		t.Errorf("veo's route is under %q", u)
+	}
+	if u := offerByID(t, up.Offers, "openrouter:google/veo-3.1-fast").Routes[0].Upstream; u != "" {
+		t.Errorf("veo fast's unread route is under %q", u)
+	}
+	if u := offerByID(t, up.Offers, "openrouter:kwaivgi/kling-v3.0-pro").Routes[0].Upstream; u != "" {
+		t.Errorf("kling's route is under %q", u)
+	}
+	if !slices.Equal(up.NoUpstream, []string{"openrouter:google/veo-3.1-fast"}) {
+		t.Errorf("no upstream read for %v", up.NoUpstream)
 	}
 	flash := offerByID(t, up.Offers, "openrouter:google/gemini-3.1-flash-image")
 	got := map[string]float64{}
@@ -355,19 +371,27 @@ func TestFetchReadsDiscounts(t *testing.T) {
 	if d := offerByID(t, up.Offers, "openrouter:alibaba/wan-3.0").Routes[0].Discount; d != 0 {
 		t.Fatalf("wan 3.0 discount = %v from an answer of 1.5, want none", d)
 	}
-	// The fixtures have no /models/{id}/endpoints: every other offer is
-	// named as unread, and keeps its listed price.
-	for _, id := range []string{"openrouter:heygen/heygen-video-1", "openrouter:google/gemini-3.1-flash-image", "openrouter:alibaba/wan-3.0"} {
-		if slices.Contains(up.NoDiscount, id) {
-			t.Fatalf("%s is named as unread", id)
+	// The fixtures have /models/{id}/endpoints only for the video models:
+	// every image offer but the one answered here is named as unread, and
+	// keeps its listed price, as is Veo 3.1 Fast, whose read failed.
+	read := 0
+	for _, of := range up.Offers {
+		if of.Kind == Video || of.ID == "openrouter:google/gemini-3.1-flash-image" {
+			read++
+		}
+		if slices.Contains(up.NoDiscount, of.ID) == (of.Kind == Video || of.ID == "openrouter:google/gemini-3.1-flash-image") &&
+			of.ID != "openrouter:google/veo-3.1-fast" {
+			t.Errorf("%s: read is %v", of.ID, !slices.Contains(up.NoDiscount, of.ID))
 		}
 	}
-	if len(up.NoDiscount) != len(up.Offers)-3 {
-		t.Fatalf("%d offers unread, want %d", len(up.NoDiscount), len(up.Offers)-3)
+	if len(up.NoDiscount) != len(up.Offers)-read+1 {
+		t.Fatalf("%d offers unread, want %d", len(up.NoDiscount), len(up.Offers)-read+1)
 	}
+	// Discounts of 1 December 2026: HeyGen 50%, Wan 3.0 Prime 30%.
+	discounted := map[string]bool{"openrouter:heygen/heygen-video-1": true, "openrouter:google/gemini-3.1-flash-image": true, "openrouter:alibaba/wan-3.0-prime": true}
 	for _, of := range up.Offers {
 		for _, r := range of.Routes {
-			if r.Discount != 0 && of.ID != "openrouter:heygen/heygen-video-1" && of.ID != "openrouter:google/gemini-3.1-flash-image" {
+			if r.Discount != 0 && !discounted[of.ID] {
 				t.Fatalf("%s has a discount of %v from nowhere", of.ID, r.Discount)
 			}
 		}

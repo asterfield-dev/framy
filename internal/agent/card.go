@@ -42,6 +42,8 @@ type offerView struct {
 	source string
 	om     catalog.OfferFields
 	est    price.Estimate
+	// at is what est was taken at beyond the card's defaults (atOf).
+	at map[string]any
 }
 
 // sourceOrder is the order a card lists the sources in: the makers' own
@@ -61,16 +63,14 @@ const (
 	videoPrompt = "a red fox trots through fresh snow at dawn, the camera follows"
 )
 
-// The files a card prices a run with where the model needs them: a start
-// frame, and a 5 s clip at 720p as the source, as the sync's price check
-// does (price.Check). The frame has no size, so the defaults that follow
-// the first file keep their own.
-var (
-	sampleFrame  = catalog.RunFile{Role: catalog.RoleStart, Media: "image"}
-	sampleSource = catalog.RunFile{Role: catalog.RoleSource, Media: "video", Width: 1280, Height: 720, Seconds: 5, FPS: 30}
-	// samplePicture is the picture the prices of input_detail are for.
-	samplePicture = catalog.RunFile{Role: catalog.RoleRef, Media: "image", Width: 1024, Height: 1024}
-)
+// samplePicture is the picture the prices of input_detail are for. A card
+// prices a model that needs files with the fewest it runs with
+// (catalog.Needed), and its prices say so in at.
+var samplePicture = func() catalog.RunFile {
+	f := catalog.SamplePicture
+	f.Role = catalog.RoleRef
+	return f
+}()
 
 // build describes every shown model of the catalog.
 func build(models []catalog.Model, v catalog.Vocabulary) *catalogView {
@@ -114,8 +114,10 @@ func (b builder) view(m catalog.Model) *view {
 		vw.offers = append(vw.offers, offerView{of: of, source: of.Provider, om: b.v.Map(m, of)})
 	}
 	slices.SortStableFunc(vw.offers, func(x, y offerView) int { return cmp.Compare(sourceRank(x.source), sourceRank(y.source)) })
+	defaults := cardDefaults(b.v.Fields, vw.offers)
 	for i := range vw.offers {
-		vw.offers[i].est, _, _ = b.estimate(m, vw.offers[i].of, nil, nil)
+		est, r, files, _ := b.estimate(m, vw.offers[i].of, nil, nil)
+		vw.offers[i].est, vw.offers[i].at = est, atOf(r, "", defaults, files)
 	}
 	for _, place := range m.Traits.Recommend {
 		if vw.suggest == 0 || place < vw.suggest {
@@ -175,29 +177,27 @@ func noteOf(model string) string {
 	return i18n.T("en", key)
 }
 
-// estimate prices a run of the offer with the fields and files given and
-// the rest at the composer's defaults, as a quote would (catalog.Resolve):
-// with a start frame where the model needs one, and a 5 s clip where it
-// needs a source. A run the offer refuses is priced as unknown, and ok is
-// false.
-func (b builder) estimate(m catalog.Model, of catalog.Offer, fields map[string]any, files []catalog.RunFile) (price.Estimate, catalog.Resolved, bool) {
-	var all []catalog.RunFile
-	if r := m.Traits.References; r != nil && r.FrameRequired {
-		all = append(all, sampleFrame)
+// estimate prices a run of the offer with the fields given and the rest at
+// the composer's defaults, as a quote would (catalog.Resolve), with the
+// fewest files the model runs with (catalog.Needed) and those of extra in a
+// role and medium they do not fill. all are the files it is priced with. A
+// run the offer refuses is priced as unknown, and ok is false.
+func (b builder) estimate(m catalog.Model, of catalog.Offer, fields map[string]any, extra []catalog.RunFile) (e price.Estimate, r catalog.Resolved, all []catalog.RunFile, ok bool) {
+	all = catalog.Needed(m, of)
+	for _, f := range extra {
+		if !slices.ContainsFunc(all, func(g catalog.RunFile) bool { return g.Role == f.Role && g.Media == f.Media }) {
+			all = append(all, f)
+		}
 	}
-	if s := m.Traits.SourceVideo; s != nil && s.Required {
-		all = append(all, sampleSource)
-	}
-	all = append(all, files...)
 	r, err := b.v.Resolve(b.models, m, of, catalog.Run{Fields: fields, Files: all})
 	if err != nil {
-		return price.Estimate{Offer: of.ID, Kind: price.Unknown}, r, false
+		return price.Estimate{Offer: of.ID, Kind: price.Unknown}, r, all, false
 	}
 	prompt := imagePrompt
 	if m.Kind == catalog.Video {
 		prompt = videoPrompt
 	}
-	return priceOf(r, all, prompt), r, true
+	return priceOf(r, all, prompt), r, all, true
 }
 
 // priceOf is the price of a resolved run: each of its jobs at its own n,
@@ -493,7 +493,7 @@ func fullProduct(sizes [][2]string) bool {
 // --ref; a part of a size with the other part at its default where the pair
 // exists, else at the nearest pair, which the price's note names. A price
 // taken where another field is not at the card's default says so in at.
-func (b builder) prices(m catalog.Model, offers []offerView, has []int, vf catalog.VocabField, cf *agentapi.CardField, defaults map[string]any) {
+func (b builder) prices(m catalog.Model, offers []offerView, has []int, vf catalog.VocabField, cf *agentapi.CardField, defaults map[string]catalog.OfferField) {
 	var values []any
 	switch cf.Type {
 	case catalog.Text:
@@ -524,10 +524,10 @@ func (b builder) prices(m catalog.Model, offers []offerView, has []int, vf catal
 		for other, allowed := range f.Needs[word(x)] {
 			fields[other] = allowed[0]
 		}
-		est, r, _ := b.estimate(m, o.of, fields, files)
+		est, r, all, _ := b.estimate(m, o.of, fields, files)
 		e := estimateOf(est)
 		e.Offer = o.of.ID
-		e.At = atOf(r, vf.Name, defaults)
+		e.At = atOf(r, vf.Name, defaults, all)
 		if note := partNote(o, f, x, r); note != "" {
 			e.Note = strings.TrimPrefix(e.Note+"; "+note, "; ")
 		}
@@ -539,15 +539,14 @@ func (b builder) prices(m catalog.Model, offers []offerView, has []int, vf catal
 	}
 }
 
-// cardDefaults are the defaults the card shows: each field's from the first
-// offer that has it, nil where the provider picks. A field the card does not
-// have is not a key.
-func cardDefaults(fields []catalog.VocabField, offers []offerView) map[string]any {
-	out := map[string]any{}
+// cardDefaults are the fields as the card shows their defaults: each from
+// the first offer that has it. A field the card does not have is not a key.
+func cardDefaults(fields []catalog.VocabField, offers []offerView) map[string]catalog.OfferField {
+	out := map[string]catalog.OfferField{}
 	for _, vf := range fields {
 		for _, o := range offers {
 			if f, ok := o.om.Field(vf.Name); ok {
-				out[vf.Name] = f.Default
+				out[vf.Name] = f
 				break
 			}
 		}
@@ -555,20 +554,29 @@ func cardDefaults(fields []catalog.VocabField, offers []offerView) map[string]an
 	return out
 }
 
-// atOf are the fields other than name that a price of one of name's values
-// was taken at and that are not at the card's defaults: {"aspect": "16:9"}
-// for GPT Image's 4K, which does not come at 1:1. Nil when there are none.
-func atOf(r catalog.Resolved, name string, defaults map[string]any) map[string]any {
-	var at map[string]any
+// atOf is what a price was taken at beyond the card's defaults: the fields
+// other than name whose value is not the card's default, {"aspect": "16:9"}
+// for GPT Image's 4K, which does not come at 1:1; and the sample files, by
+// role, {"ref": 1} for a model that needs a picture. A field whose card
+// default follows the first file, and that did, is at its default. Nil when
+// there is nothing.
+func atOf(r catalog.Resolved, name string, defaults map[string]catalog.OfferField, files []catalog.RunFile) map[string]any {
+	at := map[string]any{}
 	for _, f := range r.Fields {
 		d, onCard := defaults[f.Name]
-		if f.Name == name || !onCard || sameJSON(f.Value, d) {
-			continue
+		switch {
+		case f.Name == name || !onCard || sameJSON(f.Value, d.Default):
+		case d.DefaultFrom == catalog.DefaultFromInput && f.SetBy == catalog.DefaultFromInput:
+		default:
+			at[f.Name] = f.Value
 		}
-		if at == nil {
-			at = map[string]any{}
-		}
-		at[f.Name] = f.Value
+	}
+	for _, f := range files {
+		n, _ := at[f.Role].(int)
+		at[f.Role] = n + 1
+	}
+	if len(at) == 0 {
+		return nil
 	}
 	return at
 }
@@ -638,12 +646,12 @@ func (b builder) modelRules(m catalog.Model, offers []offerView, fields []agenta
 	if l := m.Traits.PicksLength; l != nil {
 		out = append(out, fmt.Sprintf("The model picks the length, %d to %d s; the price is up to the longest.", l.Min, l.Max))
 	}
-	if s := m.Traits.SourceVideo; s != nil {
-		if s.KeepsLength {
-			out = append(out, "The result is as long as --source, so its length sets the price.")
-		}
-		if s.Required {
-			out = append(out, "The prices on this card are for a 5 s clip at 720p as --source.")
+	if s := m.Traits.SourceVideo; s != nil && s.KeepsLength {
+		out = append(out, "The result is as long as --source, so its length sets the price.")
+	}
+	if len(offers) > 0 {
+		if rule := neededRule(catalog.Needed(m, offers[0].of)); rule != "" {
+			out = append(out, rule)
 		}
 	}
 	if m.Traits.Continue {
@@ -838,6 +846,7 @@ func (vw *view) infoFor(p payer, typical map[string]int) agentapi.ModelInfo {
 		info.Price = &agentapi.Estimate{Kind: agentapi.EstimateExact, Label: "free"}
 	case best != nil:
 		e := estimateOf(best.est)
+		e.At = best.at
 		info.Price = &e
 	}
 	if best != nil {
@@ -876,4 +885,46 @@ func cheaper(a, b price.Estimate) bool {
 		return b.Kind == price.Unknown
 	}
 	return a.Most() < b.Most()-1e-12
+}
+
+// neededRule says which files the card's prices are taken with, for a model
+// that cannot run without: "The prices on this card are for a 1024x1024
+// picture as --ref."
+func neededRule(files []catalog.RunFile) string {
+	type group struct {
+		f catalog.RunFile
+		n int
+	}
+	var groups []group
+	for _, f := range files {
+		if i := slices.IndexFunc(groups, func(g group) bool { return g.f.Role == f.Role && g.f.Media == f.Media }); i >= 0 {
+			groups[i].n++
+			continue
+		}
+		groups = append(groups, group{f: f, n: 1})
+	}
+	var parts []string
+	for _, g := range groups {
+		count := "a"
+		if g.n > 1 {
+			count = strconv.Itoa(g.n)
+		}
+		var what string
+		switch g.f.Media {
+		case "image":
+			what = fmt.Sprintf("%s %dx%d picture", count, g.f.Width, g.f.Height)
+		case "video":
+			what = fmt.Sprintf("%s %s s clip at %dp", count, number(g.f.Seconds), g.f.Height)
+		default:
+			what = fmt.Sprintf("%s %s s sound", count, number(g.f.Seconds))
+		}
+		if g.n > 1 {
+			what += "s"
+		}
+		parts = append(parts, what+" as "+flagOf(g.f.Role))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "The prices on this card are for " + strings.Join(parts, " and ") + "."
 }

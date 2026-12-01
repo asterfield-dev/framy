@@ -91,35 +91,43 @@
       "prices": {
         "1080p": {
           "kind": "exact",
-          "usd": 0.5,
-          "max_usd": 0.5,
-          "shown": 0.5,
-          "label": "$0.50",
-          "offer": "openrouter:heygen/heygen-video-1"
+          "usd": 0.25,
+          "max_usd": 0.25,
+          "shown": 0.25,
+          "label": "$0.25",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.5
         },
         "2K": {
           "kind": "exact",
-          "usd": 0.5,
-          "max_usd": 0.5,
-          "shown": 0.5,
-          "label": "$0.50",
-          "offer": "openrouter:heygen/heygen-video-1"
+          "usd": 0.25,
+          "max_usd": 0.25,
+          "shown": 0.25,
+          "label": "$0.25",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.5
         },
         "480p": {
           "kind": "exact",
-          "usd": 0.1,
-          "max_usd": 0.1,
-          "shown": 0.1,
-          "label": "$0.10",
-          "offer": "openrouter:heygen/heygen-video-1"
+          "usd": 0.05,
+          "max_usd": 0.05,
+          "shown": 0.05,
+          "label": "$0.05",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.1
         },
         "768p": {
           "kind": "exact",
-          "usd": 0.18,
-          "max_usd": 0.18,
-          "shown": 0.18,
-          "label": "$0.18",
-          "offer": "openrouter:heygen/heygen-video-1"
+          "usd": 0.09,
+          "max_usd": 0.09,
+          "shown": 0.09,
+          "label": "$0.09",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.18
         }
       }
     },
@@ -160,55 +168,67 @@
       "prices": {
         "10": {
           "kind": "exact",
-          "usd": 0.36,
-          "max_usd": 0.36,
-          "shown": 0.36,
-          "label": "$0.36",
-          "offer": "openrouter:heygen/heygen-video-1"
+          "usd": 0.18,
+          "max_usd": 0.18,
+          "shown": 0.18,
+          "label": "$0.18",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.36
         },
         "11": {
           "kind": "exact",
-          "usd": 0.396,
-          "max_usd": 0.396,
-          "shown": 0.396,
-          "label": "$0.40",
-          "offer": "openrouter:heygen/heygen-video-1"
+          "usd": 0.198,
+          "max_usd": 0.198,
+          "shown": 0.198,
+          "label": "$0.20",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.396
         },
         "12": {
           "kind": "exact",
-          "usd": 0.432,
-          "max_usd": 0.432,
-          "shown": 0.432,
-          "label": "$0.44",
-          "offer": "openrouter:heygen/heygen-video-1"
+          "usd": 0.216,
+          "max_usd": 0.216,
+          "shown": 0.216,
+          "label": "$0.22",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.432
         },
         "13": {
           "kind": "exact",
-          "usd": 0.468,
-          "max_usd": 0.468,
-          "shown": 0.468,
-          "label": "$0.47",
-          "offer": "openrouter:heygen/heygen-video-1"
+          "usd": 0.234,
+          "max_usd": 0.234,
+          "shown": 0.234,
+          "label": "$0.24",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.468
         },
         "14": {
           "kind": "exact",
-          "usd": 0.504,
-          "max_usd": 0.504,
-          "shown": 0.504,
-          "label": "$0.51",
-          "offer": "openrouter:heygen/heygen-video-1"
+          "usd": 0.252,
+          "max_usd": 0.252,
+          "shown": 0.252,
+          "label": "$0.26",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.504
         },
         "15": {
           "kind": "exact",
-          "usd": 0.54,
-          "max_usd": 0.54,
-          "shown": 0.54,
-          "label": "$0.54",
-          "offer": "openrouter:heygen/heygen-video-1"
+          "usd": 0.27,
+          "max_usd": 0.27,
+          "shown": 0.27,
+          "label": "$0.27",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.54
         },
         "16": {
           "kind": "up_to",
-          "usd": 0.615,
+          "usd": 0.345,
           "max_usd": 1.2,
           "shown": 1.2,
           "label": "up to $1.20",
@@ -216,7 +236,7 @@
         },
         "17": {
           "kind": "up_to",
-          "usd": 0.69,
+          "usd": 0.42,
           "max_usd": 1.275,
           "shown": 1.275,
           "label": "up to $1.28",
@@ -224,7 +244,7 @@
         },
         "18": {
           "kind": "up_to",
-          "usd": 0.765,
+          "usd": 0.495,
           "max_usd": 1.35,
           "shown": 1.35,
           "label": "up to $1.35",
@@ -232,7 +252,7 @@
         },
         "19": {
           "kind": "up_to",
-          "usd": 0.84,
+          "usd": 0.57,
           "max_usd": 1.425,
           "shown": 1.425,
           "label": "up to $1.43",
@@ -240,7 +260,7 @@
         },
         "20": {
           "kind": "up_to",
-          "usd": 0.915,
+          "usd": 0.645,
           "max_usd": 1.5,
           "shown": 1.5,
           "label": "up to $1.50",
@@ -248,7 +268,7 @@
         },
         "21": {
           "kind": "up_to",
-          "usd": 0.99,
+          "usd": 0.72,
           "max_usd": 1.575,
           "shown": 1.575,
           "label": "up to $1.58",
@@ -256,7 +276,7 @@
         },
         "22": {
           "kind": "up_to",
-          "usd": 1.065,
+          "usd": 0.795,
           "max_usd": 1.65,
           "shown": 1.65,
           "label": "up to $1.65",
@@ -264,7 +284,7 @@
         },
         "23": {
           "kind": "up_to",
-          "usd": 1.14,
+          "usd": 0.87,
           "max_usd": 1.725,
           "shown": 1.725,
           "label": "up to $1.73",
@@ -272,7 +292,7 @@
         },
         "24": {
           "kind": "up_to",
-          "usd": 1.215,
+          "usd": 0.945,
           "max_usd": 1.8,
           "shown": 1.8,
           "label": "up to $1.80",
@@ -280,7 +300,7 @@
         },
         "25": {
           "kind": "up_to",
-          "usd": 1.29,
+          "usd": 1.02,
           "max_usd": 1.875,
           "shown": 1.875,
           "label": "up to $1.88",
@@ -288,7 +308,7 @@
         },
         "26": {
           "kind": "up_to",
-          "usd": 1.365,
+          "usd": 1.095,
           "max_usd": 1.95,
           "shown": 1.95,
           "label": "up to $1.95",
@@ -296,7 +316,7 @@
         },
         "27": {
           "kind": "up_to",
-          "usd": 1.44,
+          "usd": 1.17,
           "max_usd": 2.025,
           "shown": 2.025,
           "label": "up to $2.03",
@@ -304,7 +324,7 @@
         },
         "28": {
           "kind": "up_to",
-          "usd": 1.515,
+          "usd": 1.245,
           "max_usd": 2.1,
           "shown": 2.1,
           "label": "up to $2.10",
@@ -312,7 +332,7 @@
         },
         "29": {
           "kind": "up_to",
-          "usd": 1.59,
+          "usd": 1.32,
           "max_usd": 2.175,
           "shown": 2.175,
           "label": "up to $2.18",
@@ -320,7 +340,7 @@
         },
         "30": {
           "kind": "up_to",
-          "usd": 1.665,
+          "usd": 1.395,
           "max_usd": 2.25,
           "shown": 2.25,
           "label": "up to $2.25",
@@ -328,43 +348,53 @@
         },
         "5": {
           "kind": "exact",
-          "usd": 0.18,
-          "max_usd": 0.18,
-          "shown": 0.18,
-          "label": "$0.18",
-          "offer": "openrouter:heygen/heygen-video-1"
+          "usd": 0.09,
+          "max_usd": 0.09,
+          "shown": 0.09,
+          "label": "$0.09",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.18
         },
         "6": {
           "kind": "exact",
-          "usd": 0.216,
-          "max_usd": 0.216,
-          "shown": 0.216,
-          "label": "$0.22",
-          "offer": "openrouter:heygen/heygen-video-1"
+          "usd": 0.108,
+          "max_usd": 0.108,
+          "shown": 0.108,
+          "label": "$0.11",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.216
         },
         "7": {
           "kind": "exact",
-          "usd": 0.252,
-          "max_usd": 0.252,
-          "shown": 0.252,
-          "label": "$0.26",
-          "offer": "openrouter:heygen/heygen-video-1"
+          "usd": 0.126,
+          "max_usd": 0.126,
+          "shown": 0.126,
+          "label": "$0.13",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.252
         },
         "8": {
           "kind": "exact",
-          "usd": 0.288,
-          "max_usd": 0.288,
-          "shown": 0.288,
-          "label": "$0.29",
-          "offer": "openrouter:heygen/heygen-video-1"
+          "usd": 0.144,
+          "max_usd": 0.144,
+          "shown": 0.144,
+          "label": "$0.15",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.288
         },
         "9": {
           "kind": "exact",
-          "usd": 0.324,
-          "max_usd": 0.324,
-          "shown": 0.324,
-          "label": "$0.33",
-          "offer": "openrouter:heygen/heygen-video-1"
+          "usd": 0.162,
+          "max_usd": 0.162,
+          "shown": 0.162,
+          "label": "$0.17",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.324
         }
       }
     },
@@ -379,19 +409,23 @@
       "prices": {
         "1": {
           "kind": "exact",
-          "usd": 0.18,
-          "max_usd": 0.18,
-          "shown": 0.18,
-          "label": "$0.18",
-          "offer": "openrouter:heygen/heygen-video-1"
+          "usd": 0.09,
+          "max_usd": 0.09,
+          "shown": 0.09,
+          "label": "$0.09",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.18
         },
         "4": {
           "kind": "exact",
-          "usd": 0.72,
-          "max_usd": 0.72,
-          "shown": 0.72,
-          "label": "$0.72",
-          "offer": "openrouter:heygen/heygen-video-1"
+          "usd": 0.36,
+          "max_usd": 0.36,
+          "shown": 0.36,
+          "label": "$0.36",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.72
         }
       }
     },
