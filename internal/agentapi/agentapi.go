@@ -633,14 +633,33 @@ type CLITarget struct {
 }
 
 // CLITargets are the systems the image carries the CLI for, in the order
-// CLIRelease lists them. The Dockerfile builds the same list; a test of
-// internal/web compares them.
+// CLIRelease lists them. The Dockerfile and the CI scripts read them from
+// CLITargetsFile, which go generate writes from this list; a test keeps
+// the file in step.
+//
+//go:generate go run gen_cli_targets.go
 var CLITargets = []CLITarget{
 	{"darwin", "arm64"},
 	{"darwin", "amd64"},
 	{"linux", "amd64"},
 	{"linux", "arm64"},
 	{"windows", "amd64"},
+}
+
+// CLITargetsFile is the file beside this package that lists CLITargets for
+// the Dockerfile and .github/scripts, one "os arch name" a line under a
+// comment: what a shell reads without Go.
+const CLITargetsFile = "cli-targets.txt"
+
+// CLITargetsText is CLITargetsFile's content.
+func CLITargetsText() string {
+	var b strings.Builder
+	b.WriteString("# agentapi.CLITargets, one \"os arch name\" a line, for the Dockerfile and\n")
+	b.WriteString("# .github/scripts. Written by go generate ./internal/agentapi; do not edit.\n")
+	for _, t := range CLITargets {
+		b.WriteString(t.OS + " " + t.Arch + " " + CLIFileName(t.OS, t.Arch) + "\n")
+	}
+	return b.String()
 }
 
 // CLIFileName is the name of the CLI's build for a system:

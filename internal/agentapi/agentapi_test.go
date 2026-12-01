@@ -222,3 +222,27 @@ func TestRunRequestLeavesKindOut(t *testing.T) {
 		t.Errorf("an empty kind is sent: %s", b)
 	}
 }
+
+// TestCLITargetsFile keeps the list the Dockerfile and the CI scripts read
+// in step with CLITargets.
+func TestCLITargetsFile(t *testing.T) {
+	b, err := os.ReadFile(CLITargetsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b) != CLITargetsText() {
+		t.Errorf("%s is not CLITargets; run go generate ./internal/agentapi", CLITargetsFile)
+	}
+	lines := 0
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		if !strings.HasPrefix(l, "#") {
+			lines++
+			if len(strings.Fields(l)) != 3 {
+				t.Errorf("line %q is not os arch name", l)
+			}
+		}
+	}
+	if lines != len(CLITargets) {
+		t.Errorf("%d targets in the file, %d in CLITargets", lines, len(CLITargets))
+	}
+}
