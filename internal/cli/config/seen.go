@@ -72,12 +72,43 @@ func LookupSeen(dirs []string, server, model string) (SeenCard, bool) {
 // RecordSeen writes the record of a card printed for server under dir. A
 // card without an id or a version is never recorded.
 func RecordSeen(dir, server string, c SeenCard) error {
+	s, err := StageSeen(dir, server, c)
+	if err != nil {
+		return err
+	}
+	return s.Commit()
+}
+
+// StagedSeen is a record written aside and not yet in place, so no lookup
+// finds it: the gate writes the record of the card it refuses a run with
+// before the refusal is written, which tells whether it can be recorded at
+// all, and puts it in place only once the refusal reached stdout.
+type StagedSeen struct{ tmp, path string }
+
+// StageSeen writes the record of a card printed for server aside under
+// dir; Commit puts it in place, Discard drops it.
+func StageSeen(dir, server string, c SeenCard) (*StagedSeen, error) {
 	if c.Model == "" || c.CardVersion == "" {
-		return errors.New("a card without an id or a version cannot be recorded")
+		return nil, errors.New("a card without an id or a version cannot be recorded")
 	}
 	c.SeenAt = c.SeenAt.UTC()
-	return writeJSON(SeenFile(dir, server, c.Model), c, 0o600)
+	data, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	path := SeenFile(dir, server, c.Model)
+	tmp, err := stageFile(path, append(data, '\n'), 0o600)
+	if err != nil {
+		return nil, err
+	}
+	return &StagedSeen{tmp: tmp, path: path}, nil
 }
+
+// Commit puts the record in place, at once, over any older one.
+func (s *StagedSeen) Commit() error { return commitFile(s.tmp, s.path) }
+
+// Discard drops the record; the older one, if any, stays.
+func (s *StagedSeen) Discard() { _ = os.Remove(s.tmp) }
 
 // FallbackDir is the folder of the CLI's own in the temp folder, for
 // records that cannot go in the cache folder (no $HOME in a sandbox, a

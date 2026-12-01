@@ -26,6 +26,10 @@ type Failure struct {
 	text texter
 	// noHint: there is no next command, so the code's own is not given.
 	noHint bool
+	// written, when set, is told once the failure was written, with
+	// whether stdout took it whole: the gate puts the record of the card
+	// it refuses with in place only then.
+	written func(ok bool)
 }
 
 func (f *Failure) Error() string { return f.Code + ": " + f.Message }

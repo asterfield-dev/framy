@@ -305,7 +305,13 @@ func (x *Exec) finish(data any, err error) int {
 	}
 	if err != nil {
 		f := x.failure(err)
-		x.Out.fail(f)
+		werr := x.Out.fail(f)
+		if werr != nil {
+			fmt.Fprintf(x.Env.Stderr, "framy could not write its output: %v\n", werr)
+		}
+		if f.written != nil {
+			f.written(werr == nil)
+		}
 		return f.Exit
 	}
 	cards, werr := x.Out.ok(data)

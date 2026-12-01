@@ -101,26 +101,30 @@ func (p *printer) Write(b []byte) (int, error) {
 }
 
 // fail writes a failure: the envelope on stdout as JSON; for a person, the
-// failure's own text (doctor's table) on stdout and the error on stderr.
-func (o *Output) fail(f *Failure) {
+// failure's own text (doctor's table, a refused run's card) on stdout and
+// the error on stderr. It gives the error of stdout, nil when stdout took
+// all of it.
+func (o *Output) fail(f *Failure) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.json {
 		e := f.CLIError
 		if o.streaming {
-			writeLine(o.stdout, agentapi.Line{Event: agentapi.LineResult, OK: ptr(false), Error: &e})
-			return
+			return writeLine(o.stdout, agentapi.Line{Event: agentapi.LineResult, OK: ptr(false), Error: &e})
 		}
-		writeLine(o.stdout, agentapi.Envelope{OK: false, Error: &e})
-		return
+		return writeLine(o.stdout, agentapi.Envelope{OK: false, Error: &e})
 	}
+	var err error
 	if f.text != nil {
-		f.text.writeText(o.stdout)
+		p := &printer{w: o.stdout}
+		f.text.writeText(p)
+		err = p.err
 	}
 	fmt.Fprintf(o.stderr, "error: %s (%s)\n", f.Message, f.Code)
 	if f.Hint != "" {
 		fmt.Fprintf(o.stderr, "next: %s\n", f.Hint)
 	}
+	return err
 }
 
 // Stream is the output of a command that waits (framy wait, a run without

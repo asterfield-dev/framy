@@ -68,41 +68,56 @@ func readPrivateJSON(path string, v any, check bool) error {
 // the new one, never half of it, and a crash leaves the old one. The folder
 // is made private when it is made.
 func writeFile(path string, data []byte, perm fs.FileMode) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*")
+	tmp, err := stageFile(path, data, perm)
 	if err != nil {
 		return err
 	}
-	tmp := f.Name()
-	ok := false
+	return commitFile(tmp, path)
+}
+
+// stageFile writes data to a temporary file beside path, which
+// commitFile puts in place; nothing reads it until then.
+func stageFile(path string, data []byte, perm fs.FileMode) (tmp string, err error) {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*")
+	if err != nil {
+		return "", err
+	}
+	tmp = f.Name()
 	defer func() {
-		if !ok {
+		if err != nil {
 			_ = os.Remove(tmp)
 		}
 	}()
 	// CreateTemp makes the file 0600; a public file is widened after.
 	if err := f.Chmod(perm); err != nil && runtime.GOOS != "windows" {
 		f.Close()
-		return err
+		return "", err
 	}
 	if _, err := f.Write(data); err != nil {
 		f.Close()
-		return err
+		return "", err
 	}
 	if err := f.Sync(); err != nil {
 		f.Close()
-		return err
+		return "", err
 	}
 	if err := f.Close(); err != nil {
-		return err
+		return "", err
 	}
+	return tmp, nil
+}
+
+// commitFile renames a staged file over path; on failure the staged file
+// is removed.
+func commitFile(tmp, path string) error {
 	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
-	ok = true
 	return nil
 }
 

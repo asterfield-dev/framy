@@ -22,9 +22,11 @@ import (
 // model) only when the command's output carried it whole and was written:
 // Exec.finish records the cards Output.ok reports, which are the cards in
 // the data for JSON and the cards writeCardText wrote for text. The refusal
-// is the one exception: RequireInspected records its card just before the
-// refusal is written, so that a machine where nothing can be recorded ends
-// in a plain error instead of one refusal after another. Nothing else
+// follows the same rule in two steps: RequireInspected writes its card's
+// record aside before the refusal is written, so that a machine where
+// nothing can be recorded ends in a plain error instead of one refusal
+// after another, and Exec.finish puts it in place only when stdout took
+// the refusal (Failure.written); otherwise it is dropped. Nothing else
 // records a card, so no command can mark a card it did not show.
 //
 // Records are kept by the card's full id. A short id is resolved by the
@@ -40,9 +42,9 @@ import (
 //     POST runs, and before uploading anything. On nil, run. On an error,
 //     return it from the runner exactly as it came, unwrapped: it is the
 //     inspect_first refusal (exit 8) with the whole card in CLIError.Card
-//     and as the text a person sees, and the card is already recorded, so
-//     the same command run again passes. Never start a run when it fails,
-//     whatever the error.
+//     and as the text a person sees, and its card is recorded once the
+//     refusal is written, so the same command run again passes. Never
+//     start a run when it fails, whatever the error.
 //   - A dry run does not refuse. Call x.DryRunCard(ctx, plan.Model,
 //     plan.CardVersion) and put the card it gives (nil when the current
 //     card was printed before) in agentapi.DryRun.Card, and return that
@@ -98,7 +100,8 @@ func (x *Exec) Inspected(model, version string) bool {
 
 // RequireInspected is the gate before a run: nil when the card of model at
 // version (empty for unknown) was printed on this machine; otherwise the
-// inspect_first refusal with the current card, which it records as seen.
+// inspect_first refusal with the current card, which is recorded as seen
+// once the refusal is written.
 // See the comment at the top of this file before calling it.
 func (x *Exec) RequireInspected(ctx context.Context, model, version string) error {
 	seen := x.seenRecords()
@@ -115,7 +118,11 @@ func (x *Exec) RequireInspected(ctx context.Context, model, version string) erro
 	if had && prev.CardVersion == card.CardVersion {
 		return nil
 	}
-	if err := x.recordCards(card); err != nil {
+	// The record is written aside now, which tells whether it can be
+	// written at all, and put in place once the refusal reached stdout:
+	// a refusal the agent never got shows the card again next time.
+	staged, err := x.stageCards(card)
+	if err != nil {
 		return x.unrecorded(card, err)
 	}
 	msg := fmt.Sprintf("framy has not shown the card of %s on this machine; read every field of it below, then run the same command again", card.ID)
@@ -125,6 +132,15 @@ func (x *Exec) RequireInspected(ctx context.Context, model, version string) erro
 	f := fail(agentapi.ErrInspectFirst, "%s", msg).hint(x.commandLine())
 	f.Card = card
 	f.text = cardOut(*card)
+	f.written = func(ok bool) {
+		if !ok {
+			discard(staged)
+			return
+		}
+		if err := commit(staged); err != nil {
+			x.tellUnrecorded([]*agentapi.Card{card}, err)
+		}
+	}
 	return f
 }
 
@@ -215,13 +231,13 @@ func (s seenHere) has(model, version string) bool {
 	return ok && c.CardVersion == version
 }
 
-// recordCards records the cards as printed now: in the cache folder, else
-// in the fallback folder, made only when it is needed. It fails when a card
-// fits in neither.
-func (x *Exec) recordCards(cards ...*agentapi.Card) error {
+// stageCards writes the records of the cards aside (config.StageSeen): in
+// the cache folder, else in the fallback folder, made only when it is
+// needed. It fails, leaving nothing behind, when a card fits in neither.
+func (x *Exec) stageCards(cards ...*agentapi.Card) ([]*config.StagedSeen, error) {
 	srv, err := x.Server()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	main, mainErr := "", error(nil)
 	if p, err := x.Paths(); err == nil {
@@ -231,13 +247,16 @@ func (x *Exec) recordCards(cards ...*agentapi.Card) error {
 	}
 	fallback, fallbackErr, tried := "", error(nil), false
 	now := x.Env.Now().UTC()
+	var staged []*config.StagedSeen
 	for _, c := range cards {
 		if c == nil || c.ID == "" || c.CardVersion == "" {
 			continue
 		}
 		rec := config.SeenCard{Model: c.ID, CardVersion: c.CardVersion, SeenAt: now}
 		if main != "" {
-			if mainErr = config.RecordSeen(main, srv, rec); mainErr == nil {
+			s, err := config.StageSeen(main, srv, rec)
+			if mainErr = err; err == nil {
+				staged = append(staged, s)
 				continue
 			}
 		}
@@ -250,13 +269,42 @@ func (x *Exec) recordCards(cards ...*agentapi.Card) error {
 			}
 		}
 		if fallback != "" {
-			if fallbackErr = config.RecordSeen(fallback, srv, rec); fallbackErr == nil {
+			s, err := config.StageSeen(fallback, srv, rec)
+			if fallbackErr = err; err == nil {
+				staged = append(staged, s)
 				continue
 			}
 		}
-		return errors.Join(mainErr, fallbackErr)
+		discard(staged)
+		return nil, errors.Join(mainErr, fallbackErr)
 	}
-	return nil
+	return staged, nil
+}
+
+// commit puts staged records in place.
+func commit(staged []*config.StagedSeen) error {
+	var errs []error
+	for _, s := range staged {
+		errs = append(errs, s.Commit())
+	}
+	return errors.Join(errs...)
+}
+
+// discard drops staged records.
+func discard(staged []*config.StagedSeen) {
+	for _, s := range staged {
+		s.Discard()
+	}
+}
+
+// recordCards records the cards as printed now. It fails when a card fits
+// in neither folder.
+func (x *Exec) recordCards(cards ...*agentapi.Card) error {
+	staged, err := x.stageCards(cards...)
+	if err != nil {
+		return err
+	}
+	return commit(staged)
 }
 
 // recordPrinted records the cards the written output carried. It runs
@@ -267,12 +315,18 @@ func (x *Exec) recordPrinted(cards []*agentapi.Card) {
 		return
 	}
 	if err := x.recordCards(cards...); err != nil {
-		ids := make([]string, len(cards))
-		for i, c := range cards {
-			ids[i] = c.ID
-		}
-		fmt.Fprintf(x.Env.Stderr, "framy could not record that it showed the card of %s (%v); a run of it will show the card again\n", strings.Join(ids, ", "), err)
+		x.tellUnrecorded(cards, err)
 	}
+}
+
+// tellUnrecorded says on stderr that cards already written could not be
+// recorded.
+func (x *Exec) tellUnrecorded(cards []*agentapi.Card, err error) {
+	ids := make([]string, len(cards))
+	for i, c := range cards {
+		ids[i] = c.ID
+	}
+	fmt.Fprintf(x.Env.Stderr, "framy could not record that it showed the card of %s (%v); a run of it will show the card again\n", strings.Join(ids, ", "), err)
 }
 
 // fetchCard is GET models/{id}. Anyone may ask; with a token the card

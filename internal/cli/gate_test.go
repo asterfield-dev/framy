@@ -169,6 +169,50 @@ type failingWriter struct{}
 
 func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("no space left on device") }
 
+// TestARefusalIsShownOnlyWhenWritten: the refusal's card is recorded only
+// once stdout took the refusal. One stdout did not take leaves the older
+// record as it was and no file behind, and the same command is refused
+// again, with the card.
+func TestARefusalIsShownOnlyWhenWritten(t *testing.T) {
+	withProbe(t)
+	h := newHarness(t)
+	if err := config.RecordSeen(h.paths.Seen(), h.env["FRAMY_URL"], config.SeenCard{Model: "alibaba/wan-3.0", CardVersion: "wan-0", SeenAt: h.clock.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	h.stdout = failingWriter{}
+	for _, term := range []bool{false, true} {
+		h.term = term
+		r := h.run("gate-probe", "wan-3.0", "wan-0")
+		if r.code != agentapi.ExitInspect || !strings.Contains(r.stderr, "could not write its output: no space left") {
+			t.Errorf("term %v: exit %d, stderr %q", term, r.code, r.stderr)
+		}
+		if c, ok := h.seen("alibaba/wan-3.0"); !ok || c.CardVersion != "wan-0" {
+			t.Errorf("term %v: the record became %+v %v", term, c, ok)
+		}
+	}
+	h.stdout, h.term = nil, false
+	err := filepath.WalkDir(h.paths.Seen(), func(path string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasPrefix(d.Name(), ".") {
+			t.Errorf("a staged record was left: %s", path)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Written, the refusal records the card, and the command then runs.
+	e := h.run("gate-probe", "wan-3.0", "wan-0").failed(t, agentapi.ExitInspect, agentapi.ErrInspectFirst)
+	if e["card"] == nil {
+		t.Errorf("the refusal has no card: %v", e)
+	}
+	if c, ok := h.seen("alibaba/wan-3.0"); !ok || c.CardVersion != "wan-1" {
+		t.Errorf("seen %+v %v", c, ok)
+	}
+	var out map[string]string
+	h.run("gate-probe", "wan-3.0", "wan-1").data(t, &out)
+}
+
 func TestACardIsShownOnlyWhenWritten(t *testing.T) {
 	withProbe(t)
 	h := newHarness(t)
