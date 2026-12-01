@@ -40,6 +40,11 @@ type fake struct {
 	// noStatus answers GET status with the mux's 404.
 	noStatus bool
 
+	// startStatus answers POST /test/start, which a test command calls
+	// through Exec.Once; 0 is 200.
+	startStatus int
+	keys        []string // the Idempotency-Key of each POST /test/start
+
 	starts    []agentapi.DeviceStart
 	pollCount int
 	metaCount int
@@ -52,7 +57,7 @@ func newFake(t *testing.T) *fake {
 		t:      t,
 		meta:   &agentapi.Meta{API: 1, Server: "v0.1.0-alpha.12", MinCLI: "0.1.0-alpha.12"},
 		polls:  []string{""},
-		token:  "fy_" + strings.Repeat("a", 43),
+		token:  tok("a"),
 		tokens: map[string]bool{},
 		status: agentapi.Status{
 			UserID: 42, Name: "Ada", Pay: "auto",
@@ -73,6 +78,19 @@ func newFake(t *testing.T) *fake {
 	mux.HandleFunc("POST /auth/device/token", f.handleToken)
 	mux.HandleFunc("POST /auth/logout", f.handleLogout)
 	mux.HandleFunc("GET /api/agent/v1/status", f.handleStatus)
+	mux.HandleFunc("POST /test/start", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.keys = append(f.keys, r.Header.Get("Idempotency-Key"))
+		switch f.startStatus {
+		case 0:
+			reply(w, http.StatusOK, map[string]int{"run": len(f.keys)})
+		case http.StatusPaymentRequired:
+			reply(w, f.startStatus, map[string]string{"error": agentapi.ErrFreeLimit})
+		default:
+			reply(w, f.startStatus, map[string]string{"error": agentapi.ErrUnavailable})
+		}
+	})
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.agents = append(f.agents, r.Header.Get("User-Agent"))
@@ -82,6 +100,9 @@ func newFake(t *testing.T) *fake {
 	t.Cleanup(f.srv.Close)
 	return f
 }
+
+// tok is a token of framy's form made of one letter: fy_ and 43 of it.
+func tok(letter string) string { return "fy_" + strings.Repeat(letter, 43) }
 
 func reply(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
@@ -175,6 +196,12 @@ func (f *fake) handleStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, http.StatusOK, f.status)
+}
+
+// withCommand adds a command for one test.
+func withCommand(t *testing.T, c *Command) {
+	registry = append(registry, c)
+	t.Cleanup(func() { registry = registry[:len(registry)-1] })
 }
 
 // fakeClock is a time that sleeping moves on.

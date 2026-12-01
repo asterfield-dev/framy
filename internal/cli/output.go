@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -143,10 +144,15 @@ func (s *Stream) Heartbeat(running []int64) {
 	s.Line(agentapi.Line{Event: agentapi.LineHeartbeat, Running: running, At: &at}, "")
 }
 
+// writeLine writes v as one line of JSON. HTML is not escaped: a prompt, a
+// message or Markdown with <, > or & reaches the agent as it is.
 func writeLine(w io.Writer, v any) {
-	b, err := json.Marshal(v)
-	if err != nil {
-		b, _ = json.Marshal(agentapi.Envelope{Error: &agentapi.CLIError{Code: agentapi.ErrLocal, Message: "the output could not be written as JSON: " + err.Error()}})
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		b.Reset()
+		enc.Encode(agentapi.Envelope{Error: &agentapi.CLIError{Code: agentapi.ErrLocal, Message: "the output could not be written as JSON: " + err.Error()}})
 	}
-	w.Write(append(b, '\n'))
+	w.Write(b.Bytes())
 }

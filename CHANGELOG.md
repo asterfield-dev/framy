@@ -27,6 +27,12 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   terminal, one JSON envelope anywhere else, and an exit code for every
   error code, from the contract's table. The NDJSON writer for the commands
   that wait is in place for `framy wait` and the runs.
+- An agent gets JSON even when it runs `framy` in a terminal of its own
+  (Cursor, Gemini CLI, Codex), and every command that does not wait ends
+  within 90 seconds, retries included, inside the 120 an agent's shell
+  allows. A command that starts a run keeps its idempotency key for 10
+  minutes, so running it again after a lost answer finds the same run
+  instead of paying for a second one.
 
 ## v0.1.0-alpha.11 - 2026-12-01
 

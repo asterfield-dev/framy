@@ -13,10 +13,6 @@ import (
 	"github.com/asterfield-dev/framy/internal/cli/config"
 )
 
-// codeSignIn is the site's code for nobody signed in; the CLI gives it too
-// when no token is saved for the server.
-const codeSignIn = "sign_in"
-
 // Failure is how a command fails: the error the CLI prints
 // (agentapi.CLIError: a code, a message, the next command and the
 // details) and the exit code. A command returns one, or any error, which
@@ -76,12 +72,14 @@ func (x *Exec) failure(err error) *Failure {
 		f = &Failure{CLIError: ce.API.ForCLI("")}
 		f.Code, f.Message = ce.Code, ce.Message
 		if ce.RetryAfter > 0 {
-			f.with("retry_after", int(ce.RetryAfter.Seconds()+0.999))
+			f.with(agentapi.ExtraRetryAfter, int(ce.RetryAfter.Seconds()+0.999))
 		}
 	case errors.As(err, &loose):
-		f = fail(agentapi.ErrCredentialsUnsafe, "%s", loose.Error()).hint(loose.Fix()).with("path", loose.Path)
-	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-		f = fail(client.CodeInterrupted, "the command was stopped")
+		f = fail(agentapi.ErrCredentialsUnsafe, "%s", loose.Error()).hint(loose.Fix()).with(agentapi.ExtraPath, loose.Path)
+	case errors.Is(err, context.DeadlineExceeded):
+		f = fail(agentapi.ErrNetwork, "the command ran out of its time waiting for the server")
+	case errors.Is(err, context.Canceled):
+		f = fail(agentapi.ErrInterrupted, "the command was stopped")
 	default:
 		f = fail(agentapi.ErrLocal, "%s", err.Error())
 	}
@@ -95,23 +93,28 @@ func (x *Exec) failure(err error) *Failure {
 }
 
 // hintFor is the next command after a failure with code, when there is
-// one (docs/agents.md, Output). A failure that waiting cures is answered
-// with the same command again.
+// one (docs/agents.md, Output). After exit 6 or 7 it is the command again
+// when the command is Repeat, and framy jobs --running when running it
+// again could start something twice.
 func (x *Exec) hintFor(code string) string {
 	switch code {
-	case codeSignIn, "init_data_expired", "init_data_invalid",
+	case agentapi.ErrSignIn, agentapi.ErrInitDataExpired, agentapi.ErrInitDataInvalid,
 		agentapi.ErrAccessDenied, agentapi.ErrExpiredToken, agentapi.ErrAuthorizationPending:
 		return "framy login"
 	case agentapi.ErrCLITooOld:
 		return "framy update"
-	case "free_limit", "free_closed", "not_free", "no_connection", "connection_invalid",
-		"key_unreadable", "key_rejected", "key_forbidden", "key_region", agentapi.ErrNoPayer:
+	case agentapi.ErrFreeLimit, agentapi.ErrFreeClosed, agentapi.ErrNotFree, agentapi.ErrNoConnection,
+		agentapi.ErrConnectionInvalid, agentapi.ErrKeyUnreadable, agentapi.ErrKeyRejected,
+		agentapi.ErrKeyForbidden, agentapi.ErrKeyRegion, agentapi.ErrNoPayer:
 		return "framy status"
-	case agentapi.ErrUnknownModel, "unknown_offer":
+	case agentapi.ErrUnknownModel, agentapi.ErrUnknownOffer:
 		return "framy models"
-	case agentapi.ErrUnsupportedField, agentapi.ErrBadValue, "unknown_setting":
+	case agentapi.ErrUnsupportedField, agentapi.ErrBadValue, agentapi.ErrUnknownSetting:
 		return "framy fields"
-	case agentapi.ErrServerTooOld, agentapi.ErrBadResponse, agentapi.ErrConfigUnreadable:
+	case agentapi.ErrServerTooOld, agentapi.ErrBadResponse:
+		if x.Cmd != nil && x.Cmd.Name == "doctor" {
+			return "" // doctor is where this is said
+		}
 		return "framy doctor"
 	case agentapi.ErrUsage:
 		if x.Cmd != nil {
@@ -120,7 +123,10 @@ func (x *Exec) hintFor(code string) string {
 		return "framy help"
 	}
 	if c := agentapi.ExitCode(code); c == agentapi.ExitUnavailable || c == agentapi.ExitWaitTimeout {
-		return x.commandLine()
+		if x.Cmd == nil || x.Cmd.Repeat {
+			return x.commandLine()
+		}
+		return "framy jobs --running"
 	}
 	return ""
 }

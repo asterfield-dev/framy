@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/cli/client"
 	"github.com/asterfield-dev/framy/internal/cli/config"
 )
@@ -18,6 +19,7 @@ var logoutCmd = &Command{
 	Summary: "Sign out: end this machine's session and delete its token",
 	Usage:   "framy logout",
 	Example: "framy logout",
+	Repeat:  true,
 	Setup: func(fs *flag.FlagSet) Runner {
 		return logout
 	},
@@ -66,8 +68,12 @@ func logout(ctx context.Context, x *Exec) (any, error) {
 	}
 	out := logoutOut{Server: srv}
 	var tokens []string
-	if t := x.Env.Getenv("FRAMY_TOKEN"); t != "" {
-		tokens = append(tokens, t)
+	if t := envToken(x.Env.Getenv); t != "" {
+		// A value not of framy's form ends no session; only its variable
+		// is left to unset.
+		if validToken(t) {
+			tokens = append(tokens, t)
+		}
 		out.EnvToken = true
 	}
 	creds, err := config.LoadCredentialsAnyway(p.Credentials())
@@ -75,7 +81,7 @@ func logout(ctx context.Context, x *Exec) (any, error) {
 		return nil, err
 	}
 	if l, ok := creds.Servers[srv]; ok {
-		if l.Token != "" {
+		if validToken(l.Token) {
 			tokens = append(tokens, l.Token)
 		}
 		delete(creds.Servers, srv)
@@ -110,7 +116,7 @@ func logout(ctx context.Context, x *Exec) (any, error) {
 			f.Message = "the token is deleted from " + out.Removed + ", but " + f.Message
 		}
 		if out.Removed != "" {
-			f.with("removed", out.Removed)
+			f.with(agentapi.ExtraRemoved, out.Removed)
 		}
 		// The saved token is gone, so running logout again cannot end
 		// its session; only the site can.

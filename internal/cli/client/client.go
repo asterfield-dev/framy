@@ -9,6 +9,8 @@ package client
 import (
 	"bytes"
 	"context"
+	cryptorand "crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,15 +31,19 @@ const (
 	// defaultAttempts is how many times a request is sent at most: the
 	// first time and three retries.
 	defaultAttempts = 4
-	// defaultTimeout bounds one attempt of a request whose answer is read
-	// whole; a stream (Open) is bounded by its context instead.
+	// defaultTimeout bounds a request whose answer is read whole, all its
+	// attempts and the waits between them; a stream (Open) is bounded by
+	// its context instead.
 	defaultTimeout = 60 * time.Second
 	// maxRetryAfter is the longest Retry-After the client waits out by
-	// itself. A longer one comes back to the command as the error, with
-	// the wait in it, so an agent is not held silently.
+	// itself, even with time left. A longer one comes back to the command
+	// as the error, with the wait in it, so an agent is not held silently.
 	maxRetryAfter = 60 * time.Second
-	maxBackoff    = 8 * time.Second
-	maxErrorBody  = 64 << 10
+	// maxRetryAfterRead caps a Retry-After as read, so a huge number does
+	// not overflow a Duration.
+	maxRetryAfterRead = 24 * time.Hour
+	maxBackoff        = 8 * time.Second
+	maxErrorBody      = 64 << 10
 )
 
 // Config makes a Client.
@@ -56,6 +62,9 @@ type Config struct {
 	Sleep func(context.Context, time.Duration) error
 	// Attempts is how many times a request may be sent; 0 is 4.
 	Attempts int
+	// Now is the clock of the request's time budget and of Retry-After
+	// dates; nil is time.Now.
+	Now func() time.Time
 	// CheckVersion makes the first request ask GET meta and refuse to go
 	// on with cli_too_old when the server no longer serves Version.
 	CheckVersion bool
@@ -69,6 +78,7 @@ type Client struct {
 	ua       string
 	http     *http.Client
 	sleep    func(context.Context, time.Duration) error
+	now      func() time.Time
 	attempts int
 	check    bool
 
@@ -141,6 +151,7 @@ func New(cfg Config) (*Client, error) {
 		ua:       UserAgent(cfg.Version, cfg.GOOS, cfg.GOARCH),
 		http:     cfg.HTTP,
 		sleep:    cfg.Sleep,
+		now:      cfg.Now,
 		attempts: cfg.Attempts,
 		check:    cfg.CheckVersion,
 	}
@@ -149,6 +160,9 @@ func New(cfg Config) (*Client, error) {
 	}
 	if c.sleep == nil {
 		c.sleep = Sleep
+	}
+	if c.now == nil {
+		c.now = time.Now
 	}
 	if c.attempts <= 0 {
 		c.attempts = defaultAttempts
@@ -200,12 +214,18 @@ type Request struct {
 	// Idempotent lets a request of a method that is not idempotent be sent
 	// again after a lost connection or an answer coded unavailable (framy's
 	// own, or a 5xx in front of it): a poll, or a POST with an
-	// Idempotency-Key. GET, HEAD, PUT, DELETE and OPTIONS always may. A 429
-	// is always sent again: the limiter refused it before anything
-	// happened.
+	// Idempotency-Key. GET, HEAD, PUT, DELETE and OPTIONS always may. The
+	// limiter's 429 (rate_limited) is sent again whatever the method: it
+	// refused the request before anything happened. framy's own 429s
+	// (free_limit, too_many_streams) are answers, and come back at once.
 	Idempotent bool
-	// Timeout bounds each attempt of Do; 0 is a minute.
+	// Timeout bounds the whole request: every attempt and every wait
+	// between them. 0 is a minute for Do and nothing for Open; the context
+	// bounds both too. A wait that does not fit in what is left is not
+	// waited: the error comes back with its Retry-After.
 	Timeout time.Duration
+	// Attempts caps the sends of this request; 0 is the client's.
+	Attempts int
 	// SkipVersionCheck sends the request even when the server would refuse
 	// this CLI: logout, doctor.
 	SkipVersionCheck bool
@@ -242,7 +262,11 @@ func (c *Client) Do(ctx context.Context, req Request, out any) error {
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
 		if ctx.Err() != nil {
-			return interrupted(req, ctx.Err())
+			return stopped(req, ctx.Err(), c.base.Host)
+		}
+		if errors.Is(err, context.DeadlineExceeded) || isTimeout(err) {
+			return &Error{Code: agentapi.ErrNetwork, Method: req.Method, Path: routeOf(req.Path), Err: err,
+				Message: fmt.Sprintf("%s did not finish its answer to %s %s in time", c.base.Host, req.Method, routeOf(req.Path))}
 		}
 		return &Error{Status: resp.StatusCode, Code: agentapi.ErrBadResponse, Method: req.Method, Path: routeOf(req.Path), Err: err,
 			Message: fmt.Sprintf("the answer of %s %s could not be read: %v", req.Method, routeOf(req.Path), err)}
@@ -251,15 +275,32 @@ func (c *Client) Do(ctx context.Context, req Request, out any) error {
 }
 
 // Open sends req and gives the response of a 2xx for the caller to read and
-// close: a stream of events or a download. It retries as Do does.
+// close: a stream of events or a download. It retries as Do does. A
+// Timeout bounds the stream too, until its body is closed.
 func (c *Client) Open(ctx context.Context, req Request) (*http.Response, error) {
-	resp, _, err := c.send(ctx, req, 0)
-	return resp, err
+	resp, cancel, err := c.send(ctx, req, req.Timeout)
+	if err != nil {
+		return nil, err
+	}
+	resp.Body = &cancelOnClose{ReadCloser: resp.Body, cancel: cancel}
+	return resp, nil
+}
+
+// cancelOnClose ends a request's deadline when its body is closed.
+type cancelOnClose struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (b *cancelOnClose) Close() error {
+	err := b.ReadCloser.Close()
+	b.cancel()
+	return err
 }
 
 // send sends req until it is answered with a status below 300, or fails.
-// With timeout > 0 each attempt has that deadline, and the returned cancel
-// ends it once the body is read.
+// With timeout > 0 the whole request, every attempt and every wait, has
+// that deadline, and the returned cancel ends it once the body is read.
 func (c *Client) send(ctx context.Context, req Request, timeout time.Duration) (*http.Response, context.CancelFunc, error) {
 	if c.check && !req.SkipVersionCheck {
 		if err := c.CheckVersion(ctx); err != nil {
@@ -270,23 +311,43 @@ func (c *Client) send(ctx context.Context, req Request, timeout time.Duration) (
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := checkHeaders(req, auth); err != nil {
+		return nil, nil, err
+	}
 	var body []byte
 	if req.Body != nil {
 		if body, err = json.Marshal(req.Body); err != nil {
 			return nil, nil, fmt.Errorf("encode %s %s: %w", req.Method, routeOf(req.Path), err)
 		}
 	}
+	rctx, cancel := ctx, context.CancelFunc(func() {})
+	var end time.Time // the budget's end by the client's clock; zero is none
+	if timeout > 0 {
+		rctx, cancel = context.WithTimeout(ctx, timeout)
+		end = c.now().Add(timeout)
+	}
+	// fits says a wait of d leaves the request inside its budget and its
+	// context's deadline.
+	fits := func(d time.Duration) bool {
+		if !end.IsZero() && c.now().Add(d).After(end) {
+			return false
+		}
+		if dl, ok := ctx.Deadline(); ok && time.Until(dl) < d {
+			return false
+		}
+		return true
+	}
+	attempts := c.attempts
+	if req.Attempts > 0 {
+		attempts = req.Attempts
+	}
 	idem := req.idempotent()
 	for attempt := 1; ; attempt++ {
-		actx, cancel := ctx, context.CancelFunc(func() {})
-		if timeout > 0 {
-			actx, cancel = context.WithTimeout(ctx, timeout)
-		}
 		var rd io.Reader
 		if body != nil {
 			rd = bytes.NewReader(body)
 		}
-		hreq, err := http.NewRequestWithContext(actx, req.Method, target, rd)
+		hreq, err := http.NewRequestWithContext(rctx, req.Method, target, rd)
 		if err != nil {
 			cancel()
 			return nil, nil, err
@@ -307,37 +368,63 @@ func (c *Client) send(ctx context.Context, req Request, timeout time.Duration) (
 
 		resp, err := c.http.Do(hreq)
 		if err != nil {
-			cancel()
-			if ctx.Err() != nil {
-				return nil, nil, interrupted(req, ctx.Err())
+			if rctx.Err() != nil {
+				cancel()
+				return nil, nil, stopped(req, rctx.Err(), c.base.Host)
 			}
-			if idem && attempt < c.attempts {
-				if err := c.sleep(ctx, backoff(attempt)); err != nil {
-					return nil, nil, interrupted(req, err)
+			wait := backoff(attempt)
+			if idem && attempt < attempts && fits(wait) {
+				if err := c.sleep(rctx, wait); err != nil {
+					cancel()
+					return nil, nil, stopped(req, err, c.base.Host)
 				}
 				continue
 			}
+			cancel()
 			return nil, nil, &Error{Code: agentapi.ErrNetwork, Method: req.Method, Path: routeOf(req.Path), Err: err,
 				Message: fmt.Sprintf("no answer from %s: %v", c.base.Host, unwrapURLError(err))}
 		}
 		if resp.StatusCode < 300 {
 			return resp, cancel, nil
 		}
-		e := readError(resp, req)
-		cancel()
-		retry := resp.StatusCode == http.StatusTooManyRequests || (idem && e.Code == codeUnavailable)
-		if retry && attempt < c.attempts && e.RetryAfter <= maxRetryAfter {
-			wait := e.RetryAfter
-			if wait <= 0 {
-				wait = backoff(attempt)
-			}
-			if err := c.sleep(ctx, wait); err != nil {
-				return nil, nil, interrupted(req, err)
+		e := readError(resp, req, c.now())
+		retry := e.Code == agentapi.ErrRateLimited || (idem && e.Code == agentapi.ErrUnavailable)
+		wait := e.RetryAfter
+		if wait <= 0 {
+			wait = backoff(attempt)
+		}
+		if retry && attempt < attempts && wait <= maxRetryAfter && fits(wait) {
+			if err := c.sleep(rctx, wait); err != nil {
+				cancel()
+				return nil, nil, stopped(req, err, c.base.Host)
 			}
 			continue
 		}
+		cancel()
 		return nil, nil, e
 	}
+}
+
+// checkHeaders refuses a header the transport would refuse, before it is
+// sent: a token pasted with a line break is the command's to fix, not the
+// network's to retry.
+func checkHeaders(req Request, auth string) error {
+	bad := func(v string) bool {
+		return strings.IndexFunc(v, func(r rune) bool { return r < 0x20 && r != '\t' || r == 0x7f }) >= 0
+	}
+	if bad(auth) {
+		return &Error{Code: agentapi.ErrSignIn, Method: req.Method, Path: routeOf(req.Path),
+			Message: "the token holds a control character, such as a line break; it is not a framy token"}
+	}
+	for k, vs := range req.Header {
+		for _, v := range vs {
+			if bad(v) {
+				return &Error{Code: agentapi.ErrLocal, Method: req.Method, Path: routeOf(req.Path),
+					Message: fmt.Sprintf("the header %s holds a control character", k)}
+			}
+		}
+	}
+	return nil
 }
 
 // target is the URL of req and the token it may carry: the server's own
@@ -399,7 +486,7 @@ func (c *Client) Meta(ctx context.Context) (*agentapi.Meta, error) {
 	}
 	var m agentapi.Meta
 	err := c.Do(ctx, Request{Method: http.MethodGet, Path: agentapi.PathPrefix + "meta", NoAuth: true, SkipVersionCheck: true}, &m)
-	if IsCode(err, CodeInterrupted) {
+	if IsCode(err, agentapi.ErrInterrupted) {
 		return nil, err
 	}
 	c.metaDone = true
@@ -416,6 +503,9 @@ func (c *Client) Meta(ctx context.Context) (*agentapi.Meta, error) {
 // server without GET meta: it says nothing of min_cli, and the route a
 // command asks for tells whether it is there.
 func (c *Client) CheckVersion(ctx context.Context) error {
+	if !IsVersion(c.version) {
+		return nil
+	}
 	m, err := c.Meta(ctx)
 	if err != nil {
 		if IsCode(err, agentapi.ErrServerTooOld) {
@@ -452,21 +542,24 @@ func mediaType(h http.Header) string {
 	return strings.ToLower(strings.TrimSpace(mt))
 }
 
-// retryAfter reads Retry-After as seconds or as a date.
+// retryAfter reads Retry-After as seconds or as a date, at most a day.
 func retryAfter(v string, now time.Time) time.Duration {
 	v = strings.TrimSpace(v)
 	if v == "" {
 		return 0
 	}
-	if n, err := strconv.Atoi(v); err == nil {
+	if n, err := strconv.ParseInt(v, 10, 64); err == nil {
 		if n < 0 {
 			return 0
+		}
+		if n > int64(maxRetryAfterRead/time.Second) {
+			return maxRetryAfterRead
 		}
 		return time.Duration(n) * time.Second
 	}
 	if t, err := http.ParseTime(v); err == nil {
 		if d := t.Sub(now); d > 0 {
-			return d
+			return min(d, maxRetryAfterRead)
 		}
 	}
 	return 0
@@ -480,9 +573,29 @@ func unwrapURLError(err error) error {
 	return err
 }
 
-func interrupted(req Request, err error) *Error {
-	return &Error{Code: CodeInterrupted, Method: req.Method, Path: routeOf(req.Path), Err: err,
+// stopped is a request its context ended: interrupted when the command was
+// stopped, network when its time ran out.
+func stopped(req Request, err error, host string) *Error {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return &Error{Code: agentapi.ErrNetwork, Method: req.Method, Path: routeOf(req.Path), Err: err,
+			Message: fmt.Sprintf("%s did not answer %s %s in the time the command has", host, req.Method, routeOf(req.Path))}
+	}
+	return &Error{Code: agentapi.ErrInterrupted, Method: req.Method, Path: routeOf(req.Path), Err: err,
 		Message: fmt.Sprintf("stopped before %s %s was answered", req.Method, routeOf(req.Path))}
+}
+
+func isTimeout(err error) bool {
+	var ne net.Error
+	return errors.As(err, &ne) && ne.Timeout()
+}
+
+// NewKey is a fresh Idempotency-Key, for a request that must start
+// something new each time it is run (framy again, framy vary); within one
+// process it still makes the client's own retries safe.
+func NewKey() string {
+	var b [16]byte
+	_, _ = cryptorand.Read(b[:])
+	return hex.EncodeToString(b[:])
 }
 
 func rawJSON(v any) json.RawMessage {

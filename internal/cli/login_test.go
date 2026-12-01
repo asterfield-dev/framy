@@ -288,19 +288,19 @@ func TestLoginOpensOnlyTheServersPages(t *testing.T) {
 
 func TestLoginEndsTheTokenItReplaces(t *testing.T) {
 	h := newHarness(t)
-	h.saveToken(h.f.srv.URL, "fy_old", 0o600)
+	h.saveToken(h.f.srv.URL, tok("o"), 0o600)
 	h.started()
 	if r := h.run("login"); r.code != 0 {
 		t.Fatalf("exit %d: %s", r.code, r.stdout)
 	}
-	if len(h.f.loggedOut) != 1 || h.f.loggedOut[0] != "fy_old" {
+	if len(h.f.loggedOut) != 1 || h.f.loggedOut[0] != tok("o") {
 		t.Errorf("logged out %v, want the old token", h.f.loggedOut)
 	}
 }
 
 func TestLoginRefusesALooseTokenFile(t *testing.T) {
 	h := newHarness(t)
-	h.saveToken("https://elsewhere.example", "fy_x", 0o644)
+	h.saveToken("https://elsewhere.example", tok("x"), 0o644)
 	r := h.run("login")
 	e := r.failed(t, agentapi.ExitPerson, agentapi.ErrCredentialsUnsafe)
 	if hint, _ := e["hint"].(string); !strings.HasPrefix(hint, "chmod 600 ") || !strings.Contains(hint, "credentials.json") {

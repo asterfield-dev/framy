@@ -18,6 +18,7 @@ var statusCmd = &Command{
 	Summary: "Who is signed in, the free runs left and when they free, the keys and what they spent",
 	Usage:   "framy status",
 	Example: "framy status --json",
+	Repeat:  true,
 	Setup: func(fs *flag.FlagSet) Runner {
 		return status
 	},

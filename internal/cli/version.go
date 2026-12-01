@@ -14,6 +14,7 @@ var versionCmd = &Command{
 	Summary: "Print the CLI's version",
 	Usage:   "framy version",
 	Example: "framy version --json",
+	Repeat:  true,
 	Setup: func(fs *flag.FlagSet) Runner {
 		return func(ctx context.Context, x *Exec) (any, error) {
 			b := x.Env.Build

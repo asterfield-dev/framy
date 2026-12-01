@@ -64,3 +64,6 @@ func (p Paths) Seen() string { return filepath.Join(p.Cache, "seen.json") }
 
 // PendingLogin is a sign-in started and not yet answered.
 func (p Paths) PendingLogin() string { return filepath.Join(p.Cache, "login.json") }
+
+// Keys holds the Idempotency-Keys of recent requests that start something.
+func (p Paths) Keys() string { return filepath.Join(p.Cache, "keys") }

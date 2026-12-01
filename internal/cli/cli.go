@@ -22,6 +22,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -32,6 +33,17 @@ import (
 
 // DefaultURL is the server a CLI talks to unless FRAMY_URL names another.
 const DefaultURL = "https://framy.ws04.cc"
+
+const (
+	// commandBudget bounds a command that does not wait: every request,
+	// retry and Retry-After in it. It ends well inside the 120 s at which
+	// Claude Code's Bash stops a command by default, so the agent always
+	// gets the envelope.
+	commandBudget = 90 * time.Second
+	// Unbounded is the Budget of a command that waits and keeps to its own
+	// --timeout (framy login, framy wait).
+	Unbounded time.Duration = -1
+)
 
 // Build is what the binary was built as, from the ldflags of the release.
 type Build struct {
@@ -50,7 +62,8 @@ type Env struct {
 	Stdout io.Writer
 	Stderr io.Writer
 	Getenv func(string) string
-	// Terminal says stdout is a terminal: text for a person.
+	// Terminal says stdout is a terminal: text for a person, unless an
+	// agent runs the command (see outputJSON).
 	Terminal bool
 	Build    Build
 	GOOS     string
@@ -141,6 +154,14 @@ type Command struct {
 	Example string
 	// Args bounds the positional arguments; Max -1 is any number.
 	MinArgs, MaxArgs int
+	// Repeat says running the same command again after exit 6 or 7 does
+	// nothing twice: it reads, it waits, or it starts its run through
+	// Exec.Once. Its hint after exit 6 or 7 is then the command itself;
+	// otherwise it is framy jobs --running, to see what did start.
+	Repeat bool
+	// Budget bounds the command's time: 0 is commandBudget; Unbounded
+	// leaves it to the command's own --timeout.
+	Budget time.Duration
 	// Setup declares the command's flags on fs and returns what runs it.
 	Setup func(fs *flag.FlagSet) Runner
 }
@@ -155,6 +176,9 @@ type Exec struct {
 	Cmd  *Command
 	Args []string
 	Out  *Output
+	// Flags are the command's flags as parsed; IsSet says which the
+	// command line gave.
+	Flags *flag.FlagSet
 
 	paths    *config.Paths
 	server   string
@@ -163,17 +187,33 @@ type Exec struct {
 	settings *config.Settings
 }
 
-// Main runs the command line in env and returns the exit code.
-func Main(ctx context.Context, env Env) int {
+// Main runs the command line in env and returns the exit code. A panic is
+// a failure of framy's own, local_error and exit 1, with its envelope or
+// last line, never the runtime's exit 2, which an agent would read as its
+// own mistake.
+func Main(ctx context.Context, env Env) (code int) {
 	env.fill()
-	out := &Output{stdout: env.Stdout, stderr: env.Stderr, json: !env.Terminal, now: env.Now}
+	out := &Output{stdout: env.Stdout, stderr: env.Stderr, now: env.Now}
 	x := &Exec{Env: &env, Out: out}
+	defer func() {
+		if r := recover(); r != nil {
+			if !out.json {
+				fmt.Fprintf(env.Stderr, "%s\n", debug.Stack())
+			}
+			code = x.finish(nil, fail(agentapi.ErrLocal, "framy failed: %v; this is a bug of framy", r))
+		}
+	}()
+	var modeErr error
+	out.json, modeErr = outputJSON(&env)
 
 	args := env.Args
 	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
 		switch strings.TrimLeft(args[0], "-") {
 		case "json":
-			out.json = true
+			out.json, modeErr = true, nil
+			args = args[1:]
+		case "text":
+			out.json, modeErr = false, nil
 			args = args[1:]
 		case "h", "help":
 			args = append([]string{"help"}, args[1:]...)
@@ -194,11 +234,18 @@ func Main(ctx context.Context, env Env) int {
 
 	fs := flag.NewFlagSet(cmd.Name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	jsonFlag := fs.Bool("json", false, "print JSON even on a terminal")
+	jsonFlag := fs.Bool("json", false, "print JSON, as for an agent")
+	textFlag := fs.Bool("text", false, "print text, as for a person")
 	run := cmd.Setup(fs)
+	x.Flags = fs
 	pos, err := parseArgs(fs, args[1:])
-	if *jsonFlag {
-		out.json = true
+	switch {
+	case *jsonFlag && *textFlag:
+		return x.finish(nil, usageError("--json and --text do not go together"))
+	case *jsonFlag:
+		out.json, modeErr = true, nil
+	case *textFlag:
+		out.json, modeErr = false, nil
 	}
 	if errors.Is(err, flag.ErrHelp) {
 		return x.finish(commandHelp(cmd, fs), nil)
@@ -206,11 +253,42 @@ func Main(ctx context.Context, env Env) int {
 	if err != nil {
 		return x.finish(nil, usageError("%s", err.Error()))
 	}
+	if modeErr != nil {
+		return x.finish(nil, modeErr)
+	}
 	if len(pos) < cmd.MinArgs || (cmd.MaxArgs >= 0 && len(pos) > cmd.MaxArgs) {
 		return x.finish(nil, usageError("wrong number of arguments; usage: %s", cmd.Usage))
 	}
 	x.Args = pos
+	if cmd.Budget != Unbounded {
+		budget := cmd.Budget
+		if budget <= 0 {
+			budget = commandBudget
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, budget)
+		defer cancel()
+	}
 	return x.finish(run(ctx, x))
+}
+
+// outputJSON says whether the output is JSON (docs/agents.md, Output):
+// FRAMY_OUTPUT=json or text when set; else JSON unless stdout is a terminal
+// and no known agent runs the command, for Cursor's, Gemini CLI's and
+// Codex's agents may run commands in a terminal of their own. --json and
+// --text, read after, decide over both.
+func outputJSON(env *Env) (bool, error) {
+	auto := !env.Terminal || agentRuns(env.Getenv)
+	switch v := strings.ToLower(strings.TrimSpace(env.Getenv("FRAMY_OUTPUT"))); v {
+	case "":
+		return auto, nil
+	case "json":
+		return true, nil
+	case "text":
+		return false, nil
+	default:
+		return auto, usageError("FRAMY_OUTPUT is %q; it takes json or text", v).hint("unset FRAMY_OUTPUT")
+	}
 }
 
 // finish writes the result or the failure and gives the exit code.

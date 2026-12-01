@@ -2,10 +2,15 @@
 package main
 
 import (
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
 )
+
+// targets are the platforms the CLI is released for (docs/agents.md,
+// Install and updates). A file built only for one of them counts too.
+var targets = []string{"darwin/arm64", "darwin/amd64", "linux/amd64", "linux/arm64", "windows/amd64"}
 
 // TestImportsNothingOfTheServer keeps the CLI a small binary that builds
 // for every platform: it may import internal/agentapi and its own
@@ -16,10 +21,20 @@ func TestImportsNothingOfTheServer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("go is not in PATH: %v", err)
 	}
-	out, err := exec.Command(gobin, "list", "-deps", ".").Output()
-	if err != nil {
-		t.Fatalf("go list -deps: %v", err)
+	for _, target := range targets {
+		goos, goarch, _ := strings.Cut(target, "/")
+		cmd := exec.Command(gobin, "list", "-deps", ".")
+		cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0")
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("go list -deps for %s: %v", target, err)
+		}
+		checkImports(t, target, out)
 	}
+}
+
+func checkImports(t *testing.T, target string, out []byte) {
+	t.Helper()
 	const module = "github.com/asterfield-dev/framy/"
 	allowed := []string{module + "cmd/framy-cli", module + "internal/agentapi", module + "internal/cli"}
 	forbidden := []string{
@@ -33,7 +48,7 @@ func TestImportsNothingOfTheServer(t *testing.T) {
 		deps = append(deps, p)
 		for _, f := range forbidden {
 			if strings.HasPrefix(p, f) {
-				t.Errorf("the CLI imports %s", p)
+				t.Errorf("%s: the CLI imports %s", target, p)
 			}
 		}
 		if !strings.HasPrefix(p, module) {
@@ -46,10 +61,10 @@ func TestImportsNothingOfTheServer(t *testing.T) {
 			}
 		}
 		if !ok {
-			t.Errorf("the CLI imports %s, a package of the server", p)
+			t.Errorf("%s: the CLI imports %s, a package of the server", target, p)
 		}
 	}
 	if len(deps) == 0 {
-		t.Fatal("go list -deps listed nothing")
+		t.Fatalf("%s: go list -deps listed nothing", target)
 	}
 }

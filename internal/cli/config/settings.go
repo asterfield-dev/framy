@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -117,12 +118,44 @@ func (k Key) Normalize(v string) (string, error) {
 type Settings struct {
 	values map[string]string
 	other  map[string]json.RawMessage
+	// Bad are the keys whose value LoadSettingsLenient could not take.
+	Bad []*SettingError
+}
+
+// SettingError is a value in config.json that its key does not take.
+type SettingError struct {
+	Path    string
+	Key     string
+	Problem string
+}
+
+func (e *SettingError) Error() string {
+	return fmt.Sprintf("%s: %s %s", e.Path, e.Key, e.Problem)
 }
 
 // LoadSettings reads config.json. A missing file is all defaults; a value a
-// key does not take is an error that names the key, never quietly the
-// default.
+// key does not take is a *SettingError that names the key, never quietly
+// the default.
 func LoadSettings(path string) (*Settings, error) {
+	s, err := loadSettings(path)
+	if err != nil {
+		return nil, err
+	}
+	if len(s.Bad) > 0 {
+		return nil, s.Bad[0]
+	}
+	return s, nil
+}
+
+// LoadSettingsLenient reads config.json for framy config, which must be
+// able to repair it: a value its key does not take is kept as it is, in
+// Bad, and its key reads as the default until set or unset. A file that is
+// not a JSON object is still an error.
+func LoadSettingsLenient(path string) (*Settings, error) {
+	return loadSettings(path)
+}
+
+func loadSettings(path string) (*Settings, error) {
 	s := &Settings{values: map[string]string{}, other: map[string]json.RawMessage{}}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -141,25 +174,48 @@ func LoadSettings(path string) (*Settings, error) {
 			s.other[name] = msg
 			continue
 		}
+		bad := func(problem string) {
+			s.other[name] = msg
+			s.Bad = append(s.Bad, &SettingError{Path: path, Key: name, Problem: problem})
+		}
 		var v string
 		if k.Integer {
 			var n json.Number
 			d := json.NewDecoder(bytes.NewReader(msg))
 			d.UseNumber()
 			if err := d.Decode(&n); err != nil {
-				return nil, fmt.Errorf("read %s: %s is not a number", path, name)
+				bad("is not a number")
+				continue
 			}
 			v = n.String()
 		} else if err := json.Unmarshal(msg, &v); err != nil {
-			return nil, fmt.Errorf("read %s: %s is not text", path, name)
+			bad("is not text")
+			continue
 		}
 		norm, err := k.Normalize(v)
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", path, err)
+			var ve *ValueError
+			if errors.As(err, &ve) {
+				bad(fmt.Sprintf("cannot be %q: %s", ve.Value, ve.Problem))
+			} else {
+				bad(err.Error())
+			}
+			continue
 		}
 		s.values[name] = norm
 	}
+	sort.Slice(s.Bad, func(i, j int) bool { return s.Bad[i].Key < s.Bad[j].Key })
 	return s, nil
+}
+
+// BadValue is the problem config.json has with the key, or "".
+func (s *Settings) BadValue(name string) string {
+	for _, b := range s.Bad {
+		if b.Key == name {
+			return b.Problem
+		}
+	}
+	return ""
 }
 
 // Get is the key's value and whether config.json sets it; the default when
@@ -183,11 +239,29 @@ func (s *Settings) Set(name, value string) (string, error) {
 		return "", err
 	}
 	s.values[name] = v
+	s.forgetBad(name)
 	return v, nil
 }
 
 // Unset returns a key to its default.
-func (s *Settings) Unset(name string) { delete(s.values, name) }
+func (s *Settings) Unset(name string) {
+	delete(s.values, name)
+	s.forgetBad(name)
+}
+
+func (s *Settings) forgetBad(name string) {
+	if s.BadValue(name) == "" {
+		return
+	}
+	delete(s.other, name)
+	kept := s.Bad[:0]
+	for _, b := range s.Bad {
+		if b.Key != name {
+			kept = append(kept, b)
+		}
+	}
+	s.Bad = kept
+}
 
 // Pay is the default payer.
 func (s *Settings) Pay() string { v, _ := s.Get("pay"); return v }

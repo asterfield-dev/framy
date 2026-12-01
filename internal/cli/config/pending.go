@@ -16,14 +16,17 @@ import (
 // The device code is as good as the token once the person approves it, so
 // the file is kept as private as the token file.
 type Pending struct {
-	Server                  string    `json:"server"`
-	DeviceCode              string    `json:"device_code"`
-	UserCode                string    `json:"user_code"`
-	VerificationURI         string    `json:"verification_uri"`
-	VerificationURIComplete string    `json:"verification_uri_complete"`
-	Label                   string    `json:"label"`
-	Interval                int       `json:"interval"`
-	ExpiresAt               time.Time `json:"expires_at"`
+	Server                  string `json:"server"`
+	DeviceCode              string `json:"device_code"`
+	UserCode                string `json:"user_code"`
+	VerificationURI         string `json:"verification_uri"`
+	VerificationURIComplete string `json:"verification_uri_complete"`
+	Label                   string `json:"label"`
+	Interval                int    `json:"interval"`
+	// PolledAt is the last poll, or when the code was made: the next poll,
+	// from any framy login, waits Interval from it.
+	PolledAt  time.Time `json:"polled_at"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 // LoadPending reads the pending sign-in, nil when there is none. A file

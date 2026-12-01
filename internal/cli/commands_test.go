@@ -54,11 +54,11 @@ func TestStatusNeedsAToken(t *testing.T) {
 	}
 
 	// A token of another server is not sent here.
-	h.saveToken("https://framy.ws04.cc", "fy_prod", 0o600)
+	h.saveToken("https://framy.ws04.cc", tok("p"), 0o600)
 	h.run("status").failed(t, agentapi.ExitPerson, "sign_in")
 
 	// FRAMY_TOKEN stands for the file; the server refuses this one.
-	h.env["FRAMY_TOKEN"] = "fy_refused"
+	h.env["FRAMY_TOKEN"] = tok("r")
 	r = h.run("status")
 	r.failed(t, agentapi.ExitPerson, "sign_in")
 	h.env["FRAMY_TOKEN"] = h.f.token
@@ -146,7 +146,7 @@ func TestLogoutDeletesTheTokenWhenTheServerFails(t *testing.T) {
 
 func TestLogoutKeepsOtherServersTokens(t *testing.T) {
 	h := newHarness(t)
-	h.saveToken("https://framy.ws04.cc", "fy_prod", 0o600)
+	h.saveToken("https://framy.ws04.cc", tok("p"), 0o600)
 	r := h.run("logout")
 	var out logoutOut
 	r.data(t, &out)
@@ -154,7 +154,7 @@ func TestLogoutKeepsOtherServersTokens(t *testing.T) {
 		t.Errorf("signed out of a server it was not signed in to: %+v", out)
 	}
 	b, _ := os.ReadFile(h.paths.Credentials())
-	if !strings.Contains(string(b), "fy_prod") {
+	if !strings.Contains(string(b), tok("p")) {
 		t.Error("another server's token was deleted")
 	}
 }
@@ -208,7 +208,7 @@ func TestDoctorFailsWithTheFirstProblemsCode(t *testing.T) {
 
 	h.term = false
 	h.env["FRAMY_URL"] = "http://127.0.0.1:1"
-	h.saveToken("http://127.0.0.1:1", "fy_x", 0o600)
+	h.saveToken("http://127.0.0.1:1", tok("x"), 0o600)
 	h.run("doctor").failed(t, agentapi.ExitUnavailable, agentapi.ErrNetwork)
 }
 
@@ -270,7 +270,27 @@ func TestConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.term = false
-	h.run("config", "list").failed(t, agentapi.ExitPerson, agentapi.ErrConfigUnreadable)
+	// A value this CLI does not take fails the commands that read it, with
+	// the command that repairs it; framy config itself still works.
+	e = h.run("doctor").failed(t, agentapi.ExitPerson, agentapi.ErrConfigUnreadable)
+	if e["hint"] != "framy config unset pay" {
+		t.Errorf("hint %v", e["hint"])
+	}
+	var list configList
+	h.run("config", "list").data(t, &list)
+	if list.Settings[0].Key != "pay" || list.Settings[0].Value != "auto" || !strings.Contains(list.Settings[0].Problem, "bitcoin") {
+		t.Errorf("list %+v", list.Settings[0])
+	}
+	h.run("config", "set", "pay", "free").data(t, &s)
+	if b, _ := os.ReadFile(h.paths.Settings()); !strings.Contains(string(b), `"pay": "free"`) || strings.Contains(string(b), "bitcoin") {
+		t.Errorf("repaired %s", b)
+	}
+	if err := os.WriteFile(h.paths.Settings(), []byte(`not json`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if e := h.run("config", "list").failed(t, agentapi.ExitPerson, agentapi.ErrConfigUnreadable); e["hint"] != nil {
+		t.Errorf("hint %v for a file only a person can fix", e["hint"])
+	}
 }
 
 func TestHelp(t *testing.T) {
@@ -378,8 +398,8 @@ func TestLogoutText(t *testing.T) {
 	h := newHarness(t)
 	h.term = true
 	h.saveToken(h.f.srv.URL, h.f.token, 0o600)
-	h.env["FRAMY_TOKEN"] = "fy_env"
-	h.f.tokens["fy_env"] = true
+	h.env["FRAMY_TOKEN"] = tok("e")
+	h.f.tokens[tok("e")] = true
 	r := h.run("logout")
 	for _, want := range []string{"Signed out of " + h.f.srv.URL, "deleted from " + h.paths.Credentials(), "FRAMY_TOKEN is still set"} {
 		if !strings.Contains(r.stdout, want) {

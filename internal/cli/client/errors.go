@@ -15,17 +15,11 @@ import (
 	"github.com/asterfield-dev/framy/internal/agentapi"
 )
 
-// CodeInterrupted is the code of a command stopped while it waited: the
-// name of the job class for a job a stop interrupted, which the table of
-// exit codes has. The client's other codes are agentapi's: ErrNetwork,
-// ErrRateLimited, ErrServerTooOld, ErrBadResponse and ErrHTTP, and the
-// site's sign_in, unavailable and too_large for a status written by
-// something in front of framy.
-const CodeInterrupted = "interrupted"
-
-// codeUnavailable is the site's code for framy or a provider down, and the
-// CLI's for a 5xx that is not framy's JSON (docs/agents.md, Agent API).
-const codeUnavailable = "unavailable"
+// CodeInterrupted is agentapi.ErrInterrupted, the code of a command stopped
+// while it waited.
+//
+// Deprecated: use agentapi.ErrInterrupted.
+const CodeInterrupted = agentapi.ErrInterrupted
 
 // Error is a request that failed: the server's refusal as it wrote it, or
 // what the client saw instead.
@@ -68,14 +62,14 @@ func IsCode(err error, code string) bool {
 // any 5xx unavailable. Beside those, 401 is sign_in, 404 and 405
 // server_too_old (the route is not there yet), 413 too_large, and any
 // other status http_error.
-func readError(resp *http.Response, req Request) *Error {
+func readError(resp *http.Response, req Request, now time.Time) *Error {
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
 	_ = resp.Body.Close()
 	e := &Error{
 		Status:     resp.StatusCode,
 		Method:     req.Method,
 		Path:       routeOf(req.Path),
-		RetryAfter: retryAfter(resp.Header.Get("Retry-After"), time.Now()),
+		RetryAfter: retryAfter(resp.Header.Get("Retry-After"), now),
 	}
 	if json.Unmarshal(data, &e.API) == nil && e.API.Code != "" {
 		e.Code = e.API.Code
@@ -93,17 +87,17 @@ func readError(resp *http.Response, req Request) *Error {
 		e.Message = fmt.Sprintf("%s %s was redirected to %q; set FRAMY_URL to the server's address", req.Method, routeOf(req.Path), resp.Header.Get("Location"))
 		return e
 	case s == http.StatusUnauthorized:
-		e.Code = "sign_in"
+		e.Code = agentapi.ErrSignIn
 	case s == http.StatusNotFound || s == http.StatusMethodNotAllowed:
 		e.Code = agentapi.ErrServerTooOld
 		e.Message = fmt.Sprintf("the server has no %s %s: it is older than this CLI", req.Method, routeOf(req.Path))
 		return e
 	case s == http.StatusRequestEntityTooLarge:
-		e.Code = "too_large"
+		e.Code = agentapi.ErrTooLarge
 	case s == http.StatusTooManyRequests:
 		e.Code = agentapi.ErrRateLimited
 	case s >= 500:
-		e.Code = codeUnavailable
+		e.Code = agentapi.ErrUnavailable
 	default:
 		e.Code = agentapi.ErrHTTP
 	}

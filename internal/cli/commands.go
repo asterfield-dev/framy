@@ -41,6 +41,7 @@ var helpCmd = &Command{
 	Summary: "List the commands, or explain one",
 	Usage:   "framy help [command]",
 	Example: "framy help login",
+	Repeat:  true,
 	MaxArgs: 1,
 	Setup: func(fs *flag.FlagSet) Runner {
 		return func(ctx context.Context, x *Exec) (any, error) {

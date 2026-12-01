@@ -46,6 +46,14 @@ func agentName(getenv func(string) string) string {
 	return ""
 }
 
+// agentRuns says a coding agent runs this command, by its own marker in
+// the environment. Cursor's CURSOR_TRACE_ID is not one: every terminal of
+// Cursor's has it, a person's too.
+func agentRuns(getenv func(string) string) bool {
+	name := agentName(getenv)
+	return name != "" && !(name == "Cursor" && getenv("CURSOR_AGENT") == "" && getenv("CURSOR_EXTENSION_HOST_ROLE") != "agent-exec")
+}
+
 // loginLabel names a sign-in for the person's list of sessions: "Claude
 // Code on MacBook-Pro", or "framy CLI on <host>" when no agent is known.
 func loginLabel(getenv func(string) string, hostname func() (string, error)) string {

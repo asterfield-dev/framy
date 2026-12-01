@@ -14,6 +14,7 @@ import (
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/cli/client"
+	"github.com/asterfield-dev/framy/internal/cli/pathenv"
 )
 
 var doctorCmd = &Command{
@@ -21,6 +22,7 @@ var doctorCmd = &Command{
 	Summary: "Check the install, the PATH, the token, the server, the versions and the skill",
 	Usage:   "framy doctor",
 	Example: "framy doctor --json",
+	Repeat:  true,
 	Setup: func(fs *flag.FlagSet) Runner {
 		return doctor
 	},
@@ -28,21 +30,15 @@ var doctorCmd = &Command{
 
 // Results of a check.
 const (
-	checkOK   = "ok"
-	checkWarn = "warn"
-	checkFail = "fail"
-	checkSkip = "skip"
+	checkOK   = agentapi.CheckOK
+	checkWarn = agentapi.CheckWarn
+	checkFail = agentapi.CheckFail
+	checkSkip = agentapi.CheckSkip
 )
 
 // check is one line of doctor. A failed check has the code its failure
 // would have, so doctor ends with that code's exit.
-type check struct {
-	Name   string `json:"name"`
-	Result string `json:"result"`
-	Detail string `json:"detail"`
-	Code   string `json:"code,omitempty"`
-	Hint   string `json:"hint,omitempty"`
-}
+type check = agentapi.Check
 
 type doctorOut struct {
 	Checks []check `json:"checks"`
@@ -98,7 +94,7 @@ func doctor(ctx context.Context, x *Exec) (any, error) {
 		return d, nil
 	}
 	f := fail(first.Code, "%d of %d checks failed; the first, %s: %s", failed, len(d.Checks), first.Name, first.Detail).
-		hint(first.Hint).with("checks", d.Checks)
+		hint(first.Hint).with(agentapi.ExtraChecks, d.Checks)
 	f.noHint, f.text = first.Hint == "", d
 	return nil, f
 }
@@ -124,18 +120,24 @@ func doctorPath(x *Exec) check {
 	found, err := x.Env.LookPath("framy")
 	if err != nil {
 		dir := filepath.Dir(exe)
-		c := check{Name: "path", Result: checkWarn, Detail: dir + " is not in PATH, so a shell does not find framy"}
-		if x.Env.GOOS == "windows" {
-			c.Hint = `setx PATH "%PATH%;` + dir + `"`
-		} else {
-			c.Hint = `export PATH="` + dir + `:$PATH"`
-		}
-		return c
+		return check{Name: "path", Result: checkWarn, Detail: dir + " is not in PATH, so a new shell does not find framy",
+			Hint: pathenv.Hint(x.Env.GOOS, x.Env.Getenv("SHELL"), x.Env.Home, dir)}
 	}
-	if found = resolve(found); found != exe {
+	if found = resolve(found); !sameFile(found, exe) {
 		return check{Name: "path", Result: checkWarn, Detail: "framy in PATH is " + found + ", not this binary; the first one in PATH runs"}
 	}
 	return check{Name: "path", Result: checkOK, Detail: "framy in PATH is this binary"}
+}
+
+// sameFile says a and b are one file: by the file system when both can be
+// read, which a case or an 8.3 name on Windows does not fool, else by name.
+func sameFile(a, b string) bool {
+	ia, errA := os.Stat(a)
+	ib, errB := os.Stat(b)
+	if errA == nil && errB == nil {
+		return os.SameFile(ia, ib)
+	}
+	return a == b
 }
 
 func resolve(p string) string {
@@ -156,7 +158,7 @@ func doctorConfig(x *Exec) check {
 	}
 	if _, err := x.Settings(); err != nil {
 		f := x.failure(err)
-		return check{Name: "config", Result: checkFail, Detail: f.Message, Code: f.Code}
+		return check{Name: "config", Result: checkFail, Detail: f.Message, Code: f.Code, Hint: f.Hint}
 	}
 	return check{Name: "config", Result: checkOK, Detail: "settings in " + p.Settings() + ", files the CLI may lose in " + p.Cache}
 }
@@ -177,7 +179,7 @@ func doctorToken(x *Exec) (check, bool) {
 	case a.token != "":
 		return check{Name: "token", Result: checkOK, Detail: fmt.Sprintf("saved for %s in %s", srv, a.source)}, true
 	}
-	return check{Name: "token", Result: checkFail, Detail: "no token for " + srv, Code: codeSignIn}, false
+	return check{Name: "token", Result: checkFail, Detail: "no token for " + srv, Code: agentapi.ErrSignIn}, false
 }
 
 // doctorServer asks GET meta, which needs nobody signed in.
@@ -238,7 +240,7 @@ func doctorSession(ctx context.Context, x *Exec, reachable, hasToken bool) check
 	if err != nil {
 		f := x.failure(err)
 		detail := f.Message
-		if f.Code == codeSignIn {
+		if f.Code == agentapi.ErrSignIn {
 			detail = "the server refused the token"
 		}
 		return check{Name: "session", Result: checkFail, Detail: detail, Code: f.Code, Hint: f.Hint}

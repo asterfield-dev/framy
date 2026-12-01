@@ -33,13 +33,15 @@ const (
 var loginCmd = &Command{
 	Name:    "login",
 	Summary: "Sign in: the person opens a link and confirms the code",
-	Usage:   "framy login [--no-browser] [--no-wait] [--timeout 100s]",
+	Usage:   "framy login [--no-browser] [--no-wait] [--timeout 100]",
 	Example: "framy login",
+	Repeat:  true,
+	Budget:  Unbounded,
 	Setup: func(fs *flag.FlagSet) Runner {
 		var o loginOpts
 		fs.BoolVar(&o.noBrowser, "no-browser", false, "print the link and do not open a browser")
-		fs.BoolVar(&o.noWait, "no-wait", false, "print the link and the code and end at once (exit 3); the next framy login waits for the answer")
-		fs.DurationVar(&o.timeout, "timeout", 0, "stop waiting after this long (exit 3); the code stays good, and framy login waits on it again (default 100s, or until the code expires on a terminal)")
+		fs.BoolVar(&o.noWait, "no-wait", false, "end at once (exit 3) with the link and the code; on a code given before, ask the server once whether the person confirmed it")
+		durationFlag(fs, &o.timeout, "timeout", 0, "the most seconds the whole command takes (exit 3 when nobody confirmed the code by then; framy login waits on it again); 100 for an agent, until the code expires for a person")
 		return func(ctx context.Context, x *Exec) (any, error) { return login(ctx, x, o) }
 	},
 }
@@ -97,6 +99,19 @@ func (l loginOut) writeText(w io.Writer) {
 // new code ends the command at once, so the agent can give it to the
 // person: what the command prints reaches nobody before it ends.
 func login(ctx context.Context, x *Exec, o loginOpts) (any, error) {
+	// The whole command, its first requests included, keeps to --timeout:
+	// 100 s for an agent, until the code expires for a person.
+	timeout := o.timeout
+	if timeout == 0 && x.Out.JSON() {
+		timeout = agentTimeout
+	}
+	var deadline time.Time
+	if timeout > 0 {
+		deadline = x.Env.Now().Add(timeout)
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
 	srv, err := x.Server()
 	if err != nil {
 		return nil, err
@@ -145,14 +160,18 @@ func login(ctx context.Context, x *Exec, o loginOpts) (any, error) {
 	if !resumed && !o.noBrowser && hasDisplay(x.Env.GOOS, x.Env.Getenv) && sameSite(link, srv) {
 		code.Browser = x.Env.OpenURL(x.Env.GOOS, link) == nil
 	}
-	if o.noWait || (x.Out.JSON() && !resumed) {
+	switch {
+	case !resumed && (o.noWait || x.Out.JSON()):
 		f := awaiting(code, fmt.Sprintf("open %s and confirm the code %s; it is good until %s",
 			code.VerificationURIComplete, code.UserCode, utc(code.ExpiresAt)))
 		f.text = code
 		return nil, f
+	case o.noWait:
+		// The person may have confirmed it since: one poll says.
+		return pollLogin(ctx, x, c, pend, code, deadline, true)
 	}
 	x.Out.progress(code.text() + "\nWaiting for the answer; the code is good until " + utc(code.ExpiresAt) + ".")
-	return pollLogin(ctx, x, c, pend, code, o.timeout)
+	return pollLogin(ctx, x, c, pend, code, deadline, false)
 }
 
 // awaiting is a sign-in that waits on the person: exit 3, the code and its
@@ -161,12 +180,12 @@ func login(ctx context.Context, x *Exec, o loginOpts) (any, error) {
 func awaiting(c loginCode, msg string) *Failure {
 	return fail(agentapi.ErrAuthorizationPending, "%s", msg).
 		hint("framy login").
-		with("user_code", c.UserCode).
-		with("verification_uri", c.VerificationURI).
-		with("verification_uri_complete", c.VerificationURIComplete).
-		with("expires_at", c.ExpiresAt).
-		with("browser", c.Browser).
-		with("resumed", c.Resumed)
+		with(agentapi.ExtraUserCode, c.UserCode).
+		with(agentapi.ExtraVerificationURI, c.VerificationURI).
+		with(agentapi.ExtraVerificationURIComplete, c.VerificationURIComplete).
+		with(agentapi.ExtraExpiresAt, c.ExpiresAt).
+		with(agentapi.ExtraBrowser, c.Browser).
+		with(agentapi.ExtraResumed, c.Resumed)
 }
 
 func (c loginCode) writeText(w io.Writer) { fmt.Fprintln(w, c.text()) }
@@ -204,33 +223,61 @@ func startLogin(ctx context.Context, x *Exec, c *client.Client, srv string) (*co
 		VerificationURIComplete: dc.VerificationURIComplete,
 		Label:                   label,
 		Interval:                dc.Interval,
-		ExpiresAt:               x.Env.Now().Add(time.Duration(dc.ExpiresIn) * time.Second).UTC(),
+		// RFC 8628 has the device wait an interval before its first poll.
+		PolledAt:  x.Env.Now().UTC(),
+		ExpiresAt: x.Env.Now().Add(time.Duration(dc.ExpiresIn) * time.Second).UTC(),
 	}, nil
 }
 
 // pollLogin asks for the token every interval until the person answers,
-// the code expires or the wait reaches its timeout.
-func pollLogin(ctx context.Context, x *Exec, c *client.Client, pend *config.Pending, code loginCode, timeout time.Duration) (any, error) {
+// the code expires or the deadline (zero: none) comes; with once, it asks
+// one time. Each poll is one request bounded by what is left, since this
+// loop is the retry, and the interval counts from the last poll of any
+// framy login, which login.json keeps with the interval.
+func pollLogin(ctx context.Context, x *Exec, c *client.Client, pend *config.Pending, code loginCode, deadline time.Time, once bool) (any, error) {
 	p, _ := x.Paths()
 	interval := time.Duration(pend.Interval) * time.Second
-	deadline := pend.ExpiresAt
-	if timeout <= 0 && x.Out.JSON() {
-		timeout = agentTimeout
-	}
-	if timeout > 0 {
-		if d := x.Env.Now().Add(timeout); d.Before(deadline) {
-			deadline = d
-		}
+	end := pend.ExpiresAt
+	if !deadline.IsZero() && deadline.Before(end) {
+		end = deadline
 	}
 	var lastErr error
-	for {
-		wait := min(interval, max(deadline.Sub(x.Env.Now()), 0))
-		if err := x.Env.Sleep(ctx, wait); err != nil {
-			return nil, err
+	// over ends the wait with the code still good: the last poll's error
+	// when the server did not answer it (exit 6, the same command), else
+	// authorization_pending (exit 3).
+	over := func() (any, error) {
+		if lastErr != nil {
+			return nil, lastErr
 		}
-		if !x.Env.Now().Before(pend.ExpiresAt) {
+		return nil, awaiting(code, fmt.Sprintf("nobody has confirmed the code %s at %s yet; it is good until %s",
+			code.UserCode, code.VerificationURIComplete, utc(code.ExpiresAt)))
+	}
+	for {
+		now := x.Env.Now()
+		if !now.Before(pend.ExpiresAt) {
 			_ = config.RemovePending(p.PendingLogin())
 			return nil, fail(agentapi.ErrExpiredToken, "the code expired before the person answered")
+		}
+		if !once && !now.Before(end) {
+			return over()
+		}
+		if next := pend.PolledAt.Add(interval); next.After(now) {
+			wait := next.Sub(now)
+			if !once && end.Before(next) {
+				wait = end.Sub(now)
+			}
+			if err := x.Env.Sleep(ctx, wait); err != nil {
+				if errors.Is(err, context.DeadlineExceeded) {
+					return over()
+				}
+				return nil, err
+			}
+			continue
+		}
+
+		pollTimeout := time.Minute
+		if left := end.Sub(now); left > 0 && left < pollTimeout {
+			pollTimeout = left
 		}
 		var tok agentapi.DeviceToken
 		err := c.Do(ctx, client.Request{
@@ -239,24 +286,34 @@ func pollLogin(ctx context.Context, x *Exec, c *client.Client, pend *config.Pend
 			Body:       agentapi.DevicePoll{DeviceCode: pend.DeviceCode},
 			NoAuth:     true,
 			Idempotent: true,
+			Attempts:   1,
+			Timeout:    pollTimeout,
 		}, &tok)
+		if err == nil {
+			return finishLogin(ctx, x, c, pend, tok)
+		}
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			// The poll was cut by the end of the wait, not by the server.
+			return over()
+		}
+		pend.PolledAt = x.Env.Now().UTC()
 		var ce *client.Error
 		errors.As(err, &ce)
 		switch {
-		case err == nil:
-			return finishLogin(ctx, x, c, pend, tok)
 		case ce == nil:
 			return nil, err
 		case ce.Code == agentapi.ErrAuthorizationPending:
 			lastErr = nil
 		case ce.Code == agentapi.ErrSlowDown:
 			// The server names the new interval; RFC 8628 adds 5 s
-			// when it does not.
+			// when it does not. Kept, so the next framy login polls at
+			// it too.
 			if n := time.Duration(ce.API.Interval) * time.Second; n > 0 {
 				interval = n
 			} else {
 				interval += slowDown
 			}
+			pend.Interval = int(interval / time.Second)
 			lastErr = nil
 		case ce.Code == agentapi.ErrAccessDenied:
 			_ = config.RemovePending(p.PendingLogin())
@@ -271,13 +328,9 @@ func pollLogin(ctx context.Context, x *Exec, c *client.Client, pend *config.Pend
 		default:
 			return nil, err
 		}
-		if !x.Env.Now().Before(deadline) {
-			if lastErr != nil {
-				// Exit 6 and the same command: the code is still kept.
-				return nil, lastErr
-			}
-			return nil, awaiting(code, fmt.Sprintf("nobody has confirmed the code %s at %s yet; it is good until %s",
-				code.UserCode, code.VerificationURIComplete, utc(code.ExpiresAt)))
+		_ = config.SavePending(p.PendingLogin(), pend)
+		if once {
+			return over()
 		}
 	}
 }

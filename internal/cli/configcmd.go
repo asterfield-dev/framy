@@ -9,6 +9,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/cli/config"
 )
 
@@ -17,6 +18,7 @@ var configCmd = &Command{
 	Summary: "Get, set or list this machine's defaults: the payer, the output folder, the sheet",
 	Usage:   "framy config list | get <key> | set <key> <value> | unset <key>",
 	Example: "framy config set pay openrouter",
+	Repeat:  true,
 	MinArgs: 1,
 	MaxArgs: 3,
 	Setup: func(fs *flag.FlagSet) Runner {
@@ -34,13 +36,17 @@ func runConfig(ctx context.Context, x *Exec) (any, error) {
 	if len(rest) != n {
 		return nil, usageError("wrong number of arguments; usage: %s", x.Cmd.Usage)
 	}
-	s, err := x.Settings()
-	if err != nil {
-		return nil, err
-	}
 	p, err := x.Paths()
 	if err != nil {
 		return nil, err
+	}
+	// Leniently, so that set and unset can repair a value this CLI does
+	// not take, which a newer CLI may have written.
+	s, err := config.LoadSettingsLenient(p.Settings())
+	if err != nil {
+		f := fail(agentapi.ErrConfigUnreadable, "%v; fix or delete the file", err)
+		f.noHint = true
+		return nil, f
 	}
 	if verb == "list" {
 		out := configList{Path: p.Settings()}
@@ -91,11 +97,15 @@ type setting struct {
 	Allowed []string `json:"allowed,omitempty"`
 	Range   string   `json:"range,omitempty"`
 	Meaning string   `json:"meaning"`
+	// Problem is what is wrong with the value config.json has for the key,
+	// which reads as the default until it is set or unset.
+	Problem string `json:"problem,omitempty"`
 }
 
 func settingOf(s *config.Settings, k config.Key) setting {
 	v, set := s.Get(k.Name)
-	return setting{Key: k.Name, Value: v, Set: set, Default: k.Default, Allowed: k.Allowed, Range: k.Range(), Meaning: k.Meaning}
+	return setting{Key: k.Name, Value: v, Set: set, Default: k.Default, Allowed: k.Allowed, Range: k.Range(), Meaning: k.Meaning,
+		Problem: s.BadValue(k.Name)}
 }
 
 func (s setting) writeText(w io.Writer) { fmt.Fprintln(w, s.Value) }
@@ -114,6 +124,9 @@ func (c configList) writeText(w io.Writer) {
 		note := "default"
 		if s.Set {
 			note = "set"
+		}
+		if s.Problem != "" {
+			note = "default; config.json's value " + s.Problem
 		}
 		fmt.Fprintf(w, "%-*s  %s  (%s)\n", width, s.Key, s.Value, note)
 	}

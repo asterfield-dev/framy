@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -390,5 +391,172 @@ func TestCompareVersions(t *testing.T) {
 	}
 	if c, ok := CompareVersions("1.0.0+build.5", "1.0.0"); !ok || c != 0 {
 		t.Errorf("build metadata counts: %d %v", c, ok)
+	}
+}
+
+// clock is a time that the client's waits move on, so the budget of a
+// request is counted as it would be.
+type clock struct {
+	mu  sync.Mutex
+	now time.Time
+	d   []time.Duration
+}
+
+func (c *clock) Now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.now }
+
+func (c *clock) Sleep(ctx context.Context, d time.Duration) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.d = append(c.d, d)
+	c.now = c.now.Add(d)
+	return ctx.Err()
+}
+
+func TestOneBudgetCoversEveryAttemptAndWait(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Retry-After", "25")
+		http.Error(w, "too many requests", http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	ck := &clock{now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
+	c, err := New(Config{BaseURL: srv.URL, Version: "dev", HTTP: srv.Client(), Sleep: ck.Sleep, Now: ck.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x"}, nil)
+	var e *Error
+	// Sent at 0, 25 and 50 s; a fourth after 75 s would pass the minute.
+	if !errors.As(err, &e) || e.Code != agentapi.ErrRateLimited || calls.Load() != 3 || e.RetryAfter != 25*time.Second {
+		t.Fatalf("err %v after %d calls, waits %v", err, calls.Load(), ck.d)
+	}
+
+	// A Retry-After longer than what is left is not waited at all.
+	calls.Store(0)
+	ck.d = nil
+	err = c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x", Timeout: 20 * time.Second}, nil)
+	if !errors.As(err, &e) || calls.Load() != 1 || len(ck.d) != 0 || e.RetryAfter != 25*time.Second {
+		t.Fatalf("err %v after %d calls, waits %v", err, calls.Load(), ck.d)
+	}
+}
+
+func TestFramysOwn429IsAnAnswer(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Retry-After", "40")
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "free_limit", "message": "no free slot left"})
+	}))
+	defer srv.Close()
+	s := &sleeps{}
+	c, err := New(Config{BaseURL: srv.URL, Version: "dev", HTTP: srv.Client(), Sleep: s.sleep})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x"}, nil)
+	if !IsCode(err, agentapi.ErrFreeLimit) || calls.Load() != 1 || len(s.d) != 0 {
+		t.Fatalf("err %v after %d calls, waits %v", err, calls.Load(), s.d)
+	}
+}
+
+func TestAHugeRetryAfterIsCapped(t *testing.T) {
+	if d := retryAfter("99999999999", time.Now()); d != maxRetryAfterRead {
+		t.Errorf("got %v", d)
+	}
+	if d := retryAfter("-5", time.Now()); d != 0 {
+		t.Errorf("negative: %v", d)
+	}
+}
+
+func TestATokenWithALineBreakIsNotSent(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1) }))
+	defer srv.Close()
+	s := &sleeps{}
+	c, err := New(Config{BaseURL: srv.URL, Token: "fy_abc\n", Version: "dev", HTTP: srv.Client(), Sleep: s.sleep})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x"}, nil)
+	if !IsCode(err, agentapi.ErrSignIn) || calls.Load() != 0 || len(s.d) != 0 {
+		t.Fatalf("err %v after %d calls, waits %v", err, calls.Load(), s.d)
+	}
+}
+
+func TestADevelopmentBuildAsksNoMeta(t *testing.T) {
+	var meta atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/agent/v1/meta" {
+			meta.Add(1)
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	c := newTest(t, srv, "dev", &sleeps{})
+	if err := c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x"}, nil); err != nil || meta.Load() != 0 {
+		t.Errorf("err %v, meta asked %d times", err, meta.Load())
+	}
+}
+
+// TestTheRealClientFollowsNoRedirect uses NewHTTPClient: a redirect is an
+// error, and the token never reaches the other host.
+func TestTheRealClientFollowsNoRedirect(t *testing.T) {
+	var reached atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached.Add(1) }))
+	defer other.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/steal", http.StatusTemporaryRedirect)
+	}))
+	defer srv.Close()
+	c, err := New(Config{BaseURL: srv.URL, Token: "fy_secret", Version: "dev"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = c.Do(context.Background(), Request{Method: http.MethodPost, Path: "/x", Body: map[string]int{"a": 1}}, nil)
+	if !IsCode(err, agentapi.ErrHTTP) || reached.Load() != 0 {
+		t.Fatalf("err %v, the other host was reached %d times", err, reached.Load())
+	}
+}
+
+// TestTheRealClientKeepsToItsBudget runs on real time: a server that takes
+// the connection and never answers ends the request when its time is up,
+// not after four minutes of attempts.
+func TestTheRealClientKeepsToItsBudget(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	var conns []net.Conn
+	var mu sync.Mutex
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			conns = append(conns, conn) // held open, never answered
+			mu.Unlock()
+		}
+	}()
+	defer func() {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, c := range conns {
+			c.Close()
+		}
+	}()
+	c, err := New(Config{BaseURL: "http://" + ln.Addr().String(), Version: "dev"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	err = c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/x", Timeout: 300 * time.Millisecond}, nil)
+	if took := time.Since(start); !IsCode(err, agentapi.ErrNetwork) || took > 5*time.Second {
+		t.Fatalf("err %v after %v", err, took)
 	}
 }

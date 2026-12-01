@@ -18,7 +18,7 @@ func streamOf(jsonOut bool) (*Exec, *bytes.Buffer, *bytes.Buffer) {
 	at := time.Date(2026, 12, 1, 12, 0, 30, 0, time.UTC)
 	env := &Env{Args: []string{"wait", "812"}, Getenv: func(string) string { return "" }, Now: func() time.Time { return at }}
 	o := &Output{stdout: &out, stderr: &errb, json: jsonOut, now: env.Now}
-	return &Exec{Env: env, Cmd: &Command{Name: "wait"}, Out: o}, &out, &errb
+	return &Exec{Env: env, Cmd: &Command{Name: "wait", Repeat: true}, Out: o}, &out, &errb
 }
 
 func readLines(t *testing.T, b *bytes.Buffer) []agentapi.Line {
@@ -96,5 +96,18 @@ func TestStreamForAPerson(t *testing.T) {
 	s.Heartbeat([]int64{812})
 	if out.String() != "812 running\n" {
 		t.Errorf("a person got %q", out)
+	}
+}
+
+func TestJSONKeepsHTMLAsItIs(t *testing.T) {
+	x, out, _ := streamOf(true)
+	x.finish(nil, fail(agentapi.ErrBadValue, "aspect <b>5:4</b> & more"))
+	if !strings.Contains(out.String(), `"aspect <b>5:4</b> & more"`) {
+		t.Errorf("escaped: %s", out)
+	}
+	x, out, _ = streamOf(true)
+	x.Out.Stream().Line(agentapi.Line{Event: agentapi.LineRun, Run: &agentapi.Run{ID: 1, Request: agentapi.RunRequest{Prompt: "a <cat> & a dog"}}}, "")
+	if !strings.Contains(out.String(), `"a <cat> & a dog"`) {
+		t.Errorf("escaped: %s", out)
 	}
 }
