@@ -11,6 +11,23 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.11 - 2026-12-01
+
+The same code as alpha.10 in an image rebuilt on Alpine's current packages.
+Nothing a person sees in Telegram changes; no migrations and no changes on
+the host.
+
+### Security
+
+- **OpenSSL, libxml2, expat and Mbed TLS are updated in the image.** The
+  weekly scan found high-severity fixes the released image lacked: OpenSSL
+  3.5.9-r1 (CVE-2026-95691, CVE-2026-95692, CVE-2026-88823, CVE-2026-107496),
+  libxml2 2.13.9-r5 (CVE-2026-86138 to CVE-2026-86144, CVE-2026-11979),
+  expat 2.11.0 and Mbed TLS 3.6.8. The image takes them from `apk upgrade` at
+  build time; the code is unchanged.
+- `main` gets this release, so the weekly scan reads the image production
+  runs: alpha.10 never reached `main`, and the scan kept reading alpha.9.
+
 ## v0.1.0-alpha.10 - 2026-11-17
 
 The GitHub organization FreshLabDev is now asterfield-dev, and the bot moves
