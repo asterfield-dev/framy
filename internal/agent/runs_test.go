@@ -168,6 +168,107 @@ func TestARunStartsOncePerKey(t *testing.T) {
 	}
 }
 
+// A key starts one request: the same request again, with what a quote
+// showed since, is answered with the run; another request with the key is
+// idempotency_key_reused and starts nothing.
+func TestAKeyIsOneRequests(t *testing.T) {
+	w := newWorld(t)
+	w.connect(catalog.OpenRouter, keys.Valid)
+	req := agentapi.RunRequest{Model: veo, Prompt: "a fox"}
+	req.Shown = shownOf(w.quote(agentapi.QuoteRequest{RunRequest: req}).Plan)
+	first := w.started("one", req)
+	again := req
+	again.Shown = &agentapi.Shown{Source: req.Shown.Source, Offer: req.Shown.Offer, Last4: req.Shown.Last4, USD: req.Shown.USD + 1}
+	if code, body, hdr := w.run("one", again); code != http.StatusAccepted || hdr.Get("Idempotent-Replayed") != "true" || !strings.Contains(string(body), `"id":`+strconv.FormatInt(first.ID, 10)) {
+		t.Errorf("the same request, shown again: %d %s", code, body)
+	}
+	other := req
+	other.Prompt = "a hare"
+	code, body, _ := w.run("one", other)
+	var e agentapi.Error
+	if err := json.Unmarshal(body, &e); err != nil || code != http.StatusUnprocessableEntity || e.Code != agentapi.ErrKeyReused ||
+		!strings.Contains(e.Message, strconv.FormatInt(first.ID, 10)) || e.Plan != nil {
+		t.Errorf("another request: %d %s", code, body)
+	}
+	if len(w.queue.batches) != 1 {
+		t.Errorf("%d batches", len(w.queue.batches))
+	}
+	if agentapi.ExitCode(agentapi.ErrKeyReused) != agentapi.ExitUsage {
+		t.Errorf("exit %d", agentapi.ExitCode(agentapi.ErrKeyReused))
+	}
+	// A figure below zero is no figure a plan shows.
+	neg := req
+	neg.Shown = &agentapi.Shown{Source: req.Shown.Source, Offer: req.Shown.Offer, Last4: req.Shown.Last4, USD: -1}
+	code, body, _ = w.run("neg", neg)
+	if err := json.Unmarshal(body, &e); err != nil || code != http.StatusBadRequest || e.Code != codeBadRequest || e.Field != "shown.usd" {
+		t.Errorf("shown.usd -1: %d %s", code, body)
+	}
+}
+
+// A run on a key with no price to show still needs the payer shown.
+func TestAnUnknownPriceStillShowsThePayer(t *testing.T) {
+	plan := agentapi.Plan{
+		Payer:    agentapi.Payer{Source: agentapi.PayOpenRouter, Offer: "openrouter:google/veo-3.1", Last4: "x7Qk"},
+		Estimate: agentapi.Estimate{Kind: agentapi.EstimateUnknown, Label: "price unknown"},
+	}
+	e := unseenPlan(plan, nil)
+	if e == nil || e.status != http.StatusConflict || e.body.Code != agentapi.ErrPayerChanged || e.body.Plan == nil || !strings.Contains(e.body.Message, "key …x7Qk") {
+		t.Fatalf("%+v", e)
+	}
+	shown := &agentapi.Shown{Source: plan.Payer.Source, Offer: plan.Payer.Offer, Last4: plan.Payer.Last4}
+	if e := unseenPlan(plan, shown); e != nil {
+		t.Errorf("shown: %+v", e.body)
+	}
+	plan.Estimate = agentapi.Estimate{Kind: agentapi.EstimateExact, USD: 0.4, Shown: 0.4, Label: "$0.40"}
+	if e := unseenPlan(plan, nil); e == nil || e.body.Code != codePriceChanged {
+		t.Errorf("a known price, nothing shown: %+v", e)
+	}
+}
+
+// A run keeps its id and its seq when its first job is deleted: the id
+// still finds it, a replay of its key still answers with it, and its
+// results keep their numbers.
+func TestARunOutlivesItsFirstJob(t *testing.T) {
+	w := newWorld(t)
+	w.connect(catalog.OpenRouter, keys.Valid)
+	req := agentapi.RunRequest{Model: veo, Prompt: "a fox", Fields: map[string]any{"count": 3}}
+	req.Shown = shownOf(w.quote(agentapi.QuoteRequest{RunRequest: req}).Plan)
+	run := w.started("keep", req)
+	ids := []int64{run.Jobs[0].ID, run.Jobs[1].ID, run.Jobs[2].ID}
+	finished := time.Date(2026, 12, 1, 12, 3, 0, 0, time.UTC)
+	for i, id := range ids[:2] {
+		w.data.set(id, func(s *api.State) {
+			s.Status, s.FinishedAt = jobs.Done, &finished
+			s.Results = []api.Result{{ID: 700 + int64(i), ContentType: "video/mp4", Seconds: 6}}
+		})
+	}
+	_, before := w.getRun(ids[1])
+	w.data.remove(ids[0])
+	for _, id := range []int64{ids[0], ids[1], ids[2]} {
+		code, got := w.getRun(id)
+		if code != http.StatusOK || got.ID != ids[0] || len(got.Jobs) != 2 || got.Seq <= before.Seq || len(got.Results) != 1 || got.Results[0].N != 2 {
+			t.Errorf("by %d: %d %+v", id, code, got)
+		}
+	}
+	code, body, hdr := w.run("keep", req)
+	var again agentapi.Runs
+	if err := json.Unmarshal(body, &again); err != nil || code != http.StatusAccepted || hdr.Get("Idempotent-Replayed") != "true" || again.Runs[0].ID != ids[0] {
+		t.Errorf("replay: %d %s", code, body)
+	}
+	for _, id := range ids {
+		w.data.remove(id)
+	}
+	if code, _ := w.getRun(ids[1]); code != http.StatusNotFound {
+		t.Errorf("all deleted: %d", code)
+	}
+	if code, body, _ := w.run("keep", req); code != http.StatusNotFound || !strings.Contains(string(body), "deleted") {
+		t.Errorf("replay of a deleted run: %d %s", code, body)
+	}
+	if len(w.queue.batches) != 1 {
+		t.Errorf("%d batches", len(w.queue.batches))
+	}
+}
+
 func metricValue(t *testing.T, line string) float64 {
 	t.Helper()
 	var b strings.Builder
@@ -307,18 +408,24 @@ func TestARunAsItGoes(t *testing.T) {
 	}
 	ids := []int64{run.Jobs[0].ID, run.Jobs[1].ID, run.Jobs[2].ID}
 	finished := time.Date(2026, 12, 1, 12, 3, 0, 0, time.UTC)
-	w.data.set(ids[0], func(s *api.State) {
-		cost := 3.2
-		s.Status, s.ActualUSD, s.FinishedAt = jobs.Done, &cost, &finished
-		s.Results = []api.Result{{ID: 501, ContentType: "video/mp4", Seconds: 6}}
-	})
-	if code, got := w.getRun(ids[2]); code != http.StatusOK || got.ID != ids[0] || got.Status != agentapi.StatusRunning || got.Charge != nil || got.Seq != 4 {
-		t.Errorf("%d %+v", code, got)
-	}
+	// The second job ends first: its result is number 2 now and after, as
+	// the frame it was queued for, never 1 while the first is going.
 	w.data.set(ids[1], func(s *api.State) {
-		s.Status, s.FinishedAt = jobs.Done, &finished
+		s.Status, s.FinishedAt, s.KeyLast4 = jobs.Done, &finished, "x7Qk"
 		s.Results = []api.Result{{ID: 502, ContentType: "video/mp4", Seconds: 6}}
 	})
+	if code, got := w.getRun(ids[2]); code != http.StatusOK || got.ID != ids[0] || got.Status != agentapi.StatusRunning || got.Charge != nil ||
+		got.Seq != 4 || len(got.Results) != 1 || got.Results[0].N != 2 {
+		t.Errorf("%d %+v", code, got)
+	}
+	w.data.set(ids[0], func(s *api.State) {
+		cost := 3.2
+		s.Status, s.ActualUSD, s.FinishedAt, s.KeyLast4 = jobs.Done, &cost, &finished, "x7Qk"
+		s.Results = []api.Result{{ID: 501, ContentType: "video/mp4", Seconds: 6}}
+	})
+	// The person replaces the key: the charge names the one the jobs went
+	// with.
+	w.keys.list = []keys.Connection{{Provider: catalog.OpenRouter, Last4: "new1", Status: keys.Valid}}
 	w.data.set(ids[2], func(s *api.State) {
 		s.Status, s.ErrorClass, s.Error, s.FinishedAt = jobs.Failed, jobs.Moderation, "the provider refused the prompt", &finished
 	})
@@ -330,8 +437,13 @@ func TestARunAsItGoes(t *testing.T) {
 	if got.Jobs[2].Error == nil || got.Jobs[2].Error.Code != "moderation" {
 		t.Errorf("%+v", got.Jobs[2])
 	}
-	if c := got.Charge; c == nil || c.Kind != agentapi.ChargeUnknown || c.USD != nil || c.Source != agentapi.PayOpenRouter || c.Last4 != "xope" {
+	// One job failed without a bill: the run cost at least the other two.
+	if c := got.Charge; c == nil || c.Kind != agentapi.ChargeAtLeast || c.USD == nil || *c.USD <= 3.2 || c.Source != agentapi.PayOpenRouter ||
+		c.Last4 != "x7Qk" || !strings.HasPrefix(c.Label, "at least $") || !strings.Contains(c.Label, "job "+strconv.FormatInt(ids[2], 10)) {
 		t.Errorf("charge %+v", got.Charge)
+	}
+	if c := got.Jobs[2].Charge; c == nil || c.Kind != agentapi.ChargeUnknown || c.Last4 != "" {
+		t.Errorf("a job never sent names a key: %+v", c)
 	}
 	if c := got.Jobs[1].Charge; c == nil || c.Kind != agentapi.ChargeEstimate || c.USD == nil || !strings.Contains(c.Label, "estimate") {
 		t.Errorf("job charge %+v", c)
@@ -356,6 +468,19 @@ func TestARunAsItGoes(t *testing.T) {
 	}
 	if code, _ := w.getRun(404); code != http.StatusNotFound {
 		t.Errorf("not mine: %d", code)
+	}
+}
+
+// A run's charge names the key that went out, though its first job never
+// did, and is at least what the known part cost.
+func TestARunsChargeNamesTheKeyThatWentOut(t *testing.T) {
+	cost := 0.5
+	got := sumCharges([]agentapi.Charge{
+		{Source: agentapi.PayOpenRouter, Kind: agentapi.ChargeUnknown},
+		{Source: agentapi.PayOpenRouter, Kind: agentapi.ChargeBilled, USD: &cost, Last4: "x7Qk"},
+	}, []int64{31, 32}, api.State{}, payer{})
+	if got.Kind != agentapi.ChargeAtLeast || got.Last4 != "x7Qk" || got.USD == nil || *got.USD != 0.5 || got.Label != "at least $0.50; the cost of job 31 is not known: the provider sent no bill" {
+		t.Errorf("%+v", got)
 	}
 }
 

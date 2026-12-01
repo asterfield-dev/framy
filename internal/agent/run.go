@@ -28,17 +28,16 @@ type Jobs interface {
 	QuoteRuns(r *http.Request, user int64, specs []api.RunSpec) ([]api.Quoted, error)
 	// Files are the person's files among ids, in their order.
 	Files(ctx context.Context, user int64, ids []int64) ([]api.InputAsset, error)
-	// Job and Press read the person's jobs: one, and the batch it is part
-	// of. api.ErrNotFound for anyone else's.
-	Job(ctx context.Context, user, id int64) (api.State, error)
-	Press(ctx context.Context, user, id int64) ([]api.State, error)
+	// Runs are the person's runs that ids find, by id, in one read
+	// (api.GroupRuns): a run of the agent API whole, any other job alone.
+	Runs(ctx context.Context, user int64, ids []int64) (map[int64]api.Run, error)
 	// ContinuationOf is a job as a run that goes on from it sees it.
 	ContinuationOf(ctx context.Context, user, id int64) (api.Continuation, error)
 	// PrepareRun checks and prices the jobs of a run as POST /api/jobs does
 	// one, and StartRun queues them as one batch of surface cli, all or
 	// none; ByKey finds the first job a run's key started.
 	PrepareRun(r *http.Request, user int64, specs []api.RunSpec) ([]api.Prepared, *api.Refusal, error)
-	StartRun(ctx context.Context, user int64, key string, jobs []api.Prepared, deliver bool) ([]int64, bool, error)
+	StartRun(ctx context.Context, user int64, key, digest string, jobs []api.Prepared, deliver bool) ([]int64, bool, error)
 	ByKey(ctx context.Context, key string) (int64, bool, error)
 	// Links are presigned links to the person's files.
 	Links(ctx context.Context, user int64, ids []int64) (map[int64]string, error)
@@ -60,11 +59,11 @@ const (
 	codeUnavailable  = "unavailable"
 	codeBadRequest   = "bad_request"
 	codeTooLarge     = "too_large"
-	codeUnknownInput = "unknown_input"
+	codeNotFound     = "not_found"
 	codeCannotCont   = "cannot_continue"
 	codeFreeLimit    = "free_limit"
+	codeFreeClosed   = "free_closed"
 	codeJobRunning   = "job_running"
-	codeNotFound     = "not_found"
 	codePriceChanged = "price_changed"
 )
 
@@ -247,7 +246,7 @@ func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.
 		}
 		cj, err := a.cfg.Jobs.ContinuationOf(ctx, user, job)
 		if errors.Is(err, api.ErrNotFound) {
-			return nil, cannotContinue(cont.Run, fmt.Sprintf("run %d is not one of yours", cont.Run)), nil
+			return nil, runNotFound(), nil
 		}
 		if err != nil {
 			return nil, nil, err
@@ -258,41 +257,8 @@ func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.
 		}
 	}
 
-	model := req.Model
-	if model == "" {
-		return nil, badRequest("model", "model is needed: an id or a short id from framy models"), nil
-	}
-	if x.vw = c.lookup(model); x.vw == nil {
-		return nil, newRefusal(http.StatusNotFound, agentapi.ErrUnknownModel,
-			"no model has the id or short id "+model+"; framy models lists them"), nil
-	}
-	if req.Kind != "" && req.Kind != string(x.vw.m.Kind) {
-		return nil, badValue("kind", fmt.Sprintf("%s makes %ss", x.vw.m.ID, x.vw.m.Kind), string(x.vw.m.Kind)), nil
-	}
-	x.req.Kind, x.req.Model = string(x.vw.m.Kind), x.vw.m.ID
-
-	x.fields = map[string]any{}
-	for name, v := range req.Fields {
-		if v == nil {
-			continue
-		}
-		if bad := a.typed(x.vw, name, v); bad != nil {
-			return nil, bad, nil
-		}
-		x.fields[name] = v
-	}
-	if v, ok := x.fields[agentapi.FieldCount]; ok {
-		n, _ := v.(float64)
-		most := agentapi.MaxCountImages
-		if x.vw.m.Kind == catalog.Video {
-			most = agentapi.MaxCountVideos
-		}
-		if n != math.Trunc(n) || n < 1 || n > float64(most) {
-			e := badValue(agentapi.FieldCount, fmt.Sprintf("count is a whole number from 1 to %d", most))
-			e.body.Min, e.body.Max = ptr(1), ptr(float64(most))
-			return nil, e, nil
-		}
-		x.count = int(n)
+	if bad := a.onModel(c, x, req.Model, req.Kind); bad != nil {
+		return nil, bad, nil
 	}
 
 	// The files, by role.
@@ -336,7 +302,9 @@ func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.
 		} else {
 			as, ok := found[in.File]
 			if !ok {
-				e := newRefusal(http.StatusUnprocessableEntity, codeUnknownInput, fmt.Sprintf("file %d is not one of your files", in.File))
+				// Another person's file is answered as one that does not
+				// exist, word for word.
+				e := newRefusal(http.StatusNotFound, codeNotFound, "no file of yours has this id")
 				e.body.Field = fmt.Sprintf("inputs[%d].file", i)
 				return nil, e, nil
 			}
@@ -352,13 +320,66 @@ func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.
 	return x, nil, nil
 }
 
+// onModel reads the run on the model it names, the request's own or one a
+// quote compares it on: the model, the kind it makes, the fields typed and
+// the count.
+func (a *API) onModel(c *catalogView, x *asked, model, kind string) *refusal {
+	if model == "" {
+		return badRequest("model", "model is needed: an id or a short id from framy models")
+	}
+	if x.vw = c.lookup(model); x.vw == nil {
+		return newRefusal(http.StatusNotFound, agentapi.ErrUnknownModel,
+			"no model has the id or short id "+model+"; framy models lists them")
+	}
+	if kind != "" && kind != string(x.vw.m.Kind) {
+		return badValue("kind", fmt.Sprintf("%s makes %ss", x.vw.m.ID, x.vw.m.Kind), string(x.vw.m.Kind))
+	}
+	x.req.Kind, x.req.Model = string(x.vw.m.Kind), x.vw.m.ID
+
+	x.fields, x.count = map[string]any{}, 1
+	for name, v := range x.req.Fields {
+		if v == nil {
+			continue
+		}
+		if bad := a.typed(x.vw, name, v); bad != nil {
+			return bad
+		}
+		x.fields[name] = v
+	}
+	if v, ok := x.fields[agentapi.FieldCount]; ok {
+		n, _ := v.(float64)
+		most := agentapi.MaxCountImages
+		if x.vw.m.Kind == catalog.Video {
+			most = agentapi.MaxCountVideos
+		}
+		if n != math.Trunc(n) || n < 1 || n > float64(most) {
+			e := badValue(agentapi.FieldCount, fmt.Sprintf("count is a whole number from 1 to %d", most))
+			e.body.Min, e.body.Max = ptr(1), ptr(float64(most))
+			return e
+		}
+		x.count = int(n)
+	}
+	return nil
+}
+
 // typed refuses a value of the wrong JSON type for its field: a number
 // for an integer or a range, and for a duration, whose one word is auto; a
 // string for an enum or a text; true or false for a boolean. A field the
-// vocabulary does not know is left to the mapping, which names it.
+// vocabulary does not know, or that no offer of the model has, is left to
+// the mapping, which names it (unsupported_field). The values or the range
+// a refusal names are those of every offer of the model together.
 func (a *API) typed(vw *view, name string, v any) *refusal {
 	vf, ok := a.cfg.Vocabulary.Field(name)
 	if !ok {
+		return nil
+	}
+	var fs []catalog.OfferField
+	for _, o := range vw.offers {
+		if f, ok := o.om.Field(name); ok {
+			fs = append(fs, f)
+		}
+	}
+	if len(fs) == 0 {
 		return nil
 	}
 	_, isNumber := v.(float64)
@@ -380,16 +401,21 @@ func (a *API) typed(vw *view, name string, v any) *refusal {
 		return nil
 	}
 	e := badValue(name, fmt.Sprintf("%s is %s, not %s", name, says, string(jsonOf(v))))
-	if vf.Type == catalog.Boolean {
-		e.body.Allowed = []any{false, true}
-	}
-	for _, o := range vw.offers {
-		if f, ok := o.om.Field(name); ok {
-			e.body.Allowed, e.body.Min, e.body.Max = f.Values, f.Min, f.Max
-			if f.Type == catalog.Boolean {
-				e.body.Allowed = []any{false, true}
-			}
+	for _, f := range fs {
+		if f.Type == catalog.Boolean || vf.Type == catalog.Boolean {
+			e.body.Allowed, e.body.Min, e.body.Max = []any{false, true}, nil, nil
 			break
+		}
+		for _, x := range f.Values {
+			if !slices.ContainsFunc(e.body.Allowed, func(y any) bool { return sameJSON(x, y) }) {
+				e.body.Allowed = append(e.body.Allowed, x)
+			}
+		}
+		if f.Min != nil && (e.body.Min == nil || *f.Min < *e.body.Min) {
+			e.body.Min = ptr(*f.Min)
+		}
+		if f.Max != nil && (e.body.Max == nil || *f.Max > *e.body.Max) {
+			e.body.Max = ptr(*f.Max)
 		}
 	}
 	if name == agentapi.FieldCount {
@@ -404,71 +430,97 @@ func (a *API) typed(vw *view, name string, v any) *refusal {
 
 func ptr(f float64) *float64 { return &f }
 
+// runNotFound answers a run that is not the person's, another person's
+// included, word for word as one that does not exist.
+func runNotFound() *refusal {
+	e := newRefusal(http.StatusNotFound, codeNotFound, "no run of yours has this id")
+	e.body.Field = "continue"
+	return e
+}
+
 func cannotContinue(run int64, msg string) *refusal {
 	e := newRefusal(http.StatusUnprocessableEntity, codeCannotCont, msg)
 	e.body.Extra = map[string]json.RawMessage{"continue": json.RawMessage(strconv.FormatInt(run, 10))}
 	return e
 }
 
-// runJobs is the run job id is part of, in order: the jobs of one POST
-// runs share a batch and are surface cli, and only such a batch is one
+// runJobs is the run job id is part of (api.GroupRuns): the jobs of one
+// POST runs share a batch and are surface cli, and only such a batch is one
 // run; any other job, a site press of several models included, is a run of
-// its own (docs/agents.md, Runs). The run's id is its first job's.
-// api.ErrNotFound for a job that is not the person's.
-func runJobs(ctx context.Context, j Jobs, user, id int64) ([]api.State, error) {
-	st, err := j.Job(ctx, user, id)
+// its own (docs/agents.md, Runs). The run's id is its first job's, deleted
+// or not, and any of its jobs' ids finds it, a deleted one's too while the
+// run keeps a job. api.ErrNotFound for a job that is not the person's.
+func runJobs(ctx context.Context, j Jobs, user, id int64) (api.Run, error) {
+	runs, err := j.Runs(ctx, user, []int64{id})
 	if err != nil {
-		return nil, err
+		return api.Run{}, err
 	}
-	if st.Status == jobs.Draft {
-		// A chat's preview waiting for Generate is not a run yet.
-		return nil, api.ErrNotFound
+	run, ok := runs[id]
+	if !ok {
+		return api.Run{}, api.ErrNotFound
 	}
-	if st.Surface != string(jobs.CLI) || st.Batch == "" {
-		return []api.State{st}, nil
+	return run, nil
+}
+
+// numbered is a result of a run with its number.
+type numbered struct {
+	job   int64
+	n     int
+	first bool
+	f     api.Result
+}
+
+// numbers are the results of a run, each with its number: a run of the
+// agent API numbers each by the frame it was queued for (BatchFrames), so
+// a number never moves while the run goes and jobs end out of order, and a
+// job that made fewer results than it asked leaves a gap; any other run is
+// one job, which numbers its results in order. first marks the first
+// result of its job.
+func numbers(run api.Run) []numbered {
+	var out []numbered
+	extra := 0
+	for _, st := range run.Jobs {
+		for _, fr := range st.BatchFrames {
+			extra = max(extra, int(fr)+1)
+		}
 	}
-	press, err := j.Press(ctx, user, id)
-	if err != nil {
-		return nil, err
+	for _, st := range run.Jobs {
+		byFrame := st.Surface == string(jobs.CLI) && st.Batch != ""
+		for i, f := range st.Results {
+			n := i + 1
+			switch {
+			case byFrame && i < len(st.BatchFrames):
+				n = int(st.BatchFrames[i]) + 1
+			case byFrame:
+				// More results than the job asked: after every frame.
+				extra++
+				n = extra
+			}
+			out = append(out, numbered{job: st.ID, n: n, first: i == 0, f: f})
+		}
 	}
-	if len(press) == 0 {
-		return []api.State{st}, nil
-	}
-	return press, nil
+	return out
 }
 
 // continuedJob is the job of a run whose video a run goes on from: its
-// only video, or its result'th.
+// only video, or the result numbered n, as the run numbers them (numbers).
 func (a *API) continuedJob(ctx context.Context, user int64, c agentapi.Continue) (int64, *refusal, error) {
-	states, err := runJobs(ctx, a.cfg.Jobs, user, c.Run)
+	run, err := runJobs(ctx, a.cfg.Jobs, user, c.Run)
 	if errors.Is(err, api.ErrNotFound) {
-		return 0, cannotContinue(c.Run, fmt.Sprintf("run %d is not one of yours", c.Run)), nil
+		return 0, runNotFound(), nil
 	}
 	if err != nil {
 		return 0, nil, err
 	}
-	if c.Result == 0 && len(states) == 1 {
+	if c.Result == 0 && len(run.Jobs) == 1 {
 		// The site's check says why a job that is not done, or made no
 		// video, cannot go on.
-		return states[0].ID, nil, nil
+		return run.Jobs[0].ID, nil, nil
 	}
-	type video struct {
-		job   int64
-		first bool
-	}
-	var videos []video
-	n := 0
-	for _, st := range states {
-		firstOfJob := true
-		for _, f := range st.Results {
-			n++
-			if !strings.HasPrefix(f.ContentType, "video/") {
-				continue
-			}
-			if c.Result == 0 || c.Result == n {
-				videos = append(videos, video{st.ID, firstOfJob})
-			}
-			firstOfJob = false
+	var videos []numbered
+	for _, r := range numbers(run) {
+		if strings.HasPrefix(r.f.ContentType, "video/") && (c.Result == 0 || c.Result == r.n) {
+			videos = append(videos, r)
 		}
 	}
 	switch {

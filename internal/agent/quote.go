@@ -55,7 +55,9 @@ func (a *API) quote(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	pl, bad, err := a.resolve(r, user, c, p, req.RunRequest, true)
+	// The run and the same run on each model of compare are read, then
+	// priced together: one quote of the site's for all of them.
+	x, bad, err := a.readRun(r, user, c, req.RunRequest, true)
 	switch {
 	case err != nil:
 		a.errorOf(w, r, err)
@@ -64,20 +66,41 @@ func (a *API) quote(w http.ResponseWriter, r *http.Request) {
 		bad.write(w)
 		return
 	}
-	out := agentapi.Quote{Plan: pl.plan(a.cfg.Vocabulary)}
-	for _, model := range req.Compare {
+	xs := []*asked{x}
+	compared := make([]*refusal, len(req.Compare))
+	for i, model := range req.Compare {
+		y := *x
+		if bad := a.onModel(c, &y, model, req.Kind); bad != nil {
+			compared[i] = bad
+			continue
+		}
+		xs = append(xs, &y)
+	}
+	pls, bads, err := a.settle(r, user, c, p, xs)
+	if err != nil {
+		a.errorOf(w, r, err)
+		return
+	}
+	if bads[0] != nil {
+		bads[0].write(w)
+		return
+	}
+	out := agentapi.Quote{Plan: pls[0].plan(a.cfg.Vocabulary)}
+	next := 1
+	for i, model := range req.Compare {
 		run := req.RunRequest
 		run.Model = model
-		pl, bad, err := a.resolve(r, user, c, p, run, true)
-		switch {
-		case err != nil:
-			a.errorOf(w, r, err)
-			return
-		case bad != nil:
-			out.Compare = append(out.Compare, refusedPlan(model, run, bad))
-		default:
-			out.Compare = append(out.Compare, pl.plan(a.cfg.Vocabulary))
+		bad := compared[i]
+		if bad == nil {
+			pl, b := pls[next], bads[next]
+			next++
+			if b == nil {
+				out.Compare = append(out.Compare, pl.plan(a.cfg.Vocabulary))
+				continue
+			}
+			bad = b
 		}
+		out.Compare = append(out.Compare, refusedPlan(model, run, bad))
 	}
 	writeJSON(w, http.StatusOK, out)
 }

@@ -13,73 +13,98 @@ import (
 	"github.com/asterfield-dev/framy/internal/jobs"
 )
 
-// view is the run of its jobs, in order, as the agent API writes it: its
-// status summed up, its results numbered across its jobs, its charge, and
-// its request in the vocabulary as far as the jobs' settings map to it.
-func (a *API) view(ctx context.Context, user int64, c *catalogView, p payer, states []api.State) (agentapi.Run, error) {
-	first := states[0]
-	run := agentapi.Run{
-		ID: first.ID, Status: runStatus(states), Jobs: []agentapi.Job{},
-		URL: strings.TrimRight(a.cfg.SiteURL, "/") + "/r/" + strconv.FormatInt(first.ID, 10), CreatedAt: first.CreatedAt,
-		Request: requestOf(c, a.cfg.Vocabulary, states),
-	}
-	var ids []int64
-	for _, st := range states {
-		for _, f := range st.Results {
-			ids = append(ids, f.ID)
-		}
-		if st.Joined != nil {
-			ids = append(ids, st.Joined.ID)
-		}
-	}
-	links, err := a.cfg.Jobs.Links(ctx, user, ids)
+// view is the run as the agent API writes it (views).
+func (a *API) view(ctx context.Context, user int64, c *catalogView, p payer, run api.Run) (agentapi.Run, error) {
+	out, err := a.views(ctx, user, c, p, []api.Run{run})
 	if err != nil {
 		return agentapi.Run{}, err
 	}
-	n := 0
+	return out[0], nil
+}
+
+// views are the runs as the agent API writes them, with one read of the
+// links to all their files: each run's status summed up from its jobs, its
+// results numbered (numbers), its charge, and its request in the
+// vocabulary as far as the jobs' settings map to it. Never nil.
+func (a *API) views(ctx context.Context, user int64, c *catalogView, p payer, runs []api.Run) ([]agentapi.Run, error) {
+	var ids []int64
+	for _, run := range runs {
+		for _, st := range run.Jobs {
+			for _, f := range st.Results {
+				ids = append(ids, f.ID)
+			}
+			if st.Joined != nil {
+				ids = append(ids, st.Joined.ID)
+			}
+		}
+	}
+	var links map[int64]string
+	if len(ids) > 0 {
+		var err error
+		if links, err = a.cfg.Jobs.Links(ctx, user, ids); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]agentapi.Run, len(runs))
+	for i, run := range runs {
+		out[i] = a.viewOf(c, p, run, links)
+	}
+	return out, nil
+}
+
+// viewOf is one run of views.
+func (a *API) viewOf(c *catalogView, p payer, run api.Run, links map[int64]string) agentapi.Run {
+	states := run.Jobs
+	first := states[0]
+	out := agentapi.Run{
+		ID: run.ID, Seq: run.Seq, Status: runStatus(states), Jobs: []agentapi.Job{},
+		URL: strings.TrimRight(a.cfg.SiteURL, "/") + "/r/" + strconv.FormatInt(run.ID, 10), CreatedAt: first.CreatedAt,
+		Request: requestOf(c, a.cfg.Vocabulary, states),
+	}
+	byJob := map[int64][]agentapi.File{}
+	for _, r := range numbers(run) {
+		file := fileOf(r.f, links)
+		file.N = r.n
+		byJob[r.job] = append(byJob[r.job], file)
+		out.Results = append(out.Results, file)
+	}
 	var charges []agentapi.Charge
+	var chargedJobs []int64
 	ended := true
 	for _, st := range states {
-		run.Seq += st.Seq
-		job := agentapi.Job{ID: st.ID, Status: string(st.Status)}
-		for _, f := range st.Results {
-			n++
-			file := fileOf(f, links)
-			file.N = n
-			job.Results = append(job.Results, file)
-			run.Results = append(run.Results, file)
-		}
-		if st.Joined != nil && run.Joined == nil {
+		job := agentapi.Job{ID: st.ID, Status: string(st.Status), Results: byJob[st.ID]}
+		if st.Joined != nil && out.Joined == nil {
 			j := fileOf(*st.Joined, links)
-			run.Joined = &j
+			out.Joined = &j
 		}
 		if e := jobError(st); e != nil {
 			job.Error = e
 		}
-		if ch := chargeOf(st, p); ch != nil {
+		if ch := chargeOf(st); ch != nil {
 			job.Charge = ch
 			charges = append(charges, *ch)
+			chargedJobs = append(chargedJobs, st.ID)
 		}
 		if !st.Ended() {
 			ended = false
 		}
-		if st.FinishedAt != nil && (run.FinishedAt == nil || st.FinishedAt.After(*run.FinishedAt)) {
+		if st.FinishedAt != nil && (out.FinishedAt == nil || st.FinishedAt.After(*out.FinishedAt)) {
 			at := *st.FinishedAt
-			run.FinishedAt = &at
+			out.FinishedAt = &at
 		}
-		run.Jobs = append(run.Jobs, job)
+		out.Jobs = append(out.Jobs, job)
 	}
 	if !ended {
-		run.FinishedAt = nil
+		out.FinishedAt = nil
 	}
 	if ended && len(charges) > 0 {
-		run.Charge = sumCharges(charges, first, p)
+		out.Charge = sumCharges(charges, chargedJobs, first, p)
 	}
-	if ended && len(run.Results) == 0 {
-		run.Error = runError(run.Jobs)
+	if ended && len(out.Results) == 0 {
+		out.Error = runError(out.Jobs)
 	}
-	run.TypicalSeconds = c.typical[first.Offer]
-	return run, nil
+	out.TypicalSeconds = c.typical[first.Offer]
+	return out
 }
 
 // runStatus sums the jobs' statuses up (agentapi, Statuses).
@@ -168,15 +193,19 @@ func sourceOf(st api.State) string {
 }
 
 // chargeOf is what a job that ended cost: the provider's bill, or else the
-// estimate it went with, labelled as one. A job that failed or was
-// cancelled without a bill is unknown. nil before the job ends.
-func chargeOf(st api.State, p payer) *agentapi.Charge {
+// estimate it went with, labelled as one, for a job that was done or
+// expired (a job that expired was sent, and the provider may bill it, as
+// the free allowance counts it). A job that failed or was cancelled
+// without a bill is unknown. The key is the one the job was sent with
+// (State.KeyLast4), absent where framy did not record it. nil before the
+// job ends.
+func chargeOf(st api.State) *agentapi.Charge {
 	if !st.Ended() {
 		return nil
 	}
 	ch := &agentapi.Charge{Source: sourceOf(st), Free: st.Free}
-	if conn, ok := p.conns[ch.Source]; ok && !st.Free {
-		ch.Last4 = conn.Last4
+	if !st.Free {
+		ch.Last4 = st.KeyLast4
 	}
 	switch {
 	case st.ActualUSD != nil:
@@ -195,20 +224,35 @@ func chargeOf(st api.State, p payer) *agentapi.Charge {
 }
 
 // sumCharges is the run's charge: the sum of its jobs', of the kind of the
-// least certain of them, with the free slots left after it.
-func sumCharges(charges []agentapi.Charge, first api.State, p payer) *agentapi.Charge {
+// least certain of them, with the free slots left after it. Where some
+// jobs' cost is known and some is not, it is at_least: the sum of those
+// known, naming the jobs not known (jobs are the jobs of charges, in
+// order).
+func sumCharges(charges []agentapi.Charge, jobsOf []int64, first api.State, p payer) *agentapi.Charge {
 	out := &agentapi.Charge{Source: charges[0].Source, Last4: charges[0].Last4, Kind: agentapi.ChargeBilled, Free: charges[0].Free}
 	total := 0.0
-	for _, ch := range charges {
+	var unknown []string
+	for i, ch := range charges {
 		switch {
 		case ch.Kind == agentapi.ChargeUnknown:
-			out.Kind = agentapi.ChargeUnknown
+			unknown = append(unknown, strconv.FormatInt(jobsOf[i], 10))
 		case ch.Kind == agentapi.ChargeEstimate && out.Kind == agentapi.ChargeBilled:
 			out.Kind = agentapi.ChargeEstimate
 		}
 		if ch.USD != nil {
 			total += *ch.USD
 		}
+		if out.Last4 == "" {
+			// A job never sent names no key; the run names the first one
+			// that went out.
+			out.Last4 = ch.Last4
+		}
+	}
+	switch {
+	case len(unknown) == len(charges):
+		out.Kind = agentapi.ChargeUnknown
+	case len(unknown) > 0:
+		out.Kind = agentapi.ChargeAtLeast
 	}
 	if out.Kind != agentapi.ChargeUnknown {
 		x := dollars(total)
@@ -232,6 +276,12 @@ func sumCharges(charges []agentapi.Charge, first api.State, p payer) *agentapi.C
 		out.Label = usd(*out.USD)
 	case out.Kind == agentapi.ChargeEstimate:
 		out.Label = "about " + usd(*out.USD) + ", by the estimate: the provider sent no bill"
+	case out.Kind == agentapi.ChargeAtLeast:
+		job := "job " + unknown[0]
+		if len(unknown) > 1 {
+			job = "jobs " + strings.Join(unknown, ", ")
+		}
+		out.Label = "at least " + usd(*out.USD) + "; the cost of " + job + " is not known: the provider sent no bill"
 	default:
 		out.Label = "not known: the provider sent no bill"
 	}

@@ -4,7 +4,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -40,25 +39,27 @@ func (a *API) events(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	// The runs and every job of theirs, which the stream follows.
-	var heads, jobIDs []int64
+	// The runs and every job of theirs, which the stream follows. A change
+	// between this read and the subscription is not lost: the stream's
+	// first frames are read after it.
+	found, err := a.cfg.Jobs.Runs(ctx, user, ids)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	f := &follow{a: a, user: user, c: c, sent: map[int64]int64{}, ended: map[int64]bool{}}
+	var jobIDs []int64
 	for _, id := range ids {
-		states, err := runJobs(ctx, a.cfg.Jobs, user, id)
-		switch {
-		case errors.Is(err, api.ErrNotFound):
-			continue
-		case err != nil:
-			a.internal(w, r, err)
-			return
-		case slices.Contains(heads, states[0].ID):
+		run, ok := found[id]
+		if !ok || slices.Contains(f.heads, run.ID) {
 			continue
 		}
-		heads = append(heads, states[0].ID)
-		for _, st := range states {
+		f.heads = append(f.heads, run.ID)
+		for _, st := range run.Jobs {
 			jobIDs = append(jobIDs, st.ID)
 		}
 	}
-	if len(heads) == 0 {
+	if len(f.heads) == 0 {
 		newRefusal(http.StatusNotFound, codeNotFound, "none of these runs is yours").write(w)
 		return
 	}
@@ -68,57 +69,77 @@ func (a *API) events(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer stream.Close()
-
-	sent := map[int64]int64{}
-	ended := map[int64]bool{}
-	stream.Serve(w, r, user, a.cfg.Ping, func(ctx context.Context) (string, bool, error) {
-		var b strings.Builder
-		var p *payer
-		for _, id := range heads {
-			if ended[id] {
-				continue
-			}
-			states, err := runJobs(ctx, a.cfg.Jobs, user, id)
-			if errors.Is(err, api.ErrNotFound) {
-				ended[id] = true
-				continue
-			}
-			if err != nil {
-				return b.String(), false, err
-			}
-			if seqOf(states) <= sent[id] {
-				continue
-			}
-			if p == nil {
-				got, err := a.payerOf(ctx, user)
-				if err != nil {
-					return b.String(), false, err
-				}
-				p = &got
-			}
-			run, err := a.view(ctx, user, c, *p, states)
-			if err != nil {
-				return b.String(), false, err
-			}
-			data, err := json.Marshal(run)
-			if err != nil {
-				return b.String(), false, err
-			}
-			fmt.Fprintf(&b, "event: %s\ndata: %s\n\n", agentapi.EventRun, data)
-			sent[id] = run.Seq
-			if run.FinishedAt != nil {
-				ended[id] = true
-			}
-		}
-		return b.String(), len(ended) == len(heads), nil
-	})
+	stream.Serve(w, r, user, a.cfg.Ping, f.next)
 }
 
-// seqOf is a run's number of changes: its jobs' summed, as Run.Seq.
-func seqOf(states []api.State) int64 {
-	var n int64
-	for _, st := range states {
-		n += st.Seq
+// follow is what one stream of GET events has sent of its runs.
+type follow struct {
+	a     *API
+	user  int64
+	c     *catalogView
+	heads []int64
+	// sent is the seq of each run as last sent; ended, the runs that will
+	// not change again.
+	sent  map[int64]int64
+	ended map[int64]bool
+}
+
+// next reads the runs still going in one read and answers a frame for each
+// that changed since it was sent, and whether every run has ended. sent and
+// ended move only once every frame is built: a read that fails sends
+// nothing and moves nothing, and the next wake or ping reads again. A run
+// deleted on the way ends with no frame.
+func (f *follow) next(ctx context.Context) (string, bool, error) {
+	var going []int64
+	for _, id := range f.heads {
+		if !f.ended[id] {
+			going = append(going, id)
+		}
 	}
-	return n
+	if len(going) == 0 {
+		return "", true, nil
+	}
+	found, err := f.a.cfg.Jobs.Runs(ctx, f.user, going)
+	if err != nil {
+		return "", false, err
+	}
+	var changed []api.Run
+	var gone []int64
+	for _, id := range going {
+		run, ok := found[id]
+		switch {
+		case !ok:
+			gone = append(gone, id)
+		case run.Seq > f.sent[id]:
+			changed = append(changed, run)
+		}
+	}
+	var b strings.Builder
+	if len(changed) > 0 {
+		p, err := f.a.payerOf(ctx, f.user)
+		if err != nil {
+			return "", false, err
+		}
+		views, err := f.a.views(ctx, f.user, f.c, p, changed)
+		if err != nil {
+			return "", false, err
+		}
+		for _, v := range views {
+			data, err := json.Marshal(v)
+			if err != nil {
+				return "", false, err
+			}
+			fmt.Fprintf(&b, "event: %s\ndata: %s\n\n", agentapi.EventRun, data)
+		}
+		for _, v := range views {
+			f.sent[v.ID] = v.Seq
+			if v.FinishedAt != nil {
+				f.ended[v.ID] = true
+			}
+		}
+	}
+	for _, id := range gone {
+		f.ended[id] = true
+	}
+	return b.String(), len(f.ended) == len(f.heads), nil
 }

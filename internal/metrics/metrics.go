@@ -211,6 +211,7 @@ var (
 	CSPViolations          = registerVec("framy_csp_violations_total", "Browser reports of what a page's Content-Security-Policy refused, by directive (other for a name framy does not use).", "directive")
 
 	AuthResults      = registerVec("framy_auth_total", "Sign-in outcomes, by result: site_ok, site_denied, site_no_state, site_cookie, site_state, site_exchange, site_token, site_nonce, site_claims, site_provider, site_unavailable, site_error, miniapp_ok, miniapp_again (a launch given its token again), miniapp_stale, miniapp_bad, miniapp_error.", "result")
+	DeviceLogins     = registerVec("framy_device_logins_total", "Device sign-ins of the CLI, by result: started, approved, denied (by the person), issued (a token given), expired (a poll of a code that expired, was used or never made), slow_down, error.", "result")
 	OAuthStarted     = registerCounter("framy_oauth_started_total", "OpenRouter connect flows started: people sent to OpenRouter.")
 	OAuthCallbacks   = registerVec("framy_oauth_callbacks_total", "OpenRouter connect callbacks, by result: connected, cancelled, expired, signin, refused, unavailable.", "result")
 	StreamsOpened    = registerCounter("framy_sse_streams_total", "Job event streams opened.")
@@ -219,7 +220,7 @@ var (
 	OpenRouterHooks  = registerVec("framy_openrouter_hooks_total", "OpenRouter video webhooks, by result: woken, duplicate, ignored, bad_path, bad_signature, error.", "result")
 	StreamsOpen      = registerGauge("framy_sse_streams_open", "Job event streams open now.")
 	Busy             = registerVec("framy_busy_total", "Requests answered 503 busy, by what was full: photo_slots, photo_person, clip_queue, clip_person, clip_slots.", "what")
-	AgentRequests    = registerVec("framy_agent_requests_total", "Requests to the agent API, by route: meta, fields, models, model, quote, runs, run, cancel, events, status.", "route")
+	AgentRequests    = registerVec("framy_agent_requests_total", "Requests to the agent API, by route: meta, fields, models, model, quote, start (POST runs), runs_list (GET runs), run, cancel, events, status.", "route")
 	AgentRuns        = registerAmounts("framy_agent_runs_total", "Runs the agent API started, by kind (image or video) and payer: free, openrouter, openai or gemini.", "kind", "payer")
 
 	// The jobs: what they cost, how long they took, why they failed, and

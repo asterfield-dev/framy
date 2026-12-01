@@ -201,7 +201,8 @@ func (b builder) estimate(m catalog.Model, of catalog.Offer, fields map[string]a
 }
 
 // priceOf is the price of a resolved run: each of its jobs at its own n,
-// summed.
+// summed by price.Sum as a quote sums them (plan.go, price), one job too,
+// so a card and a quote of the same run say the same.
 func priceOf(r catalog.Resolved, files []catalog.RunFile, prompt string) price.Estimate {
 	req := priceRequest(r, files, prompt)
 	var parts []price.Estimate
@@ -209,9 +210,6 @@ func priceOf(r catalog.Resolved, files []catalog.RunFile, prompt string) price.E
 		job := req
 		job.Settings = r.JobSettings(i)
 		parts = append(parts, price.Of(r.Model, r.Offer, job))
-	}
-	if len(parts) == 1 {
-		return parts[0]
 	}
 	return price.Sum(parts...)
 }

@@ -102,6 +102,10 @@ type New struct {
 	// Deliver: the run asked for its results in the person's DM, as a run of
 	// the agent API may (surface cli); the person's own switch still wins.
 	Deliver bool
+	// RequestDigest is the digest of a run of the agent API's request, on
+	// each of its jobs, so a repeat of its Idempotency-Key with another
+	// request can be told from a retry.
+	RequestDigest string
 }
 
 // TelegramUpdate is the dedupe key of a job a Telegram update starts.
