@@ -53,17 +53,25 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - **`CLI_DIR`** names the folder of the CLI's builds; the default is the
   image's `/usr/share/framy/cli`, and nothing on the host changes.
 - **Installers on the site.** `curl -fsSL <site>/install.sh | sh` on macOS
-  and Linux and `irm <site>/install.ps1 | iex` on Windows install the CLI
+  and Linux, and on Windows
+  `[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm <site>/install.ps1 | iex`
+  (the first half lets Windows PowerShell 5.1 use TLS 1.2), install the CLI
   of the server they come from into a folder of the person's own, with no
   sudo or administrator rights. Each checks the build against the server's
   `SHA256SUMS` and, for a released version, against the GitHub Release, and
-  refuses a build the Release does not have. Then it says how to put the
-  folder on `PATH` (on Windows it adds it to the user's Path) and runs
-  `framy skill install`. Both need `SITE_URL`, which every stack has.
+  refuses a build the Release does not have. The new build has to run
+  before it replaces a framy that works. Then the installer says how to
+  put the folder on `PATH`, or on Windows adds it to the user's Path
+  without touching the entries already there, and runs `framy skill
+  install`. Both need a `SITE_URL` of the form `https://<host>[:<port>]`,
+  which every stack has; with another the service logs one line and the
+  installers answer 503.
 - **`framy update`** replaces the binary with the server's version when it
   is newer, checked the same way and run once before it replaces anything,
-  and then installs the skill again with the new binary. `framy update
-  --check` only says whether there is one.
+  and then installs the skill again with the new binary. A server that
+  names a version GitHub cannot answer for is refused, and running out of
+  time is never mistaken for GitHub being down. `framy update --check`
+  only says whether there is one.
 
 ### Changed
 
