@@ -183,8 +183,12 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - `GET /api/agent/v1/runs?status=&limit=&before=` lists the person's runs
   from every surface, newest first; `POST /api/agent/v1/runs/{id}/cancel`
   cancels a run's queued jobs; `GET /api/agent/v1/status` shows the person,
-  the free meters, each key with what framy's runs on it cost, and the files
-  framy keeps.
+  the free meters, each key with what framy's runs on it cost since it was
+  saved, and the files framy keeps. For an OpenRouter key it adds
+  `left_usd`, what the key may still spend before OpenRouter refuses it (its
+  own limit or the budget that binds it, whichever is lower), asked of
+  OpenRouter with the key at most once a minute. What framy does not count
+  is left out rather than shown as 0.
 
 ### Fixed
 
