@@ -20,6 +20,7 @@ func init() {
 		loginCmd,
 		logoutCmd,
 		statusCmd,
+		updateCmd,
 		doctorCmd,
 		configCmd,
 		versionCmd,

@@ -207,6 +207,7 @@ func Main(ctx context.Context, env Env) (code int) {
 			code = x.finish(nil, fail(agentapi.ErrLocal, "framy failed: %v; this is a bug of framy", r))
 		}
 	}()
+	removeReplaced(env.GOOS, env.Executable)
 	var modeErr error
 	out.json, modeErr = outputJSON(&env)
 

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -325,6 +326,12 @@ type harness struct {
 	term   bool
 	goos   string
 	opened []string
+	// exe is the binary's path, "" for /opt/framy/bin/framy; version is
+	// the build's, "" for v0.1.0-alpha.12.
+	exe, version string
+	// lookPath is what PATH finds as framy, "" for /opt/framy/bin/framy
+	// and "-" for nothing.
+	lookPath string
 }
 
 func newHarness(t *testing.T) *harness {
@@ -355,13 +362,20 @@ func (h *harness) run(args ...string) result {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	exe, version := h.exe, h.version
+	if exe == "" {
+		exe = "/opt/framy/bin/framy"
+	}
+	if version == "" {
+		version = "v0.1.0-alpha.12"
+	}
 	code := Main(ctx, Env{
 		Args:       args,
 		Stdout:     &out,
 		Stderr:     &errb,
 		Getenv:     func(k string) string { return h.env[k] },
 		Terminal:   h.term,
-		Build:      Build{Version: "v0.1.0-alpha.12", Commit: "abc1234", Date: "2026-12-01T00:00:00Z"},
+		Build:      Build{Version: version, Commit: "abc1234", Date: "2026-12-01T00:00:00Z"},
 		GOOS:       h.goos,
 		GOARCH:     "arm64",
 		Home:       h.home,
@@ -370,8 +384,16 @@ func (h *harness) run(args ...string) result {
 		Now:        h.clock.Now,
 		Sleep:      h.clock.Sleep,
 		Hostname:   func() (string, error) { return "MacBook-Pro.local", nil },
-		Executable: func() (string, error) { return "/opt/framy/bin/framy", nil },
-		LookPath:   func(string) (string, error) { return "/opt/framy/bin/framy", nil },
+		Executable: func() (string, error) { return exe, nil },
+		LookPath: func(string) (string, error) {
+			switch h.lookPath {
+			case "":
+				return "/opt/framy/bin/framy", nil
+			case "-":
+				return "", exec.ErrNotFound
+			}
+			return h.lookPath, nil
+		},
 		OpenURL: func(goos, link string) error {
 			h.opened = append(h.opened, link)
 			return nil
