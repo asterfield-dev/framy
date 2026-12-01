@@ -120,8 +120,12 @@ func doctorPath(x *Exec) check {
 	found, err := x.Env.LookPath("framy")
 	if err != nil {
 		dir := filepath.Dir(exe)
+		server, err := x.Server()
+		if err != nil {
+			server = DefaultURL
+		}
 		return check{Name: "path", Result: checkWarn, Detail: dir + " is not in PATH, so a new shell does not find framy",
-			Hint: pathenv.Hint(x.Env.GOOS, x.Env.Getenv("SHELL"), x.Env.Home, dir)}
+			Hint: pathenv.Hint(x.Env.GOOS, x.Env.Getenv("SHELL"), x.Env.Home, dir, server)}
 	}
 	if found = resolve(found); !sameFile(found, exe) {
 		return check{Name: "path", Result: checkWarn, Detail: "framy in PATH is " + found + ", not this binary; the first one in PATH runs"}

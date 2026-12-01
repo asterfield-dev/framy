@@ -433,7 +433,7 @@ func TestDoctorPathHintAndSameFile(t *testing.T) {
 		Executable: func() (string, error) { return bin, nil },
 		LookPath:   func(string) (string, error) { return "", os.ErrNotExist }}}
 	c := doctorPath(x)
-	if c.Result != checkWarn || !strings.HasPrefix(c.Hint, "powershell -NoProfile") || strings.Contains(c.Hint, "setx") {
+	if c.Result != checkWarn || !strings.HasSuffix(c.Hint, "irm "+DefaultURL+"/install.ps1 | iex") || strings.Contains(c.Hint, "Environment]::") {
 		t.Errorf("windows: %+v", c)
 	}
 	x.Env.GOOS, x.Env.Getenv = "darwin", func(k string) string {
