@@ -717,7 +717,10 @@ type Input struct {
 }
 
 // FileMeta is what the CLI reads of a local file to price a run before the
-// file is uploaded.
+// file is uploaded. Seconds is left out when the CLI cannot read a clip's
+// length (WebM, MP3): the quote then prices the clip as the shortest the
+// model takes, never as no clip, and the estimate is "from" with a note
+// naming the input. The server measures the file once it is uploaded.
 type FileMeta struct {
 	ContentType string  `json:"content_type"`
 	Bytes       int64   `json:"bytes"`

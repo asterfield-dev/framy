@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -516,6 +517,63 @@ func TestTheRunOfAJob(t *testing.T) {
 			t.Errorf("%+v: job %d %+v, want %d", tc.c, job, bad, tc.job)
 		case tc.code != "" && (bad == nil || bad.body.Code != tc.code):
 			t.Errorf("%+v: job %d %+v, want %s", tc.c, job, bad, tc.code)
+		}
+	}
+}
+
+// A request without a kind takes the model's; a kind the model does not
+// make is bad_value on kind, naming the one it makes.
+func TestTheKindIsTheModels(t *testing.T) {
+	w := newWorld(t)
+	w.connect(catalog.OpenRouter, keys.Valid)
+	q := w.quote(agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{Model: veo, Prompt: "a fox"}})
+	if q.Plan.Kind != agentapi.KindVideo || q.Plan.Refusal != nil {
+		t.Errorf("%+v", q.Plan)
+	}
+	same := w.quote(agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{Kind: agentapi.KindVideo, Model: veo, Prompt: "a fox"}})
+	if same.Plan.Estimate != q.Plan.Estimate || same.Plan.Kind != q.Plan.Kind {
+		t.Errorf("%+v, without the kind %+v", same.Plan, q.Plan)
+	}
+	e := w.refused(agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{Kind: agentapi.KindImage, Model: veo, Prompt: "a fox"}},
+		http.StatusUnprocessableEntity, agentapi.ErrBadValue)
+	if e.Field != "kind" || !slices.Equal(e.Allowed, []any{agentapi.KindVideo}) {
+		t.Errorf("%+v", e)
+	}
+}
+
+// A clip named by meta without its seconds has an unknown length: it is
+// priced as the shortest clip the model takes, never as no clip, and the
+// estimate is a floor that names the input.
+func TestAClipOfUnknownLength(t *testing.T) {
+	w := newWorld(t)
+	w.connect(catalog.OpenRouter, keys.Valid)
+	clip := func(model, role string, seconds float64) agentapi.Plan {
+		t.Helper()
+		in := []agentapi.Input{{Role: role, Meta: &agentapi.FileMeta{ContentType: "video/webm", Bytes: 4 << 20, Width: 1280, Height: 720, Seconds: seconds}}}
+		if role == agentapi.RoleRef {
+			in = append([]agentapi.Input{{Role: agentapi.RoleRef, Meta: &agentapi.FileMeta{ContentType: "image/png", Bytes: 1 << 20, Width: 1280, Height: 720}}}, in...)
+		}
+		return w.quote(agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{Model: model, Prompt: "the fox from the clip", Inputs: in}}).Plan
+	}
+	for _, tc := range []struct {
+		model, role string
+		least       float64
+		at          string
+	}{
+		{wan, agentapi.RoleRef, 1, "inputs[1]"},
+		{"runway/aleph-2", agentapi.RoleSource, 2, "inputs[0]"},
+	} {
+		unknown, shortest, longer := clip(tc.model, tc.role, 0), clip(tc.model, tc.role, tc.least), clip(tc.model, tc.role, 10)
+		e := unknown.Estimate
+		if unknown.Refusal != nil || e.Kind != agentapi.EstimateFrom || e.MaxUSD != e.USD || e.USD != shortest.Estimate.USD || e.USD <= 0 {
+			t.Errorf("%s: %+v, at the shortest clip %+v", tc.model, e, shortest.Estimate)
+		}
+		if !strings.Contains(e.Note, tc.at+" has no seconds") || !strings.Contains(e.Note, "exact once the file is uploaded") ||
+			!strings.Contains(e.Note, "("+strconv.FormatFloat(tc.least, 'f', -1, 64)+" s)") || !strings.HasPrefix(e.Label, "from ") {
+			t.Errorf("%s: %q %q", tc.model, e.Note, e.Label)
+		}
+		if longer.Estimate.USD <= e.USD || longer.Estimate.Kind == agentapi.EstimateFrom {
+			t.Errorf("%s: a 10 s clip %+v, the floor %+v", tc.model, longer.Estimate, e)
 		}
 	}
 }

@@ -257,7 +257,7 @@ Density is the trade the agent makes: a `high` sheet shows more and costs more o
 | `framy config` | `get`, `set`, `list`: the default payer, the output folder, the sheet |
 | `framy version` | The version |
 
-An edit of a picture is `framy image` with `--ref`; an edit of a video is `framy video --source`; a continuation is `framy video --continue <run>`. There is no separate edit command. A dry run or a quote of a local file reads the file's type, size and length (`agentapi.FileMeta`) and uploads nothing.
+An edit of a picture is `framy image` with `--ref`; an edit of a video is `framy video --source`; a continuation is `framy video --continue <run>`. There is no separate edit command. A dry run or a quote of a local file reads the file's type, size and length (`agentapi.FileMeta`) and uploads nothing. A clip whose length the CLI cannot read (WebM, MP3) goes without `seconds`: the quote prices it as the shortest clip the model takes (`references.video_clip.min_seconds`, or `source_video.min_seconds` for `--source`), never as no clip, and the estimate is `from` with a note naming the input. Once the file is uploaded, the server measures it and the run's price is exact.
 
 ## Output
 

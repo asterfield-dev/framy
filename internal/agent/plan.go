@@ -10,6 +10,8 @@ import (
 	"math"
 	"net/http"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/api"
@@ -270,7 +272,7 @@ func (a *API) price(r *http.Request, user int64, x *asked, p payer, cands []*can
 			}
 			cd.jobs[j], parts[j] = q, q.Estimate
 		}
-		cd.est = price.Sum(parts...)
+		cd.est = floorFor(price.Sum(parts...), x, cd.m)
 		if cd.free && cd.refusal == nil && !cd.plan.Unmetered && p.usage != nil {
 			if m := meterOf(*p.usage, cd.m.Kind); m.Left() < x.count {
 				cd.refusal = slotsShort(m, cd.m.Kind, x.count)
@@ -301,12 +303,73 @@ func (x *asked) spec(cd *candidate, settings map[string]any) api.RunSpec {
 			s.Inputs = append(s.Inputs, in.asset.ID)
 			continue
 		}
-		s.Files = append(s.Files, api.FileMeta(*in.in.Meta))
+		meta := api.FileMeta(*in.in.Meta)
+		if in.unmeasured() {
+			// Priced at the least it can be: the shortest clip the model
+			// takes (clipFloor); the estimate says so (floorFor).
+			meta.Seconds = clipFloor(cd.m, in.in.Role)
+		}
+		s.Files = append(s.Files, meta)
 	}
 	if x.cont != nil {
 		s.Continues = x.cont.job
 	}
 	return s
+}
+
+// shortestClip stands for the length of a clip of a model that takes clips
+// of any length: a hundredth of a second, the finest the price counts.
+const shortestClip = 0.01
+
+// clipFloor is the shortest clip the model takes in the role: as the
+// source of an edit, or as a reference.
+func clipFloor(m catalog.Model, role string) float64 {
+	least := 0.0
+	switch r := m.Traits.References; {
+	case role == agentapi.RoleSource && m.Traits.SourceVideo != nil:
+		least = m.Traits.SourceVideo.MinSeconds
+	case r != nil && r.VideoClip != nil:
+		least = r.VideoClip.MinSeconds
+	}
+	return max(least, shortestClip)
+}
+
+// floorFor makes the estimate of a run with clips of unknown length the
+// least it can cost, from, with a note naming those inputs: each is priced
+// at the shortest clip the model takes, and the price is exact once the
+// files are uploaded and measured. An estimate of unknown kind, or a free
+// one, stays as it is.
+func floorFor(e price.Estimate, x *asked, m catalog.Model) price.Estimate {
+	var names []string
+	least := 0.0
+	for _, in := range x.inputs {
+		if in.unmeasured() {
+			names = append(names, fmt.Sprintf("inputs[%d]", in.at))
+			least = clipFloor(m, in.in.Role)
+		}
+	}
+	if len(names) == 0 || e.Kind == price.Unknown || e.Free {
+		return e
+	}
+	e.Kind, e.MaxUSD = price.From, e.USD
+	if e.ListUSD > 0 {
+		e.ListMaxUSD = e.ListUSD
+	}
+	verb, them := "has", "the file is"
+	if len(names) > 1 {
+		verb, them = "have", "the files are"
+	}
+	at := "at the shortest clip the model takes"
+	if least > shortestClip {
+		at += " (" + strconv.FormatFloat(least, 'f', -1, 64) + " s)"
+	}
+	note := fmt.Sprintf("%s %s no seconds in meta, so the price is the least it can be, %s; it is exact once %s uploaded",
+		strings.Join(names, " and "), verb, at, them)
+	if e.Note != "" {
+		note = e.Note + "; " + note
+	}
+	e.Note = note
+	return e
 }
 
 func meterOf(u free.Usage, kind catalog.Kind) free.Meter {

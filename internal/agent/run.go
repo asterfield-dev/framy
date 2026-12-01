@@ -155,6 +155,15 @@ type runInput struct {
 	media string
 	// asset is the person's file; nil for a file a quote names by Meta.
 	asset *api.InputAsset
+	// at is the input's place in the request, for its name, inputs[at].
+	at int
+}
+
+// unmeasured reports a clip named by Meta without its seconds: the CLI
+// cannot read the length of every file (WebM, MP3), and framy measures it
+// once the file is uploaded.
+func (i runInput) unmeasured() bool {
+	return i.asset == nil && i.media == "video" && i.in.Meta.Seconds <= 0
 }
 
 func (i runInput) size() (int, int) {
@@ -318,7 +327,7 @@ func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.
 	var first, rest []runInput
 	x.files.Roles = map[string]int{}
 	for i, in := range req.Inputs {
-		ri := runInput{in: in}
+		ri := runInput{in: in, at: i}
 		if in.Meta != nil {
 			ri.media = mediaOf(in.Meta.ContentType)
 		} else {
