@@ -232,12 +232,18 @@ func (c *Converter) filters(p3 bool) string { return fit(c.longSide(), p3) }
 // into sRGB.
 func fit(side int, p3 bool) string {
 	n := strconv.Itoa(side)
-	f := "scale=w='min(" + n + ",iw)':h='min(" + n + ",ih)':force_original_aspect_ratio=decrease:flags=lanczos"
-	if p3 {
-		f += ":in_primaries=smpte432:in_transfer=iec61966-2-1:out_primaries=bt709:out_transfer=iec61966-2-1" +
-			",sidedata=mode=delete:type=ICC_PROFILE"
+	return "scale=w='min(" + n + ",iw)':h='min(" + n + ",ih)':force_original_aspect_ratio=decrease:flags=lanczos" + toSRGB(p3)
+}
+
+// toSRGB ends a scale filter's options: for Display P3, the conversion of
+// the colours to sRGB, and the profile dropped after it so nothing converts
+// them twice.
+func toSRGB(p3 bool) string {
+	if !p3 {
+		return ""
 	}
-	return f
+	return ":in_primaries=smpte432:in_transfer=iec61966-2-1:out_primaries=bt709:out_transfer=iec61966-2-1" +
+		",sidedata=mode=delete:type=ICC_PROFILE"
 }
 
 // probed is what ffprobe says of a file.
