@@ -324,6 +324,14 @@ func TestRunFlagsGrammar(t *testing.T) {
 	if !strings.Contains(e["message"].(string), "put -- before a prompt that starts with -") || e["hint"] != "framy quote --model wan-3.0 -- '-1 degrees below'" {
 		t.Errorf("error %v", e)
 	}
+	// PowerShell is given '--', which reaches the command as -- in every
+	// version.
+	h.goos = "windows"
+	e = h.run("quote", "-1 degrees below", "--model", "wan-3.0").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
+	if e["hint"] != "framy quote --model wan-3.0 '--' '-1 degrees below'" {
+		t.Errorf("windows hint %v", e["hint"])
+	}
+	h.goos = "linux"
 	e = h.run("quote", "-x", "--model", "wan-3.0").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
 	if !strings.Contains(e["message"].(string), "put -- before a prompt") || e["hint"] != "framy quote --help" {
 		t.Errorf("error %v", e)
