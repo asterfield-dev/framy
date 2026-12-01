@@ -44,6 +44,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -115,8 +116,10 @@ type Server struct {
 	limits  map[Class]*classLimiter
 	now     func() time.Time
 	// refusals are the OnLimitWith of each route pattern that has one,
-	// written by Handle before the server starts.
+	// and patterns every pattern registered, in order; Handle writes both
+	// before the server starts.
 	refusals map[string]http.Handler
+	patterns []string
 
 	proxyWarned sync.Once
 }
@@ -281,10 +284,16 @@ func (s *Server) Handle(pattern string, h http.Handler, opts ...RouteOption) {
 		panic(fmt.Sprintf("web: %q is in an unknown rate class %q", pattern, o.class))
 	}
 	s.mux.Handle(pattern, s.route(h, o))
+	s.patterns = append(s.patterns, pattern)
 	if o.limitedWith != nil {
 		s.refusals[pattern] = o.limitedWith
 	}
 }
+
+// Patterns are the patterns registered so far, in the order they were,
+// the server's own included: a test can go through every route the site
+// has.
+func (s *Server) Patterns() []string { return slices.Clone(s.patterns) }
 
 // HandleFunc is Handle for a function.
 func (s *Server) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request), opts ...RouteOption) {

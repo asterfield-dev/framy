@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -257,6 +258,20 @@ func TestNoDeadlineOptionOnARecorderIsHarmless(t *testing.T) {
 	s.ServeHTTP(rr, r.WithContext(ctx))
 	if rr.Code != 200 || !strings.Contains(rr.Body.String(), "tick") {
 		t.Fatalf("status %d, body %q", rr.Code, rr.Body.String())
+	}
+}
+
+// Patterns are every pattern registered, the server's own report route
+// first, in order.
+func TestPatternsAreEveryRoute(t *testing.T) {
+	s := newSite(t, Config{})
+	got := s.Patterns()
+	if len(got) < 10 || got[0] != "POST "+cspReportPath || !slices.Contains(got, "/auth/device/token") || !slices.Contains(got, "GET /{$}") {
+		t.Fatalf("patterns %q", got)
+	}
+	got[0] = "changed"
+	if s.Patterns()[0] != "POST "+cspReportPath {
+		t.Error("Patterns gave its own slice away")
 	}
 }
 

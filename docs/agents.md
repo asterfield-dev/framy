@@ -77,7 +77,7 @@ An agent's token sits in a file that any process of the agent can read, and an a
 - uploads: `POST /api/uploads`, `POST /api/videos/uploads`, `POST /api/videos`, `GET /api/videos/{task}`, `POST /api/files/{id}/last-frame`;
 - `POST /auth/logout`.
 
-Every other route answers a `cli` token 403 `not_for_agents`: the account and its deletion, the keys, sharing, signing out everywhere, the sessions, and approving a device, which would let one token make more. Those stay with the site's and the Mini App's sessions. The list is data in `internal/agentapi`, checked where the session is read, with a test for each route outside it.
+Every other route answers a `cli` token 403 `not_for_agents`: the account and its deletion, the keys, sharing, signing out everywhere, the sessions, and approving a device, which would let one token make more. Those stay with the site's and the Mini App's sessions. The list is data in `internal/agentapi`, checked where the session is read. Every route of the public listener is registered in `mountSite` (`cmd/framy/site.go`), and a test sends a `cli` token to each one through the server and expects `not_for_agents` outside the list; a request without a token is let by on every route.
 
 ## Sessions in the settings
 

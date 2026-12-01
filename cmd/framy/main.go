@@ -260,36 +260,18 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	if err != nil {
 		return err
 	}
-	// Every route of the public listener is registered on site: it adds the
-	// security headers, the CSRF check, the cache rules and the rate limits.
-	site, err := web.New(web.Config{
-		Log:            log.With("component", "web"),
-		R2Endpoint:     cfg.R2.Endpoint,
-		CSPExtra:       app.CSP(),
-		TrustedProxies: cfg.Web.TrustedProxies,
-		Person:         signIn.PersonKey,
-		// A CLI's token reaches only the routes of docs/agents.md.
-		Refuse: auth.Gate,
-	})
-	if err != nil {
-		return err
-	}
-	app.Mount(site)
-	signIn.Mount(site)
-	// Whether framy works: the public /healthz says only that, and the
-	// metrics listener gives each part with the version and the commit.
 	checks := health.New(health.Config{
 		Store: store, LastPoll: b.LastPoll, LastUpdate: b.LastUpdate, Initialized: b.Initialized,
 		Telegram: tgCalls, StartedAt: started,
 		Build: health.Build{Version: version, Commit: commit, Date: date},
 		Log:   log,
 	})
-	site.Handle("/healthz", http.HandlerFunc(checks.Public))
 	// Connect OpenRouter with OAuth PKCE (#12). The routes exist when the
 	// callback URL is known (SITE_URL) and the key they end with can be kept
 	// (a KEK file).
+	var connector *oauth.Connector
 	if cfg.SiteURL != "" && people != nil {
-		connect, err := oauth.New(oauth.Config{
+		connector, err = oauth.New(oauth.Config{
 			Store: oauth.NewPGStore(store.Pool()),
 			Keys:  people,
 			// Nobody signed in is sent to /auth/login and comes back here.
@@ -302,23 +284,10 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		if err != nil {
 			return err
 		}
-		// Both are navigations: over the rate limit the browser goes back
-		// to the site, which says to try again in a few minutes.
-		busy := web.OnLimit(connect.ResultURL(oauth.Unavailable))
-		site.HandleFunc("GET "+oauth.StartPath, connect.Start, busy)
-		// The callback exchanges the code and checks the key, two calls to
-		// OpenRouter: more than the server's ten seconds to answer.
-		site.HandleFunc("GET "+oauth.CallbackPath, connect.Callback, busy, web.Deadlines(10*time.Second, 45*time.Second))
-		// The Mini App's ticket for the start in the browser (#489): a fetch
-		// of its own script, so over the limit it gets a plain 429.
-		site.HandleFunc("POST "+oauth.TicketPath, connect.Ticket)
 	} else {
 		log.Warn("connecting OpenRouter is off: it needs SITE_URL and FRAMY_KEK_FILE")
 	}
 
-	// The job API: the catalog and quotes for anyone; uploads, starting a
-	// job, reading it, and following it over SSE (#16), for whoever sign-in
-	// names.
 	var uploads api.Uploads
 	var links api.Links
 	var kept api.Files
@@ -327,12 +296,11 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		uploads, links, kept, clips = files, files, files, files
 	}
 	// Send to Telegram (#37): the flow prepares a result for shareMessage and
-	// serves Telegram the files of the ones it never sent. The wait for a
-	// slot and a picture made a JPEG take more than ten seconds to answer.
+	// serves Telegram the files of the ones it never sent.
 	var sharing api.Sharing
+	var share http.HandlerFunc
 	if flow != nil {
-		sharing = flow
-		site.HandleFunc("GET "+chat.SharePath+"{token}", flow.ServeShare, web.Deadlines(10*time.Second, time.Minute))
+		sharing, share = flow, flow.ServeShare
 	}
 	jobAPI, err := api.New(api.Config{
 		Pool: store.Pool(), Queue: queue, Store: store, Uploads: uploads, Links: links, Files: kept, Videos: clips, Keys: people,
@@ -350,13 +318,21 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	if err != nil {
 		return err
 	}
-	jobAPI.Register(site)
 	// The listener ends with ctx, and ends every open stream with it, so that
 	// a stop is not held up by a connection that has no end of its own.
 	go jobAPI.Run(ctx)
 
-	// OpenRouter's video webhooks (#32).
-	mountOpenRouterHook(site, cfg.Hooks, store.Pool(), queue, log)
+	// Every route of the public listener is registered on site, in
+	// mountSite: it adds the security headers, the CSRF check, the cache
+	// rules, the rate limits and the gate of a CLI's token.
+	site, err := web.New(siteConfig(cfg, app, signIn, log))
+	if err != nil {
+		return err
+	}
+	mountSite(site, siteRoutes{
+		app: app, signIn: signIn, health: http.HandlerFunc(checks.Public), connect: connector, share: share, api: jobAPI,
+		hooks: cfg.Hooks, pool: store.Pool(), queue: queue, log: log,
+	})
 
 	// The queue starts once nothing of the start can fail. A run it takes is
 	// paid, and River's listener holds a connection of the pool from its
