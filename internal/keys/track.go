@@ -26,10 +26,12 @@ func (s *Service) Track(p jobs.Provider) jobs.Provider {
 	return &tracked{rec: s, log: s.log, inner: p}
 }
 
-// recorder writes down what a run showed about a connection.
+// recorder writes down what a run showed about a connection, and which
+// connection's key a job was sent with.
 type recorder interface {
 	markSuccess(ctx context.Context, id string) error
 	markFailure(ctx context.Context, id string, status Status, class jobs.Class) error
+	markSent(ctx context.Context, job int64, id string) error
 }
 
 type tracked struct {
@@ -44,6 +46,7 @@ func (t *tracked) Submit(ctx context.Context, j jobs.Job) (jobs.Submission, erro
 	}
 	ctx, u := withUse(ctx)
 	sub, err := t.inner.Submit(ctx, j)
+	t.sent(ctx, u, j)
 	switch {
 	case err != nil:
 		t.report(ctx, u, j, err)
@@ -101,6 +104,21 @@ func (u *use) connection() string {
 	return u.id
 }
 
+// sent writes down on the job the key it was sent with, so its charge
+// names the key that paid, not one that replaced it since. It never fails
+// a run; a write that did not go in is logged.
+func (t *tracked) sent(ctx context.Context, u *use, j jobs.Job) {
+	id := u.connection()
+	if id == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if e := t.rec.markSent(ctx, j.ID, id); e != nil {
+		t.log.Warn("the key of a job not saved", "job", j.ID, "connection", id, "provider", j.Provider, "error", e)
+	}
+}
+
 // report writes down what a call showed: a success when err is nil, a
 // failure otherwise. It never fails a run; a status that could not be saved
 // is logged.
@@ -131,6 +149,13 @@ func (s *Service) markSuccess(ctx context.Context, id string) error {
 	_, err := s.pool.Exec(ctx, `
 		UPDATE connection SET status = 'verified', last_success_at = now(), last_error_class = NULL, updated_at = now()
 		WHERE id = $1::uuid`, id)
+	return err
+}
+
+func (s *Service) markSent(ctx context.Context, job int64, id string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE job SET key_last4 = c.last4 FROM connection c
+		WHERE job.id = $1 AND c.id = $2::uuid`, job, id)
 	return err
 }
 
