@@ -244,7 +244,7 @@ Density is the trade the agent makes: a `high` sheet shows more and costs more o
 | `framy get <run>` | A run's state, and its files into `--out` |
 | `framy jobs` | The person's recent runs (`--running`), from `GET runs?status=` |
 | `framy cancel <run>` | Cancel a run's queued jobs |
-| `framy again`, `framy vary` | Repeat a run, or with new seeds |
+| `framy again`, `framy vary` | Repeat a run, or with new seeds; `--dry-run` gives the plan and its price first, as for a run |
 | `framy sheet` | A sheet on demand |
 | `framy open <run>` | Open the run's page on the site, and print its link |
 | `framy skill install` | Install or update the skill |
