@@ -2,7 +2,7 @@
 
 Written on 26 October 2026, before the code, and updated as framy was built. The research behind it is in [research/](research/README.md) (in Russian, with sources).
 
-framy makes images and videos with the models of OpenRouter, OpenAI and Google. The website is the main interface; almost everything it does can also be done in the Mini App and in an ordinary Telegram chat. framy pays for a small free allowance; everything beyond it runs on the person's own keys, at the provider's price, with nothing added on top.
+framy makes images and videos with the models of OpenRouter, OpenAI and Google. The website is the person's main interface; almost everything it does can also be done in the Mini App and in an ordinary Telegram chat. Since 1 December 2026 framy is built around a CLI for AI agents, which uses the same jobs, prices and keys ([agents.md](agents.md)) **(owner)**. framy pays for a small free allowance; everything beyond it runs on the person's own keys, at the provider's price, with nothing added on top.
 
 Marks used below: **(owner)** is a decision of the owner, of 26 October 2026 unless it names another day; **Proposal** is mine and still open to change.
 
@@ -21,7 +21,7 @@ Marks used below: **(owner)** is a decision of the owner, of 26 October 2026 unl
 
 | Surface | What it does | Stage |
 |:--|:--|:--|
-| Site | Composer, model picker, history, settings, provider connections. The main interface **(owner)** | 1 |
+| Site | Composer, model picker, history, settings, provider connections. The person's main interface **(owner)**; where a person signs an agent in and watches its runs | 1 |
 | Mini App | The same frontend on the same origin, opened from the bot | 1, polished in 3 |
 | Group chat | `/img` and `/edit` with a preview, confirmation, progress and the result in the chat **(owner)** | 1 |
 | DM | The same as a group, plus settings and delivery of results made on the site | 1 |

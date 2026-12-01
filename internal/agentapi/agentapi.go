@@ -5,13 +5,20 @@
 // types, so a change here is a change to docs/agents.md in the same work,
 // and a released CLI reads what an older or newer server of the same API
 // version writes: fields are added, never renamed or retyped, and a client
-// ignores a field it does not know.
+// ignores a field it does not know. Amounts and counts that mean something
+// at zero carry no omitempty.
 //
-// The package holds types and names only. It imports nothing of the server,
-// so the CLI can import it without the server's dependencies.
+// The package holds types, names and the table of exit codes only. It
+// imports nothing of the server, so the CLI can import it without the
+// server's dependencies.
 package agentapi
 
-import "time"
+import (
+	"encoding/json"
+	"reflect"
+	"strings"
+	"time"
+)
 
 // Version is the agent API's version, the v1 of PathPrefix. A change that
 // an existing CLI would misread is a new version, served beside the old one
@@ -20,6 +27,34 @@ const Version = 1
 
 // PathPrefix is where the agent API's routes live.
 const PathPrefix = "/api/agent/v1/"
+
+// CLIRoutes is everything a cli session's token may reach, as patterns of
+// net/http.ServeMux; a pattern ending in "/" covers what is under it. Any
+// other route answers a cli token 403 ErrNotForAgents. The account, keys,
+// sharing, signing out everywhere, the sessions and approving a device stay
+// with the site's and the Mini App's sessions, so a token read out of an
+// agent's files cannot reach them (docs/agents.md, What a token reaches).
+var CLIRoutes = []string{
+	PathPrefix,
+	"POST /api/uploads",
+	"POST /api/videos/uploads",
+	"POST /api/videos",
+	"GET /api/videos/{task}",
+	"POST /api/files/{id}/last-frame",
+	"POST /auth/logout",
+}
+
+// TokenPrefix starts every cli token; a bearer with it is a cli session.
+const TokenPrefix = "fy_"
+
+// UserCodeAlphabet is the letters of a device's user code: consonants only,
+// so a code spells no word and has no look-alikes (RFC 8628, 6.1). A code
+// is 8 of them, shown as two groups of four: "KXWP-RTMB".
+const UserCodeAlphabet = "BCDFGHJKLMNPQRSTVWXZ"
+
+// MaxLabel is the most characters of a device's label that are kept, after
+// control and bidirectional characters are removed.
+const MaxLabel = 64
 
 // Fields of the vocabulary (docs/agents.md, Fields). One name means one
 // thing on every model; catalog/fields.yaml says what, and the server maps
@@ -48,16 +83,33 @@ const (
 )
 
 // Roles of the inputs of a run, each a flag of the CLI that takes a file.
+// Going on from a video is not a role: RunRequest.Continue names a run.
 const (
-	RoleRef      = "ref"
-	RoleStart    = "start"
-	RoleEnd      = "end"
-	RoleSource   = "source"
-	RoleContinue = "continue"
+	RoleRef    = "ref"
+	RoleStart  = "start"
+	RoleEnd    = "end"
+	RoleSource = "source"
 )
 
-// The effort ladder. A model takes a part of it.
+// Auto is the value of aspect, effort, duration and background that leaves
+// the choice to the model or the input.
+const Auto = "auto"
+
+// EffortLadder is the order of effort; a model takes a part of it, and some
+// take Auto as well.
 var EffortLadder = []string{"minimal", "low", "medium", "high", "xhigh", "max"}
+
+// MaxSeed is the largest seed; seeds are 0 to MaxSeed.
+const MaxSeed = 2147483647
+
+// The most results one run may ask for, as the site's frames allow.
+const (
+	MaxCountImages = 6
+	MaxCountVideos = 4
+)
+
+// MaxRunIDs is the most runs one GET runs?ids= or GET events?ids= takes.
+const MaxRunIDs = 50
 
 // Payers of a run (docs/agents.md, Paying).
 const (
@@ -83,24 +135,30 @@ const (
 	EstimateUnknown = "unknown"
 )
 
-// Where a resolved field's value came from.
+// Where a resolved field's value came from, and where a card's default
+// comes from.
 const (
-	SetByYou     = "you"
-	SetByDefault = "default"
-	SetByInput   = "input"
-	SetByPlan    = "free_plan"
+	SetByYou      = "you"
+	SetByDefault  = "default"
+	SetByInput    = "input"     // aspect from the start frame
+	SetByPlan     = "free_plan" // a field the free plan locks
+	SetByProvider = "provider"  // not sent: the provider decides
 )
 
-// Error codes of the agent API and of device sign-in, beside the 45 codes
-// the site's API already answers (internal/api). The four device codes
+// Error codes of the agent API, of device sign-in and of the CLI, beside the
+// codes the site's API answers (internal/api) and the job error classes
+// (internal/jobs). ExitCode maps every one of them. The four device codes
 // follow RFC 8628.
 const (
-	ErrUnsupportedField = "unsupported_field" // the model has no such field; Error.Field, Error.SupportedBy
-	ErrBadValue         = "bad_value"         // the model does not take the value; Error.Field, Error.Allowed
+	ErrUnsupportedField = "unsupported_field" // the model has no such field; Field, SupportedBy
+	ErrBadValue         = "bad_value"         // the model does not take the value; Field, Allowed or Min and Max
 	ErrUnknownModel     = "unknown_model"     // no shown model has this id or short id
-	ErrNoPayer          = "no_payer"          // no source the person has can pay for this run; Error.Sources
+	ErrNoPayer          = "no_payer"          // no source the person has can pay for this run; Sources
+	ErrPayerChanged     = "payer_changed"     // the run would now be paid by another source, offer or key; Plan
+	ErrNotForAgents     = "not_for_agents"    // a cli token on a route outside CLIRoutes
 	ErrCLITooOld        = "cli_too_old"       // Meta.MinCLI is newer than the client
-	ErrInspectFirst     = "inspect_first"     // CLI only: the model's current card was not shown on this machine
+	ErrInspectFirst     = "inspect_first"     // CLI only: the model's current card was not shown on this machine; Card
+	ErrRateLimited      = "rate_limited"      // CLI only: a plain-text 429 of the limiter, after Retry-After
 
 	ErrAuthorizationPending = "authorization_pending"
 	ErrSlowDown             = "slow_down"
@@ -110,42 +168,241 @@ const (
 
 // Exit codes of the CLI (docs/agents.md, Output).
 const (
-	ExitOK          = 0
-	ExitFailed      = 1
-	ExitUsage       = 2
-	ExitAuth        = 3
-	ExitMoney       = 4
-	ExitRefused     = 5
-	ExitUnavailable = 6
-	ExitWaitTimeout = 7
-	ExitInspect     = 8
+	ExitOK          = 0 // done
+	ExitFailed      = 1 // framy or the provider failed; trying again may cost money
+	ExitUsage       = 2 // the command was wrong: a flag, an argument, an id that does not exist
+	ExitPerson      = 3 // the person must act: sign in, update the CLI, or use the site
+	ExitMoney       = 4 // paying: no slot, no connection, a key that cannot pay, the price or payer changed
+	ExitRefused     = 5 // refused: a field, a value, an input, moderation, the provider's refusal
+	ExitUnavailable = 6 // framy or the provider is busy or down; try again later
+	ExitWaitTimeout = 7 // the wait ended and runs go on; wait again
+	ExitInspect     = 8 // inspect_first: read the card that came with it, then run again
 )
 
-// Error is the body of every refusal: {"error": code, "message": …} and the
-// fields the code names. Hint is the CLI's, never the server's.
+// exitCodes maps every code an agent can meet to its exit code. A test
+// fails when the site's API, the job classes or this package gain a code
+// that is not here.
+var exitCodes = map[string]int{
+	// The agent API, the CLI and device sign-in.
+	ErrUnsupportedField:     ExitRefused,
+	ErrBadValue:             ExitRefused,
+	ErrUnknownModel:         ExitUsage,
+	ErrNoPayer:              ExitMoney,
+	ErrPayerChanged:         ExitMoney,
+	ErrNotForAgents:         ExitPerson,
+	ErrCLITooOld:            ExitPerson,
+	ErrInspectFirst:         ExitInspect,
+	ErrRateLimited:          ExitUnavailable,
+	ErrAuthorizationPending: ExitPerson,
+	ErrSlowDown:             ExitUnavailable,
+	ErrAccessDenied:         ExitPerson,
+	ErrExpiredToken:         ExitPerson,
+
+	// The site's API (internal/api).
+	"bad_cut":              ExitRefused,
+	"bad_key":              ExitRefused,
+	"bad_request":          ExitUsage,
+	"busy":                 ExitUnavailable,
+	"cannot_continue":      ExitRefused,
+	"check_unavailable":    ExitUnavailable,
+	"connection_invalid":   ExitMoney,
+	"frame_too_large":      ExitRefused,
+	"free_closed":          ExitMoney,
+	"free_limit":           ExitMoney,
+	"internal":             ExitFailed,
+	"job_active":           ExitRefused,
+	"job_draft":            ExitRefused,
+	"job_running":          ExitRefused,
+	"jobs_active":          ExitRefused,
+	"key_forbidden":        ExitMoney,
+	"key_in_prompt":        ExitRefused,
+	"key_in_use":           ExitRefused,
+	"key_region":           ExitMoney,
+	"key_rejected":         ExitMoney,
+	"key_unreadable":       ExitMoney,
+	"keys_off":             ExitMoney,
+	"no_connection":        ExitMoney,
+	"no_upload":            ExitRefused,
+	"not_a_video":          ExitRefused,
+	"not_found":            ExitUsage,
+	"not_free":             ExitMoney,
+	"not_shareable":        ExitRefused,
+	"picture_too_large":    ExitRefused,
+	"price_changed":        ExitMoney,
+	"shutting_down":        ExitUnavailable,
+	"sign_in":              ExitPerson,
+	"storage_unavailable":  ExitUnavailable,
+	"telegram_unavailable": ExitUnavailable,
+	"too_large":            ExitRefused,
+	"too_many_streams":     ExitUnavailable,
+	"unavailable":          ExitUnavailable,
+	"unknown_input":        ExitUsage,
+	"unknown_offer":        ExitUsage,
+	"unknown_provider":     ExitUsage,
+	"unknown_setting":      ExitRefused,
+	"unreadable":           ExitRefused,
+	"unsupported_type":     ExitRefused,
+	"video_too_long":       ExitRefused,
+	"wrong_inputs":         ExitRefused,
+
+	// Why a job failed (internal/jobs, Class): Run.Error.Code.
+	"money":           ExitMoney,
+	"moderation":      ExitRefused,
+	"refused":         ExitRefused,
+	"faces":           ExitRefused,
+	"region":          ExitRefused,
+	"sound":           ExitRefused,
+	"invalid_request": ExitRefused,
+	"key":             ExitMoney,
+	"timeout":         ExitFailed,
+	"interrupted":     ExitFailed,
+	"storage":         ExitFailed,
+	"no_adapter":      ExitRefused,
+	"provider":        ExitFailed,
+	"draft_expired":   ExitFailed,
+	// rate_limited, unavailable and internal are above.
+}
+
+// ExitCode is the CLI's exit code for an error code; ExitFailed for a code
+// it does not know, which a test keeps from happening.
+func ExitCode(code string) int {
+	if c, ok := exitCodes[code]; ok {
+		return c
+	}
+	return ExitFailed
+}
+
+// Error is the body of every refusal of the server: a status, {"error":
+// code, "message": …} and the fields the code names. The site's API adds
+// keys of its own (setting, limit, until, provider, max_bytes and more);
+// Extra keeps every key Error does not name, so nothing is lost on the way
+// to the agent.
 type Error struct {
 	Code    string `json:"error"`
 	Message string `json:"message,omitempty"`
-	// Field and Allowed with bad_value; Field and SupportedBy (model ids)
-	// with unsupported_field; Sources with no_payer.
+	// Field with bad_value and unsupported_field. Allowed lists the values
+	// a bad_value takes, or Min and Max its range. SupportedBy lists model
+	// ids that have an unsupported_field.
 	Field       string   `json:"field,omitempty"`
 	Allowed     []any    `json:"allowed,omitempty"`
+	Min         *float64 `json:"min,omitempty"`
+	Max         *float64 `json:"max,omitempty"`
 	SupportedBy []string `json:"supported_by,omitempty"`
-	Sources     []string `json:"sources,omitempty"`
-	// Plan comes with price_changed: the plan at today's price, which the
-	// CLI shows and does not run.
+	// Sources with no_payer: the sources that could pay if connected.
+	Sources []string `json:"sources,omitempty"`
+	// Plan comes with price_changed and payer_changed: the plan as it is
+	// now, which the CLI shows and does not run.
 	Plan *Plan `json:"plan,omitempty"`
 	// FreesAt comes with free_limit: when the next free slot opens.
 	FreesAt *time.Time `json:"frees_at,omitempty"`
 	// Interval comes with slow_down: the new polling interval in seconds.
 	Interval int `json:"interval,omitempty"`
+	// Extra holds the keys of the body that Error does not name.
+	Extra map[string]json.RawMessage `json:"-"`
+}
+
+type errorFields Error
+
+// errorKeys are the JSON names of Error's own fields.
+var errorKeys = jsonNames(reflect.TypeFor[errorFields]())
+
+// UnmarshalJSON reads the fields Error names and keeps the rest in Extra.
+func (e *Error) UnmarshalJSON(b []byte) error {
+	var known errorFields
+	if err := json.Unmarshal(b, &known); err != nil {
+		return err
+	}
+	var all map[string]json.RawMessage
+	if err := json.Unmarshal(b, &all); err != nil {
+		return err
+	}
+	for k := range errorKeys {
+		delete(all, k)
+	}
+	known.Extra = nil
+	if len(all) > 0 {
+		known.Extra = all
+	}
+	*e = Error(known)
+	return nil
+}
+
+// MarshalJSON writes Error's fields and every key of Extra that none of
+// them uses.
+func (e Error) MarshalJSON() ([]byte, error) {
+	b, err := json.Marshal(errorFields(e))
+	if err != nil || len(e.Extra) == 0 {
+		return b, err
+	}
+	var all map[string]json.RawMessage
+	if err := json.Unmarshal(b, &all); err != nil {
+		return nil, err
+	}
+	for k, v := range e.Extra {
+		if _, ok := all[k]; !ok && !errorKeys[k] {
+			all[k] = v
+		}
+	}
+	return json.Marshal(all)
+}
+
+// ForCLI is the error as the CLI prints it, with the next command to run.
+func (e Error) ForCLI(hint string) CLIError {
+	return CLIError{
+		Code: e.Code, Message: e.Message, Hint: hint,
+		Field: e.Field, Allowed: e.Allowed, Min: e.Min, Max: e.Max,
+		SupportedBy: e.SupportedBy, Sources: e.Sources, Plan: e.Plan,
+		FreesAt: e.FreesAt, Extra: e.Extra,
+	}
+}
+
+func jsonNames(t reflect.Type) map[string]bool {
+	names := map[string]bool{}
+	for i := range t.NumField() {
+		f := t.Field(i)
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if name != "" && name != "-" {
+			names[name] = true
+		}
+	}
+	return names
+}
+
+// Envelope is everything the CLI prints as JSON: with --json, or when its
+// output is not a terminal (docs/agents.md, Output).
+type Envelope struct {
+	OK    bool      `json:"ok"`
+	Data  any       `json:"data,omitempty"`
+	Error *CLIError `json:"error,omitempty"`
+}
+
+// CLIError is an error as the CLI prints it. Unlike the server's Error, the
+// code is under "code", and Hint is the next command to run, written by the
+// CLI.
+type CLIError struct {
+	Code        string     `json:"code"`
+	Message     string     `json:"message"`
+	Hint        string     `json:"hint,omitempty"`
+	Field       string     `json:"field,omitempty"`
+	Allowed     []any      `json:"allowed,omitempty"`
+	Min         *float64   `json:"min,omitempty"`
+	Max         *float64   `json:"max,omitempty"`
+	SupportedBy []string   `json:"supported_by,omitempty"`
+	Sources     []string   `json:"sources,omitempty"`
+	Plan        *Plan      `json:"plan,omitempty"`
+	FreesAt     *time.Time `json:"frees_at,omitempty"`
+	// Card comes with inspect_first: the whole card the agent must read.
+	Card *Card `json:"card,omitempty"`
+	// Runs comes with a wait that timed out: the runs still going.
+	Runs []int64 `json:"runs,omitempty"`
+	// Extra is what the server's error said beyond the fields above.
+	Extra map[string]json.RawMessage `json:"extra,omitempty"`
 }
 
 // Meta is GET meta.
 type Meta struct {
 	API int `json:"api"`
-	// Server is the server's version; the CLI of the same version is the
-	// one /cli/latest.json serves.
+	// Server is the server's version, and the version of the CLI it serves.
 	Server string `json:"server"`
 	// MinCLI is the oldest CLI version the server still serves.
 	MinCLI          string     `json:"min_cli"`
@@ -162,6 +419,12 @@ type FieldDef struct {
 	// Type is enum, range, integer, boolean or text.
 	Type    string `json:"type"`
 	Meaning string `json:"meaning"`
+	// Values are the vocabulary's values of an enum, in order; a model
+	// takes a part of them.
+	Values []any `json:"values,omitempty"`
+	// Min and Max bound an integer or a range, as seed's 0 to MaxSeed.
+	Min *float64 `json:"min,omitempty"`
+	Max *float64 `json:"max,omitempty"`
 	// Unit names what a number counts, "seconds", "ms" or "times".
 	Unit string `json:"unit,omitempty"`
 }
@@ -170,7 +433,7 @@ type FieldDef struct {
 type RoleDef struct {
 	Name    string   `json:"name"`
 	Flag    string   `json:"flag"`
-	Media   []string `json:"media"` // image, video, audio, run
+	Media   []string `json:"media"` // image, video, audio
 	Meaning string   `json:"meaning"`
 }
 
@@ -180,36 +443,40 @@ type Fields struct {
 	Roles  []RoleDef  `json:"roles"`
 }
 
-// Estimate is a price with how far to trust it, in USD. Kind is one of the
-// Estimate kinds; USD is the figure of exact, about and from, MaxUSD that of
-// up_to. Amounts never round down.
+// Estimate is a price with how far to trust it, in USD, as the server's
+// price.Estimate has it. Amounts never round down.
 type Estimate struct {
-	Kind   string  `json:"kind"`
-	USD    float64 `json:"usd,omitempty"`
-	MaxUSD float64 `json:"max_usd,omitempty"`
+	Kind string `json:"kind"`
+	// USD is the likely price; MaxUSD the most it can be, equal to USD when
+	// nothing is open. Both are there on every kind; 0 is a price.
+	USD    float64 `json:"usd"`
+	MaxUSD float64 `json:"max_usd"`
+	// Shown is the figure Label states: MaxUSD for up_to, USD otherwise, 0
+	// for unknown. It is what a run sends back in Shown.USD.
+	Shown float64 `json:"shown"`
 	// Label is the figure as the person reads it: "about $0.04".
 	Label string `json:"label"`
+	// Note says why the price is only a floor, for from.
+	Note string `json:"note,omitempty"`
 	// Discount is the share OpenRouter takes off the listed price, 0.4 for
 	// 40%; ListUSD the listed price.
 	Discount float64 `json:"discount,omitempty"`
 	ListUSD  float64 `json:"list_usd,omitempty"`
 }
 
-// ModelSummary is one line of GET models.
-type ModelSummary struct {
-	ID      string   `json:"id"`
-	ShortID string   `json:"short_id"`
-	Kind    string   `json:"kind"`
-	Name    string   `json:"name"`
-	Maker   string   `json:"maker"`
-	Note    string   `json:"note,omitempty"`
-	Roles   []string `json:"roles"`
-	Fields  []string `json:"fields"`
+// ModelInfo is what the model list and the card both say of a model.
+type ModelInfo struct {
+	ID      string `json:"id"`
+	ShortID string `json:"short_id,omitempty"` // absent when two models would share it
+	Kind    string `json:"kind"`
+	Name    string `json:"name"`
+	Maker   string `json:"maker"`
+	Note    string `json:"note,omitempty"`
 	// Price is the estimate at the defaults, from the cheapest source the
 	// person can pay with, else from the cheapest offer.
 	Price          *Estimate `json:"price,omitempty"`
 	TypicalSeconds int       `json:"typical_seconds,omitempty"`
-	Free           bool      `json:"free,omitempty"`
+	Free           bool      `json:"free"`
 	// Payable says the person can pay for a run now: a free slot or a
 	// connected key. Absent for nobody signed in.
 	Payable    *bool  `json:"payable,omitempty"`
@@ -217,11 +484,20 @@ type ModelSummary struct {
 	Outdated   string `json:"outdated_by,omitempty"`
 	Deprecated bool   `json:"deprecated,omitempty"`
 	ShutsDown  string `json:"shuts_down,omitempty"`
-	// CardVersion is a hash of the model's inputs, fields, values, defaults
-	// and rules, not of its prices: it changes when what an agent must know
-	// changes. The CLI's inspect gate keeps it, and can tell a changed card
-	// from the list alone.
+	// CardVersion is a hash of the model's inputs, fields, values, defaults,
+	// combinations and rules, not of its prices: it changes when what an
+	// agent must know changes. The CLI's inspect gate keeps it, and can
+	// tell a changed card from the list alone.
 	CardVersion string `json:"card_version"`
+}
+
+// ModelSummary is one line of GET models.
+type ModelSummary struct {
+	ModelInfo
+	// Roles and FieldNames name the roles and fields the model takes; the
+	// card has them in full under inputs and fields.
+	Roles      []string `json:"roles"`
+	FieldNames []string `json:"field_names"`
 }
 
 // Models is GET models.
@@ -229,11 +505,9 @@ type Models struct {
 	Models []ModelSummary `json:"models"`
 }
 
-// Card is GET models/{id}: everything an agent needs to run one model. Its
-// Inputs and Fields replace the summary's lists of names under the same
-// JSON keys.
+// Card is GET models/{id}: everything an agent needs to run one model.
 type Card struct {
-	ModelSummary
+	ModelInfo
 	Description string `json:"description,omitempty"`
 	Successor   string `json:"successor,omitempty"`
 	// Pay lists every source: the free allowance, and each provider with an
@@ -241,6 +515,10 @@ type Card struct {
 	Pay    []PaySource `json:"pay"`
 	Inputs []CardInput `json:"inputs"`
 	Fields []CardField `json:"fields"`
+	// Combos lists the combinations of fields that exist, when not every
+	// combination of their values does: a model with only sizes has 16:9
+	// at 2K and 4K and 3:2 at 1.5K. Each is a map of field to value.
+	Combos []map[string]any `json:"combos,omitempty"`
 	// Rules are sentences that hold between inputs and fields, made from
 	// the catalog's data: "With --ref, --duration is 8."
 	Rules []string `json:"rules,omitempty"`
@@ -285,9 +563,11 @@ type CardField struct {
 	Min    *float64 `json:"min,omitempty"`
 	Max    *float64 `json:"max,omitempty"`
 	// Default is the value a run that leaves the field gets, and
-	// DefaultFrom says why: "default", or "input" for aspect from a file.
+	// DefaultFrom says why: default, input (aspect from a file), free_plan,
+	// or provider, when framy sends nothing and the provider decides; then
+	// Default is absent.
 	Default     any    `json:"default,omitempty"`
-	DefaultFrom string `json:"default_from,omitempty"`
+	DefaultFrom string `json:"default_from"`
 	// Pricing says the field changes the price; Prices is the estimate of
 	// each value with the rest at the defaults, where the server can price
 	// it.
@@ -300,11 +580,42 @@ type CardField struct {
 	Sources []string `json:"sources,omitempty"`
 }
 
-// Input is one file of a run: a file id of the person's (an upload or a
-// result) in a role.
+// Input is one file of a run in a role: a file id of the person's (an
+// upload or a result). A quote may name a file not uploaded yet by Meta
+// instead, as the site prices files still in the browser; a run needs File.
 type Input struct {
-	Role string `json:"role"`
-	File int64  `json:"file"`
+	Role string    `json:"role"`
+	File int64     `json:"file,omitempty"`
+	Meta *FileMeta `json:"meta,omitempty"`
+}
+
+// FileMeta is what the CLI reads of a local file to price a run before the
+// file is uploaded.
+type FileMeta struct {
+	ContentType string  `json:"content_type"`
+	Bytes       int64   `json:"bytes"`
+	Width       int     `json:"width,omitempty"`
+	Height      int     `json:"height,omitempty"`
+	Seconds     float64 `json:"seconds,omitempty"`
+	FPS         float64 `json:"fps,omitempty"`
+}
+
+// Continue names the video a run goes on from: result Result (from 1) of a
+// run of the person's; Result 0 is the run's only video.
+type Continue struct {
+	Run    int64 `json:"run"`
+	Result int   `json:"result,omitempty"`
+}
+
+// Shown is what the agent was shown before a run: the plan's payer and the
+// estimate's Shown figure. The server refuses a run that would now be paid
+// by another source, offer or key (payer_changed), or at a price whose
+// label in USD is higher (price_changed), each with the new plan.
+type Shown struct {
+	Source string  `json:"source"`
+	Offer  string  `json:"offer"`
+	Last4  string  `json:"last4,omitempty"`
+	USD    float64 `json:"usd"`
 }
 
 // RunRequest is the body of POST quote and POST runs. The server turns it
@@ -317,13 +628,15 @@ type RunRequest struct {
 	// Fields are the vocabulary's, by name. count is one of them.
 	Fields map[string]any `json:"fields,omitempty"`
 	Inputs []Input        `json:"inputs,omitempty"`
-	// Continue is a run of the person's whose video this run goes on from.
-	Continue int64 `json:"continue,omitempty"`
-	// Deliver sends the results to the person's Telegram DM as well.
+	// Continue is the video this run goes on from: on the model and the
+	// provider that made it, on the person's key, never free.
+	Continue *Continue `json:"continue,omitempty"`
+	// Deliver sends the results to the person's Telegram DM as well, unless
+	// the person turned those messages off.
 	Deliver bool `json:"deliver,omitempty"`
-	// ShownUSD is the plan's figure the agent saw; a run on a key needs it
-	// (docs/agents.md, Paying). Ignored by quote.
-	ShownUSD *float64 `json:"shown_usd,omitempty"`
+	// Shown is what the agent saw in the plan. A run that resolves to a key
+	// needs it; ignored by quote.
+	Shown *Shown `json:"shown,omitempty"`
 }
 
 // QuoteRequest is the body of POST quote: a run, and optionally more models
@@ -348,7 +661,7 @@ type Payer struct {
 }
 
 // ResolvedField is one field of a plan or a run, with where its value came
-// from.
+// from (a SetBy name).
 type ResolvedField struct {
 	Name  string `json:"name"`
 	Value any    `json:"value"`
@@ -365,9 +678,10 @@ type Plan struct {
 	Unused   []string        `json:"unused,omitempty"`
 	Inputs   []Input         `json:"inputs,omitempty"`
 	Estimate Estimate        `json:"estimate"`
-	// Jobs is how many jobs the run becomes: 1, or count where the model
-	// makes one result per call.
-	Jobs int `json:"jobs"`
+	// Count is the results asked; Jobs how many jobs they take: 1 where
+	// the model makes them in one call, more where it does not.
+	Count int `json:"count"`
+	Jobs  int `json:"jobs"`
 	// Refusal is why the run would be refused now, when it would; the plan
 	// is still given so the agent sees what to change.
 	Refusal *Error `json:"refusal,omitempty"`
@@ -382,11 +696,16 @@ type Quote struct {
 	Compare []Plan `json:"compare,omitempty"`
 }
 
-// Statuses of a run, the jobs' own.
+// Statuses of a run and of a job. A job has queued, running, done, failed,
+// cancelled or expired (the provider did not finish in time). A run is
+// queued while all its jobs are; running while any has not ended; done
+// when all are done; partial when all ended and some are done; cancelled
+// when all were cancelled; failed when all ended and none is done.
 const (
 	StatusQueued    = "queued"
 	StatusRunning   = "running"
 	StatusDone      = "done"
+	StatusPartial   = "partial"
 	StatusFailed    = "failed"
 	StatusCancelled = "cancelled"
 	StatusExpired   = "expired"
@@ -394,7 +713,9 @@ const (
 
 // File is a result, an input or a sheet: a file of the person's.
 type File struct {
-	ID          int64   `json:"id"`
+	ID int64 `json:"id"`
+	// N is a result's number in its run, from 1: the CLI's <run>-<n>.
+	N           int     `json:"n,omitempty"`
 	ContentType string  `json:"content_type"`
 	Bytes       int64   `json:"bytes"`
 	Width       int     `json:"width,omitempty"`
@@ -404,31 +725,54 @@ type File struct {
 	URL string `json:"url,omitempty"`
 }
 
-// Charge is what a run cost and who paid, once the provider said.
+// Kinds of a charge.
+const (
+	ChargeBilled   = "billed"   // the provider's bill
+	ChargeEstimate = "estimate" // the provider said nothing; USD is the estimate, labelled as one
+	ChargeUnknown  = "unknown"  // neither is known; USD is absent
+)
+
+// Charge is what a run or a job cost and who paid. A run's is the sum of
+// its jobs'; its Kind is the least certain of theirs.
 type Charge struct {
-	Source string  `json:"source"`
-	Last4  string  `json:"last4,omitempty"`
-	USD    float64 `json:"usd"`
-	Label  string  `json:"label"`
+	Source string   `json:"source"`
+	Last4  string   `json:"last4,omitempty"`
+	Kind   string   `json:"kind"`
+	USD    *float64 `json:"usd"`
+	Label  string   `json:"label"`
 	// Free says the free allowance paid; USD is then framy's cost, not the
 	// person's.
 	Free bool `json:"free,omitempty"`
 }
 
-// Run is a run as GET runs/{id} and POST runs give it. A run of several
-// jobs (count on a model with one result per call) is one Run per job,
-// sharing Batch.
+// Job is one job of a run.
+type Job struct {
+	ID      int64   `json:"id"`
+	Status  string  `json:"status"`
+	Results []File  `json:"results,omitempty"`
+	Charge  *Charge `json:"charge,omitempty"`
+	// Error is why the job failed: Code is the job's error class.
+	Error *Error `json:"error,omitempty"`
+}
+
+// Run is one POST runs: one or several jobs (count on a model that makes
+// one result per call). Its id is its first job's; any of its jobs' ids
+// finds it.
 type Run struct {
-	ID      int64      `json:"id"`
-	Batch   string     `json:"batch,omitempty"`
-	Status  string     `json:"status"`
+	ID     int64  `json:"id"`
+	Status string `json:"status"`
+	// Seq grows with every change of any of its jobs.
 	Seq     int64      `json:"seq"`
 	Request RunRequest `json:"request"`
 	Plan    *Plan      `json:"plan,omitempty"`
-	Results []File     `json:"results,omitempty"`
-	Joined  *File      `json:"joined,omitempty"`
-	Charge  *Charge    `json:"charge,omitempty"`
-	// Error is why the run failed: Code is the job's error class.
+	Jobs    []Job      `json:"jobs"`
+	// Results are every job's results in order, numbered by File.N.
+	Results []File `json:"results,omitempty"`
+	// Joined is the continued video and this one as one file, when the run
+	// went on from a video.
+	Joined *File   `json:"joined,omitempty"`
+	Charge *Charge `json:"charge,omitempty"`
+	// Error is why no result came, when none did.
 	Error *Error `json:"error,omitempty"`
 	// URL is the run's page on the site, /r/<id>.
 	URL            string     `json:"url"`
@@ -437,22 +781,32 @@ type Run struct {
 	TypicalSeconds int        `json:"typical_seconds,omitempty"`
 }
 
-// Runs is the answer of POST runs and GET runs.
+// Runs is the answer of POST runs (one run), GET runs?ids= and GET
+// runs?status=. Before is the cursor of the next page of a list.
 type Runs struct {
-	Runs []Run `json:"runs"`
+	Runs   []Run `json:"runs"`
+	Before int64 `json:"before,omitempty"`
 }
 
-// Event is one line of GET events: a run's new state. A stream sends
-// "event: run" with a Run as data, and ": ping" comments between.
-type Event struct {
-	Run Run `json:"run"`
-}
+// EventRun is the event name of GET events: "event: run", with a Run as
+// its data, and ": ping" comments between.
+const EventRun = "run"
 
 // Densities of a sheet: the long side of a cell.
 const (
 	DensityLow  = "low"  // 192 px
 	DensityMid  = "mid"  // 320 px
 	DensityHigh = "high" // 512 px
+)
+
+// Frames of a clip in a sheet.
+const (
+	SheetFramesMin     = 4
+	SheetFramesMax     = 36
+	SheetFramesDefault = 9
+	// SheetCellsMax is the most cells of one sheet; frames per clip of a
+	// run of several clips is capped at SheetCellsMax / clips.
+	SheetCellsMax = 36
 )
 
 // SheetRequest is the body of POST sheets: a run's results, or files.
@@ -465,8 +819,11 @@ type SheetRequest struct {
 
 // SheetCell is one cell of a sheet, numbered from 1 in reading order.
 type SheetCell struct {
-	N    int   `json:"n"`
-	File int64 `json:"file"`
+	N int `json:"n"`
+	// Result is the run's result the cell shows (File.N), for a sheet of a
+	// run.
+	Result int   `json:"result,omitempty"`
+	File   int64 `json:"file"`
 	// At is the time in the clip the frame was taken, in seconds; absent for
 	// a picture.
 	At *float64 `json:"at,omitempty"`
@@ -517,7 +874,8 @@ type DeviceStart struct {
 	Label  string `json:"label"`
 }
 
-// DeviceCode is the answer of POST /auth/device (RFC 8628, 3.2).
+// DeviceCode is the answer of POST /auth/device (RFC 8628, 3.2). DeviceCode
+// is 32 random bytes in base64url.
 type DeviceCode struct {
 	DeviceCode              string `json:"device_code"`
 	UserCode                string `json:"user_code"`
@@ -533,6 +891,7 @@ type DevicePoll struct {
 }
 
 // DeviceToken is the answer of POST /auth/device/token once approved.
+// ExpiresIn is seconds from now; use moves it on, as a site session's.
 type DeviceToken struct {
 	Token     string `json:"token"`
 	TokenType string `json:"token_type"`
@@ -540,9 +899,25 @@ type DeviceToken struct {
 	UserID    int64  `json:"user_id"`
 }
 
-// Session is one line of GET /api/sessions.
+// DeviceRequest is GET /api/device/{user_code}: what the /link page shows
+// before the person approves. Label and Client are what the device says of
+// itself. Country is where the request came from, YourCountry where the
+// person's browser is, both as CF-IPCountry says; the page warns when they
+// differ.
+type DeviceRequest struct {
+	UserCode    string    `json:"user_code"`
+	Label       string    `json:"label"`
+	Client      string    `json:"client"`
+	Country     string    `json:"country,omitempty"`
+	YourCountry string    `json:"your_country,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+	ExpiresAt   time.Time `json:"expires_at"`
+}
+
+// Session is one line of GET /api/sessions: the sessions of the person on
+// this stack.
 type Session struct {
-	ID         string     `json:"id"`
+	ID         string     `json:"id"`   // a uuid
 	Kind       string     `json:"kind"` // site, miniapp, cli
 	Label      string     `json:"label,omitempty"`
 	Client     string     `json:"client,omitempty"`
