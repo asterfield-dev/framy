@@ -162,9 +162,13 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   the plan and its price first, the price of all four for a vary. Both
   quote, stop at a plan the server would refuse, pass the inspect gate and
   start with the payer and price the plan showed; the payer is the run's own
-  unless `--pay` names another, and the results go to Telegram only with
-  `--deliver`. `again` run twice on purpose makes two runs, and the same
-  command after a lost answer gets the run the first one started.
+  (the source that paid for it, when its request said `auto`) unless `--pay`
+  names another, and the results go to Telegram only with `--deliver`. The
+  price of a vary is its runs': four times the price of one. `again` run
+  twice on purpose makes two runs, and the same command after a lost answer
+  gets the run the first one started, though its price moved meanwhile; a
+  vary that loses one run's answer says that run may exist and points to
+  `framy jobs --running`. The sidecar is private, as the results are.
 - **A contact sheet comes with every run, and on demand.** Once a run has
   ended and its files are downloaded, the CLI asks for its sheet and saves
   `<run>.sheet.jpg` beside them: one picture with a numbered cell for each

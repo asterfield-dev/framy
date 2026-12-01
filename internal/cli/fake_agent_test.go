@@ -362,6 +362,11 @@ func (f *fake) planOf(req agentapi.RunRequest, model string) (agentapi.Plan, *ag
 	}
 	if n, ok := req.Fields[agentapi.FieldCount].(float64); ok && n >= 1 {
 		p.Count = int(n)
+		for _, cf := range card.Fields {
+			if cf.Name == agentapi.FieldCount && cf.Max != nil && n > *cf.Max {
+				return p, &agentapi.Error{Code: agentapi.ErrBadValue, Field: cf.Name, Min: cf.Min, Max: cf.Max, Message: "count is out of the model's range"}
+			}
+		}
 	}
 	f.runs.adjust(&p, req)
 	return p, nil

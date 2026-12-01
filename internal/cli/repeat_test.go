@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -53,7 +54,7 @@ func (h *harness) startsSeen() []agentapi.RunRequest {
 	return slices.Clone(h.f.runs.starts)
 }
 
-func TestAgainSendsTheSameRequestWithANewKeyEachTime(t *testing.T) {
+func TestAgainSendsTheSameRequestAndACommandThatWasAnsweredMakesANewRun(t *testing.T) {
 	h := newHarness(t)
 	h.signIn()
 	h.inspect("wan-3.0")
@@ -300,10 +301,10 @@ func TestVaryStartsARunForEverySeed(t *testing.T) {
 			t.Errorf("run %d: %+v", i, rr)
 		}
 	}
-	// The quote of the command is the price of the three results; the quote
-	// each run is shown is of one.
+	// The price is of one run, the quote each run is shown; the quote of the
+	// three results at once is asked for its payer.
 	qs := h.f.cat.quotes
-	if len(qs) != 2 || qs[0].Fields["count"] != float64(3) || qs[1].Fields["count"] != nil || qs[0].Fields["seed"] != float64(5) {
+	if len(qs) != 2 || qs[0].Fields["count"] != nil || qs[1].Fields["count"] != float64(3) || qs[0].Fields["seed"] != float64(5) {
 		t.Errorf("quotes %+v", qs)
 	}
 }
@@ -484,6 +485,9 @@ func TestASidecarSaysHowAResultWasMade(t *testing.T) {
 	if !after.ModTime().Equal(before.ModTime()) {
 		t.Error("a sidecar that had not changed was written again")
 	}
+	if info, err := os.Stat(side); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Errorf("a sidecar holds the prompt and is private: %v %v", info, err)
+	}
 	if entries, _ := os.ReadDir(out); len(entries) != 3 {
 		t.Errorf("folder %v", entries)
 	}
@@ -494,7 +498,7 @@ func TestASidecarSaysHowAResultWasMade(t *testing.T) {
 	h.run("again", side, "--no-wait").data(t, &again)
 	got := h.lastStart(t)
 	if got.Model != "alibaba/wan-3.0" || got.Prompt != "the fox runs off" || got.Fields["seed"] != float64(42) || got.Fields["duration"] != float64(5) ||
-		len(got.Inputs) != 1 || got.Inputs[0] != (agentapi.Input{Role: "start", File: 101}) || got.Pay != "auto" {
+		len(got.Inputs) != 1 || got.Inputs[0] != (agentapi.Input{Role: "start", File: 101}) || got.Pay != agentapi.PayOpenRouter {
 		t.Errorf("request %+v", got)
 	}
 	// And vary from it gives other seeds.

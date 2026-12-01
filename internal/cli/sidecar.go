@@ -26,7 +26,8 @@ import (
 // from what is there: a run waited for again leaves it alone, and a run
 // that ended after a first look (framy get on a run still going wrote it
 // without the charge) has it brought up to date. It is written beside its
-// name and renamed when whole, as a result is.
+// name and renamed when whole, as a result is, and as private (0600): it
+// holds the person's prompt.
 
 // sidecarSuffix is what follows <run>-<n> in a sidecar's name.
 const sidecarSuffix = ".framy.json"
@@ -102,8 +103,14 @@ func writeSidecar(path string, s agentapi.Sidecar) error {
 	if err := enc.Encode(s); err != nil {
 		return fail(agentapi.ErrLocal, "%s could not be written: %v", path, err)
 	}
-	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, b.Bytes()) {
-		return nil
+	// Only a regular file is read for what it holds: a named pipe would
+	// block the command until something wrote to it. Whatever else is at
+	// that name (a link, a pipe) is replaced by the rename, never written
+	// through, and a folder makes the rename fail.
+	if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
+		if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, b.Bytes()) {
+			return nil
+		}
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.part")
 	if err != nil {
@@ -120,10 +127,6 @@ func writeSidecar(path string, s agentapi.Sidecar) error {
 		return fail(agentapi.ErrLocal, "%s could not be written: %v", path, err)
 	}
 	if err := tmp.Close(); err != nil {
-		return fail(agentapi.ErrLocal, "%s could not be written: %v", path, err)
-	}
-	// Others may read it: it holds no secret, as config.json.
-	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
 		return fail(agentapi.ErrLocal, "%s could not be written: %v", path, err)
 	}
 	if err := os.Rename(tmp.Name(), path); err != nil {
@@ -143,19 +146,22 @@ func readSidecar(path string) (agentapi.Sidecar, error) {
 		f.Field = "run"
 		return s, f
 	}
-	file, err := os.Open(path)
+	// Looked at before it is opened: opening a named pipe waits for a writer.
+	info, err := os.Stat(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return bad("there is no such file; give a run, such as 812, or the sidecar of a result, <run>-<n>%s", sidecarSuffix)
 	case err != nil:
 		return bad("%v", err)
+	case !info.Mode().IsRegular():
+		return bad("not a file; give a run, such as 812, or the sidecar of a result, <run>-<n>%s", sidecarSuffix)
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return bad("%v", err)
 	}
 	defer file.Close()
-	info, err := file.Stat()
-	switch {
-	case err != nil:
-		return bad("%v", err)
-	case !info.Mode().IsRegular():
+	if info, err = file.Stat(); err != nil || !info.Mode().IsRegular() {
 		return bad("not a file; give a run, such as 812, or the sidecar of a result, <run>-<n>%s", sidecarSuffix)
 	}
 	b, err := io.ReadAll(io.LimitReader(file, maxSidecar+1))
@@ -181,7 +187,7 @@ func readSidecar(path string) (agentapi.Sidecar, error) {
 
 // requestOfSidecar is the run a sidecar describes, as a request.
 func requestOfSidecar(s agentapi.Sidecar) agentapi.RunRequest {
-	req := agentapi.RunRequest{Kind: s.Kind, Model: s.Model, Prompt: s.Prompt, Pay: s.Pay}
+	req := agentapi.RunRequest{Kind: s.Kind, Model: s.Model, Prompt: s.Prompt, Pay: payerOfRun(s.Pay, s.Charge)}
 	if len(s.Fields) > 0 {
 		req.Fields = s.Fields
 	}
