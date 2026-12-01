@@ -16,6 +16,7 @@ package agentapi
 import (
 	"encoding/json"
 	"reflect"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -648,12 +649,43 @@ const (
 	// files with the SHA256SUMS there.
 	CLIReleases = "https://github.com/asterfield-dev/framy/releases/download"
 	// InstallShPath is the installer for macOS and Linux, run as
-	// curl -fsSL <site>/install.sh | sh; InstallPS1Path the one for
-	// Windows, run as irm <site>/install.ps1 | iex. Both are text with the
-	// site's SITE_URL and version written in, 503 without SITE_URL.
+	// InstallShCommand; InstallPS1Path the one for Windows, run as
+	// InstallPS1Command. Both are text with the site's SITE_URL and version
+	// written in, 503 without a SITE_URL they can carry.
 	InstallShPath  = "/install.sh"
 	InstallPS1Path = "/install.ps1"
 )
+
+// InstallShCommand is the line that installs framy from site on macOS and
+// Linux: curl -fsSL <site>/install.sh | sh.
+func InstallShCommand(site string) string {
+	return "curl -fsSL " + strings.TrimRight(site, "/") + InstallShPath + " | sh"
+}
+
+// InstallPS1Command is the line that installs framy from site on Windows,
+// in Windows PowerShell 5.1 and PowerShell 7. It first adds TLS 1.2 (3072,
+// a number older .NET has no name for) to what Windows PowerShell 5.1 may
+// use: install.ps1 cannot do that for the irm that fetches it. Every place
+// that gives the Windows line gives this one.
+func InstallPS1Command(site string) string {
+	return "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm " +
+		strings.TrimRight(site, "/") + InstallPS1Path + " | iex"
+}
+
+// MaxReleaseVersion is the longest version a release may have.
+const MaxReleaseVersion = 64
+
+// releaseVersion is semantic versioning without build metadata: what a
+// release tag v<version> names.
+var releaseVersion = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$`)
+
+// IsReleaseVersion says v, without its "v", is the version of a release,
+// which has a GitHub Release: "0.1.0-alpha.12", never "dev". It is the one
+// definition the server, its installers and framy update share; anything
+// else is a development build, or from a server, a bad answer.
+func IsReleaseVersion(v string) bool {
+	return len(v) <= MaxReleaseVersion && releaseVersion.MatchString(v)
+}
 
 // CLITarget is a system the CLI is built for, as GOOS and GOARCH name it.
 type CLITarget struct {
