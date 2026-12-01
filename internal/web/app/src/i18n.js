@@ -29,6 +29,12 @@ export function t(key, vars) {
   return s;
 }
 
+// A line that is handed to something else, such as a prompt with commands in it: the values go in
+// as they are, with none of the marks that t() puts round them in Arabic.
+export function plain(key, vars = {}) {
+  return String(lines[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? String(vars[k]) : m));
+}
+
 // Locale-aware numbers and times for what the server does not format. A
 // formatter is slow to make, so each one is made once.
 const fmts = new Map();
