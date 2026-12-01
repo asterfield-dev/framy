@@ -30,10 +30,12 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - An agent gets JSON even when it runs `framy` in a terminal of its own
   (Cursor, Gemini CLI, Codex), and every command that does not wait ends
   within 90 seconds, retries included, inside the 120 an agent's shell
-  allows. When a command that starts a run gets no answer, or a 5xx, it
-  keeps its idempotency key for 10 minutes, so running it again finds the
-  run the server may have started instead of paying for a second one; once
-  an answer is read, the same command starts a new run.
+  allows. A command that starts a run keeps its idempotency key for 10
+  minutes when the outcome is unknown: no answer, a reset, a timeout, an
+  interrupted command, a 5xx, or a 2xx whose body could not be read.
+  Running it again then finds the run the server may have started instead
+  of paying for a second one. Any read 2xx or 4xx forgets the key, so the
+  same command run again on purpose starts a new run.
 
 ## v0.1.0-alpha.11 - 2026-12-01
 

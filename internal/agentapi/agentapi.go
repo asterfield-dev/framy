@@ -235,6 +235,14 @@ const (
 	ExtraRemoved = "removed"
 	// ExtraPath is the file of credentials_unsafe.
 	ExtraPath = "path"
+	// cli_too_old: this CLI's version, the oldest the server serves
+	// (meta.min_cli: what to update to at least) and the server's version.
+	ExtraCLI    = "cli"
+	ExtraMinCLI = "min_cli"
+	ExtraServer = "server"
+	// ExtraKeys is the settings framy config takes, with the usage error
+	// for a setting it does not know.
+	ExtraKeys = "keys"
 )
 
 // Check is one check of framy doctor: in its data, and in extra.checks
@@ -258,13 +266,11 @@ const (
 
 // IdempotencyKeyLife is how long the CLI keeps the Idempotency-Key of a
 // request that starts something when its outcome is unknown: no answer, a
-// reset, a timeout, or a 5xx, after which the server may have started it.
-// The key is kept by the request's content, so the same command run again
-// within it, after exit 6 say, sends the same key and the server answers
-// with the run the first one started instead of starting another. Any
-// answer read, a 2xx or a 4xx, forgets the key at once: the agent has the
-// run, or nothing started, and the same command run again on purpose
-// starts a new run.
+// reset, a timeout, an interrupted command, a 5xx, or a 2xx whose body
+// could not be read. Any read 2xx or 4xx forgets it. The key is kept by the
+// request's content, so the same command run again within it, after exit 6
+// say, sends the same key, and the server answers with the run the first
+// one started instead of starting another.
 const IdempotencyKeyLife = 10 * time.Minute
 
 // Exit codes of the CLI (docs/agents.md, Output).
