@@ -577,3 +577,16 @@ func TestTheRoutesTakeTheCLIAndTheSite(t *testing.T) {
 		t.Errorf("nobody: %d", code)
 	}
 }
+
+// A run repeated (again, vary) speaks with the same voice of the person's,
+// and asks their word for it again: the consent is never carried over.
+func TestARepeatedRunKeepsTheVoiceButNotTheConsent(t *testing.T) {
+	of := catalog.Offer{ID: "openrouter:google/gemini-3.8-flash-tts", ModelID: "google/gemini-3.8-flash-tts", Provider: catalog.Gemini, Kind: catalog.Speech}
+	c := &catalogView{models: []catalog.Model{{ID: of.ModelID, Kind: catalog.Speech, Offers: []catalog.Offer{of}}}}
+	for _, offer := range []string{of.ID, "gone:from-the-catalog"} {
+		req := requestOf(c, catalog.Vocabulary{}, []api.State{{Kind: catalog.Speech, Offer: offer, Model: of.ModelID, Prompt: "hello", CustomVoice: 7}})
+		if req.CustomVoice != 7 || req.VoiceConsent != "" {
+			t.Errorf("%s: custom_voice %d, voice_consent %q; want 7 and none", offer, req.CustomVoice, req.VoiceConsent)
+		}
+	}
+}

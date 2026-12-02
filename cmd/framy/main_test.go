@@ -315,7 +315,7 @@ func TestTelegramCallsTellHealthWhatReachedTelegram(t *testing.T) {
 // the catalog would write dev's overlay over production's every hour.
 func TestOnlyProductionKeepsTheSharedTables(t *testing.T) {
 	all := config.Config{CatalogEvery: time.Hour, FXSync: true}
-	if got, want := upkeepOf(all, true), (upkeep{catalog: true, rates: true, unused: true, sessions: true, forget: true, thumbs: true, samples: true}); got != want {
+	if got, want := upkeepOf(all, true), (upkeep{catalog: true, rates: true, unused: true, sessions: true, forget: true, thumbs: true, samples: true, voices: true}); got != want {
 		t.Errorf("production: %+v, want %+v", got, want)
 	}
 	test := all
@@ -325,7 +325,7 @@ func TestOnlyProductionKeepsTheSharedTables(t *testing.T) {
 	}
 	// What production is told to leave alone, it leaves alone; the sweeps,
 	// which need neither a sync nor a bucket, go on.
-	if got, want := upkeepOf(config.Config{}, false), (upkeep{unused: true, sessions: true, forget: true}); got != want {
+	if got, want := upkeepOf(config.Config{}, false), (upkeep{unused: true, sessions: true, forget: true, voices: true}); got != want {
 		t.Errorf("production with no sync and no bucket: %+v, want %+v", got, want)
 	}
 }

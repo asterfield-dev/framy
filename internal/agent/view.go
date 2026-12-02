@@ -293,10 +293,13 @@ func sumCharges(charges []agentapi.Charge, jobsOf []int64, first api.State, p pa
 // the fields of the offer's settings, the count of results asked, the
 // payer, the files by role and whether it asked for the DM. A request it
 // does not map (an offer gone from the catalog) keeps the model and the
-// words.
+// words. A voice of the person's goes with it as custom_voice, but never
+// their word for it (voice_consent): whoever repeats the run asks them
+// again.
 func requestOf(c *catalogView, v catalog.Vocabulary, states []api.State) agentapi.RunRequest {
 	first := states[0]
-	req := agentapi.RunRequest{Kind: string(first.Kind), Model: first.Model, Prompt: first.Prompt, Pay: sourceOf(first), Deliver: first.Deliver}
+	req := agentapi.RunRequest{Kind: string(first.Kind), Model: first.Model, Prompt: first.Prompt, Pay: sourceOf(first), Deliver: first.Deliver,
+		CustomVoice: first.CustomVoice}
 	count := 0
 	for _, st := range states {
 		count += max(len(st.BatchFrames), resultsOf(st.Settings))

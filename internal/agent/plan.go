@@ -386,6 +386,7 @@ func (x *asked) spec(cd *candidate, settings map[string]any) api.RunSpec {
 	if x.cont != nil {
 		s.Continues = x.cont.job
 	}
+	s.CustomVoice, s.VoiceConsent = x.req.CustomVoice, x.req.VoiceConsent
 	return s
 }
 

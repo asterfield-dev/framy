@@ -17,13 +17,16 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
 	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
+	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/price"
+	"github.com/asterfield-dev/framy/internal/voices"
 	"github.com/asterfield-dev/framy/internal/web"
 )
 
@@ -78,6 +81,15 @@ type createRequest struct {
 	// run continues, on the model that made it, where the catalog says the
 	// model continues one (continue in its traits). 0 for none.
 	Continues int64 `json:"continues"`
+	// CustomVoice is the id of a voice the person keeps (GET /api/voices)
+	// that a voice run speaks with, on a model of the voice's provider. 0
+	// for none.
+	CustomVoice int64 `json:"custom_voice"`
+	// VoiceConsent is the consent_version of the wording the person
+	// confirmed: that the voice is theirs or that they may use it. A voice
+	// run that clones from a sound among its inputs, or speaks with a
+	// custom voice, is refused with 422 voice_consent without it.
+	VoiceConsent string `json:"voice_consent"`
 }
 
 // create answers POST /api/jobs: 202 with the job at once. The run happens
@@ -140,7 +152,7 @@ func (a *API) create(w http.ResponseWriter, r *http.Request) {
 	}
 	id, created, err := a.cfg.Queue.Enqueue(ctx, n)
 	if err != nil {
-		a.refused(w, r, err)
+		a.refused(w, r, lang, err)
 		return
 	}
 	a.accepted(w, r, user, id, created)
@@ -189,7 +201,7 @@ type connList struct {
 func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *connList) (prepared, *apiError, error) {
 	ctx := r.Context()
 	m, offer, err := a.cfg.Store.Offer(ctx, req.Offer)
-	if err == nil && offer.Kind == catalog.Speech {
+	if err == nil && offer.Kind == catalog.Speech && !a.cfg.VoiceRuns {
 		// The site runs no voice yet (#116).
 		err = db.ErrNoOffer
 	}
@@ -205,6 +217,10 @@ func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *con
 	}
 	if aerr := checkSettings(m, offer, settings); aerr != nil {
 		return prepared{}, aerr, nil
+	}
+	if name, v := catalog.RefusedText(offer, settings); name != "" {
+		return prepared{}, newError(http.StatusBadRequest, agentapi.ErrBadValue,
+			fmt.Sprintf("%s does not take the %s %q", m.ID, name, v)).with("field", name), nil
 	}
 	isFree := req.Pay == payFree
 	if isFree {
@@ -267,6 +283,9 @@ func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *con
 	if req.Surface == string(jobs.MiniApp) {
 		p.n.Surface = jobs.MiniApp
 	}
+	if aerr := a.voiceOf(r, user, req, offer, inputs, &p.n); aerr != nil {
+		return prepared{}, aerr, nil
+	}
 	estimate := p.priceWith(settings)
 	p.n.Estimate = &estimate
 	return p, nil, nil
@@ -291,9 +310,13 @@ func (a *API) accepted(w http.ResponseWriter, r *http.Request, user, id int64, c
 	writeJSON(w, http.StatusAccepted, a.render(r.Context(), user, st, a.language(r.Context(), r, user)))
 }
 
-// refused answers a job the queue would not make.
-func (a *API) refused(w http.ResponseWriter, r *http.Request, err error) {
+// refused answers a job the queue would not make, in the person's
+// language where the answer has words to show.
+func (a *API) refused(w http.ResponseWriter, r *http.Request, lang string, err error) {
 	if e := a.refusal(err); e != nil {
+		if e.code == codeVoiceConsent {
+			e.with("consent_text", i18n.T(lang, "voice.consent"))
+		}
 		e.write(w)
 		return
 	}
@@ -329,6 +352,14 @@ func (a *API) refusal(err error) *apiError {
 		return e
 	case errors.Is(err, jobs.ErrNoInput):
 		return newError(http.StatusUnprocessableEntity, codeUnknownInput, "an input is not one of your files")
+	case errors.Is(err, jobs.ErrNoConsent):
+		// The wording in English; refused puts it in the person's language.
+		return newError(http.StatusUnprocessableEntity, codeVoiceConsent, jobs.ErrNoConsent.Error()).
+			with("consent_version", voices.ConsentVersion).with("consent_text", voices.ConsentText)
+	case errors.Is(err, jobs.ErrNotLibraryVoice):
+		return newError(http.StatusBadRequest, agentapi.ErrBadValue, jobs.ErrNotLibraryVoice.Error()).with("field", "voice")
+	case errors.Is(err, jobs.ErrNoVoice):
+		return newError(http.StatusNotFound, codeVoiceNotFound, "no such voice of yours at this model's provider, or it expired")
 	}
 	return nil
 }

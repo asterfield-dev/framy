@@ -105,6 +105,12 @@ type Config struct {
 	// Callbacks puts a callback_url on every video request. The zero value
 	// sends none, and the poll alone finishes the run.
 	Callbacks Callbacks
+	// LibraryVoice reports whether framy offers a voice of a maker's
+	// library (jobs.LibraryVoices: Fish's) on a model: jobs.IsLibraryVoice.
+	// A voice run that names another is refused before it is paid, since
+	// it may be a clone of someone's voice made at Fish. Nil refuses every
+	// such voice.
+	LibraryVoice func(ctx context.Context, model, voice string) (bool, error)
 }
 
 // Provider is the OpenRouter adapter of the job queue.

@@ -22,9 +22,10 @@ import (
 //
 // Its text, the job's prompt, goes as it is, SpaceXSI's tags among it:
 // [pause], [laugh], <whisper>…</whisper> are said or acted by the model and
-// are text to framy. Its voice is any id SpaceXSI knows (a built-in voice's
-// name, or a custom voice's id from the console), so the request holds the
-// voice to its shape and not to the catalog's list of the 28.
+// are text to framy. Its voice is one of SpaceXSI's built-in voices, the
+// catalog's list of the 28, in any case; a custom voice of the person's team
+// goes only as the job's voice (j.Voice), which they added in framy with
+// their word that it is theirs or that they may use it (voices.go).
 //
 // SpaceXSI reports no cost for speech: the answer is the audio and nothing
 // else (docs.grok.com, text-to-speech, read 2 December 2026). The cost of a
@@ -91,8 +92,11 @@ func speechRequest(j jobs.Job) (call, error) {
 	case n > maxSpeechChars:
 		return call{}, refused("SpaceXSI reads at most %d characters at a time, and the text has %d", maxSpeechChars, n)
 	}
+	if err := jobs.CheckVoice(j); err != nil {
+		return call{}, err
+	}
 	if len(j.Inputs) > 0 {
-		return call{}, refused("%s takes a text and no files", of.ID)
+		return call{}, refused("%s takes a text and no files; a custom voice is made in SpaceXSI's console", of.ID)
 	}
 	body := map[string]any{
 		"text": j.Prompt,
@@ -116,6 +120,11 @@ func speechRequest(j jobs.Job) (call, error) {
 			if !voiceID.MatchString(s) {
 				return call{}, refused("%q is not the id of a voice", s)
 			}
+			// A custom voice's id here would speak with it without the
+			// person's word: it goes as the job's voice.
+			if !slices.ContainsFunc(of.Params[name].Values, func(x any) bool { b, _ := x.(string); return strings.EqualFold(b, s) }) {
+				return call{}, refused("%q is not a voice of SpaceXSI's; add a custom voice in framy to speak with it", s)
+			}
 			body["voice_id"] = s
 		case languageSetting:
 			if err := listed(of, name, v); err != nil {
@@ -137,6 +146,16 @@ func speechRequest(j jobs.Job) (call, error) {
 		default:
 			return call{}, refused("framy does not send %s to SpaceXSI's speech yet", name)
 		}
+	}
+	if j.Voice != nil {
+		// A custom voice of the person's team, checked when it was added.
+		switch {
+		case body["voice_id"] != nil:
+			return call{}, refused("the run names a voice of SpaceXSI's and a custom voice of the person's; it speaks with one")
+		case !IsCustomVoiceID(j.Voice.ProviderVoiceID):
+			return call{}, refused("the person's voice has no id SpaceXSI knows")
+		}
+		body["voice_id"] = j.Voice.ProviderVoiceID
 	}
 	if f, _ := body["output_format"].(map[string]any); f["codec"] == "wav" {
 		if n := utf8.RuneCountInString(j.Prompt); n > maxWAVChars {

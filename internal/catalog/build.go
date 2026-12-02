@@ -381,6 +381,18 @@ func applyOverlay(offer Offer, ov ModelOverlay) Offer {
 			if !ok {
 				continue
 			}
+			if p.Type == Text {
+				// A text takes any value: the excluded ones are refused
+				// when a run sets them.
+				p.Refused = slices.Clone(p.Refused)
+				for _, d := range drop {
+					if !slices.ContainsFunc(p.Refused, func(x any) bool { return sameValue(x, d) }) {
+						p.Refused = append(p.Refused, d)
+					}
+				}
+				params[name] = p
+				continue
+			}
 			if p = p.without(drop); len(p.Values) == 0 {
 				delete(params, name)
 				continue

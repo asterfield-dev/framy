@@ -45,6 +45,11 @@ type RunSpec struct {
 	// Continues is a job of the person's whose video the run goes on from, 0
 	// for none.
 	Continues int64
+	// CustomVoice is a voice the person keeps that a voice run speaks with,
+	// 0 for none; VoiceConsent the version of the wording they confirmed
+	// (createRequest).
+	CustomVoice  int64
+	VoiceConsent string
 }
 
 // item is the run as POST /api/quote takes it.
@@ -243,7 +248,8 @@ func (s RunSpec) create() createRequest {
 	if s.Free {
 		pay = payFree
 	}
-	return createRequest{Offer: s.Offer, Prompt: s.Prompt, Settings: maps.Clone(s.Settings), Inputs: s.Inputs, Pay: pay, Continues: s.Continues}
+	return createRequest{Offer: s.Offer, Prompt: s.Prompt, Settings: maps.Clone(s.Settings), Inputs: s.Inputs, Pay: pay, Continues: s.Continues,
+		CustomVoice: s.CustomVoice, VoiceConsent: s.VoiceConsent}
 }
 
 // Prepared is a job of a run checked and priced as POST /api/jobs checks

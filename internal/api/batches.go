@@ -154,7 +154,7 @@ func (a *API) createBatch(w http.ResponseWriter, r *http.Request) {
 	}
 	ids, created, err := a.cfg.Queue.EnqueueBatch(ctx, ns)
 	if err != nil {
-		a.refused(w, r, err)
+		a.refused(w, r, lang, err)
 		return
 	}
 	a.batchAccepted(w, r, user, ids, created)

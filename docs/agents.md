@@ -108,6 +108,9 @@ Under `/api/agent/v1/`, registered on the `web.Server` as every route is. A requ
 | `POST runs/{id}/cancel` | Cancel the run's jobs that are still queued | default |
 | `GET events?ids=` | One SSE stream for many runs, at most 50 | default |
 | `POST sheets` | A contact sheet of a run or of files | upload |
+| `GET voices` | The person's kept voices, the wording of the consent and its version, Google's consent sentences | default |
+| `POST voices` | Make a voice at AI Studio from two sounds, or bring a SpaceXSI custom voice by its id | job |
+| `DELETE voices/{id}` | Delete a kept voice, at Google too | job |
 
 The limiter's per-address buckets apply before the per-person ones, so several agents behind one sandbox's address share them; the CLI waits on a 429 as `Retry-After` says.
 
@@ -120,6 +123,16 @@ Errors keep the form of the site's API: a status, `{"error": "<code>", "message"
 Lists in the agent API's JSON are never `null`: an empty list is `[]`.
 
 `meta.min_cli` lets the server stop an old CLI that would misread it: the CLI asks `GET meta` once per process, before its first request, and then refuses to run with `cli_too_old` (exit 3), with `extra.cli`, `extra.min_cli` and `extra.server`, and says to run `framy update`. A development build does not ask, and a server without `GET meta` is not checked; `logout` and `doctor` go on regardless, so an old CLI can still sign out and say what is wrong. `meta.server` and `meta.min_cli` are written alike, without the tag's `v` (`0.1.0-alpha.12`), and the CLI compares them as semantic versions.
+
+## Voices
+
+A voice model is not in the agent API's catalog until the CLI's voices come (#117), and a run of one is `unknown_offer`; the routes and fields below are in place for it (docs/design.md, Voice, Cloning). They are the site's: `/api/voices` and `/api/agent/v1/voices` are one handler, with the site's errors.
+
+- **Consent.** A voice run that clones from a sound among its inputs, or speaks with a kept voice, carries `voice_consent`: the `consent_version` of `GET voices`, sent once the person confirmed its `consent_text` (that the voice is theirs, or that they have the permission of the person whose voice it is). Making a voice carries it as `consent`. Without it, or with an older version, the answer is `422 voice_consent` with `consent_version` and `consent_text`, and nothing runs. An agent shows the person the text and asks; it never confirms for them.
+- **Runs.** `RunRequest` takes `custom_voice`, the id of a kept voice, on a voice model of the voice's provider, and `voice_consent`. A kept voice that is not the person's, or has expired, is `404 voice_not_found`. A run's `request` carries its `custom_voice` and never its `voice_consent`, so `again` and `vary` ask the person again. A Fish `voice` that is not one of the library voices framy offers, and a Seed `voice` the overlay excludes, are `400 bad_value` with `field` `voice`.
+- **Making one.** `POST voices` with `{"provider": "gemini", "name", "source": <file>, "consent_recording": <file>, "consent"}` makes a voice at AI Studio on the person's Gemini key: `source` is 10 to 30 s of the speaker, `consent_recording` the speaker reading one of `consent_phrases`; both are sounds uploaded as clips are. `{"provider": "xai", "voice_id", "name"?, "consent"}` brings a custom voice made in SpaceXSI's console. The answer is `201` with the voice (`id`, `provider`, `provider_voice_id`, `name`, `model`, `created_at`, `last_used_at`, `expires_at`). Refusals: `voice_consent` (422), `no_connection` and `connection_invalid` (402), `voice_paid_tier` (402, a Gemini project without billing), `voice_unknown` (404, SpaceXSI knows no such id), `voice_refused` (422, the provider's words in `said`), `voice_limit` (409, 50 voices), `bad_request` (422 with `field` for a recording of the wrong length), `unavailable` (503).
+- **Deleting one.** `DELETE voices/{id}` answers 204; `voice_in_use` (409) while a queued or running run may still send it, `voice_not_found` (404). A Gemini voice framy could not delete at Google for want of a working key is forgotten all the same, and the answer is `200` with `agentapi.VoiceDeleted` (`deleted`, `left_at`: `gemini`, and `message`, saying it stays in the person's Google project until they remove it in AI Studio or it expires).
+- **Types.** `agentapi.Voices` (`GET voices`), `agentapi.Voice`, `agentapi.ConsentPhrase`, `agentapi.VoiceRequest` (`POST voices`) and `agentapi.VoiceDeleted`.
 
 ## Fields
 

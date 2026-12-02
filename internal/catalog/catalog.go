@@ -10,6 +10,7 @@ package catalog
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -111,6 +112,12 @@ type Param struct {
 	// rather than as a field of the request. The overlay supplies its values,
 	// since OpenRouter lists only the names.
 	Passthrough bool `json:"passthrough,omitempty" yaml:"-"`
+	// Refused are the values a text setting does not take, as the overlay
+	// excludes them: a free-text voice id of Seed Audio named after a real
+	// actor (Seed-TTS lists the same ids, and the overlay leaves them out of
+	// its enum). A value matches whatever its case and the spaces around it
+	// (RefusedText).
+	Refused []any `json:"refused,omitempty" yaml:"-"`
 }
 
 // Parameter types. Text exists only for pass-through settings such as a
@@ -149,6 +156,32 @@ func (p Param) validate(name string, allowText bool) error {
 		return fmt.Errorf("parameter %s: unknown type %q", name, p.Type)
 	}
 	return nil
+}
+
+// RefusedText is the first setting among settings whose text value the
+// offer, or one of its routes, refuses (Param.Refused), and that value; ""
+// when none is.
+func RefusedText(of Offer, settings map[string]any) (string, string) {
+	for _, name := range slices.Sorted(maps.Keys(settings)) {
+		s, ok := settings[name].(string)
+		if !ok {
+			continue
+		}
+		for _, params := range allParams(&of) {
+			if p, ok := params[name]; ok && p.Type == Text && p.refuses(s) {
+				return name, s
+			}
+		}
+	}
+	return "", ""
+}
+
+func (p Param) refuses(s string) bool {
+	s = strings.ToLower(strings.TrimSpace(s))
+	return slices.ContainsFunc(p.Refused, func(x any) bool {
+		v, ok := x.(string)
+		return ok && strings.ToLower(strings.TrimSpace(v)) == s
+	})
 }
 
 // without returns p with the given enum values removed. Values compare as
@@ -417,6 +450,16 @@ type References struct {
 	// the maker makes those at fewer lengths than from words: Gemini Omni 1.2
 	// at 3 to 10 s, where words go to 15.
 	FrameDurations []float64 `json:"frame_durations,omitempty" yaml:"frame_durations,omitempty"`
+	// Of a voice model (docs/design.md, Voice): ImageNeedsAudio, a picture
+	// goes only beside a sound, as HeyGen Voice's scene image sets the room
+	// a cloned voice speaks in; ImageAlone, a picture goes only without
+	// sounds, as Seed Audio designs a voice from a picture alone.
+	ImageNeedsAudio bool `json:"image_needs_audio,omitempty" yaml:"image_needs_audio,omitempty"`
+	ImageAlone      bool `json:"image_alone,omitempty" yaml:"image_alone,omitempty"`
+	// Experimental: OpenRouter lists the references, and no run has shown
+	// that the upstream takes them, as Qwen3-TTS on Together (2 December
+	// 2026). The picker says so.
+	Experimental bool `json:"experimental,omitempty" yaml:"experimental,omitempty"`
 }
 
 // Clip bounds the attached videos or sounds of one run: the seconds and the

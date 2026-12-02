@@ -44,6 +44,7 @@ import (
 	"github.com/asterfield-dev/framy/internal/safehttp"
 	"github.com/asterfield-dev/framy/internal/samples"
 	"github.com/asterfield-dev/framy/internal/storage"
+	"github.com/asterfield-dev/framy/internal/voices"
 	"github.com/asterfield-dev/framy/internal/watch"
 	"github.com/asterfield-dev/framy/internal/web"
 	"github.com/asterfield-dev/framy/migrations"
@@ -174,6 +175,20 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	if err != nil {
 		return err
 	}
+	// Gemini and SpaceXSI make and check people's voices too
+	// (internal/voices), on the person's key, outside any job.
+	geminiAPI := gemini.New(gemini.Config{
+		UserAgent: userAgent,
+		Key:       people.JobKey,
+		// Results taken as inputs are made upload-sized when a
+		// run's files would not fit inline.
+		Shrink: shrinker(files),
+	})
+	// A finished video is a link the Sink downloads through safehttp.
+	xaiAPI := xai.New(xai.Config{
+		UserAgent: userAgent,
+		Key:       people.JobKey,
+	})
 	jobsCfg := jobs.Config{
 		Stack: cfg.Stack,
 		Providers: map[string]jobs.Provider{
@@ -188,7 +203,12 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 				// signed: the client refuses private addresses.
 				Fetch:     safehttp.Client(storage.DefaultFetchTimeout),
 				Callbacks: openRouterCallbacks(cfg.Hooks),
-				Log:       log,
+				// Fish's voices are those of its library the samples
+				// sync keeps; any other may be a clone of someone's.
+				LibraryVoice: func(ctx context.Context, model, voice string) (bool, error) {
+					return jobs.IsLibraryVoice(ctx, store.Pool(), model, voice)
+				},
+				Log: log,
 			})),
 			// Only a person's own key pays at OpenAI, Gemini and
 			// SpaceXSI, never framy's: JobKey refuses a free run.
@@ -196,19 +216,8 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 				UserAgent: userAgent,
 				Key:       people.JobKey,
 			})),
-			catalog.Gemini: people.Track(gemini.New(gemini.Config{
-				UserAgent: userAgent,
-				Key:       people.JobKey,
-				// Results taken as inputs are made upload-sized when a
-				// run's files would not fit inline.
-				Shrink: shrinker(files),
-			})),
-			// A finished video is a link the Sink downloads through
-			// safehttp.
-			catalog.XAI: people.Track(xai.New(xai.Config{
-				UserAgent: userAgent,
-				Key:       people.JobKey,
-			})),
+			catalog.Gemini: people.Track(geminiAPI),
+			catalog.XAI:    people.Track(xaiAPI),
 		},
 		Log:       log.With("component", "jobs"),
 		StopGrace: cfg.JobsStopGrace,
@@ -318,8 +327,20 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	if flow != nil {
 		sharing, share = flow, flow.ServeShare
 	}
+	// People's voices (docs/design.md, Voice): made at AI Studio from two
+	// recordings of theirs, which needs the bucket, or brought from
+	// SpaceXSI by id.
+	voiceCfg := voices.Config{Pool: store.Pool(), XAI: xaiAPI, Log: log.With("component", "voices")}
+	if people != nil {
+		voiceCfg.Keys = people
+	}
+	if files != nil {
+		voiceCfg.Sounds, voiceCfg.Gemini = files, geminiAPI
+	}
+	voiceKeeper := voices.New(voiceCfg)
 	jobAPI, err := api.New(api.Config{
 		Pool: store.Pool(), Queue: queue, Store: store, Uploads: uploads, Links: links, Files: kept, Videos: clips, Sheets: sheets, Keys: people,
+		Voices:    voiceKeeper,
 		Allowance: allowance, Person: signIn.Identify, Sharing: sharing, Log: log.With("component", "api"),
 		Revoke: func(ctx context.Context, userID int64) error {
 			_, err := signIn.RevokeAll(ctx, userID)
@@ -460,6 +481,9 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	if keep.forget {
 		workers.Go(func() { forgetJobs(ctx, store, log) })
 	}
+	if keep.voices {
+		workers.Go(func() { sweepVoices(ctx, voiceKeeper, log) })
+	}
 	// What /healthz does not show: the disk filling up, and jobs that could
 	// start and nothing takes. Each stack watches its own queue; only
 	// production has an operator chat to tell.
@@ -580,9 +604,9 @@ type telegramCalls interface {
 // upkeep is what this process keeps of the tables every stack on the schema
 // shares: the catalog, the currency rates, the drafts that never ran and the
 // uploads no job took, the sessions and tokens that expired, whose a deleted
-// account's jobs were, the thumbnails results lack, and the public samples
-// of the voices.
-type upkeep struct{ catalog, rates, unused, sessions, forget, thumbs, samples bool }
+// account's jobs were, the thumbnails results lack, the public samples of
+// the voices, and the voices people keep past their day.
+type upkeep struct{ catalog, rates, unused, sessions, forget, thumbs, samples, voices bool }
 
 // upkeepOf: production keeps them, so two releases never write their own
 // versions over each other (a catalog of dev's overlay over production's
@@ -594,7 +618,7 @@ func upkeepOf(cfg config.Config, bucket bool) upkeep {
 	if !cfg.Primary() {
 		return upkeep{sessions: true}
 	}
-	return upkeep{catalog: cfg.CatalogEvery > 0, rates: cfg.FXSync, unused: true, sessions: true, forget: true, thumbs: bucket, samples: bucket}
+	return upkeep{catalog: cfg.CatalogEvery > 0, rates: cfg.FXSync, unused: true, sessions: true, forget: true, thumbs: bucket, samples: bucket, voices: true}
 }
 
 // connect retries the first PostgreSQL connection. Container DNS inside the
@@ -807,6 +831,25 @@ func forgetJobs(ctx context.Context, store *db.Store, log *slog.Logger) {
 			log.Error("forget the jobs of deleted accounts", "error", err)
 		} else if n > 0 {
 			log.Info("forgot whose jobs of deleted accounts were", "count", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+// sweepVoices deletes the voices past their day, which their provider has
+// dropped already: at start and every hour.
+func sweepVoices(ctx context.Context, keeper *voices.Service, log *slog.Logger) {
+	tick := time.NewTicker(time.Hour)
+	defer tick.Stop()
+	for {
+		if n, err := keeper.Sweep(ctx); err != nil && ctx.Err() == nil {
+			log.Error("sweep expired voices", "error", err)
+		} else if n > 0 {
+			log.Info("deleted expired voices", "count", n)
 		}
 		select {
 		case <-ctx.Done():

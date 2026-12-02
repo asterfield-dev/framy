@@ -67,7 +67,7 @@ func testPool(t *testing.T, offers ...catalog.Offer) *pgxpool.Pool {
 		sql  string
 		args []any
 	}{
-		{`TRUNCATE framy.site_delivery, framy.chat_run, framy.job_input, framy.asset, framy.job, framy.river_job`, nil},
+		{`TRUNCATE framy.site_delivery, framy.chat_run, framy.job_voice, framy.voice, framy.job_input, framy.asset, framy.job, framy.river_job`, nil},
 		{`INSERT INTO core.person (telegram_user_id) VALUES ($1) ON CONFLICT DO NOTHING`, []any{person}},
 	} {
 		if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
