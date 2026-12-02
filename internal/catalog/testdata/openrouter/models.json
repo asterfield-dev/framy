@@ -1228,6 +1228,15 @@
    "expiration_date": null
   },
   {
+   "id": "bytedance-seed/seed-audio-1-5",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
    "id": "bytedance-seed/seed-audio-1-0",
    "architecture": {
     "input_modalities": [

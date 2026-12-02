@@ -157,3 +157,24 @@ func TestLoadFilesJoinsAnOffer(t *testing.T) {
 		t.Fatalf("an OpenRouter offer went to %s", got)
 	}
 }
+
+// The files' SHA-256 changes with any file's content or name, and only then.
+func TestFilesSHA256FollowsTheFiles(t *testing.T) {
+	load := func(fsys fstest.MapFS) string {
+		t.Helper()
+		f, err := LoadFiles(fsys)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.SHA256
+	}
+	base := fstest.MapFS{"overlay.yaml": {Data: []byte("models: {}\n")}}
+	same := fstest.MapFS{"overlay.yaml": {Data: []byte("models: {}\n")}}
+	changed := fstest.MapFS{"overlay.yaml": {Data: []byte("hide_expiring_within_days: 14\nmodels: {}\n")}}
+	if load(base) != load(same) {
+		t.Error("the same files gave two sums")
+	}
+	if load(base) == load(changed) {
+		t.Error("a changed overlay gave the same sum")
+	}
+}

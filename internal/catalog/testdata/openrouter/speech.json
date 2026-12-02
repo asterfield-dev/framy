@@ -3837,6 +3837,116 @@
    ]
   },
   {
+   "id": "bytedance-seed/seed-audio-1-5",
+   "name": "ByteDance Seed: Seed Audio 1.5",
+   "description": "Seed Audio 1.5 is ByteDance Seed's audio generation model. From a natural-language text prompt it produces speech, sound effects, and background music in a single request, with timestamp-level control over...",
+   "created": 1796243905,
+   "input_modalities": [
+    {
+     "type": "text"
+    },
+    {
+     "type": "audio",
+     "supported_inputs": {
+      "references": {
+       "type": "integer",
+       "min": 1,
+       "max": 3
+      }
+     }
+    },
+    {
+     "type": "image",
+     "supported_inputs": {
+      "references": {
+       "type": "integer",
+       "min": 1,
+       "max": 1
+      },
+      "audio": "excluded"
+     }
+    }
+   ],
+   "output_modalities": [
+    {
+     "type": "speech",
+     "supported_parameters": {
+      "voice": {
+       "type": "unknown",
+       "references": "excluded"
+      },
+      "response_format": {
+       "type": "enum",
+       "values": [
+        "mp3",
+        "pcm"
+       ]
+      },
+      "speed": {
+       "type": "range",
+       "min": 0.5,
+       "max": 2
+      }
+     }
+    }
+   ],
+   "endpoints": [
+    {
+     "provider_name": "Seed",
+     "provider_slug": "seed",
+     "input_modalities": [
+      {
+       "type": "text"
+      },
+      {
+       "type": "audio",
+       "supported_inputs": {
+        "references": {
+         "type": "integer",
+         "min": 1,
+         "max": 3
+        }
+       }
+      },
+      {
+       "type": "image",
+       "supported_inputs": {
+        "references": {
+         "type": "integer",
+         "min": 1,
+         "max": 1
+        },
+        "audio": "excluded"
+       }
+      }
+     ],
+     "output_modalities": [
+      {
+       "type": "speech",
+       "supported_parameters": {
+        "voice": {
+         "type": "unknown",
+         "references": "excluded"
+        },
+        "response_format": {
+         "type": "enum",
+         "values": [
+          "mp3",
+          "pcm"
+         ]
+        },
+        "speed": {
+         "type": "range",
+         "min": 0.5,
+         "max": 2
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "bytedance-seed/seed-audio-1-0",
    "name": "ByteDance Seed: Seed Audio 1.0",
    "description": "Seed Audio 1.0 is ByteDance Seed's non-streaming audio generation model. It produces speech and other audio from a natural-language text prompt that can describe the desired voice, tone, and sound...",
