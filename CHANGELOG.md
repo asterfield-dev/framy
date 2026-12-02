@@ -40,14 +40,24 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   text-to-speech models (`/api/v1/audio/speech/models`) and each one's
   rates, as a new kind of model, `speech`, with the owner's lineup of
   2 December in the overlay: families, outdated and deprecated models with
-  their successors, three hidden models, what each model speaks and how it
-  takes the language. Gemini TTS offers Ukrainian, which Google's own table
-  leaves out. The estimate reads a voice's price per character, per UTF-8
-  byte (Fish Audio, so Cyrillic costs twice a letter), in tokens (Gemini)
-  and per second (Seed Audio), and calls a price that rests on the length
-  of the voice "about". Nothing runs a voice yet: the adapters come next,
-  the bot and the chats never offer one, and the site and the CLI leave
-  voices out until their own pickers.
+  their successors, hidden models (MiniMax Speech 2.8 and Fish's free
+  S2.1 Pro by name, should OpenRouter ever list them), the voices of every
+  Seed-TTS named after actors and singers left out, what each model speaks
+  and how it takes the language. Gemini TTS offers Ukrainian, which
+  Google's own table leaves out. A failed or empty speech list keeps the
+  voices as they were and still refreshes the images and the videos.
+  Kokoro is kept to DeepInfra by the provider, so a renamed region keeps
+  its route.
+- **The price of a voice.** The estimate reads a voice's price per
+  character, per character with a Chinese character as two (Qwen and
+  Seed-TTS), per UTF-8 byte (Fish Audio, so Cyrillic costs twice a letter),
+  in tokens (Gemini) and per second. A length read from the text is taken
+  at a slow pace, 9 letters or 3 syllables a second, and the price "about"
+  is that figure, so it is not shown low; Seed Audio, whose prompt
+  describes a scene and whose length the model picks, is "up to" its
+  longest, 120 s. Nothing runs a voice yet: the adapters come next, the bot
+  and the chats never offer one, and the site and the CLI leave voices out
+  until their own pickers.
 - A job can hold a voice: its text, voice, language and format, in a River
   queue of its own (`openrouter_speech`), and its result is kept in R2 as a
   sound of the type its bytes say, with no thumbnail.

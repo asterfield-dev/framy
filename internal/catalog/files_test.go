@@ -126,6 +126,7 @@ func TestLoadFilesRejects(t *testing.T) {
 		{"language twice", map[string]string{"overlay.yaml": "models:\n  a/b:\n    speaking: {languages: [uk, en, uk]}\n"}, "lists uk twice"},
 		{"unknown language source", map[string]string{"overlay.yaml": "models:\n  a/b:\n    speaking: {language_from: accent}\n"}, "is not text, voice or setting"},
 		{"negative voice length", map[string]string{"overlay.yaml": "models:\n  a/b:\n    speaking: {max_seconds: -1}\n"}, "cannot be negative"},
+		{"a length the model picks with no most", map[string]string{"overlay.yaml": "models:\n  a/b:\n    speaking: {model_picks_length: true}\n"}, "needs max_seconds"},
 		{"upstream twice", map[string]string{"overlay.yaml": "models:\n  a/b:\n    upstreams: [deepinfra/us, deepinfra/us]\n"}, "repeated tag"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

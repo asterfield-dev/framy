@@ -462,6 +462,11 @@ const (
 	UnitByte      = "byte"
 	UnitToken     = "token"
 	UnitSecond    = "second"
+	// UnitCharacterCJK2 is a character, a Han ideograph counted as two, as
+	// Alibaba bills Qwen and BytePlus billed Seed-TTS 2.0 (kana, Hangul and
+	// every other character once). Where a maker's rule is not known for
+	// sure it errs on the dear side.
+	UnitCharacterCJK2 = "character_cjk2"
 )
 
 // LongRate is when a video is billed at its long rate.
@@ -527,6 +532,10 @@ type Speaking struct {
 	// longest voice it makes, where the maker caps them.
 	MaxChars   int     `json:"max_chars,omitempty" yaml:"max_chars"`
 	MaxSeconds float64 `json:"max_seconds,omitempty" yaml:"max_seconds"`
+	// ModelPicksLength: the length of the voice does not follow from the
+	// text, as Seed Audio's prompt describes a scene, so a voice billed by
+	// its length is priced "up to" MaxSeconds, which it then needs.
+	ModelPicksLength bool `json:"model_picks_length,omitempty" yaml:"model_picks_length"`
 }
 
 // How a voice model takes the language of its text.
@@ -632,6 +641,10 @@ type Snapshot struct {
 	// Keep lists offers whose details could not be fetched this time: the
 	// store leaves their rows as they are instead of disabling them.
 	Keep []string
+	// KeepKinds are the kinds whose listing was not read this time
+	// (Upstream.Unread): the store leaves every row of an offer of such a
+	// kind as it is, hidden ones included, whatever the snapshot has.
+	KeepKinds []Kind
 	// Warnings are mismatches between the overlay and the sources, such as a
 	// featured model that left OpenRouter. They do not stop a sync.
 	Warnings []string

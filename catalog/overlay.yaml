@@ -94,6 +94,13 @@ hide:
     why: a router, not a model
   - match: tencent/hy-world-2.1-panorama
     why: bills output tokens and nobody publishes how many a panorama takes, so it has no price before the run (16 November 2026); the site is to list it once it has one
+  # Neither is in OpenRouter's speech list today, so the sync does not take
+  # them; they are hidden by name so that they stay so if it ever lists them
+  # (owner, 2 December 2026).
+  - match: minimax/speech-2.8*
+    why: MiniMax Speech 2.8 has no live endpoint on OpenRouter (2 December 2026); left out by the owner's decision of that day
+  - match: fish-audio/s2.1-pro-free*
+    why: Fish turned its free S2.1 Pro off on 30 November 2026; left out by the owner's decision of 2 December
 
 # Values left out of every model whose id matches, so a new version comes
 # without them too.
@@ -114,6 +121,18 @@ exclude:
   - match: bytedance/seedance-2.5*
     values: {duration: [-1]}
     why: the model picks the length, so the price is known only after the run
+  # Seed-TTS 3.0 lists five voice ids named after actors and singers, which
+  # are not on BytePlus's own list of 512 voices (owner, 2 December 2026).
+  # A pattern, so a later Seed-TTS comes without them too.
+  - match: bytedance-seed/seed-tts-*
+    values:
+      voice:
+        - multi_female_zendaya_p1_v3_uranus_bigtts
+        - multi_male_brad_pitt_p1_v3_uranus_bigtts
+        - multi_male_tom_hiddleston_p1_v3_uranus_bigtts
+        - multi_female_lana_del_rey_parky_s_p1_v3_uranus_bigtts
+        - multi_female_lana_del_rey_kelley_d_p1_v3_uranus_bigtts
+    why: voices named after real actors and singers, not on the maker's own list
 
 models:
   # Images.
@@ -1113,29 +1132,27 @@ models:
   # ByteDance Seed. Seed-TTS 3.0: BytePlus's table of 120 rows (100
   # languages; Chinese dialects are zh); OpenRouter takes no language_code,
   # so the text decides. Its five voice ids named after actors and singers
-  # are not on BytePlus's own list of 512 voices; framy does not offer them
-  # (owner, 2 December 2026).
+  # are left out under exclude above. BytePlus counts a Chinese character
+  # as two for Seed-TTS 2.0 and does not say for 3.0, so the estimate counts
+  # it so (character_cjk2), which errs on the dear side.
   bytedance-seed/seed-tts-3-0:
-    exclude:
-      voice:
-        - multi_female_zendaya_p1_v3_uranus_bigtts
-        - multi_male_brad_pitt_p1_v3_uranus_bigtts
-        - multi_male_tom_hiddleston_p1_v3_uranus_bigtts
-        - multi_female_lana_del_rey_parky_s_p1_v3_uranus_bigtts
-        - multi_female_lana_del_rey_kelley_d_p1_v3_uranus_bigtts
+    price: {units: {input_text: character_cjk2}}
     speaking:
       languages: [af, am, ar, as, ast, az, be, bg, bn, bs, ca, ceb, ckb, cs, cy, da, de, el, en, es, et, fa, fi, fil, fr, fuv, gl, gu, ha, he, hi, hr, hu, hy, id, ig, is, it, ja, jv, ka, kam, kea, kk, km, kn, ko, ky, lb, lg, ln, lo, lt, luo, lv, mi, mk, ml, mn, mr, ms, mt, my, nb, ne, nl, nso, ny, oc, or, pa, pl, ps, pt, ro, ru, sd, sk, sl, sn, sq, sr, sv, sw, ta, te, tg, th, tr, uk, umb, ur, uz, vi, wo, xh, yo, yue, zh, zu]
       language_from: text
       max_chars: 10000
   # Seed Audio 1.0 bills each second it makes, at most 120 ($0.30), from a
   # text of up to 3,000 characters (docs.byteplus.com seedaudio-01). 1.5 is
-  # at BytePlus only.
+  # at BytePlus only. Its prompt describes a scene, timing included, so the
+  # length does not follow from the text: the price is "up to" 120 s
+  # (model_picks_length).
   bytedance-seed/seed-audio-1-0:
     speaking:
       languages: [de, en, es, fil, fr, id, it, ja, ko, ms, nl, pl, pt, ru, sv, th, tr, vi, zh]
       language_from: text
       max_chars: 3000
       max_seconds: 120
+      model_picks_length: true
 
   # Deepgram numbers neither line: Flux TTS is its latest generation and
   # Aura-2 the previous one, still served with no end (developers.deepgram.com,
@@ -1151,13 +1168,20 @@ models:
   # Alibaba. Qwen3-TTS: nine voices, each speaking all ten languages.
   # Qwen-Audio 3.0: OpenRouter's two voices of each speak Mandarin and
   # English (3.1, with Russian and Ukrainian voices, is at Alibaba only).
+  # Alibaba counts a Chinese character as two and every other character,
+  # kana and Hangul included, as one (model-pricing, read 2 December 2026):
+  # character_cjk2. Qwen3-TTS runs on Together, which says nothing of it;
+  # counted the same, it errs on the dear side.
   qwen/qwen3-tts-1.7b:
+    price: {units: {input_text: character_cjk2}}
     speaking: {languages: [de, en, es, fr, it, ja, ko, pt, ru, zh], language_from: text}
   qwen/qwen-audio-3.0-tts-plus:
     family: {id: qwen-audio-tts, gen: "3", tier: plus, label: 3.0 Plus}
+    price: {units: {input_text: character_cjk2}}
     speaking: {languages: [en, zh], language_from: voice}
   qwen/qwen-audio-3.0-tts-flash:
     family: {id: qwen-audio-tts, gen: "3", tier: flash, label: 3.0 Flash}
+    price: {units: {input_text: character_cjk2}}
     speaking: {languages: [en, zh], language_from: voice}
 
   # Speechify: 48 languages by provider.options.speechify.language, else the
@@ -1179,11 +1203,13 @@ models:
       language_from: setting
 
   # Kokoro runs on DeepInfra at $0.99 a million characters and on Together
-  # at $4 with no speed setting; a run goes to DeepInfra only. The first
+  # at $4 with no speed setting; a run goes to DeepInfra only. upstreams
+  # names the provider, the part of a tag before the slash, so DeepInfra
+  # moving Kokoro from deepinfra/us to another region keeps it. The first
   # letter of a voice is its language. Its maker, hexgrad, has no mark.
   hexgrad/kokoro-82m:
     mark: huggingface
-    upstreams: [deepinfra/us]
+    upstreams: [deepinfra]
     speaking: {languages: [en, es, fr, hi, it, ja, pt, zh], language_from: voice}
 
   assemblyai/assemblyai-tts-1:

@@ -11,16 +11,14 @@ import (
 )
 
 // The pace of speech, for a voice billed by its length. The length of a
-// voice is not known before the run: it is read from the text at a likely
-// pace and at a slow one, the most framy expects. A character of the
+// voice is not known before the run: it is read from the text at a slow
+// pace, so the price shown does not come out low. A character of the
 // scripts that say a syllable a character (Han, kana, Hangul) takes longer
 // to say than a letter. Typical narration is about 14 to 17 letters a
 // second in English and 4 to 5 syllables a second in Chinese or Japanese;
-// the slow pace is well below both, so the most is not low.
+// the pace read is well below both.
 const (
-	lettersPerSecond     = 14.0
 	slowLettersPerSecond = 9.0
-	syllablesPerSecond   = 4.5
 	slowSyllablesPerSec  = 3.0
 	// speedKey is the setting of the pace a voice model takes, 1 when it
 	// has none.
@@ -37,6 +35,7 @@ const (
 func speechLine(billable, unit string) bool {
 	switch billable + "/" + unit {
 	case catalog.InputText + "/" + catalog.UnitCharacter,
+		catalog.InputText + "/" + catalog.UnitCharacterCJK2,
 		catalog.InputText + "/" + catalog.UnitByte,
 		catalog.InputText + "/" + catalog.UnitToken,
 		catalog.OutputAudio + "/" + catalog.UnitSecond,
@@ -58,17 +57,26 @@ func (c *calc) speechText() string {
 }
 
 // speechQuantity is how much of a voice's billable the run takes. The text
-// is counted as it is billed: in characters, in UTF-8 bytes (Fish, so a
-// Cyrillic letter is two), or in tokens at about two characters a token,
-// more than English takes, so the estimate does not come out low for
-// Cyrillic. The audio is counted in seconds, or in the model's tokens a
-// second (Gemini's 25), from the length the text likely takes to say and
-// the most it may (speechSeconds).
+// is counted as it is billed: in characters, in characters with a Han
+// ideograph as two (Qwen, Seed-TTS), in UTF-8 bytes (Fish, so a Cyrillic
+// letter is two), or in tokens at about two characters a token, more than
+// English takes, so the estimate does not come out low for Cyrillic. The
+// audio is counted in seconds, or in the model's tokens a second (Gemini's
+// 25), from the length speechSeconds gives.
 func (c *calc) speechQuantity(billable, unit string) (lo, hi float64, ok bool) {
 	text := c.speechText()
 	switch billable + "/" + unit {
 	case catalog.InputText + "/" + catalog.UnitCharacter:
 		n := float64(utf8.RuneCountInString(text))
+		return n, n, true
+	case catalog.InputText + "/" + catalog.UnitCharacterCJK2:
+		var n float64
+		for _, r := range text {
+			n++
+			if unicode.Is(unicode.Han, r) {
+				n++
+			}
+		}
 		return n, n, true
 	case catalog.InputText + "/" + catalog.UnitByte:
 		n := float64(len(text))
@@ -80,27 +88,38 @@ func (c *calc) speechQuantity(billable, unit string) (lo, hi float64, ok bool) {
 		}
 		return t, t, true
 	case catalog.OutputAudio + "/" + catalog.UnitSecond:
-		sLo, sHi := c.speechSeconds()
-		c.guessed = true
-		return sLo, sHi, true
+		s, ok := c.speechSeconds()
+		return s, s, ok
 	case catalog.OutputAudio + "/" + catalog.UnitToken:
 		per := c.hints.AudioTokensPerSecond
 		if per <= 0 {
 			c.outputUnknown("the audio tokens of the voice")
 			return 0, 0, false
 		}
-		sLo, sHi := c.speechSeconds()
-		c.guessed = true
-		return math.Ceil(sLo * per), math.Ceil(sHi * per), true
+		s, ok := c.speechSeconds()
+		return math.Ceil(s * per), math.Ceil(s * per), ok
 	}
 	return 0, 0, false
 }
 
-// speechSeconds is how long the voice likely is, and the most framy expects
-// it to be: the prompt read at the likely and at the slow pace, at the
-// speed set (or the model's default), no longer than the model makes. The
-// direction is not read aloud, so it does not count here.
-func (c *calc) speechSeconds() (lo, hi float64) {
+// speechSeconds is the length of the voice the price is read at, and marks
+// the line being added (calc.length). Read from the text, it is the text
+// said at the slow pace, at the speed set (or the model's default), no
+// longer than the model makes: a guess that errs long, so the price is
+// "about" and the figure shown is not low. Where the model picks the length
+// (catalog.Speaking.ModelPicksLength), it is the most the model makes, and
+// the price "up to" that; with no most, the price is unknown. The direction
+// is not read aloud, so it does not count here.
+func (c *calc) speechSeconds() (float64, bool) {
+	sp := c.m.Traits.Speaking
+	if sp != nil && sp.ModelPicksLength {
+		if sp.MaxSeconds <= 0 {
+			c.outputUnknown("the length of the voice")
+			return 0, false
+		}
+		c.length = UpTo
+		return math.Ceil(sp.MaxSeconds), true
+	}
 	var letters, syllables float64
 	for _, r := range c.req.Prompt {
 		switch {
@@ -113,16 +132,16 @@ func (c *calc) speechSeconds() (lo, hi float64) {
 			letters++
 		}
 	}
-	lo = letters/lettersPerSecond + syllables/syllablesPerSecond
-	hi = letters/slowLettersPerSecond + syllables/slowSyllablesPerSec
+	s := letters/slowLettersPerSecond + syllables/slowSyllablesPerSec
 	if speed := c.speechSpeed(); speed > 0 {
-		lo, hi = lo/speed, hi/speed
+		s /= speed
 	}
-	if sp := c.m.Traits.Speaking; sp != nil && sp.MaxSeconds > 0 {
-		lo, hi = math.Min(lo, sp.MaxSeconds), math.Min(hi, sp.MaxSeconds)
+	if sp != nil && sp.MaxSeconds > 0 {
+		s = math.Min(s, sp.MaxSeconds)
 	}
+	c.length = About
 	// Billed by the second or part of one.
-	return math.Ceil(lo), math.Ceil(hi)
+	return math.Ceil(s), true
 }
 
 // speechSpeed is the pace set, the model's default where it is not, and 1

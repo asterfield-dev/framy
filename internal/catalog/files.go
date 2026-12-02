@@ -144,8 +144,9 @@ type ModelOverlay struct {
 	// Speaking is what a voice model speaks and how much it takes.
 	Speaking *Speaking `yaml:"speaking"`
 	// Upstreams keeps an OpenRouter offer to the routes of these upstreams,
-	// by OpenRouter's tag: Kokoro runs on DeepInfra, where Together asks
-	// four times as much. A run then goes only there.
+	// by the provider of OpenRouter's tag, the part before the slash
+	// (deepinfra keeps deepinfra/us): Kokoro runs on DeepInfra, where
+	// Together asks four times as much. A run then goes only there.
 	Upstreams []string `yaml:"upstreams"`
 }
 
@@ -709,7 +710,7 @@ func positive(secs []float64) bool {
 
 // speechUnits are the units a voice model's billables may be per.
 var speechUnits = map[string][]string{
-	InputText:   {UnitCharacter, UnitByte, UnitToken},
+	InputText:   {UnitCharacter, UnitCharacterCJK2, UnitByte, UnitToken},
 	OutputAudio: {UnitSecond, UnitToken},
 }
 
@@ -720,7 +721,7 @@ func (sp *Speaking) validate() error {
 	if sp == nil {
 		return nil
 	}
-	if len(sp.Languages) == 0 && sp.LanguageFrom == "" && sp.MaxChars == 0 && sp.MaxSeconds == 0 {
+	if len(sp.Languages) == 0 && sp.LanguageFrom == "" && sp.MaxChars == 0 && sp.MaxSeconds == 0 && !sp.ModelPicksLength {
 		return errors.New("speaking says nothing")
 	}
 	seen := map[string]bool{}
@@ -740,6 +741,9 @@ func (sp *Speaking) validate() error {
 	}
 	if sp.MaxChars < 0 || !(sp.MaxSeconds >= 0) || math.IsInf(sp.MaxSeconds, 0) {
 		return errors.New("speaking: max_chars and max_seconds cannot be negative")
+	}
+	if sp.ModelPicksLength && sp.MaxSeconds == 0 {
+		return errors.New("speaking.model_picks_length needs max_seconds, the most the price can be")
 	}
 	return nil
 }

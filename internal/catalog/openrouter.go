@@ -67,6 +67,19 @@ type Upstream struct {
 	// a video's own settings off its card; an answer that names no single
 	// upstream does.
 	NoUpstream []string
+	// Unread names, by kind, a listing that failed or came back empty, and
+	// why. Every offer of that kind stays as the store has it, as one in
+	// Partial does (Snapshot.KeepKinds): OpenRouter's speech list failing
+	// keeps the voices and refreshes the images and the videos.
+	Unread map[Kind]string
+}
+
+// unread marks a kind whose listing was not read.
+func (up *Upstream) unread(kind Kind, why string) {
+	if up.Unread == nil {
+		up.Unread = map[Kind]string{}
+	}
+	up.Unread[kind] = why
 }
 
 type orListing struct {
@@ -267,7 +280,8 @@ func (m orModel) zeroPriced() bool {
 }
 
 // Fetch reads every catalog. A listing that fails fails the fetch, so a bad
-// hour changes nothing. A model whose entry does not decode, in any listing,
+// hour changes nothing, except the speech list, whose failure leaves the
+// voices as they were (Upstream.Unread) and refreshes the rest. A model whose entry does not decode, in any listing,
 // or an image model whose endpoints fail, is left out and named in Partial,
 // unless so many fail that the answer cannot be trusted: one field OpenRouter
 // changes on one model keeps that model as it was and refreshes the rest.
@@ -289,13 +303,21 @@ func (s *OpenRouterSource) Fetch(ctx context.Context) (Upstream, error) {
 	if err != nil {
 		return Upstream{}, err
 	}
-	voices, badVoices, err := listOf[orSpeechModel](ctx, s, "/audio/speech/models", &up)
-	if err != nil {
-		return Upstream{}, err
-	}
-	if len(images) == 0 || len(videos) == 0 || len(voices) == 0 {
+	if len(images) == 0 || len(videos) == 0 {
 		// An empty list is an outage, not every model leaving at once.
-		return Upstream{}, fmt.Errorf("openrouter catalog: %d image, %d video and %d speech models listed", len(images), len(videos), len(voices))
+		return Upstream{}, fmt.Errorf("openrouter catalog: %d image and %d video models listed", len(images), len(videos))
+	}
+	// The voices are newer than the pictures and the clips, and their list
+	// failing is no reason to leave those an hour behind: the voices are
+	// left as they were (Upstream.Unread) and the rest is refreshed.
+	voices, badVoices, err := listOf[orSpeechModel](ctx, s, "/audio/speech/models", &up)
+	switch {
+	case err != nil:
+		up.unread(Speech, err.Error())
+		voices, badVoices = nil, nil
+	case len(voices) == 0:
+		up.unread(Speech, "openrouter /audio/speech/models listed no model")
+		badVoices = nil
 	}
 	// A model whose entry in /models did not decode lacks its input kinds
 	// and its shutdown day: it is kept as it was too.

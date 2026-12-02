@@ -203,10 +203,11 @@ type calc struct {
 	kind           Kind
 	unknown        []string
 	lines          []Line
-	// guessed: the line being added is a voice's length, whose most is a
-	// guess, not a bound (speechSeconds), so it makes the price "about"
-	// rather than "up to".
-	guessed bool
+	// length is what the length of a voice makes of the line being added
+	// (speechSeconds): About when it is read from the text, a guess that
+	// errs long rather than a bound, and UpTo when it is the most the
+	// model makes.
+	length Kind
 }
 
 func route(m catalog.Model, of catalog.Offer, r catalog.Route, req Request) Estimate {
@@ -269,17 +270,17 @@ func withUnlisted(rows, unlisted []catalog.Price) []catalog.Price {
 // add records a line priced at rate for a quantity between qLo and qHi, and
 // for a rate that may go up to rateHi.
 func (c *calc) add(billable, variant, unit string, rate, rateHi, qLo, qHi float64) {
+	length := c.length
+	c.length = ""
 	if qLo == 0 && qHi == 0 {
 		return
 	}
 	c.lines = append(c.lines, Line{Billable: billable, Variant: variant, Unit: unit, Quantity: qLo, RateUSD: rate, USD: rate * qLo})
 	c.lo += rate * qLo
 	c.hi += math.Max(rate, rateHi) * qHi
-	guessed := c.guessed
-	c.guessed = false
 	switch {
-	case guessed:
-		c.about()
+	case length != "":
+		c.kind = worse(c.kind, length)
 	case rateHi > rate || qHi > qLo:
 		c.kind = worse(c.kind, UpTo)
 	}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -140,6 +141,54 @@ func TestFetchKeepsAVoiceWhoseRatesAreNotRead(t *testing.T) {
 	}
 }
 
+// OpenRouter's speech list failing, or coming back empty, does not hold
+// the pictures and the clips back: they are refreshed, and every voice is
+// left as the store has it (Snapshot.KeepKinds), with no warning that the
+// overlay's voices are in no source.
+func TestFetchRefreshesTheRestWhenTheVoicesAreNotListed(t *testing.T) {
+	for name, h := range map[string]http.HandlerFunc{
+		"503": func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "down", http.StatusServiceUnavailable)
+		},
+		"empty": func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"data":[]}`))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			up, err := source(fixtureServer(t, map[string]http.HandlerFunc{"/api/v1/audio/speech/models": h})).Fetch(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if up.Unread[Speech] == "" {
+				t.Fatalf("unread = %v", up.Unread)
+			}
+			if slices.ContainsFunc(up.Offers, func(of Offer) bool { return of.Kind == Speech }) {
+				t.Error("a voice was passed on")
+			}
+			for _, kind := range []Kind{Image, Video} {
+				if !slices.ContainsFunc(up.Offers, func(of Offer) bool { return of.Kind == kind }) {
+					t.Errorf("no %s offer was read", kind)
+				}
+			}
+			offerByID(t, up.Offers, "openrouter:google/gemini-nano-banana-2.1")
+
+			prior := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
+			snap := BuildAfter(ShownModels(prior.Models), up, embeddedFiles(t), fixtureDay)
+			if !slices.Equal(snap.KeepKinds, []Kind{Speech}) {
+				t.Errorf("keep kinds = %v", snap.KeepKinds)
+			}
+			for _, w := range snap.Warnings {
+				if strings.Contains(w, "in no source") && strings.Contains(w, "tts") {
+					t.Errorf("warning: %s", w)
+				}
+			}
+			if slices.ContainsFunc(snap.Models, func(m Model) bool { return m.Kind == Speech }) {
+				t.Error("the snapshot has a voice it did not read")
+			}
+		})
+	}
+}
+
 // The overlay's voice lineup (docs/design.md, Voice): the newest model of a
 // family is current, an older one outdated, one its maker deprecated gives
 // way to its successor, three are hidden, and the overlay's units, upstreams
@@ -235,6 +284,104 @@ func TestTheVoiceLineup(t *testing.T) {
 		if sp := m.Traits.Speaking; sp == nil || !slices.Contains(sp.Languages, "uk") || m.Traits.Price.AudioTokensPerSecond != 25 {
 			t.Errorf("%s: speaking %+v, price %+v", id, sp, m.Traits.Price)
 		}
+	}
+}
+
+// Kokoro is kept to DeepInfra by the provider, not by the region of the
+// tag: DeepInfra moving it from deepinfra/us keeps the route, and Together
+// stays out.
+func TestKokoroKeepsDeepInfraUnderAnotherRegion(t *testing.T) {
+	up := fixtureUpstream(t)
+	for i, of := range up.Offers {
+		if of.ID != "openrouter:hexgrad/kokoro-82m" {
+			continue
+		}
+		of.Routes = slices.Clone(of.Routes)
+		for j := range of.Routes {
+			if of.Routes[j].Provider == "deepinfra/us" {
+				of.Routes[j].Provider = "deepinfra/eu"
+			}
+		}
+		up.Offers[i] = of
+	}
+	snap := Build(up, embeddedFiles(t), fixtureDay)
+	kokoro := modelByID(t, snap, "hexgrad/kokoro-82m")
+	if of := kokoro.Offers[0]; len(of.Routes) != 1 || of.Routes[0].Provider != "deepinfra/eu" || of.Hidden != "" {
+		t.Errorf("Kokoro's routes: %+v, hidden %q", of.Routes, of.Hidden)
+	}
+	for _, w := range snap.Warnings {
+		if strings.Contains(w, "kokoro") {
+			t.Errorf("warning: %s", w)
+		}
+	}
+	for _, c := range []struct {
+		keep []string
+		tag  string
+		want bool
+	}{
+		{[]string{"deepinfra"}, "deepinfra/us", true},
+		{[]string{"deepinfra/us"}, "deepinfra/eu", true},
+		{[]string{"deepinfra"}, "deepinfra", true},
+		{[]string{"deepinfra"}, "together", false},
+		{[]string{"deepinfra"}, "deepinfra-fast/us", false},
+	} {
+		if got := keepsUpstream(c.keep, c.tag); got != c.want {
+			t.Errorf("keepsUpstream(%v, %q) = %v", c.keep, c.tag, got)
+		}
+	}
+}
+
+// The five voice ids named after actors and singers are left out of every
+// Seed-TTS, a later version too.
+func TestEverySeedTTSLeavesOutTheCelebrityVoices(t *testing.T) {
+	up := fixtureUpstream(t)
+	next := offerByID(t, up.Offers, "openrouter:bytedance-seed/seed-tts-3-0")
+	next.ID, next.ProviderModelID = "openrouter:bytedance-seed/seed-tts-3-5", "bytedance-seed/seed-tts-3-5"
+	up.Offers = append(up.Offers, next)
+	snap := Build(up, embeddedFiles(t), fixtureDay)
+	for _, id := range []string{"bytedance-seed/seed-tts-3-0", "bytedance-seed/seed-tts-3-5"} {
+		voices := modelByID(t, snap, id).Offers[0].Params["voice"].Values
+		if len(voices) != 497 {
+			t.Errorf("%s offers %d voices, want 497", id, len(voices))
+		}
+		for _, v := range voices {
+			if s, _ := v.(string); strings.Contains(s, "zendaya") || strings.Contains(s, "brad_pitt") || strings.Contains(s, "hiddleston") || strings.Contains(s, "lana_del_rey") {
+				t.Errorf("%s offers %s", id, s)
+			}
+		}
+	}
+}
+
+// MiniMax Speech 2.8 and Fish's own free S2.1 Pro are hidden by name, so
+// they stay hidden if OpenRouter's speech list ever carries them (owner,
+// 2 December 2026).
+func TestTheOwnersLeftOutVoicesAreHidden(t *testing.T) {
+	o := embeddedFiles(t).Overlay
+	for _, id := range []string{"minimax/speech-2.8-hd", "minimax/speech-2.8-turbo", "fish-audio/s2.1-pro-free", "fish-audio/s2.1-pro-free:free"} {
+		if why := hiddenBy(id, o); why == "" {
+			t.Errorf("%s is not hidden", id)
+		}
+	}
+	for _, id := range []string{"fish-audio/s2.1-pro", "minimax/hailuo-3"} {
+		if why := hiddenBy(id, o); why != "" {
+			t.Errorf("%s is hidden: %s", id, why)
+		}
+	}
+}
+
+// Qwen and Seed-TTS bill a Chinese character as two (character_cjk2), and
+// Seed Audio's length is the model's to pick.
+func TestTheVoicesBilledByTheCharacterOrTheScene(t *testing.T) {
+	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
+	for _, id := range []string{"qwen/qwen3-tts-1.7b", "qwen/qwen-audio-3.0-tts-plus", "qwen/qwen-audio-3.0-tts-flash", "bytedance-seed/seed-tts-3-0"} {
+		for _, r := range modelByID(t, snap, id).Offers[0].Routes {
+			if p := pricesOf(r)[InputText]; p.Unit != UnitCharacterCJK2 {
+				t.Errorf("%s on %s bills text per %s", id, r.Provider, p.Unit)
+			}
+		}
+	}
+	if sp := modelByID(t, snap, "bytedance-seed/seed-audio-1-0").Traits.Speaking; sp == nil || !sp.ModelPicksLength || sp.MaxSeconds != 120 {
+		t.Errorf("Seed Audio speaking %+v", sp)
 	}
 }
 

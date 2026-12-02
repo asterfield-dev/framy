@@ -14,13 +14,18 @@ import (
 func nearly(a, b float64) bool { return math.Abs(a-b) < 1e-12 }
 
 // A voice is priced from its text, in the unit it is billed in (OpenRouter's
-// rates of 2 December 2026): characters, UTF-8 bytes (Fish, two to a
-// Cyrillic letter), tokens (Gemini, text in and 25 audio tokens a second
-// out) and seconds (Seed Audio). The length of a voice is a guess, so a
-// price that rests on it is "about", from the likely pace to a slow one.
+// rates of 2 December 2026): characters, characters with a Han ideograph as
+// two (Qwen, Seed-TTS), UTF-8 bytes (Fish, two to a Cyrillic letter), tokens
+// (Gemini, text in and 25 audio tokens a second out) and seconds (Seed
+// Audio). A length read from the text is a guess, so a price that rests on
+// it is "about", and the figure shown is at the slow pace, never the likely
+// one. Seed Audio's length is the model's to pick, so its price is "up to"
+// its longest.
 func TestVoiceEstimates(t *testing.T) {
 	const cyrillic = "Привет, мир" // 11 characters, 20 bytes
 	const english = "Hello there, friend"
+	const chinese = "你好，世界"    // 4 Han, 1 full-width comma
+	const japanese = "こんにちは世界" // 5 kana, 2 Han
 	for _, c := range []struct {
 		name, offer string
 		prompt      string
@@ -35,14 +40,19 @@ func TestVoiceEstimates(t *testing.T) {
 		{"Fish by the byte, English once", "openrouter:fish-audio/s2.1-pro", english, nil, 19 * 0.000015, 19 * 0.000015, Exact, catalog.UnitByte, 19},
 		// Fish writes the direction into the text and bills it: "[calm] ".
 		{"Fish bills its direction", "openrouter:fish-audio/drama-3", cyrillic, map[string]any{"instructions": "calm"}, 27 * 0.00001, 27 * 0.00001, Exact, catalog.UnitByte, 27},
-		// 19 characters: 10 text tokens; 2 s at 14 letters a second, 3 at 9:
-		// 50 to 75 audio tokens.
-		{"Gemini in tokens", "openrouter:google/gemini-3.8-flash-tts", english, nil, 10*0.0000005 + 50*0.000009, 10*0.0000005 + 75*0.000009, About, catalog.UnitToken, 10},
-		{"Seed Audio by the second", "openrouter:bytedance-seed/seed-audio-1-0", english, nil, 2 * 0.0025, 3 * 0.0025, About, catalog.UnitSecond, 2},
-		// At twice the pace: 0.7 s and 1.1 s, billed as 1 and 2.
-		{"Seed Audio at twice the pace", "openrouter:bytedance-seed/seed-audio-1-0", english, map[string]any{"speed": 2.0}, 1 * 0.0025, 2 * 0.0025, About, catalog.UnitSecond, 1},
-		// No longer than the model makes: 120 s, $0.30.
-		{"Seed Audio at its longest", "openrouter:bytedance-seed/seed-audio-1-0", strings.Repeat("a", 3000), nil, 0.3, 0.3, About, catalog.UnitSecond, 120},
+		// Alibaba counts a Chinese character as two, kana and the rest once.
+		{"Qwen, a Han character twice", "openrouter:qwen/qwen-audio-3.0-tts-flash", chinese, nil, 9 * 0.000015, 9 * 0.000015, Exact, catalog.UnitCharacterCJK2, 9},
+		{"Qwen, kana once", "openrouter:qwen/qwen-audio-3.0-tts-plus", japanese, nil, 9 * 0.00002, 9 * 0.00002, Exact, catalog.UnitCharacterCJK2, 9},
+		{"Qwen, Cyrillic once", "openrouter:qwen/qwen3-tts-1.7b", cyrillic, nil, 11 * 0.00002, 11 * 0.00002, Exact, catalog.UnitCharacterCJK2, 11},
+		{"Seed-TTS, a Han character twice", "openrouter:bytedance-seed/seed-tts-3-0", chinese, nil, 9 * 0.00002, 9 * 0.00002, Exact, catalog.UnitCharacterCJK2, 9},
+		// 19 characters: 10 text tokens; 2.1 s at 9 letters a second, billed
+		// as 3: 75 audio tokens, the figure shown.
+		{"Gemini in tokens", "openrouter:google/gemini-3.8-flash-tts", english, nil, 10*0.0000005 + 75*0.000009, 10*0.0000005 + 75*0.000009, About, catalog.UnitToken, 10},
+		// The model picks the length: up to its 120 s, $0.30, whatever the
+		// text and the pace.
+		{"Seed Audio up to its longest", "openrouter:bytedance-seed/seed-audio-1-0", english, nil, 0.3, 0.3, UpTo, catalog.UnitSecond, 120},
+		{"Seed Audio at twice the pace", "openrouter:bytedance-seed/seed-audio-1-0", english, map[string]any{"speed": 2.0}, 0.3, 0.3, UpTo, catalog.UnitSecond, 120},
+		{"Seed Audio of a long text", "openrouter:bytedance-seed/seed-audio-1-0", strings.Repeat("a", 3000), nil, 0.3, 0.3, UpTo, catalog.UnitSecond, 120},
 		// DeepInfra only, at $0.99 a million.
 		{"Kokoro", "openrouter:hexgrad/kokoro-82m", "Hello", nil, 5 * 0.00000099, 5 * 0.00000099, Exact, catalog.UnitCharacter, 5},
 		// $11.25 a million is OpenRouter's rate with its 25% off already.
@@ -68,14 +78,57 @@ func TestVoiceEstimates(t *testing.T) {
 	}
 }
 
-// The slow pace makes a voice's most, so a text the model says slowly is
-// not priced low: Chinese at 4.5 syllables a second, and 3 at the slowest.
-func TestAVoiceOfSyllablesTakesLonger(t *testing.T) {
+// A voice billed by the second whose length follows from the text is priced
+// at the slow pace, 9 letters or 3 syllables a second, and "about": the
+// figure shown is not the likely 14 letters or 4.5 syllables a second, which
+// would put it low. A text of syllables takes longer than one of letters,
+// and the speed set shortens it.
+func TestAVoiceBilledByTheSecondIsShownAtTheSlowPace(t *testing.T) {
 	m, of := offer(t, "openrouter:bytedance-seed/seed-audio-1-0")
-	e := Of(m, of, Request{Prompt: strings.Repeat("你好", 9), Settings: catalog.Defaults(of, 0)})
-	// 18 syllables: 4 s likely, 6 s at most.
-	if !nearly(e.USD, 4*0.0025) || !nearly(e.MaxUSD, 6*0.0025) || e.Kind != About {
-		t.Fatalf("estimate = $%v up to $%v, %s", e.USD, e.MaxUSD, e.Kind)
+	sp := *m.Traits.Speaking
+	sp.ModelPicksLength = false
+	m.Traits.Speaking = &sp
+	for _, c := range []struct {
+		name    string
+		prompt  string
+		speed   float64
+		seconds float64
+	}{
+		// 19 letters: 2.1 s, billed as 3 (2 at 14 a second).
+		{"letters", "Hello there, friend", 0, 3},
+		// 18 syllables: 6 s (4 at 4.5 a second).
+		{"syllables", strings.Repeat("你好", 9), 0, 6},
+		// At twice the pace: 1.06 s, billed as 2.
+		{"twice the pace", "Hello there, friend", 2, 2},
+		// No longer than the model makes.
+		{"its longest", strings.Repeat("a", 3000), 0, 120},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			settings := catalog.Defaults(of, 0)
+			if c.speed > 0 {
+				settings["speed"] = c.speed
+			}
+			e := Of(m, of, Request{Prompt: c.prompt, Settings: settings})
+			want := c.seconds * 0.0025
+			if !nearly(e.USD, want) || !nearly(e.MaxUSD, want) || e.Kind != About {
+				t.Fatalf("estimate = $%v up to $%v, %s; want $%v, about", e.USD, e.MaxUSD, e.Kind, want)
+			}
+			if len(e.Lines) != 1 || e.Lines[0].Quantity != c.seconds {
+				t.Errorf("lines %+v, want %v s", e.Lines, c.seconds)
+			}
+		})
+	}
+}
+
+// A model that picks its length and names no longest has no price before
+// the run.
+func TestAVoiceWhoseLengthHasNoBoundIsUnknown(t *testing.T) {
+	m, of := offer(t, "openrouter:bytedance-seed/seed-audio-1-0")
+	sp := *m.Traits.Speaking
+	sp.MaxSeconds = 0
+	m.Traits.Speaking = &sp
+	if e := Of(m, of, Request{Prompt: "Hello", Settings: catalog.Defaults(of, 0)}); e.Kind != Unknown {
+		t.Fatalf("estimate = %+v", e)
 	}
 }
 

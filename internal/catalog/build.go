@@ -31,7 +31,7 @@ func Build(up Upstream, files Files, now time.Time) Snapshot {
 func BuildAfter(prior []Model, up Upstream, files Files, now time.Time) Snapshot {
 	up.Offers = carryUpstreams(up.Offers, up.NoUpstream, prior)
 	o := files.Overlay
-	snap := Snapshot{Keep: slices.Clone(up.Partial)}
+	snap := Snapshot{Keep: slices.Clone(up.Partial), KeepKinds: slices.Sorted(maps.Keys(up.Unread))}
 	warn := func(format string, args ...any) {
 		snap.Warnings = append(snap.Warnings, fmt.Sprintf(format, args...))
 	}
@@ -56,6 +56,21 @@ func BuildAfter(prior []Model, up Upstream, files Files, now time.Time) Snapshot
 	for _, id := range up.Partial {
 		provider, model, _ := strings.Cut(id, ":")
 		kept[o.modelOf(Offer{ID: id, Provider: provider, ProviderModelID: model})] = true
+	}
+	// So does a model of a kind whose listing was not read: one the catalog
+	// had, a voice the overlay describes, and one it hides, which the
+	// catalog before does not show.
+	for _, m := range prior {
+		if _, unread := up.Unread[m.Kind]; unread {
+			kept[m.ID] = true
+		}
+	}
+	if _, unread := up.Unread[Speech]; unread {
+		for id, ov := range o.Models {
+			if ov.Speaking != nil || len(ov.Upstreams) > 0 || ov.Hide != "" {
+				kept[id] = true
+			}
+		}
 	}
 
 	for _, id := range slices.Sorted(maps.Keys(byModel)) {
@@ -302,13 +317,25 @@ func hiddenBy(id string, o Overlay) string {
 	return ""
 }
 
+// keepsUpstream reports whether the overlay's upstreams keep a route of
+// this tag. A tag is matched by its provider, the part before the slash, as
+// upstreams.at matches one: OpenRouter writes a region after it and renames
+// it at times (mistral/eu and mistral/zdr), which must not drop every route.
+func keepsUpstream(keep []string, tag string) bool {
+	base, _, _ := strings.Cut(tag, "/")
+	return slices.ContainsFunc(keep, func(k string) bool {
+		kb, _, _ := strings.Cut(k, "/")
+		return kb == base
+	})
+}
+
 // applyOverlay keeps an OpenRouter offer to the upstreams the overlay
 // names, writes a voice model's units on its prices, removes the excluded
 // values and adds the values of the pass-through settings the offer
 // accepts, on the offer and on each route.
 func applyOverlay(offer Offer, ov ModelOverlay) Offer {
 	if len(ov.Upstreams) > 0 && offer.Provider == OpenRouter {
-		offer.Routes = slices.DeleteFunc(slices.Clone(offer.Routes), func(r Route) bool { return !slices.Contains(ov.Upstreams, r.Provider) })
+		offer.Routes = slices.DeleteFunc(slices.Clone(offer.Routes), func(r Route) bool { return !keepsUpstream(ov.Upstreams, r.Provider) })
 	}
 	if h := ov.Price; h != nil && len(h.Units) > 0 && offer.Kind == Speech {
 		offer.Routes = slices.Clone(offer.Routes)
@@ -618,7 +645,7 @@ func checkSpeech(model string, kind Kind, ov ModelOverlay, offers []Offer, warn 
 	}
 	for _, tag := range ov.Upstreams {
 		if !slices.ContainsFunc(offers, func(of Offer) bool {
-			return of.Provider == OpenRouter && slices.ContainsFunc(of.Routes, func(r Route) bool { return r.Provider == tag })
+			return of.Provider == OpenRouter && slices.ContainsFunc(of.Routes, func(r Route) bool { return keepsUpstream([]string{tag}, r.Provider) })
 		}) {
 			warn("model %s: upstreams keeps %s, which no OpenRouter route of it is", model, tag)
 		}

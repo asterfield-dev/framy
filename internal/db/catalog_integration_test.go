@@ -177,6 +177,50 @@ func TestCatalogKeepsAnOfferItCouldNotRefresh(t *testing.T) {
 	}
 }
 
+// A sync whose speech list was not read (Snapshot.KeepKinds) refreshes the
+// images and leaves every voice as it was, a hidden one too; a voice already
+// disabled stays so, and an image the sync no longer has is disabled as
+// ever.
+func TestCatalogKeepsTheVoicesWhenTheirListIsNotRead(t *testing.T) {
+	store := catalogStore(t)
+	ctx := context.Background()
+	t0 := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	voice := model("elevenlabs/eleven-v4", orOffer("elevenlabs/eleven-v4", catalog.Speech))
+	hidden := model("sesame/csm-1b", orOffer("sesame/csm-1b", catalog.Speech))
+	hidden.Hidden = "an English-only base model"
+	gone := model("vendor/old-voice", orOffer("vendor/old-voice", catalog.Speech))
+	krea := model("krea/k3-edit", orOffer("krea/k3-edit", catalog.Image))
+	if _, err := store.SaveCatalog(ctx, catalog.Snapshot{Models: []catalog.Model{nanoBanana(), krea, voice, hidden, gone}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SaveCatalog(ctx, catalog.Snapshot{Models: []catalog.Model{nanoBanana(), krea, voice, hidden}}, t0.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	nb := nanoBanana()
+	nb.Description = "refreshed"
+	saved, err := store.SaveCatalog(ctx, catalog.Snapshot{Models: []catalog.Model{nb}, KeepKinds: []catalog.Kind{catalog.Speech}}, t0.Add(2*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(saved.Disabled, []string{"openrouter:krea/k3-edit"}) || len(saved.Restored) != 0 {
+		t.Fatalf("disabled %v, restored %v", saved.Disabled, saved.Restored)
+	}
+	for id, want := range map[string]bool{
+		"openrouter:elevenlabs/eleven-v4": false,
+		"openrouter:sesame/csm-1b":        false,
+		"openrouter:vendor/old-voice":     true,
+	} {
+		var off bool
+		if err := store.pool.QueryRow(ctx, `SELECT disabled_at IS NOT NULL FROM catalog_offer WHERE id = $1`, id).Scan(&off); err != nil || off != want {
+			t.Errorf("%s disabled %v, want %v (%v)", id, off, want, err)
+		}
+	}
+	var desc string
+	if err := store.pool.QueryRow(ctx, `SELECT description FROM catalog_model WHERE id = 'google/gemini-nano-banana-2.1'`).Scan(&desc); err != nil || desc != "refreshed" {
+		t.Errorf("the image was not refreshed: %q, %v", desc, err)
+	}
+}
+
 func TestCatalogRefusesToLoseMostOfOpenRouter(t *testing.T) {
 	store := catalogStore(t)
 	ctx := context.Background()
