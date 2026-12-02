@@ -1082,9 +1082,15 @@ models:
   # and bills its requests as S2.1 Pro. Fish's own free id,
   # fish-audio/s2.1-pro-free:free (turned off on 30 November), is not a free
   # variant of a listed model, so the sync takes it for none.
+  #
+  # S2.1 Pro and Drama 3 clone a voice from one clip sent with the run
+  # (input_references, #114); S2 Pro and S1 do not through OpenRouter. Fish
+  # asks for 10 to 30 s and publishes no limit; OpenRouter fetches up to
+  # 15 MiB.
   fish-audio/s2.1-pro:
     family: {id: fish-s, gen: "2.1", tier: pro, label: S2.1 Pro}
     price: {units: {input_text: byte}}
+    references: {audio: 1, audio_clip: {max_mb: 15}}
     speaking: {language_from: text}
   fish-audio/s2-pro:
     family: {id: fish-s, gen: "2", tier: pro, label: S2 Pro}
@@ -1097,6 +1103,7 @@ models:
     speaking: {languages: [ar, de, en, es, fr, it, ja, ko, nl, pl, pt, ru, zh], language_from: text}
   fish-audio/drama-3:
     price: {units: {input_text: byte}}
+    references: {audio: 1, audio_clip: {max_mb: 15}}
     speaking: {language_from: text}
 
   # Mistral: the language is the voice's. Through OpenRouter only the preset
@@ -1118,14 +1125,21 @@ models:
   # text (developers.heygen.com, read 2 December 2026). Turbo's limit is
   # OpenRouter's page; HeyGen and OpenRouter's guide say 10,000. Turbo's
   # :free variant is a free route of the same offer.
+  #
+  # Both clone a voice from one recording sent with the run (WAV or MP3, of
+  # which HeyGen uses the first 3 minutes), with a picture of the speaker's
+  # scene beside it if the person likes: the voice takes the room's sound. A
+  # picture without a recording is refused (#114).
   heygen/heygen-voice-1:
     family: {id: heygen-voice, gen: "1", tier: std, label: "1"}
+    references: {audio: 1, image: 1, image_needs_audio: true, audio_clip: {max_seconds: 180, max_mb: 15}}
     speaking:
       languages: [ar, be, bg, ca, cs, da, de, el, en, es, fa, fi, fil, fr, he, hi, hr, hu, id, it, ja, ko, mk, ms, nl, pl, pt, ro, ru, sk, sl, sr, sv, ta, th, tr, uk, vi, zh]
       language_from: setting
       max_chars: 10000
   heygen/heygen-voice-1-turbo:
     family: {id: heygen-voice, gen: "1", tier: turbo, label: 1 Turbo}
+    references: {audio: 1, image: 1, image_needs_audio: true, audio_clip: {max_seconds: 180, max_mb: 15}}
     speaking:
       languages: [ar, be, bg, ca, cs, da, de, el, en, es, fa, fi, fil, fr, he, hi, hr, hu, id, it, ja, ko, mk, ms, nl, pl, pt, ro, ru, sk, sl, sr, sv, ta, th, tr, uk, vi, zh]
       language_from: setting
@@ -1148,7 +1162,12 @@ models:
   # at BytePlus only. Its prompt describes a scene, timing included, so the
   # length does not follow from the text: the price is "up to" 120 s
   # (model_picks_length).
+  #
+  # It clones from up to 3 clips of up to 30 s and 10 MB each, named in the
+  # text as @Audio1 to @Audio3, or designs a voice from one picture alone,
+  # never both (BytePlus's seedaudio page; OpenRouter's guide, #114).
   bytedance-seed/seed-audio-1-0:
+    references: {audio: 3, image: 1, image_alone: true, audio_clip: {max_seconds: 30, max_mb: 10}}
     speaking:
       languages: [de, en, es, fil, fr, id, it, ja, ko, ms, nl, pl, pt, ru, sv, th, tr, vi, zh]
       language_from: text
@@ -1174,8 +1193,13 @@ models:
   # kana and Hangul included, as one (model-pricing, read 2 December 2026):
   # character_cjk2. Qwen3-TTS runs on Together, which says nothing of it;
   # counted the same, it errs on the dear side.
+  #
+  # Qwen3-TTS's one reference clip is OpenRouter's flag alone: Together
+  # documents no reference field, so cloning on it is experimental until a
+  # run shows it works (#114).
   qwen/qwen3-tts-1.7b:
     price: {units: {input_text: character_cjk2}}
+    references: {audio: 1, experimental: true, audio_clip: {max_mb: 15}}
     speaking: {languages: [de, en, es, fr, it, ja, ko, pt, ru, zh], language_from: text}
   qwen/qwen-audio-3.0-tts-plus:
     family: {id: qwen-audio-tts, gen: "3", tier: plus, label: 3.0 Plus}

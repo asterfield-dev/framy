@@ -256,6 +256,7 @@ func TestSpeechRefusedBeforeItIsSent(t *testing.T) {
 		{"a pace that is not a number", "Hi", map[string]any{"speed": "fast"}, nil},
 		{"a voice id that is not one", "Hi", map[string]any{"voice": "eve\",\"speed\":9"}, nil},
 		{"a voice that is not text", "Hi", map[string]any{"voice": 7}, nil},
+		{"a custom voice as a setting", "Hi", map[string]any{"voice": "k3m9x0qz"}, nil},
 		{"a setting it has no name for", "Hi", map[string]any{"instructions": "whisper"}, nil},
 		{"a file", "Hi", nil, []jobs.Input{photo(1)}},
 	} {
@@ -274,10 +275,11 @@ func TestSpeechRefusedBeforeItIsSent(t *testing.T) {
 	}
 }
 
-// The longest text goes in one request. And the voice is not held to the
-// catalog's list: a custom voice's id (#114) goes as it is.
-func TestSpeechTakesTheLongestTextAndAnyVoiceID(t *testing.T) {
-	for _, id := range []string{"EVE", "k3m9x0qz", "naksh", "my_voice-2"} {
+// The longest text goes in one request, with any of the built-in voices in
+// any case. A custom voice's id is no setting: it goes as the job's voice,
+// with the person's word (voices_test.go).
+func TestSpeechTakesTheLongestTextAndAnyBuiltInVoice(t *testing.T) {
+	for _, id := range []string{"EVE", "naksh", "Liora"} {
 		f := newFake(t)
 		f.on("POST /v1/tts", audio(mp3))
 		text := strings.Repeat("ы", maxSpeechChars)

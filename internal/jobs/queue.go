@@ -669,6 +669,9 @@ func (q *Queue) insert(ctx context.Context, tx pgx.Tx, n New, status Status) (in
 	if err := insertInputs(ctx, tx, id, n.UserID, n.Inputs); err != nil {
 		return 0, false, err
 	}
+	if err := insertVoice(ctx, tx, id, n); err != nil {
+		return 0, false, err
+	}
 	return id, true, nil
 }
 
@@ -722,19 +725,32 @@ func load(ctx context.Context, db querier, id int64) (Job, error) {
 	var chatID, messageID *int64
 	var dedupe, providerJobID, errClass, errText *string
 	var params, routes []byte
+	var consentBy, voiceID *int64
+	var consentAt *time.Time
+	var consentVersion, providerVoiceID *string
 	err := db.QueryRow(ctx, `
 		SELECT j.id, COALESCE(j.user_id, 0), j.surface, j.chat_id, j.message_id, j.dedupe_key, j.offer_id, j.model_id, j.provider, j.kind,
 		       j.prompt, j.settings, j.free, j.status, j.idempotency_key::text, j.submits, j.submitted_at, j.retry_at, j.provider_job_id,
 		       j.estimate_usd::float8, COALESCE((j.estimate->>'free')::boolean, false), j.actual_usd::float8, j.error_class, j.error, j.created_at,
-		       o.provider_model_id, o.name, o.input_modalities, o.params, o.routes
+		       o.provider_model_id, o.name, o.input_modalities, o.params, o.routes,
+		       jv.consent_by, jv.consent_at, jv.consent_version, v.id, v.provider_voice_id
 		FROM job j JOIN catalog_offer o ON o.id = j.offer_id
+		LEFT JOIN job_voice jv ON jv.job_id = j.id
+		LEFT JOIN voice v ON v.id = jv.voice_id
 		WHERE j.id=$1`, id).Scan(
 		&j.ID, &j.UserID, &j.Surface, &chatID, &messageID, &dedupe, &j.OfferID, &j.ModelID, &j.Provider, &j.Kind,
 		&j.Prompt, &j.Settings, &j.Free, &j.Status, &j.IdempotencyKey, &j.Submits, &j.SubmittedAt, &j.RetryAt, &providerJobID,
 		&j.EstimateUSD, &j.EstimateFree, &j.ActualUSD, &errClass, &errText, &j.CreatedAt,
-		&j.Offer.ProviderModelID, &j.Offer.Name, &j.Offer.InputModalities, &params, &routes)
+		&j.Offer.ProviderModelID, &j.Offer.Name, &j.Offer.InputModalities, &params, &routes,
+		&consentBy, &consentAt, &consentVersion, &voiceID, &providerVoiceID)
 	if err != nil {
 		return Job{}, fmt.Errorf("load job %d: %w", id, err)
+	}
+	if consentBy != nil && consentAt != nil && consentVersion != nil {
+		j.Consent = &Consent{By: *consentBy, At: *consentAt, Version: *consentVersion}
+	}
+	if voiceID != nil && providerVoiceID != nil {
+		j.Voice = &Voice{ID: *voiceID, ProviderVoiceID: *providerVoiceID}
 	}
 	j.ChatID, j.MessageID = deref(chatID), deref(messageID)
 	j.ProviderJobID, j.Error = deref(providerJobID), deref(errText)

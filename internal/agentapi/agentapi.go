@@ -417,6 +417,13 @@ var exitCodes = map[string]int{
 	"unsupported_type":     ExitRefused,
 	"video_too_long":       ExitRefused,
 	ErrWrongInputs:         ExitRefused,
+	"voice_consent":        ExitPerson,
+	"voice_in_use":         ExitRefused,
+	"voice_limit":          ExitRefused,
+	"voice_not_found":      ExitUsage,
+	"voice_paid_tier":      ExitMoney,
+	"voice_refused":        ExitRefused,
+	"voice_unknown":        ExitUsage,
 
 	// Sign-in (internal/auth).
 	ErrInitDataExpired: ExitPerson,
@@ -1173,6 +1180,14 @@ type RunRequest struct {
 	// Shown is what the agent saw in the plan. A run that resolves to a key
 	// needs it; ignored by quote.
 	Shown *Shown `json:"shown,omitempty"`
+	// CustomVoice is the id of a voice the person keeps (GET voices) that a
+	// voice run speaks with, on a model of the voice's provider.
+	CustomVoice int64 `json:"custom_voice,omitempty"`
+	// VoiceConsent is the consent_version of GET voices, sent once the
+	// person confirmed its wording: that the voice is theirs or that they
+	// may use it. A voice run that clones from a sound among its inputs, or
+	// speaks with a custom voice, is voice_consent without it.
+	VoiceConsent string `json:"voice_consent,omitempty"`
 }
 
 // QuoteRequest is the body of POST quote: a run, and optionally more models

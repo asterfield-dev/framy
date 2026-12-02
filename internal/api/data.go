@@ -516,6 +516,7 @@ func (d pgData) Remove(ctx context.Context, userID, id int64) error {
 		// it was.
 		for _, stmt := range []string{
 			`DELETE FROM job_input WHERE job_id = $1`,
+			`DELETE FROM job_voice WHERE job_id = $1`,
 			dropRuns + `job_id = $1`,
 			keepOpenRuns + `job_id = $1`,
 			`UPDATE site_delivery SET message_id = NULL WHERE job_id = $1`,
@@ -578,6 +579,8 @@ func (d pgData) Forget(ctx context.Context, userID int64) error {
 			dropRuns + `job_id IN (SELECT id FROM job WHERE user_id = $1)`,
 			keepOpenRuns + `job_id IN (SELECT id FROM job WHERE user_id = $1)`,
 			`DELETE FROM job_input WHERE job_id IN (SELECT id FROM job WHERE user_id = $1)`,
+			`DELETE FROM job_voice WHERE job_id IN (SELECT id FROM job WHERE user_id = $1)`,
+			`DELETE FROM voice WHERE user_id = $1`,
 			`UPDATE site_delivery SET message_id = NULL WHERE job_id IN (SELECT id FROM job WHERE user_id = $1) AND message_id IS NOT NULL`,
 			`DELETE FROM connection WHERE user_id = $1`,
 			`DELETE FROM oauth_state WHERE user_id = $1`,

@@ -57,9 +57,9 @@ const languageKey = "language"
 // formatKey is the speech API's response_format.
 const formatKey = "response_format"
 
-// speechReserved are the fields framy fills itself, or does not send yet:
-// input_references is voice cloning (#114), and output_delivery would turn
-// the sound into a link framy does not fetch.
+// speechReserved are the fields framy fills itself, or does not send:
+// input_references are the run's files (references), and output_delivery
+// would turn the sound into a link framy does not fetch.
 var speechReserved = map[string]bool{
 	"model": true, "input": true, "provider": true, "input_references": true, "output_delivery": true,
 	"user": true, "stream": true, "session_id": true, "trace": true,
@@ -159,8 +159,9 @@ type speechCall struct {
 //
 // The text goes as input; voice, speed, instructions and any setting the
 // routes list go as fields of the same name; the language goes to the
-// options of the routes whose upstream takes it, and nowhere else.
-// References (input_references, #114) are not sent yet.
+// options of the routes whose upstream takes it, and nowhere else. The
+// run's files go as input_references (references): the sounds the voice is
+// cloned from, and a picture.
 func speechRequest(j jobs.Job, now time.Time) (speechCall, error) {
 	of := j.Offer
 	if of.ProviderModelID == "" {
@@ -169,8 +170,15 @@ func speechRequest(j jobs.Job, now time.Time) (speechCall, error) {
 	if strings.TrimSpace(j.Prompt) == "" {
 		return speechCall{}, refused("the text is empty")
 	}
-	if len(j.Inputs) > 0 {
-		return speechCall{}, refused("framy does not send reference sounds to a voice model yet")
+	if err := jobs.CheckVoice(j); err != nil {
+		return speechCall{}, err
+	}
+	if j.Voice != nil {
+		return speechCall{}, refused("OpenRouter keeps no voice of the person's; a voice is cloned from a clip sent with the run")
+	}
+	refs, sounds, pictures, err := references(of, j.Inputs, j.Prompt)
+	if err != nil {
+		return speechCall{}, err
 	}
 	fields := map[string]any{}
 	var lang, asked string
@@ -214,8 +222,15 @@ func speechRequest(j jobs.Job, now time.Time) (speechCall, error) {
 	}
 	fields[formatKey] = call.format
 
+	if len(refs) > 0 && fields["voice"] != nil {
+		// HeyGen, Qwen3-TTS and Seed Audio refuse a voice beside a
+		// reference (OpenRouter's speech list: references excluded): the
+		// clip is the voice.
+		return speechCall{}, refused("a run that sends a clip or a picture of the voice names no voice besides")
+	}
+
 	model, only := of.ProviderModelID, routes
-	if r, ok := freeVoice(routes, now); ok {
+	if r, ok := freeVoice(routes, now, sounds, pictures); ok {
 		// The estimate showed the run free: it goes to the free id, on the
 		// one upstream that serves it.
 		model, only, call.free = r.Free.Model, []catalog.Route{r}, true
@@ -223,6 +238,9 @@ func speechRequest(j jobs.Job, now time.Time) (speechCall, error) {
 	body := map[string]any{"model": model, "input": j.Prompt}
 	for _, name := range slices.Sorted(maps.Keys(fields)) {
 		body[name] = fields[name]
+	}
+	if len(refs) > 0 {
+		body["input_references"] = refs
 	}
 	// OpenRouter tries the cheapest route first, as the estimate assumes.
 	prefs := map[string]any{"sort": "price"}
@@ -317,15 +335,108 @@ func speechFormat(offer, asked string, routes []catalog.Route) (string, []catalo
 }
 
 // freeVoice is the route whose free variant takes the run, by the estimate's
-// rule (price.FreeRoute, which takes a voice from words alone), among the
-// routes that take its settings.
-func freeVoice(routes []catalog.Route, now time.Time) (catalog.Route, bool) {
+// rule (price.FreeRoute): one whose variant takes the run's sounds and
+// pictures, if it has any, among the routes that take its settings.
+func freeVoice(routes []catalog.Route, now time.Time, sounds, pictures int) (catalog.Route, bool) {
 	for _, r := range routes {
-		if r.Free.Live(now) {
+		if r.Free.Live(now) && (sounds == 0 || slices.Contains(r.Free.Inputs, "audio")) &&
+			(pictures == 0 || slices.Contains(r.Free.Inputs, "image")) {
 			return r, true
 		}
 	}
 	return catalog.Route{}, false
+}
+
+// Limits of input_references, OpenRouter's (its text to speech guide, read
+// 2 December 2026): one to three sounds and one picture, a link up to 2,048
+// characters, which OpenRouter downloads and hands on as bytes. The model's
+// own limits (how many, how long) are the overlay's, checked before the job
+// is made (catalog.InputsOf).
+const (
+	maxReferenceSounds   = 3
+	maxReferencePictures = 1
+	maxReferenceLink     = 2048
+)
+
+// audioPlaceholder is how a text names a clip of Seed Audio's: @Audio1 to
+// @Audio3.
+var audioPlaceholder = regexp.MustCompile(`@Audio([0-9]+)`)
+
+// referenceFormats are the formats of the sounds framy keeps (MP3 as it
+// came, any other as a WAV: internal/media), by media type.
+var referenceFormats = map[string]string{"audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav"}
+
+// references are a voice run's files as input_references, in the order the
+// job takes them: the sounds the voice is cloned from, which Seed Audio
+// numbers @Audio1 to @Audio3 in the text by that order, then a picture
+// (HeyGen's scene, or Seed Audio's voice from a picture). Each goes as its
+// presigned link, which OpenRouter fetches, or as the data URL a test
+// makes. What OpenRouter or the model would refuse is refused here: a kind
+// of file the model does not take, more than OpenRouter takes, a sound of a
+// format framy does not keep, and with several clips a text that leaves one
+// unnamed or names one that is not sent (Seed Audio's 400).
+func references(of catalog.Offer, inputs []jobs.Input, text string) (refs []map[string]any, sounds, pictures int, err error) {
+	takes := func(kind string) bool { return slices.Contains(of.InputModalities, kind) }
+	var images []map[string]any
+	for i, in := range inputs {
+		link := map[string]any{}
+		switch {
+		case strings.HasPrefix(in.URL, "data:"):
+			link["data"] = in.URL
+		case len(in.URL) > maxReferenceLink || !strings.HasPrefix(in.URL, "https://") && !strings.HasPrefix(in.URL, "http://"):
+			return nil, 0, 0, refused("input %d has no link OpenRouter can fetch", i+1)
+		default:
+			link["url"] = in.URL
+		}
+		switch kind, _, _ := strings.Cut(in.ContentType, "/"); kind {
+		case "audio":
+			if !takes("audio") {
+				return nil, 0, 0, refused("%s clones no voice from a clip", of.ID)
+			}
+			format, ok := referenceFormats[in.ContentType]
+			if !ok {
+				return nil, 0, 0, refused("input %d is a sound of %s, and a clip goes as MP3 or WAV", i+1, in.ContentType)
+			}
+			link["format"] = format
+			refs = append(refs, map[string]any{"type": "input_audio", "input_audio": link})
+			sounds++
+		case "image":
+			if !takes("image") {
+				return nil, 0, 0, refused("%s takes no picture", of.ID)
+			}
+			// image_url takes a link or a data URL, under url.
+			u, _ := link["url"].(string)
+			if d, ok := link["data"].(string); ok {
+				u = d
+			}
+			images = append(images, map[string]any{"type": "image_url", "image_url": map[string]any{"url": u}})
+			pictures++
+		default:
+			return nil, 0, 0, refused("input %d is a %s, and a voice takes sounds and a picture", i+1, in.ContentType)
+		}
+	}
+	switch {
+	case sounds > maxReferenceSounds:
+		return nil, 0, 0, refused("OpenRouter takes at most %d clips of a voice, and the run has %d", maxReferenceSounds, sounds)
+	case pictures > maxReferencePictures:
+		return nil, 0, 0, refused("OpenRouter takes at most %d picture beside a voice, and the run has %d", maxReferencePictures, pictures)
+	}
+	if sounds > 1 {
+		named := map[int]bool{}
+		for _, m := range audioPlaceholder.FindAllStringSubmatch(text, -1) {
+			n, _ := strconv.Atoi(m[1])
+			if n < 1 || n > sounds {
+				return nil, 0, 0, refused("the text names %s, and the run sends %d clips", m[0], sounds)
+			}
+			named[n] = true
+		}
+		for n := 1; n <= sounds; n++ {
+			if !named[n] {
+				return nil, 0, 0, refused("with several clips the text names each where its voice speaks, and @Audio%d is not named", n)
+			}
+		}
+	}
+	return append(refs, images...), sounds, pictures, nil
 }
 
 // submitSpeech reads a voice. OpenRouter answers with the sound itself and

@@ -362,3 +362,41 @@ func (s *Store) probeResult(ctx context.Context, a *Asset, path string) {
 	}
 	a.Width, a.Height, a.Seconds, a.FPS, a.Audio = v.Width, v.Height, v.Seconds, v.FPS, v.Audio
 }
+
+// ErrNotSound: the file is not a sound.
+var ErrNotSound = errors.New("the file is not a sound")
+
+// Sound reads a sound of the person's, at most limit bytes, for a provider
+// that takes it inline: the recordings a voice is made of (internal/voices).
+// The asset carries its length as ffprobe read it, 0 when it is not known.
+// ErrNotFound for anyone else's, ErrNotSound for a file that is not a sound,
+// ErrTooBig for one over limit.
+func (s *Store) Sound(ctx context.Context, userID, assetID, limit int64) (Asset, []byte, error) {
+	a := Asset{ID: assetID, UserID: userID}
+	err := s.pool.QueryRow(ctx, `
+		SELECT kind, object_key, content_type, bytes, COALESCE(seconds, 0) FROM asset WHERE id=$1 AND user_id=$2`,
+		assetID, userID).Scan(&a.Kind, &a.Key, &a.ContentType, &a.Bytes, &a.Seconds)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return Asset{}, nil, ErrNotFound
+	case err != nil:
+		return Asset{}, nil, err
+	case !strings.HasPrefix(a.ContentType, "audio/"):
+		return Asset{}, nil, ErrNotSound
+	case a.Bytes > limit:
+		return Asset{}, nil, ErrTooBig
+	}
+	r, err := s.bucket.Get(ctx, a.Key)
+	if err != nil {
+		return Asset{}, nil, err
+	}
+	defer r.Close()
+	data, err := io.ReadAll(io.LimitReader(r, limit+1))
+	switch {
+	case err != nil:
+		return Asset{}, nil, err
+	case int64(len(data)) > limit:
+		return Asset{}, nil, ErrTooBig
+	}
+	return a, data, nil
+}

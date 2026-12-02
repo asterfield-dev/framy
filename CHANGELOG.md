@@ -132,6 +132,28 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   header is put in one. A cost that never comes is logged and counted in
   `framy_speech_cost_missing_total`, and a voice that could not be kept
   says why the copy failed.
+- **Voice cloning, on the server (#114).** A voice run can speak with a
+  voice that is not the model's own, and only with the person's word that
+  the voice is theirs or that they have permission to use it. The word is
+  versioned, kept on the job (who, when, which wording), and asked for by
+  the queue itself, so no surface can skip it; a run or a new voice without
+  it is `422 voice_consent`, with the wording to show. On OpenRouter the
+  run's sounds and a picture go as `input_references`: HeyGen Voice 1 and
+  1 Turbo (one clip, and a scene picture with it), Fish S2.1 Pro and
+  Drama 3 (one clip), Seed Audio 1.0 (up to three clips named `@Audio1` to
+  `@Audio3` in the text, or a picture alone) and Qwen3-TTS 1.7B (one clip,
+  experimental); what each takes is overlay data. At AI Studio a voice is
+  made once from 10 to 30 s of the speaker and their reading of Google's
+  consent sentence, on a paid project only, and kept until a year after its
+  last use; deleting it deletes it at Google. A SpaceXSI custom voice is
+  brought by its id, checked on the person's key. `GET`, `POST` and
+  `DELETE /api/voices` (and the same under `/api/agent/v1/voices`) list,
+  make and delete them, and a run names one as `custom_voice`. Voice runs
+  stay off until the site (#116) and the CLI (#117) show them. Cloning
+  costs what the run costs: no model bills a clone apart, and an estimate
+  with reference sounds stays "about". The `voice` setting of SpaceXSI's
+  own offer now takes only its 28 voices: a custom voice goes as a kept
+  voice, with the word.
 
 - **Voice samples (#115).** framy keeps a short recording of each voice of
   each voice model in R2 and serves it itself, so the picker and the CLI
@@ -204,6 +226,10 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   before it names none of them.
 - `046_voice_sample_group_valid.sql`: validates the three checks, which
   does not block writes.
+- `047_voice.sql`: two new tables, `voice` (a person's voices at Google
+  and SpaceXSI, with the word for each and its day) and `job_voice` (the
+  word a voice run went with, and its kept voice). Nothing existing
+  changes, so a release before it runs beside it.
 
 ## v0.1.0-alpha.14 - 2026-12-02
 

@@ -156,6 +156,11 @@ func (q *Queue) work(ctx context.Context, id int64) error {
 		}
 		j.Inputs = inputs
 	}
+	// No surface may have a voice cloned without the person's word for it.
+	var pe *Error
+	if err := CheckVoice(j); errors.As(err, &pe) {
+		return q.end(ctx, j.ID, ending{status: Failed, class: pe.Class, msg: pe.Error()})
+	}
 	return q.submit(ctx, p, j)
 }
 
@@ -515,6 +520,11 @@ func (q *Queue) end(ctx context.Context, id int64, e ending) error {
 			return err
 		}
 		ended = true
+		if e.status == Done && kind == string(catalog.Speech) {
+			if err := touchVoice(ctx, tx, id); err != nil {
+				return fmt.Errorf("job %d: the day of its voice: %w", id, err)
+			}
+		}
 		return q.wake(ctx, tx, userID, stack)
 	})
 	if err != nil || !ended {

@@ -177,9 +177,10 @@ models:
   # tags are billed, and a price too low must not be shown (docs/design.md,
   # Voice).
   #
-  # voice lists the 28 built-in voices of docs.grok.com's voice page; the
-  # adapter does not hold a voice to this list, so a custom voice's id
-  # (8 lowercase letters and digits, from the console) goes as it is (#114).
+  # voice lists the 28 built-in voices of docs.grok.com's voice page, and
+  # the adapter holds the setting to them: a custom voice's id (8 lowercase
+  # letters and digits, from the console) goes as a voice the person added
+  # in framy with their consent (internal/voices, #114).
   # language is required by the API: auto, or one of the 20 tags of its TTS
   # guide, which any voice speaks. format leaves out pcm, mulaw and alaw:
   # they have no header, so the result could not be played or kept as a

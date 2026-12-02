@@ -84,8 +84,11 @@ func speechFor(j jobs.Job) (speechPlan, error) {
 	if strings.TrimSpace(j.Prompt) == "" {
 		return speechPlan{}, refused("the text is empty")
 	}
+	if err := jobs.CheckVoice(j); err != nil {
+		return speechPlan{}, err
+	}
 	if len(j.Inputs) > 0 {
-		return speechPlan{}, refused("%s takes no files, only the text", of.ID)
+		return speechPlan{}, refused("%s takes no files, only the text; a voice of the person's is made first (voices)", of.ID)
 	}
 	var voice, second, direction string
 	for _, name := range slices.Sorted(maps.Keys(j.Settings)) {
@@ -114,6 +117,18 @@ func speechFor(j jobs.Job) (speechPlan, error) {
 		default:
 			return speechPlan{}, refused("framy does not send %s to Gemini yet", name)
 		}
+	}
+	if j.Voice != nil {
+		// A voice of the person's, kept in their key's project.
+		switch {
+		case voice != "":
+			return speechPlan{}, refused("the run names a voice of the model's and one of the person's; it speaks with one")
+		case second != "":
+			return speechPlan{}, refused("Google speaks a dialogue with its own voices only, not with a voice of the person's")
+		case !IsVoiceID(j.Voice.ProviderVoiceID):
+			return speechPlan{}, refused("the person's voice has no id Gemini knows")
+		}
+		voice = j.Voice.ProviderVoiceID
 	}
 	if voice == "" {
 		return speechPlan{}, refused("the run names no voice, and Gemini has none of its own to speak with")

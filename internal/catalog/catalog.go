@@ -417,6 +417,16 @@ type References struct {
 	// the maker makes those at fewer lengths than from words: Gemini Omni 1.2
 	// at 3 to 10 s, where words go to 15.
 	FrameDurations []float64 `json:"frame_durations,omitempty" yaml:"frame_durations,omitempty"`
+	// Of a voice model (docs/design.md, Voice): ImageNeedsAudio, a picture
+	// goes only beside a sound, as HeyGen Voice's scene image sets the room
+	// a cloned voice speaks in; ImageAlone, a picture goes only without
+	// sounds, as Seed Audio designs a voice from a picture alone.
+	ImageNeedsAudio bool `json:"image_needs_audio,omitempty" yaml:"image_needs_audio,omitempty"`
+	ImageAlone      bool `json:"image_alone,omitempty" yaml:"image_alone,omitempty"`
+	// Experimental: OpenRouter lists the references, and no run has shown
+	// that the upstream takes them, as Qwen3-TTS on Together (2 December
+	// 2026). The picker says so.
+	Experimental bool `json:"experimental,omitempty" yaml:"experimental,omitempty"`
 }
 
 // Clip bounds the attached videos or sounds of one run: the seconds and the

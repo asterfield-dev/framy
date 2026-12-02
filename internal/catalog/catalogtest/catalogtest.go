@@ -174,7 +174,12 @@ func Runs(v catalog.Vocabulary, m catalog.Model, of catalog.Offer) []Case {
 		switch r {
 		case catalog.RoleRef:
 			if in.Images != nil && in.Images.Refs > 0 && !slices.ContainsFunc(base, func(f catalog.RunFile) bool { return f.Role == catalog.RoleStart }) {
-				out = append(out, with("ref image", nil, role(Picture, r)))
+				if in.Images.NeedsAudio && in.Audio != nil {
+					// HeyGen's scene goes with a sound of the voice.
+					out = append(out, with("ref image", nil, role(Sound, r), role(Picture, r)))
+				} else {
+					out = append(out, with("ref image", nil, role(Picture, r)))
+				}
 			}
 			if in.Videos != nil && in.Videos.Role == catalog.RoleReference && !hasFrame(base) {
 				out = append(out, with("ref video", nil, role(Clip, r)))
@@ -281,6 +286,10 @@ func Job(r catalog.Resolved, run catalog.Run, i int) jobs.Job {
 		j.Inputs = append(j.Inputs, jobs.Input{
 			ContentType: types[f.Media], URL: "https://files.example/" + f.Media + strconv.Itoa(n), Bytes: f.Bytes,
 		})
+	}
+	if jobs.Clones(j.Inputs) {
+		// A voice cloned from a sound goes with the person's word for it.
+		j.Consent = &jobs.Consent{By: j.UserID, At: When, Version: "test"}
 	}
 	return j
 }

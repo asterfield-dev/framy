@@ -24,6 +24,7 @@ import (
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/price"
+	"github.com/asterfield-dev/framy/internal/voices"
 	"github.com/asterfield-dev/framy/internal/web"
 )
 
@@ -78,6 +79,15 @@ type createRequest struct {
 	// run continues, on the model that made it, where the catalog says the
 	// model continues one (continue in its traits). 0 for none.
 	Continues int64 `json:"continues"`
+	// CustomVoice is the id of a voice the person keeps (GET /api/voices)
+	// that a voice run speaks with, on a model of the voice's provider. 0
+	// for none.
+	CustomVoice int64 `json:"custom_voice"`
+	// VoiceConsent is the consent_version of the wording the person
+	// confirmed: that the voice is theirs or that they may use it. A voice
+	// run that clones from a sound among its inputs, or speaks with a
+	// custom voice, is refused with 422 voice_consent without it.
+	VoiceConsent string `json:"voice_consent"`
 }
 
 // create answers POST /api/jobs: 202 with the job at once. The run happens
@@ -189,7 +199,7 @@ type connList struct {
 func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *connList) (prepared, *apiError, error) {
 	ctx := r.Context()
 	m, offer, err := a.cfg.Store.Offer(ctx, req.Offer)
-	if err == nil && offer.Kind == catalog.Speech {
+	if err == nil && offer.Kind == catalog.Speech && !a.cfg.VoiceRuns {
 		// The site runs no voice yet (#116).
 		err = db.ErrNoOffer
 	}
@@ -267,6 +277,9 @@ func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *con
 	if req.Surface == string(jobs.MiniApp) {
 		p.n.Surface = jobs.MiniApp
 	}
+	if aerr := a.voiceOf(r, user, req, offer, inputs, &p.n); aerr != nil {
+		return prepared{}, aerr, nil
+	}
 	estimate := p.priceWith(settings)
 	p.n.Estimate = &estimate
 	return p, nil, nil
@@ -329,6 +342,11 @@ func (a *API) refusal(err error) *apiError {
 		return e
 	case errors.Is(err, jobs.ErrNoInput):
 		return newError(http.StatusUnprocessableEntity, codeUnknownInput, "an input is not one of your files")
+	case errors.Is(err, jobs.ErrNoConsent):
+		return newError(http.StatusUnprocessableEntity, codeVoiceConsent, jobs.ErrNoConsent.Error()).
+			with("consent_version", voices.ConsentVersion)
+	case errors.Is(err, jobs.ErrNoVoice):
+		return newError(http.StatusNotFound, codeVoiceNotFound, "no such voice of yours at this model's provider, or it expired")
 	}
 	return nil
 }

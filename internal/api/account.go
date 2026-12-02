@@ -300,6 +300,11 @@ func (a *API) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	if !a.deleteFiles(ctx, w, user, a.now()) {
 		return
 	}
+	// The voices made at Google go there too, while the person's key is
+	// still kept; Forget deletes their rows with the keys.
+	if a.cfg.Voices != nil {
+		a.cfg.Voices.DeleteAll(ctx, user)
+	}
 	switch err := a.data.Forget(ctx, user); {
 	case errors.Is(err, ErrActive):
 		newError(http.StatusConflict, codeJobsActive, "a job is still queued or running; stop it or wait for it first").write(w)

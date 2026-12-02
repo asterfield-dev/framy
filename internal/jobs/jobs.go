@@ -106,6 +106,13 @@ type New struct {
 	// each of its jobs, so a repeat of its Idempotency-Key with another
 	// request can be told from a retry.
 	RequestDigest string
+	// Voice is the id of a voice the person keeps at the offer's provider
+	// that a voice run speaks with (framy.voice), 0 for none.
+	Voice int64
+	// Consent is the person's word that the voice of a voice run that
+	// clones a sound among its files, or speaks with Voice, is theirs or
+	// that they may use it. Such a job is not made without it (voice.go).
+	Consent *Consent
 }
 
 // TelegramUpdate is the dedupe key of a job a Telegram update starts.
@@ -150,6 +157,11 @@ type Job struct {
 	// Inputs are the files the run takes, found by Config.Inputs just before
 	// the paid request.
 	Inputs []Input
+	// Voice is the stored voice a voice run speaks with, nil for none; and
+	// Consent the person's word for it, or for the sound among Inputs it
+	// clones (voice.go).
+	Voice   *Voice
+	Consent *Consent
 }
 
 // Input is a file a run takes, such as a photo to edit: a link the provider
