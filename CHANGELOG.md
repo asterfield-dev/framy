@@ -11,6 +11,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.16 - 2026-12-02
+
 ### Added
 
 - **Qwen-Audio 3.1 voices.** Alibaba's Qwen-Audio 3.1 Plus and 3.1 Flash,
@@ -49,6 +51,16 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - The samples of a voice that failed to load are asked again a minute
   later, not on every render: the page asked for them without end and
   never settled.
+
+### Known Limitations
+
+- Qwen-Audio 3.1 Flash's price before a run counts 12.5 audio tokens a
+  second, the figure Alibaba gives for its realtime Qwen-Audio models and
+  two resellers give for 3.1 Flash; Alibaba's own row names none. The
+  first runs' usage is checked against it.
+- A voice of the person's is kept for a model, not for a take: two takes
+  on one model that speak with voices of the person's speak with the same
+  one.
 
 ## v0.1.0-alpha.15 - 2026-12-02
 
