@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -598,4 +599,114 @@ func TestEveryRequestSaysWhetherItSendsTheToken(t *testing.T) {
 	if err := c.Do(ctx, Request{Method: http.MethodGet, Path: "/x", Auth: Bearer}, nil); err != nil || auth.Load() != "Bearer fy_test" {
 		t.Errorf("Bearer: %v, %q", err, auth.Load())
 	}
+}
+
+// TestContentGoesWholeOnEveryAttempt sends a raw body to a PUT that fails
+// once: the retry opens the content again and sends all of it, with its
+// length and type, and no JSON body or token goes to another origin.
+func TestContentGoesWholeOnEveryAttempt(t *testing.T) {
+	var mu sync.Mutex
+	var got []string
+	var lengths []int64
+	bucket := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b := new(strings.Builder)
+		_, _ = io.Copy(b, r.Body)
+		mu.Lock()
+		got = append(got, r.Header.Get("Content-Type")+" "+r.Header.Get("Authorization")+" "+b.String())
+		lengths = append(lengths, r.ContentLength)
+		n := len(got)
+		mu.Unlock()
+		if n == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer bucket.Close()
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	c := newTest(t, srv, "dev", &sleeps{})
+	c.http = bucket.Client()
+	opened := 0
+	content := &Content{Type: "video/mp4", Length: 5, Open: func() (io.ReadCloser, error) {
+		opened++
+		return io.NopCloser(strings.NewReader("12345")), nil
+	}}
+	err := c.Do(context.Background(), Request{Method: http.MethodPut, Path: bucket.URL + "/incoming/1/t?X-Sig=s", Auth: Anonymous, Content: content}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opened != 2 || len(got) != 2 || got[1] != "video/mp4  12345" || lengths[1] != 5 {
+		t.Errorf("opened %d, sent %q with lengths %v", opened, got, lengths)
+	}
+
+	// An empty file goes as a body of 0 bytes, not of unknown length.
+	got, lengths = nil, nil
+	empty := &Content{Type: "image/png", Open: func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader("")), nil }}
+	_ = c.Do(context.Background(), Request{Method: http.MethodPut, Path: bucket.URL + "/x", Auth: Anonymous, Content: empty}, nil)
+	if len(lengths) == 0 || lengths[0] != 0 {
+		t.Errorf("lengths %v", lengths)
+	}
+
+	// A body and content together are the CLI's bug.
+	err = c.Do(context.Background(), Request{Method: http.MethodPost, Path: "/x", Auth: Bearer, Body: 1, Content: content}, nil)
+	if !IsCode(err, agentapi.ErrLocal) {
+		t.Errorf("err %v", err)
+	}
+	// Content that cannot be opened fails before anything is sent.
+	broken := &Content{Open: func() (io.ReadCloser, error) { return nil, errors.New("gone") }}
+	err = c.Do(context.Background(), Request{Method: http.MethodPut, Path: bucket.URL + "/y", Auth: Anonymous, Content: broken}, nil)
+	if !IsCode(err, agentapi.ErrLocal) || !strings.Contains(err.Error(), "gone") {
+		t.Errorf("err %v", err)
+	}
+}
+
+// TestALinkThatFailsNamesItsOwnHost: a presigned link that does not answer,
+// or not in time, is the bucket's failure, and the message names the
+// bucket, not framy.
+func TestALinkThatFailsNamesItsOwnHost(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	var hold atomic.Bool
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			if !hold.Load() {
+				conn.Close() // no answer at all
+				continue
+			}
+			go func() { // an answer that never comes
+				_, _ = io.Copy(io.Discard, conn)
+				conn.Close()
+			}()
+		}
+	}()
+	s := &sleeps{}
+	c, err := New(Config{BaseURL: srv.URL, Version: "dev", Sleep: s.sleep,
+		HTTP: &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bucket, framy := ln.Addr().String(), srv.Listener.Addr().String()
+	link := "http://" + bucket + "/files/5?X-Amz-Signature=secret"
+	check := func(err error) {
+		t.Helper()
+		var ce *Error
+		if !errors.As(err, &ce) || !strings.Contains(ce.Message, bucket) || strings.Contains(ce.Message, framy) || strings.Contains(ce.Message, "secret") {
+			t.Errorf("error %v", err)
+		}
+	}
+	_, err = c.Open(context.Background(), Request{Auth: Anonymous, Method: http.MethodGet, Path: link})
+	check(err)
+	hold.Store(true)
+	_, err = c.Open(context.Background(), Request{Auth: Anonymous, Method: http.MethodGet, Path: link, Timeout: 50 * time.Millisecond})
+	check(err)
 }

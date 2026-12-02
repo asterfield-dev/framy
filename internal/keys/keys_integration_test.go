@@ -1434,3 +1434,86 @@ func TestNothingItLogsHoldsAKey(t *testing.T) {
 	}
 	assertNoneWritten(t, logs.String(), storedForms(t, pool))
 }
+
+// aJobOf inserts a queued job of user at provider, for Track to send.
+func aJobOf(t *testing.T, pool *pgxpool.Pool, user int64, provider string, isFree bool) jobs.Job {
+	t.Helper()
+	ctx := context.Background()
+	model := "test/" + provider
+	if _, err := pool.Exec(ctx, `INSERT INTO catalog_model (id, kind, name, maker, free) VALUES ($1, 'image', 'Test', 'test', false)
+		ON CONFLICT (id) DO NOTHING`, model); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO catalog_offer (id, model_id, provider, provider_model_id, name, input_modalities, params, routes, fetched_at)
+		VALUES ($2 || ':' || $1, $1, $2, $1, 'Test', '{text}', '{}', '[]', now()) ON CONFLICT (id) DO NOTHING`, model, provider); err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	err := pool.QueryRow(ctx, `
+		INSERT INTO job (user_id, surface, offer_id, model_id, provider, kind, prompt, settings, free, status, queued_at)
+		VALUES ($1, 'cli', $2 || ':' || $3, $3, $2, 'image', 'x', '{}', $4, 'queued', now()) RETURNING id`,
+		user, provider, model, isFree).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return jobs.Job{ID: id, UserID: user, Provider: provider, Free: isFree}
+}
+
+func keyLast4Of(t *testing.T, pool *pgxpool.Pool, job int64) *string {
+	t.Helper()
+	var last4 *string
+	if err := pool.QueryRow(context.Background(), `SELECT key_last4 FROM job WHERE id = $1`, job).Scan(&last4); err != nil {
+		t.Fatal(err)
+	}
+	return last4
+}
+
+// A job keeps the last four of the key it was sent with, whatever the
+// call answered: a key that replaces it later is not the one that paid.
+// A free job and a job no key went out for keep none.
+func TestAJobKeepsTheKeyItWasSentWith(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	p := newProviders(t, annOpenAI, evesOpenAI)
+	svc, _ := newService(t, pool, testKEK(t, 1), p)
+	if _, err := svc.Save(ctx, ann, catalog.OpenAI, annOpenAI); err != nil {
+		t.Fatal(err)
+	}
+	adapter := &providerFunc{svc: svc}
+	tracked := svc.Track(adapter)
+	adapter.submit = func(context.Context, string) (jobs.Submission, error) {
+		return jobs.Submission{Outcome: &jobs.Outcome{}}, nil
+	}
+	first := aJobOf(t, pool, ann, catalog.OpenAI, false)
+	if _, err := tracked.Submit(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	if got := keyLast4Of(t, pool, first.ID); got == nil || *got != annOpenAI[len(annOpenAI)-4:] {
+		t.Errorf("first: %v", got)
+	}
+	if _, err := svc.Save(ctx, ann, catalog.OpenAI, evesOpenAI); err != nil {
+		t.Fatal(err)
+	}
+	adapter.submit = func(context.Context, string) (jobs.Submission, error) {
+		return jobs.Submission{}, &jobs.Error{Class: jobs.Moderation}
+	}
+	second := aJobOf(t, pool, ann, catalog.OpenAI, false)
+	_, _ = tracked.Submit(ctx, second)
+	if got := keyLast4Of(t, pool, second.ID); got == nil || *got != evesOpenAI[len(evesOpenAI)-4:] {
+		t.Errorf("second: %v", got)
+	}
+	if got := keyLast4Of(t, pool, first.ID); *got != annOpenAI[len(annOpenAI)-4:] {
+		t.Errorf("the first took the new key: %v", *got)
+	}
+	free := aJobOf(t, pool, ann, catalog.OpenAI, true)
+	_, _ = tracked.Submit(ctx, free)
+	if got := keyLast4Of(t, pool, free.ID); got != nil {
+		t.Errorf("free: %v", *got)
+	}
+	// No key of the person's at the provider: nothing went out on one.
+	gemini := aJobOf(t, pool, ann, catalog.Gemini, false)
+	_, _ = tracked.Submit(ctx, gemini)
+	if got := keyLast4Of(t, pool, gemini.ID); got != nil {
+		t.Errorf("no key: %v", *got)
+	}
+}

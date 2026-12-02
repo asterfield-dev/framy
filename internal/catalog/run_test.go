@@ -226,6 +226,30 @@ func TestResolveAFreeRun(t *testing.T) {
 	if _, err := v.Resolve(snap.Models, heygen, of, Run{Continues: "job-1", Free: plan}); fieldError(t, err).Code != CodeCannotContinue {
 		t.Fatalf("a free continuation: %v", err)
 	}
+
+	// A plan that fixes n fixes the results of a job, never count, the
+	// results of the run: count is the default's or the agent's.
+	mai := modelByID(t, snap, "microsoft/mai-image-2.6-flash")
+	maiOf := offerOf(t, mai, OpenRouter)
+	nPlan := fakePlan{fixed: map[string]any{"n": 1}}
+	for _, tc := range []struct {
+		fields map[string]any
+		want   string
+	}{
+		{nil, "1=default"},
+		{map[string]any{"count": 3.0}, "3=you"},
+	} {
+		r, err := v.Resolve(snap.Models, mai, maiOf, Run{Fields: tc.fields, Free: nPlan})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := resolved(r)["count"]; got != tc.want {
+			t.Errorf("free MAI, %v: count %q, want %q", tc.fields, got, tc.want)
+		}
+	}
+	if got := resolved(r)["count"]; got != "2=you" {
+		t.Errorf("free HeyGen: count %q", got)
+	}
 }
 
 // A continuation goes under the provider's setting, on a model that goes

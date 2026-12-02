@@ -5,6 +5,7 @@ package web
 import (
 	"bufio"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -27,6 +28,14 @@ import (
 // /cli/<version>/<name> and /cli/<version>/SHA256SUMS serve them. A stack
 // serves only the CLI of its own build, so a CLI and the API it was
 // installed from are one release, a test image from a dev commit included.
+// /install.sh and /install.ps1 install it, with the site's address and the
+// version written in.
+
+//go:embed install/install.sh
+var installSh string
+
+//go:embed install/install.ps1
+var installPS1 string
 
 // CLIConfig is where the builds are and what the server is.
 type CLIConfig struct {
@@ -50,6 +59,8 @@ type CLI struct {
 	release bool
 	files   map[string]cliFile
 	latest  []byte
+	// scripts are the installers by path, nil without SITE_URL.
+	scripts map[string][]byte
 }
 
 type cliFile struct {
@@ -63,12 +74,15 @@ type cliFile struct {
 // about 7 MB at the slowest speed worth waiting for.
 const cliDownloadMax = 10 * time.Minute
 
-// releaseVersion is a version the release workflow sets from a tag, as the
-// CLI reads one (client.IsVersion); anything else is a development build.
-var releaseVersion = regexp.MustCompile(`^\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z.-]+)?$`)
-
 // safeVersion is what may stand in a path of the site and in a script.
 var safeVersion = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$`)
+
+// scriptSite is a SITE_URL the installers may carry inside their quotes:
+// https, or http for localhost, a host of lowercase letters, digits, dots
+// and hyphens (an IDN as punycode), a port, and nothing else. A list of
+// what is allowed, since PowerShell also ends a quote at the typographic
+// quotes U+2018 to U+201B, which url.Parse lets through in a host.
+var scriptSite = regexp.MustCompile(`^(https://[a-z0-9.-]+|http://(localhost|127\.0\.0\.1))(:[0-9]{1,5})?$`)
 
 // sumsLine is a line of sha256sum's output; "*" marks binary mode.
 var sumsLine = regexp.MustCompile(`^([0-9a-f]{64}) [ *]([^/\\]+)$`)
@@ -87,8 +101,16 @@ func NewCLI(cfg CLIConfig) *CLI {
 	if c.version == "" {
 		c.version = "dev"
 	}
-	c.release = releaseVersion.MatchString(c.version)
-	files, release, err := loadCLI(cfg.Dir, c.version, strings.TrimRight(cfg.SiteURL, "/"))
+	c.release = agentapi.IsReleaseVersion(c.version)
+	site := strings.TrimRight(cfg.SiteURL, "/")
+	defer func() {
+		var err error
+		c.scripts, err = renderInstallers(site, c.version, c.release, c.files != nil)
+		if err != nil {
+			log.Warn("the installers are not served: "+agentapi.InstallShPath+" and "+agentapi.InstallPS1Path+" answer 503", "error", err)
+		}
+	}()
+	files, release, err := loadCLI(cfg.Dir, c.version, site)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		log.Info("no builds of the framy CLI: /cli/latest.json answers 404", "dir", cfg.Dir)
@@ -193,8 +215,34 @@ func hashFile(path string) (cliFile, error) {
 	return cliFile{path: path, sha256: hex.EncodeToString(h.Sum(nil)), size: info.Size(), mod: info.ModTime()}, nil
 }
 
+// renderInstallers writes the site's address, the version, whether it is
+// a release's (agentapi.IsReleaseVersion, the one definition both scripts
+// take) and whether there are builds into the installers. Without
+// SITE_URL there are none: a script that downloads from a guessed address
+// would install from wherever the request said it came from. Both values
+// stand inside the scripts' quotes, so both must match a list of what is
+// allowed: the address scriptSite and the version safeVersion.
+func renderInstallers(site, version string, release, builds bool) (map[string][]byte, error) {
+	switch {
+	case site == "":
+		return nil, errors.New("SITE_URL is not set")
+	case !scriptSite.MatchString(site):
+		return nil, fmt.Errorf("SITE_URL %q is not https://<host>[:<port>] with a host of a-z, 0-9, dots and hyphens (or http://localhost)", site)
+	case !safeVersion.MatchString(version):
+		return nil, fmt.Errorf("the version %q cannot stand in a script", version)
+	}
+	r := strings.NewReplacer("@FRAMY_SITE@", site, "@FRAMY_VERSION@", version,
+		"@FRAMY_RELEASE@", fmt.Sprint(release), "@FRAMY_BUILDS@", map[bool]string{true: "yes", false: "no"}[builds])
+	return map[string][]byte{
+		agentapi.InstallShPath:  []byte(r.Replace(installSh)),
+		agentapi.InstallPS1Path: []byte(r.Replace(installPS1)),
+	}, nil
+}
+
 // Mount registers the routes on s.
 func (c *CLI) Mount(s *Server) {
+	s.Handle("GET "+agentapi.InstallShPath, http.HandlerFunc(c.serveScript))
+	s.Handle("GET "+agentapi.InstallPS1Path, http.HandlerFunc(c.serveScript))
 	// latest.json and the files are one rate class: an install or an
 	// update asks for both.
 	s.Handle("GET "+agentapi.CLILatestPath, http.HandlerFunc(c.serveLatest), Limit(ClassCLI))
@@ -204,6 +252,21 @@ func (c *CLI) Mount(s *Server) {
 	// extension (docs/releases.md, The CLI on the Release).
 	s.Handle("GET "+agentapi.CLIFilesPath+"{version}/{name}", http.HandlerFunc(c.serveFile),
 		Limit(ClassCLI), Deadlines(10*time.Second, cliDownloadMax), PublicCache())
+}
+
+// serveScript serves an installer as text, so a browser shows it to read
+// before running.
+func (c *CLI) serveScript(w http.ResponseWriter, r *http.Request) {
+	body, ok := c.scripts[r.URL.Path]
+	if !ok {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = io.WriteString(w, "framy: this server has no SITE_URL an installer can carry, so it serves none\n")
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", cacheNoCache)
+	_, _ = w.Write(body)
 }
 
 func (c *CLI) serveLatest(w http.ResponseWriter, r *http.Request) {

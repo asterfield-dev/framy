@@ -85,3 +85,26 @@ func TestAPressIsQueuedWholeOrNotAtAll(t *testing.T) {
 		t.Errorf("%d jobs without a batch", n)
 	}
 }
+
+// A run of the agent API is a press of surface cli, and keeps whether it
+// asked for the DM; any other job (here a chat's) keeps deliver false.
+func TestARunOfTheAgentAPIKeepsDeliver(t *testing.T) {
+	q := admitQueue(t, refuseKey{suffix: "never"})
+	pool := testPool(t)
+	ctx := context.Background()
+	ns := press(alice, "agent", 2)
+	for i := range ns {
+		ns[i].Surface, ns[i].Deliver = CLI, true
+		ns[i].DedupeKey = fmt.Sprintf("agent:%d:k#%d", alice, i)
+	}
+	if _, created, err := q.EnqueueBatch(ctx, ns); err != nil || !created {
+		t.Fatalf("%v %v", created, err)
+	}
+	if _, created, err := q.EnqueueBatch(ctx, press(alice, "chat", 1)); err != nil || !created {
+		t.Fatalf("%v %v", created, err)
+	}
+	got := scalar[string](t, pool, `SELECT string_agg(surface || ':' || batch || ':' || deliver, ' ' ORDER BY id) FROM framy.job`)
+	if got != "cli:agent:true cli:agent:true dm:chat:false" {
+		t.Errorf("rows %q", got)
+	}
+}

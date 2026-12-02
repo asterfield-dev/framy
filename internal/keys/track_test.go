@@ -64,8 +64,16 @@ type note struct {
 type fakeRecorder struct {
 	mu      sync.Mutex
 	notes   []note
+	sent    []string
 	err     error
 	ctxLive bool
+}
+
+func (f *fakeRecorder) markSent(_ context.Context, job int64, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sent = append(f.sent, fmt.Sprintf("%d:%s", job, id))
+	return f.err
 }
 
 func (f *fakeRecorder) markSuccess(ctx context.Context, id string) error {
@@ -159,6 +167,15 @@ func TestTrackSubmit(t *testing.T) {
 			}
 			if fmt.Sprint(rec.notes) != fmt.Sprint(tc.want) {
 				t.Errorf("notes = %+v, want %+v", rec.notes, tc.want)
+			}
+			// The job keeps the key it was sent with, whatever came of it.
+			if want := []string(nil); tc.a.id != "" {
+				want = []string{"1:" + tc.a.id}
+				if fmt.Sprint(rec.sent) != fmt.Sprint(want) {
+					t.Errorf("sent = %v, want %v", rec.sent, want)
+				}
+			} else if len(rec.sent) != 0 {
+				t.Errorf("sent = %v with no key taken", rec.sent)
 			}
 		})
 	}

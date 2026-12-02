@@ -752,11 +752,15 @@ func TestBrowserSmooth(t *testing.T) {
 	await variant();
 	await step("settings close", esc);
 	await step("picker open", () => document.querySelector("#dtools .chipbtn").click(), 1200);
-	await step("picker close", esc);`},
+	await step("picker close", esc);
+	await step("agent open", () => document.querySelector("#agentBtn").click());
+	await step("agent close", esc);`},
 		{"desktop", 1440, 900, false, `
 	await variant();
 	await step("picker open", () => document.querySelector("#how .mhead").click(), 1200);
-	await step("picker close", esc);`},
+	await step("picker close", esc);
+	await step("agent open", () => document.querySelector("#agentBtn").click());
+	await step("agent close", esc);`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ts := fakeAPI(t)
@@ -878,10 +882,14 @@ func TestBrowserReducedMotionWalk(t *testing.T) {
 	await step("settings", () => document.querySelector("#dtools .chipbtn.set").click());
 	await step("settings closed", esc);
 	await step("picker", () => document.querySelector("#dtools .chipbtn").click(), 1200);
-	await step("picker closed", esc);`},
+	await step("picker closed", esc);
+	await step("agent", () => document.querySelector("#agentBtn").click());
+	await step("agent closed", esc);`},
 		{"desktop", 1440, 900, false, `
 	await step("picker", () => document.querySelector("#how .mhead").click(), 1200);
-	await step("picker closed", esc);`},
+	await step("picker closed", esc);
+	await step("agent", () => document.querySelector("#agentBtn").click());
+	await step("agent closed", esc);`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFakeLibrary()

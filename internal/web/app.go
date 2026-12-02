@@ -11,6 +11,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"html"
+	"html/template"
 	"io/fs"
 	"net/http"
 	"path"
@@ -33,6 +35,22 @@ type App struct {
 	etag   string
 	csp    map[string][]string
 	assets map[string]asset
+	// site is SITE_URL, the address the page, /agents and /llms.txt give for
+	// the site itself; empty when none is configured.
+	site string
+	// agents is the page /agents (agents.go), a template filled in per
+	// request.
+	agents *template.Template
+}
+
+// AppOption changes how NewApp makes the App.
+type AppOption func(*App)
+
+// WithSite gives the site's public origin (config.Config.SiteURL, which has
+// no trailing slash): the page carries it for the prompt of Give to your
+// agent, and /agents and /llms.txt write it into the commands they show.
+func WithSite(origin string) AppOption {
+	return func(a *App) { a.site = strings.TrimRight(origin, "/") }
 }
 
 type asset struct {
@@ -56,12 +74,25 @@ var assetTypes = map[string]string{
 var inline = regexp.MustCompile(`(?s)<(style|script)>(.*?)</(?:style|script)>`)
 
 // NewApp reads the generated page and assets.
-func NewApp() (*App, error) {
+func NewApp(opts ...AppOption) (*App, error) {
 	page, err := dist.ReadFile("dist/index.html")
 	if err != nil {
 		return nil, errors.New("web: no dist/index.html; run go generate ./internal/web")
 	}
-	a := &App{page: page, csp: map[string][]string{}, assets: map[string]asset{}}
+	a := &App{csp: map[string][]string{}, assets: map[string]asset{}}
+	for _, o := range opts {
+		o(a)
+	}
+	// The page tells the script the site's address (src/agent.js reads it).
+	page = bytes.Replace(page, []byte("{{site}}"), []byte(html.EscapeString(a.site)), 1)
+	a.page = page
+	agents, err := dist.ReadFile("dist/agents.html")
+	if err != nil {
+		return nil, errors.New("web: no dist/agents.html; run go generate ./internal/web")
+	}
+	if a.agents, err = template.New("agents").Funcs(agentsFuncs).Parse(string(agents)); err != nil {
+		return nil, fmt.Errorf("web: dist/agents.html: %w", err)
+	}
 	for _, m := range inline.FindAllSubmatch(page, -1) {
 		dir := "style-src"
 		if string(m[1]) == "script" {
@@ -93,10 +124,12 @@ func NewApp() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Every asset the page names must be there.
-	for _, ref := range regexp.MustCompile(`/assets/([^"']+)`).FindAllSubmatch(page, -1) {
-		if _, ok := a.assets[string(ref[1])]; !ok {
-			return nil, fmt.Errorf("web: the page names /assets/%s, which was not generated", ref[1])
+	// Every asset the pages name must be there.
+	for _, p := range [][]byte{page, agents} {
+		for _, ref := range regexp.MustCompile(`/assets/([^"']+)`).FindAllSubmatch(p, -1) {
+			if _, ok := a.assets[string(ref[1])]; !ok {
+				return nil, fmt.Errorf("web: a page names /assets/%s, which was not generated", ref[1])
+			}
 		}
 	}
 	return a, nil
@@ -113,13 +146,20 @@ func (a *App) CSP() map[string][]string {
 }
 
 // Mount registers the page and the assets on the server. The page answers
-// at the addresses of its views too: the library, and one run of it at
-// /r/<job id>, which the page opens for whoever owns that job.
+// at the addresses of its views too: the library, one run of it at
+// /r/<job id>, which the page opens for whoever owns that job, and /link,
+// where a person confirms the code `framy login` shows (docs/agents.md,
+// Sign-in). The code is in the query (?c=KXWP-RTMB), which the page reads
+// itself: the server never looks at it.
 func (a *App) Mount(s *Server) {
 	s.Handle("GET /{$}", http.HandlerFunc(a.servePage))
 	s.Handle("GET /library", http.HandlerFunc(a.servePage))
+	s.Handle("GET /link", http.HandlerFunc(a.servePage))
 	s.Handle("GET /r/{id}", http.HandlerFunc(a.serveRun))
 	s.Handle("GET /assets/", http.HandlerFunc(a.serveAsset))
+	// For people who set an agent up, and for the agents (agents.go).
+	s.Handle("GET /agents", http.HandlerFunc(a.serveAgents))
+	s.Handle("GET /llms.txt", http.HandlerFunc(a.serveLLMs))
 }
 
 // serveRun answers the page for /r/<id> when the id is a job's number, and a
