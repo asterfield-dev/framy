@@ -111,6 +111,9 @@ func TestAVoiceReadsInItsOwnLanguage(t *testing.T) {
 		{"hexgrad/kokoro-82m", "x", "en"},
 		{"google/gemini-3.8-flash-tts", "Kore", "en"},
 		{"elevenlabs/eleven-v4", "de-DE-Klaus", "en"}, // only the models that name it
+		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-veter_ru", "ru"},
+		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-aurora_pt_br", "pt"},
+		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-zetwal_crs", "en"}, // a language with no line
 	} {
 		if got := LanguageOf(c.model, c.voice); got != c.want {
 			t.Errorf("%s %s: %q, want %q", c.model, c.voice, got, c.want)
@@ -135,6 +138,15 @@ func TestVoiceLanguage(t *testing.T) {
 		{"mistralai/voxtral-mini-tts-3-0", "voice_589", ""},
 		{"google/gemini-3.8-flash-tts", "Kore", ""},
 		{"elevenlabs/eleven-v4", "george", ""},
+		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-veter_ru", "ru"},
+		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-zoria_uk", "uk"},
+		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-zorka_be", "be"},
+		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-brisa_es_mx", "es"},
+		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-aurora_pt_br", "pt"},
+		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-bituon_ceb", "ceb"},
+		{"qwen/qwen-audio-3.1-tts-flash", "Emily_v3.1", ""},
+		{"qwen/qwen-audio-3.1-tts-flash", "longanhuan_v3.1", ""},
+		{"qwen/qwen-audio-3.0-tts-plus", "longanlingxin", ""},
 	} {
 		if got := VoiceLanguage(c.model, c.voice); got != c.want {
 			t.Errorf("%s %s: %q, want %q", c.model, c.voice, got, c.want)

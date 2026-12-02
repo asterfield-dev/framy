@@ -74,12 +74,22 @@ var locale = regexp.MustCompile(`^([a-z]{2,3})-[A-Z]{2}-`)
 // (en_paul_happy, gb_oliver_sad, fr_marie_neutral); the voice_N ids say none.
 var voxtral = map[string]string{"en": "en", "gb": "en", "fr": "fr"}
 
+// qwenOwn is a Qwen-Audio voice that speaks one language, which ends its id,
+// a region after it where there is one: qwen-audio-3.1-tts-flash-veter_ru,
+// qwen-audio-3.1-tts-flash-brisa_es_mx.
+var qwenOwn = regexp.MustCompile(`^qwen-audio-[0-9.]+-tts-[a-z]+-[a-z]+_([a-z]{2,3})(?:_[a-z]{2})?$`)
+
 // VoiceLanguage is the language a voice speaks, where its id says so: a MAI
 // voice's locale, a Kokoro voice's first letter, the end of a Deepgram id
-// (aura-2-thalia-en), the start of a Voxtral preset's; "" for every other
-// voice.
+// (aura-2-thalia-en), the start of a Voxtral preset's, the end of a
+// Qwen-Audio voice of one language (veter_ru; brisa_es_mx is es); "" for
+// every other voice.
 func VoiceLanguage(model, voice string) string {
 	switch {
+	case strings.HasPrefix(model, "qwen/"):
+		if m := qwenOwn.FindStringSubmatch(voice); m != nil {
+			return m[1]
+		}
 	case strings.HasPrefix(model, "microsoft/"):
 		if m := locale.FindStringSubmatch(voice); m != nil {
 			return m[1]

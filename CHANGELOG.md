@@ -11,6 +11,20 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Added
+
+- **Qwen-Audio 3.1 voices.** Alibaba's Qwen-Audio 3.1 Plus and 3.1 Flash,
+  on OpenRouter since 2 December 2026, are in the voice picker and take
+  the place of 3.0, which stays as the older generation. Flash has 153
+  voices; 65 of them speak one language each, among them one Russian
+  (Veter), one Ukrainian (Zoria) and one Belarusian (Zorka), and the voice
+  sheet names each one's language and filters by it. Plus has four voices
+  in Mandarin and English. Plus costs $0.30 per 10,000 characters, a
+  Chinese character counted twice. Flash bills tokens: $0.23 a million of
+  the text and $1.87 a million of the audio, at 12.5 a second (about
+  $0.085 an hour of speech), so its price before a run is an estimate.
+  A voice's name loses its version (Emily, not Emily_v3.1). No migration.
+
 ## v0.1.0-alpha.15 - 2026-12-02
 
 ### Added

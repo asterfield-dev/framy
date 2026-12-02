@@ -216,8 +216,10 @@ func TestTheVoiceLineup(t *testing.T) {
 		"mistralai/voxtral-mini-tts-2603":     "mistralai/voxtral-mini-tts-3-0",
 		"deepgram/flux-tts":                   "",
 		"deepgram/aura-2":                     "deepgram/flux-tts",
-		"qwen/qwen-audio-3.0-tts-plus":        "",
-		"qwen/qwen-audio-3.0-tts-flash":       "",
+		"qwen/qwen-audio-3.1-tts-plus":        "",
+		"qwen/qwen-audio-3.1-tts-flash":       "",
+		"qwen/qwen-audio-3.0-tts-plus":        "qwen/qwen-audio-3.1-tts-plus",
+		"qwen/qwen-audio-3.0-tts-flash":       "qwen/qwen-audio-3.1-tts-flash",
 		"heygen/heygen-voice-1-turbo":         "",
 	} {
 		m := modelByID(t, snap, id)
@@ -229,7 +231,7 @@ func TestTheVoiceLineup(t *testing.T) {
 			t.Errorf("%s is outdated by %q, want %q", id, got, by)
 		}
 	}
-	for _, id := range []string{"elevenlabs/eleven-v4", "google/gemini-3.8-flash-tts", "microsoft/mai-voice-2.1", "fish-audio/s2.1-pro", "mistralai/voxtral-mini-tts-3-0", "heygen/heygen-voice-1", "deepgram/flux-tts", "qwen/qwen-audio-3.0-tts-plus"} {
+	for _, id := range []string{"elevenlabs/eleven-v4", "google/gemini-3.8-flash-tts", "microsoft/mai-voice-2.1", "fish-audio/s2.1-pro", "mistralai/voxtral-mini-tts-3-0", "heygen/heygen-voice-1", "deepgram/flux-tts", "qwen/qwen-audio-3.1-tts-plus"} {
 		if f := modelByID(t, snap, id).Traits.Family; !f.Default {
 			t.Errorf("the row %s does not open on %s", f.ID, id)
 		}
@@ -396,7 +398,7 @@ func TestTheOwnersLeftOutVoicesAreHidden(t *testing.T) {
 // Seed Audio's length is the model's to pick.
 func TestTheVoicesBilledByTheCharacterOrTheScene(t *testing.T) {
 	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
-	for _, id := range []string{"qwen/qwen3-tts-1.7b", "qwen/qwen-audio-3.0-tts-plus", "qwen/qwen-audio-3.0-tts-flash", "bytedance-seed/seed-tts-3-0"} {
+	for _, id := range []string{"qwen/qwen3-tts-1.7b", "qwen/qwen-audio-3.1-tts-plus", "qwen/qwen-audio-3.0-tts-plus", "qwen/qwen-audio-3.0-tts-flash", "bytedance-seed/seed-tts-3-0"} {
 		for _, r := range modelByID(t, snap, id).Offers[0].Routes {
 			if p := pricesOf(r)[InputText]; p.Unit != UnitCharacterCJK2 {
 				t.Errorf("%s on %s bills text per %s", id, r.Provider, p.Unit)
@@ -405,6 +407,37 @@ func TestTheVoicesBilledByTheCharacterOrTheScene(t *testing.T) {
 	}
 	if sp := modelByID(t, snap, "bytedance-seed/seed-audio-1-0").Traits.Speaking; sp == nil || !sp.ModelPicksLength || sp.MaxSeconds != 120 {
 		t.Errorf("Seed Audio speaking %+v", sp)
+	}
+}
+
+// Qwen-Audio 3.1 Flash bills tokens, the audio's at 12.5 a second, and its
+// voices of one language speak Russian, Ukrainian and Belarusian among them;
+// 3.1 Plus bills characters, a Chinese one twice.
+func TestQwenAudioThreePointOne(t *testing.T) {
+	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
+	flash := modelByID(t, snap, "qwen/qwen-audio-3.1-tts-flash")
+	ps := pricesOf(flash.Offers[0].Routes[0])
+	if ps[InputText].Unit != UnitToken || ps[InputText].CostUSD != 0.00000023 || ps[OutputAudio].Unit != UnitToken || ps[OutputAudio].CostUSD != 0.00000187 {
+		t.Errorf("3.1 Flash prices %+v", ps)
+	}
+	if flash.Traits.Price == nil || flash.Traits.Price.AudioTokensPerSecond != 12.5 {
+		t.Errorf("3.1 Flash price %+v", flash.Traits.Price)
+	}
+	sp := flash.Traits.Speaking
+	if sp == nil || sp.LanguageFrom != LanguageVoice {
+		t.Fatalf("3.1 Flash speaking %+v", sp)
+	}
+	for _, l := range []string{"ru", "uk", "be", "es", "pt", "en", "zh"} {
+		if !slices.Contains(sp.Languages, l) {
+			t.Errorf("3.1 Flash does not speak %s", l)
+		}
+	}
+	if n := len(flash.Offers[0].Params["voice"].Values); n != 153 {
+		t.Errorf("3.1 Flash has %d voices, want 153", n)
+	}
+	plus := modelByID(t, snap, "qwen/qwen-audio-3.1-tts-plus")
+	if p := pricesOf(plus.Offers[0].Routes[0])[InputText]; p.Unit != UnitCharacterCJK2 || p.CostUSD != 0.00003 {
+		t.Errorf("3.1 Plus price %+v", p)
 	}
 }
 
