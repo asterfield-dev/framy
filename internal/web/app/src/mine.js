@@ -1,0 +1,162 @@
+// A voice of the person's (docs/design.md, Voice, Cloning): the voices they
+// keep at AI Studio or SpaceXSI (GET /api/voices), a new one made or brought
+// there, and their word that a voice is theirs or that they may use it. The
+// word is given for one run at a time and never comes checked: the server
+// sends the wording and its version, and a run sends the version back.
+import { $, h, ic } from "./dom.js";
+import { t, lang as uiLang } from "./i18n.js";
+import { api } from "./api.js";
+import { PNAME } from "./catalog.js";
+import { S } from "./state.js";
+export { keeps, mineOf, customOf } from "./state.js";
+import { openSheet, closeSheets, toast, ask } from "./ui.js";
+import { readSound, soundTypeOk, takeClip } from "./clips.js";
+
+// gemini.MinSourceSeconds and MaxSourceSeconds, gemini.MaxConsentSeconds.
+const SRC = [10, 30], SAID_MAX = 30;
+
+/* GET /api/voices: read once signed in, again after a change. S.mine is
+   null before, {off: true} where framy keeps no voices. */
+let reading = null;
+export function needMine(then) {
+  if (!S.signed || S.mine || reading) return;
+  reading = api("/api/voices").then((r) => { S.mine = { voices: r.voices || [], version: r.consent_version || "", text: r.consent_text || "", phrases: r.consent_phrases || [] }; },
+    (e) => { if (e.status === 503) S.mine = { off: true, voices: [] }; })
+    .finally(() => { reading = null; then?.(); });
+}
+export const forgetMine = () => { S.mine = null; S.myVoice = {}; S.word = false; };
+// The wording and the version the server sent with a refusal (422 voice_consent) replace the ones read.
+export function newWording(b) {
+  if (!b?.consent_version) return;
+  S.mine = { ...(S.mine || { voices: [], phrases: [] }), off: false, version: b.consent_version, text: b.consent_text || S.mine?.text || "" };
+}
+
+
+/* The word: a box to check under the wording, unchecked until the person
+   checks it, for the run about to go. */
+export function wordEl(onChange) {
+  const text = S.mine?.text || "";
+  const b = h("button", { type: "button", class: "wordbox", role: "checkbox", "aria-checked": String(!!S.word), "aria-describedby": "wordT", disabled: !text,
+    onclick: () => { S.word = !S.word; onChange(); } }, h("span", { class: "box", "aria-hidden": "true" }), h("span", {}, t("word.yes")));
+  return h("div", { class: "word" + (S.word ? " on" : ""), "data-k": "h-word" },
+    h("p", { id: "wordT", class: "wordt" }, text || t("word.reading")), b);
+}
+
+/* Deleting a kept voice: asked first, since one made at Google is deleted there too. */
+export async function dropMine(v, done) {
+  const yes = await ask({ title: t("mine.delete_q", { name: v.name || v.provider_voice_id }), text: t(v.provider === "gemini" ? "mine.delete_gemini" : "mine.delete_xai"), yes: t("mine.delete") });
+  if (!yes) return;
+  try {
+    const r = await api(`/api/voices/${v.id}`, { method: "DELETE" });
+    if (r?.message) toast(r.message, { ms: 8000 });
+    else toast(t("mine.deleted"));
+  } catch (e) {
+    toast(e.code === "voice_in_use" ? t("mine.in_use") : e.code === "voice_not_found" ? t("mine.deleted") : mineError(e), { ms: 6000 });
+    if (e.code !== "voice_not_found") return;
+  }
+  if (S.mine?.voices) S.mine.voices = S.mine.voices.filter((x) => x.id !== v.id);
+  for (const k of Object.keys(S.myVoice)) if (S.myVoice[k] === v.id) delete S.myVoice[k];
+  done();
+}
+
+// What a refusal of the voice routes says to the person.
+export function mineError(e) {
+  const b = e.body || {}, P = PNAME[b.provider] || b.provider || "";
+  switch (e.code) {
+    case "voice_consent": return t("mine.need_word");
+    case "voice_limit": return t("mine.limit", { n: b.limit || 50 });
+    case "voice_paid_tier": return t("mine.paid_tier");
+    case "voice_unknown": return t("mine.unknown");
+    case "voice_refused": return b.said ? t("mine.refused_said", { provider: P, text: b.said }) : t("mine.refused", { provider: P });
+    case "voice_in_use": return t("mine.in_use");
+    case "voice_not_found": return t("mine.gone");
+    case "no_connection": case "connection_invalid": return t("err.no_key", { provider: P });
+    case "bad_request": return b.field === "name" ? t("mine.bad_name") : b.field === "voice_id" ? t("mine.bad_id") : b.field === "source" || b.field === "consent_recording" ? t("mine.bad_clip", { a: SRC[0], b: SRC[1] }) : t("err.generic", { code: e.code });
+    case "unavailable": return t("err.busy");
+    case "network": return t("err.network");
+    default: return t("err.generic", { code: e.code || e.status });
+  }
+}
+
+/* The sheet a new voice is made (AI Studio, from two clips of the speaker)
+   or brought (SpaceXSI, a custom voice's id from its console) in. */
+let F = null; // {provider, name, id, source, said, phrase, busy, err, then}
+export function mountMine() {
+  return h("section", { class: "sheet half", id: "mine", hidden: true, role: "dialog", "aria-modal": "true", "aria-labelledby": "mineTitle", onclosed: () => { F = null; } },
+    h("header", { role: "none" }, h("h3", { id: "mineTitle" }), h("button", { type: "button", class: "x", "data-close": "" }, t("cancel"))),
+    h("div", { class: "body", id: "mineBody" }));
+}
+// o: {provider, back, then(voice)}
+export function openMine(o) {
+  F = { provider: o.provider, name: "", id: "", source: null, said: null, phrase: "", busy: false, err: "", then: o.then };
+  const ph = S.mine?.phrases || [], want = uiLang;
+  F.phrase = (ph.find((p) => p.locale === want) || ph.find((p) => p.locale.split("-")[0] === want) || ph.find((p) => p.locale === "en-US") || ph[0])?.locale || "";
+  $("#mineTitle").textContent = t(o.provider === "gemini" ? "mine.make_title" : "mine.bring_title");
+  drawMine();
+  openSheet("#mine", { back: o.back, focus: "#mineName" });
+}
+function drawMine() {
+  if (!F) return;
+  const g = F.provider === "gemini", body = $("#mineBody");
+  const field = (id, lab, input, note) => h("div", { class: "mfield" }, h("label", { for: id }, lab), input, note ? h("p", { class: "snote" }, note) : null);
+  const text = (id, key, o = {}) => h("input", { id, type: "text", autocomplete: "off", spellcheck: "false", value: F[key], maxlength: o.max || 64, dir: o.dir || null, placeholder: o.ph || null,
+    oninput: (e) => { F[key] = e.target.value; F.err = ""; paintGo(); } });
+  const clipField = (key, lab, note) => {
+    const f = F[key], input = h("input", { type: "file", accept: "audio/*,.mp3,.wav,.ogg,.oga,.opus,.flac,.aac,.m4a", hidden: true, onchange: (e) => pickClip(key, e.target.files[0]) });
+    return h("div", { class: "mfield" }, h("span", { class: "ml" }, lab),
+      h("button", { type: "button", class: "mclip" + (f ? " on" : ""), onclick: () => input.click() }, ic("audio"),
+        h("span", { class: "vn" }, h("bdi", {}, f ? f.name : t("mine.choose_clip"))), f?.secs ? h("small", {}, t("unit.s", { n: Math.round(f.secs) })) : null), input,
+      note ? h("p", { class: "snote" }, note) : null);
+  };
+  const out = [field("mineName", t(g ? "mine.name" : "mine.name_opt"), text("mineName", "name"))];
+  if (g) {
+    out.push(clipField("source", t("mine.source"), t("mine.source_note", { a: SRC[0], b: SRC[1] })));
+    const ph = S.mine?.phrases || [], cur = ph.find((p) => p.locale === F.phrase);
+    const sel = h("select", { id: "minePhrase", "aria-label": t("mine.phrase_lang"), onchange: (e) => { F.phrase = e.target.value; drawMine(); } },
+      ph.map((p) => h("option", { value: p.locale }, p.locale)));
+    sel.value = F.phrase;
+    out.push(h("div", { class: "mfield" }, h("label", { for: "minePhrase" }, t("mine.phrase")), h("div", { class: "sfield" }, sel, ic("chevd")),
+      cur ? h("blockquote", { class: "mphrase", lang: cur.locale }, cur.text) : null));
+    out.push(clipField("said", t("mine.said"), t("mine.said_note", { n: SAID_MAX })));
+  } else {
+    out.push(field("mineId", t("mine.voice_id"), text("mineId", "id", { max: 64, dir: "ltr", ph: "abcd1234" }), t("mine.voice_id_note")));
+  }
+  out.push(wordEl(() => { F.err = ""; drawMine(); }));
+  if (F.err) out.push(h("p", { class: "lerr", role: "alert" }, ic("warn"), h("span", {}, F.err)));
+  out.push(h("button", { type: "button", class: "go mgo", id: "mineGo", onclick: save }, F.busy ? t("mine.saving") : t(g ? "mine.make" : "mine.bring")));
+  body.replaceChildren(...out);
+  paintGo();
+}
+const ready = () => !!F && !F.busy && S.word && !!S.mine?.version && (F.provider === "gemini" ? F.name.trim() && F.source && F.said : F.id.trim());
+function paintGo() { const b = $("#mineGo"); if (b) b.disabled = !ready(); }
+async function pickClip(key, file) {
+  if (!F || !file) return;
+  if (!soundTypeOk(file)) { F.err = t("files.sound_type"); drawMine(); return; }
+  const f = await readSound(file);
+  if (!F) return;
+  F[key] = f; F.err = "";
+  drawMine();
+}
+async function save() {
+  if (!ready()) return;
+  const f = F;
+  f.busy = true; f.err = ""; drawMine();
+  const body = { provider: f.provider, name: f.name.trim(), consent: S.mine.version };
+  try {
+    if (f.provider === "gemini") {
+      const step = () => {};
+      body.source = await takeClip(f.source, null, { step });
+      body.consent_recording = await takeClip(f.said, null, { step });
+    } else body.voice_id = f.id.trim();
+    const v = await api("/api/voices", { method: "POST", body });
+    // The word went with this voice; the next run asks again.
+    S.word = false;
+    S.mine.voices = [v, ...(S.mine.voices || []).filter((x) => x.id !== v.id)];
+    if (F === f) { closeSheets(true); f.then?.(v); }
+  } catch (e) {
+    if (e.code === "voice_consent") { newWording(e.body); S.word = false; }
+    if (F !== f) return;
+    f.busy = false; f.err = mineError(e);
+    drawMine();
+  }
+}

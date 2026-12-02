@@ -1218,6 +1218,31 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 .vrows .ghead {margin: 14px 0 4px;}
 .vrows .morebtn {margin-top: 6px;}
 @media (hover: hover) { .vchoose:hover, .vpick:hover, .vplay:not(.on, .none, :disabled):hover {background-color: var(--line);} }
+/* A voice of the person's (mine.js): their word for a run, a box they check themselves, never checked for them. */
+.word {display: grid; gap: var(--gap); margin-top: 6px;}
+.wordt {margin: 0; padding: 12px 14px; background: var(--deep); font-size: 14px; line-height: 1.4; color: var(--soft); text-wrap: pretty;}
+.wordbox {min-height: var(--row); padding: 8px 14px; display: flex; align-items: center; gap: 12px; background: var(--deep); font-weight: 600; text-align: start;}
+.wordbox .box {flex: none; width: 18px; height: 18px; box-shadow: inset 0 0 0 2px var(--ink);}
+.word.on .wordbox .box {background: var(--ink); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 5px var(--deep);}
+.wordbox:disabled {opacity: .55; cursor: default;}
+.snote.clone {display: flex; align-items: center; gap: 8px; margin: 0 0 6px;}
+.snote.clone > .ic {flex: none; width: 15px; height: 15px;}
+.vrows .vadd {margin: 0;}
+.vdrop {color: var(--muted);}
+/* The sheet a voice is made or brought in. */
+.mfield {display: grid; gap: 6px; margin-top: 10px;}
+.mfield > label, .mfield > .ml {font-size: 14px; font-weight: 600; color: var(--soft);}
+.mfield > input {min-width: 0; height: var(--row); padding: 0 12px; background: var(--deep); color: var(--ink); font-weight: 600;}
+.mfield > input::placeholder {color: var(--muted); font-weight: 400;}
+.mfield .snote {margin: 0;}
+.mclip {min-height: var(--row); padding: 6px 12px; display: flex; align-items: center; gap: 10px; background: var(--deep); font-weight: 600; text-align: start;}
+.mclip .vn {flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+.mclip:not(.on) .vn {color: var(--muted); font-weight: 500;}
+.mclip small {color: var(--muted);}
+.mphrase {margin: 0; padding: 12px 14px; border-inline-start: 4px solid var(--ink); background: var(--deep); font-size: 15px; line-height: 1.45;}
+.mgo {width: 100%; margin-top: 14px;}
+.mgo:disabled {opacity: .55; cursor: default;}
+@media (hover: hover) { .wordbox:not(:disabled):hover, .mclip:hover, .vdrop:hover {background-color: var(--line);} }
 /* A voice framy made: still bars over the player's own bar, which move while it plays. Stripes and gaps 7 : 4. */
 .vplayer {position: relative; width: 100%; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: #00262B; user-select: none; -webkit-user-select: none; container-type: inline-size;}
 .vplayer > audio {display: none;}

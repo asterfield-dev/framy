@@ -387,3 +387,46 @@ func TestAReferenceTakesNoVoiceOfTheModels(t *testing.T) {
 		t.Errorf("a voice from a picture alone: %d %v", resp.StatusCode, jsonOf(t, resp))
 	}
 }
+
+// A run with a voice of the person's goes without a voice of the model's,
+// as the providers take it, on the descriptors as they are: Gemini's voice
+// is required and SpaceXSI's and the cloners' have a default, neither of
+// which a voice of the person's needs. One the run names is still refused.
+func TestAVoiceOfYoursNeedsNoneOfTheModels(t *testing.T) {
+	r := voiceRig(t, nil)
+	set := func(id string, p catalog.Param) {
+		m := r.store.offers[id]
+		m.Offers[0].Params = map[string]catalog.Param{"voice": p, "second_voice": {Type: catalog.Enum, Values: []any{"nadine", "mika"}, Default: "mika"}}
+		r.store.offers[id] = m
+	}
+	set(geminiTTS, catalog.Param{Type: catalog.Enum, Values: []any{"nadine"}, Required: true})
+	set(clonerOffer, catalog.Param{Type: catalog.Enum, Values: []any{"nadine"}, Default: "nadine"})
+	const seed = "openrouter:bytedance/seed-audio"
+	sm := voiceModel(seed, catalog.OpenRouter, false)
+	sm.Offers[0].InputModalities = []string{"text", "image"}
+	sm.Traits.References = &catalog.References{Image: 1}
+	r.store.offers[seed] = sm
+	set(seed, catalog.Param{Type: catalog.Enum, Values: []any{"nadine"}, Default: "nadine"})
+	r.data.addAsset(alice, InputAsset{ID: 81, ContentType: "image/png", Bytes: 1 << 16, Width: 512, Height: 512})
+	word := `"voice_consent":"` + voices.ConsentVersion + `"`
+	for name, b := range map[string]string{
+		"a kept voice on a required voice": body(geminiTTS, "key", `"custom_voice":7`, word),
+		"a clone beside a default voice":   body(clonerOffer, "key", `"inputs":[80]`, word),
+		"a picture beside a default voice": body(seed, "key", `"inputs":[81]`),
+	} {
+		resp := r.post(alice, "/api/jobs", nextKey(), b)
+		if resp.StatusCode != http.StatusAccepted {
+			t.Fatalf("%s: %d %v", name, resp.StatusCode, jsonOf(t, resp))
+		}
+		if n := r.queue.last(); n.Settings["voice"] != nil || n.Settings["second_voice"] != nil {
+			t.Errorf("%s: a voice of the model's went: %v", name, n.Settings)
+		}
+	}
+	// Without a voice of the person's, the required voice is still required.
+	if m := jsonOf(t, r.post(alice, "/api/jobs", nextKey(), body(geminiTTS, "key"))); m["error"] != "bad_request" || m["field"] != "settings.voice" {
+		t.Errorf("no voice at all: %v", m)
+	}
+	if m := jsonOf(t, r.post(alice, "/api/jobs", nextKey(), body(clonerOffer, "key", `"inputs":[80]`, `"settings":{"voice":"nadine"}`, word))); m["error"] != "bad_request" {
+		t.Errorf("a voice named beside a clone: %v", m)
+	}
+}

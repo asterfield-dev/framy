@@ -28,6 +28,10 @@ export const S = {
   run: null, showJob: false, busy: false, closed: { image: 0, video: 0, speech: 0 }, closedWords: 0, pickedImage: false,
   // The view the page shows: "create" (the composer) or "library".
   view: "create",
+  // A voice of the person's (mine.js): mine is GET /api/voices once read,
+  // myVoice the kept voice chosen on each offer, word the person's word for
+  // the next run that speaks with a voice of theirs, never checked for them.
+  mine: null, myVoice: {}, word: false,
 };
 
 /* Frames (docs/design.md, Frames): one press of Create makes every frame of
@@ -314,6 +318,9 @@ export function route(m, pay) {
   const keyRefs = !!offerOf(m, "openrouter")?.inputs?.images?.refs;
   let n = 0, nv = 0, all = 0, secs = 0, na = 0, asecs = 0;
   return S.files.map((f) => {
+    // A voice takes only the files put to it in its own composer, the voice
+    // to clone; the photos and sounds of the other kinds wait there, unseen.
+    if (m.kind === "speech" && !f.voice) return { hide: true };
     // A sound is a reference, within the model's count, length and size;
     // framy takes one up to a minute where the model names no length.
     if (f.kind === "audio") {
@@ -412,7 +419,7 @@ export function runItem(m0 = M(), pay = payOf(m0), set0 = settings(m0, pay)) {
   const { m, set } = fastOf(m0, pay, set0), files = [], inputs = [];
   // A voice is priced by its text: the one typed, or before there is one, a
   // thousand characters, which the bar and the picker say.
-  if (m.kind === "speech") return { offer: offerOf(m, pay).id, pay: S.signed ? "key" : "", settings: set, files, prompt: S.said || SAMPLE };
+  const voice = m.kind === "speech";
   for (const f of going(m, pay)) {
     const cut = f === clip() && S.cut;
     if (f.upload && !cut) inputs.push(f.upload);
@@ -421,10 +428,22 @@ export function runItem(m0 = M(), pay = payOf(m0), set0 = settings(m0, pay)) {
   const o = offerOf(m, pay), it = { offer: o.id, pay: S.signed ? (pay === "free" ? "free" : "key") : "", settings: set, files };
   if (inputs.length) it.inputs = inputs;
   if (contFits(m, pay)) it.continues = S.cont.job;
+  // A voice's clip, the voice of the person's to clone, goes into its quote as any reference does.
+  if (voice) { it.pay = S.signed ? "key" : ""; it.prompt = S.said || SAMPLE; }
   return it;
 }
 // The same model and payment with other settings, for the prices beside a choice.
 export const altItem = (m, pay, set) => ({ ...runItem(m, pay, set), pay: "" });
+
+/* A voice of the person's (mine.js): the voices kept at the offer's
+   provider, the one chosen on the offer while it is still kept, and whether
+   the run speaks with one, kept or cloned from a clip going with it. */
+export const KEEPS = new Set(["gemini", "xai"]);
+export const keeps = (o) => !!o && KEEPS.has(o.provider) && !S.mine?.off;
+export const mineOf = (o) => (keeps(o) ? (S.mine?.voices || []).filter((v) => v.provider === o.provider) : []);
+export const customOf = (o) => { const id = S.myVoice[o?.id]; return id ? mineOf(o).find((v) => v.id === id) || null : null; };
+export const cloning = (m, pay) => m?.kind === "speech" && going(m, pay).some((f) => f.kind === "audio");
+export const ownVoice = (m, pay) => m?.kind === "speech" && (!!customOf(offerOf(m, pay)) || cloning(m, pay));
 
 // The text a voice is priced by before there is one: a thousand characters of English.
 export const SAMPLE = "The quick brown fox jumps over the lazy dog. ".repeat(23).slice(0, 1000);
@@ -524,6 +543,8 @@ export function next(prompt) {
     if (lim && n > lim) return { label: t("go.text_long"), on: false, why: t("bar.text_long", { n: fmtNum(lim) }) };
     // The price on the bar is of the text as it was when the typing paused: Create waits for it.
     if (prompt.trim() !== S.said) return { label: t("go.create"), icon: "spark", act: "create", on: false };
+    // A voice of the person's goes with their word for this run, given in the settings.
+    if (ownVoice(M(), payOf(M())) && !(S.word && S.mine?.version)) return { label: t("go.word"), on: false, why: t("bar.word") };
   }
   for (const it of items) {
     const q = known(runItem(it.m, it.pay, it.set));

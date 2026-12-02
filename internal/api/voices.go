@@ -232,6 +232,16 @@ func (a *API) voiceError(w http.ResponseWriter, r *http.Request, user int64, err
 	}
 }
 
+// voiceSettings are the settings that name a voice of the model's.
+var voiceSettings = []string{"voice", "second_voice"}
+
+// ownVoice reports whether a voice run speaks with a voice that is not one
+// of the model's: one the person keeps (custom_voice), or one made from its
+// inputs, a sound cloned or a picture (Seed Audio's voice design).
+func ownVoice(offer catalog.Offer, req createRequest, inputs []InputAsset) bool {
+	return offer.Kind == catalog.Speech && (req.CustomVoice != 0 || len(inputs) > 0)
+}
+
 // voiceOf checks the voice of a voice run as POST /api/jobs takes it: the
 // person's word, which a run that clones from a sound or speaks with a voice
 // they keep needs, and a kept voice only on a voice run of a model at the
