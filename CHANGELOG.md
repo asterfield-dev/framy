@@ -34,6 +34,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   Both checks are widened `NOT VALID` and scan no row; a release before it
   reads offers and connections by the provider it asks for, so it passes
   SpaceXSI's by.
+- `041_xai_valid.sql`: validates the two checks of migration 040 (`VALIDATE
+  CONSTRAINT` lets writes through).
 
 ## v0.1.0-alpha.14 - 2026-12-02
 

@@ -569,10 +569,14 @@ func TestCostFromTicks(t *testing.T) {
 			t.Errorf("%s ticks: %v, want %s", tc.raw, got, tc.want)
 		}
 	}
-	for _, raw := range []string{`-5`, `"abc"`, `1.5`} {
+	// A figure that is not a count of ticks is no figure, and no error.
+	for _, raw := range []string{`-5`, `"abc"`, `"-5"`, `""`, `1.5`, `4e8`, `4E8`, `"1.5"`, `true`, `[1]`, `{}`, `null`, `99999999999999999999`} {
 		var u usage
-		if json.Unmarshal([]byte(`{"cost_in_usd_ticks":`+raw+`}`), &u) == nil {
-			t.Errorf("%s was read", raw)
+		if err := json.Unmarshal([]byte(`{"cost_in_usd_ticks":`+raw+`}`), &u); err != nil {
+			t.Errorf("%s fails the reply: %v", raw, err)
+		}
+		if c := u.cost(); c != nil {
+			t.Errorf("%s has a cost: %v", raw, *c)
 		}
 	}
 	var none *usage
@@ -687,3 +691,76 @@ func assertClass(t *testing.T, err error, want jobs.Class) {
 }
 
 func ptr(f float64) *float64 { return &f }
+
+// A figure of cost that cannot be read does not lose a result already paid
+// for: the reply is read, the cost is left unknown, and the run keeps its
+// estimate.
+func TestUnreadableCostKeepsTheResult(t *testing.T) {
+	for _, raw := range []string{`1.5`, `4e8`, `-400000000`, `"many"`} {
+		t.Run("image "+raw, func(t *testing.T) {
+			f := newFake(t)
+			b64 := base64.StdEncoding.EncodeToString(pngBytes(t))
+			f.on("POST /v1/images/generations", ok(`{"data":[{"b64_json":"`+b64+`","mime_type":"image/png"}],"usage":{"cost_in_usd_ticks":`+raw+`}}`))
+			sub, err := f.provider().Submit(context.Background(), imageJob(t, "grok-imagine-image-2.0", nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := sub.Outcome
+			if out == nil || out.Err != nil || len(out.Results) != 1 {
+				t.Fatalf("outcome = %+v", out)
+			}
+			if out.CostUSD != nil {
+				t.Errorf("cost = %v", *out.CostUSD)
+			}
+		})
+		t.Run("video "+raw, func(t *testing.T) {
+			f := newFake(t)
+			f.on("GET /v1/videos/r1", ok(`{"status":"done","video":{"url":"https://vidgen.x.ai/abc/video.mp4","duration":8,"respect_moderation":true},"usage":{"cost_in_usd_ticks":`+raw+`}}`))
+			j := videoJob(t, "grok-imagine-video-1.5", nil)
+			j.ProviderJobID = "r1"
+			out, err := f.provider().Poll(context.Background(), j)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out.Running || out.Err != nil || len(out.Results) != 1 {
+				t.Fatalf("outcome = %+v", out)
+			}
+			if out.CostUSD != nil {
+				t.Errorf("cost = %v", *out.CostUSD)
+			}
+		})
+	}
+}
+
+// Quality is never auto: a job that names none goes at medium, which the
+// estimate shows, and one that names low keeps low. A model with no quality
+// is sent none.
+func TestImageQualityIsNeverAuto(t *testing.T) {
+	b64 := base64.StdEncoding.EncodeToString(pngBytes(t))
+	answer := ok(`{"data":[{"b64_json":"` + b64 + `"}],"usage":{"cost_in_usd_ticks":600000000}}`)
+	for _, tc := range []struct {
+		name     string
+		id       string
+		settings map[string]any
+		inputs   []jobs.Input
+		path     string
+		want     any
+	}{
+		{"words, none chosen", "grok-imagine-image-2.0", nil, nil, "POST /v1/images/generations", "medium"},
+		{"an edit, none chosen", "grok-imagine-image-2.0", nil, []jobs.Input{photo(0)}, "POST /v1/images/edits", "medium"},
+		{"a nil choice", "grok-imagine-image-2.0", map[string]any{"quality": nil}, nil, "POST /v1/images/generations", "medium"},
+		{"low chosen", "grok-imagine-image-2.0", map[string]any{"quality": "low"}, nil, "POST /v1/images/generations", "low"},
+		{"image 1.0 has none", "grok-imagine-image", nil, nil, "POST /v1/images/generations", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t)
+			f.on(tc.path, answer)
+			if _, err := f.provider().Submit(context.Background(), imageJob(t, tc.id, tc.settings, tc.inputs...)); err != nil {
+				t.Fatal(err)
+			}
+			if got := f.last(t).body["quality"]; got != tc.want {
+				t.Errorf("quality = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

@@ -12,9 +12,13 @@ func TestLooksLikeKey(t *testing.T) {
 	openRouter := "sk-or-v1-" + strings.Repeat("0123456789abcdef", 4)
 	gemini := "AIza" + strings.Repeat("Xy7_-Qw", 5)
 	xai := "xai-" + strings.Repeat("Kq7vT2mW", 10)
+	// 80 letters and digits, as a real key is, made up for this test.
+	xai80 := "xai-" + "Hj3nQ8vLw2ZpT6yRb9XcK4dFg7MsA1eUo5iN0hVxJ3kBq8WtY2uP6zCrE9lD4fGm7aS1nHbT5vKj0oXw2QeR8yLi"
 	for name, text := range map[string]string{
 		"a SpaceXSI key":          xai,
 		"a SpaceXSI key in prose": "here: " + xai + ", thanks",
+		"a SpaceXSI key of 80":    xai80,
+		"a SpaceXSI key env line": "XAI_API_KEY=" + xai80,
 		"an OpenAI project key":   openAI,
 		"an old OpenAI key":       openAIOld,
 		"an OpenRouter key":       openRouter,
@@ -47,6 +51,10 @@ func TestLooksLikeKey(t *testing.T) {
 		"AIza in the middle":   "xAIza" + strings.Repeat("a1", 20),
 		"lowercase xai- prose": "the xai-image-generation-guide page",
 		"xai- in the middle":   "grok-xai-" + strings.Repeat("Ab1", 10),
+		"an xai model id":      "xai-grok-imagine-video-1.5",
+		"an xai model in text": "the model xai-grok-2-vision-1212",
+		"an xai release tag":   "tag xai-2026-12-02-release-notes",
+		"an xai guide title":   "xai-Imagine-API-guide",
 		"a Cyrillic sentence":  "нарисуй лису на снегу, мягкий свет",
 		"a long URL":           "https://example.com/" + strings.Repeat("abc-", 20),
 	} {

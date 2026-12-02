@@ -167,6 +167,12 @@ func imageRequest(j jobs.Job, model string) (call, error) {
 			return call{}, refused("framy does not send %s to SpaceXSI yet", name)
 		}
 	}
+	// Never auto: SpaceXSI bills the quality it served, so a price shown
+	// before the run would not hold. A run with no choice goes at medium,
+	// the default of the catalog, whoever built the job.
+	if _, takes := of.Params["quality"]; takes && body["quality"] == nil {
+		body["quality"] = "medium"
+	}
 	c := call{kind: catalog.Image, path: "/images/generations", body: body}
 	switch len(j.Inputs) {
 	case 0:

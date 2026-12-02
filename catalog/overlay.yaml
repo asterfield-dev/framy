@@ -869,7 +869,7 @@ models:
   # Seven reference images, by SpaceXSI and by OpenRouter's description,
   # for a video of 10 s at most (SpaceXSI's reference-to-video guide).
   x-ai/grok-imagine-video:
-    family: {id: grok-video, gen: "1", tier: std, label: "1.0", keep: "takes 7 reference images, where 1.5 takes a first and a last frame through OpenRouter"}
+    family: {id: grok-video, gen: "1", tier: std, label: "1.0", keep: "through OpenRouter it takes 7 reference images, where 1.5 takes a first and a last frame only (through SpaceXSI 1.5 takes 14)"}
     offers: [xai:grok-imagine-video]
     references: {image: 7, image_durations: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
   # Video 1.0's edit and extension, on SpaceXSI only: models of their own in

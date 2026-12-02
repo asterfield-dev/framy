@@ -165,6 +165,13 @@ func verdict(provider string, status int, body []byte) error {
 	case status == http.StatusBadRequest && provider == catalog.XAI && xaiKeyInvalid(body):
 		// So does SpaceXSI.
 		return ErrRejected
+	case status == http.StatusForbidden && provider == catalog.XAI && xaiForbidden(body, xaiBlockedWords):
+		// A 403 that says the key or its team is blocked or disabled: the
+		// record GET /v1/api-key would show, as the adapter reads it.
+		return ErrRejected
+	case status == http.StatusForbidden && provider == catalog.XAI && xaiForbidden(body, xaiRegionWords):
+		// SpaceXSI does not serve framy's server's country.
+		return ErrRegion
 	case regionRefused(provider, status, body):
 		// Not the key: framy's server, which the person cannot change.
 		return ErrRegion
@@ -240,6 +247,26 @@ func xaiKeyInvalid(body []byte) bool {
 		return false
 	}
 	return strings.Contains(e.Error, "Incorrect API key") || strings.Contains(e.Error, "API key is invalid")
+}
+
+// The words of SpaceXSI's 403, the same the adapter reads
+// (internal/providers/xai): a blocked or disabled key or team, and a country
+// it does not serve. Any other 403 is a key whose ACLs leave something out.
+var (
+	xaiBlockedWords = regexp.MustCompile(`(?i)\b(api key|team)\b[^.]*\bis (blocked|disabled)\b`)
+	xaiRegionWords  = regexp.MustCompile(`(?i)not available in your (country|region)|(country|region|territory) (is )?not supported`)
+)
+
+// xaiForbidden reports whether the message of SpaceXSI's error body has the
+// words.
+func xaiForbidden(body []byte, words *regexp.Regexp) bool {
+	var e struct {
+		Error string `json:"error"`
+	}
+	if json.NewDecoder(bytes.NewReader(body)).Decode(&e) != nil {
+		return false
+	}
+	return words.MatchString(e.Error)
 }
 
 // xaiKeyBlocked reads the record GET /v1/api-key answers: a key that is

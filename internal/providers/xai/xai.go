@@ -201,16 +201,25 @@ type usage struct {
 	CostInUSDTicks *ticks `json:"cost_in_usd_ticks"`
 }
 
-// ticks is a count of ticks, a JSON number or a string of digits.
-type ticks int64
+// ticks is a count of ticks: a JSON integer, or a string of digits as protobuf
+// writes an int64. Anything else (1.5, 4e8, a negative number, other words)
+// is read as no figure and not as an error: by then the run has been paid for,
+// and a figure that cannot be read must not cost the person the result.
+// The run keeps its labelled estimate.
+type ticks struct {
+	n  int64
+	ok bool
+}
 
 func (t *ticks) UnmarshalJSON(raw []byte) error {
 	s := strings.Trim(string(raw), `"`)
-	n, err := strconv.ParseInt(s, 10, 64)
-	if err != nil || n < 0 {
-		return fmt.Errorf("cost_in_usd_ticks is %s, not a count of ticks", raw)
+	*t = ticks{}
+	if s == "" || strings.Trim(s, "0123456789") != "" {
+		return nil
 	}
-	*t = ticks(n)
+	if n, err := strconv.ParseInt(s, 10, 64); err == nil {
+		*t = ticks{n: n, ok: true}
+	}
 	return nil
 }
 
@@ -220,9 +229,9 @@ func (t *ticks) UnmarshalJSON(raw []byte) error {
 // float that strconv reads the same decimal as, so nothing is rounded
 // down to a lower figure.
 func (u *usage) cost() *float64 {
-	if u == nil || u.CostInUSDTicks == nil {
+	if u == nil || u.CostInUSDTicks == nil || !u.CostInUSDTicks.ok {
 		return nil
 	}
-	usd := float64(*u.CostInUSDTicks) / ticksPerUSD
+	usd := float64(u.CostInUSDTicks.n) / ticksPerUSD
 	return &usd
 }

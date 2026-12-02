@@ -11,8 +11,11 @@ import (
 // keyLike finds a token shaped like a provider key: OpenAI's sk-proj-…,
 // OpenRouter's sk-or-v1-…, any other sk-…, Gemini's AIza… and SpaceXSI's
 // xai-…. A key does not start in the middle of a word, so "task-…" is not
-// one.
-var keyLike = regexp.MustCompile(`(?:^|[^A-Za-z0-9_-])(sk-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{30,}|xai-[A-Za-z0-9_-]{16,})`)
+// one. SpaceXSI's key is xai- and about 80 letters and digits, with no dash
+// or underscore, so a model id such as xai-grok-imagine-video-1.5 or a tag
+// such as xai-2026-12-02-release-notes, which break at the first dash, are
+// not taken for one.
+var keyLike = regexp.MustCompile(`(?:^|[^A-Za-z0-9_-])(sk-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{30,}|xai-[A-Za-z0-9]{40,})`)
 
 // LooksLikeKey reports whether any of the texts holds something shaped like a
 // provider key. The bot deletes such a message at once. A real key is random,
