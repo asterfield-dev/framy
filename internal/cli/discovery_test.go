@@ -3,6 +3,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -330,6 +331,12 @@ func TestPickKeepsTheCheapestOnAKey(t *testing.T) {
 		if !strings.Contains(reasons[id], want) {
 			t.Errorf("%s: %q lacks %q", id, reasons[id], want)
 		}
+	}
+	// An outdated model, cheaper still, does not take the place.
+	old := line("old", 0.01, false, false, nil, nil)
+	old.Outdated = "m/cheap"
+	if p := pick(append(slices.Clone(models), old), false, 5); p.Picks[4].ShortID != "cheap" {
+		t.Errorf("outdated: %+v", p.Picks)
 	}
 	// Shown anyway, it keeps its place; with --limit 1 the first stays.
 	if p := pick(models, false, 6); p.Picks[5].ShortID != "cheap" {

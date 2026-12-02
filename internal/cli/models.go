@@ -211,14 +211,15 @@ func pick(models []agentapi.ModelSummary, fast bool, limit int) pickOut {
 	})
 
 	// The cheapest and the fastest of all that fit, when they can be told,
-	// and the cheapest a key pays for: the free allowance runs out, and
-	// that model must not hide behind the suggestions.
+	// and the cheapest current model a key pays for: the free allowance
+	// runs out, and that model must not hide behind the suggestions. An
+	// outdated or deprecated one keeps its place at the end.
 	cheapest, fastest, cheapestKey := math.Inf(1), math.Inf(1), math.Inf(1)
 	keyAt := -1
 	for i, m := range ranked {
 		if p, ok := knownPrice(m.Price); ok {
 			cheapest = min(cheapest, p)
-			if onKey(m) && p < cheapestKey {
+			if onKey(m) && staleness(m.ModelInfo) == 0 && p < cheapestKey {
 				cheapestKey, keyAt = p, i
 			}
 		}
@@ -252,7 +253,7 @@ func pick(models []agentapi.ModelSummary, fast bool, limit int) pickOut {
 		}
 		if p, ok := knownPrice(m.Price); ok && several && p == cheapest {
 			why = append(why, "cheapest that fits")
-		} else if ok && several && onKey(m) && p == cheapestKey {
+		} else if ok && several && onKey(m) && staleness(m.ModelInfo) == 0 && p == cheapestKey {
 			why = append(why, "cheapest that fits on a key")
 		}
 		if !fast && isFastest {
