@@ -114,7 +114,7 @@ func TestBrowserFrames(t *testing.T) {
 	return out;`)
 	if s["timeout"] == true || s["nums"] != "1,3" || s["models"] != float64(2) || s["tiles"] != float64(2) ||
 		s["opens"] != "Result 1,Result 3" || s["saves"] != float64(2) || s["inside"] != float64(0) || s["full"] != "2 of 2" ||
-		s["why"] != "Frame 2: Refused by the rules." || s["line"] != "MAI-Image 2.6 Flash, Nano Banana 2.1 · $0.08" ||
+		s["why"] != "Frame 2: Refused by the rules." || s["line"] != "MAI-Image 2.7 Flash, Nano Banana 2.1 · $0.08" ||
 		!strings.HasPrefix(fmt.Sprint(s["acts"]), "[Download all Again Edit the prompt") {
 		t.Errorf("press: %v", s)
 	}

@@ -19,11 +19,13 @@ import (
 )
 
 // Files is what catalog/ holds: the hand-written offers of the direct
-// providers and the overlay. It is checked once when loaded, so a typo fails
-// the build's tests and the start, not a sync an hour later.
+// providers, the overlay and the vocabulary of fields. It is checked once
+// when loaded, so a typo fails the build's tests and the start, not a sync
+// an hour later.
 type Files struct {
-	Offers  []Offer
-	Overlay Overlay
+	Offers     []Offer
+	Overlay    Overlay
+	Vocabulary Vocabulary
 }
 
 // Overlay adds to the sources what no API says.
@@ -131,6 +133,9 @@ type ModelOverlay struct {
 	FastOf string `yaml:"fast_of"`
 	// Deprecated: the maker said the model goes away.
 	Deprecated *Deprecation `yaml:"deprecated"`
+	// ShortID names the model for agents where the part of its id after the
+	// slash would not do, as when two makers use one slug.
+	ShortID string `yaml:"short_id"`
 }
 
 // descriptorFile is catalog/<provider>.yaml.
@@ -152,9 +157,12 @@ type descriptor struct {
 	Pricing             []Price          `yaml:"pricing"`
 }
 
-// overlayFile is the overlay's file name in catalog/; every other .yaml file
-// there describes one direct provider.
-const overlayFile = "overlay.yaml"
+// overlayFile is the overlay's file name in catalog/, and fieldsFile the
+// vocabulary's; every other .yaml file there describes one direct provider.
+const (
+	overlayFile = "overlay.yaml"
+	fieldsFile  = "fields.yaml"
+)
 
 // LoadFiles reads and checks catalog/.
 func LoadFiles(fsys fs.FS) (Files, error) {
@@ -172,6 +180,15 @@ func LoadFiles(fsys fs.FS) (Files, error) {
 		if name == overlayFile {
 			sawOverlay = true
 			if err := decodeStrict(data, &f.Overlay); err != nil {
+				return Files{}, fmt.Errorf("%s: %w", name, err)
+			}
+			continue
+		}
+		if name == fieldsFile {
+			if err := decodeStrict(data, &f.Vocabulary); err != nil {
+				return Files{}, fmt.Errorf("%s: %w", name, err)
+			}
+			if err := f.Vocabulary.validate(); err != nil {
 				return Files{}, fmt.Errorf("%s: %w", name, err)
 			}
 			continue
@@ -236,6 +253,12 @@ func (d descriptorFile) offers(file string) ([]Offer, error) {
 			if err := checkOnly(name, p, m.SupportedParameters); err != nil {
 				return nil, fmt.Errorf("%s: model %s: %w", file, m.ID, err)
 			}
+			if err := checkGIFValues(name, p, m.SupportedParameters); err != nil {
+				return nil, fmt.Errorf("%s: model %s: %w", file, m.ID, err)
+			}
+			if err := checkNeeds(name, p, m.SupportedParameters); err != nil {
+				return nil, fmt.Errorf("%s: model %s: %w", file, m.ID, err)
+			}
 		}
 		if len(m.Pricing) == 0 {
 			return nil, fmt.Errorf("%s: model %s has no pricing", file, m.ID)
@@ -295,6 +318,20 @@ func (f Files) validate() error {
 				return fmt.Errorf("overlay: exclude rule %q: %s lists no values", r.Match, name)
 			}
 		}
+	}
+	shortIDs := map[string]string{}
+	for _, id := range slices.Sorted(maps.Keys(o.Models)) {
+		short := o.Models[id].ShortID
+		if short == "" {
+			continue
+		}
+		if !shortID.MatchString(short) {
+			return fmt.Errorf("overlay: model %s: short_id %q is lowercase letters, digits, dots and dashes", id, short)
+		}
+		if prev, dup := shortIDs[short]; dup {
+			return fmt.Errorf("overlay: models %s and %s have the short_id %s", prev, id, short)
+		}
+		shortIDs[short] = id
 	}
 	direct := map[string]bool{}
 	for _, offer := range f.Offers {
@@ -385,6 +422,7 @@ var (
 	version = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
 	word    = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 	slug    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+	shortID = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*$`)
 )
 
 // validatePicker checks what the model picker reads: makers, families,

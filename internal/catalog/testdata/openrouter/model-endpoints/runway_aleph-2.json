@@ -1,0 +1,59 @@
+{
+ "data": {
+  "id": "runway/aleph-2",
+  "name": "Runway: Aleph 2.0",
+  "created": 1785339484,
+  "description": "Runway Aleph 2.0 is an in-context video editing model from Runway. It applies text instructions and keyframe-guided edits across existing footage while preserving details that are not meant to...",
+  "architecture": {
+   "tokenizer": "Media",
+   "instruct_type": null,
+   "modality": "text+image+video->video",
+   "input_modalities": [
+    "text",
+    "image",
+    "video"
+   ],
+   "output_modalities": [
+    "video"
+   ]
+  },
+  "endpoints": [
+   {
+    "name": "Runway | runway/aleph-2-20260729",
+    "model_id": "runway/aleph-2",
+    "model_name": "Runway: Aleph 2.0",
+    "context_length": 0,
+    "pricing": {
+     "prompt": "0",
+     "completion": "0",
+     "discount": 0
+    },
+    "provider_name": "Runway",
+    "tag": "runway",
+    "service_tier": null,
+    "quantization": "unknown",
+    "max_completion_tokens": 0,
+    "max_prompt_tokens": null,
+    "supported_parameters": [],
+    "supports_tool_choice": {
+     "none": true,
+     "auto": true,
+     "required": true,
+     "function": true
+    },
+    "status": 0,
+    "uptime_last_30m": null,
+    "uptime_last_5m": null,
+    "uptime_last_1d": null,
+    "supports_implicit_caching": false,
+    "native_tools": {},
+    "supports_voice_cloning": false,
+    "supports_multiple_audio_references": false,
+    "supports_image_reference": false,
+    "supports_diarization": false,
+    "latency_last_30m": null,
+    "throughput_last_30m": null
+   }
+  ]
+ }
+}

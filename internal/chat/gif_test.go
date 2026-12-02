@@ -174,7 +174,8 @@ func TestAGIFIsSharedAsTheClipTelegramPlays(t *testing.T) {
 // gifCatalog has GPT Image 2.6 on OpenAI, as catalog/openai.yaml lists it.
 func gifCatalog() []catalog.Model {
 	params := refs(16)
-	params["size"] = catalog.Param{Type: catalog.Enum, Values: []any{"1024x1024", "1536x1024", "2048x2048"}}
+	params["size"] = catalog.Param{Type: catalog.Enum, Values: []any{"1024x1024", "1536x1024", "2048x2048"},
+		GIFValues: []any{"512x512", "720x720", "960x960", "768x512", "1152x768", "1536x1024"}}
 	params["quality"] = catalog.Param{Type: catalog.Enum, Values: []any{"low", "medium", "high"}}
 	params["background"] = catalog.Param{Type: catalog.Enum, Values: []any{"auto", "transparent", "opaque"},
 		Only: map[string][]any{"output_format": {"png", "jpeg", "webp"}}}
@@ -185,9 +186,30 @@ func gifCatalog() []catalog.Model {
 		Offers: []catalog.Offer{offerOf(catalog.OpenAI, "openai/gpt-image-2.6-sunburst", params)}}}
 }
 
+// A GIF that failed at the old default, 9 frames of 1024x1024, whose sheet
+// OpenAI does not draw: Try again makes a draft of frames that fit, priced
+// and sent as such, not the run that failed again.
+func TestTryAgainOnAGIFTooLargeForItsSheet(t *testing.T) {
+	h, id := failedRun(t, jobs.Refused)
+	h.store.models = gifCatalog()
+	h.flow.cfg.Keys = fakeKeys{conns: []keys.Connection{{Provider: catalog.OpenAI, Status: keys.Valid}}}
+	job := h.store.jobs[id]
+	job.n.Offer, job.n.Free = h.store.models[0].Offers[0], false
+	job.n.Settings = map[string]any{"output_format": "gif", "size": "1024x1024", "frame_count": 9, "frame_duration_ms": 200, "quality": "medium"}
+	if err := h.onCard(id, 7, actRetry, "cq-1"); err != nil {
+		t.Fatal(err)
+	}
+	draft := h.store.jobs[id+1]
+	if draft == nil || draft.status != jobs.Draft || draft.n.Settings["size"] != "960x960" || draft.n.Settings["frame_count"] != 9 {
+		t.Fatalf("draft = %+v", draft)
+	}
+}
+
 // /img asks for a GIF as the site does: Image or GIF on the preview, and
 // a GIF brings its frames and their length, 9 of 200 ms until changed, and
-// leaves the background, which OpenAI takes none of with a GIF.
+// leaves the background, which OpenAI takes none of with a GIF. Its sizes
+// are the frame sizes whose sheet fits its frames, and a size steps down
+// as frames are added.
 func TestTheChatAsksForAGIF(t *testing.T) {
 	h := newHarness(t)
 	h.store.models = gifCatalog()
@@ -215,7 +237,7 @@ func TestTheChatAsksForAGIF(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := h.queue.revised[len(h.queue.revised)-1]
-	if n.Settings["output_format"] != "gif" || n.Settings["frame_count"] != 9.0 || n.Settings["frame_duration_ms"] != 200.0 {
+	if n.Settings["output_format"] != "gif" || n.Settings["frame_count"] != 9.0 || n.Settings["frame_duration_ms"] != 200.0 || n.Settings["size"] != "960x960" {
 		t.Fatalf("revision = %+v", n.Settings)
 	}
 	if _, ok := n.Settings["background"]; ok {
@@ -227,7 +249,7 @@ func TestTheChatAsksForAGIF(t *testing.T) {
 	}
 	gifs := rich[0].text
 	for _, want := range []string{i18n.T("en", "web.set.frame_count"), i18n.T("en", "web.set.frame_duration_ms"), ">16<", ">200 ms<",
-		"GIF · " + i18n.T("en", "web.unit.frames", "n", "9") + " · 200 ms"} {
+		"GIF · " + i18n.T("en", "web.unit.frames", "n", "9") + " · 200 ms", ">512x512<", ">960x960<", ">1152x768<"} {
 		if !strings.Contains(gifs, want) {
 			t.Errorf("the GIF's preview has no %q: %s", want, gifs)
 		}
@@ -235,18 +257,32 @@ func TestTheChatAsksForAGIF(t *testing.T) {
 	if strings.Contains(gifs, i18n.T("en", "web.set.background")) {
 		t.Errorf("a GIF's preview offers a background: %s", gifs)
 	}
+	// 1536x1024 fits 2 frames, not 9; a still's sizes are not a GIF's.
+	for _, size := range []string{">1536x1024<", ">1024x1024<", ">2048x2048<"} {
+		if strings.Contains(gifs, size) {
+			t.Errorf("a GIF of 9 frames offers %s: %s", size, gifs)
+		}
+	}
 	// Twelve frames, and back to an image, which leaves them.
 	if err := h.press(1, 7, actPickSetting+"frame_count#"+valueHash(12)); err != nil {
 		t.Fatal(err)
 	}
-	if n := h.queue.revised[len(h.queue.revised)-1]; n.Settings["frame_count"] != 12 {
+	// 4×3 frames of 960x960 would be a sheet of 3840x2880, over OpenAI's
+	// pixels: the frames come down to 720x720.
+	if n := h.queue.revised[len(h.queue.revised)-1]; n.Settings["frame_count"] != 12 || n.Settings["size"] != "720x720" {
 		t.Fatalf("revision = %+v", n.Settings)
+	}
+	if err := h.press(1, 7, actPickSetting+"size#"+valueHash("512x512")); err != nil {
+		t.Fatal(err)
+	}
+	if n := h.queue.revised[len(h.queue.revised)-1]; n.Settings["size"] != "512x512" {
+		t.Fatalf("a frame size picked: %+v", n.Settings)
 	}
 	if err := h.press(1, 7, actPickSetting+"output_format#"+valueHash("png")); err != nil {
 		t.Fatal(err)
 	}
 	n = h.queue.revised[len(h.queue.revised)-1]
-	if _, ok := n.Settings["frame_count"]; ok || n.Settings["output_format"] != "png" || n.Settings["background"] == nil {
+	if _, ok := n.Settings["frame_count"]; ok || n.Settings["output_format"] != "png" || n.Settings["background"] == nil || n.Settings["size"] != "1024x1024" {
 		t.Fatalf("revision = %+v", n.Settings)
 	}
 }
@@ -265,7 +301,7 @@ func TestAGuestGIFIsAnAnimationByLink(t *testing.T) {
 	h.flow.step(context.Background(), 1)
 	res := h.tg.methods("editInlineMessageMedia")
 	if len(res) != 1 || !strings.HasPrefix(res[0].file, "animation "+shareSite+SharePath) || !strings.Contains(res[0].file, ".mp4") ||
-		res[0].text != resultCaption("make it snow", "MAI Image 2.6 Flash") {
+		res[0].text != resultCaption("make it snow", "MAI Image 2.7 Flash") {
 		t.Fatalf("result = %+v", res)
 	}
 	if h.store.stage(1) != db.StageDone || len(h.chatCalls()) != 0 {

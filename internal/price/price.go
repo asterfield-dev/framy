@@ -294,21 +294,15 @@ func (c *calc) count() float64 {
 	return 1
 }
 
-// gifFrames is OpenAI's frame_count when none is set.
-const gifFrames = 9
-
-// frames is how many pictures one output is: a GIF's frames, each drawn
-// and billed as a still of its size and quality would be (owner, 6
-// November 2026: as many frames, as many pictures), and 1 for anything
-// else.
+// frames is how many frames one output has: a GIF's, as set or OpenAI's 9,
+// and 1 for anything else. A GIF is drawn and billed as one picture, the
+// sheet of its frames (catalog.GIFSheet; owner, 1 December 2026, in place
+// of "as many frames, as many pictures" of 6 November).
 func (c *calc) frames() float64 {
 	if c.setting("output_format") != catalog.GIF {
 		return 1
 	}
-	if n, ok := c.number("frame_count"); ok && n >= 1 {
-		return math.Ceil(n)
-	}
-	return gifFrames
+	return float64(catalog.GIFFrames(c.of, c.req.Settings))
 }
 
 // resolution is the chosen resolution, or the only one the offer has.
@@ -371,9 +365,11 @@ func (c *calc) seconds() (lo, hi float64, ok bool) {
 		return v.Seconds, v.Seconds, true
 	}
 	if p, ok := c.of.Params["duration"]; ok && len(p.Values) > 0 {
+		// No length, or auto (Seedance 2.5's -1): the model picks one of the
+		// lengths it lists.
 		var ds []float64
 		for _, x := range p.Values {
-			if f, err := strconv.ParseFloat(fmt.Sprint(x), 64); err == nil {
+			if f, err := strconv.ParseFloat(fmt.Sprint(x), 64); err == nil && f > 0 {
 				ds = append(ds, f)
 			}
 		}

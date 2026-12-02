@@ -4,6 +4,7 @@
   {
    "provider_name": "Recraft",
    "provider_slug": "recraft",
+   "provider_tag": "recraft",
    "supported_parameters": {
     "aspect_ratio": {
      "type": "enum",
@@ -45,6 +46,7 @@
     "controls",
     "random_seed"
    ],
+   "supports_streaming": false,
    "pricing": [
     {
      "billable": "output_image",
@@ -55,6 +57,57 @@
      "billable": "input_reference",
      "unit": "request",
      "cost_usd": 0.005
+    }
+   ],
+   "input_modalities": [
+    {
+     "type": "text"
+    },
+    {
+     "type": "image",
+     "supported_inputs": {
+      "references": {
+       "type": "integer",
+       "min": 1,
+       "max": 10
+      }
+     }
+    }
+   ],
+   "output_modalities": [
+    {
+     "type": "image",
+     "supported_parameters": {
+      "aspect_ratio": {
+       "type": "enum",
+       "values": [
+        "1:1",
+        "2:1",
+        "1:2",
+        "3:2",
+        "2:3",
+        "4:3",
+        "3:4",
+        "5:4",
+        "4:5",
+        "16:9",
+        "9:16",
+        "auto"
+       ]
+      },
+      "output_format": {
+       "type": "enum",
+       "values": [
+        "svg"
+       ]
+      },
+      "n": {
+       "type": "integer",
+       "min": 1,
+       "max": 6
+      }
+     },
+     "streaming": false
     }
    ]
   }

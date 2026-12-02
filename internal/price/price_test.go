@@ -18,7 +18,7 @@ import (
 	"github.com/asterfield-dev/framy/internal/catalog"
 )
 
-// The catalog's fixtures: OpenRouter's answers of 27 October 2026.
+// The catalog's fixtures: OpenRouter's answers of 1 December 2026.
 const fixtures = "../catalog/testdata/openrouter"
 
 var (
@@ -55,7 +55,7 @@ func fixtureCatalog(t *testing.T) catalog.Snapshot {
 		if files, snapErr = catalog.LoadFiles(catalogfiles.FS); snapErr != nil {
 			return
 		}
-		snap = catalog.Build(up, files, time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC))
+		snap = catalog.Build(up, files, time.Date(2026, 12, 1, 21, 0, 0, 0, time.UTC))
 	})
 	if snapErr != nil {
 		t.Fatal(snapErr)
@@ -106,11 +106,12 @@ func TestEstimates(t *testing.T) {
 		{"gpt-image-2.5 with no quality chosen", "openai:gpt-image-2.5-sunburst", Request{Settings: set{"size": "1024x1024"}}, 196 * 3e-5, 7024 * 3e-5, UpTo},
 		// OpenAI's calculator: 2.6 takes 2.5's tokens times 4.2 at low and
 		// 3.3 at medium, rounded, and the same from high up.
-		{"gpt-image-2.6 low square", "openai:gpt-image-2.6-flare", Request{Settings: set{"size": "1024x1024", "quality": "low"}}, 823 * 3e-5, 0, About},
+		// 196 × 4.2 = 823.2, rounded up as OpenAI bills it.
+		{"gpt-image-2.6 low square", "openai:gpt-image-2.6-flare", Request{Settings: set{"size": "1024x1024", "quality": "low"}}, 824 * 3e-5, 0, About},
 		{"gpt-image-2.6 medium square", "openai:gpt-image-2.6-sunburst", Request{Settings: set{"size": "1024x1024", "quality": "medium"}}, 1449 * 3e-5, 0, About},
 		{"gpt-image-2.6 high square", "openai:gpt-image-2.6-sunburst", Request{Settings: set{"size": "1024x1024", "quality": "high"}}, 1756 * 3e-5, 0, About},
 		{"gpt-image-2.6 on OpenRouter at 16:9", "openrouter:openai/gpt-image-2.6-flare", Request{Settings: set{"aspect_ratio": "16:9", "quality": "low"}}, 504 * 3e-5, 0, About},
-		{"gpt-image-2.6 with no quality chosen", "openrouter:openai/gpt-image-2.6-sunburst", Request{Settings: set{"aspect_ratio": "1:1"}}, 823 * 3e-5, 7024 * 3e-5, UpTo},
+		{"gpt-image-2.6 with no quality chosen", "openrouter:openai/gpt-image-2.6-sunburst", Request{Settings: set{"aspect_ratio": "1:1"}}, 824 * 3e-5, 7024 * 3e-5, UpTo},
 
 		// Google's pricing page: Nano Banana 2.1 at 1K is $0.0336, at 4K $0.113.
 		{"nano banana direct 1K", "gemini:gemini-nano-banana-2.1", Request{Settings: set{"resolution": "1K"}}, 1120 * 3e-5, 0, About},
@@ -134,6 +135,17 @@ func TestEstimates(t *testing.T) {
 		// 2048x1152 one about 2,470; the overlay sets 1,100 a megapixel.
 		{"mai flash editing a square photo", "openrouter:microsoft/mai-image-2.6-flash", Request{Settings: set{"aspect_ratio": "1:1"}, Images: images(1)}, 1024*1.9e-5 + 1154*2.5e-6, 0, About},
 		{"mai flash editing a wide photo", "openrouter:microsoft/mai-image-2.6-flash", Request{Settings: set{"aspect_ratio": "1:1"}, Images: []Image{{Width: 2048, Height: 1152}}}, 1024*1.9e-5 + 2596*2.5e-6, 0, About},
+		// MAI-Image 2.7 Flash, the free model from 1 December 2026: the day's
+		// budget counts this estimate. 2.7 takes 2.6's tokens at its own rates.
+		{"mai 2.7 flash from words", "openrouter:microsoft/mai-image-2.7-flash", Request{Settings: set{"aspect_ratio": "1:1"}, Prompt: "кот в шляпе"}, 1024*1e-5 + 6*1.75e-6, 0, About},
+		{"mai 2.7 flash editing a square photo", "openrouter:microsoft/mai-image-2.7-flash", Request{Settings: set{"aspect_ratio": "1:1"}, Images: images(1)}, 1024*1e-5 + 1154*2.5e-6, 0, About},
+		{"mai 2.7 from words", "openrouter:microsoft/mai-image-2.7", Request{Settings: set{"aspect_ratio": "1:1"}, Prompt: "кот в шляпе"}, 1024*3.4e-5 + 6*5e-6, 0, About},
+		// H3 Image Highspeed by MiniMax's own examples (4,643, 4,766 and
+		// 17,106 tokens), not the standard model's 5,734 at 1K.
+		{"h3 highspeed at 1K", "openrouter:minimax/minimax-h3-image-highspeed", Request{Settings: set{"resolution": "1K"}}, 4643 * 7.6e-6, 0, About},
+		{"h3 highspeed at 2K", "openrouter:minimax/minimax-h3-image-highspeed", Request{Settings: set{"resolution": "2K"}}, 4766 * 7.6e-6, 0, About},
+		{"h3 highspeed at 4K", "openrouter:minimax/minimax-h3-image-highspeed", Request{Settings: set{"resolution": "4K"}}, 17106 * 7.6e-6, 0, About},
+		{"h3 standard at 1K", "openrouter:minimax/minimax-h3-image", Request{Settings: set{"resolution": "1K"}}, 5734 * 3.8e-6, 0, About},
 		// Job 53 of the shared schema, a run of the test bot: a 1280×853
 		// photo took 1,080 tokens at $8 a million, beside 158 of a low
 		// 1536×1024 output.
@@ -151,6 +163,10 @@ func TestEstimates(t *testing.T) {
 		// docs/research/images.md, 5.2: 8 references at 2K cost 0.06 + 8 × 0.07.
 		{"k3 edit at 2K with 8 references", "openrouter:krea/k3-edit", Request{Settings: set{"resolution": "2K"}, Images: images(8)}, 0.62, 0, Exact},
 		{"k3 edit at 1K with 8 references", "openrouter:krea/k3-edit", Request{Settings: set{"resolution": "1K"}, Images: images(8)}, 0.19, 0, Exact},
+		// thinking_mode is K3 Edit's effort: high adds $0.02 a request.
+		{"k3 edit thinking fast", "openrouter:krea/k3-edit", Request{Settings: set{"resolution": "1K", "thinking_mode": "fast"}, Images: images(1)}, 0.05, 0, Exact},
+		{"k3 edit thinking high", "openrouter:krea/k3-edit", Request{Settings: set{"resolution": "1K", "thinking_mode": "high"}, Images: images(1)}, 0.07, 0, Exact},
+		{"muse image, two of them", "openrouter:meta/muse-image", Request{Settings: set{"aspect_ratio": "1:1", "n": 2.0}, Images: images(3)}, 0.02, 0, Exact},
 		{"krea without style references", "openrouter:krea/krea-2-medium", Request{Settings: set{"resolution": "1K"}}, 0.03, 0, Exact},
 		{"recraft styles once per request", "openrouter:recraft/recraft-v4-styles", Request{Images: images(1)}, 0.04, 0, Exact},
 		{"grok low at 2K with a reference", "openrouter:x-ai/grok-imagine-image-2.0", Request{Settings: set{"quality": "low", "resolution": "2K"}, Images: images(1)}, 0.07, 0, Exact},
@@ -168,6 +184,11 @@ func TestEstimates(t *testing.T) {
 		// 4K is not in the overlay's sizes: the listed one, about.
 		{"seedance 2.0 at 4K", "openrouter:bytedance/seedance-2.0", Request{Settings: set{"resolution": "4K", "aspect_ratio": "16:9", "duration": 5}}, 121 * 8100 * 4e-6, 0, About},
 		{"seedance 2.5 square at 480p", "openrouter:bytedance/seedance-2.5", Request{Settings: set{"resolution": "480p", "aspect_ratio": "1:1", "duration": 5}}, 121 * 400 * 1.07e-5, 0, Exact},
+		// 1080p is not in 2.5's size table: the listed rate, about.
+		{"seedance 2.5 at 1080p", "openrouter:bytedance/seedance-2.5", Request{Settings: set{"resolution": "1080p", "aspect_ratio": "16:9", "duration": 5, "generate_audio": true}}, 121 * 2025 * 1.17e-5, 0, About},
+		{"seedance 2.5 flash at 720p with sound", "openrouter:bytedance/seedance-2.5-flash", Request{Settings: set{"resolution": "720p", "aspect_ratio": "16:9", "duration": 5, "generate_audio": true}}, 121 * 900 * 7e-6, 0, Exact},
+		// 97 frames of 854×480: 38,830 tokens.
+		{"seedance 2.5 flash silent at 480p", "openrouter:bytedance/seedance-2.5-flash", Request{Settings: set{"resolution": "480p", "aspect_ratio": "16:9", "duration": 4, "generate_audio": false}}, 38830 * 7e-6, 0, Exact},
 		// BytePlus bills a reference clip's frames too, at the output's size.
 		{"seedance 2.5 editing a video", "openrouter:bytedance/seedance-2.5", Request{Settings: set{"resolution": "720p", "aspect_ratio": "16:9", "duration": 5}, Video: clip}, (121 + 120) * 900 * 6.4e-6, 0, About},
 		// Without sound is Seedance's plain rate, so it costs what with sound
@@ -176,18 +197,9 @@ func TestEstimates(t *testing.T) {
 		{"seedance mini with sound and a clip", "openrouter:bytedance/seedance-2.0-mini", Request{Settings: set{"resolution": "720p", "aspect_ratio": "16:9", "duration": 5, "generate_audio": true}, Video: clip}, (121 + 120) * 900 * 2.1e-6, 0, About},
 		{"seedance mini silent from text", "openrouter:bytedance/seedance-2.0-mini", Request{Settings: set{"resolution": "720p", "aspect_ratio": "16:9", "duration": 5, "generate_audio": false}}, 121 * 900 * 3.5e-6, 0, Exact},
 		{"seedance 2.0 silent at 1080p with a clip", "openrouter:bytedance/seedance-2.0", Request{Settings: set{"resolution": "1080p", "aspect_ratio": "16:9", "duration": 5, "generate_audio": false}, Video: clip}, (121 + 120) * 2025 * 4.7e-6, 0, About},
-		// No sizes in the overlay for 1.5: the listed one, about.
-		{"seedance 1.5 without sound", "openrouter:bytedance/seedance-1-5-pro", Request{Settings: set{"resolution": "720p", "aspect_ratio": "16:9", "duration": 5, "generate_audio": false}}, 121 * 900 * 1.2e-6, 0, About},
 		{"veo fast 720p with sound", "openrouter:google/veo-3.1-fast", Request{Settings: set{"resolution": "720p", "duration": 8, "generate_audio": true}}, 0.80, 0, Exact},
 		{"veo fast 1080p without sound", "openrouter:google/veo-3.1-fast", Request{Settings: set{"resolution": "1080p", "duration": 8, "generate_audio": false}}, 0.80, 0, Exact},
 		{"veo fast 4K with sound", "openrouter:google/veo-3.1-fast", Request{Settings: set{"resolution": "4K", "duration": 8, "generate_audio": true}}, 2.40, 0, Exact},
-		// Kling's sound is +50%, whatever the mode and the resolution: the
-		// mode's SKUs are its plain rate.
-		{"kling std with sound", "openrouter:kwaivgi/kling-v3.0-std", Request{Settings: set{"resolution": "720p", "duration": 5, "generate_audio": true}}, 0.63, 0, Exact},
-		{"kling pro with sound from a frame", "openrouter:kwaivgi/kling-v3.0-pro", Request{Settings: set{"resolution": "1080p", "duration": 5, "generate_audio": true}, Frames: 1}, 0.84, 0, Exact},
-		{"kling std without sound", "openrouter:kwaivgi/kling-v3.0-std", Request{Settings: set{"resolution": "720p", "duration": 5, "generate_audio": false}}, 0.42, 0, Exact},
-		{"wan 2.6 from a frame at 1080p", "openrouter:alibaba/wan-2.6", Request{Settings: set{"resolution": "1080p", "duration": 5}, Frames: 1}, 0.75, 0, Exact},
-		{"wan 2.6 from text at 720p", "openrouter:alibaba/wan-2.6", Request{Settings: set{"resolution": "720p", "duration": 10}}, 0.80, 0, Exact},
 		{"heygen at 768p", "openrouter:heygen/heygen-video-1", Request{Settings: set{"resolution": "768p", "duration": 5}}, 0.18, 0, Exact},
 		// The first two reference images are free.
 		{"heygen with two references", "openrouter:heygen/heygen-video-1", Request{Settings: set{"resolution": "768p", "duration": 5}, Images: images(2)}, 0.50, 0, Exact},
@@ -249,6 +261,77 @@ func TestEstimates(t *testing.T) {
 	}
 }
 
+// leftVideo is a video offer as OpenRouter listed it on 27 October 2026,
+// of a model it has dropped since: Seedance 1.5 Pro on 11 November, Wan 2.6
+// on 21 November, Kling 3.0 on 24 November. Their SKUs still check how a
+// shape of SKU is read.
+func leftVideo(id string, resolutions, durations, sizes []any, skus map[string]string) (catalog.Model, catalog.Offer) {
+	params := map[string]catalog.Param{
+		"resolution":     {Type: catalog.Enum, Values: resolutions},
+		"aspect_ratio":   {Type: catalog.Enum, Values: []any{"16:9", "9:16", "1:1"}},
+		"duration":       {Type: catalog.Enum, Values: durations},
+		"frame_images":   {Type: catalog.Enum, Values: []any{"first_frame", "last_frame"}},
+		"generate_audio": {Type: catalog.Boolean},
+	}
+	if len(sizes) > 0 {
+		params["size"] = catalog.Param{Type: catalog.Enum, Values: sizes}
+	}
+	of := catalog.Offer{ID: "openrouter:" + id, Provider: catalog.OpenRouter, ProviderModelID: id, Kind: catalog.Video,
+		Params: params, Routes: []catalog.Route{{SKUs: skus}}}
+	return catalog.Model{ID: id, Kind: catalog.Video, Offers: []catalog.Offer{of}}, of
+}
+
+func TestSKUsOfModelsThatLeft(t *testing.T) {
+	klingStd := map[string]string{"duration_seconds": "0.084", "duration_seconds_with_audio": "0.126",
+		"text_to_video_duration_seconds_480p": "0.084", "text_to_video_duration_seconds_720p": "0.084", "image_to_video_duration_seconds_720p": "0.084",
+		"text_to_video_duration_seconds_1080p": "0.084", "image_to_video_duration_seconds_1080p": "0.084"}
+	klingPro := map[string]string{"duration_seconds": "0.112", "duration_seconds_with_audio": "0.168",
+		"text_to_video_duration_seconds_480p": "0.112", "text_to_video_duration_seconds_720p": "0.112", "image_to_video_duration_seconds_720p": "0.112",
+		"text_to_video_duration_seconds_1080p": "0.112", "image_to_video_duration_seconds_1080p": "0.112"}
+	wan26 := map[string]string{"text_to_video_duration_seconds_480p": "0.04", "text_to_video_duration_seconds_720p": "0.08",
+		"image_to_video_duration_seconds_720p": "0.10", "text_to_video_duration_seconds_1080p": "0.12", "image_to_video_duration_seconds_1080p": "0.15"}
+	seedance15 := map[string]string{"video_tokens": "0.0000024", "video_tokens_without_audio": "0.0000012"}
+	kling := []any{3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0}
+	for _, tc := range []struct {
+		name  string
+		model func() (catalog.Model, catalog.Offer)
+		req   Request
+		usd   float64
+		kind  Kind
+	}{
+		// No sizes in the overlay for Seedance 1.5: the listed one, about.
+		{"seedance 1.5 without sound", func() (catalog.Model, catalog.Offer) {
+			return leftVideo("bytedance/seedance-1-5-pro", []any{"480p", "720p", "1080p"}, []any{4.0, 5.0, 6.0}, []any{"854x480", "1280x720", "1920x1080", "720x1280"}, seedance15)
+		}, Request{Settings: set{"resolution": "720p", "aspect_ratio": "16:9", "duration": 5, "generate_audio": false}}, 121 * 900 * 1.2e-6, About},
+		// Kling's sound is +50%, whatever the mode and the resolution: the
+		// mode's SKUs are its plain rate.
+		{"kling std with sound", func() (catalog.Model, catalog.Offer) {
+			return leftVideo("kwaivgi/kling-v3.0-std", []any{"720p"}, kling, nil, klingStd)
+		}, Request{Settings: set{"resolution": "720p", "duration": 5, "generate_audio": true}}, 0.63, Exact},
+		{"kling pro with sound from a frame", func() (catalog.Model, catalog.Offer) {
+			return leftVideo("kwaivgi/kling-v3.0-pro", []any{"720p"}, kling, nil, klingPro)
+		}, Request{Settings: set{"resolution": "1080p", "duration": 5, "generate_audio": true}, Frames: 1}, 0.84, Exact},
+		{"kling std without sound", func() (catalog.Model, catalog.Offer) {
+			return leftVideo("kwaivgi/kling-v3.0-std", []any{"720p"}, kling, nil, klingStd)
+		}, Request{Settings: set{"resolution": "720p", "duration": 5, "generate_audio": false}}, 0.42, Exact},
+		// Wan 2.6's modes differ in price: a frame is image to video.
+		{"wan 2.6 from a frame at 1080p", func() (catalog.Model, catalog.Offer) {
+			return leftVideo("alibaba/wan-2.6", []any{"720p", "1080p"}, []any{5.0, 10.0}, nil, wan26)
+		}, Request{Settings: set{"resolution": "1080p", "duration": 5}, Frames: 1}, 0.75, Exact},
+		{"wan 2.6 from text at 720p", func() (catalog.Model, catalog.Offer) {
+			return leftVideo("alibaba/wan-2.6", []any{"720p", "1080p"}, []any{5.0, 10.0}, nil, wan26)
+		}, Request{Settings: set{"resolution": "720p", "duration": 10}}, 0.80, Exact},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, of := tc.model()
+			e := Of(m, of, tc.req)
+			if !near(e.USD, tc.usd) || e.Kind != tc.kind {
+				t.Errorf("estimate = $%.6f, %s; want $%.6f, %s\nlines %+v", e.USD, e.Kind, tc.usd, tc.kind, e.Lines)
+			}
+		})
+	}
+}
+
 // HeyGen Video bills a video over 15 s at its long SKUs, which OpenRouter's
 // page calls "Video Output (over 15 s)" and leaves out of the 50% discount.
 // Whether the long rate is for the seconds past 15 or for the whole video,
@@ -271,8 +354,10 @@ func TestHeyGenPastFifteenSeconds(t *testing.T) {
 		{"20 s", Request{Settings: set{"resolution": "768p", "duration": 20}}, 0.27 + 5*0.075, 20 * 0.075, 0.54 + 5*0.075, UpTo},
 		{"30 s at 1080p", Request{Settings: set{"resolution": "1080p", "duration": 30}}, 0.75 + 15*0.105, 30 * 0.105, 1.5 + 15*0.105, UpTo},
 		// A reference clip is billed at the plain reference rate beside the
-		// output, as below 15 s.
-		{"20 s with a clip", Request{Settings: set{"resolution": "480p", "duration": 20}, Video: &Video{Seconds: 5, Width: 1280, Height: 720}}, (15+5)*0.035 + 5*0.045, 20*0.045 + 5*0.035, (15+5)*0.07 + 5*0.045, UpTo},
+		// output, as below 15 s. Since November 2026 OpenRouter lists a long
+		// rate with references too (long_reference_duration_seconds_480p, at
+		// the reference rate): the most takes it on the whole video.
+		{"20 s with a clip", Request{Settings: set{"resolution": "480p", "duration": 20}, Video: &Video{Seconds: 5, Width: 1280, Height: 720}}, (15+5)*0.035 + 5*0.045, 20*0.07 + 5*0.035, (15+5)*0.07 + 5*0.045, UpTo},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := Of(m, of, tc.req)
@@ -408,8 +493,10 @@ func TestPublishedPrices(t *testing.T) {
 		{"openai:gpt-image-2", set{"size": "1024x1536", "quality": "medium"}, 0.041, 0.001},
 		{"openai:gpt-image-2", set{"size": "1536x1024", "quality": "high"}, 0.165, 0.001},
 		{"openrouter:openai/gpt-image-2", set{"aspect_ratio": "16:9", "quality": "high"}, 0.13, 0.01},
-		// OpenAI's calculator for GPT Image 2.6 at low 1024×1024: $0.02469.
-		{"openai:gpt-image-2.6-sunburst", set{"size": "1024x1024", "quality": "low"}, 0.02469, 0.00001},
+		// OpenAI's calculator for GPT Image 2.6 at low 1024×1024 says
+		// $0.02469, 823 tokens, a token short: the API rounds 823.2 up
+		// (OpenAI support on its forum, 29 November 2026).
+		{"openai:gpt-image-2.6-sunburst", set{"size": "1024x1024", "quality": "low"}, 0.02472, 0.00001},
 		// Tencent's 20,000 tokens at 4K at OpenRouter's rate.
 		{"openrouter:tencent/hy-image-v3.5-preview", set{"resolution": "4K"}, 0.032, 0.001},
 	} {
@@ -662,39 +749,61 @@ func TestMegapixelsFollowTheChosenSize(t *testing.T) {
 	}
 }
 
-// A GIF costs as many pictures as it has frames (owner, 6 November 2026):
-// each frame is a still of its size and quality, the prompt counts once,
-// and the 9 frames OpenAI makes when none are set count when none are.
-func TestAGIFIsItsFramesInStills(t *testing.T) {
+// A GIF is drawn and billed as one picture, the sheet of its frames, ⌈√F⌉
+// to a row (owner, 1 December 2026). The sheet's tokens are what GIFs
+// measured by others were billed: 12 frames of 512×512 at medium $0.055
+// and at high $0.067, 16 of 720×720 at medium $0.147, 9 of 512×512 at low
+// 1,172 tokens. The prompt counts once, and n counts sheets.
+func TestAGIFIsOneSheet(t *testing.T) {
 	m, of := offer(t, "openai:gpt-image-2.6-flare")
-	still := Of(m, of, Request{Settings: set{"size": "1024x1024", "quality": "low"}})
-	frame := func(s set) float64 {
+	tokens := func(s set) float64 {
 		var out float64
 		for _, l := range Of(m, of, Request{Settings: s}).Lines {
 			if l.Billable == outputImage {
-				out += l.USD
+				out += l.Quantity
 			}
 		}
 		return out
 	}
-	one := frame(set{"size": "1024x1024", "quality": "low"})
+	gif := func(size, quality string, frames any) set {
+		s := set{"size": size, "quality": quality, "output_format": "gif"}
+		if frames != nil {
+			s["frame_count"] = frames
+		}
+		return s
+	}
 	for _, tc := range []struct {
-		name   string
-		set    set
-		frames float64
+		name string
+		set  set
+		want float64
 	}{
-		{"none set", set{"size": "1024x1024", "quality": "low", "output_format": "gif"}, 9},
-		{"two", set{"size": "1024x1024", "quality": "low", "output_format": "gif", "frame_count": 2}, 2},
-		{"sixteen, as JSON has them", set{"size": "1024x1024", "quality": "low", "output_format": "gif", "frame_count": 16.0}, 16},
-		{"frames of a PNG count nothing", set{"size": "1024x1024", "quality": "low", "output_format": "png", "frame_count": 16}, 1},
+		{"12 of 512 at medium", gif("512x512", "medium", 12), 1835},
+		{"12 of 512 at high", gif("512x512", "high", 12), 2223},
+		{"16 of 720 at medium, as JSON has them", gif("720x720", "medium", 16.0), 4894},
+		{"9 of 512 at low", gif("512x512", "low", 9), 1172},
+		// OpenAI's 9 frames when none are set: a sheet of 3×3.
+		{"none set", gif("960x960", "medium", nil), 4894},
+		// 7 frames take the 3×3 sheet of 9, empty cells and all.
+		{"7 of 1024", gif("1024x1024", "low", 7), 3075},
+		{"9 of 1024", gif("1024x1024", "low", 9), 3075},
+		{"frames of a PNG count nothing", set{"size": "1024x1024", "quality": "low", "output_format": "png", "frame_count": 16}, 824},
 	} {
-		if got := frame(tc.set); !near(got, tc.frames*one) {
-			t.Errorf("%s: the frames cost $%.5f, want %g × $%.5f", tc.name, got, tc.frames, one)
+		if got := tokens(tc.set); got != tc.want {
+			t.Errorf("%s: %v output tokens, want %v", tc.name, got, tc.want)
 		}
 	}
-	gif := Of(m, of, Request{Settings: set{"size": "1024x1024", "quality": "low", "output_format": "gif", "frame_count": 4, "n": 2}, Prompt: "a fox"})
-	if gif.Kind != About || gif.USD < 8*one || gif.USD < 8*still.USD-1e-9 {
-		t.Errorf("two GIFs of 4 frames = $%.5f (%s), want about 8 stills of $%.5f", gif.USD, gif.Kind, still.USD)
+	two := Of(m, of, Request{Settings: set{"size": "512x512", "quality": "medium", "output_format": "gif", "frame_count": 12, "n": 2}, Prompt: "a fox"})
+	var sheets, prompt float64
+	for _, l := range two.Lines {
+		switch l.Billable {
+		case outputImage:
+			sheets += l.Quantity
+		case inputText:
+			prompt += l.USD
+		}
+	}
+	if two.Kind != About || sheets != 2*1835 || prompt <= 0 || !near(two.USD, 2*1835*3e-5+prompt) {
+		t.Errorf("two GIFs of 12 frames = $%.5f (%s), %v sheet tokens, want two sheets and the prompt once: %+v", two.USD, two.Kind, sheets, two.Lines)
 	}
 }
 
@@ -724,5 +833,23 @@ func TestAFreeVariantIsFree(t *testing.T) {
 		if e.Free || e.USD == 0 {
 			t.Errorf("%s: %+v, want the paid route", name, e)
 		}
+	}
+}
+
+// Seedance 2.5's duration -1 (auto) leaves the length to the model: the
+// price runs from its shortest length to its longest.
+func TestAutoDurationIsUpToTheLongest(t *testing.T) {
+	m, of := offer(t, "openrouter:bytedance/seedance-2.5")
+	d := of.Params["duration"]
+	d.Values = append([]any{-1}, d.Values...)
+	of.Params = map[string]catalog.Param{"duration": d, "resolution": of.Params["resolution"], "aspect_ratio": of.Params["aspect_ratio"]}
+	at := func(duration any) Estimate {
+		s := catalog.Defaults(of, 0)
+		s["duration"] = duration
+		return Of(m, of, Request{Settings: s, Prompt: "a fox in the snow"})
+	}
+	auto, shortest, longest := at(-1), at(4), at(30)
+	if auto.Kind != UpTo || !near(auto.USD, shortest.USD) || !near(auto.MaxUSD, longest.MaxUSD) || auto.USD <= 0 {
+		t.Fatalf("auto = %+v; 4 s %v, 30 s %v", auto, shortest.USD, longest.USD)
 	}
 }

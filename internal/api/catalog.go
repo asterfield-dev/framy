@@ -94,6 +94,17 @@ type catalogJSON struct {
 	// best first: image, many_photos, video and video_edit.
 	Recommend map[string][]string `json:"recommend"`
 	Free      freeJSON            `json:"free"`
+	// GIFSheet are the limits of the sheet a GIF of GPT Image 2.6 is drawn
+	// on (catalog.GIFFits), for the composer to offer the frame sizes that
+	// fit as the server checks them.
+	GIFSheet gifSheetJSON `json:"gif_sheet"`
+}
+
+type gifSheetJSON struct {
+	MinPixels int `json:"min_pixels"`
+	MaxPixels int `json:"max_pixels"`
+	MaxSide   int `json:"max_side"`
+	MaxRatio  int `json:"max_ratio"`
 }
 
 // catalogModelJSON is a model as the picker shows it. The price hints of the
@@ -167,6 +178,10 @@ type freeJSON struct {
 	Images windowJSON     `json:"images"`
 	Videos windowJSON     `json:"videos"`
 	Plans  []freePlanJSON `json:"plans"`
+	// Former are the models the allowance ran before (free.FormerModels): a
+	// default model set to one counts as none, so the composer opens on the
+	// free model as it did.
+	Former []string `json:"former"`
 }
 
 type windowJSON struct {
@@ -202,10 +217,21 @@ func (a *API) catalogRoute(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	typical := a.catalog.typicalSeconds()
 	lang := a.language(ctx, r, a.anyone(r))
+	writeJSON(w, http.StatusOK, catalogBody(models, lang, a.catalog.typicalSeconds(), a.wordsOpen(), synced, a.now()))
+}
+
+// catalogBody is the answer of GET /api/catalog for the models read, in
+// lang: typical are the seconds a run of an offer takes, words whether
+// framy's account has free requests left today, and synced when the
+// catalog was read from the sources.
+func catalogBody(models []catalog.Model, lang string, typical map[string]int, words bool, synced, now time.Time) catalogJSON {
 	out := catalogJSON{
-		Models: make([]catalogModelJSON, 0, len(models)), Recommend: recommendJSON(models), Free: freeAllowanceJSON(models, a.wordsOpen(), a.now()),
+		Models: make([]catalogModelJSON, 0, len(models)), Recommend: recommendJSON(models), Free: freeAllowanceJSON(models, words, now),
+		GIFSheet: gifSheetJSON{
+			MinPixels: catalog.GIFSheetMinPixels, MaxPixels: catalog.GIFSheetMaxPixels,
+			MaxSide: catalog.GIFSheetMaxSide, MaxRatio: catalog.GIFSheetMaxRatio,
+		},
 	}
 	if !synced.IsZero() {
 		at := synced.UTC()
@@ -241,7 +267,7 @@ func (a *API) catalogRoute(w http.ResponseWriter, r *http.Request) {
 		}
 		out.Models = append(out.Models, mj)
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out
 }
 
 // noteOf is the model's note in lang: a line of the interface, so it lives
@@ -303,6 +329,7 @@ func freeAllowanceJSON(models []catalog.Model, words bool, now time.Time) freeJS
 	out := freeJSON{
 		Images: windowJSON{Limit: free.ImagesPerWindow, WindowSeconds: int64(free.ImageWindow.Seconds())},
 		Videos: windowJSON{Limit: free.VideosPerWindow, WindowSeconds: int64(free.VideoWindow.Seconds())},
+		Former: free.FormerModels(),
 	}
 	for _, p := range free.Plans() {
 		if p.Unmetered && !(words && unmeteredRuns(models, p, now)) {

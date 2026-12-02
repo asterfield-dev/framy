@@ -4,12 +4,22 @@
 # not pinned: its repository keeps only the newest of each, and a pin would
 # break the build on the day a fix lands. The release tests and scans the
 # image it publishes instead (docs/releases.md).
-FROM golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS build
+FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS go
 
 WORKDIR /src
 
 COPY go.mod go.sum ./
+
+# The modules stay in this layer, which the server and the CLI share: a
+# cache mount over them would hide them whenever the layer comes from a
+# cache and the mount is empty.
 RUN go mod download
+
+# The server and the CLI build in stages of their own, which BuildKit runs
+# side by side; each names the version it was given. Go's build cache is a
+# cache mount: empty on a fresh builder such as CI's, and a rebuild on ws04
+# or a laptop compiles only what changed.
+FROM go AS server
 
 COPY . .
 
@@ -17,11 +27,44 @@ ARG VERSION=dev
 ARG COMMIT=none
 ARG DATE=unknown
 
-RUN CGO_ENABLED=0 go build -trimpath \
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -trimpath \
     -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${DATE}" \
     -o /out/framy ./cmd/framy
 
-FROM alpine:3.24@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
+# The framy CLI for every system the site serves it to, listed in
+# internal/agentapi/cli-targets.txt (agentapi.CLITargets), from the same
+# source and with the same version as the server, and their SHA256SUMS
+# (docs/agents.md, Install and updates). The stage copies only the folders
+# of the CLI's own packages and the skill it embeds (a test of internal/web
+# compares them with go list -deps and .dockerignore), so a change of the
+# server's alone leaves it cached.
+FROM go AS cli
+
+COPY cmd/framy-cli ./cmd/framy-cli
+COPY internal/agentapi ./internal/agentapi
+COPY internal/cli ./internal/cli
+COPY skill ./skill
+
+ARG VERSION=dev
+ARG COMMIT=none
+ARG DATE=unknown
+
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    set -eu; \
+    mkdir -p /out/cli; \
+    grep -v '^#' internal/agentapi/cli-targets.txt > /tmp/targets; \
+    pids=""; \
+    while read -r os arch name; do \
+      CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
+        -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${DATE}" \
+        -o "/out/cli/${name}" ./cmd/framy-cli & \
+      pids="$pids $!"; \
+    done < /tmp/targets; \
+    for pid in $pids; do wait "$pid"; done; \
+    cd /out/cli && sha256sum $(cut -d' ' -f3 /tmp/targets) > SHA256SUMS && cat SHA256SUMS
+
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS final
 
 # ffmpeg normalizes the photos people bring: HEIC, AVIF, WebP, JPEG, PNG, and
 # encodes the loops of internal/anim with libx264.
@@ -42,7 +85,11 @@ WORKDIR /app
 
 # Migrations and the catalog files are embedded in the binary; there is
 # nothing else to copy.
-COPY --from=build /out/framy /app/framy
+COPY --from=server /out/framy /app/framy
+
+# The CLI the site serves under /cli/ (CLI_DIR). Root's and read-only to
+# the service, which checks each file against SHA256SUMS at the start.
+COPY --from=cli /out/cli /usr/share/framy/cli
 
 # docker inspect answers which build is running without starting it.
 ARG VERSION=dev

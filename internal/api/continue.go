@@ -11,18 +11,11 @@ import (
 	"github.com/asterfield-dev/framy/internal/jobs"
 )
 
-// continueSettings is the setting each provider continues a video by: the
-// id of the job that made it, at the provider (docs/design.md, Actions on a
-// result). Which models take it is the overlay's continue trait.
-var continueSettings = map[string]string{
-	catalog.OpenRouter: "previous_job_id",
-	catalog.Gemini:     "previous_interaction_id",
-}
-
-// continuationSetting names the settings framy fills itself.
+// continuationSetting names the settings framy fills itself: each
+// provider's continuation (catalog.ContinueSetting).
 var continuationSetting = func() map[string]bool {
 	out := map[string]bool{}
-	for _, name := range continueSettings {
+	for _, name := range catalog.ContinueSettings() {
 		out[name] = true
 	}
 	return out
@@ -54,7 +47,7 @@ func (a *API) continuation(r *http.Request, user, id int64, m catalog.Model, off
 	refuse := func(msg string) (continued, *apiError) {
 		return continued{}, newError(http.StatusUnprocessableEntity, codeCannotContinue, msg).with("continues", id)
 	}
-	setting, known := continueSettings[offer.Provider]
+	setting, known := catalog.ContinueSetting(offer.Provider)
 	switch {
 	case !m.Traits.Continue || !known:
 		return refuse(m.ID + " does not continue a video")

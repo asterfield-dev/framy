@@ -36,11 +36,16 @@ func TestInputsOfTheCatalog(t *testing.T) {
 		// takes none.
 		{"google/veo-3.1", Inputs{Images: &ImageInputs{Max: 3, Refs: 3, Frames: 2, RefDurations: []float64{8}}}},
 		{"google/veo-3.1-lite", Inputs{Images: &ImageInputs{Max: 2, Frames: 2}}},
-		// A video model with frames only.
-		{"x-ai/grok-imagine-video-1.5", Inputs{Images: &ImageInputs{Max: 1, Frames: 1}}},
-		// OpenRouter runs Wan 2.6 from text or a start frame, never from
-		// reference images.
-		{"alibaba/wan-2.6", Inputs{Images: &ImageInputs{Max: 1, Frames: 1}}},
+		// Video models with frames only: 1.5 takes a first and a last frame
+		// through OpenRouter since November 2026, Lite a first one.
+		{"x-ai/grok-imagine-video-1.5", Inputs{Images: &ImageInputs{Max: 2, Frames: 2}}},
+		{"x-ai/grok-imagine-video-1.5-lite", Inputs{Images: &ImageInputs{Max: 1, Frames: 1}}},
+		// BytePlus takes a third of 2.5's references on 2.5 Flash.
+		{"bytedance/seedance-2.5-flash", Inputs{
+			Images: &ImageInputs{Max: 10, Refs: 10, Frames: 2},
+			Videos: &ClipInputs{Max: 5, Role: RoleReference, Secs: &Span{Min: 2, Max: 30}, TotalSecs: 30, MaxBytes: 200_000_000},
+			Audio:  &ClipInputs{Max: 5, Role: RoleReference, Secs: &Span{Min: 2, Max: 30}, TotalSecs: 30, MaxBytes: 15_000_000},
+		}},
 		// One that makes a video only from its start frame.
 		{"tbc/mischief-1", Inputs{Images: &ImageInputs{Min: 1, Max: 1, Frames: 1}}},
 		// The maker takes fewer references than OpenRouter lists.

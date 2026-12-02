@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/asterfield-dev/framy/internal/i18n"
 )
@@ -47,34 +48,43 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		"google/gemini-3.1-flash-image":     "google/gemini-nano-banana-2.1",
 		"recraft/recraft-v4-pro-vector":     "recraft/recraft-v4.1-pro-vector",
 		"recraft/recraft-v4.1-flash":        "recraft/recraft-v4.1-flash-v2",
-		// A plain variant gives way to the newest of any tier.
-		"openai/gpt-image-2":      "openai/gpt-image-2.6-sunburst",
-		"recraft/recraft-v3":      "recraft/recraft-v4.1",
-		"microsoft/mai-image-2.5": "microsoft/mai-image-2.6",
-		"alibaba/wan-2.6":         "alibaba/wan-3.0",
-		"minimax/hailuo-2.3":      "minimax/hailuo-3",
-		// A deprecated variant gives way to the successor its maker names.
-		"microsoft/mai-image-2.5-pro":  "microsoft/mai-image-2.6",
-		"google/gemini-omni-1.1-flash": "google/gemini-omni-1.2-flash",
+		"microsoft/mai-image-2.6":           "microsoft/mai-image-2.7",
+		"microsoft/mai-image-2.6-flash":     "microsoft/mai-image-2.7-flash",
+		// 2.5 gave way to 2.6 (owner, 1 December 2026): no keep.
+		"openai/gpt-image-2.5-sunburst": "openai/gpt-image-2.6-sunburst",
+		"openai/gpt-image-2.5-flare":    "openai/gpt-image-2.6-flare",
+		// A plain variant gives way to the newest of any tier, and a
+		// deprecated one to the successor its maker names (GPT Image 2:
+		// both).
+		"openai/gpt-image-2": "openai/gpt-image-2.6-sunburst",
+		"recraft/recraft-v3": "recraft/recraft-v4.1",
+		"minimax/hailuo-2.3": "minimax/hailuo-3",
 	} {
 		if got := family(id).OutdatedBy; got != by {
 			t.Errorf("%s outdated by %q, want %s", id, got, by)
 		}
 	}
+	// Omni 1.1 is hidden from 20 November, 13 days before Google shuts it
+	// down; before that it gave way to the successor Google names.
+	early := Build(fixtureUpstream(t), embeddedFiles(t), time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC))
+	if f := modelByID(t, early, "google/gemini-omni-1.1-flash").Traits.Family; f == nil || f.OutdatedBy != "google/gemini-omni-1.2-flash" {
+		t.Errorf("omni 1.1 family = %+v; 1.2 takes its place", f)
+	}
 	// A newer generation of another tier leaves a variant current: 2.1
-	// Flash does not outdate Pro, nor V4.1 the V4 Styles line. A variant the
-	// overlay keeps stays current too.
+	// Flash does not outdate Pro, nor V4.1 the V4 Styles line, nor
+	// Seedance 2.5 Flash 2.0 Fast. A variant the overlay keeps stays current
+	// too.
 	for _, id := range []string{
 		"google/gemini-3-pro-image", "google/gemini-3.1-flash-lite-image", "black-forest-labs/flux.2-pro",
 		"recraft/recraft-v4-styles", "bytedance/seedance-2.0", "qwen/qwen-image-2.1-pro",
-		"x-ai/grok-imagine-video", "openai/gpt-image-2.5-sunburst", "openai/gpt-image-2.5-flare",
+		"x-ai/grok-imagine-video", "bytedance/seedance-2.0-fast", "bytedance/seedance-2.0-mini",
 	} {
 		if by := family(id).OutdatedBy; by != "" {
 			t.Errorf("%s is outdated by %s", id, by)
 		}
 	}
 	for fam, want := range map[string]string{
-		"flux": "black-forest-labs/flux-3-image", "recraft": "recraft/recraft-v4.1", "mai": "microsoft/mai-image-2.6",
+		"flux": "black-forest-labs/flux-3-image", "recraft": "recraft/recraft-v4.1", "mai": "microsoft/mai-image-2.7",
 		"wan": "alibaba/wan-3.0", "seedance": "bytedance/seedance-2.5", "krea-2": "krea/krea-2-medium",
 		"grok-image": "x-ai/grok-imagine-image-2.0",
 		// The row opens on 2.6 (owner, 6 November).
@@ -100,7 +110,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 	}
 
 	for id, maker := range map[string]string{
-		"x-ai/grok-imagine-image-quality": "SpaceXSI", "x-ai/grok-imagine-image-2.0": "SpaceXSI",
+		"x-ai/grok-imagine-image-2.0":     "SpaceXSI",
 		"x-ai/grok-imagine-video-1.5":     "SpaceXSI",
 		"bytedance-seed/seedream-5-0-pro": "ByteDance", "bytedance/seedance-2.5": "ByteDance",
 	} {
@@ -108,8 +118,8 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 			t.Errorf("%s is made by %q, want %s", id, got, maker)
 		}
 	}
-	if got := modelByID(t, snap, "kwaivgi/kling-v3.0-pro").Name; got != "Kling Video 3.0 Pro" {
-		t.Errorf("Kling 3.0 Pro is named %q", got)
+	if got := modelByID(t, snap, "minimax/hailuo-3-max").Name; got != "Hailuo H3 Max" {
+		t.Errorf("Hailuo H3 Max is named %q", got)
 	}
 
 	picks := map[string][]string{}
@@ -122,9 +132,9 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		}
 	}
 	want := map[string][]string{
-		ForImage:      {"microsoft/mai-image-2.6-flash", "google/gemini-nano-banana-2.1", "openai/gpt-image-2.6-flare"},
+		ForImage:      {"microsoft/mai-image-2.7-flash", "google/gemini-nano-banana-2.1", "openai/gpt-image-2.6-flare"},
 		ForManyPhotos: {"black-forest-labs/flux-3-image-klein", "google/gemini-nano-banana-2.1", "openai/gpt-image-2.6-flare"},
-		ForVideo:      {"heygen/heygen-video-1", "bytedance/seedance-2.0-mini", "kwaivgi/kling-v3.0-pro"},
+		ForVideo:      {"heygen/heygen-video-1", "bytedance/seedance-2.0-mini", "alibaba/wan-3.0"},
 		ForVideoEdit:  {"black-forest-labs/flux-video-edit", "runway/aleph-2", "bytedance/seedance-2.5"},
 	}
 	if !reflect.DeepEqual(picks, want) {

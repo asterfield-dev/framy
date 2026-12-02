@@ -1,0 +1,7 @@
+# agentapi.CLITargets, one "os arch name" a line, for the Dockerfile and
+# .github/scripts. Written by go generate ./internal/agentapi; do not edit.
+darwin arm64 framy-darwin-arm64
+darwin amd64 framy-darwin-amd64
+linux amd64 framy-linux-amd64
+linux arm64 framy-linux-arm64
+windows amd64 framy-windows-amd64.exe

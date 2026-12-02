@@ -33,7 +33,7 @@ func jobRig(t *testing.T, opts ...func(*rigOptions)) *rig {
 	t.Helper()
 	r := newRig(t, opts...)
 	r.store.offers[testOffer] = image(testOffer, catalog.OpenRouter)
-	r.store.offers["openrouter:microsoft/mai-image-2.6-flash"] = image("openrouter:microsoft/mai-image-2.6-flash", catalog.OpenRouter)
+	r.store.offers["openrouter:microsoft/mai-image-2.7-flash"] = image("openrouter:microsoft/mai-image-2.7-flash", catalog.OpenRouter)
 	r.conns.list = []keys.Connection{{Provider: catalog.OpenRouter, Status: keys.Valid}}
 	r.data.addAsset(alice, InputAsset{ID: 50, ContentType: "image/jpeg", Width: 1024, Height: 1024})
 	r.data.addAsset(bob, InputAsset{ID: 51, ContentType: "image/jpeg", Width: 1024, Height: 1024})
@@ -197,7 +197,7 @@ func TestAPaidRunNeedsTheProvidersConnection(t *testing.T) {
 	}
 	// A free run needs none.
 	r.conns.list, r.conns.err = nil, keys.ErrDisabled
-	resp := r.post(alice, "/api/jobs", nextKey(), body("openrouter:microsoft/mai-image-2.6-flash", "free"))
+	resp := r.post(alice, "/api/jobs", nextKey(), body("openrouter:microsoft/mai-image-2.7-flash", "free"))
 	if resp.StatusCode != http.StatusAccepted {
 		t.Errorf("free without a connection: %d", resp.StatusCode)
 	}
@@ -205,7 +205,7 @@ func TestAPaidRunNeedsTheProvidersConnection(t *testing.T) {
 
 func TestAFreeRunGetsTheAllowancesSettings(t *testing.T) {
 	r := jobRig(t)
-	const mai = "openrouter:microsoft/mai-image-2.6-flash"
+	const mai = "openrouter:microsoft/mai-image-2.7-flash"
 	resp := r.post(alice, "/api/jobs", "k1", body(mai, "free"))
 	if resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("%d", resp.StatusCode)
@@ -231,6 +231,24 @@ func TestAFreeRunGetsTheAllowancesSettings(t *testing.T) {
 	if resp.StatusCode != http.StatusUnprocessableEntity || m["error"] != "not_free" || r.queue.calls() != before {
 		t.Errorf("%d %v", resp.StatusCode, m)
 	}
+	if m["model"] != nil || m["now"] != nil {
+		t.Errorf("a model never free is named as a former one: %v", m)
+	}
+	// A page opened before 1 December 2026 asks for a free run on MAI-Image
+	// 2.6 Flash: the answer names it and the model in its place (#64).
+	const old = "openrouter:microsoft/mai-image-2.6-flash"
+	was, now := image(old, catalog.OpenRouter), image(mai, catalog.OpenRouter)
+	was.Traits.Family = &catalog.Family{ID: "mai", Name: "MAI-Image", Label: "2.6 Flash"}
+	now.Traits.Family = &catalog.Family{ID: "mai", Name: "MAI-Image", Label: "2.7 Flash"}
+	r.store.offers[old], r.store.offers[mai] = was, now
+	resp = r.post(alice, "/api/jobs", "k5", body(old, "free"))
+	m = jsonOf(t, resp)
+	if resp.StatusCode != http.StatusUnprocessableEntity || m["error"] != "not_free" || r.queue.calls() != before ||
+		m["model"] != "microsoft/mai-image-2.6-flash" || m["model_name"] != "MAI-Image 2.6 Flash" ||
+		m["now"] != "microsoft/mai-image-2.7-flash" || m["now_name"] != "MAI-Image 2.7 Flash" {
+		t.Errorf("2.6 Flash: %d %v", resp.StatusCode, m)
+	}
+	r.store.offers[mai] = image(mai, catalog.OpenRouter)
 	// The person's own key is not touched by a free run, and a paid run does
 	// not get the allowance's settings.
 	r.post(alice, "/api/jobs", "k4", body(mai, "key"))
@@ -529,10 +547,10 @@ func TestAHigherPriceThanShownStopsTheRun(t *testing.T) {
 		t.Errorf("unpriced: priced as %s", k)
 	}
 	// A free run costs the person nothing: what was shown is not checked, and none is needed.
-	if resp := r.post(alice, "/api/jobs", nextKey(), body("openrouter:microsoft/mai-image-2.6-flash", "free", `"shown_usd":0`)); resp.StatusCode != http.StatusAccepted {
+	if resp := r.post(alice, "/api/jobs", nextKey(), body("openrouter:microsoft/mai-image-2.7-flash", "free", `"shown_usd":0`)); resp.StatusCode != http.StatusAccepted {
 		t.Errorf("free: %d", resp.StatusCode)
 	}
-	if resp := r.post(alice, "/api/jobs", nextKey(), body("openrouter:microsoft/mai-image-2.6-flash", "free")); resp.StatusCode != http.StatusAccepted {
+	if resp := r.post(alice, "/api/jobs", nextKey(), body("openrouter:microsoft/mai-image-2.7-flash", "free")); resp.StatusCode != http.StatusAccepted {
 		t.Errorf("free without a price: %d", resp.StatusCode)
 	}
 	if resp := r.post(alice, "/api/jobs", nextKey(), body(testOffer, "key", `"shown_usd":-1`)); resp.StatusCode != http.StatusBadRequest {
@@ -753,10 +771,69 @@ func TestARunOnAKeyGoesWithTheDefaults(t *testing.T) {
 		t.Errorf("from a 4:3 photo: %v", got)
 	}
 	// A free run goes with its plan's settings and nothing else.
-	const mai = "openrouter:microsoft/mai-image-2.6-flash"
+	const mai = "openrouter:microsoft/mai-image-2.7-flash"
 	r.store.offers[mai] = withParams(r.store.offers[mai])
 	r.post(alice, "/api/jobs", nextKey(), body(mai, "free"))
 	if got := r.queue.last().Settings; fmt.Sprint(got) != "map[n:1]" {
 		t.Errorf("free: %v", got)
+	}
+}
+
+// withGIF gives an offer GPT Image 2.6's GIF: a format of a picture or a
+// GIF, frames that go only with a GIF, and frame sizes of its own.
+func withGIF(m catalog.Model) catalog.Model {
+	two, sixteen := 2.0, 16.0
+	params := maps.Clone(m.Offers[0].Params)
+	params["size"] = catalog.Param{Type: catalog.Enum, Values: []any{"1024x1024", "1536x1024"}, GIFValues: []any{"512x512", "720x720", "960x960"}}
+	params["output_format"] = catalog.Param{Type: catalog.Enum, Values: []any{"png", "gif"}, Default: "png"}
+	params["frame_count"] = catalog.Param{Type: catalog.Range, Min: &two, Max: &sixteen, Default: 9.0, Only: map[string][]any{"output_format": {"gif"}}}
+	m.Offers[0].Params = params
+	return m
+}
+
+// A GIF whose sheet of frames OpenAI would not draw is refused before a job
+// exists, with what to change; one with no size gets the largest frame that
+// fits, and one that fits goes as it is.
+func TestAGIFTooLargeIsRefused(t *testing.T) {
+	r := jobRig(t)
+	r.store.offers[testOffer] = withGIF(r.store.offers[testOffer])
+	resp := r.post(alice, "/api/jobs", nextKey(), body(testOffer, "key", `"settings":{"output_format":"gif","size":"1024x1024"}`))
+	m := jsonOf(t, resp)
+	if resp.StatusCode != http.StatusUnprocessableEntity || m["error"] != "unknown_setting" || m["setting"] != "size" ||
+		!strings.Contains(m["message"].(string), "3072x3072") {
+		t.Errorf("9 frames of 1024x1024: %d %v", resp.StatusCode, m)
+	}
+	if resp := r.post(alice, "/api/jobs", nextKey(), body(testOffer, "key", `"settings":{"output_format":"gif","frame_count":16}`)); resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("16 frames with no size: %d %v", resp.StatusCode, jsonOf(t, resp))
+	}
+	if got := r.queue.last().Settings["size"]; got != "720x720" {
+		t.Errorf("16 frames with no size go at %v", got)
+	}
+	if resp := r.post(alice, "/api/jobs", nextKey(), body(testOffer, "key", `"settings":{"output_format":"gif","frame_count":4,"size":"1024x1024"}`)); resp.StatusCode != http.StatusAccepted {
+		t.Errorf("4 frames of 1024x1024: %d %v", resp.StatusCode, jsonOf(t, resp))
+	}
+
+	// A sheet under a picture's least pixels is refused as well: 2 frames
+	// of 512x512 are a sheet of 1024x512.
+	resp = r.post(alice, "/api/jobs", nextKey(), body(testOffer, "key", `"settings":{"output_format":"gif","frame_count":2,"size":"512x512"}`))
+	if m := jsonOf(t, resp); resp.StatusCode != http.StatusUnprocessableEntity || m["setting"] != "size" || !strings.Contains(m["message"].(string), "1024x512") {
+		t.Errorf("2 frames of 512x512: %d %v", resp.StatusCode, m)
+	}
+
+	// The quote says the same, and a GIF that fits on a key the person has
+	// is not refused at all.
+	q := quoteRig(t)
+	q.store.offers[testOffer] = withGIF(q.store.offers[testOffer])
+	q.conns.list = []keys.Connection{{Provider: catalog.OpenRouter, Status: keys.Valid}}
+	_, out := quoteOf(t, q, alice, `{"items":[
+		{"offer":"`+testOffer+`","pay":"key","settings":{"output_format":"gif","size":"960x960","frame_count":16}},
+		{"offer":"`+testOffer+`","pay":"key","settings":{"output_format":"gif","size":"960x960"}}
+	]}`)
+	got := items(t, out)
+	if r, _ := got[0]["refusal"].(map[string]any); r["error"] != "unknown_setting" || r["setting"] != "size" {
+		t.Errorf("16 frames of 960x960: %v", got[0])
+	}
+	if r, ok := got[1]["refusal"]; ok {
+		t.Errorf("9 frames of 960x960 are refused: %v", r)
 	}
 }

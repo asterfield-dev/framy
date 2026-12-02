@@ -11,6 +11,451 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.12 - 2026-12-02
+
+### Added
+
+- MAI-Image 2.7 and 2.7 Flash from Microsoft, through OpenRouter: cheaper
+  than 2.6 ($34 and $10 a million output tokens against $38 and $19) and
+  with a background setting, opaque or transparent. They outdate 2.6 and
+  2.6 Flash, which move among the older variants.
+- Seedance 2.5 Flash, the faster and cheaper tier of 2.5: 480p and 720p, 4
+  to 30 s, up to 10 reference images, 5 clips and 5 sounds.
+- **Effort for Krea K3 Edit** (owner, 1 December): "Thinking" under More
+  settings, `fast` (Krea's default) or `high` for $0.02 more a run, with the
+  price of each. It goes to Krea as `thinking_mode` among the route's own
+  options only when `high` is picked: on `fast` nothing is sent, as before.
+  Krea's `ultra` is not offered: it needs Krea's Max plan and OpenRouter
+  lists no price for it.
+- GPT Image 2.6 on OpenRouter takes "Planning" (`complexity`) too, as on an
+  OpenAI key: OpenRouter lists it among the options its OpenAI route takes
+  (1 December). It starts on `high`, OpenAI's own default, which is not
+  sent: only `low` or `medium` goes, as `complexity` among the route's
+  options. It costs nothing extra.
+- Muse Image from Meta is shown in the picker (owner, 1 December): $0.01 an
+  image, up to 10 at once and up to 10 reference pictures. OpenRouter gave
+  it an endpoint in November; it was hidden as having none. It is not among
+  the suggestions until someone has looked at what it draws.
+- **The agent API describes every model in one vocabulary of fields.**
+  `catalog/fields.yaml` names 20 fields and 4 input roles, each with one
+  meaning, and maps every parameter of a shown offer to exactly one of them:
+  `aspect` and `res` are a size's parts where a model takes only sizes,
+  `effort` is GPT Image's `quality` and Gemini's `thinking_level`, `seed` is
+  a whole number where the catalog only says a route takes one. The hourly
+  sync logs a parameter the vocabulary does not map (`catalog field not
+  mapped`), so a new one shows up before an agent needs it, and one an offer
+  cannot send yet (`catalog field cannot be sent`): a video's own setting on
+  OpenRouter while OpenRouter names no one upstream it goes under. A read of
+  that upstream that fails keeps the one the catalog had, so one bad answer
+  changes no card.
+- One function turns an agent's run into the job of an offer, in the
+  composer's order (`catalog.Resolve`): the fast mode, the files by role,
+  the fields, the free plan's locks, the frames and the length the files
+  allow, the defaults, and every field read back with where its value came
+  from: the agent, a default, an input (Veo's 8 s from a picture), the free
+  plan, or `derived`, chosen to go with another field the agent set (16:9
+  for `--res 4K`). A card's prices come from it, and the quote and the runs
+  will. The site's frames and length now come from the same functions
+  (`catalog.FillFrames`, `catalog.FitDuration`), with the site unchanged.
+- GPT Image on OpenAI says in the catalog that `output_compression` goes
+  only with JPEG or WebP, and that a transparent background needs PNG or
+  WebP (`needs`, a new key of a hand-written parameter). An agent's card
+  states both, and a run that breaks one is refused before a job is made.
+- `GET /api/agent/v1/meta`, `fields`, `models` and `models/{id}`, for anyone.
+  A model's card lists who can pay for it, its inputs with their limits, its
+  fields with their values, defaults and the price of each value (with the
+  offer it is priced on and, in `at`, any field it is priced at that is not
+  the card's default, such as 4K at 16:9), the pairs of aspect and res that
+  exist, and its rules as sentences made from the catalog's data. A model
+  that cannot run without files, such as an edit model, is priced with the
+  fewest it takes, and its prices name them in `at` (`{"ref": 1}`). A
+  card's `card_version` changes only when what an agent must know changes.
+  The list filters by `kind`, `can`, `free` and `max_usd` and sorts by
+  `price`, `time` or `name`, the catalog's suggestions first.
+- Every shown model has a short id, the part of its id after the slash
+  (`veo-3.1`), unless the overlay names another (`short_id`). When two shown
+  models would share one, the one the overlay names keeps it, else the one
+  that held it in the catalog before, else the one OpenRouter listed first;
+  the other gets none, the sync says so, and the catalog is still saved. A
+  model shown again after a while takes no short id back.
+- `framy_agent_requests_total{route}` counts the agent API's requests.
+- **The `framy` command line program, its core.** `go build -o framy
+  ./cmd/framy-cli` builds it for macOS, Linux and Windows, with nothing of
+  the server inside (a test checks its imports). It signs in with a device
+  code (`framy login`: an agent's first call ends at once with the link and
+  the code for the person, and the next one waits for the answer, since the
+  person takes longer than an agent's command may last), signs out
+  (`framy logout`), shows the free runs left and the keys' spending
+  (`framy status`, once the server has the agent API), checks the install,
+  the token, the server and the skill (`framy doctor`), keeps a machine's
+  defaults (`framy config`: the payer, the output folder, the sheet) and
+  prints its version. Its output follows docs/agents.md: text on a
+  terminal, one JSON envelope anywhere else, and an exit code for every
+  error code, from the contract's table. The NDJSON writer for the commands
+  that wait is in place for `framy wait` and the runs.
+- An agent gets JSON even when it runs `framy` in a terminal of its own
+  (Cursor, Gemini CLI, Codex), and every command that does not wait ends
+  within 90 seconds, retries included, inside the 120 an agent's shell
+  allows. A command that starts a run keeps its idempotency key for 10
+  minutes when the outcome is unknown: no answer, a reset, a timeout, an
+  interrupted command, a 5xx, or a 2xx whose body could not be read.
+  Running it again then finds the run the server may have started instead
+  of paying for a second one. Any read 2xx or 4xx forgets the key, so the
+  same command run again on purpose starts a new run.
+- **The framy skill, and `framy skill install`.** `skill/framy/SKILL.md`
+  teaches an agent when to use framy, how to sign in (hand the person the
+  link and the code, then wait), the pipeline from `framy status` to the
+  report of what was made, what it cost and who paid, the vocabulary of
+  fields, the first-run gate, when to ask the person before spending, what to
+  do when the provider refuses content (tell the person, never reword a
+  prompt to get past a filter), how to wait under a shell tool's time limit,
+  and what each exit code asks of it. It is in the format Claude Code and
+  Codex both read and is embedded in the binary. `framy skill install` writes
+  it into `~/.claude/skills/framy` where `~/.claude` exists and into
+  `~/.agents/skills/framy` always, which Codex reads too (`--agent codex`
+  writes `~/.codex/skills/framy`, `--dir` a project's skills folder); it
+  stamps the binary's version into the file, updates an older copy, leaves a
+  `SKILL.md` it did not write, or a link, alone unless `--force`, and says
+  for each place what it did. `framy skill show` prints the skill as
+  Markdown and `framy skill path` says where it is installed. `framy doctor`
+  now compares each installed copy with the binary's version. A test keeps
+  the skill to the commands, verbs, flags, codes and numbers of
+  docs/agents.md, `internal/agentapi` and the commands themselves.
+- **`framy` finds models, and keeps track of the model cards it has
+  shown.** `framy fields` prints the vocabulary of fields and roles with
+  their meanings; `framy models` lists the models with their price at the
+  defaults, typical time, and whether they are free and payable now,
+  filtered by kind, the roles and fields they must have, a price bound, and
+  sorted; `framy model <id>` prints a model's whole card, in text as fully
+  as in JSON; `framy pick` ranks the models that fit a need, each with a
+  one-line reason, and with `--fast` the quickest first; `framy quote`
+  prices a run without running it, on one model or several. The CLI records
+  each card it prints whole, one small file per model in the cache folder
+  (or in a folder of its own in the temp folder when the cache cannot be
+  written), so CLIs started in parallel lose no record. The runs that come
+  next (`framy image`, `framy video`) will refuse a model whose current card
+  this machine has not shown, with `inspect_first` and the card; the check
+  and its refusal are in place for them. One grammar of flags serves the
+  quote now and the runs next: a flag per field and `--field name=value`
+  for any field, converted by the field's type (`--duration 8` is a number,
+  `auto` a word), true or false fields that stand alone, `--ref` again for
+  each file, the prompt from `--prompt-file` or stdin, and `--` before a
+  prompt that starts with `-`. A local file is described by type, size,
+  width and height, and a clip's seconds and frame rate are read from its
+  MP4 boxes (fragmented ones included) or a WAV's header, with nothing
+  uploaded for a quote; a length the CLI cannot read is left out, never
+  sent as 0 seconds, and a file of a type framy does not take is refused
+  before anything is sent.
+- **`framy image` and `framy video` start runs.** Each quotes first, stops
+  at the model's card the first time (`inspect_first`), uploads the local
+  files (pictures to `/api/uploads`, clips and sounds by the presigned link
+  the site uses, waiting out `busy`), and starts the run with the payer and
+  the price the person was shown: those of the command's `--dry-run` within
+  10 minutes, else of its own quote. A payer or a price that changed since
+  the dry run is refused with the new plan instead of charged, and the hint
+  is the dry run again, not the paid command. `--dry-run` prints the plan
+  and, on a model this machine has not shown, its whole card, and uploads
+  nothing. A plan the server would refuse (no free slot, no key) stops
+  before anything goes up. The run's idempotency key is kept by the command
+  as written, its files by path, size and time of change, so the same
+  command after a lost answer gets the run it started though its files go
+  up again under new ids; while such a key is kept, a refusal before the
+  start says a run may have started and points to `framy jobs --running`.
+  A clip whose length only framy can read, now priced higher, comes back
+  with a dry run that names the uploaded files by id. `--deliver` sends the
+  results to the person's Telegram chat too.
+- **Runs are waited for and their files downloaded.** `framy image` and
+  `framy video` wait for the run they start unless `--no-wait`, and
+  `framy wait <runs>` waits for any of the person's runs: one stream for
+  all of them, a line on every change, a heartbeat every 30 s while runs
+  go on or their files come, and each run's files in `--out`
+  (`./framy-out`) as `<run>-<n>.<ext>` the moment it ends. A folder that
+  cannot take the files stops the run before its quote, not after it is
+  paid. When the person holds every stream, framy restarts, or a stream
+  goes silent for 70 s, the CLI opens it again or asks every 3 seconds
+  instead. At `--timeout` (100 s for the whole command) runs still going,
+  or files not all downloaded, end the wait with `wait_timeout`, exit 7,
+  and `framy wait` on them as the hint; a failed run ends it with its
+  job's code, and a sign-in keeps `framy login` as its hint. Waiting again
+  fetches only the files that are missing and goes on from where a cut
+  download stopped (`Range`), so a large clip comes over several waits; a
+  download link that ran out is had anew. `framy get` shows a run and
+  downloads its results, giving the run with the error when a download
+  fails; `framy jobs` lists the person's runs (`--running` for queued and
+  running together, without missing a run that starts between the two);
+  and `framy cancel` cancels a run's queued jobs, and a second cancel is
+  not an error.
+- **A result can be made again, or with new seeds, from its sidecar.**
+  Beside every result the CLI downloads, `<run>-<n>.framy.json` says how it
+  was made: the model, the prompt, the seed, every field, the payer asked
+  for, what the run cost and who paid, and the files it came from by id.
+  `framy again <run>` sends the same request, the seed included;
+  `framy vary <run> --count 4` sends it in four runs, each with a new random
+  seed of its own, so every result has a seed it can be made again with.
+  Either takes the sidecar in place of the run's id, and `--dry-run` gives
+  the plan and its price first, the price of all four for a vary. Both
+  quote, stop at a plan the server would refuse, pass the inspect gate and
+  start with the payer and price the plan showed; the payer is the run's own
+  (the source that paid for it, when its request said `auto`) unless `--pay`
+  names another, and the results go to Telegram only with `--deliver`. The
+  price of a vary is its runs': four times the price of one. `again` run
+  twice on purpose makes two runs, and the same command after a lost answer
+  gets the run the first one started, though its price moved meanwhile; a
+  vary that loses one run's answer says that run may exist and points to
+  `framy jobs --running`. The sidecar is private, as the results are.
+- **A contact sheet comes with every run, and on demand.** Once a run has
+  ended and its files are downloaded, the CLI asks for its sheet and saves
+  `<run>.sheet.jpg` beside them: one picture with a numbered cell for each
+  picture of the run, or for the frames of each clip, with `sheet_cells` in
+  the output saying which result each cell shows and, for a clip, the time
+  of its frame. `--sheet-frames` (4 to 36) and `--sheet-density`
+  (`low`, `mid`, `high`) shape it, `framy config` sets their defaults, and
+  `--sheet none` leaves it out; `framy image`, `framy video`, `framy again`,
+  `framy vary` and `framy wait` take them. A sheet still being drawn
+  (`busy`) is asked for again after its `Retry-After`, unless that is longer
+  than the time left or a minute; sheets are drawn beside the downloads, so
+  one that is slow holds up no run's files. One that cannot be had ends the
+  command with its error and `framy wait` as the hint, and costs no result. `framy sheet` makes one by hand of a run, of one result
+  (`812-2`) or of files (`@123`). `framy open <run>` prints the run's page
+  and opens it in the browser, or opens a downloaded picture, clip or
+  sound; it opens nothing over SSH or without a display, nothing but a page
+  of the server itself (never a link a run carries), nothing but a file of a
+  type framy makes (by its resolved path), and no network path on Windows.
+- **Agents sign in with a device code.** `framy login` asks for a code, the
+  person confirms it on the site, and the CLI gets a token of its own
+  (`fy_…`) that lasts 90 days from its last use. The token reaches only the
+  agent API, uploads and its own sign-out; every other route answers it 403
+  `not_for_agents`. This is the server side: `POST /auth/device`,
+  `POST /auth/device/token`, `GET /api/device/{user_code}` with `/approve`
+  and `/deny`, `GET /api/sessions` and `DELETE /api/sessions/{id}`. The
+  `/link` page and the list in the settings come with #66. An address
+  starts at most 6 sign-ins a minute; a CLI that polls faster than every
+  5 seconds is told `slow_down`. Sign-ins are counted in
+  `framy_device_logins_total{result}`.
+- **Confirm a device on the site, and end any session from the settings.**
+  `/link?c=KXWP-RTMB`, the address `framy login` prints, shows what the
+  device says of itself, the country its request came from beside the
+  country of the person's browser (with a warning when they differ) and the
+  code to compare with the terminal, and connects the device or refuses it
+  with one press; someone not signed in signs in with Telegram first and
+  comes back to the same page. The settings gain "Devices and agents": every
+  session of the person on this stack, with its label, its client, when it
+  began and when it was last used, an End button for each, and the session
+  the page runs on tagged and with Sign out, which has moved there from the
+  account row; Sign out everywhere stays. Both in the sixteen languages.
+- **Contact sheets for agents** (#69). `POST /api/agent/v1/sheets` draws one
+  JPEG of a run's results or of files the person names: a cell for each
+  picture and 4 to 36 frames of each clip, taken at even times from its
+  first frame to its last, each cell numbered in its corner, at 192, 320 or
+  512 px a cell. The answer says which file and which result of the run
+  each cell shows, and the time of a clip's frame, so an agent can look at
+  one picture instead of many and name "the third". The sheet is kept as the
+  person's file for 24 hours after it was last asked for, counted in their
+  storage and deleted with the account or with any file it shows; the same
+  request finds it again instead of drawing it twice. An answer comes
+  within 90 s: a sheet still being drawn then is 503 `busy`, and the same
+  request asked again joins the drawing or gets the sheet.
+- `POST /api/agent/v1/quote` plans a run in the vocabulary as the site would
+  start it: the payer, the offer, every field with where its value came
+  from, the jobs a `count` takes and the price, priced and checked by the
+  very code of the site's quote. `pay: auto` takes the free allowance when
+  the whole run fits a plan and a slot is left for every result, else the
+  cheapest key whose offer has every field and input asked, a key without a
+  problem first and a maker's own API before OpenRouter at an equal price.
+  A run nobody can pay now still gets its plan, with the refusal (exit 4)
+  and the person's keys that could pay once replaced, each with its status;
+  `compare` prices the same run on up to 20 more models.
+- `POST /api/agent/v1/runs` starts the plan as the site starts a press:
+  through the site's own checks, as one batch of surface `cli`, at most 6
+  pictures or 4 videos. It needs an `Idempotency-Key`: a repeat with the
+  same key starts nothing and answers with the run it started, even when
+  the two arrive at once, and the same key with another request is
+  `idempotency_key_reused`. A run on a key carries the payer and the price
+  the agent was shown, and is refused with the new plan when another
+  source, offer or key would pay (`payer_changed`) or the price the jobs
+  are queued with would show higher (`price_changed`).
+- `GET /api/agent/v1/runs/{id}` and `GET /api/agent/v1/runs?ids=` (up to 50)
+  show a run as one: its status summed from its jobs, its results numbered
+  by the frame each job was queued for, its charge billed, estimated, at
+  least the known part, or not known, with the key each job was sent with,
+  and its request in the vocabulary. Any job's id finds its run, whose id
+  stays its first job's after that one is deleted; a job of the site, the
+  Mini App or a chat is a run of its own. `GET runs?ids=` reads its runs in
+  two queries.
+- `deliver: true` sends the run's results to the person's DM as the site's
+  are, unless the person turned those messages off.
+- `framy_agent_runs_total{kind,payer}` counts the runs the agent API starts.
+- `GET /api/agent/v1/events?ids=` follows up to 50 runs on one stream: each
+  run whole on every change, a ping after 30 s of quiet, the end when every
+  run has ended. It is one of the person's 3 streams, the site's tabs
+  included.
+- `GET /api/agent/v1/runs?status=&limit=&before=` lists the person's runs
+  from every surface, newest first; `POST /api/agent/v1/runs/{id}/cancel`
+  cancels a run's queued jobs; `GET /api/agent/v1/status` shows the person,
+  the free meters, each key with what framy's runs on it cost since it was
+  saved, and the files framy keeps. For an OpenRouter key it adds
+  `left_usd`, what the key may still spend before OpenRouter refuses it (its
+  own limit or the budget that binds it, whichever is lower), asked of
+  OpenRouter with the key at most once a minute. What framy does not count
+  is left out rather than shown as 0.
+- **The image carries the `framy` CLI, and the site serves it.** Builds for
+  macOS (arm64, amd64), Linux (amd64, arm64) and Windows (amd64), made from
+  the same source and with the same version as the server, and their
+  `SHA256SUMS`, sit in `/usr/share/framy/cli`. `/cli/latest.json` names the
+  server's version and every build with its checksum and size, and
+  `/cli/<version>/<file>` serves the files of that version alone, so a CLI
+  installed from a stack is always the release of its API. The service
+  checks each file against `SHA256SUMS` at the start and serves none when
+  one differs. The GitHub Release of each version gets the same five files
+  and `SHA256SUMS`, taken out of the published image.
+- **Deploy a version only once its GitHub Release has `SHA256SUMS`**
+  (docs/releases.md, The CLI on the Release). The release workflow now
+  publishes the Release with the CLI attached and checked before it tags the
+  image, so a tag never exists without its files. The builds carry the
+  commit's time, not the run's, so a run started again makes the same bytes.
+  A published Release's files are never replaced: a run whose builds differ
+  from them stops with an error.
+- **`CLI_DIR`** names the folder of the CLI's builds; the default is the
+  image's `/usr/share/framy/cli`, and nothing on the host changes.
+- **Installers on the site.** `curl -fsSL <site>/install.sh | sh` on macOS
+  and Linux, and on Windows
+  `[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm <site>/install.ps1 | iex`
+  (the first half lets Windows PowerShell 5.1 use TLS 1.2), install the CLI
+  of the server they come from into a folder of the person's own, with no
+  sudo or administrator rights. Each checks the build against the server's
+  `SHA256SUMS` and, for a released version, against the GitHub Release, and
+  refuses a build the Release does not have. The new build has to run
+  before it replaces a framy that works. Then the installer says how to
+  put the folder on `PATH`, or on Windows adds it to the user's Path
+  without touching the entries already there, and runs `framy skill
+  install`. Both need a `SITE_URL` of the form `https://<host>[:<port>]`,
+  which every stack has; with another the service logs one line and the
+  installers answer 503.
+- **`framy update`** replaces the binary with the server's version when it
+  is newer, checked the same way and run once before it replaces anything,
+  and then installs the skill again with the new binary. A server that
+  names a version GitHub cannot answer for is refused, and running out of
+  time is never mistaken for GitHub being down. `framy update --check`
+  only says whether there is one.
+- **Give to your agent.** A button in the header of the site and the Mini App opens a small panel with a prompt to paste into a coding agent: install the framy CLI with one line, run `framy skill install` and `framy login`, and send the link and the code it prints. The prompt is in the page's language, in all sixteen, with the commands kept literal and the site's own address in them. The name beside the mark stays; where the header has no room the button gives way, and the settings keep the same entry. If the clipboard is refused, the words are selected and copied from the selection.
+- **`/agents`**, a page in English on what framy gives an agent, with the prompt, the commands and the pipeline, and **`/llms.txt`**, the same in short for an agent that was given only the site's address, in the llms.txt convention. Both name the configured `SITE_URL`.
+
+### Changed
+
+- **The free image model is MAI-Image 2.7 Flash** (owner, 1 December), in
+  place of 2.6 Flash. It costs about $0.0102 an image against $0.0195, so
+  the free tier's $1 a day pays about 100 images instead of 50. It is also
+  the first image the picker suggests. The 5 images a day are counted as
+  before: runs made on 2.6 Flash in the last 24 hours still count. A free
+  draft made on 2.6 Flash before the change is refused at Generate with a
+  message that names 2.7 Flash as the free model now, in the chat and on the
+  site, and the chat closes its preview. A default model set to 2.6 Flash in
+  the site's settings counts as none, so the site and the chat open on the
+  free model as before, not on a paid run of 2.6 Flash; nothing in the
+  database changes.
+- Wan 3.0 takes Kling 3.0 Pro's place among the suggested video models.
+- GPT Image 2.5 Sunburst and Flare are outdated by 2.6 (owner, 1 December):
+  they stay in the catalog among the older variants.
+- GPT Image 2 is marked deprecated: OpenAI shuts it down on 10 February 2027
+  and names 2.6 Sunburst as its successor. OpenRouter's date already hid its
+  own offer 14 days before; the direct OpenAI offer has no date, so it was
+  never hidden, and the picker named no successor. Both are hidden from 28
+  January 2027, and the picker offers 2.6 Sunburst in its place.
+- H3 Image Highspeed is priced by its own token counts from MiniMax's
+  examples (4,643, 4,766 and 17,106 at 1K, 2K and 4K), not the standard
+  model's; its estimate was 6 to 29% high.
+- **A GIF of GPT Image 2.6 is priced as one picture: the sheet of its
+  frames** (owner, 1 December). This reverses the rule of 6 November that
+  counted every frame as a picture. OpenAI draws the frames on one sheet,
+  ⌈√F⌉ to a row, and bills it as a still of that size; three GIFs measured
+  on 1 December match to the cent (12 frames of 512×512 at medium: 1,835
+  tokens, $0.055).
+- A GIF has frame sizes of its own, from 432×768 to 1536×1024, in place of
+  the picture sizes, named by their long side in pixels ("960 px"). The
+  sheet is held to the four limits of a picture: 655,360 to 8,294,400
+  pixels, at most 3,840 px a side and 3:1, so 2 frames of 512×512, 768×432
+  or 1280×720 are not offered. The composer and the chat offer only the
+  sizes whose sheet fits the frames and step the size down as frames are
+  added; on the site the size chosen comes back when frames are taken away
+  or the format is a picture again. The API refuses a sheet that does not
+  fit; an agent's `--format gif` takes the largest frame of its aspect that
+  fits. A GIF nobody chose a size for gets 960×960 at 9 frames, and Again or
+  Try again on a GIF made at the old default makes one at frames that fit.
+- The composer prices Image and GIF as pressing them makes the run, with
+  the size and the frames the person chose, not the settings of the format
+  on screen.
+- GPT Image 2.6's token count is rounded up after its factor, as OpenAI
+  support described: 196 × 4.2 is billed as 824 tokens, not 823.2. A
+  low-quality 1024×1024 picture is now $0.02472 against $0.02469.
+- **The image is about 33 MB larger** (14 MB compressed): the five builds of
+  the CLI. They build in a stage of their own beside the server's, from only
+  the CLI's packages, with Go's build cache kept between builds on the same
+  machine; CI keeps the stages in GitHub's cache.
+
+- Dependencies: River 0.51.2, pgx 5.13, chromedp 0.24 and the `golang.org/x`
+  modules; the base images at newer digests of the same `golang:1.27.4-alpine`
+  and `alpine:3.24`; River brings no migration of its own.
+
+### Fixed
+
+- An estimate on a model whose price depends on a setting nobody chose
+  counts what the provider does without it, where the catalog says: K3
+  Edit without a choice is priced at `fast`, not with the $0.02 of `high`.
+- A GIF whose sheet OpenAI would not draw, outside a picture's limits
+  (655,360 to 8,294,400 pixels, 3,840 px a side, 3:1), is refused in the
+  quote and on create with `unknown_setting` on `size` and a message that
+  says to pick other frames or another number of them. Before, it was
+  priced and sent.
+- Seedance 2.5 no longer offers a length of -1. OpenRouter lists it since
+  11 November to let the model pick the length; framy showed it as a length
+  and priced it from below zero. A length a model picks is now priced from
+  the shortest length the model lists to the longest, should one offer it
+  again.
+- A deleted account's jobs lose their dedupe keys when framy forgets whose
+  they were. The site's keys and the agent API's hold the person's id, so a
+  forgotten job still said whose it had been.
+
+### Removed
+
+- Kling 3.0 Pro, 3.0 Standard and O1, Wan 2.6 and 2.7, and MAI-Image 2.5 and
+  2.5 Pro are gone from the overlay. OpenRouter stopped serving them in
+  November (Wan on 21, Kling on 24, MAI on 27 November) and the catalog
+  disabled them, but the leftover entries made every hourly sync log
+  `catalog overlay mismatch`.
+- HeyGen Avatar 6 and 6 Turbo, new on OpenRouter, are hidden: they make a
+  talking head from a photo and a voice, and the composer takes no voice
+  yet.
+
+### Known Limitations
+
+- Images from words are not free for now: Recraft's free variant
+  (`recraft-v4.1-flash-v2:free`) left OpenRouter on 28 November, so they go
+  to MAI-Image 2.7 Flash and count against the 5 a day. Nothing needs to
+  change if the variant comes back: the plan opens again by itself.
+
+### Migrations
+
+- `037_agent_sessions.sql`: sessions get the kind `cli`, a public id, a
+  label, the client and the time of their last use, and the table
+  `device_login` keeps a device sign-in for its ten minutes, its two codes
+  only as HMAC under a key of the stack's own. The widened
+  check of the kind is `NOT VALID`; every new column has a default, so a
+  release before it keeps signing people in.
+- `038_cli_runs.sql`: a job may be of surface `cli`, and keeps `deliver`,
+  whether its results go to the DM, `request_digest`, the digest of the
+  run's request its `Idempotency-Key` is checked against, and `key_last4`,
+  the last four of the key it was sent with; a partial index for the DM's
+  sender. The surface's check is widened `NOT VALID`; a release before it
+  reads a `cli` job as a site's in the library, sends no DM of it and
+  leaves the new columns empty.
+- `039_sheet.sql`: the file kind `sheet`, and the columns that say what a
+  sheet shows, what was asked for it and when. A release before it passes
+  sheets by, counts them in storage and deletes them with the account; a
+  sheet of a file such a release deletes goes at the next hourly sweep of a
+  release with it. Its checks, the widened `asset_kind_check` and the four
+  on the new columns, go in `NOT VALID` and scan no row; a later migration
+  validates them.
+
 ## v0.1.0-alpha.11 - 2026-12-01
 
 The same code as alpha.10 in an image rebuilt on Alpine's current packages.

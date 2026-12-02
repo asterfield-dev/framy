@@ -4,13 +4,15 @@ A snapshot of 28 October 2026, with HeyGen, GPT Image and FLUX 3 Video checked a
 
 Each item says whether OpenRouter passes it: **no** (no field, no pass-through), **unverified** (OpenRouter lists the input or the name but documents nothing, so only a paid run settles it) or **partly**. Facts are marked as the audit found them: *confirmed* by the maker's own page, *likely* from strong indirect evidence, *unverified* otherwise. Nothing here was run for money, except the check of Seedance's reference clip under ByteDance.
 
+**1 December 2026.** OpenRouter stopped serving Atlas Cloud's videos: Wan 2.6 and 2.7 left on 21 November, Kling 3.0 Pro, 3.0 Std and O1 on 24 November, and no Kling is on OpenRouter now. MAI-Image 2.5 and 2.5 Pro left on 27 November. Their rows below stay as what the makers offer. Through OpenRouter Seedance 2.5 now makes 1080p and Grok Imagine Video 1.5 takes a first and a last frame; Black Forest Labs' upscale prices came down to OpenRouter's.
+
 The catalog follows one rule meanwhile: a count of reference images, videos or sounds is set in `catalog/overlay.yaml` only where OpenRouter lists that kind of input for the model and the maker publishes the number. Everything else waits for a run.
 
 ## What would pay off first
 
-1. **ByteDance (BytePlus ModelArk) for Seedance.** Editing and extending a video need `ratio: adaptive` and, for an edit, `duration: -1`, which OpenRouter does not publish; Seedance 2.5 makes 1080p only at the maker; `return_last_frame` gives the frame to chain the next clip from. These are the features that make "Edit" and "Continue" work on the cheapest video models with reference video and sound.
-2. **Kling.** OpenRouter runs Kling through AtlasCloud's narrower schema: no reference images, no reference video, no multi-shot, no Elements, no 1080p or 4K. Kling 4.0 came out on 28 October 2026 and is not on OpenRouter.
-3. **xAI.** Grok Imagine Video 1.5 takes 14 reference images, a last frame, 4 keyframes and 3 preset voices at xAI, and only a first frame through OpenRouter. Video 1.0 edits and extends one uploaded clip at xAI.
+1. **ByteDance (BytePlus ModelArk) for Seedance.** Editing and extending a video need `ratio: adaptive` and, for an edit, `duration: -1`, which OpenRouter does not publish (it has listed `-1` for 2.5 since 11 November, and framy leaves it out of the lengths it offers); Seedance 2.5 makes 4K only at the maker; `return_last_frame` gives the frame to chain the next clip from. These are the features that make "Edit" and "Continue" work on the cheapest video models with reference video and sound.
+2. **Kling.** No Kling is on OpenRouter since 24 November 2026; before, OpenRouter ran it through AtlasCloud's narrower schema: no reference images, no reference video, no multi-shot, no Elements, no 1080p or 4K. Kling 4.0 came out in October 2026 and is not on OpenRouter.
+3. **xAI.** Grok Imagine Video 1.5 takes 14 reference images, a last frame, 4 keyframes and 3 preset voices at xAI, and a first and a last frame through OpenRouter (only a first frame before November). Video 1.0 edits and extends one uploaded clip at xAI.
 4. **OpenAI and Gemini, the ports framy has.** They send what OpenRouter does not: GPT Image's sizes up to 3840 px and its format; Gemini's thinking level, Search and Image Search grounding, input detail, JPEG output, video input and Omni. Left: GPT Image's mask (stage 3) and Omni's reference clips.
 5. **MiniMax.** Hailuo 3 runs at 768P for $0.08 a second against $0.13 at 2K, the only resolution OpenRouter offers. HeyGen's 16 to 30 s and 1080p, once only at HeyGen, came to OpenRouter by 5 November 2026.
 
@@ -22,11 +24,11 @@ The catalog follows one rule meanwhile: a count of reference images, videos or s
 | Wan 3.0 document and web link inputs | one file and one link per run (confirmed) | no | product videos from a page or a brief |
 | Wan 3.0 21:9, `adaptive` ratio, `duration: -1` | yes (confirmed) | no | cinematic format; output that follows the input clip |
 | Wan 3.0 `prompt_extend`, `watermark` | yes | no (pass-through list empty) | turn prompt rewriting off for exact prompts |
-| Wan 3.0 billing of input video | input seconds plus output seconds (confirmed) | the same: job 47 of the shared schema, a run of the test bot, a 14.948 s clip and 5 s of 480p, cost (5 + 14.95) × $0.05 less 15% (confirmed 30 October 2026) | the estimate with a video attached; a 15 s reference leaves 15 s of output, since input plus output is at most 30 s |
-| Wan 2.7 duration | up to 15 s for text and image to video | 10 s; routed through Atlas Cloud | longer clips |
-| Wan 2.7 reference video, continuation clip, driving audio | yes | unverified: only through Atlas pass-through names (`videos`, `video`, `audio`) with no documented shape | |
+| Wan 3.0 billing of input video | input seconds plus output seconds (confirmed) | the same: job 47 of the shared schema, a run of the test bot, a 14.948 s clip and 5 s of 480p, cost (5 + 14.95) × $0.05 less the 15% OpenRouter took off then (confirmed 30 October 2026; 40% off on 1 December) | the estimate with a video attached; a 15 s reference leaves 15 s of output, since input plus output is at most 30 s |
+| Wan 2.7 duration | up to 15 s for text and image to video | not offered since 21 November 2026 (10 s through Atlas Cloud before) | longer clips |
+| Wan 2.7 reference video, continuation clip, driving audio | yes | not offered since 21 November 2026 | |
 | `wan2.7-videoedit` | yes | not offered | a second editor |
-| Wan 2.6 reference video, 1:1, 4:3, 3:4, 2 to 15 s | yes | no: 5 s and 10 s, 16:9 and 9:16 only | |
+| Wan 2.6 reference video, 1:1, 4:3, 3:4, 2 to 15 s | yes | not offered since 21 November 2026 (5 s and 10 s, 16:9 and 9:16 before) | |
 | HappyHorse 480P, 4:5, 5:4, watermark off | yes; the watermark is on by default (confirmed) | no | a clean result: OpenRouter's output may carry the "Happy Horse" watermark (unverified) |
 | `happyhorse-1.0-video-edit` | yes, 1.0 only | not offered | |
 
@@ -47,7 +49,7 @@ Wan 3.0 is "preview" at Alibaba, which means 14 days' notice before it retires. 
 | FLUX 3 Video clip to continue | `v2v`, up to 15 s | unverified: OpenRouter prices a continuation SKU but documents no field, and its rates run backwards: 41 cents a second at 720p, 53 at 1080p, 31 at 2K, against 17, 29 and 28 for the output | "Continue" on FLUX; framy does not offer it until a run shows the field and the rate |
 | FLUX 3 Video reference images and video | only in BFL's cookbook (`flux-3-preview-high`), "soon" in the public API | unverified | |
 
-FLUX Video Edit and Upscale lose nothing through OpenRouter. Upscale's `creativity` is 0 or 1 at BFL, and 0.5 is refused; framy now reads it as those two values. OpenRouter's upscale prices (3.5 and 5 cents a megapixel-second) are half of BFL's own.
+FLUX Video Edit and Upscale lose nothing through OpenRouter. Upscale's `creativity` is 0 or 1 at BFL, and 0.5 is refused; framy now reads it as those two values. OpenRouter's upscale prices (3.5 and 5 cents a megapixel-second) were half of BFL's own until BFL brought its own down to the same (bfl.ai/pricing, 1 December 2026). BFL takes a source up to 2560×1440, which framy does not check.
 
 ## ByteDance (Seedream, Seedance)
 
@@ -55,7 +57,7 @@ FLUX Video Edit and Upscale lose nothing through OpenRouter. Upscale's `creativi
 |:--|:--|:--|:--|
 | Seedance 2.x edit and extend | all four 2.x models (confirmed), not only 2.5 | unverified: by a reference video and the prompt; `previous_job_id` unverified for Seedance | "Edit" and "Continue" |
 | Seedance 2.5 `ratio: adaptive`, `duration: -1` | required for first and last frame, edit and extend (confirmed) | no; safest is to send neither | without them such runs fail with `InvalidParameter.TaskTypeConstraint` |
-| Seedance 2.5 1080p | yes | no: 480p and 720p | |
+| Seedance 2.5 1080p | yes | yes since November 2026 (`video_tokens_1080p`); 480p and 720p before | |
 | Seedance `return_last_frame` | all | only 2.0 Mini | chain clips into a longer video |
 | Seedance draft mode, camera control, `asset://` portrait ids | yes | no | |
 | Seedance 1.5 Pro `camera_fixed` | yes | no | retires 11 November 2026 anyway |
@@ -102,6 +104,8 @@ At 2K, text to video and reference to video take only 16:9 and 9:16. The first t
 
 ## Kling (Kuaishou)
 
+Not on OpenRouter since 24 November 2026: all three Kling models ran on Atlas Cloud, whose videos OpenRouter no longer lists. The rows below are of 28 October.
+
 | Capability | At the maker | Through OpenRouter | Why framy wants it |
 |:--|:--|:--|:--|
 | Kling 4.0 | since 28 October 2026, Flagship plan | not listed | the newest Kling |
@@ -138,7 +142,7 @@ Muse Image (`muse-image-1.0`) is public on Meta's Model API since 25 August 2026
 | `auto_aspect_ratio` | 2.6 only | OpenRouter lists `auto` for 2.5 too (unverified) | |
 | prompt length | 32K tokens | context 4,096 | |
 
-Microsoft's retirement schedule gave 1 October 2026 for MAI-Image-2.5, 2.5 Pro and 2.5 Flash; they still run through OpenRouter, so framy marks them deprecated with no day. MAI-Image-2.7 (27 October 2026) edits only, in preview, in Microsoft's playground, with no API.
+Microsoft's retirement schedule gave 1 October 2026 for MAI-Image-2.5, 2.5 Pro and 2.5 Flash; they ran through OpenRouter until 27 November 2026. MAI-Image-2.7 and 2.7 Flash came to OpenRouter on 17 November 2026 (public preview, Azure route), with a background setting (opaque or transparent); 2.7 Flash is framy's free image model since 1 December.
 
 ## MiniMax (Hailuo)
 
@@ -222,8 +226,8 @@ Riverflow 2.6 Pro came out on 29 October 2026, the only model of the 2.6 lineup 
 
 | Capability | At the maker | Through OpenRouter | Why framy wants it |
 |:--|:--|:--|:--|
-| Grok Imagine Image 2.0 sources | 5 since August 2026 | 3 in the catalog (unverified whether a 4th is refused) | |
-| Image 2.0 21:9, 5:2, `quality: auto`, n up to 10, deferred mode | yes | no; n is 1 | |
+| Grok Imagine Image 2.0 sources | 5 since August 2026 | 5 (OpenRouter lists 5 on 1 December 2026; 3 before) | |
+| Image 2.0 21:9, 5:2, `quality: auto`, n up to 10, deferred mode | yes | all but deferred mode on 1 December 2026 (n was 1 before) | |
 | Video 1.5 reference images | 14 (720p at most in that mode) | unverified | |
 | Video 1.5 last frame, 4 keyframes, 3 preset voices | yes | no (pass-through list empty) | |
 | Video 1.0 reference images | 7 (10 s and 720p at most in that mode) | likely, by OpenRouter's description; set in the overlay | |

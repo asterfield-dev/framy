@@ -4,6 +4,7 @@
   {
    "provider_name": "Alibaba Cloud Int.",
    "provider_slug": "alibaba",
+   "provider_tag": "alibaba",
    "supported_parameters": {
     "resolution": {
      "type": "enum",
@@ -27,7 +28,9 @@
       "4:5",
       "5:4",
       "9:16",
-      "16:9"
+      "16:9",
+      "21:9",
+      "9:21"
      ]
     },
     "n": {
@@ -38,13 +41,14 @@
     "input_references": {
      "type": "range",
      "min": 0,
-     "max": 4
+     "max": 10
     },
     "seed": {
      "type": "boolean"
     }
    },
    "allowed_passthrough_parameters": [],
+   "supports_streaming": false,
    "pricing": [
     {
      "billable": "input_image",
@@ -62,6 +66,64 @@
      "unit": "image",
      "cost_usd": 0.0184,
      "variant": "2k"
+    }
+   ],
+   "input_modalities": [
+    {
+     "type": "text"
+    },
+    {
+     "type": "image",
+     "supported_inputs": {
+      "references": {
+       "type": "integer",
+       "min": 0,
+       "max": 10
+      }
+     }
+    }
+   ],
+   "output_modalities": [
+    {
+     "type": "image",
+     "supported_parameters": {
+      "resolution": {
+       "type": "enum",
+       "values": [
+        "1K",
+        "2K"
+       ]
+      },
+      "aspect_ratio": {
+       "type": "enum",
+       "values": [
+        "1:1",
+        "1:2",
+        "1:4",
+        "2:1",
+        "2:3",
+        "3:2",
+        "3:4",
+        "4:1",
+        "4:3",
+        "4:5",
+        "5:4",
+        "9:16",
+        "16:9",
+        "21:9",
+        "9:21"
+       ]
+      },
+      "n": {
+       "type": "integer",
+       "min": 1,
+       "max": 6
+      },
+      "seed": {
+       "type": "integer"
+      }
+     },
+     "streaming": false
     }
    ]
   }

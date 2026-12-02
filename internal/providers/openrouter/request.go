@@ -48,7 +48,10 @@ const referencesParam = "input_references"
 // before the run comes back as refused, so nothing is paid for it:
 //
 //   - the settings go as fields of the request, or among the route's own
-//     options when the catalog marks them pass-through;
+//     options when the catalog marks them pass-through. A pass-through at
+//     the value the provider takes without it (Param.Default) is not sent,
+//     so a run nobody changed goes as it would with no such setting, and
+//     that value does not narrow the routes;
 //   - the request goes only to routes that take every setting and the number
 //     of references; OpenRouter tries the cheapest first, as the estimate
 //     assumes, and may fall back to another of them.
@@ -78,7 +81,11 @@ func imageRequest(j jobs.Job) (map[string]any, error) {
 		if reserved[name] {
 			return nil, refused("%s is not a setting", name)
 		}
-		settings[name] = normalize(name, v)
+		v = normalize(name, v)
+		if p, ok := of.Params[name]; ok && p.Passthrough && p.Default != nil && same(p.Default, v) {
+			continue
+		}
+		settings[name] = v
 	}
 	routes, err := routesFor(of, settings, len(refs))
 	if err != nil {

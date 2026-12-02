@@ -4,6 +4,7 @@
   {
    "provider_name": "Seed",
    "provider_slug": "seed",
+   "provider_tag": "seed",
    "supported_parameters": {
     "resolution": {
      "type": "enum",
@@ -51,6 +52,7 @@
     }
    },
    "allowed_passthrough_parameters": [],
+   "supports_streaming": false,
    "pricing": [
     {
      "billable": "output_image",
@@ -61,6 +63,68 @@
      "billable": "input_image",
      "unit": "image",
      "cost_usd": 0
+    }
+   ],
+   "input_modalities": [
+    {
+     "type": "image",
+     "supported_inputs": {
+      "references": {
+       "type": "integer",
+       "min": 0,
+       "max": 14
+      }
+     }
+    },
+    {
+     "type": "text"
+    }
+   ],
+   "output_modalities": [
+    {
+     "type": "image",
+     "supported_parameters": {
+      "resolution": {
+       "type": "enum",
+       "values": [
+        "1K",
+        "2K",
+        "4K"
+       ]
+      },
+      "aspect_ratio": {
+       "type": "enum",
+       "values": [
+        "1:1",
+        "1:2",
+        "2:1",
+        "2:3",
+        "3:2",
+        "3:4",
+        "4:3",
+        "4:5",
+        "5:4",
+        "9:16",
+        "16:9",
+        "9:19.5",
+        "19.5:9",
+        "9:20",
+        "20:9",
+        "9:21",
+        "21:9",
+        "auto"
+       ]
+      },
+      "n": {
+       "type": "integer",
+       "min": 1,
+       "max": 10
+      },
+      "seed": {
+       "type": "integer"
+      }
+     },
+     "streaming": false
     }
    ]
   }

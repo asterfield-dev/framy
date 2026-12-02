@@ -22,8 +22,8 @@ func TestEmbeddedFilesLoad(t *testing.T) {
 	if f.Overlay.HideExpiringWithinDays != 14 {
 		t.Fatalf("hide_expiring_within_days = %d, the design says 14", f.Overlay.HideExpiringWithinDays)
 	}
-	if !f.Overlay.Models["microsoft/mai-image-2.6-flash"].Free {
-		t.Fatal("mai-image-2.6-flash is the owner's free image model")
+	if !f.Overlay.Models["microsoft/mai-image-2.7-flash"].Free {
+		t.Fatal("mai-image-2.7-flash is the owner's free image model")
 	}
 	// OpenAI's auto values have no price before the run.
 	for _, of := range f.Offers {

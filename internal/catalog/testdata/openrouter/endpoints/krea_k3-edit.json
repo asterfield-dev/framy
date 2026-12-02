@@ -4,6 +4,7 @@
   {
    "provider_name": "Krea",
    "provider_slug": "krea",
+   "provider_tag": "krea",
    "supported_parameters": {
     "resolution": {
      "type": "enum",
@@ -36,8 +37,11 @@
    "allowed_passthrough_parameters": [
     "preserve_references",
     "skip_prompt_expansion",
-    "thinking_mode"
+    "thinking_mode",
+    "regions",
+    "regional_edit"
    ],
+   "supports_streaming": false,
    "pricing": [
     {
      "billable": "output_image",
@@ -66,6 +70,51 @@
      "unit": "request",
      "cost_usd": 0.02,
      "variant": "high_thinking_surcharge"
+    }
+   ],
+   "input_modalities": [
+    {
+     "type": "text"
+    },
+    {
+     "type": "image",
+     "supported_inputs": {
+      "references": {
+       "type": "integer",
+       "min": 1,
+       "max": 8
+      }
+     }
+    }
+   ],
+   "output_modalities": [
+    {
+     "type": "image",
+     "supported_parameters": {
+      "resolution": {
+       "type": "enum",
+       "values": [
+        "1K",
+        "2K"
+       ]
+      },
+      "aspect_ratio": {
+       "type": "enum",
+       "values": [
+        "1:1",
+        "4:3",
+        "3:2",
+        "16:9",
+        "4:5",
+        "2:3",
+        "9:16"
+       ]
+      },
+      "seed": {
+       "type": "integer"
+      }
+     },
+     "streaming": false
     }
    ]
   }

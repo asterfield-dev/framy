@@ -16,8 +16,10 @@ import (
 	"time"
 )
 
-// The fixtures are OpenRouter's answers of 27 October 2026, descriptions cut
-// short: the three listings and the endpoints of every image model.
+// The fixtures are OpenRouter's answers of 1 December 2026: the three
+// listings, /models with the image and video models only and of each just
+// the fields framy reads, the endpoints of every image model, and
+// /models/{id}/endpoints for every video model and for the free variant.
 const fixtures = "testdata/openrouter"
 
 // fixtureServer serves the fixtures; override replaces a path's answer.
@@ -38,8 +40,8 @@ func fixtureServer(t *testing.T, override map[string]http.HandlerFunc) *httptest
 			return
 		}
 		if rest, ok := strings.CutPrefix(r.URL.Path, "/api/v1/models/"); ok {
-			// /models/{id}/endpoints, kept only for the free variants: a
-			// model with no file has no discount read.
+			// /models/{id}/endpoints, kept for the video models and the
+			// free variant: an image model has no file, so no discount read.
 			id, ok := strings.CutSuffix(rest, "/endpoints")
 			name := filepath.Join(fixtures, "model-endpoints", strings.NewReplacer("/", "_", ":", "_").Replace(id)+".json")
 			if _, err := os.Stat(name); !ok || err != nil {
@@ -58,6 +60,14 @@ func fixtureServer(t *testing.T, override map[string]http.HandlerFunc) *httptest
 	}))
 	t.Cleanup(srv.Close)
 	return srv
+}
+
+// noEndpoints answers an image model's endpoints with an empty list, as
+// OpenRouter did for meta/muse-image until November 2026.
+func noEndpoints(id string) map[string]http.HandlerFunc {
+	return map[string]http.HandlerFunc{"/api/v1/images/models/" + id + "/endpoints": func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"id":"` + id + `","endpoints":[]}`))
+	}}
 }
 
 func readJSON(t *testing.T, path string, out any) {
@@ -98,26 +108,29 @@ func TestFetchReadsEveryCatalog(t *testing.T) {
 	for _, of := range up.Offers {
 		kinds[of.Kind]++
 	}
-	if kinds[Image] != 69 || kinds[Video] != 33 {
-		t.Fatalf("offers by kind = %v, want 69 images and 33 videos", kinds)
+	if kinds[Image] != 66 || kinds[Video] != 30 {
+		t.Fatalf("offers by kind = %v, want 66 images and 30 videos", kinds)
 	}
 
+	// Two upstreams since November 2026, and only AI Studio takes
+	// cachedContent.
 	nb := offerByID(t, up.Offers, "openrouter:google/gemini-nano-banana-2.1")
-	if nb.Name != "Google: Nano Banana 2.1" || nb.ModelID != "" || len(nb.Routes) != 1 {
+	if nb.Name != "Google: Nano Banana 2.1" || nb.ModelID != "" || len(nb.Routes) != 2 {
 		t.Fatalf("nano banana = %+v", nb)
 	}
-	r := nb.Routes[0]
-	if r.Provider != "google-ai-studio" || !r.accepts("cachedContent") || len(r.Prices) != 1 || r.Prices[0].CostUSD != 3e-05 {
-		t.Fatalf("nano banana route = %+v", r)
+	for _, r := range nb.Routes {
+		if len(r.Prices) != 1 || r.Prices[0].CostUSD != 3e-05 || r.accepts("cachedContent") != (r.Provider == "google-ai-studio") {
+			t.Fatalf("nano banana route = %+v", r)
+		}
 	}
 	flash := offerByID(t, up.Offers, "openrouter:google/gemini-3.1-flash-image")
 	if len(flash.Routes) != 3 {
 		t.Fatalf("3.1 flash has %d routes, want one per upstream", len(flash.Routes))
 	}
 
-	seedance := offerByID(t, up.Offers, "openrouter:bytedance/seedance-1-5-pro")
-	if seedance.ExpiresOn == nil || seedance.ExpiresOn.Format(time.DateOnly) != "2026-11-11" {
-		t.Fatalf("seedance 1.5 expires %v, want 2026-11-11 from /models", seedance.ExpiresOn)
+	gpt2 := offerByID(t, up.Offers, "openrouter:openai/gpt-image-2")
+	if gpt2.ExpiresOn == nil || gpt2.ExpiresOn.Format(time.DateOnly) != "2027-02-10" {
+		t.Fatalf("gpt-image-2 expires %v, want 2027-02-10 from /models", gpt2.ExpiresOn)
 	}
 	veo := offerByID(t, up.Offers, "openrouter:google/veo-3.1-lite")
 	if got := veo.Params["duration"].Values; !sameValue(got, []any{4, 6, 8}) {
@@ -132,17 +145,31 @@ func TestFetchReadsEveryCatalog(t *testing.T) {
 	if !veo.Routes[0].accepts("negativePrompt") || veo.Routes[0].SKUs["duration_seconds_with_audio"] == "" {
 		t.Fatalf("veo lite route = %+v", veo.Routes[0])
 	}
-	grok := offerByID(t, up.Offers, "openrouter:x-ai/grok-imagine-video-1.5-lite")
+	grok := offerByID(t, up.Offers, "openrouter:x-ai/grok-imagine-video")
 	if _, ok := grok.Params["generate_audio"]; ok {
 		t.Fatal("a null generate_audio became a toggle")
+	}
+	// Sound through OpenRouter since November 2026.
+	if lite := offerByID(t, up.Offers, "openrouter:x-ai/grok-imagine-video-1.5-lite"); lite.Params["generate_audio"].Type != Boolean {
+		t.Fatalf("grok 1.5 lite params = %v", lite.Params)
 	}
 	upscale := offerByID(t, up.Offers, "openrouter:black-forest-labs/flux-video-upscale")
 	if p := upscale.Params["upscale_factor"]; p.Type != Range || *p.Min != 1.5 || *p.Max != 3 {
 		t.Fatalf("upscale factor = %+v", p)
 	}
 	muse := offerByID(t, up.Offers, "openrouter:meta/muse-image")
-	if len(muse.Routes) != 0 {
-		t.Fatalf("muse has routes %v; an empty endpoint list is an answer", muse.Routes)
+	if len(muse.Routes) != 1 || muse.Routes[0].Provider != "meta" {
+		t.Fatalf("muse routes = %+v", muse.Routes)
+	}
+
+	// An empty endpoint list is an answer, not a failure: the offer comes
+	// with no route, as meta/muse-image did until November 2026.
+	up, err = source(fixtureServer(t, noEndpoints("meta/muse-image"))).Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if muse := offerByID(t, up.Offers, "openrouter:meta/muse-image"); len(muse.Routes) != 0 || len(up.Partial) != 0 {
+		t.Fatalf("muse has routes %v, partial %v; an empty endpoint list is an answer", muse.Routes, up.Partial)
 	}
 }
 
@@ -242,8 +269,8 @@ func TestFetchKeepsAModelWhoseEntryDoesNotDecode(t *testing.T) {
 					t.Fatal("an offer that did not decode was passed on")
 				}
 			}
-			if len(up.Offers) != 101 {
-				t.Errorf("%d offers, want the other 101", len(up.Offers))
+			if len(up.Offers) != 95 {
+				t.Errorf("%d offers, want the other 95", len(up.Offers))
 			}
 		})
 	}
@@ -258,7 +285,7 @@ func TestFetchSkipsAnEntryWithNoID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(up.Partial) != 0 || len(up.Unreadable) != 1 || !strings.Contains(up.Unreadable[0], "entry 33") {
+	if len(up.Partial) != 0 || len(up.Unreadable) != 1 || !strings.Contains(up.Unreadable[0], "entry 30") {
 		t.Fatalf("partial %v, unreadable %q", up.Partial, up.Unreadable)
 	}
 }
@@ -273,7 +300,7 @@ func TestFetchFailsWhenMostEntriesDoNotDecode(t *testing.T) {
 			}
 			return entries
 		})})
-	if _, err := source(srv).Fetch(context.Background()); err == nil || !strings.Contains(err.Error(), "33 of 33 entries") {
+	if _, err := source(srv).Fetch(context.Background()); err == nil || !strings.Contains(err.Error(), "30 of 30 entries") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -326,6 +353,9 @@ func TestFetchReadsDiscounts(t *testing.T) {
 		// A discount of 150% is a broken answer, not a free model.
 		"/api/v1/models/alibaba/wan-3.0/endpoints": answer(
 			`{"data":{"endpoints":[{"tag":"alibaba","pricing":{"discount":1.5}}]}}`),
+		"/api/v1/models/google/veo-3.1-fast/endpoints": func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "down", http.StatusServiceUnavailable)
+		},
 	})
 	up, err := source(srv).Fetch(context.Background())
 	if err != nil {
@@ -336,12 +366,23 @@ func TestFetchReadsDiscounts(t *testing.T) {
 		t.Fatalf("heygen discount = %v, want 0.5", heygen.Routes[0].Discount)
 	}
 	// A video model's one upstream names its route, so its own options can
-	// be addressed; one whose upstreams were not read stays unnamed.
+	// be addressed; one whose upstreams were not read stays unnamed and is
+	// named in NoUpstream, and one with no upstream listed (Hailuo, on 1
+	// December 2026) stays unnamed but was read.
 	if r := heygen.Routes[0]; r.Upstream != "heygen" || r.Provider != "" {
 		t.Errorf("heygen's route is %+v", r)
 	}
-	if u := offerByID(t, up.Offers, "openrouter:google/veo-3.1").Routes[0].Upstream; u != "" {
-		t.Errorf("veo's unread route is under %q", u)
+	if u := offerByID(t, up.Offers, "openrouter:google/veo-3.1").Routes[0].Upstream; u != "google-vertex" {
+		t.Errorf("veo's route is under %q", u)
+	}
+	if u := offerByID(t, up.Offers, "openrouter:google/veo-3.1-fast").Routes[0].Upstream; u != "" {
+		t.Errorf("veo fast's unread route is under %q", u)
+	}
+	if u := offerByID(t, up.Offers, "openrouter:minimax/hailuo-3").Routes[0].Upstream; u != "" {
+		t.Errorf("hailuo's route is under %q", u)
+	}
+	if !slices.Equal(up.NoUpstream, []string{"openrouter:google/veo-3.1-fast"}) {
+		t.Errorf("no upstream read for %v", up.NoUpstream)
 	}
 	flash := offerByID(t, up.Offers, "openrouter:google/gemini-3.1-flash-image")
 	got := map[string]float64{}
@@ -355,30 +396,53 @@ func TestFetchReadsDiscounts(t *testing.T) {
 	if d := offerByID(t, up.Offers, "openrouter:alibaba/wan-3.0").Routes[0].Discount; d != 0 {
 		t.Fatalf("wan 3.0 discount = %v from an answer of 1.5, want none", d)
 	}
-	// The fixtures have no /models/{id}/endpoints: every other offer is
-	// named as unread, and keeps its listed price.
-	for _, id := range []string{"openrouter:heygen/heygen-video-1", "openrouter:google/gemini-3.1-flash-image", "openrouter:alibaba/wan-3.0"} {
-		if slices.Contains(up.NoDiscount, id) {
-			t.Fatalf("%s is named as unread", id)
+	// The fixtures have /models/{id}/endpoints only for the video models:
+	// every image offer but the one answered here is named as unread, and
+	// keeps its listed price, as is Veo 3.1 Fast, whose read failed.
+	read := 0
+	for _, of := range up.Offers {
+		if of.Kind == Video || of.ID == "openrouter:google/gemini-3.1-flash-image" {
+			read++
+		}
+		if slices.Contains(up.NoDiscount, of.ID) == (of.Kind == Video || of.ID == "openrouter:google/gemini-3.1-flash-image") &&
+			of.ID != "openrouter:google/veo-3.1-fast" {
+			t.Errorf("%s: read is %v", of.ID, !slices.Contains(up.NoDiscount, of.ID))
 		}
 	}
-	if len(up.NoDiscount) != len(up.Offers)-3 {
-		t.Fatalf("%d offers unread, want %d", len(up.NoDiscount), len(up.Offers)-3)
+	if len(up.NoDiscount) != len(up.Offers)-read+1 {
+		t.Fatalf("%d offers unread, want %d", len(up.NoDiscount), len(up.Offers)-read+1)
 	}
+	// Discounts of 1 December 2026: HeyGen 50%, Wan 3.0 Prime 30%.
+	discounted := map[string]bool{"openrouter:heygen/heygen-video-1": true, "openrouter:google/gemini-3.1-flash-image": true, "openrouter:alibaba/wan-3.0-prime": true}
 	for _, of := range up.Offers {
 		for _, r := range of.Routes {
-			if r.Discount != 0 && of.ID != "openrouter:heygen/heygen-video-1" && of.ID != "openrouter:google/gemini-3.1-flash-image" {
+			if r.Discount != 0 && !discounted[of.ID] {
 				t.Fatalf("%s has a discount of %v from nowhere", of.ID, r.Discount)
 			}
 		}
 	}
 }
 
+// withFreeVariant puts back the entry of Recraft V4.1 Flash V2's free variant
+// in /models, as OpenRouter listed it on 16 November 2026; it left on 28
+// November. Its /models/{id}/endpoints answer of that day is in the fixtures.
+func withFreeVariant(t *testing.T) map[string]http.HandlerFunc {
+	t.Helper()
+	return map[string]http.HandlerFunc{"/api/v1/models": edited(t, "models.json", func(entries []map[string]any) []map[string]any {
+		return append(entries, map[string]any{
+			"id":              "recraft/recraft-v4.1-flash-v2:free",
+			"architecture":    map[string]any{"input_modalities": []any{"text"}},
+			"expiration_date": "2026-11-28",
+			"pricing":         map[string]any{"prompt": "0", "completion": "0"},
+		})
+	})}
+}
+
 // An image model OpenRouter also lists as "<id>:free" at no price gets the
 // variant on the route of the upstream that serves it, until the day
 // OpenRouter gives. Nothing else gets one.
 func TestFetchFindsTheFreeVariant(t *testing.T) {
-	src := source(fixtureServer(t, nil))
+	src := source(fixtureServer(t, withFreeVariant(t)))
 	src.Now = func() time.Time { return time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC) }
 	up, err := src.Fetch(context.Background())
 	if err != nil {

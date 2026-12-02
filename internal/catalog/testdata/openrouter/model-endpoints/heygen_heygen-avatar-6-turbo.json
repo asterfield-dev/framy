@@ -1,0 +1,60 @@
+{
+ "data": {
+  "id": "heygen/heygen-avatar-6-turbo",
+  "name": "HeyGen: Avatar 6 Turbo",
+  "created": 1794940883,
+  "description": "HeyGen: Avatar 6 Turbo is the faster, lower-cost variant of HeyGen's Avatar 6 avatar video model. It turns a single photo, a short reference video, or both into a lip-synced...",
+  "architecture": {
+   "tokenizer": "Other",
+   "instruct_type": null,
+   "modality": "text+image+audio+video->video",
+   "input_modalities": [
+    "text",
+    "image",
+    "video",
+    "audio"
+   ],
+   "output_modalities": [
+    "video"
+   ]
+  },
+  "endpoints": [
+   {
+    "name": "HeyGen | heygen/heygen-avatar-6-turbo-20261117",
+    "model_id": "heygen/heygen-avatar-6-turbo",
+    "model_name": "HeyGen: Avatar 6 Turbo",
+    "context_length": 0,
+    "pricing": {
+     "prompt": "0",
+     "completion": "0",
+     "discount": 0
+    },
+    "provider_name": "HeyGen",
+    "tag": "heygen",
+    "service_tier": null,
+    "quantization": "unknown",
+    "max_completion_tokens": 0,
+    "max_prompt_tokens": null,
+    "supported_parameters": [],
+    "supports_tool_choice": {
+     "none": true,
+     "auto": true,
+     "required": true,
+     "function": true
+    },
+    "status": 0,
+    "uptime_last_30m": 100,
+    "uptime_last_5m": null,
+    "uptime_last_1d": 91.66666666666666,
+    "supports_implicit_caching": false,
+    "native_tools": {},
+    "supports_voice_cloning": false,
+    "supports_multiple_audio_references": false,
+    "supports_image_reference": false,
+    "supports_diarization": false,
+    "latency_last_30m": null,
+    "throughput_last_30m": null
+   }
+  ]
+ }
+}

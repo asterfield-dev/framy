@@ -5,44 +5,28 @@
 package web
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
-)
 
-// gifOffers gives the direct OpenAI offers of GPT Image 2.5 what 2.6 has
-// (catalog/openai.yaml): a GIF among the formats, its frames and their
-// length only with it, and a background only without it. The fixture has
-// no 2.6.
-func gifOffers(cat map[string]any) {
-	only := func(v ...any) map[string]any { return map[string]any{"output_format": v} }
-	for _, m := range cat["models"].([]any) {
-		if !strings.HasPrefix(m.(map[string]any)["id"].(string), "openai/gpt-image-2.5") {
-			continue
-		}
-		for _, o := range m.(map[string]any)["offers"].([]any) {
-			o := o.(map[string]any)
-			if o["provider"] != "openai" {
-				continue
-			}
-			p := o["params"].(map[string]any)
-			p["output_format"] = map[string]any{"type": "enum", "values": []any{"png", "jpeg", "webp", "gif"}, "default": "png"}
-			p["background"].(map[string]any)["only"] = only("png", "jpeg", "webp")
-			p["frame_count"] = map[string]any{"type": "range", "min": 2, "max": 16, "default": 9, "only": only("gif")}
-			p["frame_duration_ms"] = map[string]any{"type": "range", "min": 20, "max": 2000, "default": 200, "only": only("gif")}
-		}
-	}
-}
+	"github.com/asterfield-dev/framy/internal/catalog"
+)
 
 // TestBrowserGIF checks GPT Image's GIF on a direct OpenAI offer: Format
 // switches the form at once to frames and their length, with no
 // background; a photo attached is offered to be animated; the loop's length
-// follows both; a big size comes down to 1K; the quote asks for what the
-// form shows; back to Image the frames go. A GIF result then plays on the
-// stage and stops on its first frame.
+// follows both; the size is a frame's whose sheet of frames fits OpenAI's
+// limits, of the shape chosen, and steps down as frames are added; the
+// quote asks for what the form shows; back to Image the frames go and the
+// size chosen comes back. A GIF result then plays on the stage and stops on
+// its first frame.
 func TestBrowserGIF(t *testing.T) {
 	runs := &fakeRuns{openai: true}
-	ts := fakeSiteWith(t, runs.mount, gifOffers)
+	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	s := js[map[string]any](t, ctx, pageHelpers+runHelpers+`
 	const quotes = [], jobs = [], fetch0 = window.fetch;
@@ -63,7 +47,7 @@ func TestBrowserGIF(t *testing.T) {
 	q.dispatchEvent(new Event("input", { bubbles: true }));
 	await wait(800);
 	const row = document.querySelector("#pkrows .frow");
-	([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === "2.5 Sunburst") || row.querySelector(".fhit")).click();
+	([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === "2.6 Sunburst") || row.querySelector(".fhit")).click();
 	await wait(900);
 	document.querySelector('#how [data-seg="pay"] [data-v="openrouter"]').click();
 	await wait(700);
@@ -72,13 +56,22 @@ func TestBrowserGIF(t *testing.T) {
 	await wait(900);
 	const out = { openrouter, image: rows(), values: [...seg().querySelectorAll(":scope > button")].map((b) => b.querySelector(".row").textContent + (b.getAttribute("aria-checked") === "true" ? "*" : "")),
 	  prices: [...seg().querySelectorAll(":scope > button")].filter((b) => /\$/.test(b.textContent)).length };
-	// 2K first: a GIF is made of 1K frames.
+	// Each format is priced as its press makes the run: the price under it is
+	// the run's price once pressed.
+	const optPrice = (v) => seg().querySelector('[data-v="' + v + '"] small')?.textContent.match(/\$[\d.,]+/)?.[0] || "";
+	const runPrice = () => document.querySelector("#podo")?.dataset.t.match(/\$[\d.,]+/)?.[0] || "";
+	const priced = [];
+	// 2K first: 9 frames of 960x960 are the largest square sheet OpenAI draws.
 	tick("size-k", "2K").click();
 	await wait(700);
+	priced.push(["gif", optPrice("gif")]);
 	seg().querySelector('[data-v="gif"]').click();
 	await wait(900);
+	priced[0].push(runPrice());
 	const strip = () => sec("frame_count").querySelectorAll(".gloop > i").length;
-	Object.assign(out, { gif: rows(), sent: last(), cells: strip(), loop: document.querySelector("#how [data-gl]").textContent });
+	const ks = () => [...sec("size-k").querySelectorAll(".ticks > button")].map((b) => b.querySelector("span").textContent + (b.classList.contains("on") ? "*" : ""));
+	Object.assign(out, { gif: rows(), sent: last(), cells: strip(), loop: document.querySelector("#how [data-gl]").textContent, gifk: ks(),
+	  gifPrice: seg().querySelector('[data-v="gif"] small')?.textContent || "" });
 	// Twelve frames: the loop grows as the slider moves, before any render.
 	const r = sec("frame_count").querySelector("input[type=range]");
 	r.value = 12;
@@ -93,10 +86,12 @@ func TestBrowserGIF(t *testing.T) {
 	out.sliding = document.querySelector("#how [data-gl]").textContent;
 	d.dispatchEvent(new Event("change", { bubbles: true }));
 	await wait(900);
-	Object.assign(out, { faster: last(), loop2: document.querySelector("#how [data-gl]").textContent });
+	Object.assign(out, { faster: last(), loop2: document.querySelector("#how [data-gl]").textContent, gifk12: ks() });
 	// Back to Image, a run goes as a picture: the price of that was known, so the job tells.
+	priced.push(["png", optPrice("png")]);
 	seg().querySelector('[data-v="png"]').click();
 	await wait(900);
+	priced[1].push(runPrice());
 	out.back = rows();
 	// A photo attached: one line offers to animate it, and once it is a GIF says so.
 	const cv = document.createElement("canvas"); cv.width = 64; cv.height = 64;
@@ -115,8 +110,11 @@ func TestBrowserGIF(t *testing.T) {
 	seg().querySelector('[data-v="png"]').click();
 	await wait(900);
 	await press("done", (s) => s.done);
+	priced.push(["gif again", optPrice("gif")]);
 	seg().querySelector('[data-v="gif"]').click();
 	await wait(900);
+	priced[2].push(runPrice());
+	out.priced = priced;
 	// A GIF result: it plays, Pause holds it on a canvas of its first frame, Play lets it go.
 	const s = await press("done:gif", (s) => s.done);
 	Object.assign(out, { still: jobs[0]?.settings || {}, made: jobs[1]?.settings || {} });
@@ -149,8 +147,23 @@ func TestBrowserGIF(t *testing.T) {
 		t.Errorf("GIF: rows %v", got)
 	}
 	sent := s["sent"].(map[string]any)
-	if sent["output_format"] != "gif" || sent["frame_count"] != float64(9) || sent["frame_duration_ms"] != float64(200) || sent["size"] != "1024x1024" || sent["background"] != nil {
+	if sent["output_format"] != "gif" || sent["frame_count"] != float64(9) || sent["frame_duration_ms"] != float64(200) || sent["size"] != "960x960" || sent["background"] != nil {
 		t.Errorf("GIF quoted with %v", sent)
+	}
+	for _, p := range s["priced"].([]any) {
+		p := p.([]any)
+		if len(p) != 3 || p[1] == "" || p[1] != p[2] {
+			t.Errorf("%v is priced %q, and its press makes a run of %q", p[0], p[1], p[2])
+		}
+	}
+	// The frame sizes that fit 9 frames, by their long side in pixels;
+	// 1536x1024 fits only 2 to 4.
+	if got := fmt.Sprint(s["gifk"]); got != "[512 px 720 px 768 px 960 px* 1152 px 1280 px]" || !strings.Contains(s["gifPrice"].(string), "$") {
+		t.Errorf("GIF sizes for 9 frames: %v, priced %q", got, s["gifPrice"])
+	}
+	// 4×3 frames of 960x960 would be a sheet of 3840x2880, over OpenAI's pixels.
+	if got := fmt.Sprint(s["gifk12"]); got != "[512 px 720 px* 768 px]" {
+		t.Errorf("GIF sizes for 12 frames: %v", got)
 	}
 	if s["cells"] != float64(9) || s["loop"] != "1.8 s loop" {
 		t.Errorf("9 frames of 200 ms: %v cells, %q", s["cells"], s["loop"])
@@ -159,16 +172,16 @@ func TestBrowserGIF(t *testing.T) {
 		t.Errorf("sliding to 12 frames: %v", s["moving"])
 	}
 	faster := s["faster"].(map[string]any)
-	if faster["frame_count"] != float64(12) || faster["frame_duration_ms"] != float64(100) || s["sliding"] != "1.2 s loop" || s["loop2"] != "1.2 s loop" {
+	if faster["frame_count"] != float64(12) || faster["frame_duration_ms"] != float64(100) || faster["size"] != "720x720" || s["sliding"] != "1.2 s loop" || s["loop2"] != "1.2 s loop" {
 		t.Errorf("12 frames of 100 ms: quoted %v, %q while sliding, %q after", faster, s["sliding"], s["loop2"])
 	}
 	still := s["still"].(map[string]any)
 	if got := fmt.Sprint(s["back"]); strings.Contains(got, "frame_count") || !strings.Contains(got, "background") ||
-		still["output_format"] != "png" || still["frame_count"] != nil || still["frame_duration_ms"] != nil || still["background"] != "auto" {
+		still["output_format"] != "png" || still["frame_count"] != nil || still["frame_duration_ms"] != nil || still["background"] != "auto" || still["size"] != "2048x2048" {
 		t.Errorf("back to Image: rows %v, sent %v", got, still)
 	}
 	// Back to GIF, the frames chosen before come back with it.
-	if made := s["made"].(map[string]any); made["output_format"] != "gif" || made["frame_count"] != float64(12) || made["frame_duration_ms"] != float64(100) || made["background"] != nil {
+	if made := s["made"].(map[string]any); made["output_format"] != "gif" || made["frame_count"] != float64(12) || made["frame_duration_ms"] != float64(100) || made["background"] != nil || made["size"] != "720x720" {
 		t.Errorf("GIF sent with %v", made)
 	}
 	res := s["result"].(map[string]any)
@@ -180,6 +193,108 @@ func TestBrowserGIF(t *testing.T) {
 	}
 	if again := s["again"].(map[string]any); again["label"] != "Pause" || again["canvas"] != false || again["hidden"] != "" {
 		t.Errorf("playing again: %v", again)
+	}
+	noErrors(t, ctx)
+}
+
+// TestBrowserGIFSizesAsTheServer checks the composer offers a GIF of GPT
+// Image 2.6 the frame sizes the server takes, for every number of frames
+// from 2 to 16: catalog.GIFFits over the frame sizes of the catalog against
+// the shapes and the resolutions the form offers, read one shape at a time.
+func TestBrowserGIFSizesAsTheServer(t *testing.T) {
+	var cat struct {
+		Models []struct {
+			ID     string `json:"id"`
+			Offers []struct {
+				ID     string `json:"id"`
+				Params struct {
+					Size struct {
+						GIFValues []string `json:"gif_values"`
+					} `json:"size"`
+				} `json:"params"`
+			} `json:"offers"`
+		} `json:"models"`
+	}
+	raw, err := os.ReadFile("testdata/catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &cat); err != nil {
+		t.Fatal(err)
+	}
+	var frames []string
+	for _, m := range cat.Models {
+		for _, o := range m.Offers {
+			if o.ID == "openai:gpt-image-2.6-sunburst" {
+				frames = o.Params.Size.GIFValues
+			}
+		}
+	}
+	if len(frames) == 0 {
+		t.Fatal("the catalog has no GIF frame sizes for GPT Image 2.6 Sunburst")
+	}
+	gcd := func(a, b int) int {
+		for b != 0 {
+			a, b = b, a%b
+		}
+		return a
+	}
+	want := map[string][]string{}
+	for n := 2; n <= 16; n++ {
+		list := []string{}
+		for _, v := range frames {
+			var w, h int
+			if _, err := fmt.Sscanf(v, "%dx%d", &w, &h); err != nil {
+				t.Fatalf("frame size %q: %v", v, err)
+			}
+			if catalog.GIFFits(w, h, n) {
+				g := gcd(w, h)
+				list = append(list, fmt.Sprintf("%d:%d %d px", w/g, h/g, max(w, h)))
+			}
+		}
+		slices.Sort(list)
+		want[strconv.Itoa(n)] = list
+	}
+
+	runs := &fakeRuns{openai: true}
+	ts := fakeSite(t, runs.mount)
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	js[bool](t, ctx, pageHelpers+`
+	document.querySelector("#how .mhead").click();
+	await wait(700);
+	const q = document.querySelector("#pksearch");
+	q.value = "GPT Image";
+	q.dispatchEvent(new Event("input", { bubbles: true }));
+	await wait(800);
+	const row = document.querySelector("#pkrows .frow");
+	([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === "2.6 Sunburst") || row.querySelector(".fhit")).click();
+	await wait(900);
+	document.querySelector('#how [data-seg="pay"] [data-v="openai"]').click();
+	await wait(700);
+	document.querySelector('#how [data-seg="set-output_format"] [data-v="gif"]').click();
+	await wait(700);
+	return true;`)
+	for n := 2; n <= 16; n++ {
+		got := js[[]any](t, ctx, pageHelpers+`
+	// The form is drawn again at once on each press; the quotes it asks for
+	// need not come.
+	const nap = () => new Promise((r) => setTimeout(r, 20));
+	const sec = (k) => document.querySelector('#how [data-k="h-f-' + k + '"]');
+	const r = sec("frame_count").querySelector("input[type=range]");
+	r.value = `+strconv.Itoa(n)+`;
+	r.dispatchEvent(new Event("input", { bubbles: true }));
+	r.dispatchEvent(new Event("change", { bubbles: true }));
+	await nap();
+	const sizes = [], shapes = [...document.querySelectorAll('#how [data-seg="set-size-r"] > [role=radio]')].map((b) => b.dataset.v);
+	for (const shape of shapes) {
+	  document.querySelector('#how [data-seg="set-size-r"] > [data-v="' + shape + '"]').click();
+	  await nap();
+	  for (const b of sec("size-k").querySelectorAll(".ticks > button")) if (!b.classList.contains("gap")) sizes.push(shape + " " + b.querySelector("span").textContent);
+	}
+	return sizes.sort();`)
+		if g, w := fmt.Sprint(got), fmt.Sprint(want[strconv.Itoa(n)]); g != w {
+			t.Errorf("%d frames: the composer offers %s, the server takes %s", n, g, w)
+		}
 	}
 	noErrors(t, ctx)
 }

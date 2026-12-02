@@ -9,6 +9,7 @@ import (
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
+	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/price"
 	"github.com/asterfield-dev/framy/internal/storage"
@@ -44,6 +45,10 @@ func (f *Flow) ownModel(ctx context.Context, user int64, lang, prompt string, d 
 		id = st.DefaultVideo
 	}
 	if id == "" || id == d.model.ID {
+		return entry{}, false
+	}
+	if _, was := free.Former(id); was {
+		// Set when it was the free model: framy's choice is the free one now.
 		return entry{}, false
 	}
 	models, err := f.cfg.Store.Catalog(ctx)

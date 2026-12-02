@@ -5,7 +5,7 @@ import { $, $$, h, ic, isPhone, inFlow, MAC, keepFocus } from "./dom.js";
 import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll, follow, EASE, SPRING, OUT, motion, DUR } from "./motion.js";
 import { t, fmtNum, fmtIn, fmtSecs, fmtList, spaced } from "./i18n.js";
 import { C, PNAME, vname, famLogo, lg, provMark, freePlan, pays, offerOf, facts, factEl, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
-  label, show, ordered, ratioNum, ratioOfSize, sizeK, resScore, needsVideo, OPEN, SEED_MAX, GIF, applies, stillOf } from "./catalog.js";
+  label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, OPEN, SEED_MAX, GIF, applies, stillOf, gifSizes, frameK } from "./catalog.js";
 import { S, M, images, clip, payOf, usable, keyOk, connection, freeLeft, freeLimit, freesAt, freePer, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
   maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths,
   FR, MAXFR, scopeFr, newFrame, common, wanted, setModelHere, setPayHere, setWantedHere, tidy, ownBits, hasOwn, plan, paidItems, cutLimits, cutNeeded, renewFiles, renewRefused } from "./state.js";
@@ -365,7 +365,7 @@ function ownMark(fr, reset) {
   return h("button", { type: "button", class: "ownmark", title: t("fr.back_all"), onclick: () => act(() => { reset(); render(); }) }, t("fr.only", { n: FR().indexOf(fr) + 1 }), ic("close"));
 }
 export const miniShape = (r, k = 18) => h("span", { class: "shp", style: { width: Math.max(4, r >= 1 ? k : k * r) + "px", height: Math.max(4, r >= 1 ? k / r : k) + "px" } });
-const bitText = (b) => (b.k === "model" ? vname(b.m) : b.k === "pay" ? (b.pay === "free" ? t("pay.free") : PNAME[b.pay] || b.pay) : show(b.k, b.v));
+const bitText = (b, set) => (b.k === "model" ? vname(b.m) : b.k === "pay" ? (b.pay === "free" ? t("pay.free") : PNAME[b.pay] || b.pay) : show(b.k, b.v, set));
 function framesSec() {
   const P = plan(), sel = S.scope[S.kind], n = P.length, max = MAXFR[S.kind];
   const lab = h("span", { class: "lab" }, ic("stack"), h("span", { class: "lt" }, t("fr.label")), h("span", { class: "labr" }, h("span", { class: "right fcount" }, framesCount(P))));
@@ -393,7 +393,7 @@ export function framesNote(P = plan(), phone = isPhone()) {
   if (fr) {
     const bits = ownBits(fr);
     if (!bits.length && !phone) return null;
-    return h("p", { class: "fnote", "data-k": "h-fnote" }, (bits.length ? t("fr.own", { what: bits.map(bitText).join(" · ") }) : t("fr.own_none")) + " ",
+    return h("p", { class: "fnote", "data-k": "h-fnote" }, (bits.length ? t("fr.own", { what: bits.map((b) => bitText(b, wanted())).join(" · ") }) : t("fr.own_none")) + " ",
       bits.length ? h("button", { type: "button", class: "link-t", onclick: () => act(() => { fr.own = { wanted: {} }; render(); }) }, t("fr.same")) : null,
       bits.length && phone ? " · " : null,
       phone ? h("button", { type: "button", class: "link-t", onclick: () => removeFrame(fr) }, t("fr.remove")) : null);
@@ -498,7 +498,7 @@ function paySec(m, pay) {
 
 /* Settings: the ones a person decides, each as the control that fits it. */
 // Settings whose price usually depends on the value carry the price of each value; the rest do not.
-const PRICED = new Set(["resolution", "quality", "duration", "size", "generate_audio", "thinking_level", "google_search", "image_search", "upscale_factor", "creativity", "fast"]);
+const PRICED = new Set(["resolution", "quality", "duration", "size", "generate_audio", "thinking_level", "thinking_mode", "google_search", "image_search", "upscale_factor", "creativity", "fast"]);
 const unpriced = new Map(); // offer id -> Set of names found not to change the price
 function settingsBlock(m, pay) {
   const o = offerOf(m, pay), s = settings(m, pay), box = h("div", { class: "sets", "data-k": "h-sets" });
@@ -672,28 +672,23 @@ function fieldBits(name, v, src) {
   return bits;
 }
 /* A picture or a GIF (GPT Image 2.6). The GIF turns the form into one at once: its frames
-   and how long each shows come under it, with the loop they make, the background goes, and a
-   size past 1.5K comes down to its shape's smallest, since a GIF is billed as a picture a frame.
+   and how long each shows come under it, with the loop they make, the background goes, and the
+   size is a frame's whose sheet of frames fits OpenAI's limits, its shape kept (settings).
    A photo given is what the GIF brings to life, and a picture offers to. */
 function formatField(m, pay, o, s) {
   const v = s.output_format, gif = v === GIF, still = stillOf(o), key = "set-output_format";
   const set = (x) => act(() => {
     setWanted("output_format", x);
-    if (x === GIF) gifSize(o, s);
     render();
   });
-  const priceWith = (x) => h("small", {}, priceEl(altItem(m, pay, { ...s, output_format: x })));
+  // Each is priced as the press makes it: what the person chose, in that format.
+  const priceWith = (x) => h("small", {}, priceEl(altItem(m, pay, settings(m, pay, { ...wanted(), output_format: x }))));
   const seg = h("div", { class: "seg", role: "radiogroup", "aria-label": label("output_format"), "data-seg": key }, [still, GIF].map((x) =>
     opt({ key, v: x, on: (x === GIF) === gif, pick: () => set(x) }, h("span", { class: "row" }, ic(x === GIF ? "loop" : "image"), show("output_format", x)), priceWith(x))));
   const out = [fieldSec("output_format", label("output_format"), SICON.output_format, fieldBits("output_format", v, null), seg)];
   if (images().length) out.push(h("p", { class: "snote", "data-k": "h-gifnote" }, gif ? t("gif.animates_photo")
     : h("button", { type: "button", class: "link-t", onclick: () => set(GIF) }, t("gif.animate_photo"))));
   return out;
-}
-function gifSize(o, s) {
-  if (!fieldsOf(o).includes("size") || resScore(sizeK(s.size)) <= resScore("1.5K")) return;
-  const r = ratioOfSize(s.size), x = o.params.size.values.map(String).filter((y) => ratioOfSize(y) === r).sort((a, b) => resScore(sizeK(a)) - resScore(sizeK(b)))[0];
-  if (x) setWanted("size", x);
 }
 // The frames: a slider of whole frames, and under it the loop they make, a cell a frame lit in
 // turn for as long as a frame shows. With reduced motion the cells stand still.
@@ -745,9 +740,11 @@ function loopStrip(strip, n, ms) {
   cells.forEach((c, i) => c.animate([{ opacity: 0.25, offset: 0 }, { opacity: 0.25, offset: i / n }, { opacity: 1, offset: i / n },
     { opacity: 1, offset: (i + 1) / n }, { opacity: 0.25, offset: (i + 1) / n }, { opacity: 0.25, offset: 1 }], { duration: all, iterations: Infinity }));
 }
-/* GPT Image's one "size" is both the shape and the resolution; here they are two rows like everywhere else. */
+/* GPT Image's one "size" is both the shape and the resolution; here they are two rows like everywhere else.
+   A GIF's are the frame sizes whose sheet fits its frames (settings, fitSize). */
 function sizeFields(m, pay, o, s) {
-  const all = o.params.size.values.map(String), v = String(s.size), src = sourceRatio();
+  const gif = s.output_format === GIF && o.params.size.gif_values;
+  const all = (gif ? gifSizes(o, s.frame_count) : o.params.size.values).map(String), v = String(s.size), src = sourceRatio(), sizeK = gif ? frameK : pictureK;
   const R = [...new Set(all.map(ratioOfSize))], K = [...new Set(all.map(sizeK))].sort((a, b) => resScore(a) - resScore(b));
   const cr = ratioOfSize(v), ck = sizeK(v), find = (r, k) => all.find((x) => ratioOfSize(x) === r && sizeK(x) === k);
   const set = (x) => act(() => { setWanted("size", x); render(); });

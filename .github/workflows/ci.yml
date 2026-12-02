@@ -36,7 +36,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
@@ -65,7 +65,16 @@ jobs:
           go vet -tags=live ./...
           go vet -tags=r2live ./...
           go vet -tags=browser ./...
+      - name: Shell scripts
+        # install.sh runs under any POSIX sh (dash on Debian and Ubuntu).
+        run: |
+          shellcheck -s sh internal/web/install/install.sh
+          shellcheck -s dash internal/web/install/install.sh
+          shellcheck .github/scripts/cli-smoke.sh .github/scripts/cli-from-image.sh .github/scripts/cli-check-build.sh
       - name: Test
+        # The installers' tests run install.sh under sh, dash and bash, with
+        # curl and with wget, and install.ps1 under pwsh: the runner has all
+        # of them, so none of those tests skips here.
         run: go test -race ./...
 
   # v0.1.0-alpha.2 added migration 030 and its notes did not say so.
@@ -92,13 +101,31 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          # A pull request's merge commit and its two parents, for the scope.
+          fetch-depth: 2
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
+      # A pull request that reaches nothing the site is built from skips the
+      # rest of this job, which is green then: a change of the CLI alone
+      # cannot change what the browser tests test, and they take twenty
+      # minutes. Every other run of CI (a push to dev or main, the weekly
+      # run, a run by hand, a release's) runs them, and so does a pull
+      # request whose checkout is not a merge commit.
+      - name: Does the change reach the site
+        id: scope
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git rev-parse -q --verify HEAD^2 >/dev/null; then
+            .github/scripts/web-scope.sh HEAD^1 HEAD >>"$GITHUB_OUTPUT"
+          else
+            echo "web=true" >>"$GITHUB_OUTPUT"
+          fi
       # esbuild runs as a Go library: no Node here. The committed dist/ must be
       # exactly what the sources give.
       - name: Assets match their sources
+        if: steps.scope.outputs.web == 'true'
         run: |
           go generate ./internal/web
           changed="$(git status --porcelain -- internal/web/dist)"
@@ -111,12 +138,14 @@ jobs:
       # week: a test that starts failing then failed for a change of ours.
       # Raise it on purpose, to a version of Chrome for Testing.
       - uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
+        if: steps.scope.outputs.web == 'true'
         id: chrome
         with:
           chrome-version: 157.0.8103.38
       # A failed test keeps its page (screenshot, document, what it reported)
       # in FRAMY_BROWSER_ARTIFACTS, uploaded below.
       - name: Browser tests
+        if: steps.scope.outputs.web == 'true'
         env:
           CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
           FRAMY_BROWSER_ARTIFACTS: ${{ runner.temp }}/browser
@@ -149,7 +178,7 @@ jobs:
           --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
@@ -164,7 +193,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
@@ -192,13 +221,33 @@ jobs:
           --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # A release's kind of version, which the smoke test below finds in the
+      # CLI's builds as a release's would be (a dev build would compare dev
+      # with dev). It stays the same from run to run, and no commit or date
+      # is given, so a stage whose sources did not change comes from
+      # GitHub's cache: the CLI's, after a change of the server's alone. The
+      # final stage is built anew each time, so its apk upgrade brings the
+      # day's packages to the scan.
       - name: Build image
         id: build
-        run: docker build -t framy:ci .
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: framy:ci
+          build-args: |
+            VERSION=v0.0.0-ci.1
+          provenance: false
+          sbom: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          no-cache-filters: final
       - name: Media tests in the image
         # Photos are normalized, and the loops encoded, by the ffmpeg framy
         # ships, not the runner's, so the tests run inside the image and must
@@ -206,6 +255,15 @@ jobs:
         env:
           FRAMY_TEST_DATABASE_URL: postgres://framy:framy@localhost:5432/framy_test?sslmode=disable
         run: .github/scripts/media-tests.sh framy:ci
+      - name: The image serves its CLI
+        # Started as a stack starts it, with a stand-in for the Bot API and a
+        # database of its own: /cli/latest.json names 0.0.0-ci.1, every build
+        # matches its checksum and is for its system, the Linux one runs and
+        # says 0.0.0-ci.1, and install.sh and install.ps1 install it
+        # (docs/agents.md, Install and updates).
+        env:
+          FRAMY_TEST_DATABASE_URL: postgres://framy:framy@localhost:5432/framy_test?sslmode=disable
+        run: .github/scripts/cli-smoke.sh framy:ci 0.0.0-ci.1
       - name: Validate Compose
         # The local stack, the test bot's and production's.
         run: |
@@ -224,7 +282,7 @@ jobs:
       # image scan fails.
       - name: Scan the image's packages
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           image: docker:framy:ci
           config: .grype.yaml
@@ -261,7 +319,7 @@ jobs:
           echo "Scanning ${tag}, the newest release on main"
           echo "image=ghcr.io/${GITHUB_REPOSITORY,,}:${tag}" >>"$GITHUB_OUTPUT"
       - name: Scan the published image
-        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           image: registry:${{ steps.release.outputs.image }}
           config: .grype.yaml

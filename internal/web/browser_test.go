@@ -326,7 +326,7 @@ func TestBrowserNotesInPageLanguage(t *testing.T) {
 	ready(t, ctx)
 	s := js[map[string]any](t, ctx, `return { lang: document.documentElement.lang, note: document.querySelector("#how .mnote.info")?.textContent || "",
 		titles: [...document.querySelectorAll('#how [data-seg="var"] [title]')].map((b) => b.title).join(" | ") };`)
-	if s["lang"] != "ru" || s["note"] != "Быстрее и дешевле, чем MAI-Image 2.6, качество близко" || !strings.Contains(s["titles"].(string), "2.6: Точнее, чем 2.6 Flash, для дизайна") {
+	if s["lang"] != "ru" || s["note"] != "Быстрее и дешевле, чем MAI-Image 2.7, качество близко" || !strings.Contains(s["titles"].(string), "2.7: Точнее, чем 2.7 Flash, для дизайна") {
 		t.Errorf("notes of a Russian page: %v", s)
 	}
 	noErrors(t, ctx)
@@ -752,11 +752,15 @@ func TestBrowserSmooth(t *testing.T) {
 	await variant();
 	await step("settings close", esc);
 	await step("picker open", () => document.querySelector("#dtools .chipbtn").click(), 1200);
-	await step("picker close", esc);`},
+	await step("picker close", esc);
+	await step("agent open", () => document.querySelector("#agentBtn").click());
+	await step("agent close", esc);`},
 		{"desktop", 1440, 900, false, `
 	await variant();
 	await step("picker open", () => document.querySelector("#how .mhead").click(), 1200);
-	await step("picker close", esc);`},
+	await step("picker close", esc);
+	await step("agent open", () => document.querySelector("#agentBtn").click());
+	await step("agent close", esc);`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ts := fakeAPI(t)
@@ -878,10 +882,14 @@ func TestBrowserReducedMotionWalk(t *testing.T) {
 	await step("settings", () => document.querySelector("#dtools .chipbtn.set").click());
 	await step("settings closed", esc);
 	await step("picker", () => document.querySelector("#dtools .chipbtn").click(), 1200);
-	await step("picker closed", esc);`},
+	await step("picker closed", esc);
+	await step("agent", () => document.querySelector("#agentBtn").click());
+	await step("agent closed", esc);`},
 		{"desktop", 1440, 900, false, `
 	await step("picker", () => document.querySelector("#how .mhead").click(), 1200);
-	await step("picker closed", esc);`},
+	await step("picker closed", esc);
+	await step("agent", () => document.querySelector("#agentBtn").click());
+	await step("agent closed", esc);`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFakeLibrary()

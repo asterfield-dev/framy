@@ -4,6 +4,7 @@
   {
    "provider_name": "Sourceful",
    "provider_slug": "sourceful",
+   "provider_tag": "sourceful",
    "supported_parameters": {
     "resolution": {
      "type": "enum",
@@ -54,6 +55,7 @@
    "allowed_passthrough_parameters": [
     "font_inputs"
    ],
+   "supports_streaming": false,
    "pricing": [
     {
      "billable": "output_image",
@@ -65,6 +67,69 @@
      "unit": "image",
      "cost_usd": 0.021,
      "variant": "2k"
+    }
+   ],
+   "input_modalities": [
+    {
+     "type": "text"
+    },
+    {
+     "type": "image",
+     "supported_inputs": {
+      "references": {
+       "type": "integer",
+       "min": 0,
+       "max": 4
+      }
+     }
+    }
+   ],
+   "output_modalities": [
+    {
+     "type": "image",
+     "supported_parameters": {
+      "resolution": {
+       "type": "enum",
+       "values": [
+        "1K",
+        "2K"
+       ]
+      },
+      "aspect_ratio": {
+       "type": "enum",
+       "values": [
+        "1:1",
+        "4:3",
+        "3:4",
+        "3:2",
+        "2:3",
+        "16:9",
+        "9:16",
+        "21:9",
+        "auto"
+       ]
+      },
+      "output_format": {
+       "type": "enum",
+       "values": [
+        "jpeg"
+       ]
+      },
+      "background": {
+       "type": "enum",
+       "values": [
+        "auto",
+        "transparent",
+        "opaque"
+       ]
+      },
+      "n": {
+       "type": "integer",
+       "min": 1,
+       "max": 1
+      }
+     },
+     "streaming": false
     }
    ]
   }

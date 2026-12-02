@@ -158,7 +158,7 @@ type conn interface {
 func (a *Allowance) decide(ctx context.Context, c conn, adm jobs.Admission, lock bool) error {
 	plan, ok := planOf(adm.Offer)
 	if !ok {
-		return &NotFreeError{Reason: adm.Offer + " is not a model of the free allowance"}
+		return NotOnAllowance(adm.Offer)
 	}
 	if err := plan.check(adm); err != nil {
 		return err

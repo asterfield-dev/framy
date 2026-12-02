@@ -24,7 +24,7 @@ import (
 // time that went by.
 func TestBrowserVideoSlots(t *testing.T) {
 	runs := &fakeRuns{}
-	ts := fakeSite(t, func(srv *Server) {
+	ts := fakeSiteWith(t, func(srv *Server) {
 		runs.mount(srv)
 		// A photo framy keeps gets its width as its id, so the test can tell
 		// the order the run sends them in.
@@ -36,7 +36,7 @@ func TestBrowserVideoSlots(t *testing.T) {
 			}
 			writeTestJSON(w, http.StatusCreated, map[string]any{"id": c.Width, "content_type": "image/png", "bytes": 100, "width": c.Width, "height": c.Height})
 		})
-	})
+	}, omniPicksTheLength)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	// The steps go in a few calls, each under the helper's 30 seconds; what
 	// the page sent is kept on window between them.
@@ -132,7 +132,7 @@ func TestBrowserVideoSlots(t *testing.T) {
 		t.Errorf("Start and End: %v on %v, frames %v", s["both"], s["m2"], s["f2"])
 	}
 	has := func(list any, word string) bool { return strings.Contains(fmt.Sprint(list), word) }
-	if l := s["list2"]; has(l, "HeyGen") || has(l, "Gen-4.5") || has(l, "Hailuo 2.3") || has(l, "Grok") || has(l, "Aleph") || !has(l, "Kling") || !has(l, "Veo") {
+	if l := s["list2"]; has(l, "HeyGen") || has(l, "Gen-4.5") || has(l, "Hailuo 2.3") || has(l, "Aleph") || !has(l, "Wan") || !has(l, "Veo") {
 		t.Errorf("models offered for a first and a last frame: %v", l)
 	}
 	if s["swap"] != "start:1 end:1" {
@@ -148,7 +148,7 @@ func TestBrowserVideoSlots(t *testing.T) {
 	if s["refs"] != "ref:4+" || s["m3"] != "Seedance 2.0 Mini" || s["f3"] != "null" || s["n3"] != float64(4) {
 		t.Errorf("References: %v on %v, frames %v, %v files", s["refs"], s["m3"], s["f3"], s["n3"])
 	}
-	if l := s["list3"]; has(l, "Kling") || has(l, "Veo") || has(l, "Gen-4.5") || !has(l, "HeyGen") || !has(l, "Seedance") || !has(l, "Wan") {
+	if l := s["list3"]; has(l, "Veo") || has(l, "Gen-4.5") || !has(l, "HeyGen") || !has(l, "Seedance") || !has(l, "Wan") {
 		t.Errorf("models offered for four references: %v", l)
 	}
 	if !strings.Contains(fmt.Sprint(s["omni"]), "The model picks it, 3–10 s") {
@@ -158,6 +158,26 @@ func TestBrowserVideoSlots(t *testing.T) {
 		t.Errorf("the wait shows %q, want the time since the press", took)
 	}
 	noErrors(t, ctx)
+}
+
+// omniPicksTheLength has Gemini Omni 1.2 pick a video's length itself, from
+// 3 to 10 seconds, as Omni 1.1 did: no model of the catalog of 1 December
+// 2026 does, and the composer still shows such a length.
+func omniPicksTheLength(cat map[string]any) {
+	for _, m := range cat["models"].([]any) {
+		m := m.(map[string]any)
+		if m["id"] != "google/gemini-omni-1.2-flash" {
+			continue
+		}
+		m["traits"].(map[string]any)["picks_length"] = map[string]any{"min": 3, "max": 10}
+		for _, of := range m["offers"].([]any) {
+			of := of.(map[string]any)
+			delete(of["params"].(map[string]any), "duration")
+			if d, ok := of["defaults"].(map[string]any); ok {
+				delete(d, "duration")
+			}
+		}
+	}
 }
 
 // TestBrowserVideoSounds checks a sound in References: it turns a start
@@ -263,7 +283,7 @@ func TestBrowserVideoSounds(t *testing.T) {
 		t.Errorf("the sound's length on its cell: %q", s["tag"])
 	}
 	has := func(list any, word string) bool { return strings.Contains(fmt.Sprint(list), word) }
-	if l := s["list"]; has(l, "Kling") || has(l, "Veo") || has(l, "Grok") || !has(l, "HeyGen") || !has(l, "Seedance") || !has(l, "Wan") {
+	if l := s["list"]; has(l, "Veo") || has(l, "Grok") || !has(l, "HeyGen") || !has(l, "Seedance") || !has(l, "Wan") {
 		t.Errorf("models offered for a sound: %v", l)
 	}
 	job, _ := s["job"].(map[string]any)

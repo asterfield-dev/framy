@@ -104,9 +104,10 @@ var (
 	// It runs while OpenRouter lists the variant and framy's account has
 	// free requests left today; otherwise an image from words goes to MAI.
 	ImageWords = unmeteredOf(openRouterPlan("recraft/recraft-v4.1-flash-v2", catalog.Image, 0, 0, map[string]any{"n": 1}), "aspect_ratio")
-	// ImageMAI is the owner's free image model (26 October): about 1K, which
+	// ImageMAI is the owner's free image model: MAI-Image 2.7 Flash since 1
+	// December 2026, 2.6 Flash before (chosen on 26 October). About 1K, which
 	// MAI has no setting for, and one result. It takes 5 photos.
-	ImageMAI = openRouterPlan("microsoft/mai-image-2.6-flash", catalog.Image, 0, 5, map[string]any{"n": 1})
+	ImageMAI = openRouterPlan("microsoft/mai-image-2.7-flash", catalog.Image, 0, 5, map[string]any{"n": 1})
 	// ImageKlein takes the whole album when more than 5 photos come in, and
 	// is the fallback; the design leaves it to the blind test to confirm.
 	ImageKlein = openRouterPlan("black-forest-labs/flux-3-image-klein", catalog.Image, 0, 10, map[string]any{"n": 1, "resolution": "1K"})
@@ -122,6 +123,37 @@ var (
 
 	plans = []Plan{ImageWords, ImageMAI, ImageKlein, VideoHeyGen, VideoGrok, VideoEdit}
 )
+
+// former are the models the allowance ran before and runs no more, each with
+// the model in its place. A draft made on one before the change is refused
+// with both named, and a default model set to one counts as none, so the
+// person gets the free model as before (#64).
+var former = map[string]string{
+	"microsoft/mai-image-2.6-flash": ImageMAI.Model,
+}
+
+// Former is the model in the place of one the allowance ran before, or false
+// for a model it never ran or still runs.
+func Former(model string) (now string, ok bool) {
+	now, ok = former[model]
+	return now, ok
+}
+
+// FormerModels are the OpenRouter ids of the models the allowance ran before,
+// sorted.
+func FormerModels() []string { return slices.Sorted(maps.Keys(former)) }
+
+// NotOnAllowance is the refusal of a free run on an offer the allowance does
+// not run. When the offer's model was on it before, the refusal names that
+// model and the one in its place.
+func NotOnAllowance(offer string) *NotFreeError {
+	for was, now := range former {
+		if offer == catalog.OfferID(catalog.OpenRouter, was) {
+			return &NotFreeError{Reason: was + " is no longer a model of the free allowance; " + now + " is", Was: was, Now: now}
+		}
+	}
+	return &NotFreeError{Reason: offer + " is not a model of the free allowance"}
+}
 
 func sourceOf(p Plan, seconds float64) Plan {
 	p.MaxSourceSeconds = seconds

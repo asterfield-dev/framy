@@ -317,6 +317,10 @@ func (f *fakeRuns) create(w http.ResponseWriter, r *http.Request) {
 			body["frees_at"] = time.Now().Add(50 * time.Hour).UTC()
 		case "key_in_prompt":
 			body["provider"] = "openrouter"
+		case "not_free":
+			// A free run on the free model before 1 December 2026.
+			body["model"], body["model_name"] = "microsoft/mai-image-2.6-flash", "MAI-Image 2.6 Flash"
+			body["now"], body["now_name"] = "microsoft/mai-image-2.7-flash", "MAI-Image 2.7 Flash"
 		}
 		writeTestJSON(w, status, body)
 		return
@@ -806,6 +810,12 @@ func TestBrowserRuns(t *testing.T) {
 	s = js[map[string]any](t, ctx, pageHelpers+runHelpers+`return await press("refuse:free_limit", (s) => s.failed);`)
 	if !regexp.MustCompile(`^The free images are used up\. The next free one: [A-Z][a-z]+ \d{1,2}\D+\d{1,2}:\d\d`).MatchString(fmt.Sprint(s["why"])) {
 		t.Errorf("refusal free_limit: %v", s)
+	}
+	// A page opened before the free model changed asks for a free run on the
+	// one before: the refusal says which model is free now (#64).
+	s = js[map[string]any](t, ctx, pageHelpers+runHelpers+`return await press("refuse:not_free", (s) => s.failed);`)
+	if s["label"] != "Not free" || s["why"] != "MAI-Image 2.6 Flash is no longer free: the free model is now MAI-Image 2.7 Flash. Pick it or use a key." {
+		t.Errorf("refusal not_free: %v", s)
 	}
 
 	// Polling instead of the stream still brings the result, and says it
@@ -1712,7 +1722,7 @@ func TestBrowserRunSmooth(t *testing.T) {
 // the picker and in the composer: a sentence with the stop of its language,
 // which the code once added as "." in Chinese and Japanese too.
 func TestBrowserDeprecation(t *testing.T) {
-	ts := fakeAPI(t)
+	ts := fakeSiteWith(t, nil, closeVeo)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	read := `
 	document.querySelectorAll("#kind > button")[1].click();
@@ -1731,8 +1741,8 @@ func TestBrowserDeprecation(t *testing.T) {
 	await wait(900);
 	return { picker, composer: document.querySelector("#how .mvars .mnote")?.textContent };`
 	s := js[map[string]any](t, ctx, pageHelpers+read)
-	if s["picker"] != "Google is closing this model. Gemini Omni 1.1 Flash replaces it." ||
-		s["composer"] != "Google is closing this model. Switch to Gemini Omni 1.1 Flash" {
+	if s["picker"] != "Google is closing this model. Gemini Omni 1.2 Flash replaces it." ||
+		s["composer"] != "Google is closing this model. Switch to Gemini Omni 1.2 Flash" {
 		t.Errorf("English: %v", s)
 	}
 	js[map[string]any](t, ctx, `localStorage.setItem("framy.language", "zh"); setTimeout(() => location.reload(), 50); return {};`)
@@ -1843,58 +1853,93 @@ func TestBrowserVideoSettings(t *testing.T) {
 }
 
 // TestBrowserPlanning checks GPT Image 2.6's complexity, "Planning", on a
-// direct OpenAI offer: a row of its own with OpenAI's high picked and no
-// prices, since it has no fee, what is picked going with the quote, and no
-// such row on OpenRouter, which has no complexity.
+// direct OpenAI offer and, as a pass-through of OpenAI's route, on
+// OpenRouter's: a row of its own with OpenAI's high picked and no prices,
+// since it has no fee, and what is picked going with the quote.
 func TestBrowserPlanning(t *testing.T) {
 	runs := &fakeRuns{}
-	ts := fakeSiteWith(t, runs.mount, func(cat map[string]any) {
-		// The fixture has GPT Image 2.5: its direct offers get 2.6's complexity.
-		for _, m := range cat["models"].([]any) {
-			for _, o := range m.(map[string]any)["offers"].([]any) {
-				if o := o.(map[string]any); o["provider"] == "openai" {
-					o["params"].(map[string]any)["complexity"] = map[string]any{"type": "enum", "values": []any{"low", "medium", "high"}}
-					o["defaults"].(map[string]any)["complexity"] = "high"
-				}
-			}
-		}
-	})
+	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	s := js[map[string]any](t, ctx, pageHelpers+`
 	const quotes = [], fetch0 = window.fetch;
 	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) quotes.push(JSON.parse(o.body)); return fetch0(u, o); };
 	const rows = () => [...document.querySelectorAll("#how [data-k^='h-f-']")].filter(vis).map((r) => r.querySelector(".lt").textContent);
-	const sent = () => quotes.flatMap((q) => q.items).filter((i) => i.offer.startsWith("openai:")).map((i) => i.settings.complexity);
+	const sent = (p) => quotes.flatMap((q) => q.items).filter((i) => i.offer.startsWith(p + ":openai/gpt-image-2.6") || i.offer.startsWith(p + ":gpt-image-2.6")).map((i) => i.settings.complexity);
+	const seg = () => document.querySelector('#how [data-seg="set-complexity"]');
+	const values = () => seg() ? [...seg().querySelectorAll(":scope > button")].map((b) => b.textContent + (b.getAttribute("aria-checked") === "true" ? "*" : "")) : [];
 	document.querySelector("#how .mhead").click();
 	await wait(700);
 	const q = document.querySelector("#pksearch");
 	q.value = "GPT Image";
 	q.dispatchEvent(new Event("input", { bubbles: true }));
 	await wait(800);
-	const row = document.querySelector("#pkrows .frow");
-	([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === "2.5 Flare") || row.querySelector(".fhit")).click();
+	document.querySelector("#pkrows .frow .fhit").click();
 	await wait(900);
 	document.querySelector('#how [data-seg="pay"] [data-v="openrouter"]').click();
-	await wait(700);
-	const openrouter = rows();
+	await wait(900);
+	const openrouter = { rows: rows(), values: values(), prices: seg()?.querySelectorAll("small").length, first: sent("openrouter").at(-1) };
+	seg().querySelector('[data-v="medium"]').click();
+	await wait(900);
+	openrouter.medium = sent("openrouter").at(-1);
 	document.querySelector('#how [data-seg="pay"] [data-v="openai"]').click();
 	await wait(900);
-	const openai = rows();
-	const seg = () => document.querySelector('#how [data-seg="set-complexity"]');
-	const values = [...seg().querySelectorAll(":scope > button")].map((b) => b.textContent + (b.getAttribute("aria-checked") === "true" ? "*" : ""));
-	const prices = seg().querySelectorAll("small").length;
-	const first = sent().at(-1);
+	const openai = { rows: rows(), values: values(), prices: seg()?.querySelectorAll("small").length };
 	seg().querySelector('[data-v="low"]').click();
 	await wait(900);
-	return { openrouter, openai, values, prices, first, low: sent().at(-1), now: seg().querySelector('[aria-checked="true"]')?.dataset.v };`)
-	if fmt.Sprint(s["openrouter"]) == "" || strings.Contains(fmt.Sprint(s["openrouter"]), "Planning") {
-		t.Errorf("OpenRouter's offer: rows %v, want no Planning", s["openrouter"])
+	openai.low = sent("openai").at(-1);
+	openai.now = seg().querySelector('[aria-checked="true"]')?.dataset.v;
+	return { openrouter, openai };`)
+	for _, pay := range []string{"openrouter", "openai"} {
+		o, _ := s[pay].(map[string]any)
+		if !strings.Contains(fmt.Sprint(o["rows"]), "Planning") || fmt.Sprint(o["values"]) == "" || o["prices"] != float64(0) {
+			t.Errorf("%s's offer: rows %v, values %v, %v prices", pay, o["rows"], o["values"], o["prices"])
+		}
 	}
-	if !strings.Contains(fmt.Sprint(s["openai"]), "Planning") || fmt.Sprint(s["values"]) != "[Low Medium High*]" || s["prices"] != float64(0) {
-		t.Errorf("OpenAI's offer: rows %v, values %v, %v prices", s["openai"], s["values"], s["prices"])
+	or, _ := s["openrouter"].(map[string]any)
+	if fmt.Sprint(or["values"]) != "[Low Medium High*]" || or["first"] != "high" || or["medium"] != "medium" {
+		t.Errorf("OpenRouter: values %v, quoted %v, then %v after Medium", or["values"], or["first"], or["medium"])
 	}
-	if s["first"] != "high" || s["low"] != "low" || s["now"] != "low" {
-		t.Errorf("quoted %v, then %v after Low, picked %v", s["first"], s["low"], s["now"])
+	oa, _ := s["openai"].(map[string]any)
+	if oa["low"] != "low" || oa["now"] != "low" {
+		t.Errorf("OpenAI: quoted %v after Low, picked %v", oa["low"], oa["now"])
+	}
+	noErrors(t, ctx)
+}
+
+// TestBrowserThinking checks K3 Edit's effort, its thinking_mode, a
+// pass-through of Krea's route: "Thinking" with Krea's fast picked, a price
+// on each value, since high costs more, and what is picked going with the
+// quote.
+func TestBrowserThinking(t *testing.T) {
+	runs := &fakeRuns{}
+	ts := fakeSite(t, runs.mount)
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	s := js[map[string]any](t, ctx, pageHelpers+`
+	const quotes = [], fetch0 = window.fetch;
+	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) quotes.push(JSON.parse(o.body)); return fetch0(u, o); };
+	const rows = () => [...document.querySelectorAll("#how [data-k^='h-f-']")].filter(vis).map((r) => r.querySelector(".lt").textContent);
+	const sent = () => quotes.flatMap((q) => q.items).filter((i) => i.offer === "openrouter:krea/k3-edit").map((i) => i.settings.thinking_mode);
+	document.querySelector("#how .mhead").click();
+	await wait(700);
+	const q = document.querySelector("#pksearch");
+	q.value = "K3 Edit";
+	q.dispatchEvent(new Event("input", { bubbles: true }));
+	await wait(800);
+	document.querySelector("#pkrows .frow .fhit").click();
+	await wait(900);
+	const seg = () => document.querySelector('#how [data-seg="set-thinking_mode"]');
+	if (!seg()) return { rows: rows() };
+	const values = [...seg().querySelectorAll(":scope > button")].map((b) => b.firstChild.textContent + (b.getAttribute("aria-checked") === "true" ? "*" : ""));
+	const prices = [...seg().querySelectorAll(":scope > button")].filter((b) => b.textContent.includes("$")).length;
+	const first = sent().at(-1);
+	seg().querySelector('[data-v="high"]').click();
+	await wait(900);
+	return { rows: rows(), values, prices, first, high: sent().at(-1), now: seg().querySelector('[aria-checked="true"]')?.dataset.v };`)
+	if !strings.Contains(fmt.Sprint(s["rows"]), "Thinking") || fmt.Sprint(s["values"]) != "[Fast* High]" || s["prices"] != float64(2) {
+		t.Errorf("K3 Edit: rows %v, values %v, %v prices", s["rows"], s["values"], s["prices"])
+	}
+	if s["first"] != "fast" || s["high"] != "high" || s["now"] != "high" {
+		t.Errorf("quoted %v, then %v after High, picked %v", s["first"], s["high"], s["now"])
 	}
 	noErrors(t, ctx)
 }

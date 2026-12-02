@@ -4,6 +4,7 @@
   {
    "provider_name": "Black Forest Labs",
    "provider_slug": "black-forest-labs",
+   "provider_tag": "black-forest-labs",
    "supported_parameters": {
     "resolution": {
      "type": "enum",
@@ -36,6 +37,13 @@
       "auto"
      ]
     },
+    "output_format": {
+     "type": "enum",
+     "values": [
+      "jpeg",
+      "png"
+     ]
+    },
     "n": {
      "type": "range",
      "min": 1,
@@ -45,11 +53,16 @@
      "type": "range",
      "min": 0,
      "max": 10
+    },
+    "seed": {
+     "type": "boolean"
     }
    },
    "allowed_passthrough_parameters": [
-    "safety_tolerance"
+    "safety_tolerance",
+    "steps"
    ],
+   "supports_streaming": false,
    "pricing": [
     {
      "billable": "output_image",
@@ -80,6 +93,75 @@
      "unit": "image",
      "cost_usd": 0.036,
      "variant": "4k"
+    }
+   ],
+   "input_modalities": [
+    {
+     "type": "text"
+    },
+    {
+     "type": "image",
+     "supported_inputs": {
+      "references": {
+       "type": "integer",
+       "min": 0,
+       "max": 10
+      }
+     }
+    }
+   ],
+   "output_modalities": [
+    {
+     "type": "image",
+     "supported_parameters": {
+      "resolution": {
+       "type": "enum",
+       "values": [
+        "768",
+        "1K",
+        "1.5K",
+        "2K",
+        "4K"
+       ]
+      },
+      "aspect_ratio": {
+       "type": "enum",
+       "values": [
+        "21:9",
+        "2:1",
+        "16:9",
+        "3:2",
+        "7:5",
+        "4:3",
+        "5:4",
+        "1:1",
+        "4:5",
+        "3:4",
+        "5:7",
+        "2:3",
+        "9:16",
+        "1:2",
+        "9:21",
+        "auto"
+       ]
+      },
+      "output_format": {
+       "type": "enum",
+       "values": [
+        "jpeg",
+        "png"
+       ]
+      },
+      "n": {
+       "type": "integer",
+       "min": 1,
+       "max": 1
+      },
+      "seed": {
+       "type": "integer"
+      }
+     },
+     "streaming": false
     }
    ]
   }

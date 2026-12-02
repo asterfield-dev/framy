@@ -284,6 +284,7 @@ func keySettings(m catalog.Model, o catalog.Offer, current map[string]any, taken
 	}
 	s := carried(current, o)
 	catalog.Fill(o, s, shape)
+	catalog.FitGIF(o, s)
 	if m.Kind == catalog.Video && taken > 0 {
 		var types []string
 		for _, v := range o.Params[framesSetting].Values {
@@ -339,7 +340,7 @@ func settingsOf(o catalog.Offer, many bool) []setting {
 		case name == "frame_duration_ms" && p.Type == catalog.Range:
 			values = within(p, gifFrameMS)
 		case p.Type == catalog.Enum:
-			values = p.Values
+			values = allSizes(name, p)
 		case p.Type == catalog.Range:
 			if name == "n" && many {
 				values = results(o)
@@ -620,7 +621,7 @@ func richSettings(lang string, jobID int64, d draft, open bool) string {
 			now = append(now, valueLabel(lang, set.name, cur))
 		}
 		var buttons []string
-		for _, v := range set.values {
+		for _, v := range shownValues(d.offer, set, d.settings) {
 			buttons = append(buttons, richButton(valueLabel(lang, set.name, v), settingData(jobID, set.name, v), has && sameSetting(cur, v)))
 		}
 		per := 5

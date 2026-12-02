@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -72,7 +73,8 @@ type request struct {
 //     shown a price;
 //   - size is a concrete WxH within OpenAI's rules, never auto. Any such size
 //     goes, not only the catalog's list: the list is what the composer
-//     draws, the rules are OpenAI's;
+//     draws, the rules are OpenAI's. A GIF's size is a frame's, and the
+//     rules hold the sheet of its frames (catalog.GIFSheet);
 //   - everything else must be a setting of the offer with a value the offer
 //     allows;
 //   - references make it an edit, and they go as links OpenAI fetches;
@@ -117,19 +119,35 @@ func imageRequest(j jobs.Job) (request, error) {
 			return request{}, refused("%s is not a setting of %s", name, of.ID)
 		}
 		v = normalize(name, v)
-		if name == "size" {
-			if err := checkSize(v); err != nil {
-				return request{}, err
-			}
-		} else if !accepts(name, p, v) {
+		if name != "size" && !accepts(name, p, v) {
 			return request{}, refused("%s=%v is not allowed for %s", name, v, of.ID)
 		}
 		settings[name] = v
 	}
+	format, _ := settings["output_format"].(string)
 	if _, listed := of.Params["size"]; listed {
 		if _, set := settings["size"]; !set {
-			// The size the estimate assumes when none is chosen.
+			// The size the estimate assumes when none is chosen: a GIF's
+			// is a frame size whose sheet fits.
 			settings["size"] = defaultSize
+			if format == catalog.GIF {
+				filled := maps.Clone(settings)
+				delete(filled, "size")
+				catalog.Fill(of, filled, 0)
+				if v, ok := filled["size"]; ok {
+					settings["size"] = v
+				}
+			}
+		}
+		if format == catalog.GIF {
+			if err := checkFrame(settings["size"]); err != nil {
+				return request{}, err
+			}
+			if err := catalog.CheckGIF(of, settings); err != nil {
+				return request{}, refused("%v", err)
+			}
+		} else if err := checkSize(settings["size"]); err != nil {
+			return request{}, err
 		}
 	}
 	switch q, _ := settings["quality"].(string); q {
@@ -138,7 +156,6 @@ func imageRequest(j jobs.Job) (request, error) {
 	case "auto":
 		return request{}, refused("quality auto is not offered; its price cannot be known before the run")
 	}
-	format, _ := settings["output_format"].(string)
 	if _, set := settings["output_compression"]; set && format != "jpeg" && format != "webp" {
 		return request{}, refused("output_compression needs output_format jpeg or webp")
 	}
@@ -229,6 +246,27 @@ func checkSize(v any) error {
 		return refused("size %s: the long side is more than %d times the short one", s, maxRatio)
 	case w*h < minPixels || w*h > maxPixels:
 		return refused("size %s: %d pixels is outside %d to %d", s, w*h, minPixels, maxPixels)
+	}
+	return nil
+}
+
+// checkFrame holds a GIF's frame size to OpenAI's rules for a side: whole
+// multiples of 16, a ratio up to 3:1. Its pixels are the sheet's to hold
+// (catalog.CheckGIF): a frame may be smaller than any still, as the
+// 512x512 frames OpenAI has drawn are.
+func checkFrame(v any) error {
+	s, _ := v.(string)
+	a, b, ok := strings.Cut(s, "x")
+	w, errW := strconv.Atoi(a)
+	h, errH := strconv.Atoi(b)
+	if !ok || errW != nil || errH != nil || w <= 0 || h <= 0 {
+		return refused("size %v is not WxH; auto is not offered, since its price cannot be known before the run", v)
+	}
+	switch long, short := max(w, h), min(w, h); {
+	case w%sizeStep != 0 || h%sizeStep != 0:
+		return refused("size %s: both sides must be multiples of %d", s, sizeStep)
+	case long > maxRatio*short:
+		return refused("size %s: the long side is more than %d times the short one", s, maxRatio)
 	}
 	return nil
 }
