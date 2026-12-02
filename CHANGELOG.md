@@ -65,8 +65,14 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   The model is one entry of two offers, SpaceXSI's and OpenRouter's, which
   keeps its 5 voices. SpaceXSI reports no cost for a voice, so the run
   costs what the text says, every character counted (the tags and spaces
-  too) at $0.000015, the figure the estimate showed. A custom voice's id
-  goes as it is. The site, the CLI and the agent API still leave voices
+  too) at $0.000015, the figure the estimate showed, bit for bit.
+  SpaceXSI does not document whether it bills characters or bytes; framy
+  counts characters, so if it bills bytes Cyrillic costs twice what is
+  shown: the owner checks one Cyrillic run against the console's billing
+  before voice goes live. A text for WAV is limited to 15,000 characters
+  (MP3 keeps 60,000), the answer to 128 MiB, and it is read once, so a
+  long voice does not fill a worker's memory. A run whose answer was cut
+  off or too large keeps its cost. A custom voice's id goes as it is. The site, the CLI and the agent API still leave voices
   out. A failed or empty OpenRouter speech list no longer shows the voice
   with SpaceXSI's offer alone.
 - A job can hold a voice: its text, voice, language and format, in a River

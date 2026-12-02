@@ -2,10 +2,13 @@
 package xai
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
 	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -109,17 +112,14 @@ func TestSpeechAsksForMP3AndAutoByDefault(t *testing.T) {
 
 // The characters are counted as the estimate counts them, so a voice costs
 // after the run what it was shown to cost before it, and as many as the text
-// has: no trimming, no discount for a tag.
+// has: no trimming, no discount for a tag. The two are the same float, bit for
+// bit, at every length.
 func TestSpeechCostIsTheEstimate(t *testing.T) {
 	of := offer(t, ttsOffer)
-	for _, text := range []string{
-		"Hello.",
-		"  Привіт, світе!\n\n[sigh] <slow><soft>Тихо.</soft></slow>  ",
-		"日本語の文章です。",
-		strings.Repeat("a", maxSpeechChars),
-	} {
-		est := price.Of(modelHolding(t, of.ID), of, price.Request{Prompt: text, Settings: map[string]any{"speed": 1.0}})
-		got := speechCost(text)
+	m := modelHolding(t, of.ID)
+	check := func(text string) {
+		t.Helper()
+		est := price.Of(m, of, price.Request{Prompt: text, Settings: map[string]any{"speed": 1.0}})
 		// The estimate prices the characters and nothing else on this route.
 		var chars float64
 		for _, l := range est.Lines {
@@ -127,10 +127,25 @@ func TestSpeechCostIsTheEstimate(t *testing.T) {
 				chars = l.Quantity
 			}
 		}
-		if chars != float64(len([]rune(text))) || est.USD != got {
-			t.Errorf("%q: the estimate counts %v characters for $%v, the run costs $%v", text[:min(len(text), 12)], chars, est.USD, got)
+		got := speechCost(text)
+		if n := float64(len([]rune(text))); chars != n || est.USD != got || est.MaxUSD != got {
+			t.Fatalf("%d characters: the estimate counts %v for $%v (at most $%v), the run costs $%v", int(n), chars, est.USD, est.MaxUSD, got)
 		}
 	}
+	for _, text := range []string{
+		"Hello.",
+		"  Привіт, світе!\n\n[sigh] <slow><soft>Тихо.</soft></slow>  ",
+		"日本語の文章です。",
+	} {
+		check(text)
+	}
+	for n := 1; n <= maxSpeechChars; n += 997 {
+		check(strings.Repeat("ы", n))
+	}
+	for n := 1; n <= 300; n++ {
+		check(strings.Repeat("a", n))
+	}
+	check(strings.Repeat("a", maxSpeechChars))
 	if got := speechCost(strings.Repeat("a", maxSpeechChars)); got != 0.9 {
 		t.Errorf("60,000 characters cost $%v, want $0.9", got)
 	}
@@ -233,6 +248,7 @@ func TestSpeechRefusedBeforeItIsSent(t *testing.T) {
 	}{
 		{"no text", "  \n", nil, nil},
 		{"too long a text", strings.Repeat("я", maxSpeechChars+1), nil, nil},
+		{"too long a text for WAV", strings.Repeat("я", maxWAVChars+1), map[string]any{"response_format": "wav"}, nil},
 		{"a language it does not speak", "Hi", map[string]any{"language": "xx"}, nil},
 		{"pcm, which has no header", "Hi", map[string]any{"response_format": "pcm"}, nil},
 		{"a pace too slow", "Hi", map[string]any{"speed": 0.5}, nil},
@@ -345,4 +361,249 @@ func TestSpeechNeedsAKeyBeforeAnythingIsSent(t *testing.T) {
 func TestSpeechIsNotPolled(t *testing.T) {
 	_, err := New(Config{}).Poll(context.Background(), speechJob(t, "Hi", nil))
 	assertClass(t, err, jobs.NoAdapter)
+}
+
+// WAV is not compressed, so its text is held to a quarter of MP3's; at the
+// limit it still goes.
+func TestSpeechWAVTakesUpToItsLimit(t *testing.T) {
+	f := newFake(t)
+	f.on("POST /v1/tts", reply{status: 200, body: string(wav), header: http.Header{"Content-Type": {"audio/wav"}}})
+	text := strings.Repeat("ы", maxWAVChars)
+	sub, err := f.provider().Submit(context.Background(), speechJob(t, text, map[string]any{"response_format": "wav"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := sub.Outcome.CostUSD; c == nil || *c != speechCost(text) {
+		t.Errorf("cost = %v", c)
+	}
+	// The same text as MP3 and a longer one as MP3 go as before.
+	_, err = speechRequest(speechJob(t, strings.Repeat("ы", maxSpeechChars), map[string]any{"response_format": "mp3"}))
+	if err != nil {
+		t.Errorf("the longest MP3 text: %v", err)
+	}
+	_, err = speechRequest(speechJob(t, strings.Repeat("ы", maxWAVChars+1), map[string]any{"response_format": "wav"}))
+	var pe *jobs.Error
+	if !errors.As(err, &pe) || pe.Class != jobs.Invalid || !strings.Contains(err.Error(), "WAV") {
+		t.Errorf("a text over the WAV limit: %v", err)
+	}
+}
+
+// server answers /v1/tts with handler and says what it was asked with.
+func speechServer(t *testing.T, handler http.HandlerFunc) *Provider {
+	t.Helper()
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	return New(Config{
+		Base: srv.URL + "/v1", HTTP: srv.Client(), UserAgent: "framy-test",
+		Key: func(context.Context, jobs.Job) (string, error) { return testKey, nil },
+	})
+}
+
+// A voice is asked for audio, not for JSON alone.
+func TestSpeechAcceptsAudio(t *testing.T) {
+	var accept string
+	p := speechServer(t, func(w http.ResponseWriter, r *http.Request) {
+		accept = r.Header.Get("Accept")
+		w.Header().Set("Content-Type", "audio/mpeg")
+		_, _ = w.Write(mp3)
+	})
+	if _, err := p.Submit(context.Background(), speechJob(t, "Hi", nil)); err != nil {
+		t.Fatal(err)
+	}
+	if want := "audio/mpeg, audio/wav, application/json;q=0.5"; accept != want {
+		t.Errorf("Accept = %q, want %q", accept, want)
+	}
+}
+
+// What a voice's answer may hold is held to 128 MiB, less where the adapter is
+// set lower, and a run too large to read is a paid run that failed: its cost
+// is kept.
+func TestSpeechAnswerLimit(t *testing.T) {
+	if maxSpeechResponse != 128<<20 || maxSpeechResponse >= DefaultMaxResponse {
+		t.Fatalf("maxSpeechResponse = %d", maxSpeechResponse)
+	}
+	big := bytes.Repeat([]byte{0x55}, 4096)
+	copy(big, mp3)
+	envelope := []byte(`{"audio":"` + base64.StdEncoding.EncodeToString(big) + `","content_type":"audio/mpeg"}`)
+	for name, tc := range map[string]struct {
+		ct      string
+		body    []byte
+		chunked bool
+	}{
+		"bytes":                 {"audio/mpeg", big, false},
+		"bytes, length unknown": {"audio/mpeg", big, true},
+		"an envelope":           {"application/json", envelope, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := speechServer(t, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", tc.ct)
+				if tc.chunked {
+					w.(http.Flusher).Flush()
+				}
+				_, _ = w.Write(tc.body)
+			})
+			p.cfg.MaxResponse = 1024
+			text := "Hello there."
+			sub, err := p.Submit(context.Background(), speechJob(t, text, nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := sub.Outcome
+			if out == nil || len(out.Results) != 0 || out.Err == nil || out.Err.Class != jobs.ProviderFailed {
+				t.Fatalf("outcome = %+v", out)
+			}
+			if out.CostUSD == nil || *out.CostUSD != speechCost(text) {
+				t.Errorf("cost = %v", out.CostUSD)
+			}
+			if !strings.Contains(out.Err.Error(), "larger than") {
+				t.Errorf("error = %v", out.Err)
+			}
+			// The same answer under a limit that holds it is read.
+			p.cfg.MaxResponse = 1 << 20
+			sub, err = p.Submit(context.Background(), speechJob(t, text, nil))
+			if err != nil || sub.Outcome.Err != nil || len(sub.Outcome.Results) != 1 || !bytes.Equal(sub.Outcome.Results[0].Data, big) {
+				t.Errorf("under a limit that holds it: %v, %+v", err, sub.Outcome)
+			}
+		})
+	}
+}
+
+// A connection cut after the answer began is a paid run that failed, not a
+// free one: its cost is kept, and the run is not tried again.
+func TestSpeechCutAnswerKeepsTheCost(t *testing.T) {
+	envelope := `{"audio":"` + base64.StdEncoding.EncodeToString(mp3)
+	for name, tc := range map[string]struct{ ct, body string }{
+		"bytes":                        {"audio/mpeg", string(mp3)},
+		"an envelope inside the audio": {"application/json", envelope[:len(envelope)-10]},
+		"an envelope before the audio": {"application/json", `{"conte`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := speechServer(t, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", tc.ct)
+				w.Header().Set("Content-Length", strconv.Itoa(len(tc.body)+5000))
+				_, _ = w.Write([]byte(tc.body))
+			})
+			text := "Hello there."
+			sub, err := p.Submit(context.Background(), speechJob(t, text, nil))
+			if err != nil {
+				t.Fatalf("the paid run came back as an error: %v", err)
+			}
+			out := sub.Outcome
+			if out == nil || out.Err == nil || out.Err.Class != jobs.ProviderFailed {
+				t.Fatalf("outcome = %+v", out)
+			}
+			// A cut after the audio is whole may still lose the content type
+			// only; the audio of a complete string is kept.
+			if out.CostUSD == nil || *out.CostUSD != speechCost(text) {
+				t.Errorf("cost = %v", out.CostUSD)
+			}
+		})
+	}
+}
+
+// A deadline or a stop that ends the read of a paid answer keeps the cost
+// and has the class the queue gives them.
+func TestSpeechStoppedReadKeepsTheCost(t *testing.T) {
+	release := make(chan struct{})
+	p := speechServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "audio/mpeg")
+		w.Header().Set("Content-Length", "100000")
+		_, _ = w.Write(mp3)
+		w.(http.Flusher).Flush()
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	})
+	t.Cleanup(func() { close(release) })
+	for name, tc := range map[string]struct {
+		ctx   func() (context.Context, context.CancelFunc)
+		class jobs.Class
+	}{
+		"a deadline": {func() (context.Context, context.CancelFunc) {
+			return context.WithTimeout(context.Background(), 200*time.Millisecond)
+		}, jobs.Timeout},
+		"a stop": {func() (context.Context, context.CancelFunc) {
+			ctx, cancel := context.WithCancel(context.Background())
+			time.AfterFunc(200*time.Millisecond, cancel)
+			return ctx, cancel
+		}, jobs.Interrupted},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := tc.ctx()
+			defer cancel()
+			text := "Hello there."
+			sub, err := p.Submit(ctx, speechJob(t, text, nil))
+			if err != nil {
+				t.Fatalf("the paid run came back as an error: %v", err)
+			}
+			out := sub.Outcome
+			if out == nil || out.Err == nil || out.Err.Class != tc.class {
+				t.Fatalf("outcome = %+v, want %s", out, tc.class)
+			}
+			if out.CostUSD == nil || *out.CostUSD != speechCost(text) {
+				t.Errorf("cost = %v", out.CostUSD)
+			}
+		})
+	}
+}
+
+// The envelope is read as a stream whatever the order of its members, and a
+// string that is not base64 is a bad answer, not a failed read.
+func TestSpeechEnvelopeShapes(t *testing.T) {
+	b64 := base64.StdEncoding.EncodeToString(mp3)
+	// A slash may be escaped in JSON, and base64 has slashes.
+	withSlash := []byte{0xfb, 0xff, 0xfe, 0x01, 0x02, 0x03}
+	slashed := base64.StdEncoding.EncodeToString(withSlash)
+	if !strings.Contains(slashed, "/") {
+		t.Fatal("the test bytes have no slash in base64")
+	}
+	escaped := strings.ReplaceAll(slashed, "/", `\/`)
+	for name, tc := range map[string]struct {
+		body string
+		want []byte
+		typ  string
+		bad  bool
+	}{
+		"audio first":               {`{"audio":"` + b64 + `","content_type":"audio/mpeg"}`, mp3, "audio/mpeg", false},
+		"audio last":                {`{"content_type":"audio/mpeg","duration":1.5,"words":[{"w":"hi"}],"audio":"` + b64 + `"}`, mp3, "audio/mpeg", false},
+		"audio alone":               {` { "audio" : "` + b64 + `" } `, mp3, "audio/mpeg", false},
+		"escaped slashes":           {`{"audio":"` + escaped + `"}`, withSlash, "audio/mpeg", false},
+		"no audio":                  {`{"duration":1}`, nil, "", true},
+		"audio null":                {`{"audio":null}`, nil, "", true},
+		"audio not a string":        {`{"audio":12}`, nil, "", true},
+		"audio empty":               {`{"audio":""}`, nil, "", true},
+		"not base64":                {`{"audio":"%%%%"}`, nil, "", true},
+		"an escape":                 {`{"audio":"\u0041AAA"}`, nil, "", true},
+		"a content type of no sort": {`{"audio":"` + b64 + `","content_type":7}`, mp3, "audio/mpeg", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, typ, err := readSpeech(strings.NewReader(tc.body), int64(len(tc.body)), "application/json", map[string]any{})
+			var bad *badAnswer
+			if tc.bad {
+				if !errors.As(err, &bad) {
+					t.Fatalf("err = %v", err)
+				}
+				return
+			}
+			if err != nil || !bytes.Equal(got, tc.want) || typ != tc.typ {
+				t.Errorf("got %d bytes, %q, %v", len(got), typ, err)
+			}
+		})
+	}
+}
+
+// A cut after the audio's string closed has lost only the content type, a
+// hint: the audio is whole and is kept.
+func TestSpeechCutAfterTheAudioKeepsTheAudio(t *testing.T) {
+	body := `{"audio":"` + base64.StdEncoding.EncodeToString(mp3) + `","content_type":"aud`
+	p := speechServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)+5000))
+		_, _ = w.Write([]byte(body))
+	})
+	sub, err := p.Submit(context.Background(), speechJob(t, "Hi", nil))
+	if err != nil || sub.Outcome.Err != nil || len(sub.Outcome.Results) != 1 || !bytes.Equal(sub.Outcome.Results[0].Data, mp3) {
+		t.Fatalf("%v, %+v", err, sub.Outcome)
+	}
 }

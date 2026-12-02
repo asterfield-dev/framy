@@ -47,6 +47,13 @@ const DefaultBase = "https://api.x.ai/v1"
 // base64.
 const DefaultMaxResponse = 256 << 20
 
+// maxSpeechResponse bounds a voice's answer, the audio itself or its base64.
+// The container has 1 GiB for four workers (docs/design.md, Workers), and a
+// voice is read into memory once: the longest text at the slowest pace in
+// MP3 is under this, and in WAV the text is cut short before it is sent
+// (maxWAVChars).
+const maxSpeechResponse = 128 << 20
+
 // maxSmall bounds an answer that is only JSON about a run: a video's
 // request id, its status, an error.
 const maxSmall = 1 << 20
@@ -145,6 +152,12 @@ func (p *Provider) key(ctx context.Context, j jobs.Job) (string, error) {
 // send makes a call with the key. The key goes in a header, never in the
 // URL, which logs keep. The caller reads and closes the answer.
 func (p *Provider) send(ctx context.Context, key, method, path string, body any) (*http.Response, error) {
+	return p.sendAccepting(ctx, key, method, path, body, "application/json")
+}
+
+// sendAccepting is send with the Accept header of the call: a voice answers
+// with the audio, which JSON alone does not ask for.
+func (p *Provider) sendAccepting(ctx context.Context, key, method, path string, body any, accept string) (*http.Response, error) {
 	var rd io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -158,7 +171,7 @@ func (p *Provider) send(ctx context.Context, key, method, path string, body any)
 		return nil, &jobs.Error{Class: jobs.Internal, Err: err}
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", accept)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

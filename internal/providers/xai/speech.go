@@ -3,12 +3,10 @@ package xai
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
-	"mime"
 	"net/http"
 	"regexp"
 	"slices"
@@ -36,14 +34,27 @@ import (
 // free, and a figure that is too low is the one that must not be shown. It is
 // counted as Unicode characters, as the estimate counts them
 // (internal/price), so what is shown after a run is what was shown before it.
+//
+// SpaceXSI does not document whether it bills characters or bytes. framy
+// counts characters; if it bills bytes, Cyrillic is billed at twice the
+// figure shown. The owner checks one Cyrillic run against the console's
+// billing before voice goes live (docs/design.md, Voice).
 
 const (
 	// speechUSDPerMillion is SpaceXSI's price of speech, $15 a million
 	// characters, the descriptor's (catalog/xai.yaml; a test holds the two
 	// together).
 	speechUSDPerMillion = 15
+	// speechRate is the price of one character. The estimate multiplies the
+	// descriptor's rate by the characters (internal/price), and so does the
+	// run's cost, by the same float, so the two are the same bits.
+	speechRate = speechUSDPerMillion / 1e6
 	// maxSpeechChars is the longest text one request takes.
 	maxSpeechChars = 60000
+	// maxWAVChars is the longest text asked for as WAV, which is not
+	// compressed: at the slowest pace 15,000 characters are about 67 MB of
+	// audio, where 60,000 would be about 270 MB, more than a worker may hold.
+	maxWAVChars = 15000
 	// speechPath is under the API root.
 	speechPath = "/tts"
 )
@@ -63,10 +74,11 @@ const (
 var voiceID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
 // speechCost is the charge of a text in dollars: its characters at $15 a
-// million. The sum of whole numbers is divided once, so the result is the
-// float nearest the decimal and never a hair below it.
+// million, computed as the estimate computes it, rate times characters, so the
+// figure after a run is the figure shown before it, bit for bit. The product
+// is never below the exact decimal.
 func speechCost(text string) float64 {
-	return float64(int64(utf8.RuneCountInString(text))*speechUSDPerMillion) / 1e6
+	return speechRate * float64(utf8.RuneCountInString(text))
 }
 
 // speechRequest builds POST /tts and checks the run against the offer, so a
@@ -126,82 +138,65 @@ func speechRequest(j jobs.Job) (call, error) {
 			return call{}, refused("framy does not send %s to SpaceXSI's speech yet", name)
 		}
 	}
+	if f, _ := body["output_format"].(map[string]any); f["codec"] == "wav" {
+		if n := utf8.RuneCountInString(j.Prompt); n > maxWAVChars {
+			return call{}, refused("a text of %d characters is too long for WAV, which is not compressed: at most %d, or ask for MP3, which takes up to %d", n, maxWAVChars, maxSpeechChars)
+		}
+	}
 	return call{kind: catalog.Speech, path: speechPath, body: body}, nil
 }
 
 // speech makes the audio, which comes in the answer. Billed by the
-// characters sent, a run that came back broken, empty or withheld is billed
-// as the text says, so its cost is kept beside the error.
+// characters sent, a run that came back broken, empty, too large or cut off
+// is billed as the text says, so its cost is kept beside the error.
 func (p *Provider) speech(ctx context.Context, key string, c call) (jobs.Outcome, error) {
-	resp, err := p.send(ctx, key, http.MethodPost, c.path, c.body)
+	resp, err := p.sendAccepting(ctx, key, http.MethodPost, c.path, c.body, speechAccept)
 	if err != nil {
 		return jobs.Outcome{}, err
 	}
 	defer resp.Body.Close()
-	limited := http.MaxBytesReader(nil, resp.Body, p.cfg.MaxResponse)
+	limit := min(p.cfg.MaxResponse, maxSpeechResponse)
+	limited := http.MaxBytesReader(nil, resp.Body, limit)
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		data, _ := io.ReadAll(io.LimitReader(limited, maxSmall))
 		return jobs.Outcome{}, statusError(resp.StatusCode, resp.Header, data, key)
 	}
-	data, err := io.ReadAll(limited)
-	if err != nil {
-		// The run was likely paid, so this is not tried again.
-		return jobs.Outcome{}, readError(ctx, err, p.cfg.MaxResponse)
-	}
+	// The run was accepted, so it is billed whatever comes of the answer.
 	cost := speechCost(c.body["text"].(string))
 	out := jobs.Outcome{CostUSD: &cost}
-	audio, ct, err := speechAudio(resp.Header.Get("Content-Type"), data, c.body)
+	audio, ct, err := readSpeech(limited, resp.ContentLength, resp.Header.Get("Content-Type"), c.body)
 	if err != nil {
-		out.Err = &jobs.Error{Class: jobs.ProviderFailed, Err: err}
+		out.Err = speechError(ctx, err, limit)
 		return out, nil
 	}
 	out.Results = []jobs.Result{{ContentType: ct, Data: audio}}
 	return out, nil
 }
 
-// speechAnswer is the JSON SpaceXSI's reference shows for a speech request
-// and the guide shows for one that asks for timestamps: the audio in base64.
-type speechAnswer struct {
-	Audio       string `json:"audio"`
-	ContentType string `json:"content_type"`
-}
+// speechAccept is what /v1/tts is asked for: the audio, or the JSON that
+// carries it, which the reference shows.
+const speechAccept = "audio/mpeg, audio/wav, application/json;q=0.5"
 
-// speechAudio reads the answer: the audio bytes themselves, as the guide
-// says, or the JSON envelope the reference shows. framy asks for no
-// timestamps, so the bytes are what is expected, but the reference does not
-// say so and both are read.
-func speechAudio(header string, data []byte, req map[string]any) ([]byte, string, error) {
-	mediaType, _, _ := mime.ParseMediaType(header)
-	named := ""
-	if strings.HasPrefix(mediaType, "audio/") {
-		named = mediaType
-	}
-	if mediaType == "application/json" || (named == "" && len(data) > 0 && data[0] == '{') {
-		var a speechAnswer
-		if err := json.Unmarshal(data, &a); err != nil || a.Audio == "" {
-			return nil, "", errors.New("spacexsi answered with no audio")
+// speechError is the error of a paid run whose answer could not be used. A
+// run is not tried again: nothing here is retryable. Cut short by the
+// deadline or a stop, it has the class the queue gives those.
+func speechError(ctx context.Context, err error, limit int64) *jobs.Error {
+	var bad *badAnswer
+	switch {
+	case errors.As(err, &bad):
+		return &jobs.Error{Class: jobs.ProviderFailed, Err: err}
+	case ctx.Err() != nil:
+		class := jobs.Interrupted
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			class = jobs.Timeout
 		}
-		raw, err := base64.StdEncoding.DecodeString(a.Audio)
-		if err != nil {
-			return nil, "", errors.New("the audio of the answer is not base64")
-		}
-		data, named = raw, ""
-		if strings.HasPrefix(a.ContentType, "audio/") {
-			named = a.ContentType
-		}
+		return &jobs.Error{Class: class, Err: fmt.Errorf("read the answer of spacexsi: %w", err)}
 	}
-	if len(data) == 0 {
-		return nil, "", errors.New("spacexsi answered with no audio")
+	var pe *jobs.Error
+	if errors.As(readError(ctx, err, limit), &pe) {
+		return pe
 	}
-	// The bytes say what they are; the answer's name and the codec asked
-	// for stand in where they do not (storage reads them the same way).
-	if ct := http.DetectContentType(data); strings.HasPrefix(ct, "audio/") {
-		return data, ct, nil
-	}
-	if named != "" {
-		return data, named, nil
-	}
-	return data, codecType(req), nil
+	return &jobs.Error{Class: jobs.ProviderFailed, Err: err}
 }
 
 // codecType is the media type of the codec a request asked for.
