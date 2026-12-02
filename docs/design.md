@@ -131,7 +131,7 @@ Every OpenRouter model describes its parameters as `enum`, `range` or `boolean`,
 | `range` | stepper or slider within the range |
 | `boolean` | toggle |
 
-A parameter the model does not list is not shown at all, not shown disabled. When the model changes, a value the new model does not allow falls back to its default. Not built yet (#19): a short note saying which setting fell back; today the control simply shows the new value.
+A parameter the model does not list is not shown at all, not shown disabled. When the model changes, a value the new model does not allow falls back to its default. Not built yet (#103): a short note saying which setting fell back; today the control simply shows the new value.
 
 ### Defaults
 
