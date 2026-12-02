@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -16,7 +17,9 @@ import (
 	"time"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
+	"github.com/asterfield-dev/framy/internal/catalog/catalogtest"
 	"github.com/asterfield-dev/framy/internal/price"
+	"github.com/asterfield-dev/framy/internal/providers/openrouter"
 	"github.com/asterfield-dev/framy/internal/r2/r2test"
 )
 
@@ -136,6 +139,86 @@ func TestWritePlanShowsEverythingTheOwnerDecidesOn(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("the plan does not say %q:\n%s", want, text)
 		}
+	}
+}
+
+// HeyGen makes raw PCM only, at a rate the speech adapter knows: its twenty
+// voices are in the plan, built from the catalog as the sync builds it, and
+// priced as the paid runs the synthesis makes, though Turbo lists a free
+// variant.
+func TestThePlanHasHeyGensVoicesAndWhatTheyCost(t *testing.T) {
+	snap, _ := catalogtest.Built(t)
+	p := BuildPlan(catalogtest.Shown(snap.Models), nothingHave, catalogtest.When)
+	for _, model := range []string{"heygen/heygen-voice-1", "heygen/heygen-voice-1-turbo"} {
+		items := itemsOf(p, model)
+		if len(items) != 10 {
+			t.Fatalf("%s: %d voices in the plan, want 10; skipped %+v", model, len(items), p.Skipped)
+		}
+		for _, it := range items {
+			if it.Format != "pcm" || it.PCMRate != 44100 || it.USD <= 0 || it.Note != "" {
+				t.Errorf("%+v", it)
+			}
+		}
+	}
+	var out bytes.Buffer
+	WritePlan(&out, p, 0)
+	for _, want := range []string{"heygen/heygen-voice-1-turbo", fmt.Sprintf("--budget %.2f", SuggestedBudget(p.USD))} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("the plan does not say %q", want)
+		}
+	}
+}
+
+func TestTheSuggestedBudgetIsAboveTheTotal(t *testing.T) {
+	for _, total := range []float64{0, 0.001, 0.3291, 1.23, 2.0000000000000004} {
+		if got := SuggestedBudget(total); got <= total || got > total+0.0200001 {
+			t.Errorf("%v: %v", total, got)
+		}
+	}
+}
+
+func TestSynthesisPutsRawPCMInAWAV(t *testing.T) {
+	pcm := []byte{1, 0, 2, 0, 3, 0, 4, 0}
+	var asked map[string]any
+	answer := "audio/pcm"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&asked)
+		w.Header().Set("Content-Type", answer)
+		_, _ = w.Write(pcm)
+	}))
+	defer srv.Close()
+	m := speechModel("heygen/heygen-voice-1", "nadine")
+	params := map[string]catalog.Param{
+		"voice":           {Type: catalog.Enum, Values: []any{"nadine"}},
+		"response_format": {Type: catalog.Enum, Values: []any{"pcm"}},
+	}
+	m.Offers[0].Params = params
+	m.Offers[0].Routes[0].Provider, m.Offers[0].Routes[0].Params = "heygen", params
+	plan := BuildPlan([]catalog.Model{m}, nothingHave, time.Now())
+	bucket, records := r2test.New(t), newRecords()
+	s := &Synthesizer{HTTP: srv.Client(), Base: srv.URL, Key: "k", Records: records, Bucket: bucket.Client(t), Log: slog.New(slog.DiscardHandler)}
+	res, err := s.Run(context.Background(), plan, 1)
+	if err != nil || res.Made != 1 {
+		t.Fatalf("result %+v %v, plan %+v", res, err, plan)
+	}
+	if asked["response_format"] != "pcm" || asked["model"] != "heygen/heygen-voice-1" {
+		t.Errorf("request %v", asked)
+	}
+	smp, err := records.Get(context.Background(), "heygen/heygen-voice-1", "nadine")
+	if err != nil || smp.ContentType != "audio/wav" {
+		t.Fatalf("sample %+v %v", smp, err)
+	}
+	o, ok := bucket.Get(smp.Key)
+	if !ok || !bytes.Equal(o.Data, openrouter.WAV(pcm, 44100)) {
+		t.Errorf("the object is not the PCM in a WAV at 44.1 kHz")
+	}
+
+	// An error with a 200 is no PCM to put in a WAV.
+	answer = "application/json"
+	records, bucket = newRecords(), r2test.New(t)
+	s.Records, s.Bucket = records, bucket.Client(t)
+	if res, _ = s.Run(context.Background(), plan, 1); res.Made != 0 || res.Failed != 1 || len(bucket.Keys()) != 0 {
+		t.Errorf("result %+v, keys %v", res, bucket.Keys())
 	}
 }
 

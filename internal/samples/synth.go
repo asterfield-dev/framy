@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
+	"mime"
 	"net/http"
 	"regexp"
 	"slices"
@@ -21,6 +23,7 @@ import (
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/price"
+	"github.com/asterfield-dev/framy/internal/providers/openrouter"
 )
 
 // The voices no maker publishes a sample of are synthesized once on the
@@ -93,13 +96,15 @@ func LanguageOf(model, voice string) string {
 // Planned is one voice to synthesize.
 type Planned struct {
 	Model, Voice, Language, Text string
-	// Format is the response_format asked for: mp3, or wav where the model
-	// has no mp3. A model that makes only raw PCM cannot be played by a
-	// browser and is skipped.
-	Format string
-	USD    float64
-	Kind   price.Kind
-	Note   string
+	// Format is the response_format asked for: mp3, wav where the model has
+	// no mp3, or pcm where it makes nothing else and the rate of it is known
+	// (HeyGen's), which framy puts in a WAV at PCMRate. A model whose PCM
+	// has no known rate cannot be played by a browser and is skipped.
+	Format  string
+	PCMRate int
+	USD     float64
+	Kind    price.Kind
+	Note    string
 }
 
 // Skip is a model or a voice the plan leaves out and why.
@@ -156,19 +161,19 @@ func BuildPlan(models []catalog.Model, have Have, now time.Time) Plan {
 			p.Skipped = append(p.Skipped, Skip{Model: m.ID, Voices: len(missing), Why: "no OpenRouter offer to run it on"})
 			continue
 		}
-		format, ok := formatOf(of)
+		format, rate, ok := formatOf(of)
 		if !ok {
-			p.Skipped = append(p.Skipped, Skip{Model: m.ID, Voices: len(missing), Why: "OpenRouter serves it as raw PCM only, which no browser plays"})
+			p.Skipped = append(p.Skipped, Skip{Model: m.ID, Voices: len(missing), Why: "OpenRouter serves it as raw PCM at a rate framy does not know, which no browser plays"})
 			continue
 		}
 		for _, v := range missing {
 			lang := LanguageOf(m.ID, v)
-			it := Planned{Model: m.ID, Voice: v, Language: lang, Text: Lines[lang], Format: format}
+			it := Planned{Model: m.ID, Voice: v, Language: lang, Text: Lines[lang], Format: format, PCMRate: rate}
 			settings := map[string]any{"voice": v}
 			if format != "" {
 				settings["response_format"] = format
 			}
-			est := price.Of(m, of, price.Request{Prompt: it.Text, Settings: settings, Now: now})
+			est := price.Of(m, paid(of), price.Request{Prompt: it.Text, Settings: settings, Now: now})
 			it.Kind = est.Kind
 			switch {
 			case est.Kind == price.Unknown || len(est.Unknown) > 0:
@@ -188,6 +193,18 @@ func BuildPlan(models []catalog.Model, have Have, now time.Time) Plan {
 	return p
 }
 
+// paid is the offer without the free variants of its routes. The synthesis
+// asks for the model's own id, which is billed (a free variant is another id,
+// with limits of its own), so pricing it free would show $0 for runs that
+// cost money.
+func paid(of catalog.Offer) catalog.Offer {
+	of.Routes = slices.Clone(of.Routes)
+	for i := range of.Routes {
+		of.Routes[i].Free = nil
+	}
+	return of
+}
+
 func openRouterOffer(m catalog.Model) (catalog.Offer, bool) {
 	for _, of := range m.Offers {
 		if of.Provider == catalog.OpenRouter {
@@ -197,22 +214,30 @@ func openRouterOffer(m catalog.Model) (catalog.Offer, bool) {
 	return catalog.Offer{}, false
 }
 
-// formatOf picks mp3, then wav, among the formats the offer takes; "" when it
-// names none, which asks for the model's own. ok is false when only formats
-// no browser plays are left.
-func formatOf(of catalog.Offer) (string, bool) {
-	p, ok := of.Params["response_format"]
-	if !ok || p.Type != catalog.Enum {
-		return "", true
+// formatOf picks mp3, then wav, among the formats the offer takes, and then
+// raw PCM where its rate is known (rate is that rate); "" when the offer
+// names no format, which asks for the model's own. ok is false when only
+// formats no browser plays are left.
+func formatOf(of catalog.Offer) (format string, rate int, ok bool) {
+	p, listed := of.Params["response_format"]
+	if !listed || p.Type != catalog.Enum {
+		return "", 0, true
 	}
 	for _, want := range []string{"mp3", "wav"} {
 		for _, v := range p.Values {
 			if s, _ := v.(string); s == want {
-				return want, true
+				return want, 0, true
 			}
 		}
 	}
-	return "", false
+	for _, v := range p.Values {
+		if s, _ := v.(string); s == "pcm" {
+			if rate := openrouter.PCMRate(of); rate > 0 {
+				return "pcm", rate, true
+			}
+		}
+	}
+	return "", 0, false
 }
 
 // Synthesizer makes the samples of a Plan on OpenRouter, on framy's own key.
@@ -315,6 +340,14 @@ func (s *Synthesizer) one(ctx context.Context, it Planned) error {
 	if len(data) > MaxBytes {
 		return fmt.Errorf("the sound is longer than %d bytes", MaxBytes)
 	}
+	if ct, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); ct == "application/json" || strings.HasPrefix(ct, "text/") {
+		return fmt.Errorf("openrouter answered with %s, not a sound", ct)
+	}
+	if it.Format == "pcm" && it.PCMRate > 0 && !bytes.HasPrefix(data, []byte("RIFF")) {
+		// Raw PCM has no header a browser can read: it is put in a WAV, as the
+		// speech adapter does.
+		data = openrouter.WAV(data, it.PCMRate)
+	}
 	ct := SoundType(data)
 	if ct == "" {
 		return errors.New("the answer is not a sound framy serves")
@@ -415,6 +448,20 @@ func WritePlan(w io.Writer, p Plan, budgetUSD float64) {
 		fmt.Fprintf(w, "; %d have no price and are not in the sum", p.Unpriced)
 	}
 	fmt.Fprintln(w)
+	if len(p.Items) > 0 {
+		if p.USD > budgetUSD {
+			fmt.Fprintf(w, "The total is over the budget: to make all of them, run with --budget %.2f, the first figure above the total.\n", SuggestedBudget(p.USD))
+		} else {
+			fmt.Fprintf(w, "The budget covers the total; --budget %.2f is the first figure above it.\n", SuggestedBudget(p.USD))
+		}
+	}
+}
+
+// SuggestedBudget is the first whole cent above the total, so a run made with
+// it stops for no voice of the plan, which a budget equal to the total could
+// for the rounding of the sum.
+func SuggestedBudget(totalUSD float64) float64 {
+	return (math.Ceil(totalUSD*100) + 1) / 100
 }
 
 func sortedLangs(m map[string]bool) []string {

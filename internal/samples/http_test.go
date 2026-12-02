@@ -101,6 +101,49 @@ func TestTheListOfAModelsSamples(t *testing.T) {
 	}
 }
 
+// A picker shows Fish's own voices and the community's apart, by name.
+func TestTheListSaysWhoseAVoiceIsAndWhatItIsCalled(t *testing.T) {
+	r := newSite(t, nil)
+	for voice, in := range map[string]Info{
+		"a": {Group: Official, Name: "さとる Satoru", Description: "A calm voice."},
+		"b": {Group: Community, Name: "Somebody"},
+		"c": {},
+	} {
+		s := r.keep(t, "fish-audio/s2.1-pro", voice, mp3, Synced)
+		s.Group, s.Name, s.Description = in.Group, in.Name, in.Description
+		if err := r.records.Save(context.Background(), s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := r.get(ListPath + "?model=fish-audio%2Fs2.1-pro")
+	var got struct {
+		Samples []map[string]any `json:"samples"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || len(got.Samples) != 3 {
+		t.Fatalf("%v %s", err, w.Body.String())
+	}
+	a, b, c := got.Samples[0], got.Samples[1], got.Samples[2]
+	if a["group"] != "official" || a["name"] != "さとる Satoru" || a["description"] != "A calm voice." {
+		t.Errorf("%v", a)
+	}
+	if b["group"] != "community" || b["name"] != "Somebody" {
+		t.Errorf("%v", b)
+	}
+	// A maker with no such split: the voice is its own, and has no name but
+	// its id.
+	if c["group"] != "official" {
+		t.Errorf("%v", c)
+	}
+	for _, k := range []string{"name", "description"} {
+		if _, ok := c[k]; ok {
+			t.Errorf("%s of a voice with none: %v", k, c)
+		}
+	}
+	if _, ok := b["description"]; ok {
+		t.Errorf("an empty description is listed: %v", b)
+	}
+}
+
 func TestAModelWithNoSamplesHasAnEmptyList(t *testing.T) {
 	r := newSite(t, nil)
 	w := r.get(ListPath + "?model=nothing/here")

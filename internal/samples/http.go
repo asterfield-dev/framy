@@ -64,6 +64,15 @@ type Item struct {
 	// Origin is "synced" for a maker's own file and "synthesized" for one
 	// framy made, the same text for every voice, so the picker can say so.
 	Origin Origin `json:"origin"`
+	// Group is "official" for a voice of the maker's own and "community" for
+	// one a person uploaded to the maker's library (Fish's). A maker with no
+	// such split has only official voices.
+	Group Group `json:"group"`
+	// Name and Description are what the maker's list calls the voice, as it
+	// gives them; they are left out where it gives none, and the voice id is
+	// then the name.
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
 	// URL is a path of the site that answers 302 to the sound.
 	URL string `json:"url"`
 }
@@ -140,8 +149,13 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	out := List{Model: model, Samples: make([]Item, 0, len(rows))}
 	for _, s := range rows {
 		q := url.Values{"model": {model}, "voice": {s.Voice}}
+		group := s.Group
+		if group == "" {
+			group = Official
+		}
 		out.Samples = append(out.Samples, Item{
 			Voice: s.Voice, ContentType: s.ContentType, SizeBytes: s.Size, Origin: s.Origin,
+			Group: group, Name: s.Name, Description: s.Description,
 			URL: AudioPath + "?" + q.Encode(),
 		})
 	}

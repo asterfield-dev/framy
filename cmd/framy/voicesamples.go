@@ -30,9 +30,10 @@ const voiceSamplesUsage = `usage: framy voice-samples <command>
   sync                        bring in the public sample of every voice the catalog
                               offers (the service does it itself every few hours; free)
   synthesize [--budget USD]   the dry run: list the voices that have no sample, the line
-                              each reads and what making them costs. It reads the
-                              makers' public lists (free GET requests, no key) and
-                              spends nothing; it needs no key
+                              each reads, what making them costs and the --budget
+                              that covers the total. It reads the makers' public
+                              lists (free GET requests, no key) and spends nothing;
+                              it needs no key
   synthesize --go --key-file PATH [--budget USD]
                               make them on the OpenRouter key in the file and keep
                               them as the samples; only on the owner's go. The key is
@@ -218,7 +219,7 @@ func (d synthesis) run(ctx context.Context, out io.Writer, goAhead bool, budget 
 		return nil
 	}
 	if plan.USD > budget {
-		return fmt.Errorf("the estimate $%.4f is over the budget $%.2f; raise --budget if that is meant", plan.USD, budget)
+		return fmt.Errorf("the estimate $%.4f is over the budget $%.2f; raise --budget if that is meant (--budget %.2f covers it)", plan.USD, budget, samples.SuggestedBudget(plan.USD))
 	}
 	info, err := d.keyInfo(ctx)
 	if err != nil {
