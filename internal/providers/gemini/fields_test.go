@@ -37,7 +37,14 @@ func TestEveryRunOfACardIsSent(t *testing.T) {
 					continue
 				}
 				for i := range r.Jobs {
-					if _, err := planFor(catalogtest.Job(r, c.Run, i)); err != nil {
+					j := catalogtest.Job(r, c.Run, i)
+					var err error
+					if j.Kind == catalog.Speech {
+						_, err = speechFor(j)
+					} else {
+						_, err = planFor(j)
+					}
+					if err != nil {
 						t.Errorf("%s, %s: %v", of.ID, c.Name, err)
 					}
 				}

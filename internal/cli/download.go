@@ -44,6 +44,8 @@ var extensions = map[string]string{
 	"audio/wav":       ".wav",
 	"audio/x-wav":     ".wav",
 	"audio/ogg":       ".ogg",
+	"audio/flac":      ".flac",
+	"audio/aac":       ".aac",
 }
 
 // extOf is the ending of a file of type ct; .bin for a type framy does not

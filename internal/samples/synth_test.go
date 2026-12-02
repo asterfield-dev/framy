@@ -123,6 +123,25 @@ func TestAVoiceReadsInItsOwnLanguage(t *testing.T) {
 	}
 }
 
+// A voice's language is named only where its id says it.
+func TestVoiceLanguage(t *testing.T) {
+	for _, c := range []struct{ model, voice, want string }{
+		{"microsoft/mai-voice-2.1", "de-DE-Klaus:MAI-Voice-2.1", "de"},
+		{"hexgrad/kokoro-82m", "jf_alpha", "ja"},
+		{"deepgram/aura-2", "aura-2-thalia-en", "en"},
+		{"deepgram/aura-2", "aura-2-ama-ja", "ja"},
+		{"mistralai/voxtral-mini-tts-3-0", "gb_oliver_sad", "en"},
+		{"mistralai/voxtral-mini-tts-3-0", "fr_marie_neutral", "fr"},
+		{"mistralai/voxtral-mini-tts-3-0", "voice_589", ""},
+		{"google/gemini-3.8-flash-tts", "Kore", ""},
+		{"elevenlabs/eleven-v4", "george", ""},
+	} {
+		if got := VoiceLanguage(c.model, c.voice); got != c.want {
+			t.Errorf("%s %s: %q, want %q", c.model, c.voice, got, c.want)
+		}
+	}
+}
+
 func TestWritePlanShowsEverythingTheOwnerDecidesOn(t *testing.T) {
 	m := speechModel("microsoft/mai-voice-2.1", "de-DE-Klaus:MAI-Voice-2.1", "en-US-Ethan:MAI-Voice-2.1")
 	dep := speechModel("acme/old", "a")

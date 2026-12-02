@@ -73,6 +73,9 @@ type Item struct {
 	// then the name.
 	Name        string `json:"name,omitempty"`
 	Description string `json:"description,omitempty"`
+	// Language is the language the voice speaks, where its id says so
+	// (VoiceLanguage); left out for every other voice.
+	Language string `json:"language,omitempty"`
 	// URL is a path of the site that answers 302 to the sound.
 	URL string `json:"url"`
 }
@@ -155,7 +158,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		}
 		out.Samples = append(out.Samples, Item{
 			Voice: s.Voice, ContentType: s.ContentType, SizeBytes: s.Size, Origin: s.Origin,
-			Group: group, Name: s.Name, Description: s.Description,
+			Group: group, Name: s.Name, Description: s.Description, Language: VoiceLanguage(model, s.Voice),
 			URL: AudioPath + "?" + q.Encode(),
 		})
 	}

@@ -18,8 +18,8 @@ import (
 	"github.com/asterfield-dev/framy/internal/cli/shellarg"
 )
 
-// framy image and framy video (docs/agents.md, Runs and Paying): one
-// grammar of flags (runflags.go), and one way to run:
+// framy image, framy video and framy speech (docs/agents.md, Runs and
+// Paying): one grammar of flags (runflags.go), and one way to run:
 //
 //  1. read the prompt first, so a hint carries one read from stdin;
 //  2. quote: the plan names the model, the payer and the price, and a plan
@@ -67,11 +67,29 @@ var videoCmd = &Command{
 	},
 }
 
+// speechCmd is a run of a voice model: the prompt is the text read aloud,
+// the result a sound. A sound has no contact sheet, and framy does not send
+// one to Telegram, so the command has neither flag.
+var speechCmd = &Command{
+	Name:    "speech",
+	Summary: "Read a text aloud with a voice model: quotes first, then runs; --voice says who reads, --dry-run only plans",
+	Usage:   `framy speech "<text>" --model <id> (--voice <voice> | --clone <file> --voice-consent <version>) [--dry-run] [--no-wait] [--timeout <seconds>] [--out <folder>]` + runUsage,
+	Example: `framy speech "The red fox is back." --model gemini-3.8-flash-tts --voice Kore`,
+	MaxArgs: -1,
+	Repeat:  true,
+	Budget:  Unbounded,
+	Setup: func(fs *flag.FlagSet) Runner {
+		return runSetup(fs, agentapi.KindSpeech)
+	},
+}
+
 // runOpts are the flags of a run beside the grammar's.
 type runOpts struct {
 	dryRun  bool
 	deliver bool
 	noWait  bool
+	// consent is --voice-consent.
+	consent string
 	wait    waitOpts
 }
 
@@ -79,9 +97,15 @@ func runSetup(fs *flag.FlagSet, kind string) Runner {
 	rf := addRunFlags(fs)
 	o := &runOpts{}
 	fs.BoolVar(&o.dryRun, "dry-run", false, "plan the run and print the plan (and the card, when this machine has not shown it); nothing runs and nothing is uploaded")
-	fs.BoolVar(&o.deliver, "deliver", false, "send the results to your Telegram chat with framy as well, unless you turned those messages off")
 	fs.BoolVar(&o.noWait, "no-wait", false, "end once the run started, with its id; framy wait waits for it and downloads its files")
-	addWaitFlags(fs, &o.wait)
+	if kind == agentapi.KindSpeech {
+		addCloneFlag(fs, rf)
+		addConsentFlag(fs, &o.consent)
+		addTimeFlags(fs, &o.wait)
+	} else {
+		fs.BoolVar(&o.deliver, "deliver", false, "send the results to your Telegram chat with framy as well, unless you turned those messages off")
+		addWaitFlags(fs, &o.wait)
+	}
 	return func(ctx context.Context, x *Exec) (any, error) {
 		return startRun(ctx, x, rf, o, kind)
 	}
@@ -97,6 +121,11 @@ func startRun(ctx context.Context, x *Exec, rf *runFlags, o *runOpts, kind strin
 	if !rf.model.set {
 		f := usageError("a run needs a model: --model <id>; framy pick --kind %s suggests one", kind).hint("framy pick --kind " + kind)
 		f.Field = "model"
+		return nil, f
+	}
+	if kind == agentapi.KindSpeech && strings.TrimSpace(prompt) == "" {
+		f := usageError("a voice run needs the text to read, as the argument or with --prompt-file <path|->")
+		f.Field = "prompt"
 		return nil, f
 	}
 	if strings.TrimSpace(prompt) == "" && len(rf.files) == 0 {
@@ -166,6 +195,10 @@ func startRun(ctx context.Context, x *Exec, rf *runFlags, o *runOpts, kind strin
 	if err := x.RequireInspected(ctx, plan.Model, plan.CardVersion); err != nil {
 		return nil, stop(err)
 	}
+	consent, refused := consentFor(plan, o.consent)
+	if refused != nil {
+		return nil, stop(refused)
+	}
 
 	inputs, uploaded, err := x.uploadInputs(ctx, c, spec.Files, metas)
 	if err != nil {
@@ -175,6 +208,9 @@ func startRun(ctx context.Context, x *Exec, rf *runFlags, o *runOpts, kind strin
 	req.Model = plan.Model
 	req.Inputs = inputs
 	req.Shown = &shown
+	// Added here, so the word is no part of what makes two runs the same
+	// (sameRun): the run is the one its dry run showed.
+	req.VoiceConsent = consent
 	x.Out.progress("starting the run, " + estimateText(&plan.Estimate) + ", paid by " + payerText(plan.Payer))
 	run, replayed, err := x.postRun(ctx, c, req, same)
 	if err != nil {
@@ -195,6 +231,30 @@ func startRun(ctx context.Context, x *Exec, rf *runFlags, o *runOpts, kind strin
 }
 
 const replayedText = "the same command started this run before; nothing new started"
+
+// addConsentFlag declares --voice-consent.
+func addConsentFlag(fs *flag.FlagSet, into *string) {
+	fs.StringVar(into, "voice-consent", "", "the `version` of the consent wording the person confirmed, that a voice which is not the model's own (--clone, or a voice they keep) is theirs or that they may use it; the plan shows both. Never pass it without their word")
+}
+
+// consentFor is the voice_consent a run of the plan sends: none where the
+// voice is the model's own, else the version given, which must be that of
+// the wording the plan shows. Without it nothing is uploaded or run, and the
+// failure says what to show the person. It gives no command to run next:
+// the word is theirs to give, not the caller's.
+func consentFor(plan agentapi.Plan, given string) (string, *Failure) {
+	c := plan.Consent
+	if c == nil {
+		return "", nil
+	}
+	if given == c.ConsentVersion {
+		return given, nil
+	}
+	f := fail(agentapi.ErrVoiceConsent, "the run speaks with a voice that is not the model's own, which needs the person's word. Show them: %q Only once they confirm it, run the command again with --voice-consent %s",
+		c.ConsentText, c.ConsentVersion).with("consent_version", c.ConsentVersion).with("consent_text", c.ConsentText)
+	f.Plan, f.noHint = &plan, true
+	return "", f
+}
 
 // quotePlan quotes ask and gives the plan. A plan the server would refuse
 // is that refusal, with the plan, and nothing is run or uploaded.
@@ -335,7 +395,7 @@ func withUploads(args []string, uploaded uploads) []string {
 	if len(uploaded) == 0 {
 		return args
 	}
-	roles := map[string]bool{}
+	roles := map[string]bool{cloneName: true}
 	for _, r := range runRoles {
 		roles[flagName(r)] = true
 	}

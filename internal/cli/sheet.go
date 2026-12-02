@@ -196,10 +196,16 @@ func (x *Exec) askSheet(ctx context.Context, c *client.Client, req agentapi.Shee
 	}
 }
 
+// sheetable says a run has a result to put on a sheet: any that is not a
+// sound.
+func sheetable(r agentapi.Run) bool {
+	return slices.ContainsFunc(r.Results, func(f agentapi.File) bool { return !strings.HasPrefix(f.ContentType, "audio/") })
+}
+
 // runSheet is the sheet of a run that ended, drawn with its results: nil
 // when the run has none to show.
 func (x *Exec) runSheet(ctx context.Context, c *client.Client, r agentapi.Run, dir string, s *sheetSpec) (*madeSheet, error) {
-	if s == nil || len(r.Results) == 0 {
+	if s == nil || !sheetable(r) {
 		return nil, nil
 	}
 	return x.makeSheet(ctx, c, agentapi.SheetRequest{Run: r.ID, Frames: s.frames, Density: s.density}, dir, strconv.FormatInt(r.ID, 10))

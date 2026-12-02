@@ -49,6 +49,8 @@ var agentCommands = []command{
 	{"framy quote", "A plan and its price without running; `--models a,b,c` prices the same run on several"},
 	{"framy image", "Make an image, or edit one with `--ref`: the prompt, `--model`, the inputs, the fields, `--pay`, `--count`, `--dry-run`, `--no-wait`, `--out`"},
 	{"framy video", "Make a video with the same flags; `--source` edits a video and `--continue` goes on from one"},
+	{"framy speech", "Read a text aloud with a voice model: the text, `--model`, `--voice` or `--clone <file>` with `--voice-consent`, `--language`, `--speed`, `--dry-run`, `--out`"},
+	{"framy voices <model>", "A voice model's voices; `--sample <voice>` saves a recording of one, free"},
 	{"framy wait <run>…", "Wait for runs, with a heartbeat; it stops waiting after 100 s by default, the runs go on, and it is safe to call again"},
 	{"framy get <run>", "A run's state, and its files"},
 	{"framy jobs", "The person's recent runs"},
@@ -70,7 +72,7 @@ var agentSteps = []string{
 	"`framy pick` or `framy models`: the models that fit the job.",
 	"`framy model <id>`: the model's card, with every input, field, value, default and price. A run on a model whose card was not shown is refused until it is.",
 	"`--dry-run`: the plan, its price and who pays, without running.",
-	"`framy image` or `framy video` for the run, with `--no-wait` for a long video, then `framy wait`, as often as it takes: a wait that times out leaves the runs going.",
+	"`framy image`, `framy video` or `framy speech` for the run, with `--no-wait` for a long video, then `framy wait`, as often as it takes: a wait that times out leaves the runs going.",
 	"Look at the contact sheet first, then at the files.",
 	"`framy again`, `framy vary`, `--continue`, or one field changed.",
 	"Tell the person what was made, where it is, what it cost and who paid.",
@@ -117,7 +119,7 @@ func (a *App) agentsPage(site string) ([]byte, error) {
 func llmsText(site string) string {
 	var b strings.Builder
 	b.WriteString("# framy\n\n")
-	b.WriteString("> framy makes images and videos with AI models from the command line, for AI agents: it knows every model's inputs, fields and price before a run, the free allowance and the person's own keys.\n\n")
+	b.WriteString("> framy makes images, videos and speech with AI models from the command line, for AI agents: it knows every model's inputs, fields and price before a run, the free allowance and the person's own keys.\n\n")
 	fmt.Fprintf(&b, "An agent runs the `framy` CLI. The person signs in once, by confirming in their browser the link that `framy login` prints. The site, %s, is where they sign in, connect their keys and see every run.\n\n", site)
 	b.WriteString("## Install\n\n")
 	fmt.Fprintf(&b, "- macOS and Linux: `%s`\n", agentapi.InstallShCommand(site))

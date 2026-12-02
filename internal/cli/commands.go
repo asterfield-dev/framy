@@ -27,6 +27,8 @@ func init() {
 		quoteCmd,
 		imageCmd,
 		videoCmd,
+		speechCmd,
+		voicesCmd,
 		waitCmd,
 		getCmd,
 		jobsCmd,
@@ -93,7 +95,7 @@ type helpOut struct {
 }
 
 func (h helpOut) writeText(w io.Writer) {
-	fmt.Fprintf(w, "framy %s makes images and videos with many AI models, for agents first.\n\nCommands:\n", h.Version)
+	fmt.Fprintf(w, "framy %s makes images, videos and speech with many AI models, for agents first.\n\nCommands:\n", h.Version)
 	width := 0
 	for _, c := range h.Commands {
 		width = max(width, len(c.Name))
@@ -130,9 +132,17 @@ func commandHelp(c *Command, fs *flag.FlagSet) commandHelpOut {
 		if (typ == "bool" && def == "false") || def == "" || def == "0" || def == "0s" {
 			def = ""
 		}
-		h.Flags = append(h.Flags, flagHelp{Name: "--" + f.Name, Type: typ, Default: def, Usage: usage})
+		h.Flags = append(h.Flags, flagHelp{Name: dashed(f.Name), Type: typ, Default: def, Usage: usage})
 	})
 	return h
+}
+
+// dashed is a flag as a person writes it: -o, --out.
+func dashed(name string) string {
+	if len(name) == 1 {
+		return "-" + name
+	}
+	return "--" + name
 }
 
 func (h commandHelpOut) writeText(w io.Writer) {

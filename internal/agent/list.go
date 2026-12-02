@@ -40,8 +40,8 @@ func parseFilter(r *http.Request, v catalog.Vocabulary) (filter, *agentapi.Error
 	bad := func(field, message string, allowed ...any) *agentapi.Error {
 		return &agentapi.Error{Code: agentapi.ErrBadValue, Field: field, Message: message, Allowed: allowed}
 	}
-	if f.kind != "" && f.kind != agentapi.KindImage && f.kind != agentapi.KindVideo {
-		return f, bad("kind", "kind is image or video", agentapi.KindImage, agentapi.KindVideo)
+	if f.kind != "" && f.kind != agentapi.KindImage && f.kind != agentapi.KindVideo && f.kind != agentapi.KindSpeech {
+		return f, bad("kind", "kind is image, video or speech", agentapi.KindImage, agentapi.KindVideo, agentapi.KindSpeech)
 	}
 	if f.sort != "" && f.sort != sortPrice && f.sort != sortTime && f.sort != sortName {
 		return f, bad("sort", "sort is price, time or name", sortPrice, sortTime, sortName)

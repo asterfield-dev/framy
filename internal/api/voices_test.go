@@ -49,7 +49,6 @@ func voiceRig(t *testing.T, v *fakeVoices) *rig {
 	t.Helper()
 	r := jobRig(t, func(o *rigOptions) {
 		o.cfg = func(c *Config) {
-			c.VoiceRuns = true
 			if v != nil {
 				c.Voices = v
 			}
@@ -172,7 +171,7 @@ func TestAnExcludedTextVoiceIsRefused(t *testing.T) {
 
 // Until the CLI shows voices, a voice model is no offer of the agent API;
 // the site runs it (#116).
-func TestVoiceRunsAreOffUntilTurnedOn(t *testing.T) {
+func TestVoiceRunsOnTheSiteAndTheAgentAPI(t *testing.T) {
 	r := jobRig(t)
 	r.store.offers[clonerOffer] = voiceModel(clonerOffer, catalog.OpenRouter, true)
 	r.conns.list = []keys.Connection{{Provider: catalog.OpenRouter, Status: keys.Valid}}
@@ -180,7 +179,7 @@ func TestVoiceRunsAreOffUntilTurnedOn(t *testing.T) {
 		t.Errorf("a voice on the site: %d %v", resp.StatusCode, jsonOf(t, resp))
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/agent/v1/runs", nil)
-	if _, refusal, err := r.api.PrepareRun(req, alice, []RunSpec{{Offer: clonerOffer, Prompt: "Hello there."}}); err != nil || refusal == nil || refusal.code != codeUnknownOffer {
+	if _, refusal, err := r.api.PrepareRun(req, alice, []RunSpec{{Offer: clonerOffer, Prompt: "Hello there."}}); err != nil || refusal != nil {
 		t.Errorf("a voice through the agent API: %v, %v", refusal, err)
 	}
 }

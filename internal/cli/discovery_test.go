@@ -85,7 +85,7 @@ func TestModels(t *testing.T) {
 		}
 	}
 	e := h.run("models", "--kind", "audio").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
-	if e["field"] != "kind" || len(e["allowed"].([]any)) != 2 {
+	if e["field"] != "kind" || len(e["allowed"].([]any)) != 3 {
 		t.Errorf("error %v", e)
 	}
 

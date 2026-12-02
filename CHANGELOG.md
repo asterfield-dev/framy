@@ -26,11 +26,29 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   to". A voice plays on the stage, in the library (a Voices filter) and in
   the viewer, with its text, its length and the download. A setting can
   now be required: a Gemini run with no voice is refused at creation with
-  400, not in the worker. The free allowance makes no voice. The agent API
-  still refuses one until the CLI's voices (#117): `api.Config.VoiceRuns`
-  now opens voices there only, and the site runs them either way. The bot
+  400, not in the worker. The free allowance makes no voice. The bot
   and the chats stay without voices. Kept and cloned voices (#114) are not
   on the site yet. No migration.
+
+- **Voices in the CLI and the agent API (#117).** `framy speech "<text>"
+  --model <id> --voice <voice>` reads a text aloud: the price and the payer
+  come first, as for a picture, and the sound is saved as an audio file.
+  The text can come from a file or stdin, and `--language`, `--speed`,
+  `--direction`, `--second-voice` and `--format` set what the model takes.
+  `framy voices <model>` lists a model's voices, and `--sample <voice>`
+  saves a free recording of one. The agent API shows voice models with
+  their fields, a `speaking` block and `required` on a field a run must
+  give; a text over the model's limit (10,000 characters, less where the
+  model takes less) is refused before anything is paid, so that a reply
+  fits in the request's 10 minutes. The free allowance covers no voice,
+  and a voice is not sent to Telegram. `--clone <file>` speaks with a
+  voice recorded in a local file, on the models that take one: the plan
+  shows the wording the person confirms (`consent`), and a run without
+  `--voice-consent <version>` ends with `voice_consent` before anything is
+  uploaded; `again` and `vary` ask again. The agent API runs a kept voice
+  as `custom_voice` at its provider; the CLI does not manage kept voices
+  yet. `framy voices --search` narrows a long list, and the samples list
+  names a voice's `language` where its id says it.
 - **Dated prices in the hand-written catalog (#128).** A rate of
   `catalog/openai.yaml`, `gemini.yaml` or `xai.yaml` can list the rates the
   provider has announced, each from its day (`dated: [{from: 2027-01-01,
@@ -166,8 +184,9 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   last use; deleting it deletes it at Google. A SpaceXSI custom voice is
   brought by its id, checked on the person's key. `GET`, `POST` and
   `DELETE /api/voices` (and the same under `/api/agent/v1/voices`) list,
-  make and delete them, and a run names one as `custom_voice`. Voice runs
-  stay off until the site (#116) and the CLI (#117) show them. Cloning
+  make and delete them, and a run names one as `custom_voice`. The
+  site's own `POST /api/jobs` takes no voice run until it shows them
+  (#116). Cloning
   costs what the run costs: no model bills a clone apart, and an estimate
   with reference sounds stays "about". The `voice` setting of SpaceXSI's
   own offer now takes only its 28 voices: a custom voice goes as a kept

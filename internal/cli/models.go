@@ -21,7 +21,7 @@ import (
 var modelsCmd = &Command{
 	Name:    "models",
 	Summary: "The models, one line each: price at the defaults, typical time, free, payable; filtered and sorted",
-	Usage:   "framy models [--kind image|video] [--can start,end,sound] [--free] [--max-usd 0.10] [--sort price|time|name]",
+	Usage:   "framy models [--kind image|video|speech] [--can start,end,sound] [--free] [--max-usd 0.10] [--sort price|time|name]",
 	Example: "framy models --kind video --can start,end --sort price",
 	Repeat:  true,
 	Setup: func(fs *flag.FlagSet) Runner {
@@ -62,7 +62,7 @@ type modelFilter struct {
 
 func addModelFilter(fs *flag.FlagSet) *modelFilter {
 	var m modelFilter
-	fs.StringVar(&m.kind, "kind", "", "image or video")
+	fs.StringVar(&m.kind, "kind", "", "image, video or speech")
 	fs.StringVar(&m.can, "can", "", "roles and fields a model must have, by name and comma-separated: start,end,sound (framy fields lists them)")
 	fs.BoolVar(&m.free, "free", false, "only models on the free allowance")
 	fs.StringVar(&m.maxUSD, "max-usd", "", "only models whose run at the defaults costs at most this many dollars; a model whose price is unknown is left out")
@@ -74,11 +74,11 @@ func (m *modelFilter) query() (url.Values, error) {
 	q := url.Values{}
 	switch m.kind {
 	case "":
-	case agentapi.KindImage, agentapi.KindVideo:
+	case agentapi.KindImage, agentapi.KindVideo, agentapi.KindSpeech:
 		q.Set("kind", m.kind)
 	default:
-		f := usageError("--kind is image or video, not %q", m.kind)
-		f.Field, f.Allowed = "kind", []any{agentapi.KindImage, agentapi.KindVideo}
+		f := usageError("--kind is image, video or speech, not %q", m.kind)
+		f.Field, f.Allowed = "kind", []any{agentapi.KindImage, agentapi.KindVideo, agentapi.KindSpeech}
 		return nil, f
 	}
 	if m.can != "" {
@@ -152,7 +152,7 @@ func modelName(m agentapi.ModelInfo) string { return orDefault(m.ShortID, m.ID) 
 var pickCmd = &Command{
 	Name:    "pick",
 	Summary: "Models that fit a need, best first, each with a reason from the list's data",
-	Usage:   "framy pick [--kind image|video] [--can start,end,sound] [--max-usd 0.50] [--fast] [--free] [--limit 5]",
+	Usage:   "framy pick [--kind image|video|speech] [--can start,end,sound] [--max-usd 0.50] [--fast] [--free] [--limit 5]",
 	Example: "framy pick --kind video --can start,end --max-usd 1",
 	Repeat:  true,
 	Setup: func(fs *flag.FlagSet) Runner {

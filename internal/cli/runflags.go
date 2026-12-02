@@ -76,6 +76,8 @@ import (
 //     again, --start, --end and --source once. A local file whose name
 //     starts with @ is ./@name. A path that is not a file is a usage error
 //     before anything is sent.
+//   - --clone, of framy speech and framy quote, is a sound in the role ref:
+//     a recording of the voice to speak with.
 //   - --continue takes a run (812) or one result of it (812-2).
 //   - --pay is one source; without it, framy config's pay (auto).
 
@@ -101,6 +103,8 @@ var runFieldNames = []string{
 	agentapi.FieldCompression, agentapi.FieldBackground, agentapi.FieldGIFFrames, agentapi.FieldGIFFrameMS,
 	agentapi.FieldSound, agentapi.FieldSeed, agentapi.FieldAvoid, agentapi.FieldSearch,
 	agentapi.FieldImageSearch, agentapi.FieldUpscale, agentapi.FieldCreativity, agentapi.FieldFast,
+	agentapi.FieldVoice, agentapi.FieldSecondVoice, agentapi.FieldLanguage, agentapi.FieldSpeed,
+	agentapi.FieldDirection,
 }
 
 // runRoles are the roles of the inputs, in the order of the vocabulary.
@@ -138,6 +142,17 @@ type inputFile struct {
 	Path string
 	// File is the file id of @123, 0 for a path.
 	File int64
+	// Clone: it came as --clone, a recording of a voice, which goes in the
+	// role ref.
+	Clone bool
+}
+
+// flag is the flag the input came by.
+func (in inputFile) flag() string {
+	if in.Clone {
+		return "--" + cloneName
+	}
+	return "--" + flagName(in.Role)
 }
 
 // runSpec is a run as its flags say it: the request in the vocabulary,
@@ -171,6 +186,31 @@ func addRunFlags(fs *flag.FlagSet) *runFlags {
 	fs.Var(&r.pay, "pay", "who pays, a `source`: auto, free, openrouter, openai, gemini or xai (default: framy config's pay, auto)")
 	fs.Var(&r.promptFile, "prompt-file", "read the prompt from a file, or from stdin with -, instead of the argument (`path`)")
 	return r
+}
+
+// cloneName is the flag of a recording of a voice a voice run clones.
+const cloneName = "clone"
+
+// addCloneFlag declares --clone: a sound in the role ref, which a voice
+// model speaks with. framy speech and framy quote take it.
+func addCloneFlag(fs *flag.FlagSet, r *runFlags) {
+	fs.Var(&cloneFlag{r: r}, cloneName, "a `file` with a recording of the voice to clone: a local sound, or @<file id>; give it again where the model takes more. A run needs --voice-consent")
+}
+
+// cloneFlag adds to the same list as the roles, so the recordings keep the
+// order they were given in, which a text names them by (@Audio1).
+type cloneFlag struct{ r *runFlags }
+
+func (f *cloneFlag) String() string { return "" }
+
+func (f *cloneFlag) Set(s string) error {
+	in, err := parseInputArg(agentapi.RoleRef, s)
+	if err != nil {
+		return err
+	}
+	in.Clone = true
+	f.r.files = append(f.r.files, in)
+	return nil
 }
 
 // flagName is the flag of a field or a role: input_detail is input-detail.
@@ -444,11 +484,23 @@ func (r *runFlags) spec(ctx context.Context, x *Exec, kind, prompt string) (runS
 		info, err := os.Stat(in.Path)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			return runSpec{}, usageError("--%s %s: there is no such file", in.Role, in.Path)
+			return runSpec{}, usageError("%s %s: there is no such file", in.flag(), in.Path)
 		case err != nil:
-			return runSpec{}, usageError("--%s %s: %v", in.Role, in.Path, err)
+			return runSpec{}, usageError("%s %s: %v", in.flag(), in.Path, err)
 		case !info.Mode().IsRegular():
-			return runSpec{}, usageError("--%s %s: not a file", in.Role, in.Path)
+			return runSpec{}, usageError("%s %s: not a file", in.flag(), in.Path)
+		}
+		if !in.Clone {
+			continue
+		}
+		m, err := readInput(in)
+		if err != nil {
+			return runSpec{}, err
+		}
+		if !strings.HasPrefix(m.ContentType, "audio/") {
+			f := usageError("--%s %s is %s; a voice is cloned from a recording, a sound", cloneName, in.Path, m.ContentType)
+			f.Field = cloneName
+			return runSpec{}, f
 		}
 	}
 	return runSpec{Request: req, Files: slices.Clone(r.files)}, nil
@@ -623,10 +675,10 @@ func (s runSpec) quoteInputs() ([]agentapi.Input, error) {
 func readInput(in inputFile) (agentapi.FileMeta, error) {
 	m, err := filemeta.Read(in.Path)
 	if err != nil {
-		return m, usageError("--%s %s: %v", in.Role, in.Path, err)
+		return m, usageError("%s %s: %v", in.flag(), in.Path, err)
 	}
 	if !strings.HasPrefix(m.ContentType, "image/") && !strings.HasPrefix(m.ContentType, "video/") && !strings.HasPrefix(m.ContentType, "audio/") {
-		f := fail(agentapi.ErrBadRequest, "--%s %s is %s, which framy does not take: a file is a picture (image/...), a clip (video/...) or a sound (audio/...)", in.Role, in.Path, m.ContentType).hint("framy fields")
+		f := fail(agentapi.ErrBadRequest, "%s %s is %s, which framy does not take: a file is a picture (image/...), a clip (video/...) or a sound (audio/...)", in.flag(), in.Path, m.ContentType).hint("framy fields")
 		f.Field = in.Role
 		return m, f
 	}

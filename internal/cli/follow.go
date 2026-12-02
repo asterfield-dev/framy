@@ -92,11 +92,17 @@ type waitOpts struct {
 	deadline time.Time
 }
 
-// addWaitFlags declares --timeout and --out.
+// addWaitFlags declares --timeout, --out and the sheet flags.
 func addWaitFlags(fs *flag.FlagSet, o *waitOpts) {
+	addTimeFlags(fs, o)
+	addSheetFlags(fs, o)
+}
+
+// addTimeFlags declares --timeout and --out, for a command whose results
+// have no sheet (framy speech).
+func addTimeFlags(fs *flag.FlagSet, o *waitOpts) {
 	durationFlag(fs, &o.timeout, "timeout", DefaultWait, "how long the command may take, in seconds (100, or 90s, 2m); the runs go on after it, and framy wait waits again; a longer one needs a longer timeout of your shell")
 	fs.StringVar(&o.out, "out", "", "the `folder` the files go into (default: framy config's out, ./framy-out)")
-	addSheetFlags(fs, o)
 }
 
 // begin bounds ctx by --timeout, from now.
@@ -247,7 +253,7 @@ func (x *Exec) waitRuns(ctx context.Context, c *client.Client, s *Stream, runs [
 			w.mu.Lock()
 			w.got[r.ID] = &fetched{files: files, joined: joined, err: err, cut: cutOff(ctx, err)}
 			w.mu.Unlock()
-			if err == nil && o.sheet != nil && len(r.Results) > 0 {
+			if err == nil && o.sheet != nil && sheetable(r) {
 				// Counted before this run's download is done, so the wait
 				// below does not end between the two.
 				w.busy.Add(1)
