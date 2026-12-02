@@ -246,6 +246,7 @@ func describe(id string, kind Kind, offers []Offer, ov ModelOverlay, makerNames 
 			FastOf:      ov.FastOf,
 			Deprecated:  ov.Deprecated,
 			ShortID:     cmp.Or(ov.ShortID, defaultShortID(id)),
+			Mark:        ov.Mark,
 		},
 	}
 	if ov.Family != nil {

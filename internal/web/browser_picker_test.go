@@ -6,6 +6,9 @@ package web
 
 import (
 	"context"
+	"encoding/base64"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -166,6 +169,50 @@ try { localStorage.setItem("framy.language", ` + jsString(lang) + `); } catch (e
   };
 }
 `
+}
+
+// logoURL is the value of --m the site gives a mark: its file, inline.
+func logoURL(t *testing.T, mark string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("app", "logos", mark+".svg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return `url("data:image/svg+xml;base64,` + base64.StdEncoding.EncodeToString(b) + `")`
+}
+
+// TestBrowserPickerMarks checks the marks of the picker: a model has the one
+// the overlay's `mark` gives it, and a maker's group is headed by the maker's
+// own mark, never by the mark of one of its models, here Hugging Face's.
+func TestBrowserPickerMarks(t *testing.T) {
+	ts := fakeAPI(t)
+	// Every model is given the Hugging Face mark, as an open-weight model
+	// whose maker has none is.
+	ctx := browserInit(t, ts.URL, 1440, 900, false, catalogInit("en", `(c) => { for (const m of c.models) m.mark = "huggingface"; return c; }`))
+	got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
+	await openPicker();
+	const mark = (el) => el?.querySelector(".lg > i")?.style.getPropertyValue("--m") || "";
+	const head = (mk) => mark(document.querySelector('#pkrows .ghead[data-k="g-m-' + mk + '"]'));
+	const row = (name) => mark(famRow(name));
+	return { meta: head("Meta"), bfl: head("Black Forest Labs"), minimax: head("MiniMax"), flux: row("FLUX") };`)
+	for key, mark := range map[string]string{"meta": "meta", "bfl": "bfl", "minimax": "minimax", "flux": "huggingface"} {
+		if got[key] != logoURL(t, mark) {
+			t.Errorf("%s shows another mark than %s", key, mark)
+		}
+	}
+	noErrors(t, ctx)
+
+	// Muse Image's own mark comes from the overlay, through the catalog.
+	ctx = browserInit(t, ts.URL, 1440, 900, false, catalogInit("en", `(c) => c`))
+	got = js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
+	await openPicker();
+	const mark = (el) => el?.querySelector(".lg > i")?.style.getPropertyValue("--m") || "";
+	const muse = [...document.querySelectorAll("#pkrows .frow")].find((r) => /muse/i.test(r.querySelector(".nm").textContent));
+	return { muse: mark(muse), meta: mark(document.querySelector('#pkrows .ghead[data-k="g-m-Meta"]')) };`)
+	if got["muse"] != logoURL(t, "muse") || got["meta"] != logoURL(t, "meta") {
+		t.Errorf("Muse Image shows %v and its group %v, want Muse's mark and Meta's", got["muse"], got["meta"])
+	}
+	noErrors(t, ctx)
 }
 
 // TestBrowserPickerFromUpTo checks a family whose cheapest variant is priced

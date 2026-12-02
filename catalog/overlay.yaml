@@ -393,6 +393,10 @@ models:
     price:
       variants: {high_resolution: {resolution: 2K}}
 
+  # Muse has a mark of its own besides Meta's.
+  meta/muse-image:
+    mark: muse
+
   # Up to 20 references, which are not billed. Tencent's price table counts
   # 15,000 tokens an image at 1K and 2K and 20,000 at 4K; 1.5K lies between
   # two tiers of 15,000.

@@ -11,6 +11,10 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Added
+
+- Marks for ElevenLabs, Fish Audio, Mistral, Deepgram and Speechify, which the speech models of OpenRouter name as their makers, and for Meta, whose Muse Image showed none. Muse Image shows Muse's own mark, and an open-weight model whose maker has no mark can show Hugging Face's: both are the overlay's `mark` of a model, which the catalog API gives and the site reads, not a guess from the model's description. A maker's group in the picker is headed by the maker's mark.
+
 ## v0.1.0-alpha.14 - 2026-12-02
 
 ### Fixed
