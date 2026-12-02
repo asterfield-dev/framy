@@ -1010,7 +1010,8 @@ models:
   # speak it well (2 December 2026). Google doubles the 3.8 prices on 1
   # January 2027. The catalog takes no dated price: the OpenRouter offer
   # shows OpenRouter's price, which the hourly sync follows, and the direct
-  # offer's descriptor (#112) is to carry Google's new price from that day.
+  # offer's descriptor (gemini.yaml) holds Google's price of today, to be
+  # changed by hand on that day.
   # At most 16,384 output tokens (OpenRouter), 655 s of voice.
   google/gemini-3.8-flash-tts:
     family: {id: gemini-tts, gen: "3.8", tier: flash, label: 3.8 Flash}
