@@ -167,8 +167,21 @@ type descriptor struct {
 	InputModalities     []string          `yaml:"input_modalities"`
 	SupportedParameters map[string]Param  `yaml:"supported_parameters"`
 	Passthrough         []string          `yaml:"passthrough"`
-	Pricing             []Price           `yaml:"pricing"`
+	Pricing             []descriptorPrice `yaml:"pricing"`
 	SKUs                map[string]string `yaml:"skus"`
+}
+
+// descriptorPrice is a line of a descriptor's pricing: today's rate, and the
+// rates the provider has announced, each from its day.
+type descriptorPrice struct {
+	Price `yaml:",inline"`
+	Dated []datedRate `yaml:"dated"`
+}
+
+// datedRate is a rate a line is billed at from a day on, midnight UTC.
+type datedRate struct {
+	From    string  `yaml:"from"`
+	CostUSD float64 `yaml:"cost_usd"`
 }
 
 // Direct are the providers whose offers catalog/<provider>.yaml describes
@@ -285,10 +298,9 @@ func (d descriptorFile) offers(file string) ([]Offer, error) {
 		if len(m.Pricing) == 0 && len(m.SKUs) == 0 {
 			return nil, fmt.Errorf("%s: model %s has no pricing", file, m.ID)
 		}
-		for _, p := range m.Pricing {
-			if p.Billable == "" || p.Unit == "" || p.CostUSD <= 0 {
-				return nil, fmt.Errorf("%s: model %s: a price needs billable, unit and a positive cost_usd", file, m.ID)
-			}
+		prices, schedule, err := scheduleOf(m.Pricing)
+		if err != nil {
+			return nil, fmt.Errorf("%s: model %s: %w", file, m.ID, err)
 		}
 		if len(m.SKUs) > 0 && m.Kind != Video {
 			return nil, fmt.Errorf("%s: model %s: skus price a video", file, m.ID)
@@ -310,12 +322,64 @@ func (d descriptorFile) offers(file string) ([]Offer, error) {
 			Routes: []Route{{
 				Params:      m.SupportedParameters,
 				Passthrough: m.Passthrough,
-				Prices:      m.Pricing,
+				Prices:      prices,
+				Schedule:    schedule,
 				SKUs:        m.SKUs,
 			}},
 		})
 	}
 	return out, nil
+}
+
+// scheduleOf checks a descriptor's pricing and reads it: the lines as they
+// stand before any dated rate, and, when a line has dated rates, the
+// schedule of every line (Route.Schedule), so Build can price the offer at
+// its own time. A line's dates go up one by one: a list out of order or with
+// a day twice is a typo that would bill the wrong rate.
+func scheduleOf(pricing []descriptorPrice) ([]Price, []DatedPrice, error) {
+	var prices []Price
+	var schedule []DatedPrice
+	dated := false
+	seen := map[Price]bool{}
+	var twice Price
+	for _, p := range pricing {
+		if p.Billable == "" || p.Unit == "" || !(p.CostUSD > 0) || math.IsInf(p.CostUSD, 0) {
+			return nil, nil, errors.New("a price needs billable, unit and a positive cost_usd")
+		}
+		line := Price{Billable: p.Billable, Unit: p.Unit, Variant: p.Variant}
+		if seen[line] {
+			twice = line
+		}
+		seen[line] = true
+		prices = append(prices, p.Price)
+		schedule = append(schedule, DatedPrice{Price: p.Price})
+		var last time.Time
+		for i, d := range p.Dated {
+			day, err := time.Parse(time.DateOnly, d.From)
+			if err != nil {
+				return nil, nil, fmt.Errorf("price %s per %s: dated[%d].from %q is not a day such as 2027-01-01", p.Billable, p.Unit, i, d.From)
+			}
+			if i > 0 && !day.After(last) {
+				return nil, nil, fmt.Errorf("price %s per %s: dated[%d] is from %s, not after the rate before it", p.Billable, p.Unit, i, d.From)
+			}
+			if !(d.CostUSD > 0) || math.IsInf(d.CostUSD, 0) {
+				return nil, nil, fmt.Errorf("price %s per %s: dated[%d] needs a positive cost_usd", p.Billable, p.Unit, i)
+			}
+			last = day
+			dated = true
+			at := p.Price
+			at.CostUSD = d.CostUSD
+			schedule = append(schedule, DatedPrice{From: d.From, Price: at})
+		}
+	}
+	if !dated {
+		return prices, nil, nil
+	}
+	if twice.Billable != "" {
+		// The schedule could not tell which of the two a date changes.
+		return nil, nil, fmt.Errorf("price %s per %s is listed twice in pricing with dated rates", twice.Billable, twice.Unit)
+	}
+	return prices, schedule, nil
 }
 
 func (f Files) validate() error {
