@@ -10,6 +10,7 @@ import { S, initModels, useDefaults, reopenText } from "./state.js";
 import { mountComposer, wireComposer, wireTuneSwipe, render, renderBar, tuneClosed } from "./composer.js";
 import { mountPicker, prefetchPicker } from "./picker.js";
 import { mountVoices } from "./voice.js";
+import { mountMine } from "./mine.js";
 import { renderStage } from "./stage.js";
 import { closeSheets, onSheets, toast, overOpen, closeTop, useHistory } from "./ui.js";
 import { signIn, refreshMe, generate, netState, closeMini, keepPrompt, jobsOf } from "./run.js";
@@ -110,6 +111,7 @@ function mount() {
     h("div", { class: "scrim", id: "scrim", hidden: true, onclick: () => closeSheets() }),
     mountPicker(),
     mountVoices(),
+    mountMine(),
     h("section", { class: "sheet half", id: "tune", hidden: true, "aria-labelledby": "tuneTitle", role: "dialog", "aria-modal": "true" },
       h("header", { role: "none" }, h("h3", { id: "tuneTitle" }, t("tune.title")), h("button", { type: "button", class: "x", "data-close": "" }, t("pick.done"))),
       h("div", { class: "body", id: "tuneBody" })),

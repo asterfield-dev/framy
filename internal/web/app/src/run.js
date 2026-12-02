@@ -4,7 +4,7 @@
 import { $ } from "./dom.js";
 import { t } from "./i18n.js";
 import { api, watchJob, isFinal, outsOf } from "./api.js";
-import { S, M, reopenText, payOf, settings, fastOf, going, clip, contFits, keyOk, runItem, plan, paidItems, newFrame, next, renewFiles, holdFiles, freeLinks } from "./state.js";
+import { S, M, reopenText, payOf, settings, fastOf, going, clip, contFits, keyOk, runItem, plan, paidItems, newFrame, next, renewFiles, holdFiles, freeLinks, customOf, ownVoice } from "./state.js";
 import { C, offerOf, PNAME, framesOf, photoLimit } from "./catalog.js";
 import { priced, knownTotal, priceText, clearPrices } from "./price.js";
 import { act, render, renderBar, toComposer } from "./composer.js";
@@ -15,6 +15,7 @@ import { openPicker } from "./picker.js";
 import { refusal, failure, providerOf, launchGone } from "./errors.js";
 import { toast, ask } from "./ui.js";
 import { keepDraft, dropDraft } from "./draft.js";
+import { newWording, forgetMine } from "./mine.js";
 
 // The composer goes along: what the person put together is there after the load (draft.js).
 // Back from the browser's page cache, the page is as it was and the load did not happen.
@@ -91,6 +92,7 @@ export function forget(ended = false) {
   // does not show the person signed in again (refreshMe).
   S.meV++;
   S.signed = false; S.me = null; S.run = on ? r : null; S.busy = false;
+  forgetMine();
   freeLinks();
   clearPrices();
   if (on) runChanged();
@@ -136,10 +138,13 @@ export const shownOf = (e) => (e && e.kind !== "unknown" ? (e.kind === "up_to" ?
 
 function fromComposer() {
   const m0 = M(), pay = payOf(m0), { m, set } = fastOf(m0, pay, settings(m0, pay)), e = priced(runItem(m, pay, set))?.estimate;
-  const files = going(m, pay), c = clip();
-  return { kind: m.kind, model: m.id, pay, offer: offerOf(m, pay).id, prompt: $("#prompt").value.trim(), settings: set, files,
+  const files = going(m, pay), c = clip(), own = ownVoice(m, pay), custom = customOf(offerOf(m, pay))?.id || 0;
+  // A voice of the person's speaks alone: no voice of the model's goes beside it. The word is for this run only.
+  const sent = own ? Object.fromEntries(Object.entries(set).filter(([k]) => k !== "voice" && k !== "second_voice")) : set;
+  return { kind: m.kind, model: m.id, pay, offer: offerOf(m, pay).id, prompt: $("#prompt").value.trim(), settings: sent, files,
     clip: files.includes(c) ? c : null, cut: files.includes(c) && S.cut ? { ...S.cut } : null, cont: contFits(m, pay) ? S.cont : null,
-    shown: pay === "free" ? null : shownOf(e), shownLabel: e ? priceText(e) : "", priceLabel: e?.label || "" };
+    shown: pay === "free" ? null : shownOf(e), shownLabel: e ? priceText(e) : "", priceLabel: e?.label || "",
+    ...(own ? { custom, word: S.mine?.version || "" } : {}) };
 }
 // A press of several frames (docs/design.md, Frames): each frame with its
 // model, payment, settings and the files it takes; the price is the sum framy
@@ -159,7 +164,7 @@ function pressOf() {
 }
 // A run again as it was: the same model, settings, files and words; a press, every frame of it.
 const copyOf = (r, more = {}) => ({ kind: r.kind, model: r.model, pay: r.pay, offer: r.offer, prompt: r.prompt, settings: r.settings, files: r.files,
-  clip: r.clip, cut: r.cut, cont: r.cont, shown: r.shown, shownLabel: r.shownLabel, priceLabel: r.priceLabel,
+  clip: r.clip, cut: r.cut, cont: r.cont, shown: r.shown, shownLabel: r.shownLabel, priceLabel: r.priceLabel, custom: r.custom, word: r.word,
   ...(r.multi ? { multi: true, frames: r.frames.map((fm) => ({ ...fm })) } : {}), ...more });
 // A frame of a press, a cell on the stage, stands for its press in what is done with it.
 const pressOfRun = (run) => run?.press || run;
@@ -171,6 +176,8 @@ export function generate() {
   const nx = next($("#prompt").value);
   if (nx.act !== "create" || !nx.on) return;
   start(plan().length > 1 ? pressOf() : fromComposer());
+  // The word was for this run: the next one asks again.
+  if (S.word) { S.word = false; render(); }
 }
 
 /* The jobs of a run: one, or a press's. */
@@ -233,6 +240,8 @@ async function send(run) {
   const body = { offer: run.offer, prompt: run.prompt, settings: run.settings, inputs, pay: run.pay === "free" ? "free" : "key", surface: S.mini ? "mini_app" : "site" };
   if (run.shown != null) body.shown_usd = run.shown;
   if (run.cont) body.continues = run.cont.job;
+  if (run.custom) body.custom_voice = run.custom;
+  if (run.word) body.voice_consent = run.word;
   const job = await api("/api/jobs", { method: "POST", body, headers: { "Idempotency-Key": run.key } });
   run.phase = "job"; run.job = job; run.step = null;
   holdFiles(run.files, inputs);
@@ -348,6 +357,10 @@ function afterRefusal(run, err) {
   if (err.code === "free_limit" || err.code === "free_closed" || err.code === "connection_invalid") refreshMe();
   if (err.code === "sign_in" || launchGone(err)) { S.signed = false; S.me = null; window.dispatchEvent(new Event("framy:me")); }
   if (err.code === "no_connection") refreshMe();
+  // The wording changed, or the person's word did not come: the new wording waits in the composer, unchecked.
+  if (err.code === "voice_consent") { newWording(err.body); S.word = false; }
+  // The kept voice expired or was deleted elsewhere: the list is read again.
+  if (err.code === "voice_not_found") { S.mine = null; if (run.custom) delete S.myVoice[run.offer]; }
   render();
 }
 
@@ -409,8 +422,11 @@ function restore(run, pay = run.pay) {
     if (run.kind === "image") S.pickedImage = true;
     S.pay[run.model] = pay;
     if (run.pay !== "free") Object.assign(S.wanted, run.settings);
+    if (run.custom) S.myVoice[run.offer] = run.custom;
   }
   const keep = new Set(run.files);
+  // A voice's files are the voice it cloned, its own again.
+  if (run.kind === "speech") for (const f of run.files) f.voice = true;
   // A video's files are in their slots already, and the photos beside them would not be.
   S.files = run.hist || run.kind === "video" ? [...run.files] : [...run.files, ...S.files.filter((f) => !keep.has(f) && f.kind === "image")];
   freeLinks();
@@ -452,6 +468,14 @@ export function again(run = S.run) {
   run = pressOfRun(run);
   if (S.busy || !C.byId[run.model] || run.multi && run.frames.some((fm) => !C.byId[fm.model])) return;
   leave(run);
+  // A voice of the person's goes again only with their word again: the run
+  // comes back to the composer, where the word is asked, unchecked.
+  if (run.word || run.custom || run.kind === "speech" && run.files?.some((f) => f.kind === "audio")) {
+    S.word = false;
+    act(() => { restore(run); S.showJob = false; render(); });
+    toComposer();
+    return;
+  }
   act(() => { restore(run); render(); });
   start(copyOf(run), run.retryKey || newKey());
 }
@@ -618,7 +642,8 @@ export function runOfJob(j) {
     files.filter((f) => f.kind === "image").forEach((f, i) => { f.slot = fr[i] === "first_frame" ? "start" : fr[i] === "last_frame" ? "end" : "ref"; });
   }
   return { kind: j.kind, model: j.model, pay: j.free ? "free" : providerOf(j), offer: j.offer, prompt: j.prompt || "", settings: j.settings || {}, files,
-    clip: c, cut: null, cont: null, shown: null, shownLabel: "", priceLabel: j.estimate?.label || "", n: 0, key: "", phase: "job", job: j, why: null, net: "", hist: true };
+    clip: c, cut: null, cont: null, shown: null, shownLabel: "", priceLabel: j.estimate?.label || "", n: 0, key: "", phase: "job", job: j, why: null, net: "", hist: true,
+    custom: j.custom_voice || 0 };
 }
 // The jobs of one press read back from the library, as the press: a frame for
 // each result, a job of several results giving that many frames alike, and

@@ -30,7 +30,7 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   and a voice of the model's beside a picture or a clip that is the
   voice. The free allowance makes no voice. The bot and the chats stay
   without voices, and a voice made on the site is not sent to the DM.
-  Kept and cloned voices (#114) are not on the site yet. No migration.
+  No migration.
 
 - **Voices in the CLI and the agent API (#117).** `framy speech "<text>"
   --model <id> --voice <voice>` reads a text aloud: the price and the payer
@@ -243,8 +243,25 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   whose voice stops passing the filters is no longer served. A model or voice
   id in the query that is not valid UTF-8 is a 400.
 
+- **A voice of your own on the site and in the Mini App (#114).** A model
+  that clones takes a clip of the voice beside its text (HeyGen, Fish S2.1
+  Pro and Drama 3, Seed Audio, Qwen3-TTS), and on Gemini's and SpaceXSI's
+  own offers the sheet of voices lists the person's kept voices first, with
+  a way to make one at AI Studio from two clips (Google's consent sentence
+  is shown to read) or to add a SpaceXSI custom voice by its id, and to
+  delete one; a voice a waiting run still uses is not deleted, and says
+  so. A run with a voice of one's own shows the server's wording under a
+  box the person checks for that run alone: it is never checked for them,
+  Create waits for it, and the next run, Again among them, asks again. A
+  refusal for a missing word or an expired voice says what to do. A job
+  now names the kept voice it spoke with as `custom_voice`.
+
 ### Fixed
 
+- A run with a voice of the person's no longer gets a voice of the model's
+  by default: a SpaceXSI custom voice and a clone on a model with a default
+  voice were refused, and a kept voice on Gemini, whose `voice` is
+  required, could not run at all.
 - A run shown free whose free variant is gone by the time it runs is
   refused before it is paid on a person's key too, for images as for
   voices. Before, only a run of the free allowance was; one on a person's

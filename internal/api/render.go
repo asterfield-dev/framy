@@ -41,6 +41,10 @@ type jobJSON struct {
 	// Inputs are the files the job took that are still kept, in order, with
 	// links like the results'.
 	Inputs []resultJSON `json:"inputs"`
+	// CustomVoice is the voice the person keeps that a voice run spoke
+	// with, absent for none or once the voice was deleted: a run again
+	// names it, with the person's word asked again.
+	CustomVoice int64 `json:"custom_voice,omitempty"`
 	// Estimate is the price shown before the run, in the currency it was
 	// shown in; Cost is what the provider charged, once it is known.
 	Estimate *estimateJSON `json:"estimate,omitempty"`
@@ -221,7 +225,7 @@ func (a *API) renderOne(s State, lang string, links map[int64]storage.FileLinks)
 	v := jobJSON{
 		ID: s.ID, Seq: s.Seq, Status: string(s.Status), Kind: string(s.Kind), Offer: s.Offer, Free: s.Free,
 		Model: s.Model, Prompt: s.Prompt, Settings: settings, Surface: s.Surface, Inputs: filesJSON(s.Inputs, links, false),
-		Batch: s.Batch, Frames: s.BatchFrames,
+		Batch: s.Batch, Frames: s.BatchFrames, CustomVoice: s.CustomVoice,
 		CreatedAt: s.CreatedAt.UTC(), RetryAt: utc(s.RetryAt), FinishedAt: utc(s.FinishedAt),
 	}
 	code, perUSD := fx.USD, 1.0

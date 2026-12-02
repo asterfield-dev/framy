@@ -90,7 +90,7 @@ export const stopSamples = stopSample;
 /* The sheet of voices: a search, the languages where the voices have their
    own, and a row for each voice with its sample. A model with Fish's library
    shows the maker's own voices apart from the community's. */
-let SEL = null; // {m, o, name, cur, pick, none, back}
+let SEL = null; // {m, o, name, cur, pick, none, back, mine}
 let q = "", lang = "", more = false;
 const STEP = 120; // rows drawn at once; the rest come with "more"
 export function mountVoices() {
@@ -105,7 +105,8 @@ export function mountVoices() {
       h("p", { class: "vnote", id: "vnote" }),
       h("div", { class: "vrows", id: "vrows", role: "radiogroup" })));
 }
-// o: {m, o (the offer), name, cur, pick(id), none (a choice of no voice), back}
+// o: {m, o (the offer), name, cur, pick(id), none (a choice of no voice), back,
+// mine: the voices the person keeps at the offer's provider, {list(), cur, provider, pick(id), add(), drop(voice, done)}}
 export function openVoices(o) {
   SEL = o; q = ""; lang = ""; more = false;
   $("#vsearch").value = "";
@@ -128,18 +129,20 @@ export function openVoices(o) {
 }
 function drawVoices() {
   if (!SEL) return;
-  const { m, o, name, cur, none } = SEL, ql = q.trim().toLocaleLowerCase();
+  const { m, o, name, none, mine } = SEL, ql = q.trim().toLocaleLowerCase(), cur = mine?.cur ? undefined : SEL.cur;
   const all = voicesOf(m, o, name), list = all.filter((v) => (!lang || v.lang === lang) && (!ql || (v.name + " " + v.id).toLocaleLowerCase().includes(ql)));
   const rows = [], row = (v) => {
-    const on = String(cur ?? "") === v.id;
+    const on = !mine?.cur && String(cur ?? "") === v.id;
     return h("div", { class: "vrow" + (on ? " on" : ""), "data-k": "v-" + v.id },
       h("button", { type: "button", role: "radio", class: "vpick", "aria-checked": String(on), title: v.desc ? (v.desc.length > 300 ? v.desc.slice(0, 299).trimEnd() + "…" : v.desc) : null, onclick: () => choose(v.id) },
         h("span", { class: "vn" }, h("bdi", {}, v.name)), v.name !== v.id ? h("small", {}, h("bdi", {}, v.id)) : null,
         v.lang && !lang ? h("span", { class: "vl2" }, langName(v.lang)) : null),
       sampleBtn(m, v) || h("span", { class: "vplay none", title: t("voice.no_sample") }, ic("mute")));
   };
-  if (none && !ql) rows.push(h("div", { class: "vrow" + (cur == null ? " on" : ""), "data-k": "v-none" },
-    h("button", { type: "button", role: "radio", class: "vpick", "aria-checked": String(cur == null), onclick: () => choose(null) }, h("span", { class: "vn" }, t(none)))));
+  // The person's own voices first: the ones kept at this provider, and a new one.
+  if (mine && !lang) rows.push(...mineRows(mine, ql));
+  if (none && !ql) rows.push(h("div", { class: "vrow" + (cur == null && !mine?.cur ? " on" : ""), "data-k": "v-none" },
+    h("button", { type: "button", role: "radio", class: "vpick", "aria-checked": String(cur == null && !mine?.cur), onclick: () => choose(null) }, h("span", { class: "vn" }, t(none)))));
   // Fish's library: the maker's own voices apart from the ones people uploaded. Every sample has a group, so a maker with no community shows none.
   const groups = all.some((v) => v.group === "community") ? [["official", t("voice.official")], ["community", t("voice.community")], ["", t("voice.other")]] : [["", ""]];
   let shown = 0;
@@ -153,6 +156,22 @@ function drawVoices() {
   if (!list.length) rows.push(h("p", { class: "vnote", "data-k": "v-empty" }, all.length ? t("voice.nothing") : t("voice.none_listed")));
   $("#vrows").setAttribute("aria-label", $("#voicesTitle").textContent);
   $("#vrows").replaceChildren(...rows);
+}
+function mineRows(mine, ql) {
+  const list = mine.list().filter((v) => !ql || (v.name + " " + v.provider_voice_id).toLocaleLowerCase().includes(ql));
+  const out = [h("div", { class: "ghead", "data-k": "vg-mine" }, ic("speech"), t("mine.title"), h("span", { class: "cnt" }, fmtNum(list.length)))];
+  for (const v of list) {
+    const on = mine.cur === v.id, nm = v.name || v.provider_voice_id;
+    out.push(h("div", { class: "vrow mine" + (on ? " on" : ""), "data-k": "vm-" + v.id },
+      h("button", { type: "button", role: "radio", class: "vpick", "aria-checked": String(on), onclick: () => { const s = SEL; stopSample(); closeSheets(); s?.mine.pick(v.id); } },
+        h("span", { class: "vn" }, h("bdi", {}, nm)), v.name ? h("small", {}, h("bdi", {}, v.provider_voice_id)) : null),
+      h("button", { type: "button", class: "vplay vdrop", "aria-label": t("mine.delete_named", { name: nm }), title: t("mine.delete_named", { name: nm }),
+        onclick: (e) => { e.stopPropagation(); mine.drop(v, () => keepFocus(drawVoices)); } }, ic("trash"))));
+  }
+  if (!ql) out.push(h("button", { type: "button", class: "morebtn vadd", "data-k": "vm-add", onclick: () => { stopSample(); mine.add(); } },
+    ic("plus"), t(mine.provider === "gemini" ? "mine.add_gemini" : "mine.add_xai")));
+  out.push(h("div", { class: "ghead", "data-k": "vg-model" }, ic("spark"), t("mine.model_voices")));
+  return out;
 }
 function choose(id) {
   const s = SEL;
