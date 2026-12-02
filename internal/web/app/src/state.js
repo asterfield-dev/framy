@@ -1,7 +1,7 @@
 // What the composer holds and the rules that follow from it: which model and
 // payment, the settings a run goes with, which files go, and what the one
 // button does now.
-import { C, freePlan, pays, offerOf, settings as settingsOf, photoLimit, needsImage, needsVideo, takesVideo, takesAudio, framesOf, refsOf, refClipsOf, soundsOf, PNAME, textLimit } from "./catalog.js";
+import { C, freePlan, pays, offerOf, settings as settingsOf, photoLimit, needsImage, needsVideo, takesVideo, takesAudio, framesOf, refsOf, refClipsOf, soundsOf, PNAME, textLimit, OPTIONAL } from "./catalog.js";
 import { t, fmtTime, fmtAt, fmtNum, fmtSecs } from "./i18n.js";
 import { known, need, priced, knownTotal } from "./price.js";
 
@@ -42,8 +42,10 @@ let frameSeq = 0;
 export const newFrame = (own) => ({ id: ++frameSeq, own: own ? structuredClone(own) : { wanted: {} } });
 S.frames = { image: [newFrame()], video: [newFrame()], speech: [newFrame()] };
 S.scope = { image: null, video: null, speech: null };
-// A voice is one run: its text is the run, and frames of it would only read it again.
-export const MAXFR = { image: 6, video: 4, speech: 1 };
+// A voice's frames are takes: the same text read by other voices or models, to compare.
+export const MAXFR = { image: 6, video: 4, speech: 4 };
+// The lines of frames, in a voice's words: "Take 2" rather than "Frame 2".
+export const frt = (k, o, kind = S.kind) => t((kind === "speech" ? "take." : "fr.") + k, o);
 // The kinds, in the order of the switch.
 export const KINDS = ["image", "video", "speech"];
 export const FR = () => S.frames[S.kind];
@@ -442,6 +444,14 @@ export const KEEPS = new Set(["gemini", "xai"]);
 export const keeps = (o) => !!o && KEEPS.has(o.provider) && !S.mine?.off;
 export const mineOf = (o) => (keeps(o) ? (S.mine?.voices || []).filter((v) => v.provider === o.provider) : []);
 export const customOf = (o) => { const id = S.myVoice[o?.id]; return id ? mineOf(o).find((v) => v.id === id) || null : null; };
+// Whether a voice field has anything to choose: more than one of the model's
+// voices (or one, beside none, for a second voice), a voice typed in (Fish's
+// library), or a voice the person keeps at the provider. Without, it is not shown.
+export function picksVoice(o, name = "voice") {
+  const p = o?.params?.[name];
+  if (name === "voice" && keeps(o) && S.signed) return true;
+  return !!p && (p.type === "text" || (p.values || []).length > (OPTIONAL.has(name) ? 0 : 1));
+}
 export const cloning = (m, pay) => m?.kind === "speech" && going(m, pay).some((f) => f.kind === "audio");
 export const ownVoice = (m, pay) => m?.kind === "speech" && (!!customOf(offerOf(m, pay)) || cloning(m, pay));
 
@@ -452,6 +462,8 @@ export const SAID_MS = 350;
 // The longest text the voice of a model and payment takes.
 export const limitOf = (m, pay = payOf(m)) => textLimit(offerOf(m, pay));
 export const textLen = (s) => [...s].length;
+// Every take of a voice reads the same text: the shortest limit among them holds.
+export const textCap = (P = plan()) => { const l = Math.min(...P.map((it) => limitOf(it.m, it.pay) || Infinity)); return l < Infinity ? l : 0; };
 
 // A model that cannot take what is attached says why, quietly.
 export function misfit(m) {
@@ -539,12 +551,12 @@ export function next(prompt) {
   const cut = voice ? 0 : cutNeeded();
   if (cut) return { label: t("go.pick_part", { n: fmtNum(cut) }), icon: "film", act: "cut", on: true };
   if (voice) {
-    const lim = limitOf(M()), n = textLen(prompt.trim());
+    const lim = textCap(items), n = textLen(prompt.trim());
     if (lim && n > lim) return { label: t("go.text_long"), on: false, why: t("bar.text_long", { n: fmtNum(lim) }) };
     // The price on the bar is of the text as it was when the typing paused: Create waits for it.
     if (prompt.trim() !== S.said) return { label: t("go.create"), icon: "spark", act: "create", on: false };
     // A voice of the person's goes with their word for this run, given in the settings.
-    if (ownVoice(M(), payOf(M())) && !(S.word && S.mine?.version)) return { label: t("go.word"), on: false, why: t("bar.word") };
+    if (items.some((it) => ownVoice(it.m, it.pay)) && !(S.word && S.mine?.version)) return { label: t("go.word"), on: false, why: t("bar.word") };
   }
   for (const it of items) {
     const q = known(runItem(it.m, it.pay, it.set));

@@ -4,7 +4,7 @@
 import { $ } from "./dom.js";
 import { t } from "./i18n.js";
 import { api, watchJob, isFinal, outsOf } from "./api.js";
-import { S, M, reopenText, payOf, settings, fastOf, going, clip, contFits, keyOk, runItem, plan, paidItems, newFrame, next, renewFiles, holdFiles, freeLinks, customOf, ownVoice } from "./state.js";
+import { S, M, reopenText, payOf, settings, fastOf, going, clip, contFits, keyOk, runItem, plan, paidItems, newFrame, next, renewFiles, holdFiles, freeLinks, customOf, ownVoice, frt } from "./state.js";
 import { C, offerOf, PNAME, framesOf, photoLimit } from "./catalog.js";
 import { priced, knownTotal, priceText, clearPrices } from "./price.js";
 import { act, render, renderBar, toComposer } from "./composer.js";
@@ -136,11 +136,13 @@ let seq = 0, stopWatch = null;
 const newKey = () => "site-" + crypto.randomUUID();
 export const shownOf = (e) => (e && e.kind !== "unknown" ? (e.kind === "up_to" ? e.max_usd : e.usd) : null);
 
+// The settings of a run that speaks with a voice of the person's: none of the model's voices.
+const spoken = (set) => Object.fromEntries(Object.entries(set).filter(([k]) => k !== "voice" && k !== "second_voice"));
 function fromComposer() {
   const m0 = M(), pay = payOf(m0), { m, set } = fastOf(m0, pay, settings(m0, pay)), e = priced(runItem(m, pay, set))?.estimate;
   const files = going(m, pay), c = clip(), own = ownVoice(m, pay), custom = customOf(offerOf(m, pay))?.id || 0;
   // A voice of the person's speaks alone: no voice of the model's goes beside it. The word is for this run only.
-  const sent = own ? Object.fromEntries(Object.entries(set).filter(([k]) => k !== "voice" && k !== "second_voice")) : set;
+  const sent = own ? spoken(set) : set;
   return { kind: m.kind, model: m.id, pay, offer: offerOf(m, pay).id, prompt: $("#prompt").value.trim(), settings: sent, files,
     clip: files.includes(c) ? c : null, cut: files.includes(c) && S.cut ? { ...S.cut } : null, cont: contFits(m, pay) ? S.cont : null,
     shown: pay === "free" ? null : shownOf(e), shownLabel: e ? priceText(e) : "", priceLabel: e?.label || "",
@@ -153,14 +155,16 @@ function fromComposer() {
 function pressOf() {
   const P = plan(), c = clip();
   const frames = P.map((it) => {
-    const { m, set } = fastOf(it.m, it.pay, it.set), files = going(m, it.pay);
-    return { model: m.id, pay: it.pay, offer: offerOf(m, it.pay).id, settings: set, files, clip: files.includes(c) ? c : null,
-      cut: files.includes(c) && S.cut ? { ...S.cut } : null, cont: contFits(m, it.pay) ? S.cont : null };
+    const { m, set } = fastOf(it.m, it.pay, it.set), files = going(m, it.pay), own = ownVoice(m, it.pay), custom = customOf(offerOf(m, it.pay))?.id || 0;
+    // A take that speaks with a voice of the person's sends none of the model's, as one run does.
+    return { model: m.id, pay: it.pay, offer: offerOf(m, it.pay).id, settings: own ? spoken(set) : set, files, clip: files.includes(c) ? c : null,
+      cut: files.includes(c) && S.cut ? { ...S.cut } : null, cont: contFits(m, it.pay) ? S.cont : null, ...(own ? { custom } : {}) };
   });
+  const word = frames.some((fm) => ownVoice(C.byId[fm.model], fm.pay)) ? S.mine?.version || "" : "";
   const paid = paidItems(P), e = paid.length ? knownTotal(paid)?.total : null, files = S.files.filter((f) => frames.some((fm) => fm.files.includes(f)));
   return { multi: true, kind: S.kind, prompt: $("#prompt").value.trim(), frames, files, ...frames[0], clip: files.includes(c) ? c : null,
     cut: files.includes(c) && S.cut ? { ...S.cut } : null, cont: frames.find((fm) => fm.cont)?.cont || null,
-    shown: paid.length ? shownOf(e) : null, shownLabel: e ? priceText(e) : "", priceLabel: e?.label || "" };
+    shown: paid.length ? shownOf(e) : null, shownLabel: e ? priceText(e) : "", priceLabel: e?.label || "", custom: frames[0].custom, word };
 }
 // A run again as it was: the same model, settings, files and words; a press, every frame of it.
 const copyOf = (r, more = {}) => ({ kind: r.kind, model: r.model, pay: r.pay, offer: r.offer, prompt: r.prompt, settings: r.settings, files: r.files,
@@ -213,13 +217,13 @@ async function start(base, key = newKey()) {
       resend = err.status >= 500 || err.status === 0;
       // A press refused for one frame says it of that frame.
       const fi = run.multi ? err.body?.frame : null;
-      if (fi != null && run.frames[fi]) Object.assign(run, { model: run.frames[fi].model, pay: run.frames[fi].pay, offer: run.frames[fi].offer, settings: run.frames[fi].settings });
+      if (fi != null && run.frames[fi]) Object.assign(run, { model: run.frames[fi].model, pay: run.frames[fi].pay, offer: run.frames[fi].offer, settings: run.frames[fi].settings, custom: run.frames[fi].custom });
       run.why = refusal(err, { kind: run.kind, clip: !err.sound && (err.clip || (!err.file && !!run.clip && err.code !== "price_changed")), sound: !!err.sound, name: err.file?.name, maxBytes: err.maxBytes,
         shown: run.shownLabel, pay: run.pay, lastFrame: !!run.cont, clipSecs: run.clipSecs, cut: !!run.cut });
       if (run.multi) {
         // What turns one run to a key or to a last frame does not fit a press: its frames come back to the composer instead.
         run.why.acts = run.why.acts.filter((a) => a !== "bykey" && a !== "lastframe");
-        if (fi != null) run.why.text = t("fr.why", { n: fi + 1, text: run.why.text });
+        if (fi != null) run.why.text = frt("why", { n: fi + 1, text: run.why.text }, run.kind);
       }
       // The same press again keeps its key when the server may have made the job.
       if (resend) run.retryKey = run.key;
@@ -260,10 +264,12 @@ async function sendPress(run, ids) {
     const { n: _, ...set } = fm.settings || {}, x = { offer: fm.offer, pay: fm.pay === "free" ? "free" : "key", settings: set }, mine = of(fm);
     if (!same(mine, first)) x.inputs = mine;
     if (fm.cont) x.continues = fm.cont.job;
+    if (fm.custom) x.custom_voice = fm.custom;
     return x;
   });
   const body = { prompt: run.prompt, inputs: first, surface: S.mini ? "mini_app" : "site", frames };
   if (run.shown != null) body.shown_usd = run.shown;
+  if (run.word) body.voice_consent = run.word;
   const r = await api("/api/batches", { method: "POST", body, headers: { "Idempotency-Key": run.key } });
   run.phase = "job"; run.batch = r.batch; run.jobs = r.jobs || []; run.job = run.jobs[0] || null; run.step = null;
   holdFiles(run.files, ids);
@@ -446,6 +452,7 @@ function restoreFrames(run) {
   S.pay[first.model] = first.pay;
   if (first.pay !== "free") Object.assign(S.wanted, first.settings);
   S.frames[run.kind] = fms.map((fm) => newFrame({ model: fm.model, pay: fm.pay, wanted: fm.pay === "free" ? {} : { ...fm.settings } }));
+  for (const fm of fms) if (fm.custom) S.myVoice[fm.offer] = fm.custom;
 }
 export function editPrompt(run = S.run) {
   run = pressOfRun(run);
@@ -470,7 +477,7 @@ export function again(run = S.run) {
   leave(run);
   // A voice of the person's goes again only with their word again: the run
   // comes back to the composer, where the word is asked, unchecked.
-  if (run.word || run.custom || run.kind === "speech" && run.files?.some((f) => f.kind === "audio")) {
+  if (run.word || run.custom || run.frames?.some((fm) => fm.custom) || run.kind === "speech" && run.files?.some((f) => f.kind === "audio")) {
     S.word = false;
     act(() => { restore(run); S.showJob = false; render(); });
     toComposer();
@@ -655,7 +662,7 @@ export function runOfBatch(js) {
   const share = (fs) => fs.map((f) => { if (!byUp.has(f.upload)) byUp.set(f.upload, f); return byUp.get(f.upload); });
   const frames = idx.map((_, i) => {
     const r = runOfJob(jobs.find((j) => j.frames.includes(i))), { n: _n, ...settings } = r.settings, files = share(r.files);
-    return { model: r.model, pay: r.pay, offer: r.offer, settings, files, clip: files.find((f) => f.kind === "video") || null, cut: null, cont: null };
+    return { model: r.model, pay: r.pay, offer: r.offer, settings, files, clip: files.find((f) => f.kind === "video") || null, cut: null, cont: null, ...(r.custom ? { custom: r.custom } : {}) };
   });
   const first = jobs.find((j) => j.frames.includes(0));
   return { ...runOfJob(first), ...frames[0], multi: true, frames, files: [...byUp.values()], jobs, job: first, batch: first.batch, priceLabel: "" };

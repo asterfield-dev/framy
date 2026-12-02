@@ -430,3 +430,45 @@ func TestAVoiceOfYoursNeedsNoneOfTheModels(t *testing.T) {
 		t.Errorf("a voice named beside a clone: %v", m)
 	}
 }
+
+// The takes of a voice go as one press, each with its own voice: one of
+// the person's goes with the press's word, and a take of the model's own
+// voice keeps none. A voice of theirs without the word starts nothing.
+func TestTakesOfAVoiceGoAsOnePress(t *testing.T) {
+	r := voiceRig(t, nil)
+	word := `"voice_consent":"` + voices.ConsentVersion + `"`
+	mine, plain := frame(geminiTTS, "key", `"custom_voice":7`), frame(clonerOffer, "key", `"settings":{"voice":"nadine"}`)
+	resp := r.post(alice, "/api/batches", nextKey(), pressWith(word, mine, plain, frame(geminiTTS, "key")))
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("%d %v", resp.StatusCode, jsonOf(t, resp))
+	}
+	got := r.queue.batches[len(r.queue.batches)-1]
+	if len(got) != 3 {
+		t.Fatalf("%d jobs", len(got))
+	}
+	if got[0].Voice != 7 || got[0].Consent == nil || got[0].Consent.Version != voices.ConsentVersion {
+		t.Errorf("the first take: voice %d, word %+v", got[0].Voice, got[0].Consent)
+	}
+	for i, n := range got[1:] {
+		if n.Voice != 0 || n.Consent != nil || n.Offer.Kind != catalog.Speech || fmt.Sprint(n.BatchFrames) != fmt.Sprint([]int32{int32(i + 1)}) {
+			t.Errorf("take %d: voice %d, word %+v, kind %s, frames %v", i+1, n.Voice, n.Consent, n.Offer.Kind, n.BatchFrames)
+		}
+	}
+	calls := r.queue.calls()
+	for name, tc := range map[string]struct {
+		body, code string
+		frame      any
+	}{
+		"no word":         {pressWith(`"surface":"site"`, plain, mine), "voice_consent", 1.0},
+		"five takes":      {pressWith(word, plain, plain, plain, plain, plain), "bad_request", nil},
+		"a voice and art": {pressWith(word, plain, frame(testOffer, "key")), "bad_request", 1.0},
+	} {
+		resp := r.post(alice, "/api/batches", nextKey(), tc.body)
+		if m := jsonOf(t, resp); m["error"] != tc.code || m["frame"] != tc.frame {
+			t.Errorf("%s: %d %v", name, resp.StatusCode, m)
+		}
+	}
+	if r.queue.calls() != calls {
+		t.Error("a refused press reached the queue")
+	}
+}

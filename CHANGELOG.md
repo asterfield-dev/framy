@@ -24,6 +24,31 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   the text and $1.87 a million of the audio, at 12.5 a second (about
   $0.085 an hour of speech), so its price before a run is an estimate.
   A voice's name loses its version (Emily, not Emily_v3.1). No migration.
+- **Takes of a voice.** One press of Create can read the same text with up
+  to 4 voices or models, to compare them, as frames compare pictures; in a
+  voice they are called takes ("Дубль" in Russian) in all sixteen
+  languages. The price is the sum of the takes, each take is its own job,
+  and a take can speak with a voice of the person's: `POST /api/batches`
+  takes `custom_voice` on a frame and `voice_consent` on the press. No
+  migration.
+
+### Fixed
+
+- The model picker opens in the voice kind again. It threw on a family
+  whose one variant names one language and the others none (Eleven: Flash
+  v2 English, v4 none), so nothing opened on v0.1.0-alpha.15.
+- A voice model with one voice or none shows no voice field, chip or label
+  on its take; the stage showed "The model’s own" where there was nothing to
+  choose.
+- A voice being made shows the player's bars with a wave running along
+  them on the stage, in the library and in the viewer, not the frame and
+  dots of a picture; with reduced motion the bars stand still.
+- The file chooser of a voice offers sounds alone, the voice to clone; a
+  photo or a clip dropped or pasted there is refused with the line on
+  sounds. The other kinds keep their lists.
+- The samples of a voice that failed to load are asked again a minute
+  later, not on every render: the page asked for them without end and
+  never settled.
 
 ## v0.1.0-alpha.15 - 2026-12-02
 

@@ -20,8 +20,9 @@ import (
 
 // The most frames one press makes, as the composer offers them.
 const (
-	maxImageFrames = 6
-	maxVideoFrames = 4
+	maxImageFrames  = 6
+	maxVideoFrames  = 4
+	maxSpeechFrames = 4
 )
 
 // batchRequest is the body of POST /api/batches: the frames of one press of
@@ -34,8 +35,11 @@ type batchRequest struct {
 	Surface string `json:"surface"`
 	// ShownUSD is the price of the whole press the person saw, as in POST
 	// /api/jobs: the sum of the frames that are not free, needed when one is.
-	ShownUSD *float64     `json:"shown_usd"`
-	Frames   []batchFrame `json:"frames"`
+	ShownUSD *float64 `json:"shown_usd"`
+	// VoiceConsent is the person's word for the takes of a voice that speak
+	// with a voice of theirs, as in POST /api/jobs.
+	VoiceConsent string       `json:"voice_consent"`
+	Frames       []batchFrame `json:"frames"`
 }
 
 // batchFrame is one result the press makes, with its own model, payer and
@@ -49,6 +53,9 @@ type batchFrame struct {
 	Prompt    *string `json:"prompt"`
 	Inputs    []int64 `json:"inputs"`
 	Continues int64   `json:"continues"`
+	// CustomVoice is a voice the person keeps that this take speaks with,
+	// as in POST /api/jobs.
+	CustomVoice int64 `json:"custom_voice"`
 }
 
 // batchJSON is the answer of POST /api/batches.
@@ -197,7 +204,7 @@ func decodeBatch(r *http.Request) (batchRequest, *apiError) {
 	case len(req.Frames) == 0:
 		return req, badRequest("frames", "frames are needed")
 	case len(req.Frames) > maxImageFrames:
-		return req, badRequest("frames", fmt.Sprintf("at most %d pictures or %d videos at once", maxImageFrames, maxVideoFrames))
+		return req, badRequest("frames", fmt.Sprintf("at most %d pictures, %d videos or %d voices at once", maxImageFrames, maxVideoFrames, maxSpeechFrames))
 	case req.ShownUSD != nil && (math.IsNaN(*req.ShownUSD) || *req.ShownUSD < 0):
 		return req, badRequest("shown_usd", "shown_usd is the price shown, in dollars")
 	}
@@ -218,6 +225,7 @@ func frameRun(req batchRequest, f batchFrame) createRequest {
 	run := createRequest{
 		Offer: f.Offer, Prompt: req.Prompt, Settings: f.Settings, Inputs: req.Inputs,
 		Pay: f.Pay, Surface: req.Surface, Continues: f.Continues,
+		CustomVoice: f.CustomVoice, VoiceConsent: req.VoiceConsent,
 	}
 	if f.Prompt != nil {
 		run.Prompt = *f.Prompt
@@ -228,17 +236,20 @@ func frameRun(req batchRequest, f batchFrame) createRequest {
 	return run
 }
 
-// checkFrames refuses a press of pictures and videos together, and more
-// videos than a press makes.
+// checkFrames refuses a press of more than one kind, and more videos or
+// voices than a press makes.
 func checkFrames(runs []prepared) *apiError {
 	kind := runs[0].n.Offer.Kind
 	for i, run := range runs {
 		if run.n.Offer.Kind != kind {
-			return badRequest("frames", "the frames of a press are all pictures or all videos").with("frame", i)
+			return badRequest("frames", "the frames of a press are all pictures, all videos or all voices").with("frame", i)
 		}
 	}
 	if kind == catalog.Video && len(runs) > maxVideoFrames {
 		return badRequest("frames", fmt.Sprintf("at most %d videos at once", maxVideoFrames))
+	}
+	if kind == catalog.Speech && len(runs) > maxSpeechFrames {
+		return badRequest("frames", fmt.Sprintf("at most %d voices at once", maxSpeechFrames))
 	}
 	return nil
 }

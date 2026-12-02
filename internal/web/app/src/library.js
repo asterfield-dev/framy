@@ -9,7 +9,7 @@ import { anim, morph, opt, placeSegs, leadSeg, motion, OUT, DUR, LOOP } from "./
 import { t, lang, fmtNum, fmtSecs, fmtRel, fmtDay, fmtWhen } from "./i18n.js";
 import { api, isFinal, outsOf } from "./api.js";
 import { C, vname, famLogo, lg, show, SICON, SHOWN, VOICES, factEl, ratioNum, ratioOfSize } from "./catalog.js";
-import { S, reopenText } from "./state.js";
+import { S, reopenText, frt } from "./state.js";
 import { failure } from "./errors.js";
 import { known, priceEl, priceText, onPrices, sumOf, knownTotal, needTotal } from "./price.js";
 import { thumbMedia } from "./clips.js";
@@ -18,7 +18,7 @@ import { isGif, gifView, gifButton } from "./gif.js";
 import { grounding } from "./ground.js";
 import { openSheet, closeSheets, toast, ask, layer, goBack, inHistory, takeEntry } from "./ui.js";
 import { view, B, actRow, ticking, renderStage, refit, VOICE_RATIO } from "./stage.js";
-import { voicePlayer, waveBars, nameOf as voiceOf } from "./voice.js";
+import { voicePlayer, voiceWait, waveBars, nameOf as voiceOf } from "./voice.js";
 import { showLink } from "./link.js";
 import { runOfJob, runOfBatch, frameRun, again, removeJob, signIn, closeMini, shownOf, onLeave, copyPrompt, refreshMe } from "./run.js";
 
@@ -404,6 +404,8 @@ function cover(j) {
     return h("span", { class: "cover" }, kids);
   }
   const wait = j.status === "queued" || j.status === "running", stop = j.status === "cancelled";
+  // A voice on its way: the bars of its player in a wave, not a picture's frame.
+  if (wait && j.kind === "speech") return h("span", { class: "cover none wait voice" }, voiceWait(j.id, 24), h("span", { class: "c" }, ic("speech"), h("b", {}, said(j))));
   return h("span", { class: "cover none" + (wait ? " wait" : " fail") }, h("i"), h("i"), h("i"), h("i"),
     h("span", { class: "c" }, ic(wait ? "clock" : stop ? "stop" : "warn"), h("b", {}, said(j))));
 }
@@ -700,6 +702,9 @@ function ratioOf(j) {
   const f = j.inputs?.[0];
   return f?.width && f?.height ? f.width / f.height : j.kind === "video" ? 16 / 9 : 1;
 }
+// A voice on its way keeps its wave while the viewer is drawn again for it, so the wave never restarts.
+let waiting = null;
+const waitOf = (j) => (waiting?._id === j.id ? waiting : (waiting = Object.assign(h("div", { class: "vwait" }, voiceWait(j.id)), { _id: j.id })));
 // The result, or the frame with what the run is at, as on the stage but without the dots.
 function mediaOf(j, v) {
   const res = v.res;
@@ -717,6 +722,7 @@ function mediaOf(j, v) {
     return h("div", { class: "vbox vfit zoom" }, ph, gif || el, big, gif ? gifButton(gif) : null);
   }
   const st = v.status || h("div", { class: "c" }, ic(j.kind), h("b", {}, t("lib.gone")));
+  if (j.kind === "speech" && !v.fail) return h("div", { class: "jbox vfit vw" }, waitOf(j), st);
   return h("div", { class: "jbox vfit" + (v.fail ? " failed" : "") }, h("i"), h("i"), h("i"), h("i"), st);
 }
 // The largest box of the run's shape that fits beside (or, on a phone, over) what it says.
@@ -845,7 +851,7 @@ function framePicks(p) {
     const sub = frameRun(p, f), j = sub.job, r = j?.status === "done" ? outsOf(j)[sub.k] : null;
     const src = r ? r.thumb?.url || (r.url && !r.content_type?.startsWith("video/") ? r.url : "") : "";
     const pick = () => { if (V.f === f) return; setRun(V.j, f); setPath("/r/" + V.id, "replace", V.pushed ? { lib: 1 } : null); fill(); };
-    return h("button", { type: "button", "aria-pressed": String(f === V.f), "aria-label": t("fr.n", { n: fmtNum(f + 1) }), onclick: pick },
+    return h("button", { type: "button", "aria-pressed": String(f === V.f), "aria-label": frt("n", { n: fmtNum(f + 1) }, p.kind), onclick: pick },
       src ? h("img", { src, alt: "" }) : ic(j && (j.status === "failed" || j.status === "cancelled") ? "warn" : p.kind));
   }));
 }

@@ -212,3 +212,76 @@ func valueNames(obj string) (map[string]bool, bool) {
 	}
 	return out, true
 }
+
+// TestTakesSayWhatFramesSay checks the lines of a voice's takes against the
+// frames' they stand for (frt in state.js picks one by the kind): every
+// web.take.<k> has its web.fr.<k> with the same {placeholders} in every
+// language, and every frt("<k>", {…}) names a line both have, with the
+// values its English line asks for.
+func TestTakesSayWhatFramesSay(t *testing.T) {
+	holes := regexp.MustCompile(`\{(\w+)\}`)
+	names := func(s string) string {
+		var out []string
+		for _, h := range holes.FindAllStringSubmatch(s, -1) {
+			out = append(out, h[1])
+		}
+		return strings.Join(out, ",")
+	}
+	takes := 0
+	for _, key := range i18n.Keys() {
+		k, ok := strings.CutPrefix(key, "web.take.")
+		if !ok {
+			continue
+		}
+		takes++
+		if !i18n.Has("web.fr." + k) {
+			t.Errorf("web.take.%s stands for no web.fr.%s", k, k)
+			continue
+		}
+		for _, lang := range i18n.Codes() {
+			if a, b := names(i18n.T(lang, "web.fr."+k)), names(i18n.T(lang, key)); a != b {
+				t.Errorf("%s: web.take.%s fills {%s}, web.fr.%s {%s}", lang, k, b, k, a)
+			}
+		}
+	}
+	if takes == 0 {
+		t.Fatal("no web.take.* lines")
+	}
+	call := regexp.MustCompile(`\bfrt\("([a-z0-9_]+)"(?:\s*,\s*\{([^{}]*)\})?`)
+	files, err := filepath.Glob("app/src/*.js")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no app sources: %v", err)
+	}
+	calls := 0
+	for _, path := range files {
+		src, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range call.FindAllStringSubmatch(string(src), -1) {
+			calls++
+			for _, key := range []string{"web.fr." + m[1], "web.take." + m[1]} {
+				if !i18n.Has(key) {
+					t.Errorf("%s: frt(%q) has no %s", path, m[1], key)
+				}
+			}
+			passed, ok := valueNames(m[2])
+			if !ok {
+				continue
+			}
+			for _, h := range holes.FindAllStringSubmatch(i18n.T("en", "web.take."+m[1]), -1) {
+				if !passed[h[1]] {
+					t.Errorf("%s: frt(%q) leaves {%s} unfilled", path, m[1], h[1])
+				}
+			}
+			for k := range passed {
+				if !strings.Contains(i18n.T("en", "web.take."+m[1]), "{"+k+"}") {
+					t.Errorf("%s: frt(%q) gets {%s}, which its line does not have", path, m[1], k)
+				}
+			}
+		}
+	}
+	if calls < 20 {
+		t.Errorf("only %d calls of frt found", calls)
+	}
+}
