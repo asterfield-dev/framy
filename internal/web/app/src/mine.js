@@ -16,19 +16,23 @@ import { readSound, soundTypeOk, takeClip } from "./clips.js";
 const SRC = [10, 30], SAID_MAX = 30;
 
 /* GET /api/voices: read once signed in, again after a change. S.mine is
-   null before, {off: true} where framy keeps no voices. */
+   null before, {off: true} where framy keeps no voices or could not say,
+   and a read that failed is asked again a minute later, not on every draw. */
 let reading = null;
+const RETRY_MS = 60e3;
 export function needMine(then) {
-  if (!S.signed || S.mine || reading) return;
-  reading = api("/api/voices").then((r) => { S.mine = { voices: r.voices || [], version: r.consent_version || "", text: r.consent_text || "", phrases: r.consent_phrases || [] }; },
-    (e) => { if (e.status === 503) S.mine = { off: true, voices: [] }; })
-    .finally(() => { reading = null; then?.(); });
+  if (!S.signed || reading || S.mine && !(S.mine.until && Date.now() > S.mine.until)) return;
+  reading = api("/api/voices").then((r) => {
+    S.mine = { voices: r.voices || [], version: r.consent_version || "", text: r.consent_text || "", phrases: r.consent_phrases || [] };
+    then?.();
+  }, (e) => { S.mine = { off: true, voices: [], until: e.status === 503 ? 0 : Date.now() + RETRY_MS }; })
+    .finally(() => { reading = null; });
 }
 export const forgetMine = () => { S.mine = null; S.myVoice = {}; S.word = false; };
 // The wording and the version the server sent with a refusal (422 voice_consent) replace the ones read.
 export function newWording(b) {
   if (!b?.consent_version) return;
-  S.mine = { ...(S.mine || { voices: [], phrases: [] }), off: false, version: b.consent_version, text: b.consent_text || S.mine?.text || "" };
+  S.mine = { ...(S.mine || { voices: [], phrases: [] }), off: false, until: 0, version: b.consent_version, text: b.consent_text || S.mine?.text || "" };
 }
 
 
