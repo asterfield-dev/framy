@@ -291,11 +291,11 @@ func (c *Client) Do(ctx context.Context, req Request, out any) error {
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
 		if ctx.Err() != nil {
-			return stopped(req, ctx.Err(), c.base.Host)
+			return stopped(req, ctx.Err(), c.hostOf(req.Path))
 		}
 		if errors.Is(err, context.DeadlineExceeded) || isTimeout(err) {
 			return &Error{Code: agentapi.ErrNetwork, Method: req.Method, Path: routeOf(req.Path), Err: err,
-				Message: fmt.Sprintf("%s did not finish its answer to %s %s in time", c.base.Host, req.Method, routeOf(req.Path))}
+				Message: fmt.Sprintf("%s did not finish its answer to %s %s in time", c.hostOf(req.Path), req.Method, routeOf(req.Path))}
 		}
 		return &Error{Status: resp.StatusCode, Code: agentapi.ErrBadResponse, Method: req.Method, Path: routeOf(req.Path), Err: err,
 			Message: fmt.Sprintf("the answer of %s %s could not be read: %v", req.Method, routeOf(req.Path), err)}
@@ -429,19 +429,19 @@ func (c *Client) send(ctx context.Context, req Request, timeout time.Duration) (
 		if err != nil {
 			if rctx.Err() != nil {
 				cancel()
-				return nil, nil, stopped(req, rctx.Err(), c.base.Host)
+				return nil, nil, stopped(req, rctx.Err(), c.hostOf(req.Path))
 			}
 			wait := backoff(attempt)
 			if idem && attempt < attempts && fits(wait) {
 				if err := c.sleep(rctx, wait); err != nil {
 					cancel()
-					return nil, nil, stopped(req, err, c.base.Host)
+					return nil, nil, stopped(req, err, c.hostOf(req.Path))
 				}
 				continue
 			}
 			cancel()
 			return nil, nil, &Error{Code: agentapi.ErrNetwork, Method: req.Method, Path: routeOf(req.Path), Err: err,
-				Message: fmt.Sprintf("no answer from %s: %v", c.base.Host, unwrapURLError(err))}
+				Message: fmt.Sprintf("no answer from %s: %v", c.hostOf(req.Path), unwrapURLError(err))}
 		}
 		if resp.StatusCode < 300 {
 			return resp, cancel, nil
@@ -455,7 +455,7 @@ func (c *Client) send(ctx context.Context, req Request, timeout time.Duration) (
 		if retry && attempt < attempts && wait <= maxRetryAfter && fits(wait) {
 			if err := c.sleep(rctx, wait); err != nil {
 				cancel()
-				return nil, nil, stopped(req, err, c.base.Host)
+				return nil, nil, stopped(req, err, c.hostOf(req.Path))
 			}
 			continue
 		}
@@ -527,6 +527,17 @@ func (c *Client) target(req Request) (string, string, error) {
 		u.RawQuery = q.Encode()
 	}
 	return u.String(), tok, nil
+}
+
+// hostOf is the host a request goes to: the server's, or a presigned
+// link's own, so a message about the bucket does not name framy.
+func (c *Client) hostOf(path string) string {
+	if strings.HasPrefix(path, "https://") || strings.HasPrefix(path, "http://") {
+		if u, err := url.Parse(path); err == nil && u.Host != "" {
+			return u.Host
+		}
+	}
+	return c.base.Host
 }
 
 // backoff is the wait before attempt n+1 when the server named none:

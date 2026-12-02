@@ -625,15 +625,15 @@ func (q *Queue) insert(ctx context.Context, tx pgx.Tx, n New, status Status) (in
 	err := tx.QueryRow(ctx, `
 		INSERT INTO job (user_id, surface, chat_id, message_id, dedupe_key, offer_id, model_id, provider, kind,
 		                 prompt, settings, free, status, estimate_usd, estimate, currency, fx_rate, fx_date, queued_at, stack,
-		                 batch, batch_frames)
+		                 batch, batch_frames, deliver, request_digest)
 		VALUES ($1, $2, NULLIF($3::bigint, 0), NULLIF($4::bigint, 0), NULLIF($5, ''), $6, $7, $8, $9,
 		        $10, $11, $12, $13, $14, $15, $16, $17, $18::date, CASE WHEN $13 = 'queued' THEN now() END, $19,
-		        NULLIF($20, ''), $21::int4[])
+		        NULLIF($20, ''), $21::int4[], $22, NULLIF($23, ''))
 		ON CONFLICT (dedupe_key) DO NOTHING
 		RETURNING id`,
 		n.UserID, n.Surface, n.ChatID, n.MessageID, n.DedupeKey, n.Offer.ID, n.Offer.ModelID, n.Offer.Provider, n.Offer.Kind,
 		n.Prompt, settings, n.Free, status, estimateUSD, n.Estimate, currency, fxRate, fxDate, q.cfg.Stack,
-		n.Batch, n.BatchFrames).Scan(&id)
+		n.Batch, n.BatchFrames, n.Deliver, n.RequestDigest).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = tx.QueryRow(ctx, `SELECT id FROM job WHERE dedupe_key=$1`, n.DedupeKey).Scan(&id)
 		return id, false, err

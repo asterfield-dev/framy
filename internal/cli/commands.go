@@ -36,6 +36,7 @@ func init() {
 		sheetCmd,
 		openCmd,
 		skillCmd,
+		updateCmd,
 		doctorCmd,
 		configCmd,
 		versionCmd,

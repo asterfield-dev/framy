@@ -50,3 +50,27 @@ func TestASumShowsWhatTheDiscountTakesOffTheWhole(t *testing.T) {
 		t.Errorf("%+v", s)
 	}
 }
+
+// A discount every part has is the sum's, exactly; a sum of free variants
+// is free.
+func TestASumKeepsTheDiscountItsPartsShare(t *testing.T) {
+	part := Estimate{USD: 0.07, MaxUSD: 0.07, Kind: Exact, Discount: 0.3, ListUSD: 0.1, ListMaxUSD: 0.1}
+	for n := 1; n <= 4; n++ {
+		parts := make([]Estimate, n)
+		for i := range parts {
+			parts[i] = part
+		}
+		if s := Sum(parts...); s.Discount != 0.3 {
+			t.Errorf("%d parts: discount %v", n, s.Discount)
+		}
+	}
+	if s := Sum(part, Estimate{USD: 0.1, MaxUSD: 0.1, Kind: Exact}); s.Discount == 0.3 || s.Discount <= 0 {
+		t.Errorf("a part without the discount: %v", s.Discount)
+	}
+	if s := Sum(Estimate{Kind: Exact, Free: true}, Estimate{Kind: Exact, Free: true}); !s.Free {
+		t.Errorf("%+v", s)
+	}
+	if s := Sum(Estimate{Kind: Exact, Free: true}, Estimate{USD: 0.1, MaxUSD: 0.1, Kind: Exact}); s.Free {
+		t.Errorf("%+v", s)
+	}
+}

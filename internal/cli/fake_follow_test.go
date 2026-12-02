@@ -39,6 +39,24 @@ type fakeFollow struct {
 	shortBy int64
 	// scanLimit ends a page of GET runs?status= after this many runs.
 	scanLimit int
+	// afterList runs under the lock after each GET runs?status=.
+	afterList func()
+	// streamRefusal answers GET events.
+	streamRefusal *fakeRefusal
+	// failPollsFrom answers GET runs?ids= 503 from this poll on.
+	failPollsFrom int
+	// stallStreams streams send nothing after their start until closed.
+	stallStreams int
+	// stallDownloads downloads send half the file, then nothing until
+	// closed.
+	stallDownloads int
+	// downloadDelay is the time before a download answers.
+	downloadDelay time.Duration
+	// clock, when set, moves on by tickAdvance at each tick of a stream,
+	// which then pings every tick: the wait's time passes as the stream
+	// goes.
+	clock       *fakeClock
+	tickAdvance time.Duration
 
 	// sheetBusy answers POST sheets busy, with a Retry-After, this many
 	// times before it draws; -1 always.
@@ -59,10 +77,11 @@ type fakeFollow struct {
 	polls     int                     // GET runs?ids=
 	gets      int                     // GET runs/{id}
 	downloads map[int64]int           // GET of each file's link
+	lists     []string                // the queries of GET runs?status=
+	ranges    []string                // the Range of each download that had one
 	// lastSheetAsk is when POST sheets was last asked, lastDownload when a
 	// file that is not a sheet was last fetched.
 	lastSheetAsk, lastDownload time.Time
-	lists                      []string // the queries of GET runs?status=
 }
 
 func (f *fake) routeFollow(mux *http.ServeMux) {
@@ -130,6 +149,9 @@ func (f *fake) step(fr *fakeRun) {
 			continue
 		}
 		switch {
+		case status == agentapi.StatusDone && fr.fails[i] == agentapi.ErrExpired:
+			j.Status = agentapi.StatusExpired
+			j.Error = &agentapi.Error{Code: agentapi.ErrExpired, Message: "the provider did not finish in time"}
 		case status == agentapi.StatusDone && fr.fails[i] != "":
 			j.Status = agentapi.StatusFailed
 			j.Error = &agentapi.Error{Code: fr.fails[i], Message: "the provider refused the job"}
@@ -261,6 +283,12 @@ func (f *fake) handleEvents(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusBadRequest, agentapi.Error{Code: agentapi.ErrBadRequest, Field: "ids"})
 		return
 	}
+	if f.runs.streamRefusal != nil {
+		refusal := *f.runs.streamRefusal
+		f.mu.Unlock()
+		refusal.write(w)
+		return
+	}
 	if n := f.runs.tooManyStreams; n != 0 {
 		if n > 0 {
 			f.runs.tooManyStreams--
@@ -280,7 +308,12 @@ func (f *fake) handleEvents(w http.ResponseWriter, r *http.Request) {
 	if drop {
 		f.runs.dropStreams--
 	}
+	stall := f.runs.stallStreams > 0
+	if stall {
+		f.runs.stallStreams--
+	}
 	tick := cmpOr(f.runs.tick, 2*time.Millisecond)
+	clock, advance := f.runs.clock, f.runs.tickAdvance
 	f.mu.Unlock()
 
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -293,6 +326,11 @@ func (f *fake) handleEvents(w http.ResponseWriter, r *http.Request) {
 		return true
 	}
 	if !flush("retry: 3000\n\n") {
+		return
+	}
+	if stall {
+		// A connection that died on the way: nothing more comes.
+		<-r.Context().Done()
 		return
 	}
 	sent := map[int64]int64{}
@@ -311,7 +349,7 @@ func (f *fake) handleEvents(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		f.mu.Unlock()
-		if n%3 == 2 {
+		if n%3 == 2 || clock != nil {
 			b.WriteString(": ping\n\n")
 		}
 		if !flush(b.String()) || all || drop {
@@ -321,6 +359,9 @@ func (f *fake) handleEvents(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case <-time.After(tick):
+		}
+		if clock != nil {
+			clock.advance(advance)
 		}
 		f.mu.Lock()
 		for _, fr := range runs {
@@ -365,6 +406,10 @@ func (f *fake) handleRuns(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.runs.polls++
+	if f.runs.failPollsFrom > 0 && f.runs.polls >= f.runs.failPollsFrom {
+		reply(w, http.StatusServiceUnavailable, agentapi.Error{Code: agentapi.ErrUnavailable, Message: "framy is restarting"})
+		return
+	}
 	out := agentapi.Runs{Runs: []agentapi.Run{}}
 	for _, fr := range f.runsOf(ids) {
 		if f.runs.polls > 1 {
@@ -407,6 +452,9 @@ func (f *fake) listRuns(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	reply(w, http.StatusOK, out)
+	if f.runs.afterList != nil {
+		f.runs.afterList()
+	}
 }
 
 func (f *fake) handleRun(w http.ResponseWriter, r *http.Request) {
@@ -460,7 +508,8 @@ func (f *fake) handleCancel(w http.ResponseWriter, r *http.Request) {
 	reply(w, http.StatusOK, fr.view())
 }
 
-// handleDownload is the bucket: a file by its signed link, no token.
+// handleDownload is the bucket: a file by its signed link, no token, and
+// the bytes from a Range's first on.
 func (f *fake) handleDownload(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -477,19 +526,54 @@ func (f *fake) handleDownload(w http.ResponseWriter, r *http.Request) {
 		f.runs.sheetLinkFails--
 		fails = true
 	}
+	stall := f.runs.stallDownloads > 0 && ok && !fails
+	if stall {
+		f.runs.stallDownloads--
+	}
+	rng := r.Header.Get("Range")
+	if rng != "" {
+		f.runs.ranges = append(f.runs.ranges, rng)
+	}
+	delay := f.runs.downloadDelay
 	f.mu.Unlock()
+	if delay > 0 {
+		time.Sleep(delay)
+	}
 	switch {
 	case r.Header.Get("Authorization") != "":
 		http.Error(w, "a presigned link takes no token", http.StatusBadRequest)
+		return
 	case !ok:
 		http.Error(w, "<Error><Code>NoSuchKey</Code></Error>", http.StatusNotFound)
+		return
 	case fails || r.URL.Query().Get("X-Amz-Signature") == "":
 		http.Error(w, "<Error><Code>AccessDenied</Code><Message>Request has expired</Message></Error>", http.StatusForbidden)
-	default:
-		w.Header().Set("Content-Type", file.contentType)
-		w.Header().Set("Content-Length", strconv.Itoa(len(file.data)))
-		_, _ = w.Write(file.data)
+		return
 	}
+	data, from := file.data, 0
+	if v, ok := strings.CutPrefix(rng, "bytes="); ok {
+		first, _, _ := strings.Cut(v, "-")
+		n, err := strconv.Atoi(first)
+		if err != nil || n >= len(data) {
+			w.Header().Set("Content-Range", "bytes */"+strconv.Itoa(len(data)))
+			http.Error(w, "<Error><Code>InvalidRange</Code></Error>", http.StatusRequestedRangeNotSatisfiable)
+			return
+		}
+		from = n
+	}
+	w.Header().Set("Content-Type", file.contentType)
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)-from))
+	if from > 0 {
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, len(data)-1, len(data)))
+		w.WriteHeader(http.StatusPartialContent)
+	}
+	if stall {
+		_, _ = w.Write(data[from : from+(len(data)-from)/2])
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+		return
+	}
+	_, _ = w.Write(data[from:])
 }
 
 // handleSheet is POST sheets as #79 answers it: 409 job_active for a run

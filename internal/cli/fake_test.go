@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -315,6 +316,9 @@ type fakeClock struct {
 
 func (c *fakeClock) Now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.now }
 
+// advance moves the clock on, as time passing while a stream goes.
+func (c *fakeClock) advance(d time.Duration) { c.mu.Lock(); defer c.mu.Unlock(); c.now = c.now.Add(d) }
+
 func (c *fakeClock) Sleep(ctx context.Context, d time.Duration) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -336,6 +340,12 @@ type harness struct {
 	term   bool
 	goos   string
 	opened []string
+	// exe is the binary's path, "" for /opt/framy/bin/framy; version is
+	// the build's, "" for v0.1.0-alpha.12.
+	exe, version string
+	// lookPath is what PATH finds as framy, "" for /opt/framy/bin/framy
+	// and "-" for nothing.
+	lookPath string
 	// stdin is what the command reads on stdin, unless stdinFile is set;
 	// stdout, when set, takes the output in place of the result's buffer.
 	stdin     string
@@ -344,9 +354,10 @@ type harness struct {
 	// noHome runs without $HOME and without the test's folders, as a
 	// sandbox does: the CLI has no folder of its own.
 	noHome bool
-	// heartbeat is Env.Heartbeat; rand is Env.Rand.
-	heartbeat time.Duration
-	rand      io.Reader
+	// heartbeat is Env.Heartbeat, streamIdle Env.StreamIdle, rand Env.Rand.
+	heartbeat  time.Duration
+	streamIdle time.Duration
+	rand       io.Reader
 }
 
 func newHarness(t *testing.T) *harness {
@@ -389,6 +400,13 @@ func (h *harness) run(args ...string) result {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	exe, version := h.exe, h.version
+	if exe == "" {
+		exe = "/opt/framy/bin/framy"
+	}
+	if version == "" {
+		version = "v0.1.0-alpha.12"
+	}
 	var stdout io.Writer = &out
 	if h.stdout != nil {
 		stdout = h.stdout
@@ -404,7 +422,7 @@ func (h *harness) run(args ...string) result {
 		Stderr:     &errb,
 		Getenv:     func(k string) string { return h.env[k] },
 		Terminal:   h.term,
-		Build:      Build{Version: "v0.1.0-alpha.12", Commit: "abc1234", Date: "2026-12-01T00:00:00Z"},
+		Build:      Build{Version: version, Commit: "abc1234", Date: "2026-12-01T00:00:00Z"},
 		GOOS:       h.goos,
 		GOARCH:     "arm64",
 		Home:       h.home,
@@ -413,14 +431,23 @@ func (h *harness) run(args ...string) result {
 		Now:        h.clock.Now,
 		Sleep:      h.clock.Sleep,
 		Hostname:   func() (string, error) { return "MacBook-Pro.local", nil },
-		Executable: func() (string, error) { return "/opt/framy/bin/framy", nil },
-		LookPath:   func(string) (string, error) { return "/opt/framy/bin/framy", nil },
+		Executable: func() (string, error) { return exe, nil },
+		LookPath: func(string) (string, error) {
+			switch h.lookPath {
+			case "":
+				return "/opt/framy/bin/framy", nil
+			case "-":
+				return "", exec.ErrNotFound
+			}
+			return h.lookPath, nil
+		},
 		OpenURL: func(goos, link string) error {
 			h.opened = append(h.opened, link)
 			return nil
 		},
-		Heartbeat: h.heartbeat,
-		Rand:      h.rand,
+		Heartbeat:  h.heartbeat,
+		StreamIdle: h.streamIdle,
+		Rand:       h.rand,
 	}
 	if h.noHome {
 		env.Paths, env.Home = nil, ""

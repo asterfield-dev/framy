@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/cli/client"
@@ -114,4 +115,60 @@ func (x *Exec) keyOf(server string, req client.Request, same any) (dir, hash str
 		return "", "", err
 	}
 	return p.Keys(), hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// runRecord is where a run of a command keeps what outlives the command:
+// its Idempotency-Key, kept while the outcome is unknown, and what its last
+// dry run showed. Both live under the hash of POST runs with what makes two
+// runs of the command the same (sameRun). A CLI without a cache folder
+// keeps neither, and its record is the zero one.
+type runRecord struct {
+	keys, shown, hash string
+}
+
+func (x *Exec) runRecord(c *client.Client, req client.Request, same any) runRecord {
+	dir, hash, err := x.keyOf(c.Base(), req, same)
+	if err != nil || dir == "" {
+		return runRecord{}
+	}
+	p, err := x.Paths()
+	if err != nil {
+		return runRecord{}
+	}
+	return runRecord{keys: dir, shown: p.Shown(), hash: hash}
+}
+
+// keptKey says the key of an unknown outcome is kept for the run, and when
+// it was made: a run of the command may have started then.
+func (r runRecord) keptKey(now time.Time) (time.Time, bool) {
+	if r.hash == "" {
+		return time.Time{}, false
+	}
+	_, made, ok := config.KeptKey(r.keys, r.hash, now, agentapi.IdempotencyKeyLife)
+	return made, ok
+}
+
+// keepShown keeps what a dry run showed, for agentapi.IdempotencyKeyLife.
+func (r runRecord) keepShown(s agentapi.Shown, now time.Time) {
+	if r.hash != "" {
+		_ = config.KeepShown(r.shown, r.hash, s, now)
+	}
+}
+
+// keptShown is what the last dry run of the command showed, and when.
+func (r runRecord) keptShown(now time.Time) (agentapi.Shown, time.Time, bool) {
+	var s agentapi.Shown
+	if r.hash == "" {
+		return s, time.Time{}, false
+	}
+	made, ok := config.KeptShown(r.shown, r.hash, now, agentapi.IdempotencyKeyLife, &s)
+	return s, made, ok
+}
+
+// forgetShown forgets what the dry run showed, once the run it showed
+// started.
+func (r runRecord) forgetShown() {
+	if r.hash != "" {
+		_ = config.ForgetKey(r.shown, r.hash)
+	}
 }

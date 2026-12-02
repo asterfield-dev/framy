@@ -438,7 +438,8 @@ func TestAPlanThatChangedIsShownAndTheSameCommandPricesItAgain(t *testing.T) {
 		h.f.runs.startRefusal = &fakeRefusal{status: http.StatusConflict, body: agentapi.Error{Code: agentapi.ErrPriceChanged, Plan: &agentapi.Plan{Model: "alibaba/wan-3.0"}}}
 	})
 	e := h.run("again", ids(src)[0], "--no-wait").failed(t, agentapi.ExitMoney, agentapi.ErrPriceChanged)
-	if e["hint"] != "framy again "+ids(src)[0]+" --no-wait" || e["plan"] == nil {
+	// The hint is the same command as a dry run, never the command itself.
+	if e["hint"] != "framy again "+ids(src)[0]+" --no-wait --dry-run" || e["plan"] == nil {
 		t.Errorf("error %v", e)
 	}
 }

@@ -16,6 +16,7 @@ package agentapi
 import (
 	"encoding/json"
 	"reflect"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -165,21 +166,22 @@ const (
 // or the CLI answers is declared here, so ExitCode maps it and a test sees
 // it. The four device codes follow RFC 8628.
 const (
-	ErrUnsupportedField = "unsupported_field" // the model has no such field; Field, SupportedBy
-	ErrBadValue         = "bad_value"         // the model does not take the value; Field, Allowed or Min and Max
-	ErrUnknownModel     = "unknown_model"     // no shown model has this id or short id
-	ErrNoPayer          = "no_payer"          // no source the person has can pay for this run; Sources
-	ErrPayerChanged     = "payer_changed"     // the run would now be paid by another source, offer or key; Plan
-	ErrNotForAgents     = "not_for_agents"    // a cli token on a route outside CLIRoutes
-	ErrCLITooOld        = "cli_too_old"       // Meta.MinCLI is newer than the client
-	ErrInspectFirst     = "inspect_first"     // CLI only: the model's current card was not shown on this machine; Card
-	ErrRateLimited      = "rate_limited"      // CLI only: a plain-text 429 of the limiter, after Retry-After
-	ErrNetwork          = "network"           // CLI only: no answer, a reset, or a timeout of the connection
-	ErrUsage            = "usage"             // CLI only: a flag or an argument is wrong
-	ErrWaitTimeout      = "wait_timeout"      // CLI only: the wait ended and runs go on; CLIError.Runs
-	ErrCancelled        = "cancelled"         // a job was cancelled, by the person or the agent
-	ErrExpired          = "expired"           // a job ended because the provider did not finish in time
-	ErrNoResults        = "no_results"        // POST sheets: the run ended without a file to show
+	ErrUnsupportedField = "unsupported_field"      // the model has no such field; Field, SupportedBy
+	ErrBadValue         = "bad_value"              // the model does not take the value; Field, Allowed or Min and Max
+	ErrUnknownModel     = "unknown_model"          // no shown model has this id or short id
+	ErrNoPayer          = "no_payer"               // no source the person has can pay for this run; Sources
+	ErrPayerChanged     = "payer_changed"          // the run would now be paid by another source, offer or key; Plan
+	ErrNotForAgents     = "not_for_agents"         // a cli token on a route outside CLIRoutes
+	ErrCLITooOld        = "cli_too_old"            // Meta.MinCLI is newer than the client
+	ErrInspectFirst     = "inspect_first"          // CLI only: the model's current card was not shown on this machine; Card
+	ErrRateLimited      = "rate_limited"           // CLI only: a plain-text 429 of the limiter, after Retry-After
+	ErrNetwork          = "network"                // CLI only: no answer, a reset, or a timeout of the connection
+	ErrUsage            = "usage"                  // CLI only: a flag or an argument is wrong
+	ErrWaitTimeout      = "wait_timeout"           // CLI only: the wait ended and runs go on; CLIError.Runs
+	ErrCancelled        = "cancelled"              // a job was cancelled, by the person or the agent
+	ErrExpired          = "expired"                // a job ended because the provider did not finish in time
+	ErrNoResults        = "no_results"             // a run ended without a file: Run.Error, and POST sheets of it
+	ErrKeyReused        = "idempotency_key_reused" // POST runs: the Idempotency-Key started a run of another request
 
 	// The CLI's own, for what it meets before the server or without an
 	// answer of framy's.
@@ -189,6 +191,13 @@ const (
 	ErrCredentialsUnsafe = "credentials_unsafe" // CLI only: the token file is readable by others; the person makes it 0600
 	ErrConfigUnreadable  = "config_unreadable"  // CLI only: config.json or the folder of the CLI's files cannot be read
 	ErrLocal             = "local_error"        // CLI only: the CLI failed on this machine, as a file it could not write
+
+	// The server's CLI (CLIRelease). The site answers it on
+	// CLILatestPath when the image carries no builds of the CLI, as a
+	// laptop's go run does not.
+	ErrNoCLIBuild       = "no_cli_build"      // the server carries no build of the CLI, or none for this system
+	ErrDevBuild         = "dev_build"         // CLI only: framy update on a development build, or from a server that runs one
+	ErrChecksumMismatch = "checksum_mismatch" // CLI only: a download differs from the server's checksum or the GitHub Release's, or the Release has none for it
 
 	ErrAuthorizationPending = "authorization_pending"
 	ErrSlowDown             = "slow_down"
@@ -261,6 +270,25 @@ const (
 	// ExtraKeys is the settings framy config takes, with the usage error
 	// for a setting it does not know.
 	ExtraKeys = "keys"
+	// ExtraUpdate is the Update of a framy update that replaced the binary
+	// and then failed at framy skill install.
+	ExtraUpdate = "update"
+	// ExtraLatest is the version the server runs, of dev_build when the
+	// server's is a development build.
+	ExtraLatest = "latest"
+	// ExtraSource is what a checksum_mismatch of framy update compared the
+	// download with: ChecksumServer or ChecksumGitHub.
+	ExtraSource = "source"
+)
+
+// What extra.source of checksum_mismatch says.
+const (
+	// ChecksumServer: the download is not what the server's latest.json
+	// says, a download that went wrong on the way.
+	ChecksumServer = "server"
+	// ChecksumGitHub: the server's build is not the GitHub Release's, or
+	// the Release has no checksum for it.
+	ChecksumGitHub = "github"
 )
 
 // Check is one check of framy doctor: in its data, and in extra.checks
@@ -327,9 +355,13 @@ var exitCodes = map[string]int{
 	ErrCredentialsUnsafe:    ExitPerson,
 	ErrConfigUnreadable:     ExitPerson,
 	ErrLocal:                ExitFailed,
+	ErrNoCLIBuild:           ExitFailed,
+	ErrDevBuild:             ExitPerson,
+	ErrChecksumMismatch:     ExitFailed,
 	ErrCancelled:            ExitFailed,
 	ErrExpired:              ExitFailed,
 	ErrNoResults:            ExitRefused,
+	ErrKeyReused:            ExitUsage,
 	ErrAuthorizationPending: ExitPerson,
 	ErrSlowDown:             ExitUnavailable,
 	ErrAccessDenied:         ExitPerson,
@@ -436,8 +468,13 @@ type Error struct {
 	Min         *float64 `json:"min,omitempty"`
 	Max         *float64 `json:"max,omitempty"`
 	SupportedBy []string `json:"supported_by,omitempty"`
-	// Sources with no_payer: the sources that could pay if connected.
+	// Sources with no_payer: the sources that could pay if connected, or
+	// if the key there were replaced.
 	Sources []string `json:"sources,omitempty"`
+	// Keys with no_payer and free_limit: the person's keys that could pay
+	// the run as asked but cannot now, each with its status (invalid: the
+	// provider refused the key), so the agent can say which to replace.
+	Keys []KeyState `json:"keys,omitempty"`
 	// Plan comes with price_changed and payer_changed: the plan as it is
 	// now, which the CLI shows and does not run.
 	Plan *Plan `json:"plan,omitempty"`
@@ -447,6 +484,13 @@ type Error struct {
 	Interval int `json:"interval,omitempty"`
 	// Extra holds the keys of the body that Error does not name.
 	Extra map[string]json.RawMessage `json:"-"`
+}
+
+// KeyState is a key of the person's that a run passed over.
+type KeyState struct {
+	Source string `json:"source"`
+	Last4  string `json:"last4"`
+	Status string `json:"status"`
 }
 
 type errorFields Error
@@ -652,9 +696,11 @@ const (
 // Line is one line of NDJSON that the CLI prints while it waits (framy
 // wait, and a run without --no-wait). The last line is LineResult: OK with
 // Data, every run done; or not OK with Error, whose code is wait_timeout
-// (Runs still going, exit 7) or the code of the first job that failed. A
-// partial run's result line is not OK and has its Error and, as well, Data:
-// the runs with the files that were made.
+// (Runs still going, or whose files the time cut off, exit 7) or the code
+// of the first job that failed. A partial run's result line is not OK and
+// has its Error and, as well, Data: the runs with the files that were
+// made. A heartbeat's Running are the runs not yet through: going, or
+// their files still downloading.
 type Line struct {
 	Event   string      `json:"event"`
 	Run     *Run        `json:"run,omitempty"`
@@ -664,6 +710,164 @@ type Line struct {
 	Data    []RunResult `json:"data,omitempty"`
 	Error   *CLIError   `json:"error,omitempty"`
 }
+
+// The CLI a server serves (docs/agents.md, Install and updates). The
+// server's image carries a build of the CLI for each of CLITargets, made
+// from the same source and with the same version as the server, and their
+// SHA256SUMS; the site serves them, and the GitHub Release of a version
+// has the same files. A server serves the CLI of its own version only, so a
+// CLI and the API it was installed from are one release.
+const (
+	// CLILatestPath answers a CLIRelease, or 404 ErrNoCLIBuild.
+	CLILatestPath = "/cli/latest.json"
+	// CLIFilesPath is where the files are: /cli/<version>/<name> and
+	// /cli/<version>/SHA256SUMS, for the server's own version only.
+	CLIFilesPath = "/cli/"
+	// CLISums is the checksums' file, in the format of sha256sum.
+	CLISums = "SHA256SUMS"
+	// CLIReleases is where GitHub keeps the files of a release, under
+	// v<version>/: the installer and framy update compare the server's
+	// files with the SHA256SUMS there.
+	CLIReleases = "https://github.com/asterfield-dev/framy/releases/download"
+	// InstallShPath is the installer for macOS and Linux, run as
+	// InstallShCommand; InstallPS1Path the one for Windows, run as
+	// InstallPS1Command. Both are text with the site's SITE_URL and version
+	// written in, 503 without a SITE_URL they can carry.
+	InstallShPath  = "/install.sh"
+	InstallPS1Path = "/install.ps1"
+)
+
+// InstallShCommand is the line that installs framy from site on macOS and
+// Linux: curl -fsSL <site>/install.sh | sh.
+func InstallShCommand(site string) string {
+	return "curl -fsSL " + strings.TrimRight(site, "/") + InstallShPath + " | sh"
+}
+
+// InstallPS1Command is the line that installs framy from site on Windows,
+// in Windows PowerShell 5.1 and PowerShell 7. It first adds TLS 1.2 (3072,
+// a number older .NET has no name for) to what Windows PowerShell 5.1 may
+// use: install.ps1 cannot do that for the irm that fetches it. Every place
+// that gives the Windows line gives this one.
+func InstallPS1Command(site string) string {
+	return "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm " +
+		strings.TrimRight(site, "/") + InstallPS1Path + " | iex"
+}
+
+// MaxReleaseVersion is the longest version a release may have.
+const MaxReleaseVersion = 64
+
+// releaseVersion is semantic versioning without build metadata: what a
+// release tag v<version> names.
+var releaseVersion = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$`)
+
+// IsReleaseVersion says v, without its "v", is the version of a release,
+// which has a GitHub Release: "0.1.0-alpha.12", never "dev". It is the one
+// definition the server, its installers and framy update share; anything
+// else is a development build, or from a server, a bad answer.
+func IsReleaseVersion(v string) bool {
+	return len(v) <= MaxReleaseVersion && releaseVersion.MatchString(v)
+}
+
+// CLITarget is a system the CLI is built for, as GOOS and GOARCH name it.
+type CLITarget struct {
+	OS   string
+	Arch string
+}
+
+// CLITargets are the systems the image carries the CLI for, in the order
+// CLIRelease lists them. The Dockerfile and the CI scripts read them from
+// CLITargetsFile, which go generate writes from this list; a test keeps
+// the file in step.
+//
+//go:generate go run gen_cli_targets.go
+var CLITargets = []CLITarget{
+	{"darwin", "arm64"},
+	{"darwin", "amd64"},
+	{"linux", "amd64"},
+	{"linux", "arm64"},
+	{"windows", "amd64"},
+}
+
+// CLITargetsFile is the file beside this package that lists CLITargets for
+// the Dockerfile and .github/scripts, one "os arch name" a line under a
+// comment: what a shell reads without Go.
+const CLITargetsFile = "cli-targets.txt"
+
+// CLITargetsText is CLITargetsFile's content.
+func CLITargetsText() string {
+	var b strings.Builder
+	b.WriteString("# agentapi.CLITargets, one \"os arch name\" a line, for the Dockerfile and\n")
+	b.WriteString("# .github/scripts. Written by go generate ./internal/agentapi; do not edit.\n")
+	for _, t := range CLITargets {
+		b.WriteString(t.OS + " " + t.Arch + " " + CLIFileName(t.OS, t.Arch) + "\n")
+	}
+	return b.String()
+}
+
+// CLIFileName is the name of the CLI's build for a system:
+// framy-darwin-arm64, framy-windows-amd64.exe.
+func CLIFileName(goos, goarch string) string {
+	name := "framy-" + goos + "-" + goarch
+	if goos == "windows" {
+		name += ".exe"
+	}
+	return name
+}
+
+// CLIRelease is GET CLILatestPath: the version of the CLI the server
+// serves, which is its own, and its builds.
+type CLIRelease struct {
+	// Version is the server's version without its "v" ("0.1.0-alpha.12"),
+	// or "dev" for a development build, which has no GitHub Release.
+	Version string    `json:"version"`
+	Files   []CLIFile `json:"files"`
+	// SumsURL is the SHA256SUMS of the files.
+	SumsURL string `json:"sums_url"`
+}
+
+// CLIFile is the CLI's build for one system.
+type CLIFile struct {
+	OS   string `json:"os"`
+	Arch string `json:"arch"`
+	// Name is CLIFileName(OS, Arch).
+	Name string `json:"name"`
+	// URL is SITE_URL/cli/<version>/<name>.
+	URL    string `json:"url"`
+	SHA256 string `json:"sha256"`
+	Bytes  int64  `json:"bytes"`
+}
+
+// Update is the data of framy update: what it found on the server, and
+// what it did. With --check, or when the server's version is not newer,
+// Updated is false and nothing changed.
+type Update struct {
+	// Server is the server it asked, FRAMY_URL.
+	Server string `json:"server"`
+	// Current is this CLI's version before the update, Latest the
+	// server's.
+	Current string `json:"current"`
+	Latest  string `json:"latest"`
+	// Newer: the server's version is newer than this CLI's.
+	Newer   bool `json:"newer"`
+	Updated bool `json:"updated"`
+	// Path is the binary that was replaced, and SHA256 the new one's.
+	Path   string `json:"path,omitempty"`
+	SHA256 string `json:"sha256,omitempty"`
+	// GitHub is what the check against the GitHub Release found:
+	// GitHubMatch, or GitHubUnreachable, which Notes explains.
+	GitHub string `json:"github,omitempty"`
+	// Skill is the data of the new binary's framy skill install, absent
+	// when that version has no such command (Notes says so).
+	Skill json.RawMessage `json:"skill,omitempty"`
+	// Notes are what the agent should tell the person.
+	Notes []string `json:"notes,omitempty"`
+}
+
+// What Update.GitHub says.
+const (
+	GitHubMatch       = "match"
+	GitHubUnreachable = "unreachable"
+)
 
 // Meta is GET meta.
 type Meta struct {
@@ -902,7 +1106,10 @@ type Input struct {
 }
 
 // FileMeta is what the CLI reads of a local file to price a run before the
-// file is uploaded.
+// file is uploaded. Seconds is left out when the CLI cannot read a clip's
+// length (WebM, MP3): the quote then prices the clip as the shortest the
+// model takes, never as no clip, and the estimate is "from" with a note
+// naming the input. The server measures the file once it is uploaded.
 type FileMeta struct {
 	ContentType string  `json:"content_type"`
 	Bytes       int64   `json:"bytes"`
@@ -934,12 +1141,17 @@ type Shown struct {
 // into the composer's own request; from there it is the same job.
 type RunRequest struct {
 	// Kind is image or video. It may be left out: the server takes the
-	// model's own; a kind the model does not make is bad_value.
+	// model's own; a kind the model does not make is bad_value on kind.
 	Kind   string `json:"kind,omitempty"`
 	Model  string `json:"model"` // id or short id
 	Prompt string `json:"prompt"`
 	Pay    string `json:"pay,omitempty"` // auto when empty
-	// Fields are the vocabulary's, by name. count is one of them.
+	// Fields are the vocabulary's, by name. count is one of them. A value
+	// has its field's JSON type: a number for an integer or a range field
+	// (duration: 8, count: 2), a string for an enum or a text field
+	// (aspect: "16:9", res: "2K"), true or false for a boolean. auto is the
+	// one string duration takes. Any other type is bad_value, with the
+	// values allowed or the range.
 	Fields map[string]any `json:"fields,omitempty"`
 	Inputs []Input        `json:"inputs,omitempty"`
 	// Continue is the video this run goes on from: on the model and the
@@ -985,9 +1197,13 @@ type ResolvedField struct {
 // Plan is what a run would be: the answer of POST quote, and the plan of a
 // run.
 type Plan struct {
-	Model  string          `json:"model"`
-	Kind   string          `json:"kind"`
-	Payer  Payer           `json:"payer"`
+	Model string `json:"model"`
+	Kind  string `json:"kind"`
+	Payer Payer  `json:"payer"`
+	// Fields are the fields of the run's offer that the run sends, each
+	// with its value and where it came from (you, default, input,
+	// derived, free_plan). Unused are the offer's other fields: framy
+	// sends nothing for them, and the provider decides them.
 	Fields []ResolvedField `json:"fields"`
 	Unused []string        `json:"unused,omitempty"`
 	Inputs []Input         `json:"inputs,omitempty"`
@@ -998,8 +1214,11 @@ type Plan struct {
 	// the model makes them in one call, more where it does not.
 	Count int `json:"count"`
 	Jobs  int `json:"jobs"`
-	// Refusal is why the run would be refused now, when it would; the plan
-	// is still given so the agent sees what to change.
+	// Refusal is why the run would be refused now, when the reason is who
+	// pays (a code of exit 4: free_limit, free_closed, not_free, no_payer,
+	// no_connection, connection_invalid); the plan is still given, with the
+	// payer it would have been, so the agent sees what to change. A refusal
+	// of a field, a value or an input answers the quote itself.
 	Refusal *Error `json:"refusal,omitempty"`
 	// CardVersion is the model's card version this plan was made against.
 	CardVersion string `json:"card_version"`
@@ -1008,7 +1227,9 @@ type Plan struct {
 // Quote is the answer of POST quote.
 type Quote struct {
 	Plan Plan `json:"plan"`
-	// Compare is the same run on each model asked, in the order asked.
+	// Compare is the same run on each model asked, in the order asked, at
+	// most 20. A model that cannot take the run has a plan of the model,
+	// the count and the refusal alone. Compare does not go with Continue.
 	Compare []Plan `json:"compare,omitempty"`
 }
 
@@ -1046,10 +1267,15 @@ const (
 	ChargeBilled   = "billed"   // the provider's bill
 	ChargeEstimate = "estimate" // the provider said nothing; USD is the estimate, labelled as one
 	ChargeUnknown  = "unknown"  // neither is known; USD is absent
+	// ChargeAtLeast: a run's, when some of its jobs' cost is known and some
+	// is not; USD is the sum of those known, the least the run cost.
+	ChargeAtLeast = "at_least"
 )
 
 // Charge is what a run or a job cost and who paid. A run's is the sum of
-// its jobs'; its Kind is the least certain of theirs.
+// its jobs'; its Kind is the least certain of theirs, at_least where some
+// are known and some are not. Last4 is the key the job was sent with, absent
+// where framy did not record it.
 type Charge struct {
 	Source string   `json:"source"`
 	Last4  string   `json:"last4,omitempty"`
