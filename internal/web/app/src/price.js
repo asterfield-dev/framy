@@ -26,7 +26,10 @@ const recall = (map, k) => { const v = map.get(k); if (v !== undefined) { map.de
 // them asks for none. Named here: the price's tests bundle this file without the catalog.
 const NO_PRICE = new Set(["seed", "negative_prompt", "negativePrompt"]);
 const priceSettings = (s = {}) => Object.fromEntries(Object.entries(s).filter(([k]) => !NO_PRICE.has(k)));
-export const keyOf = (it) => JSON.stringify([it.offer, it.pay || "", priceSettings(it.settings), it.files || [], it.inputs || [], it.continues || 0, it.prompt ? it.prompt.length : 0]);
+// A voice is priced by its words (bytes for Fish, a Han character as two for
+// Qwen), so its text is in the key as a short hash of it with its length.
+const hashOf = (s) => { let x = 0x811c9dc5; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 0x01000193); return (x >>> 0).toString(36) + ":" + s.length; };
+export const keyOf = (it) => JSON.stringify([it.offer, it.pay || "", priceSettings(it.settings), it.files || [], it.inputs || [], it.continues || 0, it.prompt ? hashOf(it.prompt) : 0]);
 export const known = (it) => recall(cache, keyOf(it));
 // What a run on a key costs: its own answer, else that of the same run with no
 // payer named, which the prices beside a choice ask for. The server prices the

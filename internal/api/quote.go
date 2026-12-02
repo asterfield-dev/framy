@@ -316,6 +316,9 @@ func (a *API) quoteOne(r *http.Request, user int64, rd quoteReads, it quoteItem)
 		wrong = checkGIF(offer, settings)
 	}
 	if wrong == nil {
+		wrong = checkSpeech(m, offer, it.Prompt, settings)
+	}
+	if wrong == nil {
 		wrong = checkInputs(m, offer, count)
 	}
 	if wrong == nil {

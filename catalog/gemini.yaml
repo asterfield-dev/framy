@@ -226,10 +226,13 @@ models:
     name: Gemini 3.8 Flash TTS
     input_modalities: [text]
     supported_parameters:
-      voice: &gemini_voices
+      # voice is required: Gemini has no voice of its own, so a run that
+      # names none is refused when it is created (docs/design.md, Voice).
+      voice: &gemini_voice
         type: enum
-        values: [Zephyr, Puck, Charon, Kore, Fenrir, Leda, Orus, Aoede, Callirrhoe, Autonoe, Enceladus, Iapetus, Umbriel, Algieba, Despina, Erinome, Algenib, Rasalgethi, Laomedeia, Achernar, Alnilam, Schedar, Gacrux, Pulcherrima, Achird, Zubenelgenubi, Vindemiatrix, Sadachbia, Sadaltager, Sulafat]
-      second_voice: *gemini_voices
+        required: true
+        values: &gemini_voices [Zephyr, Puck, Charon, Kore, Fenrir, Leda, Orus, Aoede, Callirrhoe, Autonoe, Enceladus, Iapetus, Umbriel, Algieba, Despina, Erinome, Algenib, Rasalgethi, Laomedeia, Achernar, Alnilam, Schedar, Gacrux, Pulcherrima, Achird, Zubenelgenubi, Vindemiatrix, Sadachbia, Sadaltager, Sulafat]
+      second_voice: &gemini_second_voice {type: enum, values: *gemini_voices}
       instructions: {type: text}
     pricing:
       - {billable: input_text, unit: token, cost_usd: 0.0000005, dated: [{from: 2027-01-01, cost_usd: 0.000001}]}
@@ -240,8 +243,8 @@ models:
     name: Gemini 3.8 Flash-Lite TTS
     input_modalities: [text]
     supported_parameters:
-      voice: *gemini_voices
-      second_voice: *gemini_voices
+      voice: *gemini_voice
+      second_voice: *gemini_second_voice
       instructions: {type: text}
     pricing:
       - {billable: input_text, unit: token, cost_usd: 0.0000005, dated: [{from: 2027-01-01, cost_usd: 0.000001}]}

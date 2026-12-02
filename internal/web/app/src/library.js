@@ -8,7 +8,7 @@ import { $, $$, h, ic, isWide, isPhone, keepFocus, markOf, findMark } from "./do
 import { anim, morph, opt, placeSegs, leadSeg, motion, OUT, DUR, LOOP } from "./motion.js";
 import { t, lang, fmtNum, fmtSecs, fmtRel, fmtDay, fmtWhen } from "./i18n.js";
 import { api, isFinal, outsOf } from "./api.js";
-import { C, vname, famLogo, lg, show, SICON, SHOWN, factEl, ratioNum, ratioOfSize } from "./catalog.js";
+import { C, vname, famLogo, lg, show, SICON, SHOWN, VOICES, factEl, ratioNum, ratioOfSize } from "./catalog.js";
 import { S, reopenText } from "./state.js";
 import { failure } from "./errors.js";
 import { known, priceEl, priceText, onPrices, sumOf, knownTotal, needTotal } from "./price.js";
@@ -17,7 +17,8 @@ import { player } from "./player.js";
 import { isGif, gifView, gifButton } from "./gif.js";
 import { grounding } from "./ground.js";
 import { openSheet, closeSheets, toast, ask, layer, goBack, inHistory, takeEntry } from "./ui.js";
-import { view, B, actRow, ticking, renderStage, refit } from "./stage.js";
+import { view, B, actRow, ticking, renderStage, refit, VOICE_RATIO } from "./stage.js";
+import { voicePlayer, waveBars, nameOf as voiceOf } from "./voice.js";
 import { showLink } from "./link.js";
 import { runOfJob, runOfBatch, frameRun, again, removeJob, signIn, closeMini, shownOf, onLeave, copyPrompt, refreshMe } from "./run.js";
 
@@ -227,9 +228,10 @@ function pruneTiles() {
   for (const j of L.jobs) { live.add(j.id); if (j.batch) live.add("b:" + j.batch); }
   for (const k of TILES.keys()) if (!live.has(k)) TILES.delete(k);
 }
+// The bars of a voice's tile, the same for the same run.
 function kinds() {
   return h("div", { class: "seg", role: "radiogroup", "aria-label": t("lib.show"), "data-seg": "lib" },
-    [["all", "grid", t("lib.all")], ["image", "image", t("lib.images")], ["video", "video", t("lib.videos")]].map(([k, i, label]) =>
+    [["all", "grid", t("lib.all")], ["image", "image", t("lib.images")], ["video", "video", t("lib.videos")], ["speech", "speech", t("lib.voices")]].map(([k, i, label]) =>
       opt({ key: "lib", v: k, on: L.kind === k, pick: () => setKind(k) }, h("span", { class: "row" }, ic(i), label))));
 }
 function setKind(k) {
@@ -346,7 +348,7 @@ function days(list) {
 const dayEl = (g) => h("section", { class: "lday" }, h("h2", { "data-k": "ld-" + g.k }, dayName(g.d)), h("div", { class: "libgrid" }, g.runs.map((e) => (e.batch ? pressTile(e.jobs) : tile(e.jobs[0])))));
 
 const nameOf = (id) => String(id || "").split("/").pop();
-const coverOf = (j) => { const r = outsOf(j)[0]; return r ? r.thumb?.url || (j.kind === "video" ? "" : r.url || "") : ""; };
+const coverOf = (j) => { const r = outsOf(j)[0]; return r ? r.thumb?.url || (j.kind !== "image" ? "" : r.url || "") : ""; };
 const sigOf = (j) => [j.status, outsOf(j).length, coverOf(j), outsOf(j)[0]?.url ? 1 : 0, j.cost?.label || "", j.error?.class || "", j.retry_at || "", j.prompt].join("|");
 // Where a run stands, or its price once it is done.
 function said(j) {
@@ -380,6 +382,13 @@ function tile(j) {
 }
 function cover(j) {
   const res = outsOf(j)[0], vid = j.kind === "video";
+  // A voice's tile: a still wave, its voice, and its length where framy knows it; the viewer plays it.
+  if (j.status === "done" && res && j.kind === "speech") {
+    const m = C.byId[j.model], v = j.settings?.voice;
+    return h("span", { class: "cover voice" }, h("span", { class: "vwave still", "aria-hidden": "true" }, waveBars(j.id, 24)),
+      h("span", { class: "c" }, ic("speech"), v != null ? h("b", {}, m ? voiceOf(m, v) : String(v)) : null, res.url ? null : h("small", {}, t("lib.gone"))),
+      res.seconds ? h("span", { class: "badge" }, ic("play"), fmtSecs(res.seconds)) : null);
+  }
   if (j.status === "done" && res) {
     const src = coverOf(j), kids = [];
     if (src) {
@@ -469,7 +478,7 @@ function signedOut() {
 function empty() {
   if (L.q) return slim(t("lib.none_q", { q: L.q }), "close", t("lib.reset"), () => { if (Q) Q.input.value = ""; find(""); });
   if (L.failed) return slim(t("lib.none_failed"), "grid", t("lib.show_all"), () => setFailed(false));
-  if (L.kind !== "all") return slim(t(L.kind === "video" ? "lib.none_videos" : "lib.none_images"), "grid", t("lib.show_all"), () => setKind("all"));
+  if (L.kind !== "all") return slim(t(L.kind === "video" ? "lib.none_videos" : L.kind === "speech" ? "lib.none_voices" : "lib.none_images"), "grid", t("lib.show_all"), () => setKind("all"));
   return h("div", { class: "lempty", "data-k": "lempty" }, frame(), h("div", { class: "t" }, h("h2", {}, t("lib.empty_title")), h("p", {}, t("lib.empty_text")),
     h("button", { type: "button", class: "go", onclick: () => { go("create"); if (!isPhone()) $("#prompt").focus(); } }, ic("spark"), t("go.create"))));
 }
@@ -684,6 +693,7 @@ function nav() {
 
 function ratioOf(j) {
   const r = outsOf(j)[V.i] || outsOf(j)[0];
+  if (j.kind === "speech") return VOICE_RATIO;
   if (r?.width && r?.height) return r.width / r.height;
   const s = j.settings || {};
   if (s.size && /x/.test(s.size)) return ratioNum(ratioOfSize(s.size));
@@ -697,6 +707,8 @@ function mediaOf(j, v) {
   if (v.done && res.url) {
     // A video has its own player, with its own whole screen.
     if (res.content_type?.startsWith("video/")) return h("div", { class: "vbox vfit" }, player(res));
+    // A voice plays here with its length, and the text it read is beside it.
+    if (res.content_type?.startsWith("audio/")) return h("div", { class: "vbox vfit sound" }, voicePlayer(res));
     const gif = isGif(res) ? gifView(res, j.prompt || "") : null, el = gif ? gif._img : h("img", { src: res.url, alt: j.prompt || "", decoding: "async" });
     // The thumbnail stands in while the original loads.
     const ph = res.thumb?.url ? h("img", { class: "ph", src: res.thumb.url, alt: "" }) : null;
@@ -725,6 +737,8 @@ addEventListener("resize", () => { if (viewerOpen()) size(); });
 function itemOf(j) {
   const ids = (j.inputs || []).filter((f) => f.url).map((f) => f.id), it = { offer: j.offer, pay: j.free ? "free" : "key", settings: j.settings || {}, files: [] };
   if (ids.length) it.inputs = ids;
+  // A voice again is priced by its text.
+  if (j.kind === "speech") it.prompt = j.prompt || "";
   return it;
 }
 const ready = (it) => !!known(it) && !S.busy;
@@ -952,7 +966,8 @@ addEventListener("resize", () => { if (FULL) FULL.strip.scrollLeft = dirOf() * F
 const WHERE = new Set(["mini_app", "dm", "group", "guest"]);
 function facts(j) {
   const s = j.settings || {}, out = [];
-  for (const n of SHOWN) if (s[n] != null && s[n] !== "") out.push(factEl([SICON[n] || "info", show(n, s[n], s)]));
+  const m = C.byId[j.model];
+  for (const n of SHOWN) if (s[n] != null && s[n] !== "") out.push(factEl([SICON[n] || "info", VOICES.has(n) && m ? voiceOf(m, s[n]) : show(n, s[n], s)]));
   const when = fmtWhen(Date.parse(j.created_at));
   const where = WHERE.has(j.surface) ? t("view.where_" + j.surface) : "";
   return [out.length ? h("div", { class: "facts vfacts" }, out) : null, h("p", { class: "vwhen" }, when, where ? h("br") : null, where)];

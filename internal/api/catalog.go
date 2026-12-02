@@ -40,8 +40,6 @@ func (c *catalogCache) get(ctx context.Context, store Store, now time.Time) ([]c
 	if err != nil {
 		return nil, nil, time.Time{}, err
 	}
-	// The site shows no voice yet: its voices come with their picker (#116).
-	models = catalog.OfKinds(models, catalog.Image, catalog.Video)
 	synced, err := store.CatalogSyncedAt(ctx)
 	if err != nil {
 		return nil, nil, time.Time{}, err
@@ -148,6 +146,9 @@ type traitsJSON struct {
 	PicksLength *catalog.Length      `json:"picks_length,omitempty"`
 	Continue    bool                 `json:"continue,omitempty"`
 	Faces       string               `json:"faces,omitempty"`
+	// Speaking is what a voice model speaks, how it takes the language and
+	// how long a voice it makes, from the overlay.
+	Speaking *catalog.Speaking `json:"speaking,omitempty"`
 }
 
 // catalogOfferJSON is the model at one provider.
@@ -174,6 +175,9 @@ type catalogOfferJSON struct {
 	// same tier on its provider; absent until one of them has enough runs
 	// to say.
 	TypicalSeconds int `json:"typical_seconds,omitempty"`
+	// TextLimit is the longest text, in characters, a voice run of the offer
+	// takes (catalog.TextLimit); absent for a picture or a video.
+	TextLimit int `json:"text_limit,omitempty"`
 }
 
 // freeJSON is the free allowance: how many runs of each kind a window
@@ -249,6 +253,7 @@ func catalogBody(models []catalog.Model, lang string, typical map[string]int, wo
 			Traits: traitsJSON{
 				Effort: m.Traits.Effort, References: m.Traits.References, SourceVideo: m.Traits.SourceVideo,
 				PicksLength: m.Traits.PicksLength, Continue: m.Traits.Continue, Faces: m.Traits.Faces,
+				Speaking: m.Traits.Speaking,
 			},
 			Offers: make([]catalogOfferJSON, 0, len(m.Offers)),
 		}
@@ -260,6 +265,7 @@ func catalogBody(models []catalog.Model, lang string, typical map[string]int, wo
 				ID: of.ID, Provider: of.Provider, ProviderModelID: of.ProviderModelID,
 				InputModalities: nonNilStrings(of.InputModalities), Params: of.Params, Defaults: catalog.Defaults(of, 0),
 				Discount: sharedDiscount(of.Routes), Inputs: catalog.InputsOf(m, of), TypicalSeconds: typical[of.ID],
+				TextLimit: catalog.TextLimit(m, of),
 			}
 			if oj.Params == nil {
 				oj.Params = map[string]catalog.Param{}

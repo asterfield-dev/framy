@@ -201,9 +201,9 @@ type Config struct {
 	// Voices is nil while framy keeps no voices: the voice routes answer
 	// 503.
 	Voices Voices
-	// VoiceRuns lets a run of a voice model through POST /api/jobs and the
-	// agent API. Off, such an offer is unknown_offer, as it is until the
-	// site and the CLI show voices (#116, #117).
+	// VoiceRuns lets a run of a voice model through the agent API. Off,
+	// such an offer is unknown_offer there, as it is until the CLI shows
+	// voices (#117). The site runs voices either way (#116).
 	VoiceRuns bool
 	// Sharing is nil without the bot's flow: sharing answers 503.
 	Sharing Sharing

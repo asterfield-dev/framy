@@ -509,7 +509,8 @@ const shared = new Map();
 const NOSHARE = new Set(["video/webm", "image/svg+xml"]);
 export const canShare = (res) => {
   const tg = S.tg;
-  return !!tg && typeof tg.shareMessage === "function" && !!tg.isVersionAtLeast?.("8.0") && !!res && !NOSHARE.has(res.content_type);
+  // A voice is not shared into a chat: the bot and the chats run no voice (docs/design.md, Voice).
+  return !!tg && typeof tg.shareMessage === "function" && !!tg.isVersionAtLeast?.("8.0") && !!res && !NOSHARE.has(res.content_type) && !res.content_type?.startsWith("audio/");
 };
 let sharing = false;
 export async function share(res, btn) {

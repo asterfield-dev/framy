@@ -1172,3 +1172,54 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
   .agp th, .agp td {padding: 0; background: none;}
   .agp td {margin-top: 2px;}
 }
+
+/* Voices (docs/design.md, Voice). The count of a text against its limit sits in the prompt's corner. */
+.pcount {position: absolute; inset-inline-end: 10px; bottom: 8px; font: 700 15px/1 var(--display); letter-spacing: .02em; font-variant-numeric: tabular-nums; color: var(--muted); pointer-events: none;}
+.pcount.near {color: var(--soft);}
+.pcount.over {color: var(--ink); background: var(--line); padding: 3px 5px;}
+#pwrap:has(> .pcount:not([hidden])) textarea#prompt {padding-bottom: 32px;}
+/* A voice in the form: its name opens the sheet of voices, and its sample plays beside it. */
+.vfield {display: flex; gap: var(--gap); min-width: 0;}
+.vchoose {flex: 1; min-width: 0; min-height: var(--row); padding: 6px 12px; display: flex; align-items: center; gap: 8px; background: var(--deep); font-weight: 600;}
+.vchoose .vn {min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+.vchoose small {min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--muted);}
+.vchoose > .ic {margin-inline-start: auto;}
+.vplay {flex: none; width: var(--row); min-height: var(--row); display: grid; place-items: center; background: var(--deep);}
+.vplay.on {background: var(--ink); color: var(--field);}
+.vplay:disabled, .vplay.none {color: var(--line);}
+.sfield {position: relative; display: flex; min-width: 0;}
+.sfield select {flex: 1; min-width: 0; height: var(--row); padding: 0 40px 0 12px; background: var(--deep); font-weight: 600; appearance: none; -webkit-appearance: none;}
+.sfield > .ic {position: absolute; inset-inline-end: 12px; top: 15px; pointer-events: none;}
+[dir="rtl"] .sfield select {padding: 0 12px 0 40px;}
+/* The sheet of voices: a search and the languages, then a row a voice. */
+.vtools {display: flex; gap: var(--gap); position: sticky; top: 0; z-index: 2; padding-bottom: 8px; background: var(--field);}
+.vlang {position: relative; flex: 0 1 220px; min-width: 0; display: flex; align-items: center; background: var(--deep);}
+.vlang > .ic {position: absolute; inset-inline-start: 12px; pointer-events: none; color: var(--muted);}
+.vlang select {width: 100%; min-width: 0; height: var(--row); padding: 0 12px 0 36px; appearance: none; -webkit-appearance: none; font-weight: 600;}
+[dir="rtl"] .vlang select {padding: 0 36px 0 12px;}
+.vnote {padding: 4px 2px 10px; font-size: 14px; color: var(--muted); line-height: 1.35;}
+.vrows {display: grid; gap: var(--gap);}
+.vrow {position: relative; display: flex; gap: var(--gap); min-width: 0;}
+.vrow.on::before {content: ""; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 4px; background: var(--ink); z-index: 1;}
+.vpick {flex: 1; min-width: 0; min-height: var(--row); padding: 6px 14px; display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 10px; background: var(--deep);}
+.vpick .vn {font-weight: 600;}
+.vpick small {min-width: 0; overflow-wrap: anywhere; font-size: 12px; color: var(--muted);}
+.vpick .vl2 {margin-inline-start: auto; font-size: 13px; color: var(--soft);}
+.vrows .ghead {margin: 14px 0 4px;}
+.vrows .morebtn {margin-top: 6px;}
+@media (hover: hover) { .vchoose:hover, .vpick:hover, .vplay:not(.on, .none, :disabled):hover {background-color: var(--line);} }
+/* A voice framy made: still bars over the player's own bar, which move while it plays. Stripes and gaps 7 : 4. */
+.vplayer {position: relative; width: 100%; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: #00262B; user-select: none; -webkit-user-select: none; container-type: inline-size;}
+.vplayer > audio {display: none;}
+.vwave {display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 0; padding: 12px 16px; overflow: hidden;}
+.vwave > i {flex: 0 1 7px; height: calc(var(--k, .5) * 70%); min-height: 4px; background: var(--line); transform-origin: 50% 50%;}
+.vplayer.on .vwave > i {background: var(--soft);}
+.vplayer .pbar {position: static;}
+.vplayer.small .vwave {padding: 8px;}
+.vbox.sound {background: transparent;}
+.vbox.sound > .vplayer {position: absolute; inset: 0;}
+.jbox > .vplayer {position: absolute; inset: 0;}
+.li .cover.voice {place-items: stretch;}
+.li .cover.voice .vwave {position: absolute; inset: 0; padding: 18% 12px; opacity: .55;}
+.li .cover.voice .c {position: relative; align-self: center; justify-self: center;}
+.li .cover.voice .c .ic {color: var(--ink);}

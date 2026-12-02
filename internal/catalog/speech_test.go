@@ -540,3 +540,35 @@ func TestGrokVoiceIsOneModelOfTwoOffers(t *testing.T) {
 		t.Errorf("speaking = %+v", sp)
 	}
 }
+
+// Gemini's voice at AI Studio is required (it has none of its own), its
+// second voice is not, and a required setting cannot have a default to fall
+// back on. The longest text of an offer is the cap or the model's own limit.
+func TestGeminiNeedsAVoiceAndTheTextHasALimit(t *testing.T) {
+	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
+	for _, id := range []string{"google/gemini-3.8-flash-tts", "google/gemini-3.8-flash-lite-tts"} {
+		m := modelByID(t, snap, id)
+		var direct Offer
+		for _, of := range m.Offers {
+			if of.Provider == Gemini {
+				direct = of
+			}
+		}
+		if !direct.Params["voice"].Required || direct.Params["second_voice"].Required || len(direct.Params["second_voice"].Values) != 30 {
+			t.Errorf("%s: voice %+v, second voice %+v", id, direct.Params["voice"], direct.Params["second_voice"])
+		}
+		if got := TextLimit(m, direct); got != SpeechTextCap {
+			t.Errorf("%s: limit %d", id, got)
+		}
+	}
+	if got := TextLimit(modelByID(t, snap, "speechify/simba-3.5"), modelByID(t, snap, "speechify/simba-3.5").Offers[0]); got != 2000 {
+		t.Errorf("Simba's limit %d, want its own 2,000", got)
+	}
+	img := modelByID(t, snap, "microsoft/mai-image-2.7-flash")
+	if got := TextLimit(img, img.Offers[0]); got != 0 {
+		t.Errorf("a picture has a text limit %d", got)
+	}
+	if err := (Param{Type: Enum, Values: []any{"a"}, Default: "a", Required: true}).validate("voice", false); err == nil {
+		t.Error("a required setting with a default is taken")
+	}
+}

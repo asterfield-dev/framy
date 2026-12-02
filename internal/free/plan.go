@@ -30,11 +30,17 @@ type limit struct {
 	window time.Duration
 }
 
+// limitOf is the allowance of a kind. The owner's allowance is of images
+// and videos only: a voice has none, and no plan runs one (decide refuses
+// it before a plan is looked for).
 func limitOf(kind catalog.Kind) limit {
-	if kind == catalog.Video {
+	switch kind {
+	case catalog.Video:
 		return limit{VideosPerWindow, VideoWindow}
+	case catalog.Image:
+		return limit{ImagesPerWindow, ImageWindow}
 	}
-	return limit{ImagesPerWindow, ImageWindow}
+	return limit{0, ImageWindow}
 }
 
 // Plan is how one model runs on the allowance: framy's key, one result, and
@@ -228,6 +234,9 @@ func planOf(offer string) (Plan, bool) {
 // check says why the job is not the plan's run, or returns nil. An estimate
 // is needed because the budget is counted from it.
 func (p Plan) check(a jobs.Admission) error {
+	if a.Kind == catalog.Speech || p.Kind == catalog.Speech {
+		return &NotFreeError{Reason: "the free allowance makes no voice"}
+	}
 	if a.Kind != "" && a.Kind != p.Kind {
 		return &NotFreeError{Reason: fmt.Sprintf("%s makes %ss, not %ss", a.Offer, p.Kind, a.Kind)}
 	}

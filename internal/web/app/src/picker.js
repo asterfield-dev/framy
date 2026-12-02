@@ -4,7 +4,7 @@
 import { $, $$, h, ic, isWide, keepFocus } from "./dom.js";
 import { anim, rise, morph, opt, placeSegs, placeSeg, fly, ticker, EASE, OUT, SPRING, DUR } from "./motion.js";
 import { t, fmtNum, fmtList, byName, lang, spaced } from "./i18n.js";
-import { C, PNAME, vname, famText, famLogo, makerLogo, lg, provMark, freePlan, facts, refsOf, framesOf, needsImage, needsVideo, resRangeOf, durRangeOf, union, hasAudio, deprecation, fieldsOf, label } from "./catalog.js";
+import { C, PNAME, vname, famText, famLogo, makerLogo, lg, provMark, freePlan, facts, refsOf, framesOf, needsImage, needsVideo, resRangeOf, durRangeOf, union, hasAudio, deprecation, fieldsOf, label, langName, textLimit } from "./catalog.js";
 import { S, M, images, payOf, keyOk, settings, altItem, misfit, famMisfit, freeTerms, refuses } from "./state.js";
 import { minEl, lowest, need } from "./price.js";
 import { openSheet, closeSheets } from "./ui.js";
@@ -64,7 +64,7 @@ export function openPicker(o) {
   FOR = o;
   S.info = null; S.hover = null; query = "";
   $("#pksearch").value = "";
-  $("#pickTitle").textContent = t(o ? (o.kind === "video" ? "prefs.def_pick_video" : "prefs.def_pick_image") : S.kind === "video" ? "pick.video" : "pick.image");
+  $("#pickTitle").textContent = t(o ? (o.kind === "video" ? "prefs.def_pick_video" : "prefs.def_pick_image") : S.kind === "video" ? "pick.video" : S.kind === "speech" ? "pick.speech" : "pick.image");
   // Built while hidden, so the sheet is laid out once, with its new rows.
   renderSort(false);
   renderPicker({ fresh: true });
@@ -129,7 +129,8 @@ function renderPicker(o = {}) {
   placeSegs($("#picker"));
 }
 
-const perWord = (f) => t(f.kind === "image" ? "pick.per_image" : "pick.per_video");
+// A voice is priced by its text: the one typed, or a thousand characters before there is one.
+const perWord = (f) => t(f.kind === "image" ? "pick.per_image" : f.kind === "speech" ? (S.said ? "pick.per_text" : "pick.per_1k") : "pick.per_video");
 function famPrice(f, id) {
   const free = shown(f).some((v) => freePlan(v.m)), items = shown(f).flatMap((v) => bestItems(v.m));
   if (free) return h("span", { class: "fprice", id }, h("b", {}, t("pay.free")), h("small", {}, minEl(items, { text: (e) => (e.kind === "unknown" ? "" : t("pick.or", { p: priceTextShort(e) })) })));
@@ -214,7 +215,14 @@ function detail(f) {
   const rows = [], plan = freePlan(m), dep = deprecation(m);
   if (vs.length < 2) rows.push(["coin", t("det.price_now"), plan && payOf(m) === "free" ? t("pay.free") : minEl(bestItems(m))]);
   if (plan) rows.push(["ticket", t("det.free"), freeTerms(m)]);
-  if (m.kind === "image") { const refs = refsOf(m); rows.push(["photos", t("det.photos_in"), needsImage(m) ? t("det.photos_need", { n: refs }) : refs ? t("det.up_to", { n: refs }) : t("det.none")]); }
+  if (m.kind === "speech") {
+    const sp = m.traits?.speaking || {}, voices = Math.max(0, ...m.offers.map((o) => o.params.voice?.values?.length || 0)), langs = sp.languages || [];
+    if (voices) rows.push(["speech", t("det.voices"), fmtNum(voices)]);
+    rows.push(["globe", t("det.languages"), langs.length === 1 ? langName(langs[0]) : langs.length ? fmtNum(langs.length) : t("det.lang_text")]);
+    if (m.offers.some((o) => o.params.second_voice)) rows.push(["stack", t("det.two_voices"), t("det.yes")]);
+    const lim = Math.max(0, ...m.offers.map(textLimit));
+    if (lim) rows.push(["edit", t("det.text"), t("fact.chars", { n: fmtNum(lim) })]);
+  } else if (m.kind === "image") { const refs = refsOf(m); rows.push(["photos", t("det.photos_in"), needsImage(m) ? t("det.photos_need", { n: refs }) : refs ? t("det.up_to", { n: refs }) : t("det.none")]); }
   else {
     const fr = framesOf(m), refs = refsOf(m);
     if (fr) rows.push(["frames", t("det.frames"), t(fr > 1 ? "det.first_last" : "det.first")]);
@@ -225,7 +233,8 @@ function detail(f) {
   const r = resRangeOf(m.offers); if (r) rows.push(["res", t("det.resolution"), r[0] === r[1] ? r[0] : `${r[0]} – ${r[1]}`]);
   const ar = union(m, "aspect_ratio"), sz = union(m, "size");
   if (ar.length || sz.length) rows.push(["ratio", t("det.ratios"), ar.length ? (ar.includes("auto") ? t("det.ratios_auto", { n: ar.filter((x) => x !== "auto").length }) : String(ar.length)) : String(sz.length)]);
-  if (m.kind === "video") {
+  if (m.kind === "speech") { /* a voice has no shape, length or count of results to say */ }
+  else if (m.kind === "video") {
     const d = durRangeOf([m]); if (d) rows.push(["clock", t("det.length"), d[0] === d[1] ? t("unit.s", { n: d[0] }) : t("fact.len", { a: d[0], b: d[1] })]);
     rows.push([hasAudio(m) ? "audio" : "mute", t("det.sound"), t(hasAudio(m) ? "det.yes" : "det.no")]);
   } else {

@@ -2,6 +2,7 @@
 package free
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -232,5 +233,28 @@ func TestAMeterCountsWhatIsLeft(t *testing.T) {
 	}
 	if got := (Meter{Used: 7, Limit: 5}).Left(); got != 0 {
 		t.Errorf("left = %d; the allowance cannot be negative", got)
+	}
+}
+
+// A voice is never free (docs/design.md, Free tier): the owner's allowance
+// is of images and videos, whatever offer a voice run names, and a kind
+// with no allowance has no runs.
+func TestAVoiceIsNeverFree(t *testing.T) {
+	var a Allowance
+	for _, offer := range []string{"openrouter:google/gemini-3.8-flash-tts", ImageMAI.Offer} {
+		err := a.decide(context.Background(), nil, jobs.Admission{UserID: 1, Offer: offer, Kind: catalog.Speech}, false)
+		var nf *NotFreeError
+		if !errors.As(err, &nf) {
+			t.Errorf("a voice on %s: %v, want NotFreeError", offer, err)
+		}
+	}
+	if err := ImageMAI.check(jobs.Admission{Offer: ImageMAI.Offer, Kind: catalog.Speech}); err == nil {
+		t.Error("the image plan takes a voice")
+	}
+	if l := limitOf(catalog.Speech); l.runs != 0 {
+		t.Errorf("a voice has %d free runs", l.runs)
+	}
+	if limitOf(catalog.Image).runs != ImagesPerWindow || limitOf(catalog.Video).runs != VideosPerWindow {
+		t.Error("the image and video allowances changed")
 	}
 }
