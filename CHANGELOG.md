@@ -11,6 +11,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.17 - 2026-12-02
+
 ### Added
 
 - **Seed Audio 1.5.** ByteDance's Seed Audio 1.5, on OpenRouter since
