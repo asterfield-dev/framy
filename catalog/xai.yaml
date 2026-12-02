@@ -8,7 +8,7 @@
 # to its model.
 #
 # Sources, read on 2 December 2026 (docs/research/voice/spacexsi.md,
-# sections 0 to 2 and 5): the pricing page and the models page under
+# sections 0 to 3 and 5): the pricing page and the models page under
 # https://docs.grok.com/developers/, the guides to images, video
 # generation, reference-to-video, video editing and extension there, and
 # https://docs.grok.com/openapi.json.
@@ -167,3 +167,37 @@ models:
     skus:
       cents_per_video_output_second_480p: "5"
       cents_per_video_output_second_720p: "7"
+
+  # POST /v1/tts, which has no model field: the model is the endpoint, priced
+  # as grok-tts 1.0 ($15 a million characters). Text of up to 60,000
+  # characters, in which SpaceXSI's tags stay as written (inline [pause],
+  # [laugh], [sigh]…, and wrapping <soft>…</soft>, <whisper>, <slow>…).
+  # SpaceXSI reports no cost for it, so a run is priced by its characters,
+  # tags and spaces among them: its documentation does not say whether the
+  # tags are billed, and a price too low must not be shown (docs/design.md,
+  # Voice).
+  #
+  # voice lists the 28 built-in voices of docs.grok.com's voice page; the
+  # adapter does not hold a voice to this list, so a custom voice's id
+  # (8 lowercase letters and digits, from the console) goes as it is (#114).
+  # language is required by the API: auto, or one of the 20 tags of its TTS
+  # guide, which any voice speaks. format leaves out pcm, mulaw and alaw:
+  # they have no header, so the result could not be played or kept as a
+  # sound. OpenRouter carries 5 of the voices, mp3 and pcm, and a pace.
+  - id: grok-voice-tts-1.0
+    kind: speech
+    name: Grok Voice TTS 1.0
+    input_modalities: [text]
+    supported_parameters:
+      voice:
+        type: enum
+        default: eve
+        values: [ara, eve, leo, rex, sal, carina, zagan, helix, orion, luna, iris, altair, zenith, perseus, helios, lux, kepler, rigel, cosmo, celeste, ursa, sirius, lumen, castor, naksh, atlas, aurora, liora]
+      language:
+        type: enum
+        default: auto
+        values: [auto, en, ar-EG, ar-SA, ar-AE, bn, zh, fr, de, hi, id, it, ja, ko, pt-BR, pt-PT, ru, es-MX, es-ES, tr, vi]
+      response_format: {type: enum, default: mp3, values: [mp3, wav]}
+      speed: {type: range, default: 1, min: 0.7, max: 1.5}
+    pricing:
+      - {billable: input_text, unit: character, cost_usd: 0.000015}

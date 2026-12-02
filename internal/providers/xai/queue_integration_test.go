@@ -317,3 +317,74 @@ func TestTheQueueRunsASpaceXSIVideo(t *testing.T) {
 		t.Errorf("sent %v", sent)
 	}
 }
+
+// A voice in the queue: the audio is kept as the sound it is, and the run
+// is paid at the characters of its text, which SpaceXSI does not report.
+func TestTheQueueRunsASpaceXSIVoice(t *testing.T) {
+	of := modelOf(t, "grok-voice-tts-1.0")
+	pool := testPool(t, of)
+	mp3 := append([]byte("ID3\x04\x00\x00\x00\x00\x00\x00"), make([]byte, 64)...)
+	var mu sync.Mutex
+	var sent map[string]any
+	var path string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &sent)
+		path = r.URL.Path
+		w.Header().Set("Content-Type", "audio/mpeg")
+		_, _ = w.Write(mp3)
+	}))
+	defer srv.Close()
+
+	s := &sink{kept: map[int64][]jobs.Result{}}
+	q := startQueue(t, pool, srv.URL+"/v1", s)
+	ctx := context.Background()
+	text := "Привет, [pause] мир!"
+	estimate := price.Estimate{Offer: of.ID, USD: 0.0003, MaxUSD: 0.0003, Kind: price.About}
+	id, _, err := q.Enqueue(ctx, jobs.New{
+		UserID: person, Surface: jobs.Site, Offer: of, Prompt: text,
+		Settings: map[string]any{"voice": "luna", "language": "ru", "response_format": "mp3"}, Estimate: &estimate,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		stop, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = q.Stop(stop)
+	}()
+
+	j := waitFor(t, q, id)
+	// 20 characters at $15 a million.
+	if j.Status != jobs.Done || j.Submits != 1 || j.ProviderJobID != "" || j.ActualUSD == nil || *j.ActualUSD != 0.0003 {
+		t.Errorf("the voice: %s, %d submits, id %q, actual %v, %s", j.Status, j.Submits, j.ProviderJobID, j.ActualUSD, j.Error)
+	}
+	s.mu.Lock()
+	kept := s.kept[id]
+	s.mu.Unlock()
+	if len(kept) != 1 || kept[0].ContentType != "audio/mpeg" || string(kept[0].Data) != string(mp3) {
+		t.Errorf("kept %v", kept)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if path != "/v1/tts" || sent["text"] != text || sent["voice_id"] != "luna" || sent["language"] != "ru" {
+		t.Errorf("sent %s %v", path, sent)
+	}
+	if got := scalarString(t, pool, `SELECT queue FROM framy.river_job r JOIN framy.job j ON j.river_job_id = r.id WHERE j.id = $1`, id); got != jobs.QueueXAI {
+		t.Errorf("queue %q, want %q", got, jobs.QueueXAI)
+	}
+}
+
+func scalarString(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) string {
+	t.Helper()
+	var s string
+	if err := pool.QueryRow(context.Background(), sql, args...).Scan(&s); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}

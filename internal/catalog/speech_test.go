@@ -456,3 +456,64 @@ func TestOfKindsKeepsTheKindsAsked(t *testing.T) {
 		t.Errorf("voices %v", got)
 	}
 }
+
+// Grok Voice TTS is one model of two offers, SpaceXSI's own and OpenRouter's
+// (#113): the direct one has the 28 voices, the 20 languages and the text of
+// SpaceXSI's tags, OpenRouter's keeps its 5 voices, and both bill $15 a
+// million characters.
+func TestGrokVoiceIsOneModelOfTwoOffers(t *testing.T) {
+	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
+	n := 0
+	for _, m := range snap.Models {
+		if strings.Contains(m.ID, "grok-voice") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d grok voice models, want 1", n)
+	}
+	m := modelByID(t, snap, "x-ai/grok-voice-tts-1.0")
+	if m.Kind != Speech || m.Hidden != "" || len(m.Offers) != 2 {
+		t.Fatalf("%s: kind %s, hidden %q, %d offers", m.ID, m.Kind, m.Hidden, len(m.Offers))
+	}
+	direct, via := offerByID(t, m.Offers, "xai:grok-voice-tts-1.0"), offerByID(t, m.Offers, "openrouter:x-ai/grok-voice-tts-1.0")
+	if direct.Hidden != "" || via.Hidden != "" {
+		t.Errorf("hidden: %q, %q", direct.Hidden, via.Hidden)
+	}
+	values := func(of Offer, name string) []string {
+		p, ok := of.Params[name]
+		if !ok || p.Type != Enum {
+			t.Fatalf("%s has no enum %s", of.ID, name)
+		}
+		var out []string
+		for _, v := range p.Values {
+			out = append(out, v.(string))
+		}
+		return out
+	}
+	voices := values(direct, "voice")
+	if len(voices) != 28 || !slices.Contains(voices, "liora") || !slices.Contains(voices, "eve") {
+		t.Errorf("SpaceXSI's voices: %v", voices)
+	}
+	if got := values(via, "voice"); !slices.Equal(got, []string{"eve", "ara", "rex", "sal", "leo"}) {
+		t.Errorf("OpenRouter's voices: %v", got)
+	}
+	if langs := values(direct, "language"); len(langs) != 21 || langs[0] != "auto" || !slices.Contains(langs, "pt-BR") {
+		t.Errorf("SpaceXSI's languages: %v", langs)
+	}
+	if _, ok := via.Params["language"]; ok {
+		t.Error("OpenRouter's offer has a language setting")
+	}
+	for _, of := range []Offer{direct, via} {
+		if len(of.Routes) != 1 {
+			t.Fatalf("%s has %d routes", of.ID, len(of.Routes))
+		}
+		p := pricesOf(of.Routes[0])[InputText]
+		if p.Unit != UnitCharacter || p.CostUSD != 0.000015 {
+			t.Errorf("%s bills %+v", of.ID, p)
+		}
+	}
+	if sp := m.Traits.Speaking; sp == nil || sp.LanguageFrom != LanguageSetting {
+		t.Errorf("speaking = %+v", sp)
+	}
+}

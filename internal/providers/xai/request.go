@@ -88,6 +88,8 @@ func requestFor(j jobs.Job) (call, error) {
 		}
 	}
 	switch {
+	case j.Kind == catalog.Speech && endpoint == "":
+		return speechRequest(j)
 	case j.Kind == catalog.Image && endpoint == "":
 		return imageRequest(j, model)
 	case j.Kind == catalog.Video && (endpoint == "" || endpoint == videoGenerations):

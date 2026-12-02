@@ -1197,7 +1197,12 @@ models:
   # SpaceXSI: 20 BCP 47 codes in 16 languages by provider.options.xai.language,
   # else detected; every voice speaks any of them (docs.grok.com, read
   # 2 December 2026).
+  #
+  # Two offers of one model: SpaceXSI's own, with its 28 voices, 20 languages,
+  # tags and a text of up to 60,000 characters, and OpenRouter's, with 5
+  # voices, mp3 or pcm and the pace, whose context is 15,000.
   x-ai/grok-voice-tts-1.0:
+    offers: [xai:grok-voice-tts-1.0]
     speaking:
       languages: [ar, bn, de, en, es, fr, hi, id, it, ja, ko, pt, ru, tr, vi, zh]
       language_from: setting

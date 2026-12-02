@@ -14,6 +14,10 @@
 // a link on vidgen.x.ai that needs no key, which the queue's Sink downloads
 // through the dialer that refuses private addresses.
 //
+// A voice is one call too: POST /v1/tts answers with the audio. SpaceXSI
+// reports no cost for it, so the run's cost is framy's own sum, the
+// characters of the text at $15 a million (speech.go).
+//
 // What a run cost is SpaceXSI's own figure, usage.cost_in_usd_ticks, at
 // 10^10 ticks to the dollar. A run moderation stopped is billed too, and its
 // cost is kept.
@@ -42,6 +46,13 @@ const DefaultBase = "https://api.x.ai/v1"
 // DefaultMaxResponse bounds an image's answer: up to ten pictures of 2K in
 // base64.
 const DefaultMaxResponse = 256 << 20
+
+// maxSpeechResponse bounds a voice's answer, the audio itself or its base64.
+// The container has 1 GiB for four workers (docs/design.md, Workers), and a
+// voice is read into memory once: the longest text at the slowest pace in
+// MP3 is under this, and in WAV the text is cut short before it is sent
+// (maxWAVChars).
+const maxSpeechResponse = 128 << 20
 
 // maxSmall bounds an answer that is only JSON about a run: a video's
 // request id, its status, an error.
@@ -83,11 +94,11 @@ func New(cfg Config) *Provider {
 	return &Provider{cfg: cfg}
 }
 
-// Submit runs an image, or starts a video. Everything framy can check is
+// Submit runs an image or a voice, or starts a video. Everything framy can check is
 // checked before the key is asked for, so a run refused for its settings
 // costs nothing.
 func (p *Provider) Submit(ctx context.Context, j jobs.Job) (jobs.Submission, error) {
-	if j.Kind != catalog.Image && j.Kind != catalog.Video {
+	if j.Kind != catalog.Image && j.Kind != catalog.Video && j.Kind != catalog.Speech {
 		return jobs.Submission{}, &jobs.Error{Class: jobs.NoAdapter, Err: fmt.Errorf("framy cannot run a SpaceXSI %s", j.Kind)}
 	}
 	c, err := requestFor(j)
@@ -101,7 +112,12 @@ func (p *Provider) Submit(ctx context.Context, j jobs.Job) (jobs.Submission, err
 	if j.Kind == catalog.Video {
 		return p.startVideo(ctx, key, c)
 	}
-	out, err := p.image(ctx, key, c)
+	var out jobs.Outcome
+	if j.Kind == catalog.Speech {
+		out, err = p.speech(ctx, key, c)
+	} else {
+		out, err = p.image(ctx, key, c)
+	}
 	if err != nil {
 		return jobs.Submission{}, err
 	}
@@ -136,6 +152,12 @@ func (p *Provider) key(ctx context.Context, j jobs.Job) (string, error) {
 // send makes a call with the key. The key goes in a header, never in the
 // URL, which logs keep. The caller reads and closes the answer.
 func (p *Provider) send(ctx context.Context, key, method, path string, body any) (*http.Response, error) {
+	return p.sendAccepting(ctx, key, method, path, body, "application/json")
+}
+
+// sendAccepting is send with the Accept header of the call: a voice answers
+// with the audio, which JSON alone does not ask for.
+func (p *Provider) sendAccepting(ctx context.Context, key, method, path string, body any, accept string) (*http.Response, error) {
 	var rd io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -149,7 +171,7 @@ func (p *Provider) send(ctx context.Context, key, method, path string, body any)
 		return nil, &jobs.Error{Class: jobs.Internal, Err: err}
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", accept)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
