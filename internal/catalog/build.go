@@ -45,6 +45,9 @@ func BuildAfter(prior []Model, up Upstream, files Files, now time.Time) Snapshot
 			// alone would drop OpenRouter's from the picker for an hour.
 			continue
 		}
+		// A hand-written rate that changes on a day shows the one in force
+		// at this sync; a run reads its own (Offer.PricedAt).
+		offer = offer.PricedAt(now)
 		offer.ModelID = o.modelOf(offer)
 		ov := o.Models[offer.ModelID]
 		ov.Exclude = o.excludeOf(offer.ModelID, offer.Provider)
@@ -353,6 +356,15 @@ func applyOverlay(offer Offer, ov ModelOverlay) Offer {
 				}
 			}
 			offer.Routes[i].Prices = prices
+			if len(offer.Routes[i].Schedule) > 0 {
+				schedule := slices.Clone(offer.Routes[i].Schedule)
+				for j, p := range schedule {
+					if unit, ok := h.Units[p.Billable]; ok {
+						schedule[j].Unit = unit
+					}
+				}
+				offer.Routes[i].Schedule = schedule
+			}
 		}
 	}
 	if len(ov.Exclude) == 0 && len(ov.Passthrough) == 0 {

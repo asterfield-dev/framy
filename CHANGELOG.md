@@ -13,6 +13,22 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ### Added
 
+- **Dated prices in the hand-written catalog (#128).** A rate of
+  `catalog/openai.yaml`, `gemini.yaml` or `xai.yaml` can list the rates the
+  provider has announced, each from its day (`dated: [{from: 2027-01-01,
+  cost_usd: …}]`, midnight UTC), and a list out of order or with a day
+  twice stops the start. Gemini 3.8 Flash TTS goes from $0.50 in and
+  $9.00 out per million tokens to $1.00 and $18.00 on 1 January 2027, and
+  Flash-Lite from $0.50 and $6.00 to $1.00 and $12.00, as Google
+  announced. A run is estimated at the rates of the moment it is made,
+  also between midnight and the next hourly sync, which is when the
+  catalog shows the new ones. Its cost is read at the dearest rate in
+  force from its creation to a minute after its request went out, so a
+  run made on 31 December and sent after midnight costs the new rate:
+  Google does not say which moment counts, so framy takes the dearer.
+  Without this a direct run after that day would have been priced and
+  costed at half of Google's bill. No migration: the dated rates are kept
+  with the route.
 - Marks for ElevenLabs, Fish Audio, Mistral, Deepgram and Speechify, which the speech models of OpenRouter name as their makers, and for Meta, whose Muse Image showed none. Muse Image shows Muse's own mark, and an open-weight model whose maker has no mark can show Hugging Face's: both are the overlay's `mark` of a model, which the catalog API gives and the site reads, not a guess from the model's description. A maker's group in the picker is headed by the maker's mark.
 - **SpaceXSI, a fourth provider, on a person's own key (#108).** The
   backend: Grok Imagine Image 2.0 (1K, 1.5K and 2K at low or medium
@@ -91,9 +107,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   text in and audio out, at the catalog's rates; with no usage the job
   keeps its estimate. A key's trouble reads as it does for pictures: no
   billing, a spent balance, a wrong key. Google doubles every 3.8 price on
-  1 January 2027, and the catalog's rates are today's: they are to be
-  changed by hand on that day (#128; a test fails from then on while they
-  stand). Nothing offers a voice to a person yet.
+  1 January 2027, and the catalog holds both rates (#128). Nothing offers a
+  voice to a person yet.
 - **Voices run on OpenRouter (#111).** A voice job goes to
   `POST /api/v1/audio/speech` with its text, voice, speed and direction,
   and its language as the upstream's own option where it takes one

@@ -176,3 +176,36 @@ func TestCheckReadsTheVoices(t *testing.T) {
 		}
 	}
 }
+
+// TestGeminiDirectIsEstimatedAtTheRatesOfItsMoment: Google doubles Gemini
+// 3.8 TTS on 1 January 2027 (catalog/gemini.yaml). The snapshot here was
+// built on 1 December, before the day, as the last sync of 2026 would be;
+// a run made from midnight on is estimated at the new rates all the same,
+// before the next sync shows them. The same model through OpenRouter
+// follows OpenRouter's price, which the sync reads.
+func TestGeminiDirectIsEstimatedAtTheRatesOfItsMoment(t *testing.T) {
+	const english = "Hello there, friend."
+	rise := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		offer       string
+		at          time.Time
+		in, out     float64
+		description string
+	}{
+		{"gemini:gemini-3.8-flash-tts", rise.Add(-time.Second), 0.50e-6, 9e-6, "Flash on 31 December"},
+		{"gemini:gemini-3.8-flash-tts", rise, 1.00e-6, 18e-6, "Flash at midnight"},
+		{"gemini:gemini-3.8-flash-tts", rise.Add(10 * time.Minute), 1.00e-6, 18e-6, "Flash before the first sync of 2027"},
+		{"gemini:gemini-3.8-flash-lite-tts", rise.Add(-time.Second), 0.50e-6, 6e-6, "Flash-Lite on 31 December"},
+		{"gemini:gemini-3.8-flash-lite-tts", rise, 1.00e-6, 12e-6, "Flash-Lite at midnight"},
+		{"openrouter:google/gemini-3.8-flash-tts", rise, 0.50e-6, 9e-6, "OpenRouter's offer, until its sync"},
+	} {
+		t.Run(c.description, func(t *testing.T) {
+			m, of := offer(t, c.offer)
+			e := Of(m, of, Request{Prompt: english, Settings: catalog.Defaults(of, 0), Now: c.at})
+			// 10 tokens of text, 3 s of voice: 75 tokens.
+			if want := 10*c.in + 75*c.out; !nearly(e.USD, want) || !nearly(e.MaxUSD, want) {
+				t.Errorf("estimate $%.8f up to $%.8f, want $%.8f; lines %+v", e.USD, e.MaxUSD, want, e.Lines)
+			}
+		})
+	}
+}

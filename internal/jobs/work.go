@@ -102,6 +102,7 @@ func (q *Queue) work(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
+	j.Offer = j.Offer.PricedDuring(j.CreatedAt, billedBy(j, q.now()))
 	switch j.Status {
 	case Draft:
 		return river.JobCancel(fmt.Errorf("job %d is a draft", id))
@@ -704,4 +705,22 @@ func clip(s string) string {
 		return s
 	}
 	return s[:limit]
+}
+
+// billMargin is how long after the moment billedBy starts from the
+// provider may still take the request: the worker sends it right after it
+// loads the job, and the provider bills at the moment it arrives.
+const billMargin = time.Minute
+
+// billedBy is the last moment the provider can bill the job's request at:
+// soon after it went out, or, before then, soon after now, when this
+// attempt sends it. With the job's creation it bounds the rates an adapter
+// costs the run at (catalog.Offer.PricedDuring): the estimate was made at
+// the creation, and where a dated rate starts in between, the cost is
+// the dearer, as the provider may bill it.
+func billedBy(j Job, now time.Time) time.Time {
+	if j.SubmittedAt != nil {
+		now = *j.SubmittedAt
+	}
+	return now.Add(billMargin)
 }

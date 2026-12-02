@@ -183,6 +183,28 @@ type Price struct {
 	Variant  string  `json:"variant,omitempty" yaml:"variant,omitempty"`
 }
 
+// DatedPrice is a line of a hand-written offer's rates with the day it is
+// billed from: the descriptor's own line has none, and a dated value of it
+// has the day the provider changes the rate (catalog/gemini.yaml: Google
+// doubles Gemini 3.8 TTS on 1 January 2027).
+type DatedPrice struct {
+	// From is the first day of the rate, YYYY-MM-DD, from midnight UTC;
+	// empty for the line the descriptor starts with.
+	From string `json:"from,omitempty"`
+	Price
+}
+
+// fromTime is the moment the line is billed from, zero for the first one.
+// A day that does not parse (only a row saved by hand could hold one) is
+// taken as in force all along, so it is never left out of the dearest.
+func (d DatedPrice) fromTime() time.Time {
+	t, err := time.Parse(time.DateOnly, d.From)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
+}
+
 // Route is a place an offer's request can go. OpenRouter routes an image model
 // to one of several upstream providers, each with its own parameters and
 // price; a video model and a direct provider have one route.
@@ -198,6 +220,13 @@ type Route struct {
 	Params      map[string]Param `json:"params,omitempty"`
 	Passthrough []string         `json:"passthrough,omitempty"`
 	Prices      []Price          `json:"prices,omitempty"`
+	// Schedule is every line of a hand-written offer whose rates change on
+	// a day, each value with the day it is billed from, in order; empty for
+	// any other route. Prices are then the rates in force when the snapshot
+	// was built, and PricedAt and PricedDuring read the schedule, so a run
+	// is priced at the rate of its own time, also between midnight and the
+	// next sync.
+	Schedule []DatedPrice `json:"schedule,omitempty"`
 	// SKUs is OpenRouter's pricing_skus of a video model, kept as published:
 	// the units are not documented, and the estimate reads them.
 	SKUs map[string]string `json:"skus,omitempty"`
@@ -257,6 +286,64 @@ func (of Offer) FreeRoute(now time.Time, images, results int) (Route, bool) {
 		}
 	}
 	return Route{}, false
+}
+
+// PricedAt is the offer with each route's prices those in force at t.
+func (of Offer) PricedAt(t time.Time) Offer { return of.PricedDuring(t, t) }
+
+// PricedDuring is the offer with, on each line of a route, the dearest rate
+// in force at any moment from a to b: a run is billed by the provider at
+// the moment its request arrives, which framy knows only to lie between
+// the two, so a change of rate in between never makes its cost come out
+// low. An offer without a schedule is returned as it is.
+func (of Offer) PricedDuring(a, b time.Time) Offer {
+	if !slices.ContainsFunc(of.Routes, func(r Route) bool { return len(r.Schedule) > 0 }) {
+		return of
+	}
+	if b.Before(a) {
+		a, b = b, a
+	}
+	of.Routes = slices.Clone(of.Routes)
+	for i, r := range of.Routes {
+		if len(r.Schedule) > 0 {
+			of.Routes[i].Prices = pricesDuring(r.Schedule, a, b)
+		}
+	}
+	return of
+}
+
+// pricesDuring reads a schedule: for each line, in the order the lines
+// first appear, the dearest of the value in force at a and of every value
+// that starts after a and by b.
+func pricesDuring(schedule []DatedPrice, a, b time.Time) []Price {
+	type line struct{ billable, unit, variant string }
+	var order []line
+	at := map[line]DatedPrice{}
+	dearest := map[line]float64{}
+	for _, d := range schedule {
+		k := line{d.Billable, d.Unit, d.Variant}
+		cur, seen := at[k]
+		if !seen {
+			order = append(order, k)
+		}
+		from := d.fromTime()
+		switch {
+		case !from.After(a):
+			// In force at a, unless a later value already is.
+			if !seen || !cur.fromTime().After(from) {
+				at[k] = d
+			}
+		case !from.After(b):
+			dearest[k] = max(dearest[k], d.CostUSD)
+		}
+	}
+	out := make([]Price, 0, len(order))
+	for _, k := range order {
+		// Every line starts undated (the descriptor's check), so a value is
+		// in force at a.
+		out = append(out, Price{Billable: k.billable, Unit: k.unit, Variant: k.variant, CostUSD: max(dearest[k], at[k].CostUSD)})
+	}
+	return out
 }
 
 // Discounted reports whether d is a discount framy believes: above zero and

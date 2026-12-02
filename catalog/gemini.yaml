@@ -2,7 +2,9 @@
 #
 # Gemini API models, written by hand: Google publishes no catalog to sync.
 # The form is OpenRouter's for an image endpoint: supported_parameters as
-# enum, range or boolean, and pricing as billable, unit and cost_usd.
+# enum, range or boolean, and pricing as billable, unit and cost_usd. A rate
+# Google has announced a change of lists it under dated, each with the day
+# it is billed from (from, midnight UTC) and its cost_usd, in order.
 # overlay.yaml joins each one to its model.
 #
 # Sources, read on 26 October 2026 and again on 28 October, and for Gemini
@@ -195,13 +197,14 @@ models:
   # at OpenRouter: the overlay joins the two offers.
   #
   # The text goes in, 25 tokens a second of audio comes out, and each is
-  # billed in tokens. Google DOUBLES every 3.8 price on 1 January 2027
+  # billed in tokens. Google doubles every 3.8 price on 1 January 2027
   # (Flash $1.00 in and $18.00 out, Flash-Lite $1.00 and $12.00, per million
-  # tokens). The catalog takes no dated price, so the rates below are today's
-  # and have to be changed on that day (docs/design.md, Voice: a known
-  # follow-up, issue #128); until then a run after 1 January is priced, and
-  # shown, at half of what Google bills. TestGeminiTTSPricesAreDated fails
-  # from that day while these rates stand.
+  # tokens), so each rate is dated. The research notes the day, not the
+  # hour or the time zone; framy takes midnight UTC, which comes before
+  # midnight anywhere west of Greenwich, so in the Americas a run is priced
+  # at the new rate early rather than late. A run is estimated at the rates
+  # of the moment it is made, and its cost is read at the dearer where the
+  # new one starts before Google takes the request (docs/design.md, Voice).
   #
   # Settings: voice is one of the 30 prebuilt voices (the Extended Voice
   # Library and voices of a person's own come with replication, #114).
@@ -228,8 +231,8 @@ models:
       second_voice: *gemini_voices
       instructions: {type: text}
     pricing:
-      - {billable: input_text, unit: token, cost_usd: 0.0000005}
-      - {billable: output_audio, unit: token, cost_usd: 0.000009}
+      - {billable: input_text, unit: token, cost_usd: 0.0000005, dated: [{from: 2027-01-01, cost_usd: 0.000001}]}
+      - {billable: output_audio, unit: token, cost_usd: 0.000009, dated: [{from: 2027-01-01, cost_usd: 0.000018}]}
 
   - id: gemini-3.8-flash-lite-tts
     kind: speech
@@ -240,5 +243,5 @@ models:
       second_voice: *gemini_voices
       instructions: {type: text}
     pricing:
-      - {billable: input_text, unit: token, cost_usd: 0.0000005}
-      - {billable: output_audio, unit: token, cost_usd: 0.000006}
+      - {billable: input_text, unit: token, cost_usd: 0.0000005, dated: [{from: 2027-01-01, cost_usd: 0.000001}]}
+      - {billable: output_audio, unit: token, cost_usd: 0.000006, dated: [{from: 2027-01-01, cost_usd: 0.000012}]}

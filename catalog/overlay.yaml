@@ -1008,10 +1008,9 @@ models:
   # read 2 December 2026: 132 rows for Flash, 103 for Flash-Lite), with
   # Ukrainian added: Google's table omits it, and the owner heard Gemini
   # speak it well (2 December 2026). Google doubles the 3.8 prices on 1
-  # January 2027. The catalog takes no dated price: the OpenRouter offer
-  # shows OpenRouter's price, which the hourly sync follows, and the direct
-  # offer's descriptor (gemini.yaml) holds Google's price of today, to be
-  # changed by hand on that day.
+  # January 2027: the OpenRouter offer shows OpenRouter's price, which the
+  # hourly sync follows, and the direct offer's descriptor (gemini.yaml)
+  # holds both of Google's rates, the new one dated.
   # At most 16,384 output tokens (OpenRouter), 655 s of voice.
   google/gemini-3.8-flash-tts:
     family: {id: gemini-tts, gen: "3.8", tier: flash, label: 3.8 Flash}

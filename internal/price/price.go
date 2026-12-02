@@ -73,7 +73,8 @@ type Request struct {
 	// Sounds is how many reference sounds the run takes. No rate names
 	// them and no bill with one has been seen, so they make it "about".
 	Sounds int
-	// Now decides whether a free variant still runs; time.Now when zero.
+	// Now decides whether a free variant still runs and which of a
+	// hand-written offer's dated rates is in force; time.Now when zero.
 	Now time.Time
 }
 
@@ -122,8 +123,16 @@ type Estimate struct {
 // Most is the most the run can cost: MaxUSD, or USD where nothing is open.
 func (e Estimate) Most() float64 { return math.Max(e.USD, e.MaxUSD) }
 
-// Of estimates a run of the offer of model m.
+// Of estimates a run of the offer of model m, at the rates in force at
+// req.Now: a hand-written rate that changes on a day is read from its
+// schedule, so a run made between midnight and the next sync is priced at
+// the new one.
 func Of(m catalog.Model, of catalog.Offer, req Request) Estimate {
+	now := req.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	of = of.PricedAt(now)
 	if len(of.Routes) == 0 {
 		return Estimate{Offer: of.ID, Kind: Unknown, Unknown: []string{"no route runs the offer"}}
 	}

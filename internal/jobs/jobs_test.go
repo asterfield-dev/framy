@@ -129,3 +129,36 @@ func TestAKeyLookupThatFailedIsTriedAgain(t *testing.T) {
 		t.Error("another internal error is tried again")
 	}
 }
+
+// TestARunIsCostedAtTheDearestRateOfItsSpan: the worker hands the adapter
+// the offer at the dearest rates from the job's creation to a minute after
+// its request goes out, or, before it has gone, after now, when this
+// attempt sends it. A rate that starts later, while a video is polled, is
+// not the run's.
+func TestARunIsCostedAtTheDearestRateOfItsSpan(t *testing.T) {
+	rise := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	of := catalog.Offer{Routes: []catalog.Route{{Schedule: []catalog.DatedPrice{
+		{Price: catalog.Price{Billable: catalog.OutputAudio, Unit: catalog.UnitToken, CostUSD: 1}},
+		{From: "2027-01-01", Price: catalog.Price{Billable: catalog.OutputAudio, Unit: catalog.UnitToken, CostUSD: 2}},
+	}}}}
+	at := func(d time.Duration) *time.Time { x := rise.Add(d); return &x }
+	for _, c := range []struct {
+		name      string
+		made      time.Time
+		submitted *time.Time
+		now       time.Time
+		want      float64
+	}{
+		{"made and taken in 2026", rise.Add(-time.Hour), nil, rise.Add(-50 * time.Minute), 1},
+		{"taken seconds before midnight", rise.Add(-time.Hour), nil, rise.Add(-10 * time.Second), 2},
+		{"taken after midnight", rise.Add(-time.Minute), nil, rise.Add(time.Second), 2},
+		{"sent in 2026, polled in 2027", rise.Add(-time.Hour), at(-50 * time.Minute), rise.Add(time.Hour), 1},
+		{"sent at midnight", rise.Add(-time.Hour), at(0), rise.Add(time.Hour), 2},
+	} {
+		j := Job{CreatedAt: c.made, SubmittedAt: c.submitted, Offer: of}
+		got := j.Offer.PricedDuring(j.CreatedAt, billedBy(j, c.now)).Routes[0].Prices
+		if len(got) != 1 || got[0].CostUSD != c.want {
+			t.Errorf("%s: %+v, want %v", c.name, got, c.want)
+		}
+	}
+}

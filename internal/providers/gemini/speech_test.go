@@ -581,32 +581,36 @@ func TestAThirdSpeakerIsNamedWithItsLine(t *testing.T) {
 	}
 }
 
-// TestGeminiTTSPricesAreDated fails once Google's 1 January 2027 rise has
-// come while the descriptor still holds today's rates: the catalog takes no
-// dated price, and a direct run would be priced, and its cost read, at half
-// of what Google bills. Change the rates in catalog/gemini.yaml and the
-// expectations of this test and TestACostFollowsTheModelAndNeverComesOutLow
-// (Flash $1.00 in and $18.00 out, Flash-Lite $1.00 and $12.00 per million
-// tokens), then remove the guard: issue #128.
-func TestGeminiTTSPricesAreDated(t *testing.T) {
+// TestAVoiceIsCostedAtTheRatesOfItsSpan: Google doubles Gemini 3.8 TTS on
+// 1 January 2027 (catalog/gemini.yaml). The worker gives the adapter the
+// offer at the dearest rates from the job's creation to when Google may
+// take its request (jobs: billedBy), so a run made on 31 December whose
+// request goes out after midnight is costed at the new rate, the one
+// Google bills it at, and a run wholly on one side of the day at that
+// side's.
+func TestAVoiceIsCostedAtTheRatesOfItsSpan(t *testing.T) {
 	rise := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
-	for model, out := range map[string]float64{flashTTS: 9e-6, liteTTS: 6e-6} {
-		prices := pricesOf(offerOf(t, model))
-		var in, got float64
-		for _, p := range prices {
-			switch p.Billable {
-			case "input_text":
-				in = p.CostUSD
-			case "output_audio":
-				got = p.CostUSD
+	for _, c := range []struct {
+		name, model    string
+		made, billedBy time.Time
+		in, out        float64
+	}{
+		{"Flash on 31 December", flashTTS, rise.Add(-time.Hour), rise.Add(-59 * time.Minute), 0.50e-6, 9e-6},
+		{"Flash made before midnight, sent after", flashTTS, rise.Add(-10 * time.Second), rise.Add(50 * time.Second), 1.00e-6, 18e-6},
+		{"Flash on 1 January", flashTTS, rise, rise.Add(time.Minute), 1.00e-6, 18e-6},
+		{"Flash-Lite on 31 December", liteTTS, rise.Add(-time.Hour), rise.Add(-59 * time.Minute), 0.50e-6, 6e-6},
+		{"Flash-Lite made before midnight, sent after", liteTTS, rise.Add(-10 * time.Second), rise.Add(50 * time.Second), 1.00e-6, 12e-6},
+		{"Flash-Lite on 1 January", liteTTS, rise.Add(time.Hour), rise.Add(61 * time.Minute), 1.00e-6, 12e-6},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p, _ := serve(t, reply(200, answerTTS(usageTTS, audioBlock(wavOf, "audio/wav"))))
+			j := speechJob(t, c.model, "Hi", map[string]any{"voice": "Kore"})
+			j.CreatedAt = c.made
+			j.Offer = j.Offer.PricedDuring(c.made, c.billedBy)
+			sub, err := p.Submit(context.Background(), j)
+			if want := 21*c.in + 100*c.out; err != nil || sub.Outcome.CostUSD == nil || !near(*sub.Outcome.CostUSD, want) {
+				t.Errorf("cost %v (%v), want %v", sub.Outcome.CostUSD, err, want)
 			}
-		}
-		if !near(in, 0.5e-6) || !near(got, out) {
-			// The rates were changed: the guard has done its work.
-			continue
-		}
-		if !time.Now().Before(rise) {
-			t.Errorf("%s still holds the rates before Google's rise of 1 January 2027 ($%.2f in, $%.2f out per million tokens): see #128", model, in*1e6, got*1e6)
-		}
+		})
 	}
 }
