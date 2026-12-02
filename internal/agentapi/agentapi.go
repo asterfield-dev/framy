@@ -660,9 +660,11 @@ const (
 // Line is one line of NDJSON that the CLI prints while it waits (framy
 // wait, and a run without --no-wait). The last line is LineResult: OK with
 // Data, every run done; or not OK with Error, whose code is wait_timeout
-// (Runs still going, exit 7) or the code of the first job that failed. A
-// partial run's result line is not OK and has its Error and, as well, Data:
-// the runs with the files that were made.
+// (Runs still going, or whose files the time cut off, exit 7) or the code
+// of the first job that failed. A partial run's result line is not OK and
+// has its Error and, as well, Data: the runs with the files that were
+// made. A heartbeat's Running are the runs not yet through: going, or
+// their files still downloading.
 type Line struct {
 	Event   string      `json:"event"`
 	Run     *Run        `json:"run,omitempty"`

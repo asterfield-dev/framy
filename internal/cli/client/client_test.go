@@ -660,3 +660,53 @@ func TestContentGoesWholeOnEveryAttempt(t *testing.T) {
 		t.Errorf("err %v", err)
 	}
 }
+
+// TestALinkThatFailsNamesItsOwnHost: a presigned link that does not answer,
+// or not in time, is the bucket's failure, and the message names the
+// bucket, not framy.
+func TestALinkThatFailsNamesItsOwnHost(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	var hold atomic.Bool
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			if !hold.Load() {
+				conn.Close() // no answer at all
+				continue
+			}
+			go func() { // an answer that never comes
+				_, _ = io.Copy(io.Discard, conn)
+				conn.Close()
+			}()
+		}
+	}()
+	s := &sleeps{}
+	c, err := New(Config{BaseURL: srv.URL, Version: "dev", Sleep: s.sleep,
+		HTTP: &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bucket, framy := ln.Addr().String(), srv.Listener.Addr().String()
+	link := "http://" + bucket + "/files/5?X-Amz-Signature=secret"
+	check := func(err error) {
+		t.Helper()
+		var ce *Error
+		if !errors.As(err, &ce) || !strings.Contains(ce.Message, bucket) || strings.Contains(ce.Message, framy) || strings.Contains(ce.Message, "secret") {
+			t.Errorf("error %v", err)
+		}
+	}
+	_, err = c.Open(context.Background(), Request{Auth: Anonymous, Method: http.MethodGet, Path: link})
+	check(err)
+	hold.Store(true)
+	_, err = c.Open(context.Background(), Request{Auth: Anonymous, Method: http.MethodGet, Path: link, Timeout: 50 * time.Millisecond})
+	check(err)
+}

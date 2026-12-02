@@ -82,6 +82,9 @@ func (o *Output) ok(data any) ([]*agentapi.Card, error) {
 		// JSON carries every card in the data whole.
 		return cardsIn(data), writeLine(o.stdout, agentapi.Envelope{OK: true, Data: data})
 	}
+	if runs, ok := data.([]agentapi.RunResult); ok {
+		data = runsText(runs)
+	}
 	if t, ok := data.(texter); ok {
 		// Text carries the cards writeCardText wrote, and no others.
 		p := &printer{w: o.stdout}
@@ -124,14 +127,26 @@ func (o *Output) fail(f *Failure) error {
 	if o.json {
 		e := f.CLIError
 		if o.streaming {
-			return writeLine(o.stdout, agentapi.Line{Event: agentapi.LineResult, OK: ptr(false), Error: &e})
+			runs, _ := f.data.([]agentapi.RunResult)
+			return writeLine(o.stdout, agentapi.Line{Event: agentapi.LineResult, OK: ptr(false), Data: runs, Error: &e})
 		}
-		return writeLine(o.stdout, agentapi.Envelope{OK: false, Error: &e})
+		return writeLine(o.stdout, agentapi.Envelope{OK: false, Data: f.data, Error: &e})
 	}
 	var err error
-	if f.text != nil {
+	text := f.text
+	if text == nil {
+		switch d := f.data.(type) {
+		case []agentapi.RunResult:
+			if len(d) > 0 {
+				text = runsText(d)
+			}
+		case texter:
+			text = d
+		}
+	}
+	if text != nil {
 		p := &printer{w: o.stdout}
-		f.text.writeText(p)
+		text.writeText(p)
 		err = p.err
 	}
 	fmt.Fprintf(o.stderr, "error: %s (%s)\n", f.Message, f.Code)

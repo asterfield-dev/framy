@@ -31,19 +31,24 @@ import (
 //  6. POST runs with what the person was shown (Shown): the plan of the
 //     command's dry run within agentapi.IdempotencyKeyLife, else of its
 //     own quote; through Exec.OnceBy, so the same command again after an
-//     unknown outcome starts nothing new.
+//     unknown outcome starts nothing new;
+//  7. wait for the run and download its files (follow.go), unless
+//     --no-wait.
 //
-// A command whose key is kept from a lost answer, and which stops before
-// POST runs, says a run may have started (stopBeforeStart).
+// The whole command keeps to --timeout, 100 s unless set. A command whose
+// key is kept from a lost answer, and which stops before POST runs, says a
+// run may have started (stopBeforeStart).
 
 var imageCmd = &Command{
 	Name:    "image",
 	Summary: "Make pictures with a model: quotes first, then runs; --ref edits or follows pictures, --dry-run only plans",
-	Usage:   `framy image "<prompt>" --model <id> [--count <n>] [--dry-run] [--deliver]` + runUsage,
+	Usage:   `framy image "<prompt>" --model <id> [--count <n>] [--dry-run] [--no-wait] [--timeout <seconds>] [--out <folder>] [--deliver]` + runUsage,
 	Example: `framy image "a red fox in fresh snow at dawn" --model gpt-image-2.6-flare --aspect 16:9`,
 	MaxArgs: -1,
 	// A run starts through Exec.OnceBy; a dry run only reads.
 	Repeat: true,
+	// It keeps to its --timeout.
+	Budget: Unbounded,
 	Setup: func(fs *flag.FlagSet) Runner {
 		return runSetup(fs, agentapi.KindImage)
 	},
@@ -52,10 +57,11 @@ var imageCmd = &Command{
 var videoCmd = &Command{
 	Name:    "video",
 	Summary: "Make videos with a model: quotes first, then runs; --start, --end, --ref, --source edits, --continue goes on; --dry-run only plans",
-	Usage:   `framy video "<prompt>" --model <id> [--count <n>] [--dry-run] [--deliver]` + runUsage,
+	Usage:   `framy video "<prompt>" --model <id> [--count <n>] [--dry-run] [--no-wait] [--timeout <seconds>] [--out <folder>] [--deliver]` + runUsage,
 	Example: `framy video "the fox trots off through the snow" --model wan-3.0 --start fox.png --duration 5`,
 	MaxArgs: -1,
 	Repeat:  true,
+	Budget:  Unbounded,
 	Setup: func(fs *flag.FlagSet) Runner {
 		return runSetup(fs, agentapi.KindVideo)
 	},
@@ -65,6 +71,8 @@ var videoCmd = &Command{
 type runOpts struct {
 	dryRun  bool
 	deliver bool
+	noWait  bool
+	wait    waitOpts
 }
 
 func runSetup(fs *flag.FlagSet, kind string) Runner {
@@ -72,12 +80,16 @@ func runSetup(fs *flag.FlagSet, kind string) Runner {
 	o := &runOpts{}
 	fs.BoolVar(&o.dryRun, "dry-run", false, "plan the run and print the plan (and the card, when this machine has not shown it); nothing runs and nothing is uploaded")
 	fs.BoolVar(&o.deliver, "deliver", false, "send the results to your Telegram chat with framy as well, unless you turned those messages off")
+	fs.BoolVar(&o.noWait, "no-wait", false, "end once the run started, with its id; framy wait waits for it and downloads its files")
+	addWaitFlags(fs, &o.wait)
 	return func(ctx context.Context, x *Exec) (any, error) {
 		return startRun(ctx, x, rf, o, kind)
 	}
 }
 
 func startRun(ctx context.Context, x *Exec, rf *runFlags, o *runOpts, kind string) (any, error) {
+	ctx, cancel := o.wait.begin(ctx, x)
+	defer cancel()
 	prompt, err := rf.prompt(x)
 	if err != nil {
 		return nil, err
@@ -95,6 +107,12 @@ func startRun(ctx context.Context, x *Exec, rf *runFlags, o *runOpts, kind strin
 	c, err := x.SignedIn()
 	if err != nil {
 		return nil, err
+	}
+	var dir string
+	if !o.noWait && !o.dryRun {
+		if dir, err = x.outDir(&o.wait); err != nil {
+			return nil, err
+		}
 	}
 	spec, err := rf.spec(ctx, x, kind, prompt)
 	if err != nil {
@@ -187,8 +205,20 @@ func startRun(ctx context.Context, x *Exec, rf *runFlags, o *runOpts, kind strin
 	normRun(&run)
 	// A run started before by the same command comes back without its
 	// plan (Idempotent-Replayed).
-	return runOut{RunResult: agentapi.RunResult{Run: run, Files: []string{}}, replayed: run.Plan == nil}, nil
+	out := runOut{RunResult: agentapi.RunResult{Run: run, Files: []string{}}, replayed: run.Plan == nil}
+	if o.noWait {
+		return out, nil
+	}
+	if out.replayed {
+		x.Out.progress(replayedText)
+	}
+	// From here on the output is the lines of the wait, and a failure
+	// names the run to wait for, not the command, which would start
+	// another.
+	return x.waitRuns(ctx, c, x.Out.Stream(), []agentapi.Run{run}, dir, &o.wait)
 }
+
+const replayedText = "the same command started this run before; nothing new started"
 
 // shownOf is what a plan shows the person: who pays and the price.
 func shownOf(p agentapi.Plan) agentapi.Shown {
@@ -394,7 +424,7 @@ type runOut struct {
 func (r runOut) writeText(w io.Writer) {
 	writeRunText(w, r.RunResult)
 	if r.replayed {
-		fmt.Fprintln(w, "the same command started this run before; nothing new started")
+		fmt.Fprintln(w, replayedText)
 	}
 }
 
@@ -427,11 +457,11 @@ func writeRunText(w io.Writer, rr agentapi.RunResult) {
 	}
 }
 
-// runStateText is a run's status in words, with its jobs when there are
-// several.
+// runStateText is a run's status in words, with its jobs while there are
+// several going.
 func runStateText(r agentapi.Run) string {
 	t := orDefault(r.Status, "unknown")
-	if n := len(r.Jobs); n > 1 {
+	if n := len(r.Jobs); n > 1 && !ended(r) {
 		ended := 0
 		for _, j := range r.Jobs {
 			if j.Status != agentapi.StatusQueued && j.Status != agentapi.StatusRunning {
