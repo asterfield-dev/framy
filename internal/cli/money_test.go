@@ -214,7 +214,8 @@ func TestADownloadCutOffByTheTimeGoesOnLater(t *testing.T) {
 	if !slices.Equal(ranges, []string{fmt.Sprintf("bytes=%d-", len(whole)/2)}) {
 		t.Errorf("ranges %v", ranges)
 	}
-	if entries, _ := os.ReadDir(out); len(entries) != 1 {
+	// The file, its sidecar and the run's sheet.
+	if entries, _ := os.ReadDir(out); len(entries) != 3 {
 		t.Errorf("folder %v", entries)
 	}
 

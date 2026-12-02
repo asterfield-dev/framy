@@ -123,6 +123,7 @@ func newFakeCatalog() *fakeCatalog {
 		Fields: []agentapi.CardField{
 			{Name: "duration", Type: "enum", Values: []any{float64(2), float64(5), float64(10)}, Default: float64(5), DefaultFrom: "default", Pricing: true,
 				Prices: map[string]agentapi.Estimate{"2": *est("exact", 0.2, "$0.20"), "5": *est("exact", 0.5, "$0.50"), "10": *est("exact", 1, "$1.00")}},
+			{Name: "count", Type: "integer", Min: f64(1), Max: f64(4), Default: float64(1), DefaultFrom: "default", Pricing: true},
 			{Name: "sound", Type: "boolean", Values: []any{false, true}, Default: true, DefaultFrom: "default"},
 			{Name: "seed", Type: "integer", Min: f64(0), Max: f64(agentapi.MaxSeed), DefaultFrom: "provider"},
 			{Name: "avoid", Type: "text", DefaultFrom: "provider"},
@@ -361,6 +362,11 @@ func (f *fake) planOf(req agentapi.RunRequest, model string) (agentapi.Plan, *ag
 	}
 	if n, ok := req.Fields[agentapi.FieldCount].(float64); ok && n >= 1 {
 		p.Count = int(n)
+		for _, cf := range card.Fields {
+			if cf.Name == agentapi.FieldCount && cf.Max != nil && n > *cf.Max {
+				return p, &agentapi.Error{Code: agentapi.ErrBadValue, Field: cf.Name, Min: cf.Min, Max: cf.Max, Message: "count is out of the model's range"}
+			}
+		}
 	}
 	f.runs.adjust(&p, req)
 	return p, nil

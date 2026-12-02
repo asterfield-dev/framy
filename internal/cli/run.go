@@ -134,26 +134,11 @@ func startRun(ctx context.Context, x *Exec, rf *runFlags, o *runOpts, kind strin
 	rec := x.runRecord(c, start, same)
 	stop := x.stopBeforeStart(rec)
 
-	x.Out.progress("quoting")
 	ask := spec.Request
 	ask.Inputs = metas
-	var q agentapi.Quote
-	err = c.Do(ctx, client.Request{Method: http.MethodPost, Path: agentapi.PathPrefix + "quote", Auth: client.Bearer,
-		Body: agentapi.QuoteRequest{RunRequest: ask}, Idempotent: true}, &q)
+	plan, err := x.quotePlan(ctx, c, ask)
 	if err != nil {
-		return nil, stop(x.withModelHint(err, spec.Request.Model))
-	}
-	normQuote(&q)
-	plan := q.Plan
-	if plan.Refusal != nil {
-		// The run would be refused as it is: nothing runs and nothing is
-		// uploaded, a dry run included, and the plan says what to change.
-		f := x.failure(&client.Error{Code: plan.Refusal.Code, Message: plan.Refusal.Message, API: *plan.Refusal})
-		f.Plan = &plan
-		return nil, stop(f)
-	}
-	if plan.Model == "" {
-		return nil, stop(fail(agentapi.ErrBadResponse, "the quote named no model"))
+		return nil, stop(err)
 	}
 
 	if o.dryRun {
@@ -191,21 +176,12 @@ func startRun(ctx context.Context, x *Exec, rf *runFlags, o *runOpts, kind strin
 	req.Inputs = inputs
 	req.Shown = &shown
 	x.Out.progress("starting the run, " + estimateText(&plan.Estimate) + ", paid by " + payerText(plan.Payer))
-	var runs agentapi.Runs
-	start.Body = req
-	err = x.OnceBy(ctx, c, start, same, &runs)
+	run, replayed, err := x.postRun(ctx, c, req, same)
 	if err != nil {
 		return nil, x.runRefused(err, uploaded)
 	}
 	rec.forgetShown()
-	if len(runs.Runs) != 1 || runs.Runs[0].ID <= 0 {
-		return nil, fail(agentapi.ErrBadResponse, "POST runs answered %d runs, not the one it started", len(runs.Runs))
-	}
-	run := runs.Runs[0]
-	normRun(&run)
-	// A run started before by the same command comes back without its
-	// plan (Idempotent-Replayed).
-	out := runOut{RunResult: agentapi.RunResult{Run: run, Files: []string{}}, replayed: run.Plan == nil}
+	out := runOut{RunResult: agentapi.RunResult{Run: run, Files: []string{}}, replayed: replayed}
 	if o.noWait {
 		return out, nil
 	}
@@ -219,6 +195,53 @@ func startRun(ctx context.Context, x *Exec, rf *runFlags, o *runOpts, kind strin
 }
 
 const replayedText = "the same command started this run before; nothing new started"
+
+// quotePlan quotes ask and gives the plan. A plan the server would refuse
+// is that refusal, with the plan, and nothing is run or uploaded.
+func (x *Exec) quotePlan(ctx context.Context, c *client.Client, ask agentapi.RunRequest) (agentapi.Plan, error) {
+	x.Out.progress("quoting")
+	var q agentapi.Quote
+	err := c.Do(ctx, client.Request{Method: http.MethodPost, Path: agentapi.PathPrefix + "quote", Auth: client.Bearer,
+		Body: agentapi.QuoteRequest{RunRequest: ask}, Idempotent: true}, &q)
+	if err != nil {
+		return agentapi.Plan{}, x.withModelHint(err, ask.Model)
+	}
+	normQuote(&q)
+	plan := q.Plan
+	if plan.Refusal != nil {
+		// The run would be refused as it is: nothing runs and nothing is
+		// uploaded, a dry run included, and the plan says what to change.
+		f := x.failure(&client.Error{Code: plan.Refusal.Code, Message: plan.Refusal.Message, API: *plan.Refusal})
+		f.Plan = &plan
+		return agentapi.Plan{}, f
+	}
+	if plan.Model == "" {
+		return agentapi.Plan{}, fail(agentapi.ErrBadResponse, "the quote named no model")
+	}
+	return plan, nil
+}
+
+// postRun starts a run with an Idempotency-Key kept by same, or by the
+// request's own body when same is nil (Exec.OnceBy, Exec.Once). A run
+// started before by the same key comes back without its plan: replayed.
+func (x *Exec) postRun(ctx context.Context, c *client.Client, req agentapi.RunRequest, same any) (run agentapi.Run, replayed bool, err error) {
+	var runs agentapi.Runs
+	hreq := client.Request{Method: http.MethodPost, Path: agentapi.PathPrefix + "runs", Auth: client.Bearer, Body: req}
+	if same == nil {
+		err = x.Once(ctx, c, hreq, &runs)
+	} else {
+		err = x.OnceBy(ctx, c, hreq, same, &runs)
+	}
+	if err != nil {
+		return agentapi.Run{}, false, err
+	}
+	if len(runs.Runs) != 1 || runs.Runs[0].ID <= 0 {
+		return agentapi.Run{}, false, fail(agentapi.ErrBadResponse, "POST runs answered %d runs, not the one it started", len(runs.Runs))
+	}
+	run = runs.Runs[0]
+	normRun(&run)
+	return run, run.Plan == nil, nil
+}
 
 // shownOf is what a plan shows the person: who pays and the price.
 func shownOf(p agentapi.Plan) agentapi.Shown {
@@ -409,6 +432,9 @@ func (d dryRunOut) writeText(w io.Writer) {
 		fmt.Fprintln(w)
 		writeCardText(w, d.Card)
 	}
+	if d.Runs > 1 {
+		fmt.Fprintf(w, "\nit would start %d runs, each with a seed of its own; the price above is of all of them\n", d.Runs)
+	}
 	fmt.Fprintln(w, "\nnothing ran: this was a dry run")
 }
 
@@ -445,6 +471,10 @@ func writeRunText(w io.Writer, rr agentapi.RunResult) {
 	}
 	if r.Error != nil {
 		fmt.Fprintf(w, "error: %s (%s)\n", r.Error.Message, r.Error.Code)
+	}
+	// The sheet comes first: it is what to look at first.
+	if rr.Sheet != "" {
+		fmt.Fprintf(w, "sheet: %s\n", rr.Sheet)
 	}
 	for _, f := range rr.Files {
 		fmt.Fprintf(w, "  %s\n", f)

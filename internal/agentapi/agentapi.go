@@ -234,7 +234,8 @@ const (
 	ErrJobRunning         = "job_running"         // cancel: the run's jobs that are left are running
 	ErrTooManyStreams     = "too_many_streams"    // the person holds every event stream they may; Retry-After
 	ErrShuttingDown       = "shutting_down"       // framy is restarting; Retry-After
-	ErrBusy               = "busy"                // framy works on as many clips as it can; Retry-After
+	ErrBusy               = "busy"                // framy works on as many clips as it can, or a sheet is still drawn; Retry-After
+	ErrJobActive          = "job_active"          // POST sheets: the run has a job still going
 	ErrStorageUnavailable = "storage_unavailable" // the bucket refused or failed a file; the CLI gives it to a failed download or PUT
 	ErrWrongInputs        = "wrong_inputs"        // the inputs do not fit the model; Field names the role
 )
@@ -378,7 +379,7 @@ var exitCodes = map[string]int{
 	ErrFreeClosed:          ExitMoney,
 	ErrFreeLimit:           ExitMoney,
 	"internal":             ExitFailed,
-	"job_active":           ExitRefused,
+	ErrJobActive:           ExitRefused,
 	"job_draft":            ExitRefused,
 	ErrJobRunning:          ExitRefused,
 	"jobs_active":          ExitRefused,
@@ -635,6 +636,9 @@ type CLIError struct {
 type DryRun struct {
 	Plan Plan  `json:"plan"`
 	Card *Card `json:"card,omitempty"`
+	// Runs is how many runs the command would start, each with a seed of
+	// its own, for framy vary: the plan is the price of all of them.
+	Runs int `json:"runs,omitempty"`
 }
 
 // RunResult is a finished run as the CLI prints it, with the local paths of
@@ -648,6 +652,38 @@ type RunResult struct {
 	Joined string `json:"joined,omitempty"`
 	// Sheet is the contact sheet's path, absent with --sheet none.
 	Sheet string `json:"sheet,omitempty"`
+	// SheetCells say which result each cell of the sheet shows, and for a
+	// clip the time of its frame.
+	SheetCells []SheetCell `json:"sheet_cells,omitempty"`
+}
+
+// SidecarFormat is the Format of a sidecar this CLI writes and reads.
+const SidecarFormat = 1
+
+// Sidecar is <run>-<n>.framy.json, written beside every result the CLI
+// downloads: what framy knows of how the result was made, enough to make
+// it again or with another seed from the file alone (framy again, framy
+// vary). Run, Result and File say which result it is; Kind, Model, Prompt,
+// Fields (the seed among them), Pay, Parents and Continue are the run's
+// request in the vocabulary, as the server holds it; Charge is what the
+// whole run cost and who paid. Fields is never null, and Parents are
+// inputs by file id, never by path.
+type Sidecar struct {
+	Format int   `json:"format"`
+	Run    int64 `json:"run"`
+	// Result is the result's number in its run, from 1; File its file.
+	Result    int            `json:"result"`
+	File      int64          `json:"file"`
+	Kind      string         `json:"kind,omitempty"`
+	Model     string         `json:"model"`
+	Prompt    string         `json:"prompt"`
+	Seed      *int64         `json:"seed,omitempty"`
+	Fields    map[string]any `json:"fields"`
+	Pay       string         `json:"pay,omitempty"`
+	Charge    *Charge        `json:"charge,omitempty"`
+	Parents   []Input        `json:"parents"`
+	Continue  *Continue      `json:"continue,omitempty"`
+	CreatedAt time.Time      `json:"created_at"`
 }
 
 // Events of a line of NDJSON.
@@ -1343,6 +1379,29 @@ type SheetCell struct {
 type Sheet struct {
 	File  File        `json:"file"`
 	Cells []SheetCell `json:"cells"`
+}
+
+// SheetResult is the data of framy sheet: the sheet's path in --out, and
+// what it shows. File has no link: the sheet is in Sheet.
+type SheetResult struct {
+	Sheet string `json:"sheet"`
+	File  File   `json:"file"`
+	// Cells say what each cell shows; a cell of a run's sheet names its
+	// result.
+	Cells []SheetCell `json:"cells"`
+}
+
+// OpenResult is the data of framy open: the page or the file, and whether
+// the system's opener was launched on this machine; what it then shows is
+// its own. Opened is false over SSH, without a display, with --no-browser,
+// or when the system could not launch it (Why). File is the path as it was
+// opened: resolved and absolute.
+type OpenResult struct {
+	Run    int64  `json:"run,omitempty"`
+	URL    string `json:"url,omitempty"`
+	File   string `json:"file,omitempty"`
+	Opened bool   `json:"opened"`
+	Why    string `json:"why,omitempty"`
 }
 
 // Meter is one free window.

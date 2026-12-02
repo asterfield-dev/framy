@@ -162,6 +162,42 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   running together, without missing a run that starts between the two);
   and `framy cancel` cancels a run's queued jobs, and a second cancel is
   not an error.
+- **A result can be made again, or with new seeds, from its sidecar.**
+  Beside every result the CLI downloads, `<run>-<n>.framy.json` says how it
+  was made: the model, the prompt, the seed, every field, the payer asked
+  for, what the run cost and who paid, and the files it came from by id.
+  `framy again <run>` sends the same request, the seed included;
+  `framy vary <run> --count 4` sends it in four runs, each with a new random
+  seed of its own, so every result has a seed it can be made again with.
+  Either takes the sidecar in place of the run's id, and `--dry-run` gives
+  the plan and its price first, the price of all four for a vary. Both
+  quote, stop at a plan the server would refuse, pass the inspect gate and
+  start with the payer and price the plan showed; the payer is the run's own
+  (the source that paid for it, when its request said `auto`) unless `--pay`
+  names another, and the results go to Telegram only with `--deliver`. The
+  price of a vary is its runs': four times the price of one. `again` run
+  twice on purpose makes two runs, and the same command after a lost answer
+  gets the run the first one started, though its price moved meanwhile; a
+  vary that loses one run's answer says that run may exist and points to
+  `framy jobs --running`. The sidecar is private, as the results are.
+- **A contact sheet comes with every run, and on demand.** Once a run has
+  ended and its files are downloaded, the CLI asks for its sheet and saves
+  `<run>.sheet.jpg` beside them: one picture with a numbered cell for each
+  picture of the run, or for the frames of each clip, with `sheet_cells` in
+  the output saying which result each cell shows and, for a clip, the time
+  of its frame. `--sheet-frames` (4 to 36) and `--sheet-density`
+  (`low`, `mid`, `high`) shape it, `framy config` sets their defaults, and
+  `--sheet none` leaves it out; `framy image`, `framy video`, `framy again`,
+  `framy vary` and `framy wait` take them. A sheet still being drawn
+  (`busy`) is asked for again after its `Retry-After`, unless that is longer
+  than the time left or a minute; sheets are drawn beside the downloads, so
+  one that is slow holds up no run's files. One that cannot be had ends the
+  command with its error and `framy wait` as the hint, and costs no result. `framy sheet` makes one by hand of a run, of one result
+  (`812-2`) or of files (`@123`). `framy open <run>` prints the run's page
+  and opens it in the browser, or opens a downloaded picture, clip or
+  sound; it opens nothing over SSH or without a display, nothing but a page
+  of the server itself (never a link a run carries), nothing but a file of a
+  type framy makes (by its resolved path), and no network path on Windows.
 - **Agents sign in with a device code.** `framy login` asks for a code, the
   person confirms it on the site, and the CLI gets a token of its own
   (`fy_…`) that lasts 90 days from its last use. The token reaches only the

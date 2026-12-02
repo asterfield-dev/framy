@@ -28,8 +28,9 @@ import (
 // starts a new run. An error before anything was sent leaves a kept key as
 // it is. When the key of an unknown outcome cannot be kept, Once says so in
 // x.keyLost, and the hint after exit 6 is framy jobs --running instead of
-// the command. A command that must start something new each time (framy
-// again, framy vary) sends client.NewKey() instead, and is not Repeat.
+// the command. framy again keeps its key by the command (OnceBy); framy
+// vary draws new seeds each time, so its requests, and so its keys, are new
+// each time, and it is not Repeat.
 func (x *Exec) Once(ctx context.Context, c *client.Client, req client.Request, out any) error {
 	return x.OnceBy(ctx, c, req, req.Body, out)
 }
