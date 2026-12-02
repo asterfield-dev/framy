@@ -217,7 +217,7 @@ function detail(f) {
   if (plan) rows.push(["ticket", t("det.free"), freeTerms(m)]);
   if (m.kind === "speech") {
     const sp = m.traits?.speaking || {}, voices = Math.max(0, ...m.offers.map((o) => o.params.voice?.values?.length || 0)), langs = sp.languages || [];
-    if (voices) rows.push(["speech", t("det.voices"), fmtNum(voices)]);
+    if (voices > 1) rows.push(["speech", t("det.voices"), fmtNum(voices)]);
     rows.push(["globe", t("det.languages"), langs.length === 1 ? langName(langs[0]) : langs.length ? fmtNum(langs.length) : t("det.lang_text")]);
     if (m.offers.some((o) => o.params.second_voice)) rows.push(["stack", t("det.two_voices"), t("det.yes")]);
     const lim = Math.max(0, ...m.offers.map(textLimit));

@@ -333,9 +333,11 @@ export function facts(list, max = 4) {
   if (ms.some(freePlan)) f.push(["ticket", t("fact.free"), "hi"]);
   if (ms[0].kind === "speech") {
     const voices = Math.max(0, ...offers.map((o) => o.params.voice?.values?.length || 0)), langs = Math.max(0, ...ms.map((m) => m.traits?.speaking?.languages?.length || 0));
-    if (voices) f.push(["speech", t("fact.voices", { n: fmtNum(voices) })]);
+    if (voices > 1) f.push(["speech", t("fact.voices", { n: fmtNum(voices) })]);
     if (langs > 1) f.push(["globe", t("fact.langs", { n: fmtNum(langs) })]);
-    else if (langs === 1) f.push(["globe", langName(ms[0].traits.speaking.languages[0])]);
+    // One language is said only when every model names that one: a family
+    // whose other variants name none (Eleven) may speak many.
+    else if (langs === 1) { const one = new Set(ms.map((m) => m.traits?.speaking?.languages?.[0])); if (one.size === 1) f.push(["globe", langName([...one][0])]); }
     if (offers.some((o) => o.params.second_voice)) f.push(["stack", t("fact.two_voices")]);
     const lim = Math.max(0, ...offers.map(textLimit));
     if (lim) f.push(["edit", t("fact.chars", { n: fmtNum(lim) })]);

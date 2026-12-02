@@ -3,7 +3,7 @@
 // the player of a voice framy made. A sample plays from framy's own address,
 // which sends the browser on to the file in R2; one plays at a time.
 import { $, h, ic, keepFocus } from "./dom.js";
-import { anim, rise, motion, DUR, LOOP } from "./motion.js";
+import { anim, rise, motion, DUR, LOOP, EASE } from "./motion.js";
 import { t, fmtNum, byName } from "./i18n.js";
 import { api } from "./api.js";
 import { openSheet, closeSheets } from "./ui.js";
@@ -11,17 +11,22 @@ import { fmtClock } from "./player.js";
 import { voiceName, voiceLang, langName } from "./catalog.js";
 
 /* The samples of a model: GET /api/voice-samples, read once a page. A list
-   that did not come is asked again the next time it is needed. */
+   that did not come is asked again the next time it is needed, a minute on:
+   a render on its failure would ask at once, and again, without end. */
 const samples = new Map(); // model id -> {list, by} once read
 const reading = new Map(); // model id -> promise
+const failed = new Map(); // model id -> when it may be asked again
+const SAMPLES_RETRY_MS = 60e3;
 export const samplesOf = (model) => samples.get(model) || null;
 export function needSamples(model, then) {
   if (!model || samples.has(model)) return samples.get(model) || null;
+  if (Date.now() < (failed.get(model) || 0)) return null;
   if (!reading.has(model)) {
     reading.set(model, api("/api/voice-samples?model=" + encodeURIComponent(model)).then((r) => {
       const list = Array.isArray(r?.samples) ? r.samples : [];
       samples.set(model, { list, by: new Map(list.map((s) => [s.voice, s])) });
-    }, () => {}).finally(() => { reading.delete(model); for (const fn of waiters.splice(0)) fn(); }));
+      failed.delete(model);
+    }, () => { failed.set(model, Date.now() + SAMPLES_RETRY_MS); }).finally(() => { reading.delete(model); for (const fn of waiters.splice(0)) fn(); }));
   }
   if (then) waiters.push(then);
   return null;
@@ -186,6 +191,17 @@ export function waveBars(seed, n) {
   let k = 0;
   for (const c of String(seed ?? "")) k = (k * 31 + c.codePointAt(0)) % 9973;
   return Array.from({ length: n }, (_, i) => { const b = h("i"); b.style.setProperty("--k", (0.3 + 0.7 * Math.abs(Math.sin(i * 1.7 + k))).toFixed(3)); return b; });
+}
+
+/* A voice being made: the bars of a player with a wave running along them,
+   in place of a picture's frame and dots, since what comes is a sound. One
+   element serves every render of the run, so the wave never restarts; with
+   reduced motion the bars stand still. */
+export function voiceWait(seed, n = 28) {
+  const bars = h("span", { class: "vwave going", "aria-hidden": "true" }, waveBars(seed, n));
+  if (motion()) [...bars.children].forEach((b, i) => b.animate([{ transform: "scaleY(.3)" }, { transform: "scaleY(1)" }, { transform: "scaleY(.3)" }],
+    { duration: LOOP, easing: EASE, iterations: Infinity, delay: -LOOP * (n - i) / n }));
+  return bars;
 }
 
 /* The player of a voice framy made: play, a bar to seek on and the time, in
