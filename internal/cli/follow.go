@@ -9,12 +9,16 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
@@ -31,14 +35,17 @@ import (
 // opened again. When the person holds every stream they may
 // (too_many_streams), or the stream cannot be had, the runs are asked of
 // GET runs?ids= every few seconds instead. Each change is a run line; a
-// heartbeat line with the runs still going comes every 30 s; and each run's
-// files are downloaded as soon as it ends, into --out, while the others are
-// still followed.
+// heartbeat line with the runs not yet through (going, or their files
+// downloading) comes every 30 s; and each run's files are downloaded as
+// soon as it ends, into --out, while the others are still followed. A
+// stream silent for longer than twice the server's ping is a connection
+// that died on the way, and is opened again.
 //
-// The whole command keeps to --timeout. When it is over and runs go on, the
-// result is wait_timeout (exit 7) with those runs, and framy wait on them
-// is safe to run again: a file already downloaded whole is not fetched
-// twice.
+// The whole command keeps to --timeout. When it is over and runs go on, or
+// their files did not all come, the result is wait_timeout (exit 7) with
+// those runs, and framy wait on them is safe to run again: a file already
+// downloaded whole is not fetched twice, and one cut off goes on from
+// where it stopped.
 
 const (
 	// DefaultWait is --timeout of a command that waits: under the 120 s
@@ -52,6 +59,9 @@ const (
 	earlyEnds   = 3
 	// maxEvent bounds one event of the stream.
 	maxEvent = 8 << 20
+	// streamIdle is how long a stream may be silent: the server pings
+	// after 30 s without an event.
+	streamIdle = 70 * time.Second
 )
 
 // ended says a run will not change any more: done, partial, failed or
@@ -87,9 +97,23 @@ func (o *waitOpts) begin(ctx context.Context, x *Exec) (context.Context, context
 	return context.WithTimeout(ctx, o.timeout)
 }
 
-// outDir is --out, else framy config's out. A command finds it before it
-// starts or asks anything, so a config.json it cannot read stops it there.
+// outDir is --out, else framy config's out, once it is known to take
+// files (writable): a command that waits finds it before it starts or asks
+// anything, so a config.json it cannot read, or a folder the files cannot
+// go into, stops it before a run is paid.
 func (x *Exec) outDir(o *waitOpts) (string, error) {
+	dir, err := x.outFolder(o)
+	if err != nil {
+		return "", err
+	}
+	if err := writable(dir); err != nil {
+		return "", folderFailure(dir, err)
+	}
+	return dir, nil
+}
+
+// outFolder is --out, else framy config's out.
+func (x *Exec) outFolder(o *waitOpts) (string, error) {
 	if o.out != "" {
 		return o.out, nil
 	}
@@ -98,6 +122,51 @@ func (x *Exec) outDir(o *waitOpts) (string, error) {
 		return "", err
 	}
 	return s.Out(), nil
+}
+
+// writable says files can go into dir: dir, or the nearest folder above it
+// that is there, takes a file. Nothing is made, so a run refused leaves no
+// folder behind.
+func writable(dir string) error {
+	at := filepath.Clean(dir)
+	for {
+		info, err := os.Stat(at)
+		if err == nil {
+			if !info.IsDir() {
+				return fmt.Errorf("%s is not a folder", at)
+			}
+			break
+		}
+		up := filepath.Dir(at)
+		if !errors.Is(err, fs.ErrNotExist) || up == at {
+			return err
+		}
+		at = up
+	}
+	f, err := os.CreateTemp(at, ".framy-*.probe")
+	if err != nil {
+		return err
+	}
+	name := f.Name()
+	if err := f.Close(); err != nil {
+		os.Remove(name)
+		return err
+	}
+	return os.Remove(name)
+}
+
+// folderFailure is a folder the files cannot go into. The same folder again
+// fails the same way, so the message asks for another, the field is out,
+// and a hint to wait again leaves --out out.
+func folderFailure(dir string, err error) *Failure {
+	f := fail(agentapi.ErrLocal, "the folder %s cannot take the files: %v; give another folder with --out", dir, err)
+	f.Field = "out"
+	return f
+}
+
+// cutOff says a download failed because the command's time ran out.
+func cutOff(ctx context.Context, err error) bool {
+	return err != nil && (errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded))
 }
 
 // follower follows runs until they end or the time is up.
@@ -115,18 +184,21 @@ type follower struct {
 	busy  sync.WaitGroup
 }
 
-// fetched is what the download of a run's files gave.
+// fetched is what the download of a run's files gave; cut, a download the
+// command's time ran out on.
 type fetched struct {
 	files  []string
 	joined string
 	err    error
+	cut    bool
 }
 
 // waitRuns follows runs, given as they are now, and gives each with its
 // files. It writes the lines of the wait on s. The error, when not nil, is
 // a Failure that carries every run with its files: wait_timeout with the
-// runs still going, a download that failed, or the code of the first job
-// that failed. Its hint is framy wait on the runs it is about.
+// runs still going or not all downloaded, a download that failed, or the
+// code of the first job that failed. Its hint is framy wait on the runs it
+// is about, unless its code has a hint of its own.
 func (x *Exec) waitRuns(ctx context.Context, c *client.Client, s *Stream, runs []agentapi.Run, dir string, o *waitOpts) ([]agentapi.RunResult, error) {
 	w := &follower{x: x, c: c, s: s, runs: map[int64]agentapi.Run{}, got: map[int64]*fetched{},
 		queue: make(chan agentapi.Run, len(runs))}
@@ -142,7 +214,7 @@ func (x *Exec) waitRuns(ctx context.Context, c *client.Client, s *Stream, runs [
 		for r := range w.queue {
 			files, joined, err := x.fetchRun(ctx, c, r, dir)
 			w.mu.Lock()
-			w.got[r.ID] = &fetched{files: files, joined: joined, err: err}
+			w.got[r.ID] = &fetched{files: files, joined: joined, err: err, cut: cutOff(ctx, err)}
 			w.mu.Unlock()
 			w.busy.Done()
 		}
@@ -150,14 +222,15 @@ func (x *Exec) waitRuns(ctx context.Context, c *client.Client, s *Stream, runs [
 	for _, r := range runs {
 		w.update(r)
 	}
-	stop := x.startHeartbeat(s, w.going)
-	err := w.follow(ctx, o.deadline)
-	stop()
-	// Every run that ended has its download queued: let them finish.
+	stop := x.startHeartbeat(s, w.pending)
+	stopErr, lastErr := w.follow(ctx, o.deadline)
+	// Every run that ended has its download queued: let them finish, with
+	// heartbeats on while a large file comes.
 	w.busy.Wait()
+	stop()
 	close(w.queue)
 	<-done
-	return w.result(ctx, err, o)
+	return w.result(ctx, stopErr, lastErr, o)
 }
 
 // update takes a run as it is now: a line when it changed, and its download
@@ -200,6 +273,20 @@ func runLineText(r agentapi.Run) string {
 	return t
 }
 
+// pending are the runs not yet through, in order: going, or ended with
+// their files not yet downloaded.
+func (w *follower) pending() []int64 {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var out []int64
+	for _, id := range w.ids {
+		if r, ok := w.runs[id]; !ok || !ended(r) || w.got[id] == nil {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 // going are the runs that have not ended, in order.
 func (w *follower) going() []int64 {
 	w.mu.Lock()
@@ -214,29 +301,30 @@ func (w *follower) going() []int64 {
 }
 
 // follow reads the runs until all have ended, the time is up, or an error
-// that waiting would not mend. At the time's end it gives the error of the
-// last ask when that failed, else nil.
-func (w *follower) follow(ctx context.Context, deadline time.Time) error {
+// that waiting would not mend, which it gives as stop. last is the error of
+// the last ask when that failed: the time ran out with framy or the network
+// down.
+func (w *follower) follow(ctx context.Context, deadline time.Time) (stop, last error) {
 	polling := false
 	early := 0
-	var last error
+	over := func() bool { return ctx.Err() != nil || !w.x.Env.Now().Before(deadline) }
 	for {
 		going := w.going()
 		if len(going) == 0 {
-			return nil
+			return nil, nil
 		}
-		if ctx.Err() != nil || !w.x.Env.Now().Before(deadline) {
-			return last
+		if over() {
+			return nil, last
 		}
 		var err error
 		if polling {
 			err = w.poll(ctx, going)
 		} else {
-			err = w.stream(ctx, going)
+			err = w.stream(ctx, going, deadline)
 		}
 		switch {
 		case ctx.Err() != nil:
-			return last
+			return nil, last
 		case err == nil:
 			last = nil
 		case transient(err):
@@ -244,21 +332,25 @@ func (w *follower) follow(ctx context.Context, deadline time.Time) error {
 			// are asked instead, until the time is up.
 			last, polling = err, true
 		default:
-			return err
+			return err, last
 		}
 		if len(w.going()) == 0 {
-			return nil
+			return nil, nil
+		}
+		if over() {
+			return nil, last
 		}
 		pause := pollEvery
 		if !polling {
-			// The stream ended with runs going: framy restarted.
+			// The stream ended with runs going: framy restarted, or the
+			// connection died on the way.
 			if early++; early >= earlyEnds {
 				polling = true
 			}
 			pause = reopenPause
 		}
 		if err := w.x.Env.Sleep(ctx, pause); err != nil {
-			return last
+			return nil, last
 		}
 	}
 }
@@ -270,32 +362,44 @@ func transient(err error) bool {
 	return errors.As(err, &ce) && agentapi.ExitCode(ce.Code) == agentapi.ExitUnavailable
 }
 
-// stream reads GET events?ids= until it ends; nil is a stream that ended.
-func (w *follower) stream(ctx context.Context, ids []int64) error {
-	resp, err := w.c.Open(ctx, client.Request{
+// stream reads GET events?ids= until it ends, is silent longer than
+// Env.StreamIdle (a connection that died on the way), or the wait's time
+// is up; nil is any of these.
+func (w *follower) stream(ctx context.Context, ids []int64, deadline time.Time) error {
+	idle := w.x.Env.StreamIdle
+	if idle <= 0 {
+		idle = streamIdle
+	}
+	sctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var idled atomic.Bool
+	timer := time.AfterFunc(idle, func() {
+		idled.Store(true)
+		cancel()
+	})
+	defer timer.Stop()
+	resp, err := w.c.Open(sctx, client.Request{
 		Method: http.MethodGet, Path: agentapi.PathPrefix + "events", Auth: client.Bearer,
 		Query:  url.Values{"ids": {joinIDs(ids)}},
 		Header: http.Header{"Accept": {"text/event-stream"}},
 	})
 	if err != nil {
+		if idled.Load() && ctx.Err() == nil {
+			return nil
+		}
 		return err
 	}
 	defer resp.Body.Close()
-	rd := bufio.NewReader(resp.Body)
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 0, 64<<10), maxEvent)
 	var event string
 	var data strings.Builder
-	for {
-		line, err := rd.ReadString('\n')
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				return nil
-			}
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			return &client.Error{Code: agentapi.ErrNetwork, Message: "the stream of the runs broke: " + err.Error(), Err: err}
+	for sc.Scan() {
+		timer.Reset(idle)
+		if !w.x.Env.Now().Before(deadline) {
+			return nil
 		}
-		line = strings.TrimRight(line, "\r\n")
+		line := strings.TrimSuffix(sc.Text(), "\r")
 		switch {
 		case line == "":
 			if event == agentapi.EventRun && data.Len() > 0 {
@@ -321,6 +425,19 @@ func (w *follower) stream(ctx context.Context, ids []int64) error {
 			}
 		}
 	}
+	switch err := sc.Err(); {
+	case err == nil:
+		return nil
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case idled.Load():
+		// Silent too long: the stream is opened again.
+		return nil
+	case errors.Is(err, bufio.ErrTooLong):
+		return fail(agentapi.ErrBadResponse, "a line of GET events is over %d bytes", maxEvent)
+	default:
+		return &client.Error{Code: agentapi.ErrNetwork, Message: "the stream of the runs broke: " + err.Error(), Err: err}
+	}
 }
 
 // poll asks the runs once.
@@ -341,7 +458,7 @@ func getRuns(ctx context.Context, c *client.Client, ids []int64) ([]agentapi.Run
 	return runs.Runs, err
 }
 
-// startHeartbeat writes a heartbeat with the runs still going every
+// startHeartbeat writes a heartbeat with the runs pending gives every
 // Env.Heartbeat, until the function it gives is called.
 func (x *Exec) startHeartbeat(s *Stream, going func() []int64) (stop func()) {
 	every := x.Env.Heartbeat
@@ -372,13 +489,15 @@ func (x *Exec) startHeartbeat(s *Stream, going func() []int64) (stop func()) {
 }
 
 // result is the wait's end: every run with its files, and the failure when
-// not every run is done with its files downloaded. Runs still going come
-// first (the agent waits again), then a download that failed (waiting
-// again fetches it), then the first run that failed.
-func (w *follower) result(ctx context.Context, followErr error, o *waitOpts) ([]agentapi.RunResult, error) {
+// not every run is done with its files downloaded. A failure that ended the
+// wait before its time and that waiting would not mend comes first; then
+// the time's end with runs going or files cut off (the agent waits again,
+// and the last failed ask is in the message); then a download that failed
+// (waiting again fetches it); then the first run that failed.
+func (w *follower) result(ctx context.Context, stopErr, lastErr error, o *waitOpts) ([]agentapi.RunResult, error) {
 	w.mu.Lock()
 	out := make([]agentapi.RunResult, 0, len(w.ids))
-	var going, unfetched []int64
+	var going, cut, unfetched []int64
 	var dlErr error
 	var failed *agentapi.Run
 	for _, id := range w.ids {
@@ -387,7 +506,10 @@ func (w *follower) result(ctx context.Context, followErr error, o *waitOpts) ([]
 		if g := w.got[id]; g != nil {
 			rr.Files = list(g.files)
 			rr.Joined = g.joined
-			if g.err != nil {
+			switch {
+			case g.cut:
+				cut = append(cut, id)
+			case g.err != nil:
 				unfetched = append(unfetched, id)
 				if dlErr == nil {
 					dlErr = g.err
@@ -409,24 +531,38 @@ func (w *follower) result(ctx context.Context, followErr error, o *waitOpts) ([]
 	case len(going) > 0 && errors.Is(ctx.Err(), context.Canceled):
 		// The command was stopped; the runs go on.
 		f = w.x.failure(ctx.Err())
-		f.Hint = w.x.waitHint(going, o)
-	case len(going) > 0 && followErr != nil:
-		f = w.x.failure(followErr)
+		f.Hint = w.x.waitHint(going, o, true)
+	case len(going) > 0 && stopErr != nil:
+		f = w.x.failure(stopErr)
 		f.Message += fmt.Sprintf("; %s may still be going", plural(len(going), "run"))
 		f.Runs = going
-		f.Hint = w.x.waitHint(append(going, unfetched...), o)
-		if client.IsCode(followErr, agentapi.ErrNotFound) {
+		if client.IsCode(stopErr, agentapi.ErrNotFound) {
 			// The runs were deleted on the way.
 			f.Hint = "framy jobs"
+		} else {
+			w.hintWait(f, append(going, unfetched...), o)
 		}
-	case len(going) > 0:
-		f = fail(agentapi.ErrWaitTimeout, "%s still going after %s; the runs go on, and framy wait waits again",
-			plural(len(going), "run"), durationText(o.timeout))
-		f.Runs = going
-		f.Hint = w.x.waitHint(append(going, unfetched...), o)
+	case len(going) > 0 || len(cut) > 0:
+		var msg string
+		switch {
+		case len(cut) == 0:
+			msg = fmt.Sprintf("%s still going after %s; the runs go on, and framy wait waits again", plural(len(going), "run"), durationText(o.timeout))
+		case len(going) == 0:
+			msg = fmt.Sprintf("the files of %s did not all download in %s; framy wait goes on from where they stopped", plural(len(cut), "run"), durationText(o.timeout))
+		default:
+			msg = fmt.Sprintf("%s still going, and the files of %d more not all downloaded, after %s; framy wait waits again and goes on from where the files stopped",
+				plural(len(going), "run"), len(cut), durationText(o.timeout))
+		}
+		if lastErr != nil {
+			msg += "; the last ask failed: " + w.x.failure(lastErr).Message
+		}
+		f = fail(agentapi.ErrWaitTimeout, "%s", msg)
+		f.Exit = agentapi.ExitWaitTimeout
+		f.Runs = append(going, cut...)
+		f.Hint = w.x.waitHint(append(f.Runs, unfetched...), o, !aboutFolder(dlErr))
 	case dlErr != nil:
 		f = w.x.failure(dlErr)
-		f.Hint = w.x.waitHint(unfetched, o)
+		w.hintWait(f, unfetched, o)
 	case failed != nil:
 		f = w.x.runFailure(*failed)
 	default:
@@ -434,6 +570,26 @@ func (w *follower) result(ctx context.Context, followErr error, o *waitOpts) ([]
 	}
 	f.data = out
 	return nil, f
+}
+
+// hintWait makes framy wait on ids the hint of f when waiting again is what
+// helps: exit 6 or 7, or a code with no hint of its own. framy login or
+// framy update stays.
+func (w *follower) hintWait(f *Failure, ids []int64, o *waitOpts) {
+	switch f.Exit {
+	case agentapi.ExitUnavailable, agentapi.ExitWaitTimeout:
+	default:
+		if f.Hint != "" || f.noHint {
+			return
+		}
+	}
+	f.Hint = w.x.waitHint(ids, o, f.Field != "out")
+}
+
+// aboutFolder says err is a folder the files cannot go into.
+func aboutFolder(err error) bool {
+	var f *Failure
+	return errors.As(err, &f) && f.Code == agentapi.ErrLocal && f.Field == "out"
 }
 
 // durationText is a time as --timeout takes it.
@@ -474,9 +630,9 @@ func (x *Exec) runFailure(r agentapi.Run) *Failure {
 	return f
 }
 
-// waitHint is framy wait on ids, with --out and --timeout as this command
-// had them.
-func (x *Exec) waitHint(ids []int64, o *waitOpts) string {
+// waitHint is framy wait on ids, with --timeout as this command had it,
+// and --out too unless out is false: the folder could not take the files.
+func (x *Exec) waitHint(ids []int64, o *waitOpts, out bool) string {
 	args := []string{"wait"}
 	var seen []int64
 	for _, id := range ids {
@@ -485,7 +641,7 @@ func (x *Exec) waitHint(ids []int64, o *waitOpts) string {
 			args = append(args, strconv.FormatInt(id, 10))
 		}
 	}
-	if o.out != "" {
+	if out && o.out != "" {
 		args = append(args, "--out", o.out)
 	}
 	if x.IsSet("timeout") {

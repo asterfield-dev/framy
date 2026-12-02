@@ -298,8 +298,8 @@ func problems(t *testing.T, c contract, body string) []string {
 
 // pathRoots are the JSON objects a dotted name in the skill starts from:
 // error.card is the card in the error of the envelope, charge.free the
-// free flag of a run's charge. data is the RunResult that --no-wait gives:
-// the run is data.run.
+// free flag of a run's charge. data is what --no-wait gives: a run as a
+// wait gives each, its id at data.run.id.
 var pathRoots = map[string]reflect.Type{
 	"error":  reflect.TypeOf(agentapi.CLIError{}),
 	"plan":   reflect.TypeOf(agentapi.Plan{}),
@@ -455,6 +455,7 @@ func TestSaysWhatTheContractAsks(t *testing.T) {
 		"framy model <id>",            //
 		"--dry-run",                   //
 		"--no-wait",                   //
+		"`data.run.id`",               //
 		"framy wait",                  //
 		"framy get",                   //
 		"sheet",                       //

@@ -20,6 +20,10 @@ import (
 // --local mode, which lifts the 20 MB download and 50 MB upload caps.
 const DefaultTelegramAPIBase = "https://api.telegram.org"
 
+// DefaultCLIDir is where the image keeps the framy CLI it serves
+// (Dockerfile).
+const DefaultCLIDir = "/usr/share/framy/cli"
+
 // DefaultOpenRouterAPIBase is OpenRouter's API: the catalog sync, the runs
 // on framy's key and on people's, their checks and the OAuth exchange.
 const DefaultOpenRouterAPIBase = "https://openrouter.ai/api/v1"
@@ -109,6 +113,11 @@ type Config struct {
 	TelegramLogin TelegramLogin
 	// Hooks is the address and the secrets of the providers' webhooks (hooks.go).
 	Hooks Hooks
+	// CLIDir holds the builds of the framy CLI the site serves under /cli/
+	// (CLI_DIR): one per system and their SHA256SUMS, which the image's
+	// build puts in /usr/share/framy/cli. Without the folder, as on a
+	// laptop's go run, the site serves no CLI and says so.
+	CLIDir string
 }
 
 // R2 is the bucket and the token limited to it.
@@ -219,6 +228,7 @@ func Load() (Config, error) {
 	}
 	cfg.WorkDir = valueOrDefault("WORK_DIR", filepath.Join(os.TempDir(), "framy"))
 	cfg.AnimCache = valueOrDefault("ANIM_CACHE_DIR", filepath.Join(os.TempDir(), "framy-anim"))
+	cfg.CLIDir = valueOrDefault("CLI_DIR", DefaultCLIDir)
 	cfg.FFmpeg = valueOrDefault("FFMPEG", "ffmpeg")
 	cfg.FFprobe = valueOrDefault("FFPROBE", "ffprobe")
 	if v := valueOrDefault("OPERATOR_CHAT_ID", ""); v != "" {

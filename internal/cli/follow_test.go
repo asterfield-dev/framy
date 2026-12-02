@@ -3,6 +3,7 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
+	skillpkg "github.com/asterfield-dev/framy/skill/framy"
 )
 
 // stream is stdout as the lines of a command that waits.
@@ -147,19 +149,23 @@ func TestAContinuationBringsItsJoinedClip(t *testing.T) {
 // TestWaitForManyRuns follows three runs on one stream: one is done, one
 // partial, one goes on past --timeout. The wait writes a heartbeat with
 // the runs still going, downloads what came, and ends with wait_timeout;
-// framy wait again fetches nothing twice.
+// framy wait again fetches nothing twice. The wait's time is the fake
+// clock's, moved on a second a tick of the stream.
 func TestWaitForManyRuns(t *testing.T) {
 	h := newHarness(t)
 	h.signIn()
-	h.heartbeat = 10 * time.Millisecond
+	h.heartbeat = 5 * time.Millisecond
 	out := t.TempDir()
 	done := h.f.addRun(agentapi.KindImage, 1, agentapi.StatusRunning, agentapi.StatusDone)
 	partial := h.f.addRun(agentapi.KindVideo, 2, agentapi.StatusRunning, agentapi.StatusDone)
 	slow := h.f.addRun(agentapi.KindImage, 1)
-	h.f.set(func() { h.f.runs.runs[partial].fails = map[int]string{1: "moderation"} })
+	h.f.set(func() {
+		h.f.runs.runs[partial].fails = map[int]string{1: "moderation"}
+		h.f.runs.clock, h.f.runs.tickAdvance, h.f.runs.tick = h.clock, time.Second, 5*time.Millisecond
+	})
 
 	// A run is asked by any of its jobs' ids.
-	r := h.run(append(append([]string{"wait"}, ids(done, partial+1, slow)...), "--timeout", "0.4", "--out", out)...)
+	r := h.run(append(append([]string{"wait"}, ids(done, partial+1, slow)...), "--timeout", "10", "--out", out)...)
 	if r.code != agentapi.ExitWaitTimeout {
 		t.Fatalf("exit %d:\n%s%s", r.code, r.stdout, r.stderr)
 	}
@@ -180,7 +186,7 @@ func TestWaitForManyRuns(t *testing.T) {
 	res := lines[len(lines)-1]
 	e := res.Error
 	if e == nil || e.Code != agentapi.ErrWaitTimeout || !slices.Equal(e.Runs, []int64{slow}) ||
-		e.Hint != "framy wait "+strconv.FormatInt(slow, 10)+" --out "+out+" --timeout 0.4" {
+		e.Hint != "framy wait "+strconv.FormatInt(slow, 10)+" --out "+out+" --timeout 10" {
 		t.Fatalf("error %+v", e)
 	}
 	if len(res.Data) != 3 {
@@ -250,6 +256,160 @@ func TestTooManyStreamsTurnsToPolling(t *testing.T) {
 	if res := lines[len(lines)-1]; res.OK == nil || !*res.OK || h.asked(streamsOf) != 2 {
 		t.Errorf("result %+v after %d streams", res, h.asked(streamsOf))
 	}
+
+	// Three that end early in a row turn to asking.
+	h = newHarness(t)
+	h.signIn()
+	h.f.set(func() { h.f.runs.dropStreams = 3 })
+	run = h.f.addRun(agentapi.KindImage, 1, agentapi.StatusRunning, agentapi.StatusDone)
+	lines = h.run("wait", ids(run)[0], "--out", t.TempDir()).stream(t)
+	if res := lines[len(lines)-1]; res.OK == nil || !*res.OK || h.asked(streamsOf) != 3 || h.asked(pollsOf) != 3 {
+		t.Errorf("result %+v after %d streams and %d polls", res, h.asked(streamsOf), h.asked(pollsOf))
+	}
+
+	// A stream silent for longer than twice the server's ping died on the
+	// way: it is opened again, not waited on until --timeout.
+	h = newHarness(t)
+	h.signIn()
+	h.streamIdle = 50 * time.Millisecond
+	h.f.set(func() { h.f.runs.stallStreams = 1 })
+	run = h.f.addRun(agentapi.KindImage, 1, agentapi.StatusRunning, agentapi.StatusDone)
+	lines = h.run("wait", ids(run)[0], "--timeout", "5", "--out", t.TempDir()).stream(t)
+	if res := lines[len(lines)-1]; res.OK == nil || !*res.OK || h.asked(streamsOf) != 2 {
+		t.Errorf("result %+v after %d streams", res, h.asked(streamsOf))
+	}
+}
+
+// TestAnOlderStateOfARunIsIgnored: a stream opened again may send a run as
+// it was before the poll that saw it last.
+func TestAnOlderStateOfARunIsIgnored(t *testing.T) {
+	var out bytes.Buffer
+	o := &Output{stdout: &out, json: true, now: time.Now}
+	w := &follower{s: o.Stream(), ids: []int64{7}, runs: map[int64]agentapi.Run{}, got: map[int64]*fetched{}, queue: make(chan agentapi.Run, 1)}
+	w.update(agentapi.Run{ID: 7, Seq: 3, Status: agentapi.StatusRunning})
+	w.update(agentapi.Run{ID: 7, Seq: 2, Status: agentapi.StatusQueued})
+	w.update(agentapi.Run{ID: 8, Seq: 1, Status: agentapi.StatusDone})
+	if r := w.runs[7]; r.Seq != 3 || r.Status != agentapi.StatusRunning || len(w.runs) != 1 {
+		t.Errorf("runs %+v", w.runs)
+	}
+	if n := strings.Count(out.String(), "\n"); n != 1 {
+		t.Errorf("%d lines:\n%s", n, out.String())
+	}
+}
+
+// TestHeartbeatsGoOnWhileTheFilesCome: the run has ended, and its file
+// takes longer than a heartbeat to come: the heartbeats go on, naming it.
+func TestHeartbeatsGoOnWhileTheFilesCome(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
+	h.heartbeat = 5 * time.Millisecond
+	run := h.f.addRun(agentapi.KindImage, 1, agentapi.StatusDone)
+	h.f.set(func() {
+		h.f.step(h.f.runs.runs[run])
+		h.f.runs.downloadDelay = 100 * time.Millisecond
+	})
+	lines := h.run("wait", ids(run)[0], "--out", t.TempDir()).stream(t)
+	beats := 0
+	for _, l := range lines {
+		if l.Event == agentapi.LineHeartbeat {
+			beats++
+			if !slices.Equal(l.Running, []int64{run}) {
+				t.Errorf("heartbeat %+v", l)
+			}
+		}
+	}
+	if beats == 0 {
+		t.Errorf("no heartbeat while the file came: %+v", lines)
+	}
+}
+
+// TestAWaitKeepsTheHintOfItsCode: signed out during a wait, the hint is
+// framy login, not framy wait, which fails the same way.
+func TestAWaitKeepsTheHintOfItsCode(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
+	run := h.f.addRun(agentapi.KindImage, 1)
+	h.f.set(func() {
+		h.f.runs.streamRefusal = &fakeRefusal{status: 401, body: agentapi.Error{Code: agentapi.ErrSignIn, Message: "sign in again"}}
+	})
+	r := h.run("wait", ids(run)[0], "--out", t.TempDir())
+	lines := r.stream(t)
+	if e := lines[len(lines)-1].Error; r.code != agentapi.ExitPerson || e == nil || e.Code != agentapi.ErrSignIn || e.Hint != "framy login" {
+		t.Errorf("exit %d, error %+v", r.code, e)
+	}
+}
+
+// TestTheTimeEndsAWaitWhoseLastAskFailed: framy is down for the last asks
+// before --timeout ends. The runs go on: exit 7, with the failed ask in the
+// message, not exit 6, which would have the agent stop.
+func TestTheTimeEndsAWaitWhoseLastAskFailed(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
+	run := h.f.addRun(agentapi.KindImage, 1, agentapi.StatusRunning)
+	h.f.set(func() {
+		h.f.runs.tooManyStreams = -1
+		h.f.runs.failPollsFrom = 3
+	})
+	r := h.run("wait", ids(run)[0], "--timeout", "20", "--out", t.TempDir())
+	lines := r.stream(t)
+	if e := lines[len(lines)-1].Error; r.code != agentapi.ExitWaitTimeout || e == nil || e.Code != agentapi.ErrWaitTimeout ||
+		!strings.Contains(e.Message, "the last ask failed: framy is restarting") || !slices.Equal(e.Runs, []int64{run}) {
+		t.Errorf("exit %d, error %+v", r.code, e)
+	}
+}
+
+// TestACancelledOrExpiredRunEndsTheWait: the run's end is the code of its
+// job, and no hint: waiting again gives the same end.
+func TestACancelledOrExpiredRunEndsTheWait(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
+	out := t.TempDir()
+	cancelled := h.f.addRun(agentapi.KindImage, 1)
+	h.run("cancel", ids(cancelled)[0]).data(t, &agentapi.RunResult{})
+	r := h.run("wait", ids(cancelled)[0], "--out", out)
+	lines := r.stream(t)
+	res := lines[len(lines)-1]
+	if e := res.Error; r.code != agentapi.ExitFailed || e == nil || e.Code != agentapi.ErrCancelled || e.Hint != "" ||
+		!strings.Contains(e.Message, "ended cancelled") || len(res.Data) != 1 || res.Data[0].Run.Status != agentapi.StatusCancelled {
+		t.Errorf("exit %d, result %+v", r.code, res)
+	}
+
+	expired := h.f.addRun(agentapi.KindVideo, 1, agentapi.StatusRunning, agentapi.StatusDone)
+	h.f.set(func() { h.f.runs.runs[expired].fails = map[int]string{0: agentapi.ErrExpired} })
+	r = h.run("wait", ids(expired)[0], "--out", out)
+	lines = r.stream(t)
+	res = lines[len(lines)-1]
+	if e := res.Error; r.code != agentapi.ExitCode(agentapi.ErrExpired) || e == nil || e.Code != agentapi.ErrExpired || e.Hint != "" ||
+		len(res.Data) != 1 || res.Data[0].Run.Status != agentapi.StatusFailed || res.Data[0].Run.Jobs[0].Status != agentapi.StatusExpired {
+		t.Errorf("exit %d, result %+v", r.code, res)
+	}
+}
+
+// TestNoWaitGivesTheRunAtDataRunID: what a run with --no-wait gives is the
+// run as a wait gives it, so its id is data.run.id, and the texts an agent
+// reads say so.
+func TestNoWaitGivesTheRunAtDataRunID(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
+	h.inspect("gpt-image-2.6-flare")
+	var d struct {
+		Run struct {
+			ID int64 `json:"id"`
+		} `json:"run"`
+	}
+	h.run("image", "a fox", "--model", "gpt-image-2.6-flare", "--no-wait").data(t, &d)
+	if d.Run.ID != 813 {
+		t.Errorf("data %+v", d)
+	}
+	docs, err := os.ReadFile(filepath.Join("..", "..", "docs", "agents.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"SKILL.md": string(skillpkg.Render("v0.1.0")), "docs/agents.md": string(docs)} {
+		if !strings.Contains(text, "`data.run.id`") {
+			t.Errorf("%s does not say the run's id is data.run.id", name)
+		}
+	}
 }
 
 func TestDownloads(t *testing.T) {
@@ -308,9 +468,9 @@ func TestDownloads(t *testing.T) {
 	if err := os.WriteFile(file, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	r = h.run("wait", id, "--out", filepath.Join(file, "sub"))
-	if lines := r.stream(t); r.code != agentapi.ExitFailed || lines[len(lines)-1].Error.Code != agentapi.ErrLocal {
-		t.Errorf("exit %d: %s", r.code, r.stdout)
+	e := h.run("wait", id, "--out", filepath.Join(file, "sub")).failed(t, agentapi.ExitFailed, agentapi.ErrLocal)
+	if e["field"] != "out" || e["hint"] != nil || !strings.Contains(e["message"].(string), "give another folder with --out") {
+		t.Errorf("error %v", e)
 	}
 }
 
@@ -426,6 +586,23 @@ func TestCancel(t *testing.T) {
 	e := h.run("cancel", ids(running)[0]).failed(t, agentapi.ExitRefused, agentapi.ErrJobRunning)
 	if e["hint"] != "framy wait "+ids(running)[0] {
 		t.Errorf("error %v", e)
+	}
+
+	// A job running and one queued: the cancel takes the queued one, and a
+	// cancel again, or the CLI's own retry after a lost answer, finds
+	// nothing queued, which is still a cancel done.
+	both := h.f.addRun(agentapi.KindImage, 2)
+	h.f.set(func() {
+		fr := h.f.runs.runs[both]
+		fr.run.Jobs[0].Status = agentapi.StatusRunning
+		h.f.settle(fr)
+	})
+	for range 2 {
+		rr = agentapi.RunResult{}
+		h.run("cancel", ids(both)[0]).data(t, &rr)
+		if rr.Run.ID != both || rr.Run.Jobs[1].Status != agentapi.StatusCancelled || rr.Run.Jobs[0].Status != agentapi.StatusRunning {
+			t.Errorf("run %+v", rr.Run)
+		}
 	}
 	h.run("cancel", "999").failed(t, agentapi.ExitUsage, agentapi.ErrNotFound)
 }

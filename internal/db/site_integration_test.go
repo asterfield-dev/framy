@@ -269,3 +269,50 @@ func TestAPressComesWholeAfterItsLastJob(t *testing.T) {
 		t.Fatalf("listed %v, want %v", got, want)
 	}
 }
+
+// A run of the agent API goes to the DM when it asked (deliver), a press
+// of it whole; the person's own switch still wins, as for the site's.
+func TestARunOfTheAgentAPIGoesToTheDMWhenItAsks(t *testing.T) {
+	store := testStore(t)
+	ctx := context.Background()
+	const user = 4421
+	asked := siteJobOf(t, store, user, "cli", 3*time.Minute, false)
+	silent := siteJobOf(t, store, user, "cli", 2*time.Minute, false)
+	first := pressJobOf(t, store, user, "agent-press", []int32{0}, "done", 4*time.Minute)
+	last := pressJobOf(t, store, user, "agent-press", []int32{1}, "done", time.Minute)
+	for _, id := range []int64{first, last} {
+		if _, err := store.pool.Exec(ctx, `UPDATE job SET surface = 'cli' WHERE id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := store.pool.Exec(ctx, `UPDATE job SET deliver = true WHERE id = ANY($1)`, []int64{asked, first, last}); err != nil {
+		t.Fatal(err)
+	}
+	listed := func() []SiteResult {
+		t.Helper()
+		got, err := store.SiteResults(ctx, time.Now().Add(-time.Hour), 20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	got := listed()
+	var ids []int64
+	for _, r := range got {
+		ids = append(ids, r.JobID)
+		if !r.Deliver {
+			t.Errorf("%d: the switch is on, deliver %v", r.JobID, r.Deliver)
+		}
+	}
+	if want := []int64{asked, first, last}; !reflect.DeepEqual(ids, want) {
+		t.Fatalf("listed %v, want %v (%d did not ask)", ids, want, silent)
+	}
+	if err := store.SetDelivery(ctx, user, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range listed() {
+		if r.Deliver {
+			t.Errorf("%d: the switch is off, deliver %v", r.JobID, r.Deliver)
+		}
+	}
+}

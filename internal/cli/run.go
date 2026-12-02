@@ -28,12 +28,16 @@ import (
 //     shown it, and ends;
 //  4. the inspect gate (gate.go), before anything is uploaded;
 //  5. upload the local files (upload.go);
-//  6. POST runs with what the plan showed (Shown), through Exec.OnceBy, so
-//     the same command again after an unknown outcome starts nothing new;
+//  6. POST runs with what the person was shown (Shown): the plan of the
+//     command's dry run within agentapi.IdempotencyKeyLife, else of its
+//     own quote; through Exec.OnceBy, so the same command again after an
+//     unknown outcome starts nothing new;
 //  7. wait for the run and download its files (follow.go), unless
 //     --no-wait.
 //
-// The whole command keeps to --timeout, 100 s unless set.
+// The whole command keeps to --timeout, 100 s unless set. A command whose
+// key is kept from a lost answer, and which stops before POST runs, says a
+// run may have started (stopBeforeStart).
 
 var imageCmd = &Command{
 	Name:    "image",
@@ -119,12 +123,22 @@ func startRun(ctx context.Context, x *Exec, rf *runFlags, o *runOpts, kind strin
 	if err != nil {
 		return nil, err
 	}
+	// What makes two runs of this command the same, before anything is
+	// asked or uploaded: the key a lost answer kept, and the plan a dry run
+	// showed, are found by it.
+	same, err := sameRun(spec)
+	if err != nil {
+		return nil, err
+	}
+	start := client.Request{Method: http.MethodPost, Path: agentapi.PathPrefix + "runs", Auth: client.Bearer}
+	rec := x.runRecord(c, start, same)
+	stop := x.stopBeforeStart(rec)
 
 	ask := spec.Request
 	ask.Inputs = metas
 	plan, err := x.quotePlan(ctx, c, ask)
 	if err != nil {
-		return nil, err
+		return nil, stop(err)
 	}
 
 	if o.dryRun {
@@ -132,31 +146,41 @@ func startRun(ctx context.Context, x *Exec, rf *runFlags, o *runOpts, kind strin
 		if err != nil {
 			return nil, err
 		}
+		// The run of this command sends what the person was shown here.
+		rec.keepShown(shownOf(plan), x.Env.Now())
 		return dryRunOut{Plan: plan, Card: card}, nil
+	}
+
+	// The run sends what its dry run showed, so a payer or a price that
+	// changed since is refused with the new plan instead of charged; a run
+	// with no dry run sends what its own quote showed.
+	shown := shownOf(plan)
+	if prev, at, ok := rec.keptShown(x.Env.Now()); ok {
+		if f := x.changedSince(prev, at, plan); f != nil {
+			return nil, stop(f)
+		}
+		shown = prev
 	}
 
 	// The gate's refusal goes back as it came: it carries the card.
 	if err := x.RequireInspected(ctx, plan.Model, plan.CardVersion); err != nil {
-		return nil, err
+		return nil, stop(err)
 	}
 
 	inputs, uploaded, err := x.uploadInputs(ctx, c, spec.Files, metas)
 	if err != nil {
-		return nil, err
+		return nil, stop(err)
 	}
 	req := spec.Request
 	req.Model = plan.Model
 	req.Inputs = inputs
-	req.Shown = &agentapi.Shown{Source: plan.Payer.Source, Offer: plan.Payer.Offer, Last4: plan.Payer.Last4, USD: plan.Estimate.Shown}
-	same, err := sameRun(spec)
-	if err != nil {
-		return nil, err
-	}
+	req.Shown = &shown
 	x.Out.progress("starting the run, " + estimateText(&plan.Estimate) + ", paid by " + payerText(plan.Payer))
 	run, replayed, err := x.postRun(ctx, c, req, same)
 	if err != nil {
 		return nil, x.runRefused(err, uploaded)
 	}
+	rec.forgetShown()
 	out := runOut{RunResult: agentapi.RunResult{Run: run, Files: []string{}}, replayed: replayed}
 	if o.noWait {
 		return out, nil
@@ -219,13 +243,59 @@ func (x *Exec) postRun(ctx context.Context, c *client.Client, req agentapi.RunRe
 	return run, run.Plan == nil, nil
 }
 
-// runRefused is POST runs refused. A plan that changed since the quote
-// (payer_changed, price_changed) carries the new plan, which the agent
-// shows the person before it runs the same command again; when files went
-// up for the run, the command it is given names them by their ids, so they
-// do not go up again and the next quote prices them as they are: a clip
-// whose length the CLI could not read is priced exactly only once framy
-// has it.
+// shownOf is what a plan shows the person: who pays and the price.
+func shownOf(p agentapi.Plan) agentapi.Shown {
+	return agentapi.Shown{Source: p.Payer.Source, Offer: p.Payer.Offer, Last4: p.Payer.Last4, USD: p.Estimate.Shown}
+}
+
+// stopBeforeStart is how a run stops before POST runs. When a key of this
+// command is kept, an earlier run of it lost its answer and may have
+// started: a refusal now (no free slot left, say, as that run took it) is
+// no proof that nothing runs, so the message says so and the hint is
+// framy jobs --running, before anything else is tried.
+func (x *Exec) stopBeforeStart(rec runRecord) func(error) error {
+	made, kept := rec.keptKey(x.Env.Now())
+	return func(err error) error {
+		if !kept {
+			return err
+		}
+		f := x.failure(err)
+		f.Message += fmt.Sprintf("; the same command lost its answer at %s and may have started a run then", made.UTC().Format(time.RFC3339))
+		f.Hint = "framy jobs --running"
+		return f
+	}
+}
+
+// changedSince refuses a run whose quote no longer shows what its dry run
+// showed at at, as the server would (payer_changed, price_changed), before
+// anything is uploaded: another payer, or a price whose label went up.
+func (x *Exec) changedSince(prev agentapi.Shown, at time.Time, plan agentapi.Plan) *Failure {
+	when := at.UTC().Format(time.RFC3339)
+	var f *Failure
+	switch now := shownOf(plan); {
+	case now.Source != prev.Source || now.Offer != prev.Offer || now.Last4 != prev.Last4:
+		f = fail(agentapi.ErrPayerChanged, "the run would now be paid by %s, not by %s as its dry run showed at %s; show the person the new plan",
+			payerText(plan.Payer), payerText(agentapi.Payer{Source: prev.Source, Offer: prev.Offer, Last4: prev.Last4}), when)
+	case plan.Payer.Source != agentapi.PayFree && plan.Estimate.Kind != agentapi.EstimateUnknown &&
+		now.USD > prev.USD && usd(now.USD) != usd(prev.USD):
+		f = fail(agentapi.ErrPriceChanged, "the price is now %s, higher than the %s its dry run showed at %s; show the person the new plan",
+			plan.Estimate.Label, usd(prev.USD), when)
+	default:
+		return nil
+	}
+	f.Plan = &plan
+	f.Hint = x.dryRunHint(nil)
+	return f
+}
+
+// runRefused is POST runs refused. A plan that changed since it was shown
+// (payer_changed, price_changed) carries the new plan, and the hint is the
+// same command as a dry run: it shows the plan as it is now and keeps it
+// as the one the run then sends, so the command itself is never the way
+// past the person. When files went up for the run, the hint names them by
+// their ids, so they do not go up again and the quote prices them as they
+// are: a clip whose length the CLI could not read is priced exactly only
+// once framy has it.
 func (x *Exec) runRefused(err error, uploaded uploads) error {
 	var ce *client.Error
 	if !errors.As(err, &ce) {
@@ -237,12 +307,26 @@ func (x *Exec) runRefused(err error, uploaded uploads) error {
 		return err
 	}
 	f := x.failure(err)
-	args := replayArgs(withUploads(x.Env.Args, uploaded), x.stdinPrompt)
-	f.Hint = "framy " + shellarg.Join(x.Env.GOOS, args)
+	f.Hint = x.dryRunHint(uploaded)
 	if len(uploaded) > 0 {
 		f.Message += "; the files are uploaded, and the command in the hint names them by id"
 	}
 	return f
+}
+
+// dryRunHint is this command as a dry run, with the files uploaded for it
+// named by their ids.
+func (x *Exec) dryRunHint(uploaded uploads) string {
+	args := replayArgs(withUploads(x.Env.Args, uploaded), x.stdinPrompt)
+	at := len(args)
+	for i, a := range args {
+		if a == "--" {
+			at = i
+			break
+		}
+	}
+	args = append(args[:at:at], append([]string{"--dry-run"}, args[at:]...)...)
+	return "framy " + shellarg.Join(x.Env.GOOS, args)
 }
 
 // withUploads is the command line with each uploaded file's path, after a

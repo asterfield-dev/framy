@@ -324,3 +324,152 @@ func TestASidecarNeverWritesThroughALinkAndAFolderIsAnError(t *testing.T) {
 	r := h.run("again", id, "--out", out2)
 	r.failed(t, agentapi.ExitFailed, agentapi.ErrLocal)
 }
+
+// again and vary go the way a run goes (money_test.go): the plan a dry run
+// showed is what they send, a payer or a price that moved since is refused with
+// the new plan before anything is started, and the hint is the same command as
+// a dry run.
+func TestAgainSendsWhatItsDryRunShowed(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
+	h.inspect("wan-3.0")
+	h.f.set(func() { h.f.runs.files[77] = fakeFile{contentType: "image/png"} })
+	src := h.sourceRun(agentapi.KindVideo, sourceVideo())
+	id := ids(src)[0]
+	args := []string{"again", id, "--no-wait"}
+	dry := append(args[:len(args):len(args)], "--dry-run")
+	free := agentapi.Payer{Source: agentapi.PayFree, Offer: "free:alibaba/wan-3.0"}
+	h.f.set(func() { h.f.runs.payer = &free })
+	var d agentapi.DryRun
+	h.run(dry...).data(t, &d)
+	if d.Plan.Payer.Source != agentapi.PayFree {
+		t.Fatalf("dry run payer %+v", d.Plan.Payer)
+	}
+	h.f.set(func() { h.f.runs.payer = nil })
+	e := h.run(args...).failed(t, agentapi.ExitMoney, agentapi.ErrPayerChanged)
+	if e["hint"] != "framy again "+id+" --no-wait --dry-run" || e["plan"] == nil {
+		t.Errorf("error %v", e)
+	}
+	if n := len(h.startsSeen()); n != 0 {
+		t.Errorf("%d runs started after the payer changed", n)
+	}
+
+	// The hint shows the new plan; the run then sends it.
+	h.run(dry...).data(t, &d)
+	h.run(args...).data(t, &agentapi.RunResult{})
+	want := agentapi.Shown{Source: agentapi.PayOpenRouter, Offer: "openrouter:alibaba/wan-3.0", Last4: "x7Qk", USD: 0.5}
+	if s := h.lastStart(t).Shown; s == nil || *s != want {
+		t.Errorf("shown %+v", s)
+	}
+
+	// A price that went up since the dry run is refused the same way.
+	h.run(dry...).data(t, &d)
+	h.f.set(func() {
+		h.f.runs.estimate = &agentapi.Estimate{Kind: agentapi.EstimateExact, USD: 0.9, MaxUSD: 0.9, Shown: 0.9, Label: "$0.90"}
+	})
+	n := len(h.startsSeen())
+	e = h.run(args...).failed(t, agentapi.ExitMoney, agentapi.ErrPriceChanged)
+	if msg, _ := e["message"].(string); !strings.Contains(msg, "$0.90") || !strings.Contains(msg, "$0.5 ") || e["hint"] != "framy again "+id+" --no-wait --dry-run" {
+		t.Errorf("error %v", e)
+	}
+	if len(h.startsSeen()) != n {
+		t.Error("a run started at a price that went up")
+	}
+
+	// What a run sent is forgotten once it started: without a dry run, the
+	// run sends what its own quote shows.
+	h.f.set(func() { h.f.runs.estimate = nil })
+	h.run(dry...).data(t, &d)
+	h.run(args...).data(t, &agentapi.RunResult{})
+	h.f.set(func() { h.f.runs.payer = &free })
+	h.run(args...).data(t, &agentapi.RunResult{})
+	if s := h.lastStart(t).Shown; s == nil || s.Source != agentapi.PayFree {
+		t.Errorf("shown %+v", s)
+	}
+}
+
+// vary sends each run what the dry run showed of one, whatever seeds it draws
+// this time.
+func TestVarySendsWhatItsDryRunShowed(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
+	h.inspect("wan-3.0")
+	h.f.set(func() { h.f.runs.files[77] = fakeFile{contentType: "image/png"} })
+	src := h.sourceRun(agentapi.KindVideo, sourceVideo())
+	id := ids(src)[0]
+	args := []string{"vary", id, "--count", "3", "--no-wait"}
+	dry := append(args[:len(args):len(args)], "--dry-run")
+	var d agentapi.DryRun
+	h.run(dry...).data(t, &d)
+
+	// The price of one run went up since the dry run: nothing starts, and the
+	// hint is the dry run of the same command.
+	h.f.set(func() {
+		h.f.runs.estimate = &agentapi.Estimate{Kind: agentapi.EstimateExact, USD: 0.9, MaxUSD: 0.9, Shown: 0.9, Label: "$0.90"}
+	})
+	e := h.run(args...).failed(t, agentapi.ExitMoney, agentapi.ErrPriceChanged)
+	if e["hint"] != "framy vary "+id+" --count 3 --no-wait --dry-run" || e["plan"] == nil {
+		t.Errorf("error %v", e)
+	}
+	if n := len(h.startsSeen()); n != 0 {
+		t.Errorf("%d runs started", n)
+	}
+
+	// The new dry run is what the runs send: each is shown the price of one.
+	h.run(dry...).data(t, &d)
+	if d.Plan.Estimate.Shown != 2.7 {
+		t.Errorf("plan %+v", d.Plan.Estimate)
+	}
+	h.run(args...).data(t, &[]agentapi.RunResult{})
+	starts := h.startsSeen()
+	if len(starts) != 3 {
+		t.Fatalf("%d starts", len(starts))
+	}
+	for i, s := range starts {
+		if s.Shown == nil || s.Shown.USD != 0.9 {
+			t.Errorf("start %d shown %+v", i, s.Shown)
+		}
+	}
+}
+
+// A lost answer is not hidden by a refusal of the same command, as for a run.
+func TestAgainAfterALostAnswerIsNotHiddenByARefusal(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
+	h.inspect("wan-3.0")
+	h.f.set(func() { h.f.runs.files[77] = fakeFile{contentType: "image/png"} })
+	src := h.sourceRun(agentapi.KindVideo, sourceVideo())
+	id := ids(src)[0]
+	h.f.set(func() { h.f.runs.startDrop = true })
+	h.run("again", id, "--no-wait").failed(t, agentapi.ExitUnavailable, agentapi.ErrNetwork)
+	h.f.set(func() {
+		h.f.runs.startDrop = false
+		h.f.runs.planRefusal = &agentapi.Error{Code: agentapi.ErrFreeLimit, Message: "no free video left"}
+	})
+	e := h.run("again", id, "--no-wait").failed(t, agentapi.ExitMoney, agentapi.ErrFreeLimit)
+	if msg, _ := e["message"].(string); e["hint"] != "framy jobs --running" || !strings.Contains(msg, "may have started a run") {
+		t.Errorf("error %v", e)
+	}
+}
+
+// --out that cannot take the files stops again and vary before the quote.
+func TestAFolderThatCannotTakeTheFilesStopsAgainAndVary(t *testing.T) {
+	h := newHarness(t)
+	h.signIn()
+	h.inspect("wan-3.0")
+	h.f.set(func() { h.f.runs.files[77] = fakeFile{contentType: "image/png"} })
+	src := h.sourceRun(agentapi.KindVideo, sourceVideo())
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{"again", "vary"} {
+		e := h.run(cmd, ids(src)[0], "--out", filepath.Join(file, "sub")).failed(t, agentapi.ExitFailed, agentapi.ErrLocal)
+		if e["field"] != "out" {
+			t.Errorf("%s: %v", cmd, e)
+		}
+	}
+	if n := len(h.startsSeen()); n != 0 || len(h.f.cat.quotes) != 0 {
+		t.Errorf("%d runs started and %d quotes asked", n, len(h.f.cat.quotes))
+	}
+}

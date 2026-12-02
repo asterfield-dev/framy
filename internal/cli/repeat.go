@@ -155,7 +155,12 @@ func repeat(ctx context.Context, x *Exec, o *repeatOpts, vary bool) (any, error)
 	// What makes this command the same when it is run again: the request as
 	// the run had it and the flags gave it, before the settings fill in the
 	// payer and before any quote.
-	same := againKey{Request: req}
+	var same any = againKey{Request: req}
+	if vary {
+		// vary's seeds are new each time; what makes two commands the same
+		// is the request they start from and how many runs.
+		same = varyKey{Request: req, Count: n}
+	}
 	if req.Pay == "" {
 		s, err := x.Settings()
 		if err != nil {
@@ -172,16 +177,22 @@ func repeat(ctx context.Context, x *Exec, o *repeatOpts, vary bool) (any, error)
 		}
 	}
 
+	// What the key a lost answer kept, and the plan a dry run showed, are
+	// found by, before anything is asked, as for a run.
+	start := client.Request{Method: http.MethodPost, Path: agentapi.PathPrefix + "runs", Auth: client.Bearer}
+	rec := x.runRecord(c, start, same)
+	stop := x.stopBeforeStart(rec)
+
 	// Each run is of one request, and is shown the price of it; the plan is
 	// n of them.
 	one, err := x.quotePlan(ctx, c, reqs[0])
 	if err != nil {
-		return nil, err
+		return nil, stop(err)
 	}
 	plan := one
 	if n > 1 {
 		if err := x.samePayer(ctx, c, reqs[0], n, one); err != nil {
-			return nil, err
+			return nil, stop(err)
 		}
 		plan = timesRuns(one, n)
 	}
@@ -191,17 +202,29 @@ func repeat(ctx context.Context, x *Exec, o *repeatOpts, vary bool) (any, error)
 		if err != nil {
 			return nil, err
 		}
+		// The run of this command sends what the person was shown here: the
+		// payer and the price of one run, which is what each is shown.
+		rec.keepShown(shownOf(one), x.Env.Now())
 		d := dryRunOut{Plan: plan, Card: card}
 		if vary {
 			d.Runs = n
 		}
 		return d, nil
 	}
+	// The runs send what the dry run showed, so a payer or a price that
+	// changed since is refused with the new plan instead of charged.
+	shown := shownOf(one)
+	if prev, at, ok := rec.keptShown(x.Env.Now()); ok {
+		if f := x.changedSince(prev, at, one); f != nil {
+			f.Plan = &plan
+			return nil, stop(f)
+		}
+		shown = prev
+	}
 	// The gate's refusal goes back as it came: it carries the card.
 	if err := x.RequireInspected(ctx, plan.Model, plan.CardVersion); err != nil {
-		return nil, err
+		return nil, stop(err)
 	}
-	shown := &agentapi.Shown{Source: one.Payer.Source, Offer: one.Payer.Offer, Last4: one.Payer.Last4, USD: one.Estimate.Shown}
 
 	if n > 1 {
 		x.Out.progress(fmt.Sprintf("starting %d runs, %s, paid by %s", n, estimateText(&plan.Estimate), payerText(plan.Payer)))
@@ -212,7 +235,7 @@ func repeat(ctx context.Context, x *Exec, o *repeatOpts, vary bool) (any, error)
 	replayed := false
 	for _, r := range reqs {
 		r.Model = plan.Model
-		r.Shown = shown
+		r.Shown = &shown
 		// again keeps its key by the command; vary's requests are new each
 		// time, so the body keeps theirs.
 		var key any
@@ -222,6 +245,9 @@ func repeat(ctx context.Context, x *Exec, o *repeatOpts, vary bool) (any, error)
 		run, again, err := x.postRun(ctx, c, r, key)
 		if err != nil {
 			return nil, x.repeatRefused(err, started, n, &o.wait)
+		}
+		if len(started) == 0 {
+			rec.forgetShown()
 		}
 		started = append(started, run)
 		replayed = replayed || again
@@ -246,6 +272,13 @@ func repeat(ctx context.Context, x *Exec, o *repeatOpts, vary bool) (any, error)
 // not what the quote said.
 type againKey struct {
 	Request agentapi.RunRequest `json:"again"`
+}
+
+// varyKey is what makes two framy vary commands the same, for the plan their
+// dry run showed: the request they start from, not the seeds they draw.
+type varyKey struct {
+	Request agentapi.RunRequest `json:"vary"`
+	Count   int                 `json:"count"`
 }
 
 // samePayer checks that n runs side by side are paid as one is: the quote
@@ -463,7 +496,9 @@ func (x *Exec) repeatRefused(err error, started []agentapi.Run, n int, o *waitOp
 	if len(started) == 0 {
 		switch f.Code {
 		case agentapi.ErrPriceChanged, agentapi.ErrPayerChanged:
-			f.Hint = x.commandLine()
+			// The same command as a dry run: it shows the plan as it is now and
+			// keeps it as the one the run then sends.
+			f.Hint = x.dryRunHint(nil)
 		}
 		return f
 	}
@@ -478,7 +513,7 @@ func (x *Exec) repeatRefused(err error, started []agentapi.Run, n int, o *waitOp
 		f.Hint = "framy jobs --running"
 	} else {
 		f.Message += fmt.Sprintf("; %d of %d runs started before it: %s", len(started), n, joinIDs(ids))
-		f.Hint = x.waitHint(ids, o)
+		f.Hint = x.waitHint(ids, o, true)
 	}
 	f.Runs = ids
 	f.data = results

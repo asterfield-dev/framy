@@ -257,7 +257,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 
 	started := time.Now()
 	// The site and the Mini App: the page and its assets, built by go generate.
-	app, err := web.NewApp()
+	app, err := web.NewApp(web.WithSite(cfg.SiteURL))
 	if err != nil {
 		return err
 	}
@@ -321,10 +321,11 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		return err
 	}
 	// The agent API (docs/agents.md): the vocabulary, the model list and
-	// the cards, for anyone; the rest of it needs a person.
+	// the cards, for anyone; the rest of it needs a person, and its runs go
+	// through the site's job path.
 	agentAPI := agent.New(agent.Config{
 		Store: store, Vocabulary: catalogFiles.Vocabulary, Person: signIn.Identify, Keys: people, Allowance: allowance,
-		Version: version, Log: log.With("component", "agent"),
+		Jobs: jobAPI, SiteURL: cfg.SiteURL, Version: version, Log: log.With("component", "agent"),
 	})
 	// The listener ends with ctx, and ends every open stream with it, so that
 	// a stop is not held up by a connection that has no end of its own.
@@ -339,6 +340,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	}
 	mountSite(site, siteRoutes{
 		app: app, signIn: signIn, health: http.HandlerFunc(checks.Public), connect: connector, share: share, api: jobAPI, agent: agentAPI,
+		cli:   web.NewCLI(web.CLIConfig{Dir: cfg.CLIDir, Version: version, SiteURL: cfg.SiteURL, Log: log.With("component", "cli")}),
 		hooks: cfg.Hooks, pool: store.Pool(), queue: queue, log: log,
 	})
 

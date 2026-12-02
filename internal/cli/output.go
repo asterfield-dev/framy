@@ -127,14 +127,22 @@ func (o *Output) fail(f *Failure) error {
 	if o.json {
 		e := f.CLIError
 		if o.streaming {
-			return writeLine(o.stdout, agentapi.Line{Event: agentapi.LineResult, OK: ptr(false), Data: f.data, Error: &e})
+			runs, _ := f.data.([]agentapi.RunResult)
+			return writeLine(o.stdout, agentapi.Line{Event: agentapi.LineResult, OK: ptr(false), Data: runs, Error: &e})
 		}
-		return writeLine(o.stdout, agentapi.Envelope{OK: false, Error: &e})
+		return writeLine(o.stdout, agentapi.Envelope{OK: false, Data: f.data, Error: &e})
 	}
 	var err error
 	text := f.text
-	if text == nil && len(f.data) > 0 {
-		text = runsText(f.data)
+	if text == nil {
+		switch d := f.data.(type) {
+		case []agentapi.RunResult:
+			if len(d) > 0 {
+				text = runsText(d)
+			}
+		case texter:
+			text = d
+		}
 	}
 	if text != nil {
 		p := &printer{w: o.stdout}

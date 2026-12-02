@@ -68,6 +68,12 @@ type fakeRuns struct {
 	// manyDiscount takes this share off each result of a run of several, as
 	// a card that prices a count differently does.
 	manyDiscount float64
+	// estimate, when set, prices every plan from now on.
+	estimate *agentapi.Estimate
+	// afterUpload runs after each picture is uploaded, outside the lock.
+	afterUpload func()
+	// taskID answers POST /api/videos with this task id.
+	taskID string
 
 	fakeFollow
 }
@@ -134,6 +140,9 @@ func (r *fakeRuns) adjust(p *agentapi.Plan, req agentapi.RunRequest) {
 		e := *r.planRefusal
 		p.Refusal = &e
 	}
+	if r.estimate != nil {
+		p.Estimate = *r.estimate
+	}
 	if r.dearerOnFiles > 0 && len(req.Inputs) > 0 && !slices.ContainsFunc(req.Inputs, func(in agentapi.Input) bool { return in.File == 0 }) {
 		v := r.dearerOnFiles
 		p.Estimate = agentapi.Estimate{Kind: agentapi.EstimateExact, USD: v, MaxUSD: v, Shown: v, Label: usd(v)}
@@ -180,6 +189,11 @@ func (f *fake) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	id := f.newFile(ct, data)
 	reply(w, http.StatusCreated, map[string]any{"id": id, "content_type": ct, "bytes": len(data), "width": 64, "height": 64})
+	if after := f.runs.afterUpload; after != nil {
+		f.mu.Unlock()
+		after()
+		f.mu.Lock()
+	}
 }
 
 func (f *fake) handleClipUpload(w http.ResponseWriter, r *http.Request) {
@@ -240,6 +254,9 @@ func (f *fake) handleTake(w http.ResponseWriter, r *http.Request) {
 		ct = "video/mp4"
 	}
 	f.runs.tasks[task] = f.newFile(ct, data)
+	if f.runs.taskID != "" {
+		task = f.runs.taskID
+	}
 	reply(w, http.StatusAccepted, map[string]string{"task": task, "status": "processing"})
 }
 

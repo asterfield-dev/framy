@@ -34,6 +34,7 @@ func init() {
 		againCmd,
 		varyCmd,
 		skillCmd,
+		updateCmd,
 		doctorCmd,
 		configCmd,
 		versionCmd,

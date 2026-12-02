@@ -97,6 +97,7 @@ func testSite(t *testing.T, passed int) *web.Server {
 	mountSite(site, siteRoutes{
 		app: app, signIn: signIn, health: http.NotFoundHandler(), connect: connector,
 		share: func(http.ResponseWriter, *http.Request) {}, api: jobAPI, agent: agent.New(agent.Config{Log: log}),
+		cli:   web.NewCLI(web.CLIConfig{Dir: t.TempDir(), Version: "v0.1.0", SiteURL: "https://framy.test", Log: log}),
 		hooks: hooksOn, pool: pool, log: log,
 	})
 	return site
@@ -144,7 +145,7 @@ func TestEveryRouteKeepsACLITokenOut(t *testing.T) {
 	for _, want := range []string{
 		"/healthz", "GET " + oauth.StartPath, "GET " + oauth.CallbackPath, "POST " + oauth.TicketPath,
 		"GET " + chat.SharePath + "{token}", openrouter.HookPattern,
-		"POST /auth/device", "POST /auth/device/token", "GET /api/sessions", "GET /api/me", "GET /assets/",
+		"POST /auth/device", "POST /auth/device/token", "GET /api/sessions", "GET /api/me", "GET /assets/", "GET /link",
 	} {
 		if !slices.Contains(patterns, want) {
 			t.Errorf("%q is not among the routes: %q", want, patterns)
