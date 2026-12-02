@@ -41,6 +41,9 @@ func TestTheLimitsFitTogether(t *testing.T) {
 	if videoPoll+settleWrites+videoKeep+settleWrites >= videoAttempt {
 		t.Errorf("a video: poll %v, writes %v, copy %v and ending %v, attempt %v", videoPoll, settleWrites, videoKeep, settleWrites, videoAttempt)
 	}
+	if speechCall+SpeechCostWait+settleWrites+imageKeep+settleWrites >= speechAttempt {
+		t.Errorf("a voice: call %v, cost %v, writes %v, copy %v and ending %v, attempt %v", speechCall, SpeechCostWait, settleWrites, imageKeep, settleWrites, speechAttempt)
+	}
 	if attemptLimit >= rescueAfter {
 		t.Errorf("the sweep's attempt %v, rescue %v", attemptLimit, rescueAfter)
 	}
@@ -50,6 +53,20 @@ func TestTheLimitsFitTogether(t *testing.T) {
 	}
 	if got := w.Timeout(&river.Job[generateArgs]{Args: generateArgs{JobID: 1}}); got != imageAttempt {
 		t.Errorf("an image's attempt has %v", got)
+	}
+	if got := w.Timeout(&river.Job[generateArgs]{Args: generateArgs{JobID: 1, Speech: true}}); got != speechAttempt {
+		t.Errorf("a voice's attempt has %v", got)
+	}
+}
+
+// A voice's request has its own limit, on any provider, and the ask for its
+// charge has time of its own after it.
+func TestAVoiceHasItsOwnLimit(t *testing.T) {
+	if got := callLimit(Job{Kind: catalog.Speech, Provider: "gemini"}); got != speechCall+SpeechCostWait {
+		t.Errorf("a voice's call has %v", got)
+	}
+	if speechCall < 10*time.Minute || speechCall <= imageCall {
+		t.Errorf("a voice's request has %v", speechCall)
 	}
 }
 

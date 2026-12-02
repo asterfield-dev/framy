@@ -173,3 +173,18 @@ func (p *Provider) freeImages(ctx context.Context, key string, body map[string]a
 	}
 	return out, nil
 }
+
+// freeGone reports that a run was shown free and would now go to a paid
+// route: the price the person saw was the model's free variant, on any key,
+// or a free run of the allowance was priced at nothing. Either way the free
+// variant that took it is gone, and on the paid route framy would pay for
+// it unseen. A run of a price framy could not tell (price.Unknown, written
+// as 0) on a person's key is not one: they started it knowing so.
+func freeGone(j jobs.Job) bool {
+	return j.EstimateFree || (j.Free && j.EstimateUSD != nil && *j.EstimateUSD <= 0)
+}
+
+// notFreeAnyMore refuses a run freeGone stops, before anything is paid.
+func notFreeAnyMore(j jobs.Job) error {
+	return &jobs.Error{Class: jobs.Invalid, Err: fmt.Errorf("the free variant of %s does not take this run any more", j.OfferID)}
+}

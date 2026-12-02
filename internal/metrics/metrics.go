@@ -229,7 +229,10 @@ var (
 	JobDuration = registerHistogram("framy_job_duration_seconds", "Seconds from the queue to the result of the jobs done, by kind: image or video.", "kind",
 		5, 10, 20, 30, 60, 120, 300, 600, 1200, 3600)
 	JobFailures = registerVec("framy_job_failures_total", "Jobs that ended without a result, by reason: the error class, such as moderation, provider, timeout or money.", "reason")
-	JobsWaiting = registerGaugeFunc("framy_jobs", "Jobs not ended yet, by status: queued or running.", "status")
+	// SpeechCostMissing: a voice OpenRouter answered and whose charge
+	// GET /generation never gave, so the run shows its estimate.
+	SpeechCostMissing = registerCounter("framy_speech_cost_missing_total", "Voices made whose cost the provider's generation record never gave: the run keeps its estimate.")
+	JobsWaiting       = registerGaugeFunc("framy_jobs", "Jobs not ended yet, by status: queued or running.", "status")
 )
 
 // readWithin is how long a gauge read from elsewhere may take; past it the

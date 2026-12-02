@@ -78,6 +78,10 @@ var DefaultWorkers = map[string]int{
 // worker died after RescueAfter, which has to outlast the longest attempt.
 const (
 	imageCall = 180 * time.Second
+	// speechCall bounds the request of a voice, which answers with the
+	// sound once it is read. The site and the CLI keep a text short
+	// enough to be answered within it (docs/design.md, Voice).
+	speechCall = 600 * time.Second
 	// videoCall bounds sending a video request and asking about a run that
 	// is not done. A request that carries files gets sendPerMiB more for
 	// each MiB of them (callLimit), up to videoPoll.
@@ -103,7 +107,12 @@ const (
 	// rescueAfter says it is, and an attempt still alive is never rescued.
 	imageAttempt = imageCall + settleWrites + imageKeep + settleWrites + time.Minute
 	videoAttempt = videoPoll + settleWrites + videoKeep + settleWrites + time.Minute
-	rescueAfter  = 5 * time.Minute
+	// speechAttempt is a voice's: the request, which answers with the
+	// sound itself, the ask for its charge after it, and the rest as an
+	// image's. It is longer than StopGrace: a voice still being read when
+	// a stop's grace is over is cut short and ends interrupted.
+	speechAttempt = speechCall + SpeechCostWait + settleWrites + imageKeep + settleWrites + time.Minute
+	rescueAfter   = 5 * time.Minute
 	// maxSubmits caps the paid requests refused before the run started.
 	maxSubmits = 5
 	// maxRetryWait is the longest a refused run waits in line to be sent
@@ -120,6 +129,12 @@ const (
 	// the settings of a preview is not timed out by its age.
 	draftTTL = 10 * time.Minute
 )
+
+// SpeechCostWait is what a voice's call gets after its request for the
+// ask that reads its charge (GET /generation at OpenRouter): the adapter
+// ends the request this much before the call's limit, so the ask never
+// shares the request's deadline.
+const SpeechCostWait = 20 * time.Second
 
 // RunDeadline: a run the provider has not finished by then, counted from
 // the paid request, expires. Until then framy asks about it, and the key it
@@ -686,7 +701,8 @@ func insertInputs(ctx context.Context, tx pgx.Tx, id, userID int64, inputs []int
 // schedule inserts the River job that works job id, in the same
 // transaction, in this stack's queue.
 func (q *Queue) schedule(ctx context.Context, tx pgx.Tx, id int64, provider string, kind catalog.Kind) error {
-	res, err := q.river.InsertTx(ctx, tx, generateArgs{JobID: id, Video: kind == catalog.Video}, &river.InsertOpts{
+	args := generateArgs{JobID: id, Video: kind == catalog.Video, Speech: kind == catalog.Speech}
+	res, err := q.river.InsertTx(ctx, tx, args, &river.InsertOpts{
 		Queue:      StackQueue(q.cfg.Stack, QueueFor(provider, kind)),
 		UniqueOpts: river.UniqueOpts{ByArgs: true},
 	})
@@ -709,13 +725,13 @@ func load(ctx context.Context, db querier, id int64) (Job, error) {
 	err := db.QueryRow(ctx, `
 		SELECT j.id, COALESCE(j.user_id, 0), j.surface, j.chat_id, j.message_id, j.dedupe_key, j.offer_id, j.model_id, j.provider, j.kind,
 		       j.prompt, j.settings, j.free, j.status, j.idempotency_key::text, j.submits, j.submitted_at, j.retry_at, j.provider_job_id,
-		       j.estimate_usd::float8, j.actual_usd::float8, j.error_class, j.error, j.created_at,
+		       j.estimate_usd::float8, COALESCE((j.estimate->>'free')::boolean, false), j.actual_usd::float8, j.error_class, j.error, j.created_at,
 		       o.provider_model_id, o.name, o.input_modalities, o.params, o.routes
 		FROM job j JOIN catalog_offer o ON o.id = j.offer_id
 		WHERE j.id=$1`, id).Scan(
 		&j.ID, &j.UserID, &j.Surface, &chatID, &messageID, &dedupe, &j.OfferID, &j.ModelID, &j.Provider, &j.Kind,
 		&j.Prompt, &j.Settings, &j.Free, &j.Status, &j.IdempotencyKey, &j.Submits, &j.SubmittedAt, &j.RetryAt, &providerJobID,
-		&j.EstimateUSD, &j.ActualUSD, &errClass, &errText, &j.CreatedAt,
+		&j.EstimateUSD, &j.EstimateFree, &j.ActualUSD, &errClass, &errText, &j.CreatedAt,
 		&j.Offer.ProviderModelID, &j.Offer.Name, &j.Offer.InputModalities, &params, &routes)
 	if err != nil {
 		return Job{}, fmt.Errorf("load job %d: %w", id, err)

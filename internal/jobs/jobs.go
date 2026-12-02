@@ -136,10 +136,14 @@ type Job struct {
 	RetryAt       *time.Time
 	ProviderJobID string
 	EstimateUSD   *float64
-	ActualUSD     *float64
-	ErrorClass    Class
-	Error         string
-	CreatedAt     time.Time
+	// EstimateFree: the price shown was the model's free variant
+	// (price.Estimate.Free), on whichever key. A run that would now go to
+	// a paid route instead is refused, not paid unseen.
+	EstimateFree bool
+	ActualUSD    *float64
+	ErrorClass   Class
+	Error        string
+	CreatedAt    time.Time
 	// Offer is the job's offer as the catalog has it at the run: the
 	// provider's model id, the routes and their settings.
 	Offer catalog.Offer

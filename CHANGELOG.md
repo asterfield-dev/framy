@@ -94,6 +94,36 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   1 January 2027, and the catalog's rates are today's: they are to be
   changed by hand on that day (#128; a test fails from then on while they
   stand). Nothing offers a voice to a person yet.
+- **Voices run on OpenRouter (#111).** A voice job goes to
+  `POST /api/v1/audio/speech` with its text, voice, speed and direction,
+  and its language as the upstream's own option where it takes one
+  (ElevenLabs, HeyGen, Speechify, xAI). It is asked as MP3, or as WAV
+  where the model makes no MP3 (Gemini), so the kept voice plays in a
+  browser; HeyGen's raw PCM is put in a WAV at its 44.1 kHz. What it cost
+  is read afterwards from `GET /api/v1/generation`, asked again for a few
+  seconds while the record is not written; without it the run keeps its
+  estimate, labelled as one. A setting the model does not take, or a
+  format framy could not keep, is refused before anything is paid. The
+  site and the CLI still offer no voices.
+
+  A voice's request has 10 minutes, apart from an image's 3, and the ask
+  for its cost 20 s more after it; the limit goes by the kind, so it holds
+  on whichever provider reads the voice. A voice whose sound breaks off on
+  that limit, or on a stop, after the answer began ends as a timeout or as
+  interrupted with its cost read, since it was likely paid; a stop waits
+  3 min 30 s, so a long voice can be cut that way on a deploy. ElevenLabs,
+  HeyGen and AssemblyAI get the language without its region (`pt` of
+  `pt-BR`), xAI and Speechify the whole tag. A WAV that comes without its
+  header is put in one. A cost that never comes is logged and counted in
+  `framy_speech_cost_missing_total`, and a voice that could not be kept
+  says why the copy failed.
+
+### Fixed
+
+- A run shown free whose free variant is gone by the time it runs is
+  refused before it is paid on a person's key too, for images as for
+  voices. Before, only a run of the free allowance was; one on a person's
+  key went to the paid route at a price they never saw.
 
 ### Migrations
 
