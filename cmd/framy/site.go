@@ -16,6 +16,7 @@ import (
 	"github.com/asterfield-dev/framy/internal/config"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/oauth"
+	"github.com/asterfield-dev/framy/internal/samples"
 	"github.com/asterfield-dev/framy/internal/web"
 )
 
@@ -40,6 +41,8 @@ type siteRoutes struct {
 	// cli serves the framy CLI the image carries, for the installers and
 	// framy update (docs/agents.md, Install and updates).
 	cli *web.CLI
+	// samples serves the voice samples (internal/samples); nil without R2.
+	samples *samples.Handler
 	// OpenRouter's video webhooks (#32), mounted when hooks are on.
 	hooks config.Hooks
 	pool  *pgxpool.Pool
@@ -94,5 +97,9 @@ func mountSite(site *web.Server, r siteRoutes) {
 	// The CLI's builds under /cli/, which no token reaches: framy update
 	// asks for them anonymously.
 	r.cli.Mount(site)
+	// The voice samples, public data: they read no person.
+	if r.samples != nil {
+		r.samples.Register(site)
+	}
 	mountOpenRouterHook(site, r.hooks, r.pool, r.queue, r.log)
 }

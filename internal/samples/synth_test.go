@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package samples
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/asterfield-dev/framy/internal/catalog"
+	"github.com/asterfield-dev/framy/internal/price"
+	"github.com/asterfield-dev/framy/internal/r2/r2test"
+)
+
+func nothingHave(string, string) bool { return false }
+
+func itemsOf(p Plan, model string) []Planned {
+	var out []Planned
+	for _, it := range p.Items {
+		if it.Model == model {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+func TestThePlanListsOnlyVoicesWithNoSample(t *testing.T) {
+	m := speechModel("acme/tts", "a", "b", "c", "d")
+	have := func(model, voice string) bool { return model == "acme/tts" && (voice == "a" || voice == "b") }
+	p := BuildPlan([]catalog.Model{m}, have, time.Now())
+	if len(p.Items) != 2 || p.Items[0].Voice != "c" || p.Items[1].Voice != "d" {
+		t.Fatalf("items %+v", p.Items)
+	}
+	it := p.Items[0]
+	if it.Language != "en" || it.Text != Lines["en"] || it.Format != "" {
+		t.Errorf("item %+v", it)
+	}
+	// The estimate is the catalog's rate for the characters of the line, as
+	// the site shows it, and the total is their sum.
+	want := price.Of(m, m.Offers[0], price.Request{Prompt: Lines["en"], Settings: map[string]any{"voice": "c"}}).Most()
+	if want <= 0 || it.USD != want {
+		t.Errorf("estimate %v, want %v", it.USD, want)
+	}
+	if p.USD != it.USD+p.Items[1].USD || p.Unpriced != 0 {
+		t.Errorf("total %v of %+v", p.USD, p.Items)
+	}
+}
+
+func TestThePlanLeavesOutWhatNeedsNoSample(t *testing.T) {
+	dep := speechModel("acme/old", "a", "b")
+	dep.Traits.Deprecated = &catalog.Deprecation{ShutsDown: "2026-12-18", Successor: "acme/new"}
+	pcm := speechModel("acme/pcm", "a")
+	pcm.Offers[0].Params["response_format"] = catalog.Param{Type: catalog.Enum, Values: []any{"pcm"}}
+	wavOnly := speechModel("acme/wav", "a")
+	wavOnly.Offers[0].Params["response_format"] = catalog.Param{Type: catalog.Enum, Values: []any{"pcm", "wav"}}
+	both := speechModel("acme/both", "a")
+	both.Offers[0].Params["response_format"] = catalog.Param{Type: catalog.Enum, Values: []any{"pcm", "wav", "mp3"}}
+	library := speechModel("fish-audio/s2.1-pro") // free text: no voices to go through
+	seed := speechModel("bytedance-seed/seed-tts-3-0", "multi_male_ryan_v3_uranus_bigtts", "multi_female_zendaya_p1_v3_uranus_bigtts")
+	image := catalog.Model{ID: "x/img", Kind: catalog.Image}
+	direct := speechModel("acme/direct", "a")
+	direct.Offers[0].Provider = catalog.XAI
+
+	p := BuildPlan([]catalog.Model{dep, pcm, wavOnly, both, library, seed, image, direct}, nothingHave, time.Now())
+	got := map[string]string{}
+	for _, it := range p.Items {
+		got[it.Model+"/"+it.Voice] = it.Format
+	}
+	want := map[string]string{
+		"acme/wav/a": "wav", "acme/both/a": "mp3",
+		// The five celebrity voices are never made.
+		"bytedance-seed/seed-tts-3-0/multi_male_ryan_v3_uranus_bigtts": "",
+	}
+	if len(got) != len(want) {
+		t.Errorf("items %v, want %v", got, want)
+	}
+	for k, f := range want {
+		if g, ok := got[k]; !ok || g != f {
+			t.Errorf("%s: %q %v, want %q", k, g, ok, f)
+		}
+	}
+	why := map[string]string{}
+	for _, s := range p.Skipped {
+		why[s.Model] = s.Why
+	}
+	if !strings.Contains(why["acme/old"], "shutting it down on 2026-12-18") || !strings.Contains(why["acme/pcm"], "PCM") || !strings.Contains(why["acme/direct"], "no OpenRouter offer") {
+		t.Errorf("skipped %v", why)
+	}
+}
+
+func TestAVoiceReadsInItsOwnLanguage(t *testing.T) {
+	for _, c := range []struct{ model, voice, want string }{
+		{"microsoft/mai-voice-2.1", "de-DE-Klaus:MAI-Voice-2.1", "de"},
+		{"microsoft/mai-voice-2.1", "nb-NO-Grant:MAI-Voice-2.1", "nb"},
+		{"microsoft/mai-voice-2.1", "xx-XX-Nobody:MAI-Voice-2.1", "en"}, // a language with no line
+		{"hexgrad/kokoro-82m", "jf_alpha", "ja"},
+		{"hexgrad/kokoro-82m", "zm_yunxi", "zh"},
+		{"hexgrad/kokoro-82m", "af_heart", "en"},
+		{"hexgrad/kokoro-82m", "ef_dora", "es"},
+		{"hexgrad/kokoro-82m", "x", "en"},
+		{"google/gemini-3.8-flash-tts", "Kore", "en"},
+		{"elevenlabs/eleven-v4", "de-DE-Klaus", "en"}, // only the models that name it
+	} {
+		if got := LanguageOf(c.model, c.voice); got != c.want {
+			t.Errorf("%s %s: %q, want %q", c.model, c.voice, got, c.want)
+		}
+	}
+	for lang, line := range Lines {
+		if n := len([]rune(line)); n < 10 || n > 60 {
+			t.Errorf("the line of %s has %d characters", lang, n)
+		}
+	}
+}
+
+func TestWritePlanShowsEverythingTheOwnerDecidesOn(t *testing.T) {
+	m := speechModel("microsoft/mai-voice-2.1", "de-DE-Klaus:MAI-Voice-2.1", "en-US-Ethan:MAI-Voice-2.1")
+	dep := speechModel("acme/old", "a")
+	dep.Traits.Deprecated = &catalog.Deprecation{ShutsDown: "2026-12-31"}
+	p := BuildPlan([]catalog.Model{m, dep}, nothingHave, time.Now())
+	var out bytes.Buffer
+	WritePlan(&out, p, 1)
+	text := out.String()
+	for _, want := range []string{
+		"2 voices on 1 models", Lines["de"], Lines["en"],
+		"microsoft/mai-voice-2.1", "de-DE-Klaus:MAI-Voice-2.1", "en-US-Ethan:MAI-Voice-2.1",
+		"acme/old", "shutting it down on 2026-12-31", "Total: 2 voices", "(budget $1.00)",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the plan does not say %q:\n%s", want, text)
+		}
+	}
+}
+
+// fakeRouter is OpenRouter's /audio/speech.
+type fakeRouter struct {
+	*httptest.Server
+	calls atomic.Int32
+	seen  []map[string]any
+	auth  []string
+	fail  func(n int) bool
+}
+
+func newRouter(t *testing.T) *fakeRouter {
+	t.Helper()
+	f := &fakeRouter{}
+	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := int(f.calls.Add(1))
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.seen = append(f.seen, body)
+		f.auth = append(f.auth, r.Header.Get("Authorization"))
+		if r.URL.Path != "/audio/speech" || r.Method != http.MethodPost {
+			t.Errorf("%s %s", r.Method, r.URL.Path)
+		}
+		if f.fail != nil && f.fail(n) {
+			http.Error(w, `{"error":"no credits for sk-or-secret"}`, http.StatusPaymentRequired)
+			return
+		}
+		w.Header().Set("X-Generation-Id", "gen-1")
+		_, _ = w.Write(mp3)
+	}))
+	t.Cleanup(f.Close)
+	return f
+}
+
+func (f *fakeRouter) synth(t *testing.T, records Records, bucket *r2test.Server) *Synthesizer {
+	return &Synthesizer{
+		HTTP: f.Client(), Base: f.URL, Key: "sk-or-secret", UserAgent: "framy-test",
+		Records: records, Bucket: bucket.Client(t), Prefix: "p/", Log: slog.New(slog.DiscardHandler),
+		Now: func() time.Time { return time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC) },
+	}
+}
+
+func TestSynthesisMakesTheSamplesOnTheOwnersKey(t *testing.T) {
+	m := speechModel("acme/tts", "a", "b")
+	m.Offers[0].Params["response_format"] = catalog.Param{Type: catalog.Enum, Values: []any{"pcm", "mp3"}}
+	plan := BuildPlan([]catalog.Model{m}, nothingHave, time.Now())
+	router, bucket, records := newRouter(t), r2test.New(t), newRecords()
+	s := router.synth(t, records, bucket)
+
+	res, err := s.Run(context.Background(), plan, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Made != 2 || res.Failed != 0 || res.SpentUSD != plan.USD {
+		t.Fatalf("result %+v, plan %v", res, plan.USD)
+	}
+	if router.auth[0] != "Bearer sk-or-secret" {
+		t.Errorf("Authorization %q", router.auth[0])
+	}
+	if b := router.seen[0]; b["model"] != "acme/tts" || b["voice"] != "a" || b["input"] != Lines["en"] || b["response_format"] != "mp3" {
+		t.Errorf("request %v", b)
+	}
+	smp, err := records.Get(context.Background(), "acme/tts", "a")
+	if err != nil || smp.Origin != Synthesized || smp.SourceURL != "" || smp.ContentType != "audio/mpeg" || !strings.HasPrefix(smp.Key, "p/voice/") {
+		t.Errorf("sample %+v %v", smp, err)
+	}
+	if o, ok := bucket.Get(smp.Key); !ok || !bytes.Equal(o.Data, mp3) {
+		t.Error("the sound is not in the bucket")
+	}
+
+	// A second run pays for nothing: every voice has its sample.
+	res, err = s.Run(context.Background(), plan, 1)
+	if err != nil || res.Made != 0 || res.Skipped != 2 || router.calls.Load() != 2 {
+		t.Errorf("second run %+v %v, %d calls", res, err, router.calls.Load())
+	}
+}
+
+func TestSynthesisStopsAtTheBudget(t *testing.T) {
+	plan := BuildPlan([]catalog.Model{speechModel("acme/tts", "a", "b", "c")}, nothingHave, time.Now())
+	router, bucket, records := newRouter(t), r2test.New(t), newRecords()
+	res, err := router.synth(t, records, bucket).Run(context.Background(), plan, plan.Items[0].USD*1.5)
+	if err != nil || res.Made != 1 || res.Skipped != 2 || router.calls.Load() != 1 {
+		t.Errorf("result %+v %v, %d calls", res, err, router.calls.Load())
+	}
+}
+
+func TestSynthesisStopsWhenTheKeyIsRefusedAndNeverSaysIt(t *testing.T) {
+	plan := BuildPlan([]catalog.Model{speechModel("acme/tts", "a", "b", "c", "d", "e")}, nothingHave, time.Now())
+	router, bucket, records := newRouter(t), r2test.New(t), newRecords()
+	router.fail = func(int) bool { return true }
+	res, err := router.synth(t, records, bucket).Run(context.Background(), plan, 1)
+	if err == nil || res.Failed != MaxInRow || router.calls.Load() != MaxInRow {
+		t.Fatalf("result %+v %v, %d calls", res, err, router.calls.Load())
+	}
+	if strings.Contains(err.Error(), "sk-or-secret") {
+		t.Errorf("the key is in the error: %v", err)
+	}
+	if rows, _ := records.List(context.Background(), "acme/tts"); len(rows) != 0 {
+		t.Errorf("rows %+v", rows)
+	}
+}
+
+func TestSynthesisRefusesWhatIsNotASound(t *testing.T) {
+	plan := BuildPlan([]catalog.Model{speechModel("acme/tts", "a")}, nothingHave, time.Now())
+	bucket, records := r2test.New(t), newRecords()
+	html := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "<html>") }))
+	defer html.Close()
+	s := &Synthesizer{HTTP: html.Client(), Base: html.URL, Key: "k", Records: records, Bucket: bucket.Client(t), Log: slog.New(slog.DiscardHandler)}
+	res, _ := s.Run(context.Background(), plan, 1)
+	if res.Made != 0 || res.Failed != 1 || len(bucket.Keys()) != 0 {
+		t.Errorf("result %+v, keys %v", res, bucket.Keys())
+	}
+}

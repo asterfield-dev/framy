@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Package samples keeps a short recording of each voice of each voice
+// model, in R2, and serves it (docs/design.md, Voice samples). The voice
+// picker and the CLI let a person hear a voice before paying for a run.
+//
+// Most samples are public files of the makers, which a sync downloads once:
+// the makers' list pages and CDNs are not API contracts, so a file that is
+// gone is "no sample", and framy's copy stays. The voices no maker publishes
+// a sample of are synthesized once, on the owner's key and only on the
+// owner's say (Plan, Synthesizer).
+package samples
+
+import (
+	"context"
+	"errors"
+	"io"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/asterfield-dev/framy/internal/catalog"
+	"github.com/asterfield-dev/framy/internal/media"
+	"github.com/asterfield-dev/framy/internal/r2"
+)
+
+// Origin says where a sample came from.
+type Origin string
+
+const (
+	// Synced: a public file of the voice's maker, copied.
+	Synced Origin = "synced"
+	// Synthesized: made by framy, once, on the owner's key.
+	Synthesized Origin = "synthesized"
+)
+
+// MaxBytes is the largest sample framy keeps. The makers' are 15 KB to
+// 1 MB; a file past this is not a sample of a voice.
+const MaxBytes = 4 << 20
+
+// ErrNotFound: no sample of the voice.
+var ErrNotFound = errors.New("no such sample")
+
+// Sample is one voice of one model and the file that shows it.
+type Sample struct {
+	Model string
+	Voice string
+	Origin
+	// SourceURL is where a synced sample was read; empty for a synthesized
+	// one.
+	SourceURL   string
+	Key         string
+	ContentType string
+	Size        int64
+	// Checksum is the file's SHA-256 in hex; the key is made of it, so the
+	// same bytes under two models are one object.
+	Checksum  string
+	FetchedAt time.Time
+}
+
+// Records is what the sync, the handler and the synthesis read and write of
+// the table: *Store.
+type Records interface {
+	List(ctx context.Context, model string) ([]Sample, error)
+	Get(ctx context.Context, model, voice string) (Sample, error)
+	Save(ctx context.Context, s Sample) error
+}
+
+// Store is the table voice_sample (migration 044).
+type Store struct{ pool *pgxpool.Pool }
+
+// NewStore reads and writes the table through pool, whose search_path is
+// framy.
+func NewStore(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
+
+const columns = `model, voice, origin, source_url, r2_key, content_type, size_bytes, checksum, fetched_at`
+
+func scan(row pgx.Row) (Sample, error) {
+	var s Sample
+	var origin string
+	err := row.Scan(&s.Model, &s.Voice, &origin, &s.SourceURL, &s.Key, &s.ContentType, &s.Size, &s.Checksum, &s.FetchedAt)
+	s.Origin = Origin(origin)
+	return s, err
+}
+
+// List is the model's samples, by voice.
+func (s *Store) List(ctx context.Context, model string) ([]Sample, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+columns+` FROM voice_sample WHERE model = $1 ORDER BY voice`, model)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Sample
+	for rows.Next() {
+		smp, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, smp)
+	}
+	return out, rows.Err()
+}
+
+// Get is the sample of a voice; ErrNotFound when there is none.
+func (s *Store) Get(ctx context.Context, model, voice string) (Sample, error) {
+	smp, err := scan(s.pool.QueryRow(ctx, `SELECT `+columns+` FROM voice_sample WHERE model = $1 AND voice = $2`, model, voice))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Sample{}, ErrNotFound
+	}
+	return smp, err
+}
+
+// Save writes the sample, replacing the one of the same voice: a public file
+// found later replaces a synthesized one, and a changed file its old copy.
+func (s *Store) Save(ctx context.Context, smp Sample) error {
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO voice_sample (`+columns+`)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		ON CONFLICT (model, voice) DO UPDATE SET
+			origin = EXCLUDED.origin, source_url = EXCLUDED.source_url, r2_key = EXCLUDED.r2_key,
+			content_type = EXCLUDED.content_type, size_bytes = EXCLUDED.size_bytes,
+			checksum = EXCLUDED.checksum, fetched_at = EXCLUDED.fetched_at`,
+		smp.Model, smp.Voice, string(smp.Origin), smp.SourceURL, smp.Key, smp.ContentType, smp.Size, smp.Checksum, smp.FetchedAt)
+	return err
+}
+
+// VoicesOf are the voices the catalog offers for a model: the values of the
+// voice setting of its offers and of their routes, in the order they are
+// listed. A model whose voice is free text, as Fish's library ids, has none.
+func VoicesOf(m catalog.Model) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(p catalog.Param) {
+		if p.Type != catalog.Enum {
+			return
+		}
+		for _, v := range p.Values {
+			if s, ok := v.(string); ok && s != "" && !seen[s] {
+				seen[s] = true
+				out = append(out, s)
+			}
+		}
+	}
+	for _, of := range m.Offers {
+		if p, ok := of.Params["voice"]; ok {
+			add(p)
+		}
+		for _, r := range of.Routes {
+			if p, ok := r.Params["voice"]; ok {
+				add(p)
+			}
+		}
+	}
+	return out
+}
+
+// excluded are the voices of Seed-TTS named after actors and singers, which
+// the overlay leaves out of the catalog (owner, 2 December 2026). The sync
+// checks them too, so no list a maker publishes brings one back.
+var excluded = []string{"zendaya_p1", "brad_pitt_p1", "tom_hiddleston_p1", "lana_del_rey"}
+
+// Excluded reports whether the voice is one of the five no sample is kept
+// of.
+func Excluded(voice string) bool {
+	v := strings.ToLower(voice)
+	for _, x := range excluded {
+		if strings.Contains(v, x) {
+			return true
+		}
+	}
+	return false
+}
+
+// SoundType is the content type of a sound from its first bytes, or "" when
+// they are not a sound framy serves: an MP3, a WAV, an Ogg, a FLAC, an AAC
+// stream or an M4A. It does not trust a maker's Content-Type: a page that
+// answers 200 with HTML is no sample.
+func SoundType(head []byte) string {
+	if len(head) >= 12 && string(head[4:8]) == "ftyp" {
+		return "audio/mp4"
+	}
+	switch media.SniffAudio(head) {
+	case "mp3":
+		return "audio/mpeg"
+	case "wav":
+		return "audio/wav"
+	case "ogg":
+		return "audio/ogg"
+	case "flac":
+		return "audio/flac"
+	case "aac":
+		return "audio/aac"
+	}
+	return ""
+}
+
+var extensions = map[string]string{
+	"audio/mpeg": ".mp3", "audio/wav": ".wav", "audio/ogg": ".ogg",
+	"audio/flac": ".flac", "audio/aac": ".aac", "audio/mp4": ".m4a",
+}
+
+// KeyOf is the object key of a file by its checksum, under the stack's
+// prefix.
+func KeyOf(prefix, checksum, contentType string) string {
+	return prefix + "voice/" + checksum + extensions[contentType]
+}
+
+// Bucket is where the samples are put: *r2.Client.
+type Bucket interface {
+	Put(ctx context.Context, key, contentType string, body io.ReaderAt, size int64, sum string) error
+	Head(ctx context.Context, key string) (r2.Object, error)
+}
