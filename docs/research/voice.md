@@ -16,7 +16,7 @@
 | [voice/google.md](voice/google.md) | Gemini TTS в AI Studio и через OpenRouter |
 | [voice/elevenlabs.md](voice/elevenlabs.md), [microsoft.md](voice/microsoft.md), [fish-audio.md](voice/fish-audio.md), [mistral.md](voice/mistral.md), [heygen.md](voice/heygen.md), [bytedance.md](voice/bytedance.md), [deepgram.md](voice/deepgram.md), [alibaba-qwen.md](voice/alibaba-qwen.md), [speechify.md](voice/speechify.md), [assemblyai.md](voice/assemblyai.md), [minimax.md](voice/minimax.md), [open-weight.md](voice/open-weight.md) | по производителю: модели и статус, поля запроса у производителя и через OpenRouter, голоса, клонирование, образцы, цены |
 | [voice/data/seed-tts-3-0-voices.csv](voice/data/seed-tts-3-0-voices.csv) | 512 голосов Seed TTS 3.0 с именами, языком, полом и ссылкой на образец (со страницы документации) |
-| [voice/data/qwen-voices.json](voice/data/qwen-voices.json) | голоса Qwen-Audio 3.1 и 3.0 с языком, полом и ссылками на образцы |
+| [voice/data/qwen-voices.json](voice/data/qwen-voices.json) | голоса Qwen-Audio 3.1 (flash и plus) с языком, полом и ссылками на образцы; голосов 3.0 в файле нет |
 
 ---
 
@@ -24,7 +24,7 @@
 
 1. **Стоимость запуска в ответе OpenRouter не приходит.** Ответ `/audio/speech` это сырое аудио с заголовками `Content-Type` и `X-Generation-Id`. Деньги только через `GET /api/v1/generation?id=gen-tts-...` (нужен ключ), и поля с числом символов или секунд там нет, есть `total_cost`. У картинок и видео framy берёт `usage.cost` из тела; здесь нужен второй запрос и оценка по каталогу на случай, если он не ответил [OK] [НЕ ПРОВЕРЕНО вживую].
 2. **Поле `languages` у OpenRouter описано, но живой API его не отдаёт.** Ноль вхождений во всех 39 моделях `/audio/speech/models` [CURL]. Языки берутся из прозы руководства OpenRouter и документации производителей и живут в overlay.
-3. **Клонирование через OpenRouter есть у шести семейств, все без хранения голоса:** HeyGen Voice 1 и 1 Turbo (+ `:free`), Fish `s2.1-pro` и `drama-3`, Seed Audio 1.0 (до трёх клипов, можно одну картинку вместо клипа), Qwen3-TTS 1.7B (флаг есть, на практике не проверен). У ElevenLabs, Gemini, Mistral, MAI, Speechify, Grok, Deepgram через OpenRouter клонирования нет ни у одной модели [CURL].
+3. **Клонирование через OpenRouter есть у шести моделей четырёх производителей, все без хранения голоса:** HeyGen Voice 1 и 1 Turbo (+ `:free`), Fish `s2.1-pro` и `drama-3`, Seed Audio 1.0 (до трёх клипов, можно одну картинку вместо клипа), Qwen3-TTS 1.7B (флаг есть, на практике не проверен). У ElevenLabs, Gemini, Mistral, MAI, Speechify, Grok, Deepgram через OpenRouter клонирования нет ни у одной модели [CURL].
 4. **ElevenLabs: 21 голос в OpenRouter это «Default voices», и ElevenLabs пишет, что они перестают работать 31 декабря 2026** (их заменяют голоса «Infinity»). Реакции OpenRouter нет. Список голосов нельзя зашивать, читать его надо из `/audio/speech/models/{id}` в рантайме [OK] [CURL].
 5. **Цены, которые меняются в ближайшие недели.** Gemini 3.8 удваивается с 1 января 2027 на всех тарифах. Fish `drama-3`: $10 за 1M до 14 декабря 2026 08:00 UTC, потом $50. Fish считает UTF-8 байты, поэтому кириллица стоит вдвое дороже за символ. OpenAI Speech API закрывается 6 января 2027 (дата из заметки владельца, в отчётах её нет).
 6. **Закрытия.** Gemini 2.5 Flash и Pro TTS и 3.1 Flash preview: 18 декабря 2026. `mai-voice-2`, `mai-voice-2-flash`, Fish `s1`: 31 декабря 2026 (`expiration_date` у OpenRouter). `voxtral-mini-tts-2603`: deprecated с 31 октября, дата закрытия не опубликована. ElevenLabs Turbo v2 и v2.5: в списке deprecated без даты [CURL] [OK].
@@ -133,7 +133,7 @@
 - `POST https://api.x.ai/v1/tts`, без поля `model` (тариф `grok-tts`). Тело: `text` до 60 000 символов, `voice_id` (по умолчанию `eve`), `language` (обязателен: `auto` или тег из 20: en ar-EG ar-SA ar-AE bn zh fr de hi id it ja ko pt-BR pt-PT ru es-MX es-ES tr vi), `output_format` (`mp3`, `wav`, `pcm`, `mulaw`, `alaw`; частоты 8000–48000; mp3 32–192 кбит/с), `speed` 0,7–1,5, `text_normalization`, `with_timestamps`, `replace` (словарь произношений). Любой голос говорит на любом языке. Ответ: сырые байты, при `with_timestamps` JSON.
 - Теги: 14 вставных (`[pause]`, `[laugh]`, `[sigh]` и др.) и 12 парных (`<soft>`, `<whisper>`, `<slow>`, `<singing>` и др.). Полей стиля, высоты, seed нет.
 - **Цена:** $15 за 1M символов ($0,000015 за символ), ровно как `x-ai/grok-voice-tts-1.0` в OpenRouter. `usage.cost_in_usd_ticks` у TTS нет: считать символы × цена как оценку; учитываются ли теги и руны или байты, не сказано. Ключ проверяется без трат: `GET /v1/api-key` (права `acls`) и `GET /v1/me`.
-- **Голоса:** 28 на странице документации (26 в примере справочника: нет `aurora` и `liora`), пятёрка исходных (`ara`, `eve`, `leo`, `rex`, `sal`, переучены в июле 2026) и 23 новых, описание в строку, пола в API нет. `GET /v1/tts/voices` отдаёт только `voice_id`, `name`, `language`; живой запрос без ключа дал 504, список с сервера не подтверждён. Через OpenRouter у Grok 5 голосов (eve, ara, rex, sal, leo), `speed` 0,7–1,5, `mp3` или `pcm`, языка и клонирования нет.
+- **Голоса:** 28 на странице документации (26 в примере справочника: нет `aurora` и `liora`), пятёрка исходных (`ara`, `eve`, `leo`, `rex`, `sal`, переучены в июле 2026) и 23 новых, описание в строку, пола в API нет. `GET /v1/tts/voices` отдаёт только `voice_id`, `name`, `language`; живой запрос без ключа дал 504, список с сервера не подтверждён. Через OpenRouter у Grok 5 голосов (eve, ara, rex, sal, leo), `speed` 0,7–1,5, `mp3` или `pcm`, язык через `provider.options.xai.language` (те же 20), клонирования нет.
 - **Образцы:** статические файлы `https://docs.grok.com/assets/audio/voice_<id>.mp3` для всех 28 голосов (5 проверены, 200 `audio/mpeg`); файлы страницы документации, не контракт API. Образцы тегов: `https://data.x.ai/audio-samples/tts-tag-<name>.mp3`.
 - **Клонирование:** создание голоса по API только у Enterprise-команд (403 иначе). Обычному человеку остаётся создать голос в консоли (бесплатно, до 30 на команду, клип до 120 с, рекомендуется 90–120 с, только США кроме Иллинойса), скопировать `voice_id` (8 строчных букв и цифр) и вставить в framy; проверка `GET /v1/custom-voices/{id}`. Расшифровки нет. Требования согласия в API-документации не найдено; в условиях [НЕ ПРОВЕРЕНО].
 - Лимиты: таймаут запроса 15 минут, 50 запросов в секунду и 100 одновременных сессий на уровне 0. Есть потоковый WebSocket, framy он не нужен. Звук с неслышным водяным знаком AudioSeal. Запросы хранятся 30 дней для проверки злоупотреблений; ZDR отключает Files.
@@ -172,7 +172,7 @@
 
 ### 4.4 Fish Audio ([voice/fish-audio.md](voice/fish-audio.md))
 
-- **Модели:** `s3-pro` самая новая у Fish (преемник S2.1-Pro), **в OpenRouter её нет**; `drama-3` актуальная (выразительная ветка, не замена); `s2.1-pro` legacy, но обслуживается; `s2-pro` legacy; `s1` deprecated, закрывается 31 декабря 2026; `s2.1-pro-free` у Fish мёртв с 30 ноября.
+- **Модели:** `s3-pro` самая новая у Fish (преемник S2.1-Pro), **в OpenRouter её нет**; `drama-3` актуальная (выразительная ветка, не замена); `s2.1-pro` у Fish legacy, но обслуживается (для framy актуальна: S3 Pro через OpenRouter нет, см. раздел 5); `s2-pro` legacy; `s1` deprecated, закрывается 31 декабря 2026; `s2.1-pro-free` у Fish мёртв с 30 ноября.
 - **Цена:** $15 за 1M UTF-8 байт (s2.1-pro, s2-pro, s1, s3-pro); `drama-3`: $50 за 1M, промо $10 до 14 декабря 2026 08:00 UTC (OpenRouter показывает $10). Кириллица занимает два байта, русский дороже вдвое за символ; теги в скобках и метки говорящих тоже считаются.
 - **Голоса:** списка нет, `voice` в OpenRouter «unknown». Голоса берутся из библиотеки Fish `GET https://api.fish.audio/model` (без ключа), в OpenRouter id голоса идёт в `voice`; что OpenRouter пересылает его как `reference_id`, не проверено. В окне запроса видно максимум 1000 голосов; с `licensed=true` 455. Библиотека пользовательская, бывают и грубые голоса.
 - **Языки:** s2.1-pro 83, s2-pro 80+, s1 13, S3 Pro 68; у `drama-3` «80+». Русский Tier 1, украинский Tier 3, белорусского в списке S3 Pro нет (в списке S2 Tier 3 он есть).
@@ -202,7 +202,7 @@
 
 ### 4.7 ByteDance Seed ([voice/bytedance.md](voice/bytedance.md))
 
-- **Модели:** `bytedance-seed/seed-tts-3-0` актуальная (BytePlus `dola-seed-tts-3.0`); `bytedance-seed/seed-audio-1-0` устарела ради Seed Audio 1.5 (`dola-seed-audio-1-5-261128`, только ModelArk, в OpenRouter нет). 1.0 «остаётся доступна», дата закрытия не опубликована.
+- **Модели:** `bytedance-seed/seed-tts-3-0` актуальная (BytePlus `dola-seed-tts-3.0`); `bytedance-seed/seed-audio-1-0` у производителя устарела ради Seed Audio 1.5 (`dola-seed-audio-1-5-261128`, только ModelArk, в OpenRouter нет); для framy актуальна, новее недоступно (раздел 5). 1.0 «остаётся доступна», дата закрытия не опубликована.
 - **Цена:** Seed TTS 3.0 $20 за 1M символов; Seed Audio 1.0 $0,15 в минуту, то есть $0,0025 за секунду готового аудио (в OpenRouter так же).
 - **Голоса Seed TTS 3.0:** у производителя 512, в OpenRouter 502 (18 с производителя нет в OpenRouter, 8 из OpenRouter нет у производителя; среди них пять с именами реальных людей). Id вида `multi_<пол>_<имя>_v3_uranus_bigtts`, имён и описаний через OpenRouter нет: брать из [voice/data/seed-tts-3-0-voices.csv](voice/data/seed-tts-3-0-voices.csv) (совпадает по id в 494 случаях). Русских голосов 17, украинских и белорусских нет.
 - **Языки:** 100+ языков и диалектов, в том числе ru, uk, be; любой голос говорит на всех, но в документации есть противоречие («при неподдерживаемом языке синтез может упасть»), домашний язык безопаснее. Теги в квадратных скобках (82, на английском).
@@ -223,12 +223,12 @@
 
 ### 4.9 Alibaba Qwen ([voice/alibaba-qwen.md](voice/alibaba-qwen.md))
 
-- **Модели:** `qwen-audio-3.1-tts-plus` и `-flash` самые новые, **в OpenRouter их нет**. `qwen/qwen-audio-3.0-tts-plus` и `-flash` в OpenRouter устарели (3.0 заменена 3.1, объявления о закрытии нет). `qwen/qwen3-tts-1.7b` (Together): открытые веса Apache-2.0 от января 2026.
+- **Модели:** `qwen-audio-3.1-tts-plus` и `-flash` самые новые, **в OpenRouter их нет**. `qwen/qwen-audio-3.0-tts-plus` и `-flash` у производителя устарели (3.0 заменена 3.1, объявления о закрытии нет); для framy актуальны, 3.1 через OpenRouter нет (раздел 5). `qwen/qwen3-tts-1.7b` (Together): открытые веса Apache-2.0 от января 2026.
 - **Цена:** 3.0 flash $15 за 1M символов, 3.0 plus $20, `qwen3-tts-1.7b` $20 (в OpenRouter как у производителя). 3.1-plus $0,30 за 10 000 символов; 3.1-flash считается токенами ($0,23 за 1M входных, $1,87 за 1M выходных).
 - **Голоса:** в OpenRouter у 3.0 flash 2 из 11 (`loongjohn`, `longanhuan_v3.6`), у plus 2 (`longanlingxin`, `longanlufeng`), у `qwen3-tts-1.7b` 9 (vivian, serena, uncle_fu, dylan, eric, ryan, aiden, ono_anna, sohee). У 3.1-flash около 153 голосов, из них русский (`qwen-audio-3.1-tts-flash-veter_ru`), украинский (`...-zoria_uk`) и белорусский (`...-zorka_be`) системные голоса.
 - **Языки:** 3.0 только китайский и английский; `qwen3-tts-1.7b` 10 языков, русский есть, украинского нет. Украинский и белорусский только у 3.1-flash и только напрямую.
 - **Клонирование:** у Alibaba хранимый голос на 10–60 с клипа (бесплатно, 1000 на аккаунт, привязан к модели), плюс голос по описанию (3.1); через OpenRouter у Qwen-Audio флаг `false`. `qwen3-tts-1.7b`: флаг `true`, один клип, но у Together в публичных доках клонирования нет: помечать «экспериментально».
-- **Образцы:** WAV на страницах документации Alibaba (публичные, без ключа), собраны в [voice/data/qwen-voices.json](voice/data/qwen-voices.json); у `qwen3-tts-1.7b` образцов нет. Права на раздачу копий [НЕ ПРОВЕРЕНО].
+- **Образцы:** WAV на страницах документации Alibaba (публичные, без ключа). Голоса 3.1 собраны в [voice/data/qwen-voices.json](voice/data/qwen-voices.json); образцы голосов 3.0 из OpenRouter (`loongjohn`, `longanhuan_v3.6`, `longanlingxin`, `longanlufeng`) лежат на `help-static-aliyun-doc.aliyuncs.com` и ещё не собраны (задача образцов, #115). У `qwen3-tts-1.7b` образцов нет. Права на раздачу копий [НЕ ПРОВЕРЕНО].
 - Прямой доступ требует `WorkspaceId` в хосте и региональный ключ.
 
 ### 4.10 Speechify ([voice/speechify.md](voice/speechify.md))
@@ -260,6 +260,8 @@
 ## 5. Согласованный состав (решение владельца от 2 декабря 2026)
 
 Правило: предлагаем самую новую модель, до которой дотягиваемся. Старые доступны как устаревшие (в семействе поле `outdated` считается само) или как отмирающие (overlay `deprecated` с `shuts_down` и `successor`, если производитель назвал дату); закрытие в пределах 14 дней скрывает модель сама.
+
+**Где и у кого.** Голос есть на сайте, в Mini App и в CLI; бот и чаты Telegram его не предлагают. Провайдеры голоса: OpenRouter, AI Studio и SpaceXSI. SpaceXSI (бывший xAI, API `api.x.ai`) становится четвёртым прямым провайдером рядом с OpenRouter, OpenAI и AI Studio, для картинок, видео и голоса; в интерфейсе он называется SpaceXSI, знак `internal/web/app/logos/xai.svg`. У каждого производителя свой знак; у открытой модели без знака производителя знак Hugging Face; у Meta Muse Image (`meta/muse-image`) знака пока нет, его нужно поставить.
 
 **Голос через OpenRouter:**
 
@@ -338,7 +340,7 @@
 | SpaceXSI | `docs.grok.com/assets/audio/voice_<id>.mp3` (28 голосов); теги `data.x.ai/audio-samples/tts-tag-<name>.mp3` |
 | Mistral | 37 файлов `docs.mistral.ai/audio/voxtral-3/voices/...` (для 30 прежних голосов нет) |
 | Seed TTS 3.0 | WAV на странице голосов, все 512 (в `data/seed-tts-3-0-voices.csv`) |
-| Qwen-Audio | WAV на страницах документации (в `data/qwen-voices.json`) |
+| Qwen-Audio | WAV на страницах документации: 3.1 в `data/qwen-voices.json`, 3.0 ещё собрать |
 | Deepgram | `static.deepgram.com/examples/*.wav`, 88 из 90 голосов Aura-2 |
 | HeyGen | у API `preview_audio_url` по ключу HeyGen; публичные файлы на странице модели для 4 голосов |
 | Speechify | `preview_audio` в `GET /v1/voices` по ключу Speechify |
