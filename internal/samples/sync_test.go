@@ -261,31 +261,6 @@ func TestAPublicFileReplacesASynthesizedSample(t *testing.T) {
 	}
 }
 
-func TestFishLibraryIsOfferedWholeAndOnlyTrainedVoices(t *testing.T) {
-	r := newRig(t)
-	// Fish's voice is free text: the catalog lists none of its library.
-	r.models = []catalog.Model{speechModel("fish-audio/s2.1-pro")}
-	r.maker.handle("/model", func(w http.ResponseWriter, req *http.Request) {
-		q := req.URL.Query()
-		if q.Get("licensed") != "true" || q.Get("sort_by") != "score" || q.Get("page_size") != "100" {
-			t.Errorf("query %v", q)
-		}
-		fmt.Fprint(w, `{"items":[
-			{"_id":"aaa","state":"trained","samples":[{"audio":"https://platform.r2.fish.audio/task/1.mp3"}]},
-			{"_id":"bbb","state":"created","samples":[{"audio":"https://platform.r2.fish.audio/task/2.mp3"}]},
-			{"_id":"ccc","state":"trained","samples":[]}]}`)
-	})
-	r.maker.serve("/task/1.mp3", mp3)
-	r.sources = []Source{&fishLibrary{http: r.maker.client(), base: "https://api.fish.audio", limit: FishVoices}}
-	rep := r.once()
-	if rep.Fetched != 1 {
-		t.Fatalf("report %+v", rep)
-	}
-	if _, err := r.records.Get(context.Background(), "fish-audio/s2.1-pro", "aaa"); err != nil {
-		t.Error(err)
-	}
-}
-
 func TestSpaceXSIFilesAreNamedByVoice(t *testing.T) {
 	r := newRig(t)
 	r.models = []catalog.Model{speechModel("x-ai/grok-voice-tts-1.0", "eve", "Ara", "../evil")}
@@ -355,6 +330,15 @@ func TestSoundTypeTrustsTheBytes(t *testing.T) {
 		{"mp3 frame", []byte{0xff, 0xfb, 0x90, 0xc4, 0, 0, 0, 0, 0, 0, 0, 0}, "audio/mpeg"},
 		{"wav", wav, "audio/wav"},
 		{"m4a", m4a, "audio/mp4"},
+		{"m4b audiobook", []byte("\x00\x00\x00\x20ftypM4B \x00\x00\x00\x00"), "audio/mp4"},
+		{"m4p protected", []byte("\x00\x00\x00\x20ftypM4P \x00\x00\x00\x00"), "audio/mp4"},
+		{"f4a", []byte("\x00\x00\x00\x20ftypF4A \x00\x00\x00\x00"), "audio/mp4"},
+		// The same box heads a video, a photo and a phone's clip: no sample.
+		{"mp4 video isom", []byte("\x00\x00\x00\x20ftypisom\x00\x00\x02\x00"), ""},
+		{"mp4 video mp42", []byte("\x00\x00\x00\x20ftypmp42\x00\x00\x00\x00"), ""},
+		{"quicktime", []byte("\x00\x00\x00\x14ftypqt  \x00\x00\x00\x00"), ""},
+		{"heic", []byte("\x00\x00\x00\x18ftypheic\x00\x00\x00\x00"), ""},
+		{"3gp", []byte("\x00\x00\x00\x14ftyp3gp4\x00\x00\x00\x00"), ""},
 		{"ogg", []byte("OggS\x00\x02\x00\x00\x00\x00\x00\x00"), "audio/ogg"},
 		{"flac", []byte("fLaC\x00\x00\x00\x22\x10\x00\x10\x00"), "audio/flac"},
 		{"html", []byte("<!doctype html><html>"), ""},

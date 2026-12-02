@@ -127,3 +127,28 @@ func TestTheTableRefusesWhatIsNotASample(t *testing.T) {
 		}
 	}
 }
+
+func TestDeletingARowTakesThatVoiceAndNoOther(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	for _, k := range [][2]string{{"m/one", "a"}, {"m/one", "b"}, {"m/two", "a"}} {
+		if err := s.Save(ctx, sampleOf(k[0], k[1])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Delete(ctx, "m/one", "a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Get(ctx, "m/one", "a"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("the row is still there: %v", err)
+	}
+	if _, err := s.Get(ctx, "m/one", "b"); err != nil {
+		t.Errorf("another voice went too: %v", err)
+	}
+	if _, err := s.Get(ctx, "m/two", "a"); err != nil {
+		t.Errorf("the same voice of another model went too: %v", err)
+	}
+	if err := s.Delete(ctx, "m/one", "a"); err != nil {
+		t.Errorf("deleting what is not there: %v", err)
+	}
+}

@@ -66,6 +66,10 @@ type Records interface {
 	List(ctx context.Context, model string) ([]Sample, error)
 	Get(ctx context.Context, model, voice string) (Sample, error)
 	Save(ctx context.Context, s Sample) error
+	// Delete removes the row of a voice, and nothing else: the object in R2
+	// is named by its checksum and another row may point at it, so a file is
+	// never removed with a row.
+	Delete(ctx context.Context, model, voice string) error
 }
 
 // Store is the table voice_sample (migration 044).
@@ -126,6 +130,12 @@ func (s *Store) Save(ctx context.Context, smp Sample) error {
 	return err
 }
 
+// Delete removes the sample of a voice; none is no error.
+func (s *Store) Delete(ctx context.Context, model, voice string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM voice_sample WHERE model = $1 AND voice = $2`, model, voice)
+	return err
+}
+
 // VoicesOf are the voices the catalog offers for a model: the values of the
 // voice setting of its offers and of their routes, in the order they are
 // listed. A model whose voice is free text, as Fish's library ids, has none.
@@ -179,7 +189,12 @@ func Excluded(voice string) bool {
 // answers 200 with HTML is no sample.
 func SoundType(head []byte) string {
 	if len(head) >= 12 && string(head[4:8]) == "ftyp" {
-		return "audio/mp4"
+		// The box says what the file is: a video, a HEIC photo or a 3GP clip
+		// has the same ftyp, and is no sample of a voice.
+		if audioBrands[string(head[8:12])] {
+			return "audio/mp4"
+		}
+		return ""
 	}
 	switch media.SniffAudio(head) {
 	case "mp3":
@@ -195,6 +210,10 @@ func SoundType(head []byte) string {
 	}
 	return ""
 }
+
+// audioBrands are the major brands of an MP4 file that holds sound only: the
+// iTunes audio (M4A), audiobook (M4B), protected (M4P) and Adobe F4A.
+var audioBrands = map[string]bool{"M4A ": true, "M4B ": true, "M4P ": true, "F4A ": true}
 
 var extensions = map[string]string{
 	"audio/mpeg": ".mp3", "audio/wav": ".wav", "audio/ogg": ".ogg",

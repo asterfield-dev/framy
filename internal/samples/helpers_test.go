@@ -57,6 +57,13 @@ func (m *memRecords) Save(_ context.Context, s Sample) error {
 	return nil
 }
 
+func (m *memRecords) Delete(_ context.Context, model, voice string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.rows, [2]string{model, voice})
+	return nil
+}
+
 // Real bytes of each type framy serves: only the first bytes decide.
 var (
 	mp3 = append([]byte("ID3\x04\x00\x00\x00\x00\x00\x00"), make([]byte, 64)...)

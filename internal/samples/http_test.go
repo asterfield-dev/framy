@@ -182,6 +182,14 @@ func TestAnUnknownVoiceAndABadQueryAreNotServed(t *testing.T) {
 		{AudioPath + "?voice=a", http.StatusBadRequest},
 		{AudioPath + "?model=m/one&voice=" + strings.Repeat("a", 201), http.StatusBadRequest},
 		{AudioPath + "?model=m/one&voice=a%00", http.StatusBadRequest},
+		// Not UTF-8 once percent-decoded: a lone byte, and a cut sequence.
+		{AudioPath + "?model=m/one&voice=%ff", http.StatusBadRequest},
+		{AudioPath + "?model=m/one&voice=%c3%28", http.StatusBadRequest},
+		{AudioPath + "?model=%ff&voice=a", http.StatusBadRequest},
+		{AudioPath + "?model=m/%c3%28&voice=a", http.StatusBadRequest},
+		{ListPath + "?model=%ff", http.StatusBadRequest},
+		{ListPath + "?model=%c3%28", http.StatusBadRequest},
+		{ListPath + "?model=m/%e2%82", http.StatusBadRequest},
 		{ListPath, http.StatusBadRequest},
 	} {
 		w := r.get(c.target)
@@ -191,6 +199,14 @@ func TestAnUnknownVoiceAndABadQueryAreNotServed(t *testing.T) {
 		if c.want != http.StatusFound && !strings.Contains(w.Body.String(), `"error":`) {
 			t.Errorf("%s: no error code in %q", c.target, w.Body.String())
 		}
+	}
+}
+
+func TestAMultiByteIdIsNoFault(t *testing.T) {
+	r := newSite(t, nil)
+	w := r.get(ListPath + "?model=m/%d0%b3%d0%be%d0%bb%d0%be%d1%81")
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "m/голос") {
+		t.Errorf("%d %s", w.Code, w.Body.String())
 	}
 }
 

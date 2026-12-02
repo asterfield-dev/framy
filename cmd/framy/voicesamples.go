@@ -10,7 +10,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -27,12 +29,23 @@ const voiceSamplesUsage = `usage: framy voice-samples <command>
 
   sync                        bring in the public sample of every voice the catalog
                               offers (the service does it itself every few hours; free)
-  synthesize [--budget USD]   list the voices that have no sample, the line each reads
-                              and what making them costs; spends nothing
-  synthesize --go [--budget USD]
-                              make them on the service's OPENROUTER_API_KEY and keep
-                              them as the samples; only on the owner's go
+  synthesize [--budget USD]   the dry run: list the voices that have no sample, the line
+                              each reads and what making them costs. It reads the
+                              makers' public lists (free GET requests, no key) and
+                              spends nothing; it needs no key
+  synthesize --go --key-file PATH [--budget USD]
+                              make them on the OpenRouter key in the file and keep
+                              them as the samples; only on the owner's go. The key is
+                              never the service's own OPENROUTER_API_KEY, which pays
+                              for the free allowance: it is the owner's, named here
+                              or in FRAMY_SAMPLES_OPENROUTER_KEY_FILE, and without it
+                              the command refuses. Before it spends, it prints the
+                              key's last four characters and its limit and usage
 `
+
+// samplesKeyEnv names the file of the key the synthesis spends, as the flag
+// --key-file does.
+const samplesKeyEnv = "FRAMY_SAMPLES_OPENROUTER_KEY_FILE"
 
 // samplesRefresh is how old a sample may be before the sync reads its file
 // again to see whether it changed, and samplesEvery how often the service
@@ -55,6 +68,7 @@ func voiceSamplesMain(args []string, out, errOut io.Writer) int {
 	fs.SetOutput(errOut)
 	goAhead := fs.Bool("go", false, "synthesize for real; without it nothing is spent")
 	budget := fs.Float64("budget", 1.00, "stop before the estimates of what was made pass this many dollars")
+	keyFile := fs.String("key-file", "", "with --go: the file with the OpenRouter key to spend (or "+samplesKeyEnv+"); never the service's own key")
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
 	}
@@ -65,14 +79,23 @@ func voiceSamplesMain(args []string, out, errOut io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	log := slog.New(slog.NewJSONHandler(errOut, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	if err := voiceSamples(ctx, args[0], *goAhead, *budget, out, log); err != nil {
+	var key string
+	if *goAhead {
+		// Refused before anything is connected or read.
+		var err error
+		if key, err = samplesKey(*keyFile, os.Getenv(samplesKeyEnv)); err != nil {
+			fmt.Fprintln(errOut, "voice-samples:", err)
+			return 1
+		}
+	}
+	if err := voiceSamples(ctx, args[0], *goAhead, key, *budget, out, log); err != nil {
 		fmt.Fprintln(errOut, "voice-samples:", err)
 		return 1
 	}
 	return 0
 }
 
-func voiceSamples(ctx context.Context, command string, goAhead bool, budget float64, out io.Writer, log *slog.Logger) error {
+func voiceSamples(ctx context.Context, command string, goAhead bool, key string, budget float64, out io.Writer, log *slog.Logger) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return err
@@ -103,21 +126,58 @@ func voiceSamples(ctx context.Context, command string, goAhead bool, budget floa
 	}
 	d := synthesis{models: models, records: records, sources: syncer.Sources(), log: log, now: time.Now}
 	if goAhead {
-		if cfg.OpenRouterKey == "" {
-			return errors.New("OPENROUTER_API_KEY is not set: there is no key to make the samples on")
+		if err := notTheServicesKey(key, cfg.OpenRouterKey); err != nil {
+			return err
 		}
+		h := &http.Client{Timeout: 2 * time.Minute}
+		ua := "framy/" + version + " (+https://github.com/asterfield-dev/framy)"
 		d.sync = func(ctx context.Context) error { _, err := syncer.Once(ctx); return err }
+		d.keyInfo = func(ctx context.Context) (samples.KeyInfo, error) {
+			return samples.ReadKeyInfo(ctx, h, cfg.OpenRouterAPIBase, key, ua)
+		}
 		d.synth = &samples.Synthesizer{
-			HTTP: &http.Client{Timeout: 2 * time.Minute}, Base: cfg.OpenRouterAPIBase, Key: cfg.OpenRouterKey,
-			UserAgent: "framy/" + version + " (+https://github.com/asterfield-dev/framy)",
-			Records:   records, Bucket: syncer.Bucket, Prefix: cfg.R2.Prefix, Log: log,
+			HTTP: h, Base: cfg.OpenRouterAPIBase, Key: key, UserAgent: ua,
+			Records: records, Bucket: syncer.Bucket, Prefix: cfg.R2.Prefix, Log: log,
 		}
 	}
 	return d.run(ctx, out, goAhead, budget)
 }
 
-// synthesis is what the synthesize command works on; sync and synth are set
-// only with --go, so a dry run cannot spend by a slip.
+// samplesKey is the key the synthesis spends: the file --key-file names, or
+// the one FRAMY_SAMPLES_OPENROUTER_KEY_FILE does. There is no other source,
+// and no default: the service's own key pays for the free allowance. An error
+// never carries the key.
+func samplesKey(flagPath, envPath string) (string, error) {
+	path := flagPath
+	if path == "" {
+		path = envPath
+	}
+	if path == "" {
+		return "", errors.New("--go needs the owner's OpenRouter key: give --key-file PATH or set " + samplesKeyEnv +
+			" (the service's own key pays for the free allowance and is never used)")
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("read the key file: %w", err)
+	}
+	key := strings.TrimSpace(string(b))
+	if samples.Last4Of(key) == "" || strings.ContainsAny(key, " \t\r\n") {
+		return "", fmt.Errorf("the key file %s does not hold one OpenRouter key", path)
+	}
+	return key, nil
+}
+
+// notTheServicesKey refuses framy's own key, which pays for the free
+// allowance of every person, should the file named hold it.
+func notTheServicesKey(key, services string) error {
+	if services != "" && key == services {
+		return errors.New("the key is the service's own OPENROUTER_API_KEY, which pays for the free allowance; name the owner's key")
+	}
+	return nil
+}
+
+// synthesis is what the synthesize command works on; sync, keyInfo and synth
+// are set only with --go, so a dry run cannot spend by a slip.
 type synthesis struct {
 	models  []catalog.Model
 	records samples.Records
@@ -126,8 +186,10 @@ type synthesis struct {
 	now     func() time.Time
 	// sync brings in the public files first, so a voice a maker has a file of
 	// is never paid for.
-	sync  func(context.Context) error
-	synth interface {
+	sync func(context.Context) error
+	// keyInfo asks OpenRouter, for nothing, whose key is about to be spent.
+	keyInfo func(context.Context) (samples.KeyInfo, error)
+	synth   interface {
 		Run(ctx context.Context, p samples.Plan, budgetUSD float64) (samples.Result, error)
 	}
 }
@@ -157,6 +219,14 @@ func (d synthesis) run(ctx context.Context, out io.Writer, goAhead bool, budget 
 	}
 	if plan.USD > budget {
 		return fmt.Errorf("the estimate $%.4f is over the budget $%.2f; raise --budget if that is meant", plan.USD, budget)
+	}
+	info, err := d.keyInfo(ctx)
+	if err != nil {
+		return fmt.Errorf("the key was not accepted, nothing was spent: %w", err)
+	}
+	fmt.Fprintln(out, "\n"+info.String())
+	if info.RemainingUSD != nil && *info.RemainingUSD < plan.USD {
+		return fmt.Errorf("the key has $%.4f left and the estimate is $%.4f; nothing was spent", *info.RemainingUSD, plan.USD)
 	}
 	res, err := d.synth.Run(ctx, plan, budget)
 	fmt.Fprintf(out, "\nmade %d, skipped %d, failed %d; estimated spend $%.4f\n", res.Made, res.Skipped, res.Failed, res.SpentUSD)

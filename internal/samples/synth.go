@@ -29,9 +29,11 @@ import (
 // here spends a cent until Synthesizer.Run is called: the command that calls
 // it does so only with an explicit flag, after Plan was shown.
 
-// Lines are the text of a sample by language, a greeting of 40 to 60
-// characters: long enough to hear a voice, short enough that every sample on
-// every model costs well under a dollar in all (owner, 2 December 2026).
+// Lines are the text of a sample by language, one short greeting of 30 to 53
+// characters, except Chinese (15), Japanese (22) and Korean (23), which
+// say the same in fewer. Long enough to hear a voice,
+// short enough that every sample on every model costs well under a dollar in
+// all (owner, 2 December 2026).
 var Lines = map[string]string{
 	"ar": "مرحبا، هذه عينة قصيرة من صوتي.",
 	"cs": "Dobrý den, toto je krátká ukázka mého hlasu.",

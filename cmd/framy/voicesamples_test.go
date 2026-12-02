@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -34,6 +36,11 @@ func (m *memSamples) Get(_ context.Context, model, voice string) (samples.Sample
 }
 func (m *memSamples) Save(_ context.Context, s samples.Sample) error {
 	m.rows[[2]string{s.Model, s.Voice}] = s
+	return nil
+}
+
+func (m *memSamples) Delete(_ context.Context, model, voice string) error {
+	delete(m.rows, [2]string{model, voice})
 	return nil
 }
 
@@ -110,11 +117,18 @@ func TestSynthesizeWithGoSyncsFirstAndMakesWhatIsStillMissing(t *testing.T) {
 	d, records := rigSynthesis()
 	synced := false
 	d.sync = func(context.Context) error { synced = true; return nil } // the file of b is gone: nothing kept
+	d.keyInfo = func(context.Context) (samples.KeyInfo, error) {
+		return samples.KeyInfo{Last4: "wxyz", UsageUSD: 0.5}, nil
+	}
 	s := &spy{}
 	d.synth = s
 	var out bytes.Buffer
 	if err := d.run(context.Background(), &out, true, 0.5); err != nil {
 		t.Fatal(err)
+	}
+	// Whose key is spent is shown before it is.
+	if !strings.Contains(out.String(), "key ending in wxyz: spent $0.5000, no limit") {
+		t.Errorf("the key is not shown:\n%s", out.String())
 	}
 	if !synced || len(s.plans) != 1 || s.budgets[0] != 0.5 {
 		t.Fatalf("synced %v, plans %d, budgets %v", synced, len(s.plans), s.budgets)
@@ -133,11 +147,37 @@ func TestSynthesizeWithGoSyncsFirstAndMakesWhatIsStillMissing(t *testing.T) {
 func TestSynthesizeRefusesAPlanOverTheBudget(t *testing.T) {
 	d, _ := rigSynthesis()
 	d.sync = func(context.Context) error { return nil }
+	d.keyInfo = func(context.Context) (samples.KeyInfo, error) {
+		t.Error("the key was asked before the budget")
+		return samples.KeyInfo{}, nil
+	}
 	s := &spy{}
 	d.synth = s
 	err := d.run(context.Background(), new(bytes.Buffer), true, 0.0000001)
 	if err == nil || !strings.Contains(err.Error(), "over the budget") || len(s.plans) != 0 {
 		t.Errorf("err %v, plans %d", err, len(s.plans))
+	}
+}
+
+func TestSynthesizeShowsTheKeyBeforeSpendingAndStopsOnABadOne(t *testing.T) {
+	left := 0.0001
+	for name, c := range map[string]struct {
+		info samples.KeyInfo
+		err  error
+	}{
+		"refused":    {err: errors.New("OpenRouter's key check answered 401 Unauthorized")},
+		"too little": {info: samples.KeyInfo{Last4: "wxyz", LimitUSD: &left, RemainingUSD: &left}},
+	} {
+		d, _ := rigSynthesis()
+		d.sync = func(context.Context) error { return nil }
+		d.keyInfo = func(context.Context) (samples.KeyInfo, error) { return c.info, c.err }
+		s := &spy{}
+		d.synth = s
+		var out bytes.Buffer
+		err := d.run(context.Background(), &out, true, 1)
+		if err == nil || !strings.Contains(err.Error(), "nothing was spent") || len(s.plans) != 0 {
+			t.Errorf("%s: err %v, plans %d", name, err, len(s.plans))
+		}
 	}
 }
 
@@ -148,6 +188,84 @@ func TestSynthesizeStopsWhenTheFreeSyncFails(t *testing.T) {
 	d.synth = s
 	if err := d.run(context.Background(), new(bytes.Buffer), true, 1); err == nil || len(s.plans) != 0 {
 		t.Errorf("err %v, plans %d", err, len(s.plans))
+	}
+}
+
+// The service's own key pays for the free allowance: the synthesis never
+// takes it, and without a key of the owner's named it refuses before it
+// connects to anything.
+func TestSynthesizeNeedsTheOwnersKeyFile(t *testing.T) {
+	// The service's key is in the environment of the container, as it is there.
+	t.Setenv("OPENROUTER_API_KEY", "sk-or-v1-theservicesown")
+	t.Setenv(samplesKeyEnv, "")
+	var out, errOut bytes.Buffer
+	if code := voiceSamplesMain([]string{"synthesize", "--go"}, &out, &errOut); code != 1 {
+		t.Errorf("exit %d", code)
+	}
+	msg := errOut.String()
+	if !strings.Contains(msg, "--key-file") || !strings.Contains(msg, samplesKeyEnv) {
+		t.Errorf("the refusal does not say what to give: %q", msg)
+	}
+	if strings.Contains(msg+out.String(), "theservicesown") {
+		t.Error("the service's key was printed")
+	}
+}
+
+func TestSamplesKeyComesFromAFileAndNowhereElse(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	good := write("good", "  sk-or-v1-0123456789abcdef\n")
+	if key, err := samplesKey(good, ""); err != nil || key != "sk-or-v1-0123456789abcdef" {
+		t.Errorf("%q %v", key, err)
+	}
+	// The flag wins over the variable, the variable stands alone.
+	other := write("other", "sk-or-v1-other0000")
+	if key, _ := samplesKey(good, other); key != "sk-or-v1-0123456789abcdef" {
+		t.Errorf("flag lost to the variable: %q", key)
+	}
+	if key, err := samplesKey("", other); err != nil || key != "sk-or-v1-other0000" {
+		t.Errorf("%q %v", key, err)
+	}
+	for name, path := range map[string]string{
+		"none":    "",
+		"missing": filepath.Join(dir, "nope"),
+		"empty":   write("empty", "\n"),
+		"short":   write("short", "abc"),
+		"two":     write("two", "sk-or-v1-aaaa0000\nsk-or-v1-bbbb1111\n"),
+	} {
+		key, err := samplesKey(path, "")
+		if err == nil || key != "" {
+			t.Errorf("%s: %q %v", name, key, err)
+		}
+		if err != nil && (strings.Contains(err.Error(), "aaaa0000") || strings.Contains(err.Error(), "bbbb1111")) {
+			t.Errorf("%s: the error carries the key: %v", name, err)
+		}
+	}
+}
+
+func TestTheServicesOwnKeyIsRefused(t *testing.T) {
+	if err := notTheServicesKey("sk-or-v1-same0000", "sk-or-v1-same0000"); err == nil {
+		t.Error("the service's own key was taken")
+	}
+	if err := notTheServicesKey("sk-or-v1-mine0000", "sk-or-v1-same0000"); err != nil {
+		t.Error(err)
+	}
+	if err := notTheServicesKey("sk-or-v1-mine0000", ""); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestTheHelpSaysWhatTheDryRunDoes(t *testing.T) {
+	for _, want := range []string{"dry run", "free GET", "spends nothing", "--key-file", samplesKeyEnv, "last four characters"} {
+		if !strings.Contains(voiceSamplesUsage, want) {
+			t.Errorf("the help does not say %q", want)
+		}
 	}
 }
 

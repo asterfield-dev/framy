@@ -53,6 +53,9 @@ type Report struct {
 	// were (fresh, or the same bytes again), Missing were a 404 or no sound,
 	// and Failed could not be read this time.
 	Fetched, Unchanged, Missing, Failed int
+	// Withdrawn are the samples whose voice its source no longer allows
+	// (Authority): their rows were deleted.
+	Withdrawn int
 }
 
 func (s *Syncer) now() time.Time {
@@ -80,7 +83,7 @@ func (s *Syncer) Run(ctx context.Context) {
 			continue
 		}
 		s.Log.Info("voice samples synced", "models", rep.Models, "named", rep.Voices,
-			"fetched", rep.Fetched, "unchanged", rep.Unchanged, "missing", rep.Missing, "failed", rep.Failed)
+			"fetched", rep.Fetched, "unchanged", rep.Unchanged, "missing", rep.Missing, "failed", rep.Failed, "withdrawn", rep.Withdrawn)
 		wait = s.Every
 	}
 }
@@ -127,6 +130,23 @@ func (s *Syncer) Once(ctx context.Context) (Report, error) {
 				rep.Failed++
 				continue
 			}
+			if a, ok := src.(Authority); ok && a.Authoritative(m.ID) {
+				// The source answered, so a synced sample of a voice it does
+				// not name is one it no longer allows. The row goes; the file
+				// stays, for another row may point at it.
+				for _, voice := range sortedVoices(have) {
+					if h := have[voice]; h.Origin == Synced && urls[voice] == "" {
+						if err := s.Records.Delete(ctx, m.ID, voice); err != nil {
+							s.Log.Error("voice samples: a sample could not be withdrawn", "model", m.ID, "voice", voice, "error", err)
+							rep.Failed++
+							continue
+						}
+						s.Log.Info("voice samples: the voice is no longer allowed", "source", src.Name(), "model", m.ID, "voice", voice)
+						rep.Withdrawn++
+						delete(have, voice)
+					}
+				}
+			}
 			for _, voice := range sortedKeys(urls) {
 				switch {
 				case Excluded(voice), named[voice]:
@@ -141,6 +161,12 @@ func (s *Syncer) Once(ctx context.Context) (Report, error) {
 		}
 	}
 	rep.Voices = len(tasks)
+	// A file several models name (Fish's voices, ElevenLabs' previews) is read
+	// once for all of them; one named once is not kept in memory.
+	reads := &readCache{}
+	for _, t := range tasks {
+		reads.expect(t.url)
+	}
 	var mu sync.Mutex
 	work := make(chan task)
 	var wg sync.WaitGroup
@@ -151,7 +177,7 @@ func (s *Syncer) Once(ctx context.Context) (Report, error) {
 	for range parallel {
 		wg.Go(func() {
 			for t := range work {
-				res := s.bring(ctx, t)
+				res := s.bring(ctx, t, reads)
 				mu.Lock()
 				switch res {
 				case fetched:
@@ -190,12 +216,12 @@ const (
 )
 
 // bring reads one file and keeps it.
-func (s *Syncer) bring(ctx context.Context, t task) result {
+func (s *Syncer) bring(ctx context.Context, t task, reads *readCache) result {
 	now := s.now()
 	if h := t.have; h != nil && h.Origin == Synced && h.SourceURL == t.url && now.Sub(h.FetchedAt) < s.Refresh {
 		return unchanged
 	}
-	body, status, err := s.read(ctx, t.url)
+	body, status, err := reads.get(t.url, func() ([]byte, int, error) { return s.read(ctx, t.url) })
 	switch {
 	case err != nil:
 		s.Log.Warn("voice samples: a file could not be read", "source", t.source, "model", t.model, "voice", t.voice, "error", err)
@@ -221,7 +247,13 @@ func (s *Syncer) bring(ctx context.Context, t task) result {
 		Key: KeyOf(s.Prefix, checksum, ct), ContentType: ct, Size: int64(len(body)), Checksum: checksum, FetchedAt: now,
 	}
 	if h := t.have; h != nil && h.Checksum == checksum && h.Origin == Synced {
-		// The same bytes: only the day is new.
+		// The same bytes: only the day is new, once the object is known to be
+		// there (a bucket that lost it, or a stack pointed at another, would
+		// leave a row that plays nothing).
+		if err := s.put(ctx, smp, body); err != nil {
+			s.Log.Error("voice samples: the file could not be kept", "model", t.model, "voice", t.voice, "error", err)
+			return failed
+		}
 		if err := s.Records.Save(ctx, smp); err != nil {
 			s.Log.Error("voice samples: the row could not be written", "model", t.model, "voice", t.voice, "error", err)
 			return failed
@@ -279,6 +311,55 @@ func (s *Syncer) read(ctx context.Context, u string) ([]byte, int, error) {
 		return nil, 0, fmt.Errorf("longer than %d bytes", MaxBytes)
 	}
 	return body, resp.StatusCode, nil
+}
+
+// readCache holds the bodies of the URLs more than one task names, for the
+// length of a sync, and reads each once however many workers ask at once.
+type readCache struct {
+	mu      sync.Mutex
+	counts  map[string]int
+	entries map[string]*readEntry
+}
+
+type readEntry struct {
+	once   sync.Once
+	body   []byte
+	status int
+	err    error
+}
+
+func (c *readCache) expect(u string) {
+	if c.counts == nil {
+		c.counts = map[string]int{}
+	}
+	c.counts[u]++
+}
+
+func (c *readCache) get(u string, read func() ([]byte, int, error)) ([]byte, int, error) {
+	if c.counts[u] < 2 {
+		return read()
+	}
+	c.mu.Lock()
+	if c.entries == nil {
+		c.entries = map[string]*readEntry{}
+	}
+	e := c.entries[u]
+	if e == nil {
+		e = &readEntry{}
+		c.entries[u] = e
+	}
+	c.mu.Unlock()
+	e.once.Do(func() { e.body, e.status, e.err = read() })
+	return e.body, e.status, e.err
+}
+
+func sortedVoices(m map[string]*Sample) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
 }
 
 func sortedKeys(m map[string]string) []string {

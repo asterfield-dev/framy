@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/web"
@@ -88,11 +89,13 @@ func (h *Handler) log() *slog.Logger {
 	return slog.Default()
 }
 
-// idOf reads a model or a voice id from the query: present, short, and with
-// no control character.
+// idOf reads a model or a voice id from the query: present, short, valid
+// UTF-8 (the query is percent-decoded, so %ff arrives as a lone byte, which
+// the table and a JSON answer would not carry) and with no control
+// character.
 func idOf(q url.Values, name string) (string, bool) {
 	v := q.Get(name)
-	if v == "" || len(v) > 200 {
+	if v == "" || len(v) > 200 || !utf8.ValidString(v) {
 		return "", false
 	}
 	for _, r := range v {

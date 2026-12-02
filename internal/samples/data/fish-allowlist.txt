@@ -1,0 +1,4 @@
+# Voices of Fish Audio's library that the owner has looked at and allows
+# beyond Fish's own licensed ones (source "licensed"): one id (32 hex
+# characters) a line, a comment after #. Empty today. A voice listed here still
+# has to be trained and public, and Fish must not have taken it down.
