@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/catalog/catalogtest"
@@ -498,5 +499,114 @@ func TestTheRequestIsGooglesGuide(t *testing.T) {
 	w, _ := json.Marshal(want)
 	if string(g) != string(w) {
 		t.Errorf("request\n%s\nwant\n%s", g, w)
+	}
+}
+
+func TestAScriptIsReadAsGooglesGuideAndCliWriteIt(t *testing.T) {
+	type tn struct{ speaker, text, style string }
+	for name, c := range map[string]struct {
+		text string
+		want []tn
+	}{
+		"a time at the start of a line is words": {
+			"Joe: Hi there\nWe meet at 10:30 sharp.\nAnn: Fine.",
+			[]tn{{"Joe", "Hi there\nWe meet at 10:30 sharp.", "d"}, {"Ann", "Fine.", "d"}},
+		},
+		"a URL at the start of a line is words": {
+			"Joe: See\nhttp://x.y: foo\nAnn: Ok",
+			[]tn{{"Joe", "See\nhttp://x.y: foo", "d"}, {"Ann", "Ok", "d"}},
+		},
+		"a sentence with a colon is words": {
+			"Joe: One\nWe have four words: here.\nAnn: Ok",
+			[]tn{{"Joe", "One\nWe have four words: here.", "d"}, {"Ann", "Ok", "d"}},
+		},
+		"a style in square brackets": {
+			"Joe [cheerful]: Hi\nAnn: Hello",
+			[]tn{{"Joe", "Hi", "cheerful"}, {"Ann", "Hello", "d"}},
+		},
+		"a style in round brackets": {
+			"Joe (cheerful): Hi\nAnn: Hello",
+			[]tn{{"Joe", "Hi", "cheerful"}, {"Ann", "Hello", "d"}},
+		},
+		"Cyrillic names": {
+			"Иван (шёпотом): Привет\nОля: Привіт",
+			[]tn{{"Иван", "Привет", "шёпотом"}, {"Оля", "Привіт", "d"}},
+		},
+		"a name with a dot": {
+			"Dr. Smith: yo\nAnn: hi",
+			[]tn{{"Dr. Smith", "yo", "d"}, {"Ann", "hi", "d"}},
+		},
+		"a name of three words": {
+			"Mr John Smith: yo\nAnn: hi",
+			[]tn{{"Mr John Smith", "yo", "d"}, {"Ann", "hi", "d"}},
+		},
+		"the case of a name is no other speaker, and the first spelling is sent": {
+			"Joe: one\nann: two\njoe: three\nANN: four",
+			[]tn{{"Joe", "one", "d"}, {"ann", "two", "d"}, {"Joe", "three", "d"}, {"ann", "four", "d"}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			turns, err := script(c.text, "d")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []tn
+			for _, x := range turns {
+				got = append(got, tn{x.speaker, x.text, x.style})
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("turns\n%v\nwant\n%v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestAThirdSpeakerIsNamedWithItsLine(t *testing.T) {
+	_, err := script("Joe: one\nAnn: two\n\nNote: three", "")
+	if err == nil {
+		t.Fatal("three speakers were taken")
+	}
+	for _, want := range []string{"line 4", `"Note"`, "word and a colon is read as a speaker"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%q lacks %q", err, want)
+		}
+	}
+	// The same name in another case is the second speaker, not a third.
+	if _, err := script("Joe: one\nAnn: two\nJOE: three", ""); err != nil {
+		t.Errorf("a name in another case is a third speaker: %v", err)
+	}
+	// A turn with a time and no words after the name is still a turn with none.
+	if _, err := script("Joe: one\nAnn: \n", ""); err == nil || !strings.Contains(err.Error(), "no words") {
+		t.Errorf("an empty turn: %v", err)
+	}
+}
+
+// TestGeminiTTSPricesAreDated fails once Google's 1 January 2027 rise has
+// come while the descriptor still holds today's rates: the catalog takes no
+// dated price, and a direct run would be priced, and its cost read, at half
+// of what Google bills. Change the rates in catalog/gemini.yaml and the
+// expectations of this test and TestACostFollowsTheModelAndNeverComesOutLow
+// (Flash $1.00 in and $18.00 out, Flash-Lite $1.00 and $12.00 per million
+// tokens), then remove the guard: issue #128.
+func TestGeminiTTSPricesAreDated(t *testing.T) {
+	rise := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	for model, out := range map[string]float64{flashTTS: 9e-6, liteTTS: 6e-6} {
+		prices := pricesOf(offerOf(t, model))
+		var in, got float64
+		for _, p := range prices {
+			switch p.Billable {
+			case "input_text":
+				in = p.CostUSD
+			case "output_audio":
+				got = p.CostUSD
+			}
+		}
+		if !near(in, 0.5e-6) || !near(got, out) {
+			// The rates were changed: the guard has done its work.
+			continue
+		}
+		if !time.Now().Before(rise) {
+			t.Errorf("%s still holds the rates before Google's rise of 1 January 2027 ($%.2f in, $%.2f out per million tokens): see #128", model, in*1e6, got*1e6)
+		}
 	}
 }

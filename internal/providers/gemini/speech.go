@@ -34,6 +34,9 @@ const (
 	maxDirection = 500
 	// maxSpeakerName bounds the name of a speaker in a script.
 	maxSpeakerName = 32
+	// maxSpeakerWords bounds it in words: a longer start of a line is a
+	// sentence with a colon in it.
+	maxSpeakerWords = 3
 	// pcmRate is the rate of the sound Gemini TTS makes: 24 kHz, mono,
 	// 16 bits (the guide's "Audio output formats").
 	pcmRate = 24000
@@ -43,9 +46,13 @@ const (
 // verbatim, tags such as <laugh> and the angle-bracketed ones included.
 //
 // speakerLine is one turn of a two-speaker script: "Name: words", or
-// "Name (how to say it): words" for a style of that turn alone. The name is
-// a plain label; a colon later in the line belongs to the words.
-var speakerLine = regexp.MustCompile(`^\s*([\p{L}\p{N}][\p{L}\p{N} _.'-]*?)\s*(?:\(([^()]*)\))?\s*:\s*(.*)$`)
+// "Name (how to say it): words" or "Name [how to say it]: words" for a style
+// of that turn alone (Google's own CLI writes the second). The name is a plain
+// label of at most maxSpeakerWords words, and the colon after it is followed
+// by a space or ends the line, so "We meet at 10:30 sharp." and
+// "http://x.y: foo" are words and not a speaker; a colon later in the line
+// belongs to the words.
+var speakerLine = regexp.MustCompile(`^\s*([\p{L}\p{N}][\p{L}\p{N} _.'-]*?)\s*(?:[(\[]([^()\[\]]*)[)\]])?\s*:(?:\s+(.*)|$)`)
 
 // speechPlan is a voice run that framy has checked before anything is paid.
 type speechPlan struct {
@@ -127,26 +134,30 @@ func speechFor(j jobs.Job) (speechPlan, error) {
 // script reads a two-speaker text into turns. Each line that starts with
 // "Name:" begins a turn; a line without a name goes on with the turn before
 // it. The first speaker to talk is the one of voice, the second of
-// second_voice, and Google takes exactly two. A turn takes the style in its
-// own brackets, else direction. Google is given the person's own names.
+// second_voice, and Google takes exactly two. Names are the same speaker
+// whatever their case, and Google is given the first spelling. A turn takes
+// the style in its own brackets, else direction.
 func script(text, direction string) ([]turn, error) {
 	var turns []turn
 	var order []string
-	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+	for n, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
 		}
-		if m := speakerLine.FindStringSubmatch(line); m != nil && utf8.RuneCountInString(m[1]) <= maxSpeakerName {
+		if m := speakerLine.FindStringSubmatch(line); m != nil &&
+			utf8.RuneCountInString(m[1]) <= maxSpeakerName && len(strings.Fields(m[1])) <= maxSpeakerWords {
 			name := m[1]
-			if !slices.Contains(order, name) {
+			i := slices.IndexFunc(order, func(o string) bool { return strings.EqualFold(o, name) })
+			if i < 0 {
 				if len(order) == 2 {
-					return nil, refused("a dialogue has two speakers, and the text has a third, %q; a line that goes on with the turn before it must not start with a name and a colon", name)
+					return nil, refused("a dialogue has two speakers, and line %d brings a third, %q; a line that starts with a word and a colon is read as a speaker, so a line that goes on with the turn before must not", n+1, name)
 				}
 				order = append(order, name)
+				i = len(order) - 1
 			}
 			style := cmp.Or(strings.TrimSpace(m[2]), direction)
-			turns = append(turns, turn{speaker: name, text: strings.TrimSpace(m[3]), style: style})
+			turns = append(turns, turn{speaker: order[i], text: strings.TrimSpace(m[3]), style: style})
 			continue
 		}
 		if len(turns) == 0 {

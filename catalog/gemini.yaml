@@ -199,15 +199,17 @@ models:
   # (Flash $1.00 in and $18.00 out, Flash-Lite $1.00 and $12.00, per million
   # tokens). The catalog takes no dated price, so the rates below are today's
   # and have to be changed on that day (docs/design.md, Voice: a known
-  # follow-up); until then a run after 1 January is priced, and shown, at
-  # half of what Google bills.
+  # follow-up, issue #128); until then a run after 1 January is priced, and
+  # shown, at half of what Google bills. TestGeminiTTSPricesAreDated fails
+  # from that day while these rates stand.
   #
   # Settings: voice is one of the 30 prebuilt voices (the Extended Voice
   # Library and voices of a person's own come with replication, #114).
   # second_voice makes the run a dialogue of two speakers, both prebuilt
   # (Google takes no more, and no custom voice in one request): the text is
-  # then a script with a line "Name: words" for each turn, and the first
-  # name speaks with voice, the second with second_voice. instructions is
+  # then a script with a line "Name: words" (or "Name (style): words", or
+  # "Name [style]: words") for each turn, and the first name speaks with
+  # voice, the second with second_voice. instructions is
   # how to say it, in words ("whispered urgently", "speaking slowly"): Google
   # reads it as speech_metadata.style and the text aloud verbatim, so
   # direction and tags such as <laugh> go in the text only where they belong
