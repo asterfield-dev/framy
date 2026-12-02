@@ -1190,6 +1190,86 @@ type RunRequest struct {
 	VoiceConsent string `json:"voice_consent,omitempty"`
 }
 
+// Voices (docs/agents.md, Voices): the voices a person keeps at a provider,
+// which a voice run names as custom_voice, and the word a person gives that
+// a voice is theirs or that they may use it.
+
+// Providers a voice is kept at.
+const (
+	VoiceProviderGemini = "gemini"
+	VoiceProviderXAI    = "xai"
+)
+
+// Voice is a voice the person keeps at a provider: the answer of POST
+// voices, and an item of GET voices.
+type Voice struct {
+	// ID is framy's id, what a run names as its custom_voice.
+	ID int64 `json:"id"`
+	// Provider is gemini or xai.
+	Provider string `json:"provider"`
+	// ProviderVoiceID is the provider's id: Gemini's voice_..., or a
+	// SpaceXSI custom voice's.
+	ProviderVoiceID string `json:"provider_voice_id"`
+	Name            string `json:"name"`
+	// Model is the model the provider made it for, "" when it did not say.
+	Model      string     `json:"model,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	// ExpiresAt is when the provider drops it unless a run uses it first
+	// (Gemini: a year after the last use); none for SpaceXSI's.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+}
+
+// ConsentPhrase is one of Google's consent sentences, which the speaker
+// reads aloud for a voice made at AI Studio.
+type ConsentPhrase struct {
+	Locale string `json:"locale"`
+	Text   string `json:"text"`
+}
+
+// Voices is the answer of GET voices: the person's voices that have not
+// expired, newest first, and what to show before one is used or made: the
+// wording of the consent in the person's language with its version, and
+// Google's consent sentences.
+type Voices struct {
+	Voices []Voice `json:"voices"`
+	// ConsentVersion is what a run sends as voice_consent and a new voice
+	// as consent, once the person confirmed ConsentText.
+	ConsentVersion string          `json:"consent_version"`
+	ConsentText    string          `json:"consent_text"`
+	ConsentPhrases []ConsentPhrase `json:"consent_phrases"`
+}
+
+// VoiceRequest is the body of POST voices: {provider gemini, name, source,
+// consent_recording, consent} makes a voice at AI Studio from two sounds of
+// the person's (uploaded as clips are); {provider xai, voice_id, name?,
+// consent} brings a custom voice made in SpaceXSI's console.
+type VoiceRequest struct {
+	Provider string `json:"provider"`
+	Name     string `json:"name,omitempty"`
+	// Source is 10 to 30 s of the speaker, and ConsentRecording the speaker
+	// reading one of the consent phrases: file ids, for gemini.
+	Source           int64 `json:"source,omitempty"`
+	ConsentRecording int64 `json:"consent_recording,omitempty"`
+	// VoiceID is a SpaceXSI custom voice's id, for xai.
+	VoiceID string `json:"voice_id,omitempty"`
+	// Consent is the consent_version of GET voices the person confirmed.
+	Consent string `json:"consent"`
+}
+
+// VoiceDeleted is the answer of DELETE voices/{id} when framy forgot the
+// voice but could not delete it at its provider: a Gemini voice with no
+// working key, which stays in the person's Google project until they
+// remove it in AI Studio or it expires. A voice deleted everywhere is 204,
+// with no body.
+type VoiceDeleted struct {
+	Deleted bool `json:"deleted"`
+	// LeftAt is the provider where the voice stays: gemini.
+	LeftAt string `json:"left_at"`
+	// Message says so in the person's language.
+	Message string `json:"message"`
+}
+
 // QuoteRequest is the body of POST quote: a run, and optionally more models
 // to price the same run on.
 type QuoteRequest struct {

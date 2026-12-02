@@ -69,6 +69,9 @@ type State struct {
 	Deliver       bool
 	RequestDigest string
 	KeyLast4      string
+	// CustomVoice is the voice the person keeps that a voice run spoke
+	// with (job_voice), 0 for none or once the voice was deleted.
+	CustomVoice int64
 	// Deleted: the person deleted the job. Only Runs reads such a job, for
 	// the id and the seq of its run.
 	Deleted bool
@@ -189,7 +192,8 @@ const stateColumns = `id, event_seq, status, kind, offer_id, free, error_class, 
 	estimate_usd::float8, estimate, actual_usd::float8,
 	currency, fx_rate::float8, fx_date, created_at, finished_at, grounding,
 	model_id, prompt, settings, surface, COALESCE(batch, ''), batch_frames, provider_message IS NOT NULL, deliver,
-	COALESCE(request_digest, ''), COALESCE(key_last4, '')`
+	COALESCE(request_digest, ''), COALESCE(key_last4, ''),
+	COALESCE((SELECT jv.voice_id FROM job_voice jv WHERE jv.job_id = job.id), 0)`
 
 // scanState reads the stateColumns of a row, and then the extra columns
 // into extra.
@@ -209,7 +213,7 @@ func scanState(row pgx.Row, extra ...any) (State, error) {
 		&s.EstimateUSD, &estim, &s.ActualUSD,
 		&cur, &rate, &s.FXDate, &s.CreatedAt, &s.FinishedAt, &ground,
 		&s.Model, &s.Prompt, &settings, &s.Surface, &s.Batch, &s.BatchFrames, &s.Said, &s.Deliver,
-		&s.RequestDigest, &s.KeyLast4,
+		&s.RequestDigest, &s.KeyLast4, &s.CustomVoice,
 	}
 	err := row.Scan(append(dest, extra...)...)
 	if err != nil {

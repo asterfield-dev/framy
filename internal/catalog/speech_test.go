@@ -352,6 +352,29 @@ func TestEverySeedTTSLeavesOutTheCelebrityVoices(t *testing.T) {
 	}
 }
 
+// Seed Audio's voice is free text, so the five ids are not left out of a
+// list but refused when a run names one, in any case and with spaces
+// around it; any other id goes.
+func TestSeedAudioRefusesTheCelebrityVoices(t *testing.T) {
+	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
+	of := modelByID(t, snap, "bytedance-seed/seed-audio-1-0").Offers[0]
+	if p := of.Params["voice"]; p.Type != Text || len(p.Refused) != 5 {
+		t.Fatalf("voice = %+v, want a text refusing five ids", p)
+	}
+	for _, v := range []string{
+		"multi_female_zendaya_p1_v3_uranus_bigtts", "multi_male_brad_pitt_p1_v3_uranus_bigtts",
+		"multi_male_tom_hiddleston_p1_v3_uranus_bigtts", "multi_female_lana_del_rey_parky_s_p1_v3_uranus_bigtts",
+		" MULTI_FEMALE_LANA_DEL_REY_KELLEY_D_P1_V3_URANUS_BIGTTS ",
+	} {
+		if name, _ := RefusedText(of, map[string]any{"voice": v}); name != "voice" {
+			t.Errorf("%q is taken", v)
+		}
+	}
+	if name, _ := RefusedText(of, map[string]any{"voice": "multi_male_ryan_v3_uranus_bigtts", "instructions": "calm"}); name != "" {
+		t.Errorf("an ordinary voice is refused as %s", name)
+	}
+}
+
 // MiniMax Speech 2.8 and Fish's own free S2.1 Pro are hidden by name, so
 // they stay hidden if OpenRouter's speech list ever carries them (owner,
 // 2 December 2026).

@@ -123,8 +123,10 @@ exclude:
     why: the model picks the length, so the price is known only after the run
   # Seed-TTS 3.0 lists five voice ids named after actors and singers, which
   # are not on BytePlus's own list of 512 voices (owner, 2 December 2026).
-  # A pattern, so a later Seed-TTS comes without them too.
-  - match: bytedance-seed/seed-tts-*
+  # A pattern over every Seed model, so a later Seed-TTS comes without them
+  # too, and Seed Audio, whose voice is free text, refuses them when a run
+  # names one (catalog.Param.Refused).
+  - match: bytedance-seed/*
     values:
       voice:
         - multi_female_zendaya_p1_v3_uranus_bigtts

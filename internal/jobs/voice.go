@@ -49,7 +49,54 @@ var (
 	// ErrNoVoice: the voice a new job names is not one the person keeps at
 	// the offer's provider, or it has expired.
 	ErrNoVoice = errors.New("no such voice of the person's at this provider")
+	// ErrNotLibraryVoice: a voice run names a voice of the maker's library
+	// that is not one framy offers (LibraryVoices): someone's own voice,
+	// which only cloning, with the person's word, may speak with.
+	ErrNotLibraryVoice = errors.New("the voice is not one of the public library voices framy offers for this model; to speak with someone's own voice, clone it from a clip with their consent")
 )
+
+// LibraryVoices reports whether a voice model's voice is an id of its
+// maker's library rather than one of a list the catalog holds: Fish's, whose
+// library holds Fish's own voices and the clones its users made of anyone.
+// framy offers the public voices the samples sync keeps (voice_sample, owner,
+// 2 December 2026), and a run may name no other, so a voice someone cloned
+// at Fish never goes without the person's word (the queue, and the adapter
+// again).
+func LibraryVoices(model string) bool {
+	return strings.HasPrefix(model, "fish-audio/")
+}
+
+// IsLibraryVoice reports whether framy offers voice on model: a row of
+// voice_sample.
+func IsLibraryVoice(ctx context.Context, db querier, model, voice string) (bool, error) {
+	var ok bool
+	err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM voice_sample WHERE model = $1 AND voice = $2)`, model, voice).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("read the library voices of %s: %w", model, err)
+	}
+	return ok, nil
+}
+
+// checkLibraryVoice refuses a new voice job whose voice is a library id
+// framy does not offer (ErrNotLibraryVoice).
+func checkLibraryVoice(ctx context.Context, tx pgx.Tx, n New) error {
+	v, set := n.Settings["voice"]
+	if !set || v == nil || !LibraryVoices(n.Offer.ModelID) {
+		return nil
+	}
+	s, ok := v.(string)
+	if !ok {
+		return ErrNotLibraryVoice
+	}
+	known, err := IsLibraryVoice(ctx, tx, n.Offer.ModelID, s)
+	switch {
+	case err != nil:
+		return err
+	case !known:
+		return ErrNotLibraryVoice
+	}
+	return nil
+}
 
 // Clones reports whether a run's files hold a sound: the voice the run
 // clones.
@@ -90,6 +137,9 @@ func insertVoice(ctx context.Context, tx pgx.Tx, id int64, n New) error {
 			return ErrNoVoice
 		}
 		return nil
+	}
+	if err := checkLibraryVoice(ctx, tx, n); err != nil {
+		return err
 	}
 	var clones bool
 	if len(n.Inputs) > 0 {

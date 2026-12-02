@@ -3,6 +3,7 @@ package keys
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -74,6 +75,28 @@ func (t *tracked) Poll(ctx context.Context, j jobs.Job) (jobs.Outcome, error) {
 		t.report(ctx, u, j, nil)
 	}
 	return out, err
+}
+
+// Call runs call, a request on the person's key at provider that runs
+// nothing (making, checking or deleting a voice at the provider), and
+// writes what its answer showed about the key, as Track does for a run: a
+// success, or the status a failure proved. A key the person has not, or
+// one already refused, is a *jobs.Error of class Key, and call does not
+// run. An error of call that is no *jobs.Error, such as a voice the
+// provider does not know, says nothing of the key and is written nowhere.
+func (s *Service) Call(ctx context.Context, user int64, provider string, call func(ctx context.Context, key string) error) error {
+	ctx, u := withUse(ctx)
+	key, err := s.ReadKey(ctx, user, provider)
+	if err != nil {
+		return err
+	}
+	err = call(ctx, key)
+	var pe *jobs.Error
+	if err == nil || errors.As(err, &pe) {
+		t := &tracked{rec: s, log: s.log}
+		t.report(ctx, u, jobs.Job{UserID: user, Provider: provider}, err)
+	}
+	return err
 }
 
 // use is the connection a call took its key from.

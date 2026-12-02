@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -60,7 +61,12 @@ type fakeKeys struct {
 	err error
 }
 
-func (k fakeKeys) ReadKey(context.Context, int64, string) (string, error) { return k.key, k.err }
+func (k fakeKeys) Call(ctx context.Context, _ int64, _ string, call func(context.Context, string) error) error {
+	if k.err != nil {
+		return k.err
+	}
+	return call(ctx, k.key)
+}
 
 type fakeSounds map[int64]storage.Asset
 
@@ -208,6 +214,43 @@ func TestAProvidersAnswerIsSorted(t *testing.T) {
 	}
 	if len(x.asked) != 1 || x.asked[0] != "k3m9x0qz" {
 		t.Errorf("asked %v: SpaceXSI's ids are lower case", x.asked)
+	}
+}
+
+// SpaceXSI's 403 to a custom voice that proves nothing of the key (a team
+// without custom voices) is a refusal of the voice with its words, not a
+// key to replace; a blocked team is a key's, and a region a refusal too.
+func TestSpaceXSIsForbiddenCustomVoiceIsNoBadKey(t *testing.T) {
+	forbidden := func(msg string, class jobs.Class) error {
+		return &jobs.Error{Class: class, Err: &xai.APIError{Status: http.StatusForbidden, Code: "permission-denied", Message: msg}}
+	}
+	for name, tc := range map[string]struct {
+		err   error
+		check func(error) bool
+	}{
+		"no custom voices": {forbidden("Custom voices are not enabled for this team", jobs.Key), func(err error) bool {
+			var p *ProviderError
+			return errors.As(err, &p) && p.Provider == catalog.XAI && p.Said == "Custom voices are not enabled for this team"
+		}},
+		"a region": {forbidden("This feature is not available in your region", jobs.Region), func(err error) bool {
+			var p *ProviderError
+			return errors.As(err, &p) && p.Said == "This feature is not available in your region"
+		}},
+		"a blocked team": {forbidden("The team is blocked", jobs.Key), func(err error) bool {
+			var k *KeyError
+			return errors.As(err, &k) && k.Status == "invalid"
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := rig(&fakeGemini{}, &fakeXAI{err: tc.err}, nil).Create(context.Background(), alice, Create{Provider: catalog.XAI, VoiceID: "k3m9x0qz", Consent: ConsentVersion})
+			if !tc.check(err) {
+				t.Errorf("%v (%T)", err, err)
+			}
+			var je *jobs.Error
+			if name == "no custom voices" && errors.As(err, &je) {
+				t.Error("the refusal still reads as a key's to the store of keys")
+			}
+		})
 	}
 }
 

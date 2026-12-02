@@ -194,3 +194,77 @@ func TestACloneIsRefusedBeforeTheRun(t *testing.T) {
 		})
 	}
 }
+
+// textVoice is a voice model whose voice is free text, as Fish's and Seed
+// Audio's are, refusing the values the overlay excludes.
+func textVoice(id string, refused ...any) catalog.Offer {
+	params := map[string]catalog.Param{
+		"voice":           {Type: catalog.Text, Refused: refused},
+		"response_format": {Type: catalog.Enum, Values: []any{"mp3"}},
+	}
+	return catalog.Offer{
+		ID: "openrouter:" + id, ModelID: id, Provider: catalog.OpenRouter, ProviderModelID: id,
+		Kind: catalog.Speech, Params: params, InputModalities: []string{"text", "audio"},
+		Routes: []catalog.Route{{Provider: "fish", Params: params}},
+	}
+}
+
+// Fish's voice is one of the public library voices framy offers, asked
+// again before anything is paid: any other id may be a clone of someone's
+// made at Fish, and is refused, as every id is when framy cannot ask.
+func TestAFishVoiceIsOneOfTheLibrarys(t *testing.T) {
+	const public, someones = "8ef4a238714b45718ce04243307c57a7", "0123456789abcdef0123456789abcdef"
+	fish := textVoice("fish-audio/s2.1-pro")
+	for name, tc := range map[string]struct {
+		voice   string
+		library func(context.Context, string, string) (bool, error)
+		class   jobs.Class
+	}{
+		"public": {public, func(_ context.Context, model, v string) (bool, error) {
+			return model == fish.ModelID && v == public, nil
+		}, ""},
+		"someone's":  {someones, func(_ context.Context, _, v string) (bool, error) { return v == public, nil }, jobs.Invalid},
+		"no library": {public, nil, jobs.Invalid},
+		"unread":     {public, func(context.Context, string, string) (bool, error) { return false, errors.New("db down") }, jobs.Internal},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := cloneFake()
+			p := serveSpeech(t, f)
+			p.cfg.LibraryVoice = tc.library
+			_, err := p.Submit(context.Background(), voiceJob(fish, map[string]any{"voice": tc.voice}))
+			if tc.class == "" {
+				if err != nil || f.body["voice"] != public {
+					t.Fatalf("%v, voice %v", err, f.body["voice"])
+				}
+				return
+			}
+			if pe := classOf(t, err); pe.Class != tc.class {
+				t.Errorf("class %s, want %s", pe.Class, tc.class)
+			}
+			if tc.class == jobs.Invalid && !errors.Is(err, jobs.ErrNotLibraryVoice) {
+				t.Errorf("%v is not ErrNotLibraryVoice", err)
+			}
+			if f.speeches != 0 {
+				t.Errorf("%d requests went", f.speeches)
+			}
+		})
+	}
+}
+
+// Seed Audio's free-text voice refuses the ids the overlay excludes, in any
+// case, before anything is paid.
+func TestSeedAudioRefusesAnExcludedVoice(t *testing.T) {
+	seed := textVoice("bytedance-seed/seed-audio-1-0", "multi_male_brad_pitt_p1_v3_uranus_bigtts")
+	f := cloneFake()
+	_, err := serveSpeech(t, f).Submit(context.Background(), voiceJob(seed, map[string]any{"voice": "Multi_Male_Brad_Pitt_P1_V3_Uranus_BigTTS"}))
+	if pe := classOf(t, err); pe.Class != jobs.Invalid {
+		t.Errorf("class %s", pe.Class)
+	}
+	if f.speeches != 0 {
+		t.Errorf("%d requests went", f.speeches)
+	}
+	f = cloneFake()
+	if _, err := serveSpeech(t, f).Submit(context.Background(), voiceJob(seed, map[string]any{"voice": "multi_male_ryan_v3_uranus_bigtts"})); err != nil {
+		t.Errorf("another voice: %v", err)
+	}
+}

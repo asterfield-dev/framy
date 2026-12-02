@@ -3,6 +3,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -11,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/catalog"
+	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/voices"
@@ -126,13 +129,43 @@ func TestACustomVoiceGoesWithTheWord(t *testing.T) {
 	if r.queue.calls() != calls {
 		t.Error("a refused run reached the queue")
 	}
-	// The queue's refusals are the voice's.
-	for err, code := range map[error]string{jobs.ErrNoVoice: "voice_not_found", jobs.ErrNoConsent: "voice_consent"} {
+	// The queue's refusals are the voice's; its voice_consent carries the
+	// wording to show, and a library voice framy does not offer is
+	// bad_value on voice.
+	for err, code := range map[error]string{jobs.ErrNoVoice: "voice_not_found", jobs.ErrNoConsent: "voice_consent", jobs.ErrNotLibraryVoice: "bad_value"} {
 		r.queue.err = err
 		resp := r.post(alice, "/api/jobs", nextKey(), body(geminiTTS, "key", `"custom_voice":7`, word))
-		if m := jsonOf(t, resp); m["error"] != code {
+		m := jsonOf(t, resp)
+		if m["error"] != code {
 			t.Errorf("%v: %d %v", err, resp.StatusCode, m)
 		}
+		if code == "voice_consent" && (m["consent_text"] != i18n.T("en", "voice.consent") || m["consent_version"] != voices.ConsentVersion) {
+			t.Errorf("the queue's voice_consent: %v", m)
+		}
+		if code == "bad_value" && (resp.StatusCode != http.StatusBadRequest || m["field"] != "voice") {
+			t.Errorf("the queue's library refusal: %d %v", resp.StatusCode, m)
+		}
+	}
+}
+
+// A free-text voice the overlay excludes (Seed Audio's ids named after
+// real actors) is bad_value before the queue.
+func TestAnExcludedTextVoiceIsRefused(t *testing.T) {
+	r := voiceRig(t, nil)
+	const seed = "openrouter:bytedance-seed/seed-audio-1-0"
+	m := voiceModel(seed, catalog.OpenRouter, false)
+	m.Offers[0].Params = map[string]catalog.Param{"voice": {Type: catalog.Text, Refused: []any{"multi_female_zendaya_p1_v3_uranus_bigtts"}}}
+	r.store.offers[seed] = m
+	calls := r.queue.calls()
+	resp := r.post(alice, "/api/jobs", nextKey(), body(seed, "key", `"settings":{"voice":"MULTI_FEMALE_ZENDAYA_P1_V3_URANUS_BIGTTS"}`))
+	if got := jsonOf(t, resp); resp.StatusCode != http.StatusBadRequest || got["error"] != "bad_value" || got["field"] != "voice" {
+		t.Errorf("%d %v", resp.StatusCode, got)
+	}
+	if r.queue.calls() != calls {
+		t.Error("the run reached the queue")
+	}
+	if resp := r.post(alice, "/api/jobs", nextKey(), body(seed, "key", `"settings":{"voice":"multi_male_ryan_v3_uranus_bigtts"}`)); resp.StatusCode != http.StatusAccepted {
+		t.Errorf("another voice: %d %v", resp.StatusCode, jsonOf(t, resp))
 	}
 }
 
@@ -152,6 +185,7 @@ type fakeVoices struct {
 	created []voices.Create
 	err     error
 	deleted []int64
+	left    string
 	all     []int64
 }
 
@@ -171,11 +205,11 @@ func (f *fakeVoices) Create(_ context.Context, _ int64, c voices.Create) (voices
 	return voices.Voice{ID: 9, Provider: c.Provider, ProviderVoiceID: "voice_x", Name: c.Name, CreatedAt: time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)}, nil
 }
 
-func (f *fakeVoices) Delete(_ context.Context, _, id int64) error {
+func (f *fakeVoices) Delete(_ context.Context, _, id int64) (voices.Deleted, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.deleted = append(f.deleted, id)
-	return f.err
+	return voices.Deleted{LeftAt: f.left}, f.err
 }
 
 func (f *fakeVoices) DeleteAll(_ context.Context, user int64) {
@@ -284,6 +318,20 @@ func TestAVoiceIsDeleted(t *testing.T) {
 	}
 	if m := jsonOf(t, r.do(alice, http.MethodDelete, "/api/voices/x", nil)); m["error"] != "voice_not_found" {
 		t.Errorf("a word for an id: %v", m)
+	}
+	// Forgotten without a key to delete it at Google: framy says it stays
+	// in the person's project, in their language.
+	v.err, v.left = nil, catalog.Gemini
+	resp := r.do(alice, http.MethodDelete, "/api/agent/v1/voices/9", nil)
+	var d agentapi.VoiceDeleted
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("%d", resp.StatusCode)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&d); err != nil {
+		t.Fatal(err)
+	}
+	if !d.Deleted || d.LeftAt != catalog.Gemini || d.Message != i18n.T("en", "voice.left_at_google") || !strings.Contains(d.Message, "AI Studio") {
+		t.Errorf("%+v", d)
 	}
 }
 

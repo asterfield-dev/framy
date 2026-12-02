@@ -1518,3 +1518,51 @@ func TestAJobKeepsTheKeyItWasSentWith(t *testing.T) {
 		t.Errorf("no key: %v", *got)
 	}
 }
+
+// A call that runs nothing, as a voice made or deleted at Google, writes
+// what its answer showed about the key as a run does: a refused key goes
+// invalid and is not handed out again, a success verifies it, and an
+// answer that is no provider's error says nothing.
+func TestACallThatRunsNothingWritesTheKeysStatus(t *testing.T) {
+	pool := testPool(t)
+	p := newProviders(t, annGemini)
+	svc, _ := newService(t, pool, testKEK(t, 1), p)
+	ctx := context.Background()
+	if _, err := svc.Save(ctx, ann, catalog.Gemini, annGemini); err != nil {
+		t.Fatal(err)
+	}
+	status := func() string {
+		var s string
+		if err := pool.QueryRow(ctx, `SELECT status FROM connection WHERE user_id = $1`, ann).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	before := status()
+	var got string
+	if err := svc.Call(ctx, ann, catalog.Gemini, func(_ context.Context, key string) error { got = key; return errors.New("no such voice") }); err == nil || got != annGemini {
+		t.Fatalf("%v, key %q", err, got)
+	}
+	if s := status(); s != before {
+		t.Errorf("a plain error moved the status to %s", s)
+	}
+	if err := svc.Call(ctx, ann, catalog.Gemini, func(context.Context, string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if s := status(); s != string(Verified) {
+		t.Errorf("after a success: %s", s)
+	}
+	refused := &jobs.Error{Class: jobs.Key, Err: hinted{status: string(Invalid)}}
+	if err := svc.Call(ctx, ann, catalog.Gemini, func(context.Context, string) error { return refused }); !errors.Is(err, refused) {
+		t.Fatal(err)
+	}
+	if s := status(); s != string(Invalid) {
+		t.Errorf("after a refused key: %s", s)
+	}
+	called := false
+	err := svc.Call(ctx, ann, catalog.Gemini, func(context.Context, string) error { called = true; return nil })
+	asJobsError(t, err, jobs.Key)
+	if called {
+		t.Error("a refused key was used again")
+	}
+}

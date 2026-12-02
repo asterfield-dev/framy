@@ -222,6 +222,9 @@ func speechRequest(j jobs.Job, now time.Time) (speechCall, error) {
 	}
 	fields[formatKey] = call.format
 
+	if name, v := catalog.RefusedText(of, fields); name != "" {
+		return speechCall{}, refused("%s does not take the %s %q", of.ModelID, name, v)
+	}
 	if len(refs) > 0 && fields["voice"] != nil {
 		// HeyGen, Qwen3-TTS and Seed Audio refuse a voice beside a
 		// reference (OpenRouter's speech list: references excluded): the
@@ -439,6 +442,29 @@ func references(of catalog.Offer, inputs []jobs.Input, text string) (refs []map[
 	return append(refs, images...), sounds, pictures, nil
 }
 
+// libraryVoice refuses a voice of a maker's library framy does not offer
+// (jobs.LibraryVoices), as the queue did when it made the job: the voice
+// may be a clone of someone's, made at Fish, which only goes cloned from a
+// clip with the person's word.
+func (p *Provider) libraryVoice(ctx context.Context, j jobs.Job) error {
+	v, set := j.Settings["voice"]
+	if !set || v == nil || !jobs.LibraryVoices(j.ModelID) {
+		return nil
+	}
+	s, ok := v.(string)
+	if !ok || p.cfg.LibraryVoice == nil {
+		return &jobs.Error{Class: jobs.Invalid, Err: jobs.ErrNotLibraryVoice}
+	}
+	known, err := p.cfg.LibraryVoice(ctx, j.ModelID, s)
+	switch {
+	case err != nil:
+		return &jobs.Error{Class: jobs.Internal, Err: err}
+	case !known:
+		return &jobs.Error{Class: jobs.Invalid, Err: jobs.ErrNotLibraryVoice}
+	}
+	return nil
+}
+
 // submitSpeech reads a voice. OpenRouter answers with the sound itself and
 // its generation's id (X-Generation-Id), which the queue keeps as the job's
 // provider id; the charge is read from GET /generation by that id.
@@ -449,6 +475,9 @@ func references(of catalog.Offer, inputs []jobs.Input, text string) (refs []map[
 func (p *Provider) submitSpeech(ctx context.Context, j jobs.Job) (jobs.Submission, error) {
 	call, err := speechRequest(j, time.Now())
 	if err != nil {
+		return jobs.Submission{}, err
+	}
+	if err := p.libraryVoice(ctx, j); err != nil {
 		return jobs.Submission{}, err
 	}
 	if !call.free && freeGone(j) {

@@ -230,3 +230,47 @@ func TestAStoredVoiceSpeaksAndKeepsItsDay(t *testing.T) {
 		t.Errorf("%s %s, %d sent", j.Status, j.ErrorClass, p.count(p.submits, id))
 	}
 }
+
+// A voice of Fish's library is one the samples sync keeps (voice_sample):
+// any other id may be a clone of someone's made at Fish, and no job is made
+// with it. Another model's voice is no library id and is not asked about.
+func TestAFishVoiceIsOneOfTheLibrarys(t *testing.T) {
+	q, pool := voiceQueue(t, newFake())
+	ctx := context.Background()
+	const public, someones = "8ef4a238714b45718ce04243307c57a7", "0123456789abcdef0123456789abcdef"
+	fish := catalog.Offer{ID: "openrouter:fish-audio/s2.1-pro", ModelID: "fish-audio/s2.1-pro", Provider: "openrouter", ProviderModelID: "fish-audio/s2.1-pro", Kind: catalog.Speech}
+	for _, stmt := range []string{
+		`INSERT INTO framy.catalog_model (id, kind, name, maker) VALUES ('fish-audio/s2.1-pro', 'speech', 'S2.1 Pro', 'fish') ON CONFLICT DO NOTHING`,
+		`INSERT INTO framy.catalog_offer (id, model_id, provider, provider_model_id, name, fetched_at)
+		   VALUES ('openrouter:fish-audio/s2.1-pro', 'fish-audio/s2.1-pro', 'openrouter', 'fish-audio/s2.1-pro', 'S2.1 Pro', now()) ON CONFLICT DO NOTHING`,
+		`INSERT INTO framy.voice_sample (model, voice, origin, source_url, r2_key, content_type, size_bytes, checksum, fetched_at)
+		   VALUES ('fish-audio/s2.1-pro', '` + public + `', 'synced', 'https://fish.example/a.mp3', 'samples/a', 'audio/mpeg', 10, repeat('a', 64), now())
+		   ON CONFLICT DO NOTHING`,
+	} {
+		if _, err := pool.Exec(ctx, stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM framy.voice_sample WHERE model = 'fish-audio/s2.1-pro'`)
+	})
+	for voice, want := range map[any]error{someones: ErrNotLibraryVoice, 7: ErrNotLibraryVoice, public: nil} {
+		n := job(alice, fish)
+		n.Settings = map[string]any{"voice": voice}
+		_, _, err := q.Enqueue(ctx, n)
+		if !errors.Is(err, want) && !(want == nil && err == nil) {
+			t.Errorf("voice %v: %v, want %v", voice, err, want)
+		}
+	}
+	// The same id on another model's free-text voice is not Fish's to judge.
+	n := job(alice, speechOffer)
+	n.Settings = map[string]any{"voice": someones}
+	if _, _, err := q.Enqueue(ctx, n); err != nil {
+		t.Errorf("another model: %v", err)
+	}
+	for voice, want := range map[string]bool{public: true, someones: false} {
+		if got, err := IsLibraryVoice(ctx, pool, fish.ModelID, voice); err != nil || got != want {
+			t.Errorf("IsLibraryVoice(%s) = %v, %v", voice, got, err)
+		}
+	}
+}

@@ -17,10 +17,12 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
 	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
+	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/price"
@@ -150,7 +152,7 @@ func (a *API) create(w http.ResponseWriter, r *http.Request) {
 	}
 	id, created, err := a.cfg.Queue.Enqueue(ctx, n)
 	if err != nil {
-		a.refused(w, r, err)
+		a.refused(w, r, lang, err)
 		return
 	}
 	a.accepted(w, r, user, id, created)
@@ -215,6 +217,10 @@ func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *con
 	}
 	if aerr := checkSettings(m, offer, settings); aerr != nil {
 		return prepared{}, aerr, nil
+	}
+	if name, v := catalog.RefusedText(offer, settings); name != "" {
+		return prepared{}, newError(http.StatusBadRequest, agentapi.ErrBadValue,
+			fmt.Sprintf("%s does not take the %s %q", m.ID, name, v)).with("field", name), nil
 	}
 	isFree := req.Pay == payFree
 	if isFree {
@@ -304,9 +310,13 @@ func (a *API) accepted(w http.ResponseWriter, r *http.Request, user, id int64, c
 	writeJSON(w, http.StatusAccepted, a.render(r.Context(), user, st, a.language(r.Context(), r, user)))
 }
 
-// refused answers a job the queue would not make.
-func (a *API) refused(w http.ResponseWriter, r *http.Request, err error) {
+// refused answers a job the queue would not make, in the person's
+// language where the answer has words to show.
+func (a *API) refused(w http.ResponseWriter, r *http.Request, lang string, err error) {
 	if e := a.refusal(err); e != nil {
+		if e.code == codeVoiceConsent {
+			e.with("consent_text", i18n.T(lang, "voice.consent"))
+		}
 		e.write(w)
 		return
 	}
@@ -343,8 +353,11 @@ func (a *API) refusal(err error) *apiError {
 	case errors.Is(err, jobs.ErrNoInput):
 		return newError(http.StatusUnprocessableEntity, codeUnknownInput, "an input is not one of your files")
 	case errors.Is(err, jobs.ErrNoConsent):
+		// The wording in English; refused puts it in the person's language.
 		return newError(http.StatusUnprocessableEntity, codeVoiceConsent, jobs.ErrNoConsent.Error()).
-			with("consent_version", voices.ConsentVersion)
+			with("consent_version", voices.ConsentVersion).with("consent_text", voices.ConsentText)
+	case errors.Is(err, jobs.ErrNotLibraryVoice):
+		return newError(http.StatusBadRequest, agentapi.ErrBadValue, jobs.ErrNotLibraryVoice.Error()).with("field", "voice")
 	case errors.Is(err, jobs.ErrNoVoice):
 		return newError(http.StatusNotFound, codeVoiceNotFound, "no such voice of yours at this model's provider, or it expired")
 	}

@@ -153,7 +153,17 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   costs what the run costs: no model bills a clone apart, and an estimate
   with reference sounds stays "about". The `voice` setting of SpaceXSI's
   own offer now takes only its 28 voices: a custom voice goes as a kept
-  voice, with the word.
+  voice, with the word. Fish's `voice` takes only the public library voices
+  framy offers (those the samples sync keeps), so a clone someone made at
+  Fish never goes without the word; any other id is `400 bad_value`, and
+  the adapter checks again. Seed Audio's free-text `voice` refuses the five
+  ids named after actors and singers that Seed-TTS already leaves out. A
+  repeated run keeps its `custom_voice` and asks for the word again.
+  SpaceXSI's 403 to a custom voice that says nothing of the key is
+  `voice_refused`, not a key to replace. A Gemini voice deleted without a
+  working key is forgotten by framy, which says it stays in the person's
+  Google project until removed in AI Studio or expired. The voice routes'
+  types are in `agentapi` for the CLI.
 
 - **Voice samples (#115).** framy keeps a short recording of each voice of
   each voice model in R2 and serves it itself, so the picker and the CLI

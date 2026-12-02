@@ -10,6 +10,7 @@ package catalog
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -111,6 +112,12 @@ type Param struct {
 	// rather than as a field of the request. The overlay supplies its values,
 	// since OpenRouter lists only the names.
 	Passthrough bool `json:"passthrough,omitempty" yaml:"-"`
+	// Refused are the values a text setting does not take, as the overlay
+	// excludes them: a free-text voice id of Seed Audio named after a real
+	// actor (Seed-TTS lists the same ids, and the overlay leaves them out of
+	// its enum). A value matches whatever its case and the spaces around it
+	// (RefusedText).
+	Refused []any `json:"refused,omitempty" yaml:"-"`
 }
 
 // Parameter types. Text exists only for pass-through settings such as a
@@ -149,6 +156,32 @@ func (p Param) validate(name string, allowText bool) error {
 		return fmt.Errorf("parameter %s: unknown type %q", name, p.Type)
 	}
 	return nil
+}
+
+// RefusedText is the first setting among settings whose text value the
+// offer, or one of its routes, refuses (Param.Refused), and that value; ""
+// when none is.
+func RefusedText(of Offer, settings map[string]any) (string, string) {
+	for _, name := range slices.Sorted(maps.Keys(settings)) {
+		s, ok := settings[name].(string)
+		if !ok {
+			continue
+		}
+		for _, params := range allParams(&of) {
+			if p, ok := params[name]; ok && p.Type == Text && p.refuses(s) {
+				return name, s
+			}
+		}
+	}
+	return "", ""
+}
+
+func (p Param) refuses(s string) bool {
+	s = strings.ToLower(strings.TrimSpace(s))
+	return slices.ContainsFunc(p.Refused, func(x any) bool {
+		v, ok := x.(string)
+		return ok && strings.ToLower(strings.TrimSpace(v)) == s
+	})
 }
 
 // without returns p with the given enum values removed. Values compare as

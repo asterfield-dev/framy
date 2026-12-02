@@ -148,7 +148,7 @@ func TestDeletingAVoice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Delete(ctx, bob, v.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Delete(ctx, bob, v.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("bob deletes alice's: %v", err)
 	}
 	// A queued job speaks with it.
@@ -170,13 +170,13 @@ func TestDeletingAVoice(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO framy.job_voice (job_id, voice_id, consent_by, consent_at, consent_version) VALUES ($1, $2, 1001, now(), 'v')`, job, v.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Delete(ctx, alice, v.ID); !errors.Is(err, ErrInUse) || len(g.deleted) != 0 {
+	if _, err := s.Delete(ctx, alice, v.ID); !errors.Is(err, ErrInUse) || len(g.deleted) != 0 {
 		t.Fatalf("in use: %v, deleted %v", err, g.deleted)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE framy.job SET status = 'done', finished_at = now() WHERE id = $1`, job); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Delete(ctx, alice, v.ID); err != nil {
+	if _, err := s.Delete(ctx, alice, v.ID); err != nil {
 		t.Fatal(err)
 	}
 	if len(g.deleted) != 1 || g.deleted[0] != v.ProviderVoiceID {
@@ -186,7 +186,7 @@ func TestDeletingAVoice(t *testing.T) {
 	if n := scalar[int64](t, pool, `SELECT count(*) FROM framy.job_voice WHERE job_id = $1 AND voice_id IS NULL`, job); n != 1 {
 		t.Errorf("the job's word: %d rows", n)
 	}
-	if err := s.Delete(ctx, alice, v.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Delete(ctx, alice, v.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("deleted twice: %v", err)
 	}
 
@@ -199,12 +199,67 @@ func TestDeletingAVoice(t *testing.T) {
 		t.Fatal(err)
 	}
 	s2.cfg.Gemini = failingDelete{g2}
-	if err := s2.Delete(ctx, alice, w.ID); !errors.Is(err, ErrUnavailable) {
+	if _, err := s2.Delete(ctx, alice, w.ID); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("%v, want ErrUnavailable", err)
 	}
 	if n := scalar[int64](t, pool, `SELECT count(*) FROM framy.voice WHERE id = $1`, w.ID); n != 1 {
 		t.Error("the voice went though Google kept it")
 	}
+	// It is released with its day, and listed again.
+	if list, err := s2.List(ctx, alice); err != nil || len(list) != 1 || list[0].ID != w.ID || list[0].ExpiresAt == nil || !list[0].ExpiresAt.Equal(*w.ExpiresAt) {
+		t.Errorf("after a failed delete: %+v, %v", list, err)
+	}
+
+	// Without a working Gemini key framy forgets it all the same and says
+	// it stays at Google.
+	s2.cfg.Gemini = g2
+	s2.cfg.Keys = fakeKeys{err: &jobs.Error{Class: jobs.Key, Err: errors.New("the person has no Gemini key")}}
+	d, err := s2.Delete(ctx, alice, w.ID)
+	if err != nil || d.LeftAt != catalog.Gemini {
+		t.Fatalf("%+v, %v", d, err)
+	}
+	if n := scalar[int64](t, pool, `SELECT count(*) FROM framy.voice WHERE id = $1`, w.ID); n != 0 {
+		t.Error("the voice stayed in framy")
+	}
+	if len(g2.deleted) != 0 {
+		t.Errorf("Google was asked without a key: %v", g2.deleted)
+	}
+}
+
+// While a voice is being deleted at Google no lock is held, and no new run
+// can take it: its day is past until the delete ends or is undone.
+func TestAVoiceBeingDeletedTakesNoRun(t *testing.T) {
+	g := &fakeGemini{}
+	s, pool := service(t, g)
+	ctx := context.Background()
+	v, err := s.Create(ctx, alice, Create{Provider: catalog.Gemini, Name: "Mine", Source: 1, ConsentRecording: 2, Consent: ConsentVersion})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.cfg.Gemini = askedWhileHeld{fakeGemini: g, t: t, pool: pool, id: v.ID}
+	if _, err := s.Delete(ctx, alice, v.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// askedWhileHeld checks, while Google is asked, that the voice's row is
+// not locked and that it is past its day.
+type askedWhileHeld struct {
+	*fakeGemini
+	t    *testing.T
+	pool *pgxpool.Pool
+	id   int64
+}
+
+func (a askedWhileHeld) DeleteVoice(ctx context.Context, key, id string) error {
+	var live bool
+	err := a.pool.QueryRow(ctx, `SELECT expires_at > now() FROM framy.voice WHERE id = $1 FOR UPDATE NOWAIT`, a.id).Scan(&live)
+	if err != nil {
+		a.t.Errorf("the row is locked while Google is asked: %v", err)
+	} else if live {
+		a.t.Error("a run could take the voice while Google deletes it")
+	}
+	return a.fakeGemini.DeleteVoice(ctx, key, id)
 }
 
 type failingDelete struct{ *fakeGemini }

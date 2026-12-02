@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -123,16 +124,26 @@ func (s store) keep(ctx context.Context, user int64, v Voice, c jobs.Consent) (V
 	return out, nil
 }
 
-// remove deletes a voice of the person's: drop deletes it at the provider
-// first, while the row is locked, so no run is made with it meanwhile (a
-// new job's reference to it waits for the lock and then finds no voice). A
-// voice a queued or running job may still send is ErrInUse; one that is not
-// the person's is ErrNotFound. When drop fails, the row stays for another
-// try.
-func (s store) remove(ctx context.Context, user, id int64, drop func(Voice) error) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+// held is a voice being deleted: its row, and the day it had before
+// hold took it out of use.
+type held struct {
+	voice   Voice
+	expires *time.Time
+}
+
+// hold takes a voice of the person's out of use before it is deleted at
+// its provider: its day is set to now, so the queue makes no new run with
+// it (jobs.insertVoice takes a voice whose day is ahead) and the list no
+// longer shows it, and no lock is held while the provider is asked. A
+// voice a queued or running job may still send is ErrInUse; one that is
+// not the person's is ErrNotFound. The row lock of the check orders it
+// with a new job's reference to the voice: the job either came first and
+// is counted, or finds the voice past its day.
+func (s store) hold(ctx context.Context, user, id int64) (held, error) {
+	var h held
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var inUse bool
-		var v Voice
+		v := &h.voice
 		err := tx.QueryRow(ctx, `SELECT `+columns+`, `+usedByActive+` FROM voice v WHERE id = $1 AND user_id = $2 FOR UPDATE`, id, user).
 			Scan(&v.ID, &v.Provider, &v.ProviderVoiceID, &v.Name, &v.Model, &v.CreatedAt, &v.LastUsedAt, &v.ExpiresAt, &inUse)
 		switch {
@@ -143,14 +154,39 @@ func (s store) remove(ctx context.Context, user, id int64, drop func(Voice) erro
 		case inUse:
 			return ErrInUse
 		}
-		if err := drop(v); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `DELETE FROM voice WHERE id = $1`, id); err != nil {
+		h.expires = v.ExpiresAt
+		if _, err := tx.Exec(ctx, `UPDATE voice SET expires_at = now() WHERE id = $1`, id); err != nil {
 			return fmt.Errorf("delete voice %d: %w", id, err)
 		}
 		return nil
 	})
+	return h, err
+}
+
+// release gives a held voice its day back, when its provider would not
+// delete it: the person may try again. A voice the hourly sweep took
+// meanwhile, as past its day, is gone from framy and stays at the provider
+// until it expires there; that is logged.
+func (s store) release(ctx context.Context, h held, log *slog.Logger) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	tag, err := s.pool.Exec(ctx, `UPDATE voice SET expires_at = $2 WHERE id = $1`, h.voice.ID, h.expires)
+	switch {
+	case err != nil:
+		log.Error("a voice its provider would not delete stays out of use", "provider", h.voice.Provider, "voice", h.voice.ID, "error", err)
+	case tag.RowsAffected() == 0:
+		log.Warn("a voice its provider would not delete was swept meanwhile", "provider", h.voice.Provider, "voice", h.voice.ID)
+	}
+}
+
+// forget deletes the row of a voice hold took out of use. A finished
+// run's job_voice keeps the word it ran with, and its voice_id goes NULL.
+// A row the sweep took first is gone all the same.
+func (s store) forget(ctx context.Context, user, id int64) error {
+	if _, err := s.pool.Exec(ctx, `DELETE FROM voice WHERE id = $1 AND user_id = $2`, id, user); err != nil {
+		return fmt.Errorf("delete voice %d: %w", id, err)
+	}
+	return nil
 }
 
 // sweep deletes the voices past their day that no queued or running job

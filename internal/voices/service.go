@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -19,10 +20,11 @@ import (
 	"github.com/asterfield-dev/framy/internal/storage"
 )
 
-// Keys gives the person's key at a provider for a call that runs nothing:
-// *keys.Service.
+// Keys runs a call that runs nothing on the person's key at a provider,
+// and writes what the provider's answer showed about the key as the
+// connection's status, as it does for a run: *keys.Service.
 type Keys interface {
-	ReadKey(ctx context.Context, userID int64, provider string) (string, error)
+	Call(ctx context.Context, userID int64, provider string, call func(ctx context.Context, key string) error) error
 }
 
 // Sounds reads a sound of the person's: *storage.Store.
@@ -198,11 +200,14 @@ func (s *Service) createGemini(ctx context.Context, user int64, name string, c C
 	if err != nil {
 		return Voice{}, err
 	}
-	key, err := s.key(ctx, user, catalog.Gemini)
-	if err != nil {
-		return Voice{}, err
-	}
-	made, err := s.cfg.Gemini.CreateVoice(ctx, key, gemini.NewVoice{Model: GeminiModel, Name: name, Source: source, Consent: said})
+	var key string
+	var made gemini.StoredVoice
+	err = s.call(ctx, user, catalog.Gemini, func(ctx context.Context, k string) error {
+		var err error
+		key = k
+		made, err = s.cfg.Gemini.CreateVoice(ctx, k, gemini.NewVoice{Model: GeminiModel, Name: name, Source: source, Consent: said})
+		return err
+	})
 	if err != nil {
 		return Voice{}, s.providerError(catalog.Gemini, err)
 	}
@@ -262,11 +267,16 @@ func (s *Service) bringXAI(ctx context.Context, user int64, name string, c Creat
 	if !xai.IsCustomVoiceID(id) {
 		return Voice{}, &RequestError{Field: "voice_id", Message: "paste the id of a custom voice from SpaceXSI's console"}
 	}
-	key, err := s.key(ctx, user, catalog.XAI)
-	if err != nil {
-		return Voice{}, err
-	}
-	found, err := s.cfg.XAI.CustomVoice(ctx, key, id)
+	var found xai.CustomVoice
+	err := s.call(ctx, user, catalog.XAI, func(ctx context.Context, key string) error {
+		var err error
+		found, err = s.cfg.XAI.CustomVoice(ctx, key, id)
+		if refused := customVoicesRefused(err); refused != nil {
+			// Not the key's fault, so the key's status stays.
+			return refused
+		}
+		return err
+	})
 	switch {
 	case errors.Is(err, xai.ErrNoSuchVoice):
 		return Voice{}, ErrUnknownVoice
@@ -290,20 +300,37 @@ func (s *Service) bringXAI(ctx context.Context, user int64, name string, c Creat
 	return kept, nil
 }
 
-// key is the person's key at provider, or a *KeyError.
-func (s *Service) key(ctx context.Context, user int64, provider string) (string, error) {
+// call runs call on the person's key at provider (Keys.Call). A key framy
+// may not use, or none, is a *KeyError, and call is not run.
+func (s *Service) call(ctx context.Context, user int64, provider string, call func(ctx context.Context, key string) error) error {
 	if s.cfg.Keys == nil {
-		return "", &KeyError{Provider: provider, Err: errors.New("framy keeps no keys")}
+		return &KeyError{Provider: provider, Err: errors.New("framy keeps no keys")}
 	}
-	key, err := s.cfg.Keys.ReadKey(ctx, user, provider)
+	called := false
+	err := s.cfg.Keys.Call(ctx, user, provider, func(ctx context.Context, key string) error {
+		called = true
+		return call(ctx, key)
+	})
 	var je *jobs.Error
-	switch {
-	case errors.As(err, &je) && je.Class == jobs.Key:
-		return "", &KeyError{Provider: provider, Err: je.Err}
-	case err != nil:
-		return "", err
+	if !called && errors.As(err, &je) && je.Class == jobs.Key {
+		return &KeyError{Provider: provider, Err: je.Err}
 	}
-	return key, nil
+	return err
+}
+
+// customVoicesRefused is SpaceXSI's 403 to GET /v1/custom-voices/{id} that
+// proves nothing of the key (xai.APIError.KeyStatus): a team without custom
+// voices, or a key whose ACLs leave the endpoint out. Its region refusal is
+// the Region class already. It is a refusal of the voice with SpaceXSI's
+// words (voice_refused), not a key to replace; nil for any other answer.
+func customVoicesRefused(err error) error {
+	var pe *jobs.Error
+	var ae *xai.APIError
+	if !errors.As(err, &pe) || pe.Class != jobs.Key || !errors.As(err, &ae) ||
+		ae.Status != http.StatusForbidden || ae.KeyStatus() != "" {
+		return nil
+	}
+	return &ProviderError{Provider: catalog.XAI, Said: ae.Said(), Err: ae}
 }
 
 // providerError sorts what a provider answered to a voice: a key it
@@ -312,7 +339,9 @@ func (s *Service) key(ctx context.Context, user int64, provider string) (string,
 // it out.
 func (s *Service) providerError(provider string, err error) error {
 	var pe *jobs.Error
-	if !errors.As(err, &pe) {
+	var ke *KeyError
+	var pv *ProviderError
+	if errors.As(err, &ke) || errors.As(err, &pv) || !errors.As(err, &pe) {
 		return err
 	}
 	status := gemini.KeyStatusOf(err)
@@ -337,12 +366,50 @@ func said(err error) string {
 	return ""
 }
 
+// Deleted is how a delete went.
+type Deleted struct {
+	// LeftAt is the provider where the voice stays though framy forgot it:
+	// gemini, when no working key let framy delete it in the person's
+	// Google project, where it stays until they remove it in AI Studio or
+	// it expires. "" when nothing stays.
+	LeftAt string
+}
+
 // Delete deletes a voice of the person's: at Google too, with their key,
 // for a voice of AI Studio; a SpaceXSI custom voice stays in its console,
 // where the person made it, and framy only forgets it. A voice Google no
-// longer keeps is deleted all the same.
-func (s *Service) Delete(ctx context.Context, user, id int64) error {
-	return s.store.remove(ctx, user, id, func(v Voice) error { return s.drop(ctx, user, v) })
+// longer keeps is deleted all the same, and so is one Google cannot be
+// asked about without a working key (Deleted.LeftAt): the person can still
+// remove it in AI Studio, and keeping the row would not help them.
+//
+// No transaction is open while Google is asked. The voice is held first
+// (store.hold: no new run can take it), then deleted at Google, then
+// forgotten; if Google failed otherwise, it is released for another try.
+func (s *Service) Delete(ctx context.Context, user, id int64) (Deleted, error) {
+	h, err := s.store.hold(ctx, user, id)
+	if err != nil {
+		return Deleted{}, err
+	}
+	var out Deleted
+	if err := s.drop(ctx, user, h.voice); err != nil {
+		if !keyGone(err) {
+			s.store.release(ctx, h, s.log)
+			return Deleted{}, err
+		}
+		out.LeftAt = h.voice.Provider
+		s.log.Info("a voice forgotten without a key to delete it at its provider", "provider", h.voice.Provider, "voice", h.voice.ID)
+	}
+	if err := s.store.forget(ctx, user, id); err != nil {
+		return Deleted{}, err
+	}
+	return out, nil
+}
+
+// keyGone: no key framy may use let it ask the provider, or the provider
+// refused it, or Google's project lost its billing.
+func keyGone(err error) bool {
+	var ke *KeyError
+	return errors.As(err, &ke) || errors.Is(err, ErrPaidTier)
 }
 
 // drop deletes a voice at its provider, where framy made it.
@@ -353,11 +420,9 @@ func (s *Service) drop(ctx context.Context, user int64, v Voice) error {
 	if s.cfg.Gemini == nil {
 		return ErrOff
 	}
-	key, err := s.key(ctx, user, catalog.Gemini)
-	if err != nil {
-		return err
-	}
-	err = s.cfg.Gemini.DeleteVoice(ctx, key, v.ProviderVoiceID)
+	err := s.call(ctx, user, catalog.Gemini, func(ctx context.Context, key string) error {
+		return s.cfg.Gemini.DeleteVoice(ctx, key, v.ProviderVoiceID)
+	})
 	if err == nil || errors.Is(err, gemini.ErrNoSuchVoice) {
 		return nil
 	}

@@ -21,7 +21,7 @@ import (
 // ConsentVersion names the wording a person confirms before a voice that is
 // not a model's own is used or kept: the voice is theirs, or they have the
 // permission of the person whose voice it is. The site shows the wording in
-// the person's language (web.voice.consent in internal/i18n), the agent API
+// the person's language (voice.consent in internal/i18n), the agent API
 // in English (ConsentText). A request carries the version it showed, and the
 // job or the voice keeps it, so what a person agreed to can be read later.
 // A new wording is a new version: TestConsentVersionFollowsTheWording holds

@@ -203,7 +203,12 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 				// signed: the client refuses private addresses.
 				Fetch:     safehttp.Client(storage.DefaultFetchTimeout),
 				Callbacks: openRouterCallbacks(cfg.Hooks),
-				Log:       log,
+				// Fish's voices are those of its library the samples
+				// sync keeps; any other may be a clone of someone's.
+				LibraryVoice: func(ctx context.Context, model, voice string) (bool, error) {
+					return jobs.IsLibraryVoice(ctx, store.Pool(), model, voice)
+				},
+				Log: log,
 			})),
 			// Only a person's own key pays at OpenAI, Gemini and
 			// SpaceXSI, never framy's: JobKey refuses a free run.

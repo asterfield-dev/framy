@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/jobs"
@@ -21,7 +22,7 @@ import (
 type Voices interface {
 	List(ctx context.Context, user int64) ([]voices.Voice, error)
 	Create(ctx context.Context, user int64, c voices.Create) (voices.Voice, error)
-	Delete(ctx context.Context, user, id int64) error
+	Delete(ctx context.Context, user, id int64) (voices.Deleted, error)
 	DeleteAll(ctx context.Context, user int64)
 }
 
@@ -36,15 +37,12 @@ const (
 	codeVoiceRefused  = "voice_refused"
 )
 
-// voicesAnswer is GET /api/voices: the person's voices, and what a client
-// asks before one is used or made: the wording of the consent in the
-// person's language with its version, and Google's consent sentences, one
-// of which the speaker reads aloud for a voice of AI Studio.
-type voicesAnswer struct {
-	Voices         []voices.Voice  `json:"voices"`
-	ConsentVersion string          `json:"consent_version"`
-	ConsentText    string          `json:"consent_text"`
-	ConsentPhrases []voices.Phrase `json:"consent_phrases"`
+// voiceOut is a voice as the API answers it (agentapi.Voice).
+func voiceOut(v voices.Voice) agentapi.Voice {
+	return agentapi.Voice{
+		ID: v.ID, Provider: v.Provider, ProviderVoiceID: v.ProviderVoiceID, Name: v.Name, Model: v.Model,
+		CreatedAt: v.CreatedAt, LastUsedAt: v.LastUsedAt, ExpiresAt: v.ExpiresAt,
+	}
 }
 
 // consentError is the refusal of a voice that came without the person's
@@ -71,29 +69,18 @@ func (a *API) listVoices(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	if list == nil {
-		list = []voices.Voice{}
-	}
-	writeJSON(w, http.StatusOK, voicesAnswer{
-		Voices: list, ConsentVersion: voices.ConsentVersion,
+	out := agentapi.Voices{
+		Voices: make([]agentapi.Voice, len(list)), ConsentVersion: voices.ConsentVersion,
 		ConsentText:    i18n.T(a.language(r.Context(), r, user), "voice.consent"),
-		ConsentPhrases: voices.Phrases,
-	})
-}
-
-// voiceRequest is the body of POST /api/voices.
-type voiceRequest struct {
-	// Provider is gemini or xai.
-	Provider string `json:"provider"`
-	Name     string `json:"name"`
-	// Source and ConsentRecording are ids of the person's sounds (POST
-	// /api/videos), for gemini.
-	Source           int64 `json:"source"`
-	ConsentRecording int64 `json:"consent_recording"`
-	// VoiceID is a SpaceXSI custom voice's id, for xai.
-	VoiceID string `json:"voice_id"`
-	// Consent is the consent_version the person confirmed.
-	Consent string `json:"consent"`
+		ConsentPhrases: make([]agentapi.ConsentPhrase, len(voices.Phrases)),
+	}
+	for i, v := range list {
+		out.Voices[i] = voiceOut(v)
+	}
+	for i, p := range voices.Phrases {
+		out.ConsentPhrases[i] = agentapi.ConsentPhrase{Locale: p.Locale, Text: p.Text}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // createVoice answers POST /api/voices: 201 with the voice made at AI Studio
@@ -108,7 +95,7 @@ func (a *API) createVoice(w http.ResponseWriter, r *http.Request) {
 		voicesOff().write(w)
 		return
 	}
-	var req voiceRequest
+	var req agentapi.VoiceRequest
 	if e := decodeSmall(r, &req); e != nil {
 		e.write(w)
 		return
@@ -143,11 +130,13 @@ func (a *API) createVoice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Location", "/api/voices/"+strconv.FormatInt(v.ID, 10))
-	writeJSON(w, http.StatusCreated, v)
+	writeJSON(w, http.StatusCreated, voiceOut(v))
 }
 
 // deleteVoice answers DELETE /api/voices/{id}: 204 once the voice is gone,
-// at Google too for one made there.
+// at Google too for one made there; 200 with agentapi.VoiceDeleted when
+// framy forgot it but no working key let it delete it at Google, which
+// says so in the person's language.
 func (a *API) deleteVoice(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.person(w, r)
 	if !ok {
@@ -162,8 +151,15 @@ func (a *API) deleteVoice(w http.ResponseWriter, r *http.Request) {
 		newError(http.StatusNotFound, codeVoiceNotFound, "no such voice").write(w)
 		return
 	}
-	if err := a.cfg.Voices.Delete(r.Context(), user, id); err != nil {
+	d, err := a.cfg.Voices.Delete(r.Context(), user, id)
+	if err != nil {
 		a.voiceError(w, r, user, err)
+		return
+	}
+	if d.LeftAt != "" {
+		writeJSON(w, http.StatusOK, agentapi.VoiceDeleted{
+			Deleted: true, LeftAt: d.LeftAt, Message: i18n.T(a.language(r.Context(), r, user), "voice.left_at_google"),
+		})
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
