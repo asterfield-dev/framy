@@ -30,6 +30,11 @@ type Failure struct {
 	// whether stdout took it whole: the gate puts the record of the card
 	// it refuses with in place only then.
 	written func(ok bool)
+	// data is what the command got before it failed, beside the error:
+	// the runs of a command that waited, with the files it downloaded
+	// ([]agentapi.RunResult, the data of its result line), or the run of
+	// framy get.
+	data any
 }
 
 func (f *Failure) Error() string { return f.Code + ": " + f.Message }
