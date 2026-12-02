@@ -11,6 +11,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.15 - 2026-12-02
+
 ### Added
 
 - **Voices on the site and in the Mini App (#116).** The composer has a
@@ -266,6 +268,21 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   refused before it is paid on a person's key too, for images as for
   voices. Before, only a run of the free allowance was; one on a person's
   key went to the paid route at a price they never saw.
+
+### Known Limitations
+
+- SpaceXSI does not document whether its voice bills characters or bytes.
+  framy counts characters; if SpaceXSI bills bytes, a Cyrillic text costs
+  up to twice the figure framy shows. One Cyrillic run is checked against
+  SpaceXSI's console after this release.
+- The voices that have no recording at their maker get one after the
+  deploy (`framy voice-samples synthesize`); until then they show no
+  sample in the picker.
+- The site takes the clip of a voice to clone as a file; recording it in
+  the browser is still to come. The CLI runs a kept voice but does not
+  make, list or delete one.
+- A sound sent to a video model as a reference (lip sync) is not yet asked
+  the person's word that the voice is theirs (#132).
 
 ### Migrations
 
