@@ -11,6 +11,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.12 - 2026-12-02
+
 ### Added
 
 - MAI-Image 2.7 and 2.7 Flash from Microsoft, through OpenRouter: cheaper
@@ -389,6 +391,10 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   the CLI. They build in a stage of their own beside the server's, from only
   the CLI's packages, with Go's build cache kept between builds on the same
   machine; CI keeps the stages in GitHub's cache.
+
+- Dependencies: River 0.51.2, pgx 5.13, chromedp 0.24 and the `golang.org/x`
+  modules; the base images at newer digests of the same `golang:1.27.4-alpine`
+  and `alpine:3.24`; River brings no migration of its own.
 
 ### Fixed
 
