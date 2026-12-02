@@ -1014,6 +1014,7 @@ models:
   # At most 16,384 output tokens (OpenRouter), 655 s of voice.
   google/gemini-3.8-flash-tts:
     family: {id: gemini-tts, gen: "3.8", tier: flash, label: 3.8 Flash}
+    offers: [gemini:gemini-3.8-flash-tts]
     price: {audio_tokens_per_second: 25}
     speaking:
       languages: [ace, af, ak, am, ar, as, awa, az, ba, ban, be, bem, bg, bho, bjn, bn, bs, bug, ca, ceb, ckb, crh, cs, da, de, dyu, dz, el, en, es, et, eu, fa, fi, fil, fr, fuv, gl, gn, gu, ha, he, hi, hne, hr, ht, hu, hy, id, ig, ilo, is, it, ja, jv, ka, kab, kam, kg, ki, kk, km, kn, ko, ks, ky, lb, lg, ln, lo, lt, ltg, lus, lv, mag, mai, min, mk, ml, mn, mni, mr, ms, mt, my, nb, ne, nl, nn, nso, ny, oc, or, pa, pag, pl, ps, pt, ro, ru, rw, sat, sd, si, sk, sl, so, sq, sr, ss, st, sv, sw, ta, te, tg, th, ti, tr, ug, uk, uz, vi, yue, zh]
@@ -1021,6 +1022,7 @@ models:
       max_seconds: 655
   google/gemini-3.8-flash-lite-tts:
     family: {id: gemini-tts, gen: "3.8", tier: lite, label: 3.8 Flash-Lite}
+    offers: [gemini:gemini-3.8-flash-lite-tts]
     price: {audio_tokens_per_second: 25}
     speaking:
       languages: [ace, af, ak, am, ar, as, awa, az, ban, be, bg, bho, bjn, bn, bs, bug, ca, ceb, ckb, cs, da, de, el, en, es, et, eu, fa, fil, fr, fuv, gl, gu, ha, he, hi, hne, hr, ht, hu, hy, id, ilo, is, it, ja, jv, ka, kam, kg, ki, kk, km, kn, ko, ks, ky, lg, ln, lo, lus, lv, mag, mai, min, mk, ml, mn, mni, mr, ms, mt, nb, ne, nl, nn, nso, ny, or, pa, pl, ps, pt, ro, ru, rw, sat, si, sk, sr, ta, te, tr, uk, uz, vi, yue, zh]

@@ -437,7 +437,8 @@ func TestEveryDescriptorSettingIsSentOrRefusedNeverDropped(t *testing.T) {
 		t.Fatal(err)
 	}
 	for id, of := range all {
-		if of.Provider != catalog.Gemini {
+		// A voice's settings are checked by speech_test.go.
+		if of.Provider != catalog.Gemini || of.Kind == catalog.Speech {
 			continue
 		}
 		for name, param := range of.Params {

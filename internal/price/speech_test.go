@@ -48,6 +48,10 @@ func TestVoiceEstimates(t *testing.T) {
 		// 19 characters: 10 text tokens; 2.1 s at 9 letters a second, billed
 		// as 3: 75 audio tokens, the figure shown.
 		{"Gemini in tokens", "openrouter:google/gemini-3.8-flash-tts", english, nil, 10*0.0000005 + 75*0.000009, 10*0.0000005 + 75*0.000009, About, catalog.UnitToken, 10},
+		// The direct offers (#112) have the same shape at Google's own rates,
+		// today's: $0.50 in, $9.00 out for Flash and $6.00 for Flash-Lite.
+		{"Gemini direct, Flash", "gemini:gemini-3.8-flash-tts", english, nil, 10*0.0000005 + 75*0.000009, 10*0.0000005 + 75*0.000009, About, catalog.UnitToken, 10},
+		{"Gemini direct, Flash-Lite", "gemini:gemini-3.8-flash-lite-tts", english, nil, 10*0.0000005 + 75*0.000006, 10*0.0000005 + 75*0.000006, About, catalog.UnitToken, 10},
 		// The model picks the length: up to its 120 s, $0.30, whatever the
 		// text and the pace.
 		{"Seed Audio up to its longest", "openrouter:bytedance-seed/seed-audio-1-0", english, nil, 0.3, 0.3, UpTo, catalog.UnitSecond, 120},

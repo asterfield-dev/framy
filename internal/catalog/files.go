@@ -268,7 +268,8 @@ func (d descriptorFile) offers(file string) ([]Offer, error) {
 			return nil, fmt.Errorf("%s: model %s has no name", file, m.ID)
 		}
 		for name, p := range m.SupportedParameters {
-			if err := p.validate(name, false); err != nil {
+			// A voice takes its direction as words (instructions).
+			if err := p.validate(name, m.Kind == Speech); err != nil {
 				return nil, fmt.Errorf("%s: model %s: %w", file, m.ID, err)
 			}
 			if err := checkOnly(name, p, m.SupportedParameters); err != nil {

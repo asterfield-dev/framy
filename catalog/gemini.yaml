@@ -187,3 +187,56 @@ models:
       - {billable: output_text, unit: token, cost_usd: 0.000009}
       # 5,792 tokens per second of 720p, about $0.10 a second.
       - {billable: output_video, unit: token, cost_usd: 0.0000175}
+
+  # Gemini 3.8 TTS, the voice models of the Interactions API (read on 2
+  # December 2026: ai.google.dev/gemini-api/docs/speech-generation and
+  # pricing; docs/research/voice/google.md). Both are generally available
+  # since 22 September 2026 with no shutdown day, and the same model runs
+  # at OpenRouter: the overlay joins the two offers.
+  #
+  # The text goes in, 25 tokens a second of audio comes out, and each is
+  # billed in tokens. Google DOUBLES every 3.8 price on 1 January 2027
+  # (Flash $1.00 in and $18.00 out, Flash-Lite $1.00 and $12.00, per million
+  # tokens). The catalog takes no dated price, so the rates below are today's
+  # and have to be changed on that day (docs/design.md, Voice: a known
+  # follow-up); until then a run after 1 January is priced, and shown, at
+  # half of what Google bills.
+  #
+  # Settings: voice is one of the 30 prebuilt voices (the Extended Voice
+  # Library and voices of a person's own come with replication, #114).
+  # second_voice makes the run a dialogue of two speakers, both prebuilt
+  # (Google takes no more, and no custom voice in one request): the text is
+  # then a script with a line "Name: words" for each turn, and the first
+  # name speaks with voice, the second with second_voice. instructions is
+  # how to say it, in words ("whispered urgently", "speaking slowly"): Google
+  # reads it as speech_metadata.style and the text aloud verbatim, so
+  # direction and tags such as <laugh> go in the text only where they belong
+  # there. No speed, pitch or seed exists: pace and pitch go in the
+  # instructions. The language is heard in the text (Ukrainian too, which
+  # Google's table leaves out); the reference lists a language field with no
+  # values, so framy sends none.
+  - id: gemini-3.8-flash-tts
+    kind: speech
+    name: Gemini 3.8 Flash TTS
+    input_modalities: [text]
+    supported_parameters:
+      voice: &gemini_voices
+        type: enum
+        values: [Zephyr, Puck, Charon, Kore, Fenrir, Leda, Orus, Aoede, Callirrhoe, Autonoe, Enceladus, Iapetus, Umbriel, Algieba, Despina, Erinome, Algenib, Rasalgethi, Laomedeia, Achernar, Alnilam, Schedar, Gacrux, Pulcherrima, Achird, Zubenelgenubi, Vindemiatrix, Sadachbia, Sadaltager, Sulafat]
+      second_voice: *gemini_voices
+      instructions: {type: text}
+    pricing:
+      - {billable: input_text, unit: token, cost_usd: 0.0000005}
+      - {billable: output_audio, unit: token, cost_usd: 0.000009}
+
+  - id: gemini-3.8-flash-lite-tts
+    kind: speech
+    name: Gemini 3.8 Flash-Lite TTS
+    input_modalities: [text]
+    supported_parameters:
+      voice: *gemini_voices
+      second_voice: *gemini_voices
+      instructions: {type: text}
+    pricing:
+      - {billable: input_text, unit: token, cost_usd: 0.0000005}
+      - {billable: output_audio, unit: token, cost_usd: 0.000006}
