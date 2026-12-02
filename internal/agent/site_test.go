@@ -23,6 +23,7 @@ import (
 	"github.com/asterfield-dev/framy/internal/fx"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
+	"github.com/asterfield-dev/framy/internal/storage"
 	"github.com/asterfield-dev/framy/internal/web"
 )
 
@@ -61,7 +62,9 @@ func (s *siteStore) TypicalSeconds(context.Context) (map[string]int, error) {
 
 // siteQueue keeps the jobs it is given.
 type siteQueue struct {
-	mu      sync.Mutex
+	mu sync.Mutex
+	// refuse is what the queue answers instead, as its admission would.
+	refuse  error
 	next    int64
 	jobs    []jobs.New
 	batches [][]jobs.New
@@ -81,12 +84,32 @@ func (q *siteQueue) Enqueue(_ context.Context, n jobs.New) (int64, bool, error) 
 func (q *siteQueue) EnqueueBatch(_ context.Context, ns []jobs.New) ([]int64, bool, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if q.refuse != nil {
+		return nil, false, q.refuse
+	}
+	if id, ok := q.data.byKey(ns[0].DedupeKey); ok {
+		var ids []int64
+		for _, st := range q.data.batch(id) {
+			ids = append(ids, st.ID)
+		}
+		return ids, false, nil
+	}
 	var ids []int64
 	for _, n := range ns {
 		q.next++
 		id := 9000 + q.next
 		ids = append(ids, id)
-		q.data.add(n.UserID, api.State{ID: id, Status: jobs.Queued, Kind: n.Offer.Kind, Offer: n.Offer.ID, Surface: string(n.Surface), Batch: n.Batch})
+		est := n.Estimate.USD
+		st := api.State{ID: id, Seq: 1, Status: jobs.Queued, Kind: n.Offer.Kind, Offer: n.Offer.ID, Model: n.Offer.ModelID,
+			Prompt: n.Prompt, Settings: n.Settings, Free: n.Free, Surface: string(n.Surface), Batch: n.Batch,
+			BatchFrames: n.BatchFrames, Deliver: n.Deliver, RequestDigest: n.RequestDigest, EstimateUSD: &est, Estimate: n.Estimate,
+			CreatedAt: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
+		for _, in := range n.Inputs {
+			as := q.data.assets[in]
+			st.Inputs = append(st.Inputs, api.Result{ID: in, ContentType: as.ContentType, Width: as.Width, Height: as.Height})
+		}
+		q.data.add(n.UserID, st)
+		q.data.keys[n.DedupeKey] = id
 	}
 	q.batches = append(q.batches, ns)
 	return ids, true, nil
@@ -98,6 +121,7 @@ func (q *siteQueue) Cancel(context.Context, int64) error { return nil }
 type siteData struct {
 	api.Data
 	mu     sync.Mutex
+	keys   map[string]int64
 	assets map[int64]api.InputAsset
 	// files are the owners of the assets.
 	files  map[int64]int64
@@ -107,7 +131,7 @@ type siteData struct {
 }
 
 func newSiteData() *siteData {
-	return &siteData{assets: map[int64]api.InputAsset{}, files: map[int64]int64{}, states: map[int64]api.State{}, owners: map[int64]int64{}, conts: map[int64]api.Continuation{}}
+	return &siteData{keys: map[string]int64{}, assets: map[int64]api.InputAsset{}, files: map[int64]int64{}, states: map[int64]api.State{}, owners: map[int64]int64{}, conts: map[int64]api.Continuation{}}
 }
 
 func (d *siteData) add(user int64, st api.State) {
@@ -116,7 +140,61 @@ func (d *siteData) add(user int64, st api.State) {
 	d.states[st.ID], d.owners[st.ID] = st, user
 }
 
-func (d *siteData) ByKey(context.Context, string) (int64, bool, error) { return 0, false, nil }
+func (d *siteData) ByKey(_ context.Context, key string) (int64, bool, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	id, ok := d.keys[key]
+	return id, ok, nil
+}
+
+func (d *siteData) byKey(key string) (int64, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	id, ok := d.keys[key]
+	return id, ok
+}
+
+// batch is the jobs of the batch of job id, in order.
+func (d *siteData) batch(id int64) []api.State {
+	d.mu.Lock()
+	st := d.states[id]
+	d.mu.Unlock()
+	out, _ := d.Batch(context.Background(), d.owners[id], id)
+	if len(out) == 0 {
+		return []api.State{st}
+	}
+	return out
+}
+
+// Runs groups the person's jobs as the database does (api.GroupRuns):
+// deleted ones too.
+func (d *siteData) Runs(_ context.Context, user int64, ids []int64) (map[int64]api.Run, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var all []api.State
+	for id, st := range d.states {
+		if d.owners[id] == user {
+			all = append(all, st)
+		}
+	}
+	slices.SortFunc(all, func(a, b api.State) int { return int(a.ID - b.ID) })
+	return api.GroupRuns(all, ids), nil
+}
+
+// remove deletes a job as the library does: it stays, marked.
+func (d *siteData) remove(id int64) {
+	d.set(id, func(s *api.State) { s.Deleted = true })
+}
+
+// set changes a job as a worker would, its seq bumped.
+func (d *siteData) set(id int64, change func(*api.State)) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	st := d.states[id]
+	change(&st)
+	st.Seq++
+	d.states[id] = st
+}
 
 func (d *siteData) Inputs(_ context.Context, user int64, ids []int64) ([]api.InputAsset, error) {
 	var out []api.InputAsset
@@ -132,7 +210,7 @@ func (d *siteData) State(_ context.Context, user, id int64) (api.State, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	st, ok := d.states[id]
-	if !ok || d.owners[id] != user {
+	if !ok || d.owners[id] != user || st.Deleted {
 		return api.State{}, api.ErrNotFound
 	}
 	return st, nil
@@ -147,7 +225,7 @@ func (d *siteData) Batch(_ context.Context, user, id int64) ([]api.State, error)
 	}
 	var out []api.State
 	for jid, s := range d.states {
-		if s.Batch == st.Batch && d.owners[jid] == user {
+		if s.Batch == st.Batch && d.owners[jid] == user && !s.Deleted {
 			out = append(out, s)
 		}
 	}
@@ -161,6 +239,17 @@ func (d *siteData) Continuation(_ context.Context, user, id int64) (api.Continua
 		return api.Continuation{}, api.ErrNotFound
 	}
 	return c, nil
+}
+
+// siteLinks presigns every file.
+type siteLinks struct{}
+
+func (siteLinks) LinkAll(_ context.Context, _ int64, ids []int64, _ map[int64]string) (map[int64]storage.FileLinks, error) {
+	out := map[int64]storage.FileLinks{}
+	for _, id := range ids {
+		out[id] = storage.FileLinks{URL: "https://files.test/" + strconv.FormatInt(id, 10)}
+	}
+	return out, nil
 }
 
 // siteKeys are the person's connections.
@@ -218,6 +307,8 @@ type world struct {
 	keys  *siteKeys
 	allow *siteAllowance
 	store *siteStore
+	// lastHeader is the header of the last answer.
+	lastHeader http.Header
 }
 
 func newWorld(t *testing.T) *world {
@@ -231,7 +322,7 @@ func newWorld(t *testing.T) *world {
 	}}
 	w.queue = &siteQueue{data: w.data}
 	cfg := api.WithData(api.Config{
-		Queue: w.queue, Store: w.store, Keys: w.keys, Allowance: w.allow, Person: person,
+		Queue: w.queue, Store: w.store, Keys: w.keys, Allowance: w.allow, Person: person, Links: siteLinks{},
 		Revoke: func(context.Context, int64) error { return nil },
 	}, w.data)
 	var err error
@@ -246,7 +337,7 @@ func newWorld(t *testing.T) *world {
 	w.jobs.Register(w.site)
 	w.agent = New(Config{
 		Store:      &fakeStore{models: models, synced: time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC), typical: map[string]int{}},
-		Vocabulary: v, Person: person, Keys: w.keys, Allowance: w.allow, Jobs: w.jobs,
+		Vocabulary: v, Person: person, Keys: w.keys, Allowance: w.allow, Jobs: w.jobs, SiteURL: "https://framy.test/",
 	})
 	w.agent.Register(w.site)
 	return w
@@ -293,6 +384,7 @@ func (w *world) do(method, path string, body any, hdr ...string) (int, []byte) {
 	}
 	rec := httptest.NewRecorder()
 	w.site.ServeHTTP(rec, r)
+	w.lastHeader = rec.Header()
 	return rec.Code, rec.Body.Bytes()
 }
 

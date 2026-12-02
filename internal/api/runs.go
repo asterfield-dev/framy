@@ -4,10 +4,14 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
+	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/price"
 )
 
@@ -141,6 +145,65 @@ func (a *API) QuoteRuns(r *http.Request, user int64, specs []RunSpec) ([]Quoted,
 // failure.
 func (e *apiError) Error() string { return e.code + ": " + e.message }
 
+// Run is a run of the agent API (docs/agents.md, Runs) as the job table
+// has it. The jobs of one POST runs are surface cli and share a batch, and
+// only such a batch is one run; any other job, a site press of several
+// models included, is a run of its own.
+type Run struct {
+	// ID is the run's first job's id, deleted or not, so it stays the
+	// run's while any job of it is kept.
+	ID int64
+	// Seq sums the event_seq of every job of the run, deleted ones too, so
+	// it only grows.
+	Seq int64
+	// Jobs are the jobs the person has not deleted, in order.
+	Jobs []State
+}
+
+// GroupRuns are the runs ids find among all, the jobs read for them in
+// order of id, deleted ones marked: each id that is a job of the person's
+// finds its run; a run every job of which was deleted is found by none,
+// and a chat's draft is not a run.
+func GroupRuns(all []State, ids []int64) map[int64]Run {
+	byID := make(map[int64]State, len(all))
+	batches := map[string][]State{}
+	for _, s := range all {
+		byID[s.ID] = s
+		if s.Surface == string(jobs.CLI) && s.Batch != "" {
+			batches[s.Batch] = append(batches[s.Batch], s)
+		}
+	}
+	out := make(map[int64]Run, len(ids))
+	for _, id := range ids {
+		s, ok := byID[id]
+		if !ok || s.Status == jobs.Draft {
+			// A chat's preview waiting for Generate is not a run yet.
+			continue
+		}
+		members := []State{s}
+		if s.Surface == string(jobs.CLI) && s.Batch != "" {
+			members = batches[s.Batch]
+		}
+		run := Run{ID: members[0].ID}
+		for _, m := range members {
+			run.Seq += m.Seq
+			if !m.Deleted {
+				run.Jobs = append(run.Jobs, m)
+			}
+		}
+		if len(run.Jobs) > 0 {
+			out[id] = run
+		}
+	}
+	return out
+}
+
+// Runs are the runs of the person's that ids find, by id (GroupRuns), read
+// at once: the jobs, then their files.
+func (a *API) Runs(ctx context.Context, user int64, ids []int64) (map[int64]Run, error) {
+	return a.data.Runs(ctx, user, ids)
+}
+
 // Files are the person's files among ids, in the order of ids; fewer when
 // some are not theirs or do not exist.
 func (a *API) Files(ctx context.Context, user int64, ids []int64) ([]InputAsset, error) {
@@ -163,4 +226,124 @@ func (a *API) Press(ctx context.Context, user, id int64) ([]State, error) {
 // sees it: ErrNotFound for anyone else's.
 func (a *API) ContinuationOf(ctx context.Context, user, id int64) (Continuation, error) {
 	return a.data.Continuation(ctx, user, id)
+}
+
+// create is the run as POST /api/jobs takes it.
+func (s RunSpec) create() createRequest {
+	pay := payKey
+	if s.Free {
+		pay = payFree
+	}
+	return createRequest{Offer: s.Offer, Prompt: s.Prompt, Settings: maps.Clone(s.Settings), Inputs: s.Inputs, Pay: pay, Continues: s.Continues}
+}
+
+// Prepared is a job of a run checked and priced as POST /api/jobs checks
+// and prices one, ready to queue.
+type Prepared struct{ p prepared }
+
+// Estimate is the price the job is queued with.
+func (p Prepared) Estimate() price.Estimate { return *p.p.n.Estimate }
+
+// Settings are the ones the job goes with.
+func (p Prepared) Settings() map[string]any { return p.p.n.Settings }
+
+// Offer is the offer the job runs on.
+func (p Prepared) Offer() catalog.Offer { return p.p.offer }
+
+// PrepareRun checks and prices each job of a run as POST /api/jobs checks
+// and prices one: checkCreate, then prepare. A refusal is the site's
+// answer to the first job it would refuse.
+func (a *API) PrepareRun(r *http.Request, user int64, specs []RunSpec) ([]Prepared, *Refusal, error) {
+	conns := &connList{}
+	out := make([]Prepared, len(specs))
+	for i, s := range specs {
+		req := s.create()
+		if e := checkCreate("", req); e != nil {
+			return nil, e, nil
+		}
+		p, aerr, err := a.prepare(r, user, req, conns)
+		if err != nil || aerr != nil {
+			return nil, aerr, err
+		}
+		out[i] = Prepared{p}
+	}
+	return out, nil, nil
+}
+
+// RunKey is the dedupe key of the first job of the run a person's
+// Idempotency-Key starts through the agent API; the n-th job's has n in
+// place of 0. "#" is not a character of a key, so no other request's key
+// is one of these.
+func RunKey(user int64, key string) string {
+	return "agent:" + strconv.FormatInt(user, 10) + ":" + key + "#0"
+}
+
+// IdempotencyKey reports whether key is one a client may send.
+func IdempotencyKey(key string) bool { return idempotencyKey.MatchString(key) }
+
+// ByKey is the job a dedupe key started, if any.
+func (a *API) ByKey(ctx context.Context, key string) (int64, bool, error) {
+	return a.data.ByKey(ctx, key)
+}
+
+// StartRun queues the jobs of a run in one transaction, all or none, as one
+// batch of surface cli: the jobs of one POST runs of the agent API, which
+// docs/agents.md, Runs, calls a run. key is the run's Idempotency-Key, and
+// digest the digest of its request, kept on each job; a run the key
+// started already is answered with its jobs, created false. A
+// refusal of the queue or the free allowance comes back as a *Refusal.
+func (a *API) StartRun(ctx context.Context, user int64, key, digest string, jobsOf []Prepared, deliver bool) ([]int64, bool, error) {
+	batch, err := newBatchID()
+	if err != nil {
+		return nil, false, err
+	}
+	first := RunKey(user, key)
+	ns := make([]jobs.New, len(jobsOf))
+	frame := int32(0)
+	for j, p := range jobsOf {
+		n := p.p.n
+		n.Surface, n.Batch, n.Deliver, n.RequestDigest = jobs.CLI, batch, deliver, digest
+		n.DedupeKey = strings.TrimSuffix(first, "0") + strconv.Itoa(j)
+		for range atOnceOf(n) {
+			n.BatchFrames = append(n.BatchFrames, frame)
+			frame++
+		}
+		ns[j] = n
+	}
+	ids, created, err := a.cfg.Queue.EnqueueBatch(ctx, ns)
+	if err != nil {
+		if e := a.refusal(err); e != nil {
+			return nil, false, e
+		}
+		return nil, false, err
+	}
+	return ids, created, nil
+}
+
+// atOnceOf is how many results the job makes: its n, or one.
+func atOnceOf(n jobs.New) int {
+	if v, ok := n.Settings["n"].(float64); ok && v >= 1 {
+		return int(v)
+	}
+	if v, ok := n.Settings["n"].(int); ok && v >= 1 {
+		return v
+	}
+	return 1
+}
+
+// Links are presigned links to the person's files, by id; none while framy
+// keeps no files.
+func (a *API) Links(ctx context.Context, user int64, ids []int64) (map[int64]string, error) {
+	if a.cfg.Links == nil || len(ids) == 0 {
+		return map[int64]string{}, nil
+	}
+	links, err := a.cfg.Links.LinkAll(ctx, user, ids, nil)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int64]string, len(links))
+	for id, l := range links {
+		out[id] = l.URL
+	}
+	return out, nil
 }

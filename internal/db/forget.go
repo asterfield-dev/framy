@@ -11,14 +11,16 @@ import (
 // account's deletion sets forget_at: when a free run leaves the allowance's
 // window, and at once for the rest. A job whose chat run is still there
 // keeps the id until the bot has taken its message down and dropped the
-// run, since an ephemeral message is deleted by its person's id. What stays
-// is the kind, the cost and the times, which the day's budget counts.
+// run, since an ephemeral message is deleted by its person's id. The dedupe
+// key goes too: the site's and the agent API's hold the person's id
+// (web:<id>:…, agent:<id>:…). What stays is the kind, the cost and the
+// times, which the day's budget counts.
 //
 // It is upkeep of a shared table: production runs it at start and every
 // hour.
 func (s *Store) ForgetJobs(ctx context.Context) (int64, error) {
 	tag, err := s.pool.Exec(ctx, `
-		UPDATE job SET user_id = NULL, forget_at = NULL
+		UPDATE job SET user_id = NULL, forget_at = NULL, dedupe_key = NULL
 		WHERE forget_at <= now() AND deleted_at IS NOT NULL
 		  AND NOT EXISTS (SELECT 1 FROM chat_run r WHERE r.job_id = job.id)`)
 	if err != nil {

@@ -368,7 +368,7 @@ func (x *asked) spec(cd *candidate, settings map[string]any) api.RunSpec {
 	// A free run of an offer with no plan goes to the site's quote as
 	// free, which prices it as a key's and refuses it (not_free); one the
 	// plan does not take goes as a key's.
-	s := api.RunSpec{Offer: cd.of.ID, Prompt: x.req.Prompt, Settings: maps.Clone(settings), Free: cd.free && (!cd.hasPlan || !cd.asKey)}
+	s := api.RunSpec{Offer: cd.of.ID, Prompt: x.req.Prompt, Settings: wire(settings), Free: cd.free && (!cd.hasPlan || !cd.asKey)}
 	for _, i := range cd.rs.Order {
 		in := x.inputs[i]
 		if in.asset != nil {
@@ -475,6 +475,17 @@ func slotsShort(m free.Meter, kind catalog.Kind, count int) *refusal {
 		e.body.FreesAt = &at
 	}
 	return e
+}
+
+// wire is settings as the site's request carries them, decoded from JSON:
+// a list is []any and a number float64, so the site's checks read them as
+// they read its own.
+func wire(settings map[string]any) map[string]any {
+	out := map[string]any{}
+	if b, err := json.Marshal(settings); err == nil {
+		_ = json.Unmarshal(b, &out)
+	}
+	return out
 }
 
 func jsonOf(v any) json.RawMessage {

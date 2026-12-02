@@ -522,18 +522,18 @@ func TestAQuoteCompares(t *testing.T) {
 func TestTheRunOfAJob(t *testing.T) {
 	w := newWorld(t)
 	video := func(id int64) []api.Result { return []api.Result{{ID: id, ContentType: "video/mp4", Seconds: 5}} }
-	w.data.add(7, api.State{ID: 600, Status: jobs.Done, Surface: string(jobs.CLI), Batch: "b1", Results: video(70)})
-	w.data.add(7, api.State{ID: 601, Status: jobs.Done, Surface: string(jobs.CLI), Batch: "b1", Results: video(71)})
+	w.data.add(7, api.State{ID: 600, Status: jobs.Done, Surface: string(jobs.CLI), Batch: "b1", BatchFrames: []int32{0}, Results: video(70)})
+	w.data.add(7, api.State{ID: 601, Status: jobs.Done, Surface: string(jobs.CLI), Batch: "b1", BatchFrames: []int32{1}, Results: video(71)})
 	w.data.add(7, api.State{ID: 602, Status: jobs.Done, Surface: string(jobs.Site), Batch: "b2", Results: video(72)})
 	w.data.add(7, api.State{ID: 603, Status: jobs.Done, Surface: string(jobs.Site), Batch: "b2", Results: video(73)})
 	w.data.add(8, api.State{ID: 604, Status: jobs.Done, Surface: string(jobs.CLI), Batch: "b3"})
 	ids := func(id int64) []int64 {
-		states, err := runJobs(t.Context(), w.jobs, 7, id)
+		run, err := runJobs(t.Context(), w.jobs, 7, id)
 		if err != nil {
 			return nil
 		}
 		var out []int64
-		for _, st := range states {
+		for _, st := range run.Jobs {
 			out = append(out, st.ID)
 		}
 		return out
@@ -554,7 +554,15 @@ func TestTheRunOfAJob(t *testing.T) {
 		{agentapi.Continue{Run: 600, Result: 3}, 0, "cannot_continue"},
 		{agentapi.Continue{Run: 603}, 603, ""},
 		{agentapi.Continue{Run: 604}, 0, codeNotFound},
+		// The run's first job deleted: the run keeps its id and its numbers.
+		{agentapi.Continue{Run: -600, Result: 2}, 601, ""},
+		{agentapi.Continue{Run: -600}, 601, ""},
+		{agentapi.Continue{Run: -600, Result: 1}, 0, "cannot_continue"},
 	} {
+		if tc.c.Run < 0 {
+			tc.c.Run = -tc.c.Run
+			w.data.remove(tc.c.Run)
+		}
 		job, bad, err := w.agent.continuedJob(t.Context(), 7, tc.c)
 		switch {
 		case err != nil:

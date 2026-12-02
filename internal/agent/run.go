@@ -28,25 +28,33 @@ type Jobs interface {
 	QuoteRuns(r *http.Request, user int64, specs []api.RunSpec) ([]api.Quoted, error)
 	// Files are the person's files among ids, in their order.
 	Files(ctx context.Context, user int64, ids []int64) ([]api.InputAsset, error)
-	// Job and Press read the person's jobs: one, and the batch it is part
-	// of. api.ErrNotFound for anyone else's.
-	Job(ctx context.Context, user, id int64) (api.State, error)
-	Press(ctx context.Context, user, id int64) ([]api.State, error)
+	// Runs are the person's runs that ids find, by id, in one read
+	// (api.GroupRuns): a run of the agent API whole, any other job alone.
+	Runs(ctx context.Context, user int64, ids []int64) (map[int64]api.Run, error)
 	// ContinuationOf is a job as a run that goes on from it sees it.
 	ContinuationOf(ctx context.Context, user, id int64) (api.Continuation, error)
+	// PrepareRun checks and prices the jobs of a run as POST /api/jobs does
+	// one, and StartRun queues them as one batch of surface cli, all or
+	// none; ByKey finds the first job a run's key started.
+	PrepareRun(r *http.Request, user int64, specs []api.RunSpec) ([]api.Prepared, *api.Refusal, error)
+	StartRun(ctx context.Context, user int64, key, digest string, jobs []api.Prepared, deliver bool) ([]int64, bool, error)
+	ByKey(ctx context.Context, key string) (int64, bool, error)
+	// Links are presigned links to the person's files.
+	Links(ctx context.Context, user int64, ids []int64) (map[int64]string, error)
 }
 
 // Codes the agent API answers beside the contract's own, as the site's API
 // answers them.
 const (
-	codeSignIn      = "sign_in"
-	codeUnavailable = "unavailable"
-	codeBadRequest  = "bad_request"
-	codeTooLarge    = "too_large"
-	codeNotFound    = "not_found"
-	codeCannotCont  = "cannot_continue"
-	codeFreeLimit   = "free_limit"
-	codeFreeClosed  = "free_closed"
+	codeSignIn       = "sign_in"
+	codeUnavailable  = "unavailable"
+	codeBadRequest   = "bad_request"
+	codeTooLarge     = "too_large"
+	codeNotFound     = "not_found"
+	codeCannotCont   = "cannot_continue"
+	codeFreeLimit    = "free_limit"
+	codeFreeClosed   = "free_closed"
+	codePriceChanged = "price_changed"
 )
 
 // The limits of a run's request, as the site's.
@@ -426,61 +434,83 @@ func cannotContinue(run int64, msg string) *refusal {
 	return e
 }
 
-// runJobs is the run job id is part of, in order: the jobs of one POST
-// runs share a batch and are surface cli, and only such a batch is one
+// runJobs is the run job id is part of (api.GroupRuns): the jobs of one
+// POST runs share a batch and are surface cli, and only such a batch is one
 // run; any other job, a site press of several models included, is a run of
-// its own (docs/agents.md, Runs). The run's id is its first job's.
-// api.ErrNotFound for a job that is not the person's.
-func runJobs(ctx context.Context, j Jobs, user, id int64) ([]api.State, error) {
-	st, err := j.Job(ctx, user, id)
+// its own (docs/agents.md, Runs). The run's id is its first job's, deleted
+// or not, and any of its jobs' ids finds it, a deleted one's too while the
+// run keeps a job. api.ErrNotFound for a job that is not the person's.
+func runJobs(ctx context.Context, j Jobs, user, id int64) (api.Run, error) {
+	runs, err := j.Runs(ctx, user, []int64{id})
 	if err != nil {
-		return nil, err
+		return api.Run{}, err
 	}
-	if st.Surface != string(jobs.CLI) || st.Batch == "" {
-		return []api.State{st}, nil
+	run, ok := runs[id]
+	if !ok {
+		return api.Run{}, api.ErrNotFound
 	}
-	press, err := j.Press(ctx, user, id)
-	if err != nil {
-		return nil, err
+	return run, nil
+}
+
+// numbered is a result of a run with its number.
+type numbered struct {
+	job   int64
+	n     int
+	first bool
+	f     api.Result
+}
+
+// numbers are the results of a run, each with its number: a run of the
+// agent API numbers each by the frame it was queued for (BatchFrames), so
+// a number never moves while the run goes and jobs end out of order, and a
+// job that made fewer results than it asked leaves a gap; any other run is
+// one job, which numbers its results in order. first marks the first
+// result of its job.
+func numbers(run api.Run) []numbered {
+	var out []numbered
+	extra := 0
+	for _, st := range run.Jobs {
+		for _, fr := range st.BatchFrames {
+			extra = max(extra, int(fr)+1)
+		}
 	}
-	if len(press) == 0 {
-		return []api.State{st}, nil
+	for _, st := range run.Jobs {
+		byFrame := st.Surface == string(jobs.CLI) && st.Batch != ""
+		for i, f := range st.Results {
+			n := i + 1
+			switch {
+			case byFrame && i < len(st.BatchFrames):
+				n = int(st.BatchFrames[i]) + 1
+			case byFrame:
+				// More results than the job asked: after every frame.
+				extra++
+				n = extra
+			}
+			out = append(out, numbered{job: st.ID, n: n, first: i == 0, f: f})
+		}
 	}
-	return press, nil
+	return out
 }
 
 // continuedJob is the job of a run whose video a run goes on from: its
-// only video, or its result'th.
+// only video, or the result numbered n, as the run numbers them (numbers).
 func (a *API) continuedJob(ctx context.Context, user int64, c agentapi.Continue) (int64, *refusal, error) {
-	states, err := runJobs(ctx, a.cfg.Jobs, user, c.Run)
+	run, err := runJobs(ctx, a.cfg.Jobs, user, c.Run)
 	if errors.Is(err, api.ErrNotFound) {
 		return 0, runNotFound(), nil
 	}
 	if err != nil {
 		return 0, nil, err
 	}
-	if c.Result == 0 && len(states) == 1 {
+	if c.Result == 0 && len(run.Jobs) == 1 {
 		// The site's check says why a job that is not done, or made no
 		// video, cannot go on.
-		return states[0].ID, nil, nil
+		return run.Jobs[0].ID, nil, nil
 	}
-	type video struct {
-		job   int64
-		first bool
-	}
-	var videos []video
-	n := 0
-	for _, st := range states {
-		firstOfJob := true
-		for _, f := range st.Results {
-			n++
-			if !strings.HasPrefix(f.ContentType, "video/") {
-				continue
-			}
-			if c.Result == 0 || c.Result == n {
-				videos = append(videos, video{st.ID, firstOfJob})
-			}
-			firstOfJob = false
+	var videos []numbered
+	for _, r := range numbers(run) {
+		if strings.HasPrefix(r.f.ContentType, "video/") && (c.Result == 0 || c.Result == r.n) {
+			videos = append(videos, r)
 		}
 	}
 	switch {

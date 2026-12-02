@@ -325,7 +325,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	// through the site's job path.
 	agentAPI := agent.New(agent.Config{
 		Store: store, Vocabulary: catalogFiles.Vocabulary, Person: signIn.Identify, Keys: people, Allowance: allowance,
-		Jobs: jobAPI, Version: version, Log: log.With("component", "agent"),
+		Jobs: jobAPI, SiteURL: cfg.SiteURL, Version: version, Log: log.With("component", "agent"),
 	})
 	// The listener ends with ctx, and ends every open stream with it, so that
 	// a stop is not held up by a connection that has no end of its own.
