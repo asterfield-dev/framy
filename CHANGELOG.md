@@ -34,6 +34,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   request and answer reads as before; the new value is only added.
 - Grok Imagine Video 1.0 with reference images offers lengths up to 10 s,
   the most SpaceXSI makes from references, on OpenRouter too.
+- The bot's profile and the About card name SpaceXSI beside OpenRouter,
+  OpenAI and Google, in all sixteen languages.
 
 ### Migrations
 
