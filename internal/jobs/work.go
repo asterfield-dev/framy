@@ -218,6 +218,7 @@ func (q *Queue) submit(ctx context.Context, p Provider, j Job) error {
 	j.Submits++
 	now := q.now()
 	j.SubmittedAt = &now
+	j.Offer = j.Offer.PricedDuring(j.CreatedAt, billedBy(j, now))
 
 	call, cancel := context.WithTimeout(ctx, callLimit(j))
 	sub, err := p.Submit(call, j)
@@ -707,20 +708,19 @@ func clip(s string) string {
 	return s[:limit]
 }
 
-// billMargin is how long after the moment billedBy starts from the
-// provider may still take the request: the worker sends it right after it
-// loads the job, and the provider bills at the moment it arrives.
-const billMargin = time.Minute
-
 // billedBy is the last moment the provider can bill the job's request at:
-// soon after it went out, or, before then, soon after now, when this
-// attempt sends it. With the job's creation it bounds the rates an adapter
-// costs the run at (catalog.Offer.PricedDuring): the estimate was made at
-// the creation, and where a dated rate starts in between, the cost is
-// the dearer, as the provider may bill it.
+// the end of the request's own limit (callLimit) after it went out, or,
+// before then, after now, when this attempt sends it. A provider may take
+// its rate when the request arrives or when the answer is done, which for
+// a long voice is ten minutes later, and says neither. With the job's
+// creation it bounds the rates an adapter costs the run at
+// (catalog.Offer.PricedDuring): the estimate was made at the creation, and
+// where a dated rate starts in between, the cost is the dearer, as the
+// provider may bill it. submit reads it again once the request has a
+// moment, so time spent between loading the job and sending it is covered.
 func billedBy(j Job, now time.Time) time.Time {
 	if j.SubmittedAt != nil {
 		now = *j.SubmittedAt
 	}
-	return now.Add(billMargin)
+	return now.Add(callLimit(j))
 }

@@ -194,9 +194,9 @@ type DatedPrice struct {
 	Price
 }
 
-// fromTime is the moment the line is billed from, zero for the first one.
-// A day that does not parse (only a row saved by hand could hold one) is
-// taken as in force all along, so it is never left out of the dearest.
+// fromTime is the moment the line is billed from, zero for the first one
+// and for a day that does not parse (pricesDuring counts such a line toward
+// the dearest on its own).
 func (d DatedPrice) fromTime() time.Time {
 	t, err := time.Parse(time.DateOnly, d.From)
 	if err != nil {
@@ -325,6 +325,12 @@ func pricesDuring(schedule []DatedPrice, a, b time.Time) []Price {
 		cur, seen := at[k]
 		if !seen {
 			order = append(order, k)
+		}
+		if _, err := time.Parse(time.DateOnly, d.From); d.From != "" && err != nil {
+			// A day that does not parse (only a row saved by hand could
+			// hold one) counts toward the dearest whatever its place.
+			dearest[k] = max(dearest[k], d.CostUSD)
+			continue
 		}
 		from := d.fromTime()
 		switch {

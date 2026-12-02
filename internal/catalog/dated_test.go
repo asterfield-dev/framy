@@ -99,6 +99,16 @@ func TestPricedDuringTakesTheDearest(t *testing.T) {
 	if got := rate(falling.PricedAt(rise), OutputAudio); got != 1 {
 		t.Errorf("a falling rate on its day: %v, want 1", got)
 	}
+	// A day that does not parse (a row saved by hand) still counts toward
+	// the dearest, wherever it stands in the list.
+	garbled := Offer{Routes: []Route{{Schedule: []DatedPrice{
+		{Price: Price{Billable: OutputAudio, Unit: UnitToken, CostUSD: 1}},
+		{From: "someday", Price: Price{Billable: OutputAudio, Unit: UnitToken, CostUSD: 5}},
+		{From: "2027-01-01", Price: Price{Billable: OutputAudio, Unit: UnitToken, CostUSD: 2}},
+	}}}}
+	if got := rate(garbled.PricedDuring(made, made.Add(time.Second)), OutputAudio); got != 5 {
+		t.Errorf("a day that does not parse: %v, want the dearer 5", got)
+	}
 	// An offer without a schedule is left as it is.
 	plain := Offer{Routes: []Route{{Prices: []Price{{Billable: outputImage, Unit: UnitToken, CostUSD: 3}}}}}
 	if got := plain.PricedAt(rise); rate(got, outputImage) != 3 {

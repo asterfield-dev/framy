@@ -200,9 +200,10 @@ models:
   # billed in tokens. Google doubles every 3.8 price on 1 January 2027
   # (Flash $1.00 in and $18.00 out, Flash-Lite $1.00 and $12.00, per million
   # tokens), so each rate is dated. The research notes the day, not the
-  # hour or the time zone; framy takes midnight UTC, which comes before
-  # midnight anywhere west of Greenwich, so in the Americas a run is priced
-  # at the new rate early rather than late. A run is estimated at the rates
+  # hour or the time zone; framy takes midnight UTC. Google's Cloud Billing
+  # counts days in Pacific time (UTC-8 in January), so midnight UTC comes
+  # eight hours before Google's and a run is priced at the new rate early
+  # rather than late. A run is estimated at the rates
   # of the moment it is made, and its cost is read at the dearer where the
   # new one starts before Google takes the request (docs/design.md, Voice).
   #
