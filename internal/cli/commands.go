@@ -31,6 +31,8 @@ func init() {
 		getCmd,
 		jobsCmd,
 		cancelCmd,
+		againCmd,
+		varyCmd,
 		skillCmd,
 		updateCmd,
 		doctorCmd,

@@ -115,8 +115,8 @@ func TestARunWaitsAndDownloads(t *testing.T) {
 	if err != nil || string(got) != string(h.fileOf(rr.Run.Results[0].ID)) {
 		t.Errorf("file %q %v", got, err)
 	}
-	// Nothing but the file is left in the folder.
-	if entries, _ := os.ReadDir(out); len(entries) != 1 {
+	// Nothing but the file and its sidecar is left in the folder.
+	if entries, _ := os.ReadDir(out); len(entries) != 2 {
 		t.Errorf("folder %v", entries)
 	}
 

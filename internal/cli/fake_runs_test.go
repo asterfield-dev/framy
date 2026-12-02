@@ -46,8 +46,10 @@ type fakeRuns struct {
 	taskError *fakeRefusal
 	// maxClip is the most bytes of a clip; more is 413 too_large.
 	maxClip int64
-	// startRefusal answers POST runs with this refusal.
+	// startRefusal answers POST runs with this refusal, once refuseAfter
+	// runs were started.
 	startRefusal *fakeRefusal
+	refuseAfter  int
 	// startDrop starts the run, or finds the one its key started, and
 	// closes the connection unanswered, every time.
 	startDrop bool
@@ -59,6 +61,13 @@ type fakeRuns struct {
 	payer *agentapi.Payer
 	// planRefusal is why every plan would be refused now.
 	planRefusal *agentapi.Error
+	// payerForMany pays the plan of a run of several results, where one
+	// result is paid by the payer: the free allowance with fewer slots
+	// than results.
+	payerForMany *agentapi.Payer
+	// manyDiscount takes this share off each result of a run of several, as
+	// a card that prices a count differently does.
+	manyDiscount float64
 	// estimate, when set, prices every plan from now on.
 	estimate *agentapi.Estimate
 	// afterUpload runs after each picture is uploaded, outside the lock.
@@ -117,6 +126,15 @@ func newFakeRuns() *fakeRuns {
 func (r *fakeRuns) adjust(p *agentapi.Plan, req agentapi.RunRequest) {
 	if r.payer != nil {
 		p.Payer = *r.payer
+	}
+	if n, _ := req.Fields[agentapi.FieldCount].(float64); r.payerForMany != nil && n > 1 {
+		p.Payer = *r.payerForMany
+	}
+	if n, _ := req.Fields[agentapi.FieldCount].(float64); r.manyDiscount > 0 && n > 1 {
+		k := n * (1 - r.manyDiscount)
+		e := &p.Estimate
+		e.USD, e.MaxUSD, e.Shown = e.USD*k, e.MaxUSD*k, e.Shown*k
+		e.Label = usd(e.Shown)
 	}
 	if r.planRefusal != nil {
 		e := *r.planRefusal
@@ -300,7 +318,7 @@ func (f *fake) handleStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.runs.starts = append(f.runs.starts, req)
-	if e := f.runs.startRefusal; e != nil {
+	if e := f.runs.startRefusal; e != nil && len(f.runs.starts) > f.runs.refuseAfter {
 		f.mu.Unlock()
 		e.write(w)
 		return

@@ -14,6 +14,7 @@ package cli
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"flag"
 	"fmt"
@@ -86,6 +87,8 @@ type Env struct {
 	// Heartbeat is how often a command that waits writes a heartbeat
 	// line; 0 is every 30 s.
 	Heartbeat time.Duration
+	// Rand is where framy vary's seeds come from; nil is crypto/rand.
+	Rand io.Reader
 	// StreamIdle is how long the stream of a wait may be silent before it
 	// is opened again; 0 is 70 s.
 	StreamIdle time.Duration
@@ -146,6 +149,9 @@ func (e *Env) fill() {
 	}
 	if e.OpenURL == nil {
 		e.OpenURL = openURL
+	}
+	if e.Rand == nil {
+		e.Rand = rand.Reader
 	}
 }
 
