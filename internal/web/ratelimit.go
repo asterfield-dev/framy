@@ -67,6 +67,12 @@ const (
 	// ClassCLI is the builds of the framy CLI, /cli/<version>/<name>: about
 	// 7 MB each, so one address cannot take the home server's uplink.
 	ClassCLI Class = "cli"
+	// ClassSample is the voice samples, /api/voice-samples: public data of the
+	// makers, answered with a list or a redirect to the file in R2, which
+	// serves the bytes. The picker plays a few voices in a row, one request
+	// each, so the limit is by address and generous, and one address cannot
+	// make framy sign links without end.
+	ClassSample Class = "sample"
 )
 
 // classOfPath gives a route its class from its path when Limit does not.
@@ -129,6 +135,7 @@ func DefaultLimits() Limits {
 		ClassHook:        {IP: perSecond(20, 100)},
 		ClassHealth:      {IP: perSecond(1, 10)},
 		ClassCLI:         {IP: perMinute(30, 20)},
+		ClassSample:      {IP: perMinute(120, 60)},
 	}
 }
 

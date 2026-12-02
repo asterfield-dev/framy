@@ -118,6 +118,37 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   `framy_speech_cost_missing_total`, and a voice that could not be kept
   says why the copy failed.
 
+- **Voice samples (#115).** framy keeps a short recording of each voice of
+  each voice model in R2 and serves it itself, so the picker and the CLI
+  can let a person hear a voice before paying for a run. Production copies
+  the makers' public files every few hours, only for the voices the catalog
+  offers: ElevenLabs' previews, Fish's own licensed voices of the first page
+  of its library (7 of 456 today; the clones people uploaded are never kept,
+  and an allowlist of the owner's can add voices),
+  SpaceXSI's `voice_<id>.mp3` of the docs, Seed-TTS 3.0's 512 voices,
+  Mistral's Voxtral 3 presets, Qwen-Audio's four voices of 3.0 (and every
+  voice of 3.1, which no catalog lists yet) and Deepgram's Aura-2. A
+  file that is gone is "no sample", never an error, and a copy already
+  kept stays; the five Seed-TTS voices named after actors and singers are
+  never kept. `GET /api/voice-samples?model=<id>` lists a model's samples
+  and `GET /api/voice-samples/audio?model=<id>&voice=<id>` answers 302 to a
+  link into R2 that lives 20 minutes; both read no person and are limited
+  per address (the rate class `sample`). The voices no maker publishes a
+  file of are made once with `framy voice-samples synthesize`, which lists
+  them, the line each reads and the estimate, and spends nothing until it
+  is run with `--go`. That takes the owner's own OpenRouter key from
+  `--key-file` (or `FRAMY_SAMPLES_OPENROUTER_KEY_FILE`) and refuses without
+  one: the service's `OPENROUTER_API_KEY` pays for the free allowance and is
+  never used. Before it spends, it prints the key's last four characters and
+  its usage and limit, which OpenRouter gives for nothing. The dry run needs
+  no key; it only reads the makers' public lists.
+  A sample is a sound only if its first bytes say so: an `ftyp` file counts
+  as M4A only with an audio brand, so a video or a photo is none. A file
+  several models name is read once per sync, and a voice whose bytes did not
+  change has its object put back if the bucket lost it. A stored Fish sample
+  whose voice stops passing the filters is no longer served. A model or voice
+  id in the query that is not valid UTF-8 is a 400.
+
 ### Fixed
 
 - A run shown free whose free variant is gone by the time it runs is
@@ -140,6 +171,10 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   reads one.
 - `043_speech_valid.sql`: validates the two checks, which does not block
   writes.
+- `044_voice_sample.sql`: the table `voice_sample`, one row for each voice of
+  each voice model: the file's key in R2, its type, size and SHA-256, where
+  a synced one came from and when it was read, and whether it was synced
+  or synthesized. A new table, which no release before it reads.
 
 ## v0.1.0-alpha.14 - 2026-12-02
 

@@ -42,6 +42,7 @@ import (
 	"github.com/asterfield-dev/framy/internal/providers/xai"
 	"github.com/asterfield-dev/framy/internal/r2"
 	"github.com/asterfield-dev/framy/internal/safehttp"
+	"github.com/asterfield-dev/framy/internal/samples"
 	"github.com/asterfield-dev/framy/internal/storage"
 	"github.com/asterfield-dev/framy/internal/watch"
 	"github.com/asterfield-dev/framy/internal/web"
@@ -67,6 +68,11 @@ const shutdownTimeout = 20 * time.Second
 const queueHardStop = 10 * time.Second
 
 func main() {
+	// `framy voice-samples` is a one-off of the owner's, run in the
+	// service's container (voicesamples.go).
+	if len(os.Args) > 1 && os.Args[1] == "voice-samples" {
+		os.Exit(voiceSamplesMain(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	// Info until the configuration names the level, so a configuration that
 	// cannot be read is still logged.
 	level := new(slog.LevelVar)
@@ -350,8 +356,12 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	if err != nil {
 		return err
 	}
+	sampleRoutes, err := sampleHandler(cfg, samples.NewStore(store.Pool()), log)
+	if err != nil {
+		return err
+	}
 	mountSite(site, siteRoutes{
-		app: app, signIn: signIn, health: http.HandlerFunc(checks.Public), connect: connector, share: share, api: jobAPI, agent: agentAPI,
+		app: app, signIn: signIn, health: http.HandlerFunc(checks.Public), connect: connector, share: share, api: jobAPI, agent: agentAPI, samples: sampleRoutes,
 		cli:   web.NewCLI(web.CLIConfig{Dir: cfg.CLIDir, Version: version, SiteURL: cfg.SiteURL, Log: log.With("component", "cli")}),
 		hooks: cfg.Hooks, pool: store.Pool(), queue: queue, log: log,
 	})
@@ -414,6 +424,13 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 			Every: cfg.CatalogEvery,
 			Retry: 10 * time.Minute,
 			Check: price.Check,
+		}
+		workers.Go(func() { syncer.Run(ctx) })
+	}
+	if keep.samples {
+		syncer, err := samplesSyncer(cfg, store.Catalog, samples.NewStore(store.Pool()), log)
+		if err != nil {
+			return err
 		}
 		workers.Go(func() { syncer.Run(ctx) })
 	}
@@ -563,8 +580,9 @@ type telegramCalls interface {
 // upkeep is what this process keeps of the tables every stack on the schema
 // shares: the catalog, the currency rates, the drafts that never ran and the
 // uploads no job took, the sessions and tokens that expired, whose a deleted
-// account's jobs were, and the thumbnails results lack.
-type upkeep struct{ catalog, rates, unused, sessions, forget, thumbs bool }
+// account's jobs were, the thumbnails results lack, and the public samples
+// of the voices.
+type upkeep struct{ catalog, rates, unused, sessions, forget, thumbs, samples bool }
 
 // upkeepOf: production keeps them, so two releases never write their own
 // versions over each other (a catalog of dev's overlay over production's
@@ -576,7 +594,7 @@ func upkeepOf(cfg config.Config, bucket bool) upkeep {
 	if !cfg.Primary() {
 		return upkeep{sessions: true}
 	}
-	return upkeep{catalog: cfg.CatalogEvery > 0, rates: cfg.FXSync, unused: true, sessions: true, forget: true, thumbs: bucket}
+	return upkeep{catalog: cfg.CatalogEvery > 0, rates: cfg.FXSync, unused: true, sessions: true, forget: true, thumbs: bucket, samples: bucket}
 }
 
 // connect retries the first PostgreSQL connection. Container DNS inside the
