@@ -428,6 +428,7 @@ func TestBrowserVoiceNamesAndLanguages(t *testing.T) {
 	return [
 	  [flash, "qwen-audio-3.1-tts-flash-veter_ru"], [flash, "qwen-audio-3.1-tts-flash-zoria_uk"], [flash, "qwen-audio-3.1-tts-flash-zorka_be"],
 	  [flash, "qwen-audio-3.1-tts-flash-brisa_es_mx"], [flash, "qwen-audio-3.1-tts-flash-aurora_pt_br"], [flash, "qwen-audio-3.1-tts-flash-or_he"],
+	  [flash, "qwen-audio-3.1-tts-flash-solglimt_nn"], [flash, "qwen-audio-3.1-tts-flash-hiraya_tl"],
 	  [flash, "Emily_v3.1"], [flash, "longanhuan_v3.1"], [plus, "longanlingxin_v3.1"], [old, "longanhuan_v3.6"], [old, "loongjohn"],
 	  [mai, "de-DE-Klaus:MAI-Voice-2.1"], [aura, "aura-2-thalia-en"], [aura, "aura-2-ama-ja"], [kokoro, "jf_alpha"], [kokoro, "af_heart"],
 	  [voxtral, "fr_marie_neutral"], [voxtral, "voice_589"], [seed, "zh_male_jingqiangkanye_moon_bigtts"],
@@ -439,6 +440,8 @@ func TestBrowserVoiceNamesAndLanguages(t *testing.T) {
 		{"qwen-audio-3.1-tts-flash-brisa_es_mx", "Brisa", "es"},
 		{"qwen-audio-3.1-tts-flash-aurora_pt_br", "Aurora", "pt"},
 		{"qwen-audio-3.1-tts-flash-or_he", "Or", "he"},
+		{"qwen-audio-3.1-tts-flash-solglimt_nn", "Solglimt", "nb"},
+		{"qwen-audio-3.1-tts-flash-hiraya_tl", "Hiraya", "fil"},
 		{"Emily_v3.1", "Emily", ""},
 		{"longanhuan_v3.1", "Longanhuan", ""},
 		{"longanlingxin_v3.1", "Longanlingxin", ""},

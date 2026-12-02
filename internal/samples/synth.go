@@ -79,6 +79,11 @@ var voxtral = map[string]string{"en": "en", "gb": "en", "fr": "fr"}
 // qwen-audio-3.1-tts-flash-brisa_es_mx.
 var qwenOwn = regexp.MustCompile(`^qwen-audio-[0-9.]+-tts-[a-z]+-[a-z]+_([a-z]{2,3})(?:_[a-z]{2})?$`)
 
+// qwenCodes are the codes of a Qwen-Audio voice's id that framy writes
+// otherwise: Alibaba calls solglimt_nn Norwegian and hiraya_tl Filipino,
+// and framy writes Norwegian nb and Filipino fil (catalog/overlay.yaml).
+var qwenCodes = map[string]string{"nn": "nb", "tl": "fil"}
+
 // VoiceLanguage is the language a voice speaks, where its id says so: a MAI
 // voice's locale, a Kokoro voice's first letter, the end of a Deepgram id
 // (aura-2-thalia-en), the start of a Voxtral preset's, the end of a
@@ -88,6 +93,9 @@ func VoiceLanguage(model, voice string) string {
 	switch {
 	case strings.HasPrefix(model, "qwen/"):
 		if m := qwenOwn.FindStringSubmatch(voice); m != nil {
+			if code, ok := qwenCodes[m[1]]; ok {
+				return code
+			}
 			return m[1]
 		}
 	case strings.HasPrefix(model, "microsoft/"):

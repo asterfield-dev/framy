@@ -144,11 +144,13 @@ export const fieldsOf = (o) => SHOWN.filter((n) => o.params[n] && (n !== "size" 
    (qwen-audio-3.1-tts-flash-veter_ru, brisa_es_mx). */
 const KOKORO = { a: "en", b: "en", e: "es", f: "fr", h: "hi", i: "it", j: "ja", p: "pt", z: "zh" };
 const QWEN_OWN = /^qwen-audio-[\d.]+-tts-[a-z]+-([a-z]+)_([a-z]{2,3})(?:_[a-z]{2})?$/;
+// Alibaba's Norwegian and Filipino voices end with nn and tl; framy writes nb and fil.
+const QWEN_CODES = { nn: "nb", tl: "fil" };
 export function voiceLang(m, id) {
   const s = String(id), langs = m?.traits?.speaking?.languages || [];
   let x;
   if ((x = s.match(/^([a-z]{2,3})-[A-Z]{2}-/))) return x[1];
-  if ((x = s.match(QWEN_OWN))) return x[2];
+  if ((x = s.match(QWEN_OWN))) return QWEN_CODES[x[2]] || x[2];
   if ((x = s.match(/-([a-z]{2,3})$/)) && langs.includes(x[1])) return x[1];
   if (/kokoro/.test(m?.id || "") && (x = s.match(/^([a-z])[fm]_/))) return KOKORO[x[1]] || "";
   if ((x = s.match(/^([a-z]{2,3})_/)) && langs.includes(x[1])) return x[1];

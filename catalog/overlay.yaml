@@ -1197,7 +1197,8 @@ models:
   # four that speak Mandarin and its dialects, about 75 Chinese ones,
   # English ones of the UK and the US, and 65 that speak one language each,
   # whose id ends with it (qwen-audio-3.1-tts-flash-veter_ru, Russian;
-  # brisa_es_mx, Mexican Spanish). The list is those 65 and Mandarin and
+  # brisa_es_mx, Mexican Spanish; solglimt_nn, Norwegian, is nb and
+  # hiraya_tl, Filipino, fil). The list is those 65 and Mandarin and
   # English.
   #
   # Alibaba counts a Chinese character as two and every other character,
@@ -1234,7 +1235,7 @@ models:
     family: {id: qwen-audio-tts, gen: "3.1", tier: flash, label: 3.1 Flash}
     price: {audio_tokens_per_second: 12.5}
     speaking:
-      languages: [af, ar, az, be, bg, bs, ca, ceb, crs, cs, da, de, el, en, es, et, fa, fi, fr, he, hi, hr, hu, hy, id, is, it, ja, ka, kk, km, ko, la, lb, lo, lt, lv, ml, mn, ms, mt, my, ne, nl, nn, pl, pt, ro, ru, si, sk, sl, sq, sr, sv, sw, ta, te, th, tl, tr, uk, ur, vi, zh]
+      languages: [af, ar, az, be, bg, bs, ca, ceb, crs, cs, da, de, el, en, es, et, fa, fi, fil, fr, he, hi, hr, hu, hy, id, is, it, ja, ka, kk, km, ko, la, lb, lo, lt, lv, ml, mn, ms, mt, my, nb, ne, nl, pl, pt, ro, ru, si, sk, sl, sq, sr, sv, sw, ta, te, th, tr, uk, ur, vi, zh]
       language_from: voice
 
   # Speechify: 48 languages by provider.options.speechify.language, else the

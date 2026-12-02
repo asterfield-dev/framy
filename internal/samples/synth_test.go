@@ -112,6 +112,8 @@ func TestAVoiceReadsInItsOwnLanguage(t *testing.T) {
 		{"google/gemini-3.8-flash-tts", "Kore", "en"},
 		{"elevenlabs/eleven-v4", "de-DE-Klaus", "en"}, // only the models that name it
 		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-veter_ru", "ru"},
+		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-solglimt_nn", "nb"},
+		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-hiraya_tl", "en"}, // fil, which has no line
 		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-aurora_pt_br", "pt"},
 		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-zetwal_crs", "en"}, // a language with no line
 	} {
@@ -142,6 +144,8 @@ func TestVoiceLanguage(t *testing.T) {
 		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-zoria_uk", "uk"},
 		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-zorka_be", "be"},
 		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-brisa_es_mx", "es"},
+		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-solglimt_nn", "nb"},
+		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-hiraya_tl", "fil"},
 		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-aurora_pt_br", "pt"},
 		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-bituon_ceb", "ceb"},
 		{"qwen/qwen-audio-3.1-tts-flash", "Emily_v3.1", ""},
