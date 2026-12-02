@@ -27,6 +27,7 @@ export const BILLING = {
   openrouter: "https://openrouter.ai/settings/credits",
   openai: "https://platform.openai.com/settings/organization/billing/overview",
   gemini: "https://console.cloud.google.com/billing",
+  xai: "https://console.x.ai",
 };
 
 export const providerOf = (j) => (j.free ? "openrouter" : String(j.offer || "").split(":")[0]);
@@ -40,7 +41,7 @@ export const launchGone = (e) => ({ init_data_expired: "auth.mini_expired", init
 // HTTP 400: {json}" reads as the message inside the JSON, without its request id.
 export function ownWords(s) {
   let m = String(s || "").replace(/<link>/g, "").trim()
-    .replace(/^(?:refused|moderation|provider):\s*/i, "").replace(/^(?:openrouter|openai|gemini)\s+\d{3}:\s*/i, "").replace(/^HTTP \d{3}:\s*/i, "");
+    .replace(/^(?:refused|moderation|provider):\s*/i, "").replace(/^(?:openrouter|openai|gemini|spacexsi)\s+\d{3}:\s*/i, "").replace(/^HTTP \d{3}:\s*/i, "");
   if (m.startsWith("{")) {
     try { const e = JSON.parse(m), x = e.error || e; m = String(x.message || x.code || m); } catch { /* not JSON after all */ }
   }
@@ -158,6 +159,10 @@ export function refusal(err, ctx = {}) {
       if (set) return R(t("ref.key_prompt_l"), t("ref.key_setting", { setting: label(set) }), k, { provider: b.provider });
       return R(t("ref.key_prompt_l"), t("ref.key_prompt"), k, { provider: b.provider });
     }
+    // A voice of the person's went without their word, or with an older wording: the composer asks for it.
+    case "voice_consent": return R(t("ref.word_l"), t("ref.word"), ["edit"]);
+    // The kept voice expired or was deleted: another is picked in the composer.
+    case "voice_not_found": return R(t("ref.voice_gone_l"), t("ref.voice_gone"), ["edit"]);
     case "unknown_offer": return R(t("ref.model_l"), t("err.unknown_offer"));
     case "unknown_setting": return R(t("fail.invalid_l"), t("fail.invalid"));
     case "cannot_continue": return R(t("ref.cont_l"), t("ref.cannot_continue"), ctx.lastFrame ? ["lastframe"] : []);

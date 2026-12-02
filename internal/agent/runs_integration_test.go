@@ -73,7 +73,7 @@ func newDBWorld(t *testing.T) *dbWorld {
 		t.Fatalf("migrate: %v", err)
 	}
 	for _, stmt := range []string{
-		`TRUNCATE framy.site_delivery, framy.chat_run, framy.job_input, framy.asset, framy.job, framy.river_job, framy.profile`,
+		`TRUNCATE framy.site_delivery, framy.chat_run, framy.job_voice, framy.voice, framy.job_input, framy.asset, framy.job, framy.river_job, framy.profile`,
 		`INSERT INTO core.person (telegram_user_id) VALUES (7) ON CONFLICT DO NOTHING`,
 		// Other packages' tests leave catalogs of their own: the fixture's
 		// replaces them, with no guard against a catalog that shrank.

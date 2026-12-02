@@ -32,16 +32,22 @@ const (
 	unitMegapixel = "megapixel"
 	unitToken     = "token"
 	unitRequest   = "request"
+	unitSecond    = "second"
 )
 
-// knownLine reports whether the estimate can read a price line.
-func knownLine(billable, unit string) bool {
+// knownLine reports whether the estimate can read a price line of a model
+// of the kind. A voice's lines are its own: the text of a picture is not
+// counted as a voice's is, and the other way round.
+func knownLine(kind catalog.Kind, billable, unit string) bool {
+	if kind == catalog.Speech {
+		return speechLine(billable, unit)
+	}
 	switch billable + "/" + unit {
 	case outputImage + "/" + unitImage, outputImage + "/" + unitMegapixel, outputImage + "/" + unitToken, outputImage + "/" + unitRequest,
 		inputImage + "/" + unitImage, inputImage + "/" + unitMegapixel, inputImage + "/" + unitToken,
 		inputReference + "/" + unitImage, inputReference + "/" + unitRequest,
 		inputFont + "/" + unitImage, inputText + "/" + unitToken, outputText + "/" + unitToken,
-		inputVideo + "/" + unitToken, outputVideo + "/" + unitToken:
+		inputVideo + "/" + unitToken, outputVideo + "/" + unitToken, inputVideo + "/" + unitSecond:
 		return true
 	}
 	return false
@@ -63,7 +69,7 @@ func (c *calc) prices(rows []catalog.Price) {
 		if _, skip := c.hints.Skip[k.billable]; skip {
 			continue
 		}
-		if !knownLine(k.billable, k.unit) {
+		if !knownLine(c.of.Kind, k.billable, k.unit) {
 			c.cannot(k.billable + " per " + k.unit)
 			if strings.HasPrefix(k.billable, "output_") {
 				c.kind = Unknown
@@ -171,6 +177,9 @@ func (c *calc) isChosen(value string) bool {
 
 // quantity is how much of a billable the run takes, as a range.
 func (c *calc) quantity(billable, unit string) (lo, hi float64, ok bool) {
+	if c.of.Kind == catalog.Speech {
+		return c.speechQuantity(billable, unit)
+	}
 	n := c.count()
 	refs := float64(len(c.req.Images))
 	switch billable + "/" + unit {
@@ -247,6 +256,17 @@ func (c *calc) quantity(billable, unit string) (lo, hi float64, ok bool) {
 		c.about()
 		t := per * c.videoInSeconds()
 		return t, t, true
+	case inputVideo + "/" + unitSecond:
+		// The seconds of the clip a model edits or extends, as SpaceXSI
+		// bills video 1.0's source. It does not say how it counts them, so
+		// each clip goes as whole seconds, rounded up, and the price is
+		// about.
+		if c.req.Video == nil {
+			return 0, 0, true
+		}
+		c.about()
+		s := c.videoInSeconds()
+		return s, s, true
 	case outputVideo + "/" + unitToken:
 		// The setting is read lower-case, and the overlay writes 4K as the
 		// catalog lists it.

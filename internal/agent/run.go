@@ -31,6 +31,9 @@ type Jobs interface {
 	// Runs are the person's runs that ids find, by id, in one read
 	// (api.GroupRuns): a run of the agent API whole, any other job alone.
 	Runs(ctx context.Context, user int64, ids []int64) (map[int64]api.Run, error)
+	// KeptVoice is the provider of a voice the person keeps (custom_voice),
+	// or its refusal.
+	KeptVoice(ctx context.Context, user, id int64) (string, *api.Refusal, error)
 	// ContinuationOf is a job as a run that goes on from it sees it.
 	ContinuationOf(ctx context.Context, user, id int64) (api.Continuation, error)
 	// PrepareRun checks and prices the jobs of a run as POST /api/jobs does
@@ -207,6 +210,9 @@ type asked struct {
 	inputs []runInput
 	pay    string
 	cont   *continuedJob
+	// voiceAt is the provider of the kept voice the run speaks with
+	// (custom_voice), "" for none.
+	voiceAt string
 }
 
 // continuedJob is the job a run goes on from, and what it made.
@@ -216,7 +222,7 @@ type continuedJob struct {
 }
 
 // sources the agent may name, besides auto.
-var sources = []string{agentapi.PayFree, agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini}
+var sources = []string{agentapi.PayFree, agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI}
 
 // readRun checks a RunRequest and reads the files and the run it names. A
 // quote may name files by Meta; a run takes only the person's files.
@@ -227,11 +233,11 @@ func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.
 		x.pay = agentapi.PayAuto
 	}
 	if x.pay != agentapi.PayAuto && !slices.Contains(sources, x.pay) {
-		return nil, badValue("pay", "pay is auto, free, openrouter, openai or gemini", agentapi.PayAuto, agentapi.PayFree,
-			agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini), nil
+		return nil, badValue("pay", "pay is auto, free, openrouter, openai, gemini or xai", agentapi.PayAuto, agentapi.PayFree,
+			agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI), nil
 	}
-	if req.Kind != "" && req.Kind != agentapi.KindImage && req.Kind != agentapi.KindVideo {
-		return nil, badValue("kind", "kind is image or video", agentapi.KindImage, agentapi.KindVideo), nil
+	if req.Kind != "" && req.Kind != agentapi.KindImage && req.Kind != agentapi.KindVideo && req.Kind != agentapi.KindSpeech {
+		return nil, badValue("kind", "kind is image, video or speech", agentapi.KindImage, agentapi.KindVideo, agentapi.KindSpeech), nil
 	}
 	if len(req.Inputs) > maxInputs {
 		return nil, badRequest("inputs", fmt.Sprintf("at most %d input files", maxInputs)), nil
@@ -259,6 +265,19 @@ func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.
 
 	if bad := a.onModel(c, x, req.Model, req.Kind); bad != nil {
 		return nil, bad, nil
+	}
+	if req.CustomVoice != 0 {
+		if x.vw.m.Kind != catalog.Speech {
+			return nil, badValue("custom_voice", "only a voice model speaks with a voice of yours"), nil
+		}
+		provider, refused, err := a.cfg.Jobs.KeptVoice(ctx, user, req.CustomVoice)
+		if err != nil {
+			return nil, nil, err
+		}
+		if refused != nil {
+			return nil, fromSite(refused), nil
+		}
+		x.voiceAt = provider
 	}
 
 	// The files, by role.
@@ -316,6 +335,9 @@ func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.
 		// Which medium goes in which role, and the order the job takes
 		// them, are the catalog's (catalog.Vocabulary.Resolve).
 		x.inputs = append(x.inputs, ri)
+		if x.voiceAt != "" && ri.media == "audio" {
+			return nil, badValue("custom_voice", "a run speaks with a voice you keep or clones one from a recording, not both"), nil
+		}
 	}
 	return x, nil, nil
 }
@@ -335,6 +357,14 @@ func (a *API) onModel(c *catalogView, x *asked, model, kind string) *refusal {
 		return badValue("kind", fmt.Sprintf("%s makes %ss", x.vw.m.ID, x.vw.m.Kind), string(x.vw.m.Kind))
 	}
 	x.req.Kind, x.req.Model = string(x.vw.m.Kind), x.vw.m.ID
+	if x.vw.m.Kind == catalog.Speech {
+		if bad := textRefusal(x.vw.m, x.req.Prompt, x.req.Fields); bad != nil {
+			return bad
+		}
+		if x.req.Deliver {
+			return badValue("deliver", "framy does not send a voice to Telegram: the run's files are downloaded, and the site has them")
+		}
+	}
 
 	x.fields, x.count = map[string]any{}, 1
 	for name, v := range x.req.Fields {

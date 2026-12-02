@@ -221,7 +221,7 @@ var (
 	StreamsOpen      = registerGauge("framy_sse_streams_open", "Job event streams open now.")
 	Busy             = registerVec("framy_busy_total", "Requests answered 503 busy, by what was full: photo_slots, photo_person, clip_queue, clip_person, clip_slots.", "what")
 	AgentRequests    = registerVec("framy_agent_requests_total", "Requests to the agent API, by route: meta, fields, models, model, quote, start (POST runs), runs_list (GET runs), run, cancel, events, status.", "route")
-	AgentRuns        = registerAmounts("framy_agent_runs_total", "Runs the agent API started, by kind (image or video) and payer: free, openrouter, openai or gemini.", "kind", "payer")
+	AgentRuns        = registerAmounts("framy_agent_runs_total", "Runs the agent API started, by kind (image or video) and payer: free, openrouter, openai, gemini or xai.", "kind", "payer")
 
 	// The jobs: what they cost, how long they took, why they failed, and
 	// how many wait.
@@ -229,7 +229,10 @@ var (
 	JobDuration = registerHistogram("framy_job_duration_seconds", "Seconds from the queue to the result of the jobs done, by kind: image or video.", "kind",
 		5, 10, 20, 30, 60, 120, 300, 600, 1200, 3600)
 	JobFailures = registerVec("framy_job_failures_total", "Jobs that ended without a result, by reason: the error class, such as moderation, provider, timeout or money.", "reason")
-	JobsWaiting = registerGaugeFunc("framy_jobs", "Jobs not ended yet, by status: queued or running.", "status")
+	// SpeechCostMissing: a voice OpenRouter answered and whose charge
+	// GET /generation never gave, so the run shows its estimate.
+	SpeechCostMissing = registerCounter("framy_speech_cost_missing_total", "Voices made whose cost the provider's generation record never gave: the run keeps its estimate.")
+	JobsWaiting       = registerGaugeFunc("framy_jobs", "Jobs not ended yet, by status: queued or running.", "status")
 )
 
 // readWithin is how long a gauge read from elsewhere may take; past it the

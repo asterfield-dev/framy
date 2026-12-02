@@ -2,13 +2,15 @@
 
 // Package catalogtest builds the catalog for tests of the packages that read
 // it: OpenRouter's answers of 1 December 2026 (internal/catalog/testdata),
-// the /models/{id}/endpoints of every video model among them, and the
+// with its voice models of 2 December, the /models/{id}/endpoints of every
+// video and voice model among them, and the
 // embedded catalog files, as the sync builds it. Runs lists the runs of an offer that a test
 // pushes through a step of a job, one per value of every field and per role.
 package catalogtest
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -78,7 +80,7 @@ func Build(t testing.TB, prior []catalog.Model, fail ...string) catalog.Snapshot
 func server(fail []string) *httptest.Server {
 	_, here, _, _ := runtime.Caller(0)
 	fixtures := filepath.Join(filepath.Dir(here), "..", "testdata", "openrouter")
-	listing := map[string]string{"/api/v1/models": "models.json", "/api/v1/images/models": "images.json", "/api/v1/videos/models": "videos.json"}
+	listing := map[string]string{"/api/v1/models": "models.json", "/api/v1/images/models": "images.json", "/api/v1/videos/models": "videos.json", "/api/v1/audio/speech/models": "speech.json"}
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if slices.Contains(fail, r.URL.Path) {
 			http.Error(w, "down", http.StatusServiceUnavailable)
@@ -89,8 +91,9 @@ func server(fail []string) *httptest.Server {
 			return
 		}
 		if rest, ok := strings.CutPrefix(r.URL.Path, "/api/v1/models/"); ok {
-			// /models/{id}/endpoints: the video models' and the free
-			// variant's. An image model has none, so no discount is read.
+			// /models/{id}/endpoints: the video and voice models' and the
+			// free variants'. An image model has none, so no discount is
+			// read.
 			id, ok := strings.CutSuffix(rest, "/endpoints")
 			name := filepath.Join(fixtures, "model-endpoints", strings.NewReplacer("/", "_", ":", "_").Replace(id)+".json")
 			if _, err := os.Stat(name); !ok || err != nil {
@@ -145,7 +148,8 @@ func Runs(v catalog.Vocabulary, m catalog.Model, of catalog.Offer) []Case {
 	om := v.Map(m, of)
 	base := catalog.Needed(m, of)
 	with := func(name string, fields map[string]any, extra ...catalog.RunFile) Case {
-		return Case{Name: name, Run: catalog.Run{Fields: fields, Files: append(slices.Clone(base), extra...)}}
+		files := append(slices.Clone(base), extra...)
+		return Case{Name: name, Run: catalog.Run{Fields: required(om, fields, files), Files: files}}
 	}
 	out := []Case{with("defaults", nil)}
 	for _, f := range om.Fields {
@@ -172,7 +176,12 @@ func Runs(v catalog.Vocabulary, m catalog.Model, of catalog.Offer) []Case {
 		switch r {
 		case catalog.RoleRef:
 			if in.Images != nil && in.Images.Refs > 0 && !slices.ContainsFunc(base, func(f catalog.RunFile) bool { return f.Role == catalog.RoleStart }) {
-				out = append(out, with("ref image", nil, role(Picture, r)))
+				if in.Images.NeedsAudio && in.Audio != nil {
+					// HeyGen's scene goes with a sound of the voice.
+					out = append(out, with("ref image", nil, role(Sound, r), role(Picture, r)))
+				} else {
+					out = append(out, with("ref image", nil, role(Picture, r)))
+				}
 			}
 			if in.Videos != nil && in.Videos.Role == catalog.RoleReference && !hasFrame(base) {
 				out = append(out, with("ref video", nil, role(Clip, r)))
@@ -213,11 +222,31 @@ func Pairs(v catalog.Vocabulary, m catalog.Model, of catalog.Offer) []Case {
 					fields := map[string]any{f.Name: x, g.Name: y}
 					out = append(out, Case{
 						Name: f.Name + "=" + text(x) + " " + g.Name + "=" + text(y),
-						Run:  catalog.Run{Fields: fields, Files: slices.Clone(base)},
+						Run:  catalog.Run{Fields: required(om, fields, base), Files: slices.Clone(base)},
 					})
 				}
 			}
 		}
+	}
+	return out
+}
+
+// required is fields with the first value of each field a run of the offer
+// must set (a voice's voice) and this one leaves. A run with a ref needs
+// none: a voice's recording or picture stands for its voice.
+func required(om catalog.OfferFields, fields map[string]any, files []catalog.RunFile) map[string]any {
+	out := maps.Clone(fields)
+	if slices.ContainsFunc(files, func(f catalog.RunFile) bool { return f.Role == catalog.RoleRef }) {
+		return out
+	}
+	for _, f := range om.Fields {
+		if !f.Required || out[f.Name] != nil {
+			continue
+		}
+		if out == nil {
+			out = map[string]any{}
+		}
+		out[f.Name] = valuesOf(f)[0]
 	}
 	return out
 }
@@ -231,6 +260,9 @@ func valuesOf(f catalog.OfferField) []any {
 	case catalog.Range, catalog.Integer:
 		return []any{*f.Min, *f.Max}
 	case catalog.Text:
+		if f.Name == catalog.LanguageParam {
+			return []any{"en"}
+		}
 		return []any{"blurry, low quality"}
 	}
 	return nil
@@ -269,6 +301,10 @@ func Job(r catalog.Resolved, run catalog.Run, i int) jobs.Job {
 	if r.Model.Kind == catalog.Video {
 		prompt = "a red fox trots through fresh snow at dawn, the camera follows"
 	}
+	if run.Fields[catalog.SecondVoiceParam] != nil {
+		// A second voice reads a dialogue.
+		prompt = "Ann: a red fox in fresh snow\nBen: at dawn"
+	}
 	j := jobs.Job{
 		ID: 1, UserID: 7, OfferID: r.Offer.ID, ModelID: r.Model.ID, Provider: r.Offer.Provider, Kind: r.Model.Kind,
 		Prompt: prompt, Settings: r.JobSettings(i), Offer: r.Offer,
@@ -279,6 +315,10 @@ func Job(r catalog.Resolved, run catalog.Run, i int) jobs.Job {
 		j.Inputs = append(j.Inputs, jobs.Input{
 			ContentType: types[f.Media], URL: "https://files.example/" + f.Media + strconv.Itoa(n), Bytes: f.Bytes,
 		})
+	}
+	if jobs.Clones(j.Inputs) {
+		// A voice cloned from a sound goes with the person's word for it.
+		j.Consent = &jobs.Consent{By: j.UserID, At: When, Version: "test"}
 	}
 	return j
 }

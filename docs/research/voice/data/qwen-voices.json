@@ -1,0 +1,2129 @@
+{
+ "qwen-audio-3.1-tts-plus": [
+  {
+   "voice": "longanlingxin_v3.1",
+   "cells": [
+    "**Name**: Longanlingxin\\_v3.1 **voice parameter**:  longanlingxin\\_v3.1",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/zh/audios/6a4b3c2d1e0f9279.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/zh/audios/6a4b3c2d1e0f9278.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/zh/audios/6a4b3c2d1e0f927f.wav"
+   ]
+  },
+  {
+   "voice": "xunanchuan_v3.1",
+   "cells": [
+    "**Name**: Xunanchuan **voice parameter**:  xunanchuan\\_v3.1",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/zh/audios/6a4b3c2d1e0f927e.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/zh/audios/6a4b3c2d1e0f927d.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/zh/audios/6a4b3c2d1e0f927c.wav"
+   ]
+  },
+  {
+   "voice": "longanhuan_v3.1",
+   "cells": [
+    "**Name**: Longanhuan\\_v3.1 **voice parameter**:  longanhuan\\_v3.1",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/zh/audios/6a4b3c2d1e0f9273.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/zh/audios/6a4b3c2d1e0f9272.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/zh/audios/6a4b3c2d1e0f9271.wav"
+   ]
+  },
+  {
+   "voice": "longanfengyue_v3.1",
+   "cells": [
+    "**Name**: Longanfengyue\\_v3.1 **voice parameter**:  longanfengyue\\_v3.1",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/zh/audios/6a4b3c2d1e0f9270.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/zh/audios/6a4b3c2d1e0f9277.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/zh/audios/6a4b3c2d1e0f9276.wav"
+   ]
+  }
+ ],
+ "qwen-audio-3.1-tts-flash": [
+  {
+   "voice": "longanhuan_v3.1",
+   "cells": [
+    "**Name**: Longanhuan\\_v3.1 **voice parameter**:  longanhuan\\_v3.1",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9ced.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9cec.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9ce3.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9ce2.wav"
+   ]
+  },
+  {
+   "voice": "longanlingxin_v3.1",
+   "cells": [
+    "**Name**: Longanlingxin\\_v3.1 **voice parameter**:  longanlingxin\\_v3.1",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9ce1.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9ce0.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9ce7.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9ce6.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9ce5.wav"
+   ]
+  },
+  {
+   "voice": "longanfengyue_v3.1",
+   "cells": [
+    "**Name**: Longanfengyue\\_v3.1 **voice parameter**:  longanfengyue\\_v3.1",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9ce4.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9cfb.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9cfa.wav"
+   ]
+  },
+  {
+   "voice": "xunanchuan_v3.1",
+   "cells": [
+    "**Name**: Xunanchuan **voice parameter**:  xunanchuan\\_v3.1",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9cf9.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9cf8.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9cff.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9cfe.wav"
+   ]
+  },
+  {
+   "voice": "yuxiaoyun_v3.1",
+   "cells": [
+    "**Name**: Yu Xiaoyun **voice parameter**:  yuxiaoyun\\_v3.1",
+    "Female",
+    "Energetic, friendly, and natural",
+    "Advertising and marketing, broadcast, customer service assistant, narration",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9cfd.wav"
+   ]
+  },
+  {
+   "voice": "qiaoxiaojiao_v3.1",
+   "cells": [
+    "**Name**: Qiao Xiaojiao **voice parameter**:  qiaoxiaojiao\\_v3.1",
+    "Female",
+    "Charming and cute",
+    "Advertising and marketing, customer service assistant, audio books",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9cfc.wav"
+   ]
+  },
+  {
+   "voice": "xiaxiaochen_v3.1",
+   "cells": [
+    "**Name**: Xia Xiaochen **voice parameter**:  xiaxiaochen\\_v3.1",
+    "Female",
+    "Energetic and bright",
+    "Advertising and marketing, audio books",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9cf2.wav"
+   ]
+  },
+  {
+   "voice": "anmingyuan_v3.1",
+   "cells": [
+    "**Name**: An Mingyuan **voice parameter**:  anmingyuan\\_v3.1",
+    "Male",
+    "Clear and natural",
+    "Advertising and marketing, audio books, narration",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9cf1.wav"
+   ]
+  },
+  {
+   "voice": "wenhuaiqing_v3.1",
+   "cells": [
+    "**Name**: Wen Huaiqing **voice parameter**:  wenhuaiqing\\_v3.1",
+    "Female",
+    "Clear and soft",
+    "Children's stories, customer service assistant, advertising and marketing, news broadcast",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9cf0.wav"
+   ]
+  },
+  {
+   "voice": "anxiaolan_v3.1",
+   "cells": [
+    "**Name**: An Xiaolan **voice parameter**:  anxiaolan\\_v3.1",
+    "Female",
+    "Sweet and pure",
+    "Audio Book, customer service assistant, narration, News Broadcast, advertising and marketing",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9cf7.wav"
+   ]
+  },
+  {
+   "voice": "xieshurou_v3.1",
+   "cells": [
+    "**Name**: Xie Shurou **voice parameter**:  xieshurou\\_v3.1",
+    "Female",
+    "Soft, natural, and intellectual",
+    "Audio Book, customer service assistant, narration",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9cf5.wav"
+   ]
+  },
+  {
+   "voice": "baiqinglan_v3.1",
+   "cells": [
+    "**Name**: Bai Qinglan **voice parameter**:  baiqinglan\\_v3.1",
+    "Female",
+    "Bright and pure",
+    "Voice assistant, customer service assistant",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c0b.wav"
+   ]
+  },
+  {
+   "voice": "xuyuyuan_v3.1",
+   "cells": [
+    "**Name**: Xu Yuyuan **voice parameter**:  xuyuyuan\\_v3.1",
+    "Female",
+    "Intellectual, mature, and textured",
+    "Advertising and marketing, News Broadcast, narration, customer service assistant, Audio Book",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c0a.wav"
+   ]
+  },
+  {
+   "voice": "anruorou_v3.1",
+   "cells": [
+    "**Name**: An Ruorou **voice parameter**:  anruorou\\_v3.1",
+    "Female",
+    "Breathy and intellectual",
+    "Narration, voice assistant",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c09.wav"
+   ]
+  },
+  {
+   "voice": "wenhuaizhi_v3.1",
+   "cells": [
+    "**Name**: Wen Huaizhi **voice parameter**:  wenhuaizhi\\_v3.1",
+    "Female",
+    "Steady and mature",
+    "Audio Book, News Broadcast, advertising and marketing, customer service assistant, narration",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c08.wav"
+   ]
+  },
+  {
+   "voice": "xiaoxingzhi_v3.1",
+   "cells": [
+    "**Name**: Xiao Xingzhi **voice parameter**:  xiaoxingzhi\\_v3.1",
+    "Female",
+    "Elegant and dignified",
+    "News Broadcast, Audio Book, narration, customer service assistant",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c0f.wav"
+   ]
+  },
+  {
+   "voice": "guyunshu_v3.1",
+   "cells": [
+    "**Name**: Gu Yunshu **voice parameter**:  guyunshu\\_v3.1",
+    "Female",
+    "Mature and steady",
+    "Music radio, customer service assistant, Audio Book, narration",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c0e.wav"
+   ]
+  },
+  {
+   "voice": "huozhuoshi_v3.1",
+   "cells": [
+    "**Name**: huozhuoshi **voice parameter**:  huozhuoshi\\_v3.1",
+    "Male",
+    "Clear and bright",
+    "Audio Book, advertising and marketing, narration",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c0d.wav"
+   ]
+  },
+  {
+   "voice": "yeqinghe_v3.1",
+   "cells": [
+    "**Name**: yeqinghe **voice parameter**:  yeqinghe\\_v3.1",
+    "Female",
+    "Friendly, gentle",
+    "Audio Book, advertising and marketing, narration, customer service assistant",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c0c.wav"
+   ]
+  },
+  {
+   "voice": "yunhuanhuan_v3.1",
+   "cells": [
+    "**Name**: yunhuanhuan **voice parameter**:  yunhuanhuan\\_v3.1",
+    "Female",
+    "High-pitched, passionate",
+    "Audio Book, narration, customer service assistant",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c03.wav"
+   ]
+  },
+  {
+   "voice": "xuxiaoqiao_v3.1",
+   "cells": [
+    "**Name**: xuxiaoqiao **voice parameter**:  xuxiaoqiao\\_v3.1",
+    "Female",
+    "Natural, playful",
+    "Audio Book, narration, customer service assistant",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c02.wav"
+   ]
+  },
+  {
+   "voice": "baianran_v3.1",
+   "cells": [
+    "**Name**: baianran **voice parameter**:  baianran\\_v3.1",
+    "Female",
+    "Deep, rich, breathy",
+    "Voiceover explanation, Audio Book, narration",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c01.wav"
+   ]
+  },
+  {
+   "voice": "xuyanchu_v3.1",
+   "cells": [
+    "**Name**: xuyanchu **voice parameter**:  xuyanchu\\_v3.1",
+    "Female",
+    "Steady, magnetic",
+    "News Broadcast, Audio Book",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c00.wav"
+   ]
+  },
+  {
+   "voice": "yezhiqing_v3.1",
+   "cells": [
+    "**Name**: yezhiqing **voice parameter**:  yezhiqing\\_v3.1",
+    "Female",
+    "Lively, natural",
+    "Children's stories, customer service assistant, voice assistant",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c05.wav"
+   ]
+  },
+  {
+   "voice": "andi_v3.1",
+   "cells": [
+    "**Name**: Andy **voice parameter**:  andi\\_v3.1",
+    "Male",
+    "ABC accent",
+    "Voice assistant",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c1b.wav"
+   ]
+  },
+  {
+   "voice": "anyuqing_v3.1",
+   "cells": [
+    "**Name**: An Yuqing **voice parameter**:  anyuqing\\_v3.1",
+    "Female",
+    "Sweet girl",
+    "Voice assistant, narration, news broadcast",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c1a.wav"
+   ]
+  },
+  {
+   "voice": "linxiaoling_v3.1",
+   "cells": [
+    "**Name**: Lin Xiaoling **voice parameter**:  linxiaoling\\_v3.1",
+    "Female",
+    "Sweet girl",
+    "Voice assistant",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93d4.wav"
+   ]
+  },
+  {
+   "voice": "longfeifei_v3.1",
+   "cells": [
+    "**Name**: Long Feifei\\_v3.1 **voice parameter**:  longfeifei\\_v3.1",
+    "Female",
+    "Sweet girl",
+    "Social companionship",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93eb.wav"
+   ]
+  },
+  {
+   "voice": "longjing_v3.1",
+   "cells": [
+    "**Name**: Long Jing\\_v3.1 **voice parameter**:  longjing\\_v3.1",
+    "Female",
+    "Refined, steady",
+    "News broadcast",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93ea.wav"
+   ]
+  },
+  {
+   "voice": "longqiang_v3.1",
+   "cells": [
+    "**Name**: Long Qiang\\_v3.1 **voice parameter**:  longqiang\\_v3.1",
+    "Female",
+    "Romantic, charming",
+    "Social companionship",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93e9.wav"
+   ]
+  },
+  {
+   "voice": "longyan_v3.1",
+   "cells": [
+    "**Name**: Long Yan\\_v3.1 **voice parameter**:  longyan\\_v3.1",
+    "Female",
+    "Warm, natural, friendly",
+    "Social companionship",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93e8.wav"
+   ]
+  },
+  {
+   "voice": "longxiaobai_v3.1",
+   "cells": [
+    "**Name**: Long Xiaobai\\_v3.1 **voice parameter**:  longxiaobai\\_v3.1",
+    "Female",
+    "Magnetic, refined",
+    "News broadcast",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93ef.wav"
+   ]
+  },
+  {
+   "voice": "longyue_v3.1",
+   "cells": [
+    "**Name**: Long Yue\\_v3.1 **voice parameter**:  longyue\\_v3.1",
+    "Female",
+    "Warm, magnetic",
+    "Audio book",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93ee.wav"
+   ]
+  },
+  {
+   "voice": "longcheng_v3.1",
+   "cells": [
+    "**Name**: Long Cheng\\_v3.1 **voice parameter**:  longcheng\\_v3.1",
+    "Male",
+    "Intelligent, magnetic",
+    "Social companionship",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93ed.wav"
+   ]
+  },
+  {
+   "voice": "longlaotie_v3.1",
+   "cells": [
+    "**Name**: Longlaotie\\_v3.1 **voice parameter**:  longlaotie\\_v3.1",
+    "Male",
+    "Northeastern accent, straightforward",
+    "Dialects",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93ec.wav"
+   ]
+  },
+  {
+   "voice": "longshao_v3.1",
+   "cells": [
+    "**Name**: Longshao\\_v3.1 **voice parameter**:  longshao\\_v3.1",
+    "Male",
+    "Positive, energetic",
+    "Social companionship",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93e3.wav"
+   ]
+  },
+  {
+   "voice": "longshu_v3.1",
+   "cells": [
+    "**Name**: Longshu\\_v3.1 **voice parameter**:  longshu\\_v3.1",
+    "Male",
+    "Steady, magnetic",
+    "News broadcast",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93e2.wav"
+   ]
+  },
+  {
+   "voice": "longze_v3.1",
+   "cells": [
+    "**Name**: Longze\\_v3.1 **voice parameter**:  longze\\_v3.1",
+    "Male",
+    "Warm, energetic, natural",
+    "Social companionship",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93e1.wav"
+   ]
+  },
+  {
+   "voice": "longhao_v3.1",
+   "cells": [
+    "**Name**: Longhao\\_v3.1 **voice parameter**:  longhao\\_v3.1",
+    "Male",
+    "Affectionate, melancholic",
+    "Social companionship",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93e0.wav"
+   ]
+  },
+  {
+   "voice": "longjin_v3.1",
+   "cells": [
+    "**Name**: Longjin\\_v3.1 **voice parameter**:  longjin\\_v3.1",
+    "Male",
+    "Elegant, gentle",
+    "Poetry recitation",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93e7.wav"
+   ]
+  },
+  {
+   "voice": "longnan_v3.1",
+   "cells": [
+    "**Name**: Longnan\\_v3.1 **voice parameter**:  longnan\\_v3.1",
+    "Male",
+    "Wise",
+    "Audio book",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93e6.wav"
+   ]
+  },
+  {
+   "voice": "longshuo_v3.1",
+   "cells": [
+    "**Name**: Longshuo\\_v3.1 **voice parameter**:  longshuo\\_v3.1",
+    "Male",
+    "Erudite, capable",
+    "News broadcast",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93e5.wav"
+   ]
+  },
+  {
+   "voice": "longtian_v3.1",
+   "cells": [
+    "**Name**: Longtian\\_v3.1 **voice parameter**:  longtian\\_v3.1",
+    "Male",
+    "Magnetic, rational",
+    "Social companionship",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93e4.wav"
+   ]
+  },
+  {
+   "voice": "longxiaocheng_v3.1",
+   "cells": [
+    "**Name**: Longxiaocheng\\_v3.1 **voice parameter**:  longxiaocheng\\_v3.1",
+    "Male",
+    "Magnetic, deep bass",
+    "Social companionship",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93fb.wav"
+   ]
+  },
+  {
+   "voice": "longke_v3.1",
+   "cells": [
+    "**Name**: Longke\\_v3.1 **voice parameter**:  longke\\_v3.1",
+    "Children",
+    "Innocent",
+    "Child voice",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93fa.wav"
+   ]
+  },
+  {
+   "voice": "loongbella_v3.1",
+   "cells": [
+    "**Name**: Bella\\_v3.1 **voice parameter**:  loongbella\\_v3.1",
+    "Female",
+    "Capable, magnetic, and intellectual",
+    "English, News Broadcast",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93f9.wav",
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f93f8.wav"
+   ]
+  },
+  {
+   "voice": "Emily_v3.1",
+   "cells": [
+    "**Name**: Emily **voice parameter**:  Emily\\_v3.1",
+    "Female",
+    "British female voice",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c19.wav"
+   ]
+  },
+  {
+   "voice": "Luna_v3.1",
+   "cells": [
+    "**Name**: Luna **voice parameter**:  Luna\\_v3.1",
+    "Female",
+    "British female voice",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c18.wav"
+   ]
+  },
+  {
+   "voice": "Eric_v3.1",
+   "cells": [
+    "**Name**: Eric **voice parameter**:  Eric\\_v3.1",
+    "Male",
+    "British male voice",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c1f.wav"
+   ]
+  },
+  {
+   "voice": "Luca_v3.1",
+   "cells": [
+    "**Name**: Luca **voice parameter**:  Luca\\_v3.1",
+    "Male",
+    "British male voice",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c1e.wav"
+   ]
+  },
+  {
+   "voice": "Abby_v3.1",
+   "cells": [
+    "**Name**: Abby **voice parameter**:  Abby\\_v3.1",
+    "Female",
+    "American female voice",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c1d.wav"
+   ]
+  },
+  {
+   "voice": "Annie_v3.1",
+   "cells": [
+    "**Name**: Annie **voice parameter**:  Annie\\_v3.1",
+    "Female",
+    "American female voice",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c1c.wav"
+   ]
+  },
+  {
+   "voice": "Ava_v3.1",
+   "cells": [
+    "**Name**: Ava **voice parameter**:  Ava\\_v3.1",
+    "Female",
+    "American female voice",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c13.wav"
+   ]
+  },
+  {
+   "voice": "Beth_v3.1",
+   "cells": [
+    "**Name**: Beth **voice parameter**:  Beth\\_v3.1",
+    "Female",
+    "American female voice",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c12.wav"
+   ]
+  },
+  {
+   "voice": "Betty_v3.1",
+   "cells": [
+    "**Name**: Betty **voice parameter**:  Betty\\_v3.1",
+    "Female",
+    "American female voice",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c11.wav"
+   ]
+  },
+  {
+   "voice": "Cally_v3.1",
+   "cells": [
+    "**Name**: Cally **voice parameter**:  Cally\\_v3.1",
+    "Female",
+    "American female voice",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c10.wav"
+   ]
+  },
+  {
+   "voice": "Cindy_v3.1",
+   "cells": [
+    "**Name**: Cindy **voice parameter**:  Cindy\\_v3.1",
+    "Female",
+    "American female voice",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c17.wav"
+   ]
+  },
+  {
+   "voice": "Donna_v3.1",
+   "cells": [
+    "**Name**: Donna **voice parameter**:  Donna\\_v3.1",
+    "Female",
+    "American female voice",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c16.wav"
+   ]
+  },
+  {
+   "voice": "Andy_v3.1",
+   "cells": [
+    "**Name**: Andy **voice parameter**:  Andy\\_v3.1",
+    "Male",
+    "American male voice",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c15.wav"
+   ]
+  },
+  {
+   "voice": "Brian_v3.1",
+   "cells": [
+    "**Name**: Brian **voice parameter**:  Brian\\_v3.1",
+    "Male",
+    "American male voice",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c14.wav"
+   ]
+  },
+  {
+   "voice": "David_v3.1",
+   "cells": [
+    "**Name**: David **voice parameter**:  David\\_v3.1",
+    "Male",
+    "American male voice",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c2b.wav"
+   ]
+  },
+  {
+   "voice": "longanyuanfei_v3.1",
+   "cells": [
+    "**Name**: Longanyuanfei\\_v3.1 **voice parameter**:  longanyuanfei\\_v3.1",
+    "Female",
+    "Aloof imperial concubine voice",
+    "Social companionship",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c2a.wav"
+   ]
+  },
+  {
+   "voice": "longjielidou_v3.1",
+   "cells": [
+    "**Name**: Longjielidou\\_v3.1 **voice parameter**:  longjielidou\\_v3.1",
+    "Male",
+    "Innocent young boy voice",
+    "Kids",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c29.wav"
+   ]
+  },
+  {
+   "voice": "longanlingxi_v3.1",
+   "cells": [
+    "**Name**: Longanlingxi\\_v3.1 **voice parameter**:  longanlingxi\\_v3.1",
+    "Female",
+    "Cute and sweet voice",
+    "Social companionship (Premium Chinese)",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c2f.wav"
+   ]
+  },
+  {
+   "voice": "longhuohuo_v3.1",
+   "cells": [
+    "**Name**: Longhuohuo\\_v3.1 **voice parameter**:  longhuohuo\\_v3.1",
+    "Male",
+    "Playful young boy voice",
+    "Character voice",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c28.wav"
+   ]
+  },
+  {
+   "voice": "longyingtao_v3.1",
+   "cells": [
+    "**Name**: Longyingtao\\_v3.1 **voice parameter**:  longyingtao\\_v3.1",
+    "Female",
+    "Gentle and composed female voice",
+    "Customer service",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c2e.wav"
+   ]
+  },
+  {
+   "voice": "longanya_v3.1",
+   "cells": [
+    "**Name**: Longanya\\_v3.1 **voice parameter**:  longanya\\_v3.1",
+    "Female",
+    "Elegant and refined female voice",
+    "Social companionship",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c2d.wav"
+   ]
+  },
+  {
+   "voice": "longwan_v3.1",
+   "cells": [
+    "**Name**: Longwan\\_v3.1 **voice parameter**:  longwan\\_v3.1",
+    "Female",
+    "Delicate and soft female voice",
+    "Social companionship",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c2c.wav"
+   ]
+  },
+  {
+   "voice": "longxing_v3.1",
+   "cells": [
+    "**Name**: Longxing\\_v3.1 **voice parameter**:  longxing\\_v3.1",
+    "Female",
+    "Gentle girl-next-door female voice",
+    "Social companionship",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c23.wav"
+   ]
+  },
+  {
+   "voice": "longhua_v3.1",
+   "cells": [
+    "**Name**: Longhua\\_v3.1 **voice parameter**:  longhua\\_v3.1",
+    "Female",
+    "Energetic and sweet female voice",
+    "Social companionship",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c22.wav"
+   ]
+  },
+  {
+   "voice": "longhan_v3.1",
+   "cells": [
+    "**Name**: Longhan\\_v3.1 **voice parameter**:  longhan\\_v3.1",
+    "Male",
+    "Warm and devoted male voice",
+    "Social companionship",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c21.wav"
+   ]
+  },
+  {
+   "voice": "longanzhi_v3.1",
+   "cells": [
+    "**Name**: Longanzhi\\_v3.1 **voice parameter**:  longanzhi\\_v3.1",
+    "Male",
+    "Wise and mature young male voice",
+    "Social companionship",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c20.wav"
+   ]
+  },
+  {
+   "voice": "longzhe_v3.1",
+   "cells": [
+    "**Name**: Longzhe\\_v3.1 **voice parameter**:  longzhe\\_v3.1",
+    "Male",
+    "Stiff but warm-hearted male voice",
+    "Social companionship",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c27.wav"
+   ]
+  },
+  {
+   "voice": "longanyang_v3.1",
+   "cells": [
+    "**Name**: Longanyang\\_v3.1 **voice parameter**:  longanyang\\_v3.1",
+    "Male",
+    "Sunny young man",
+    "Social companionship (benchmark voice)",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c26.wav"
+   ]
+  },
+  {
+   "voice": "libai_v3.1",
+   "cells": [
+    "**Name**: libai\\_v3.1 **voice parameter**:  libai\\_v3.1",
+    "Male",
+    "Ancient poet-style male",
+    "Poetry recitation",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c25.wav"
+   ]
+  },
+  {
+   "voice": "longling_v3.1",
+   "cells": [
+    "**Name**: longling\\_v3.1 **voice parameter**:  longling\\_v3.1",
+    "Female",
+    "Childlike, deadpan female",
+    "Child voice",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c24.wav"
+   ]
+  },
+  {
+   "voice": "longniuniu_v3.1",
+   "cells": [
+    "**Name**: longniuniu\\_v3.1 **voice parameter**:  longniuniu\\_v3.1",
+    "Male",
+    "Sunny boy voice",
+    "Consumer Electronics-Children's Audio Book",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c3b.wav"
+   ]
+  },
+  {
+   "voice": "longshanshan_v3.1",
+   "cells": [
+    "**Name**: longshanshan\\_v3.1 **voice parameter**:  longshanshan\\_v3.1",
+    "Male",
+    "Dramatic child voice",
+    "Consumer Electronics-Children's Audio Book",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c3a.wav"
+   ]
+  },
+  {
+   "voice": "longpaopao_v3.1",
+   "cells": [
+    "**Name**: longpaopao\\_v3.1 **voice parameter**:  longpaopao\\_v3.1",
+    "Female",
+    "Floating bubble voice",
+    "Consumer Electronics-Kids",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c39.wav"
+   ]
+  },
+  {
+   "voice": "loongstella_v3.1",
+   "cells": [
+    "**Name**: loongstella\\_v3.1 **voice parameter**:  loongstella\\_v3.1",
+    "Female",
+    "Smart and crisp female",
+    "News broadcast",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c38.wav"
+   ]
+  },
+  {
+   "voice": "longyuan_v3.1",
+   "cells": [
+    "**Name**: longyuan\\_v3.1 **voice parameter**:  longyuan\\_v3.1",
+    "Female",
+    "Warm and soothing female",
+    "Audio book",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c3f.wav"
+   ]
+  },
+  {
+   "voice": "longmiao_v3.1",
+   "cells": [
+    "**Name**: longmiao\\_v3.1 **voice parameter**:  longmiao\\_v3.1",
+    "Female",
+    "Expressive female with varied intonation",
+    "Audio book",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c3e.wav"
+   ]
+  },
+  {
+   "voice": "longsanshu_v3.1",
+   "cells": [
+    "**Name**: longsanshu\\_v3.1 **voice parameter**:  longsanshu\\_v3.1",
+    "Male",
+    "A steady, richly textured male voice",
+    "Audio book",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c3d.wav"
+   ]
+  },
+  {
+   "voice": "longanli_v3.1",
+   "cells": [
+    "**Name**: longanli\\_v3.1 **voice parameter**:  longanli\\_v3.1",
+    "Female",
+    "A crisp and composed female voice",
+    "Voice assistant",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c3c.wav"
+   ]
+  },
+  {
+   "voice": "longanwen_v3.1",
+   "cells": [
+    "**Name**: longanwen\\_v3.1 **voice parameter**:  longanwen\\_v3.1",
+    "Female",
+    "An elegant and intellectual female voice",
+    "Voice assistant",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c33.wav"
+   ]
+  },
+  {
+   "voice": "longanlang_v3.1",
+   "cells": [
+    "**Name**: longanlang\\_v3.1 **voice parameter**:  longanlang\\_v3.1",
+    "Male",
+    "A fresh and crisp male voice",
+    "Voice assistant",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c32.wav"
+   ]
+  },
+  {
+   "voice": "longxiaoxia_v3.1",
+   "cells": [
+    "**Name**: longxiaoxia\\_v3.1 **voice parameter**:  longxiaoxia\\_v3.1",
+    "Female",
+    "A steady and authoritative female voice",
+    "Voice assistant",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c31.wav"
+   ]
+  },
+  {
+   "voice": "longanchong_v3.1",
+   "cells": [
+    "**Name**: longanchong\\_v3.1 **voice parameter**:  longanchong\\_v3.1",
+    "Male",
+    "An impassioned, sales-driven male voice",
+    "Live Selling",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm-cn/common/audios/6a4b3c2d1e0f9c30.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-zora_bg",
+   "cells": [
+    "**Voice name**: Zora **Local name**: Зора **voice parameter**: `qwen-audio-3.1-tts-flash-zora_bg`",
+    "Bulgarian",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f932c.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-linde_nl",
+   "cells": [
+    "**Voice name**: Linde **Local name**: Linde **voice parameter**: `qwen-audio-3.1-tts-flash-linde_nl`",
+    "Dutch",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9323.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-hajnal_hu",
+   "cells": [
+    "**Voice name**: Hajnal **Local name**: Hajnal **voice parameter**: `qwen-audio-3.1-tts-flash-hajnal_hu`",
+    "Hungarian",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9322.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-senin_ro",
+   "cells": [
+    "**Voice name**: Senin **Local name**: Senin **voice parameter**: `qwen-audio-3.1-tts-flash-senin_ro`",
+    "Romanian",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9321.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-birk_da",
+   "cells": [
+    "**Voice name**: Birk **Local name**: Birk **voice parameter**: `qwen-audio-3.1-tts-flash-birk_da`",
+    "Danish",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9320.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-lipa_hr",
+   "cells": [
+    "**Voice name**: Lipa **Local name**: Lipa **voice parameter**: `qwen-audio-3.1-tts-flash-lipa_hr`",
+    "Croatian",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9327.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-avgi_el",
+   "cells": [
+    "**Voice name**: Avgi **Local name**: Αυγή **voice parameter**: `qwen-audio-3.1-tts-flash-avgi_el`",
+    "Greek",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9326.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-jitrenka_cs",
+   "cells": [
+    "**Voice name**: Jitřenka **Local name**: Jitřenka **voice parameter**: `qwen-audio-3.1-tts-flash-jitrenka_cs`",
+    "Czech",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9325.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-solglimt_nn",
+   "cells": [
+    "**Voice name**: Solglimt **Local name**: Solglimt **voice parameter**: `qwen-audio-3.1-tts-flash-solglimt_nn`",
+    "Norwegian",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9324.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-glimma_sv",
+   "cells": [
+    "**Voice name**: Glimma **Local name**: Glimma **voice parameter**: `qwen-audio-3.1-tts-flash-glimma_sv`",
+    "Swedish",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f933b.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-svar_hi",
+   "cells": [
+    "**Voice name**: Svar **Local name**: स्वर **voice parameter**: `qwen-audio-3.1-tts-flash-svar_hi`",
+    "Hindi",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f933a.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-iskra_sk",
+   "cells": [
+    "**Voice name**: Iskra **Local name**: Iskra **voice parameter**: `qwen-audio-3.1-tts-flash-iskra_sk`",
+    "Slovak",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9339.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-aava_fi",
+   "cells": [
+    "**Voice name**: Aava **Local name**: Aava **voice parameter**: `qwen-audio-3.1-tts-flash-aava_fi`",
+    "Finnish",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9338.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-sahar_ur",
+   "cells": [
+    "**Voice name**: Sahar **Local name**: سحر **voice parameter**: `qwen-audio-3.1-tts-flash-sahar_ur`",
+    "Urdu",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f933f.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-jasna_sr",
+   "cells": [
+    "**Voice name**: Jasna **Local name**: Јасна **voice parameter**: `qwen-audio-3.1-tts-flash-jasna_sr`",
+    "Serbian",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f933e.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-brisa_es_mx",
+   "cells": [
+    "**Voice name**: Brisa **Local name**: Brisa **voice parameter**: `qwen-audio-3.1-tts-flash-brisa_es_mx`",
+    "Mexican Spanish",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f933d.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-ausra_lt",
+   "cells": [
+    "**Voice name**: Ausra **Local name**: Aušra **voice parameter**: `qwen-audio-3.1-tts-flash-ausra_lt`",
+    "Lithuanian",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f933c.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-rasa_lv",
+   "cells": [
+    "**Voice name**: Rasa **Local name**: Rasa **voice parameter**: `qwen-audio-3.1-tts-flash-rasa_lv`",
+    "Latvian",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9333.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-deniz_tr",
+   "cells": [
+    "**Voice name**: Deniz **Local name**: Deniz **voice parameter**: `qwen-audio-3.1-tts-flash-deniz_tr`",
+    "Turkish",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9332.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-ava_fa",
+   "cells": [
+    "**Voice name**: Ava **Local name**: آوا **voice parameter**: `qwen-audio-3.1-tts-flash-ava_fa`",
+    "Persian",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9331.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-or_he",
+   "cells": [
+    "**Voice name**: Or **Local name**: אור **voice parameter**: `qwen-audio-3.1-tts-flash-or_he`",
+    "Hebrew",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9330.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-ayalguu_mn",
+   "cells": [
+    "**Voice name**: Ayalguu **Local name**: Аялгуу **voice parameter**: `qwen-audio-3.1-tts-flash-ayalguu_mn`",
+    "Mongolian",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9337.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-zarja_sl",
+   "cells": [
+    "**Voice name**: Zarja **Local name**: Zarja **voice parameter**: `qwen-audio-3.1-tts-flash-zarja_sl`",
+    "Slovenian",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9336.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-ishiq_az",
+   "cells": [
+    "**Voice name**: Ishiq **Local name**: İşıq **voice parameter**: `qwen-audio-3.1-tts-flash-ishiq_az`",
+    "Azerbaijani",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9335.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-zorza_pl",
+   "cells": [
+    "**Voice name**: Zorza **Local name**: Zorza **voice parameter**: `qwen-audio-3.1-tts-flash-zorza_pl`",
+    "Polish",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9334.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-alba_ca",
+   "cells": [
+    "**Voice name**: Alba **Local name**: Alba **voice parameter**: `qwen-audio-3.1-tts-flash-alba_ca`",
+    "Catalan",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f934b.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-romduol_km",
+   "cells": [
+    "**Voice name**: Romduol **Local name**: រំដួល **voice parameter**: `qwen-audio-3.1-tts-flash-romduol_km`",
+    "Khmer",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f934a.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-aurora_pt_br",
+   "cells": [
+    "**Voice name**: Aurora **Local name**: Aurora **voice parameter**: `qwen-audio-3.1-tts-flash-aurora_pt_br`",
+    "Brazilian Portuguese",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9349.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-dao_lo",
+   "cells": [
+    "**Voice name**: Dao **Local name**: ດາວ **voice parameter**: `qwen-audio-3.1-tts-flash-dao_lo`",
+    "Lao",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9348.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-tsiskari_ka",
+   "cells": [
+    "**Voice name**: Tsiskari **Local name**: ცისკარი **voice parameter**: `qwen-audio-3.1-tts-flash-tsiskari_ka`",
+    "Georgian",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f934f.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-lente_af",
+   "cells": [
+    "**Voice name**: Lente **Local name**: Lente **voice parameter**: `qwen-audio-3.1-tts-flash-lente_af`",
+    "Afrikaans",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f934e.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-kiran_ne",
+   "cells": [
+    "**Voice name**: Kiran **Local name**: किरण **voice parameter**: `qwen-audio-3.1-tts-flash-kiran_ne`",
+    "Nepali",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f934d.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-zorka_be",
+   "cells": [
+    "**Voice name**: Zorka **Local name**: Зорка **voice parameter**: `qwen-audio-3.1-tts-flash-zorka_be`",
+    "Belarusian",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f934c.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-nilaav_ml",
+   "cells": [
+    "**Voice name**: Nilaav **Local name**: നിലാവ് **voice parameter**: `qwen-audio-3.1-tts-flash-nilaav_ml`",
+    "Malayalam",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9343.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-staer_lb",
+   "cells": [
+    "**Voice name**: Staer **Local name**: Stär **voice parameter**: `qwen-audio-3.1-tts-flash-staer_lb`",
+    "Luxembourgish",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9342.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-drita_sq",
+   "cells": [
+    "**Voice name**: Drita **Local name**: Drita **voice parameter**: `qwen-audio-3.1-tts-flash-drita_sq`",
+    "Albanian",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9341.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-nila_ta",
+   "cells": [
+    "**Voice name**: Nila **Local name**: நிலா **voice parameter**: `qwen-audio-3.1-tts-flash-nila_ta`",
+    "Tamil",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9340.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-aruna_si",
+   "cells": [
+    "**Voice name**: Aruna **Local name**: අරුණ **voice parameter**: `qwen-audio-3.1-tts-flash-aruna_si`",
+    "Sinhala",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9347.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-vennela_te",
+   "cells": [
+    "**Voice name**: Vennela **Local name**: వెన్నెల **voice parameter**: `qwen-audio-3.1-tts-flash-vennela_te`",
+    "Telugu",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9346.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-sade_et",
+   "cells": [
+    "**Voice name**: Sade **Local name**: Säde **voice parameter**: `qwen-audio-3.1-tts-flash-sade_et`",
+    "Estonian",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9345.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-bituon_ceb",
+   "cells": [
+    "**Voice name**: Bituon **Local name**: Bituon **voice parameter**: `qwen-audio-3.1-tts-flash-bituon_ceb`",
+    "Cebuano",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9344.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-vedrina_bs",
+   "cells": [
+    "**Voice name**: Vedrina **Local name**: Vedrina **voice parameter**: `qwen-audio-3.1-tts-flash-vedrina_bs`",
+    "Bosnian",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f935b.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-layaung_my",
+   "cells": [
+    "**Voice name**: LaYaung **Local name**: လရောင် **voice parameter**: `qwen-audio-3.1-tts-flash-layaung_my`",
+    "Burmese",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f935a.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-luys_hy",
+   "cells": [
+    "**Voice name**: Luys **Local name**: Լույս **voice parameter**: `qwen-audio-3.1-tts-flash-luys_hy`",
+    "Armenian",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9359.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-lumen_la",
+   "cells": [
+    "**Voice name**: Lumen **Local name**: Lumen **voice parameter**: `qwen-audio-3.1-tts-flash-lumen_la`",
+    "Latin",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9358.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-birta_is",
+   "cells": [
+    "**Voice name**: Birta **Local name**: Birta **voice parameter**: `qwen-audio-3.1-tts-flash-birta_is`",
+    "Icelandic",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f935f.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-zerniq_mt",
+   "cells": [
+    "**Voice name**: Zerniq **Local name**: Żerniq **voice parameter**: `qwen-audio-3.1-tts-flash-zerniq_mt`",
+    "Maltese",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f935e.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-nuru_sw",
+   "cells": [
+    "**Voice name**: Nuru **Local name**: Nuru **voice parameter**: `qwen-audio-3.1-tts-flash-nuru_sw`",
+    "Swahili",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f935d.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-arai_kk",
+   "cells": [
+    "**Voice name**: Arai **Local name**: Арай **voice parameter**: `qwen-audio-3.1-tts-flash-arai_kk`",
+    "Kazakh",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f935c.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-zetwal_crs",
+   "cells": [
+    "**Voice name**: Zetwal **Local name**: Zetwal **voice parameter**: `qwen-audio-3.1-tts-flash-zetwal_crs`",
+    "Seychellois Creole",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9353.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-zoria_uk",
+   "cells": [
+    "**Voice name**: Zoria **Local name**: Зоря **voice parameter**: `qwen-audio-3.1-tts-flash-zoria_uk`",
+    "Ukrainian",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamp: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9352.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-nagi_ja",
+   "cells": [
+    "**Voice name**: Nagi **Local name**: 凪 **voice parameter**: `qwen-audio-3.1-tts-flash-nagi_ja`",
+    "Japanese",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamps: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9073.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-haneul_ko",
+   "cells": [
+    "**Voice name**: Haneul **Local name**: 하늘 **voice parameter**: `qwen-audio-3.1-tts-flash-haneul_ko`",
+    "Korean",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamps: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f907d.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-aube_fr",
+   "cells": [
+    "**Voice name**: Aube **Local name**: Aube **voice parameter**: `qwen-audio-3.1-tts-flash-aube_fr`",
+    "French",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamps: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9072.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-lerche_de",
+   "cells": [
+    "**Voice name**: Lerche **Local name**: Lerche **voice parameter**: `qwen-audio-3.1-tts-flash-lerche_de`",
+    "German",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamps: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9071.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-veter_ru",
+   "cells": [
+    "**Voice name**: Veter **Local name**: Ветер **voice parameter**: `qwen-audio-3.1-tts-flash-veter_ru`",
+    "Russian",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamps: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9070.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-rugiada_it",
+   "cells": [
+    "**Voice name**: Rugiada **Local name**: Rugiada **voice parameter**: `qwen-audio-3.1-tts-flash-rugiada_it`",
+    "Italian",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamps: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9077.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-albor_es",
+   "cells": [
+    "**Voice name**: Albor **Local name**: Albor **voice parameter**: `qwen-audio-3.1-tts-flash-albor_es`",
+    "Spanish",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamps: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f918b.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-farol_pt",
+   "cells": [
+    "**Voice name**: Farol **Local name**: Farol **voice parameter**: `qwen-audio-3.1-tts-flash-farol_pt`",
+    "Portuguese",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamps: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9075.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-naseem_ar",
+   "cells": [
+    "**Voice name**: Naseem **Local name**: نسيم **voice parameter**: `qwen-audio-3.1-tts-flash-naseem_ar`",
+    "Arabic",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamps: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9076.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-embun_id",
+   "cells": [
+    "**Voice name**: Embun **Local name**: Embun **voice parameter**: `qwen-audio-3.1-tts-flash-embun_id`",
+    "Indonesian",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamps: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9074.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-may_vi",
+   "cells": [
+    "**Voice name**: May **Local name**: Mây **voice parameter**: `qwen-audio-3.1-tts-flash-may_vi`",
+    "Vietnamese",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamps: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f918a.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-bayu_ms",
+   "cells": [
+    "**Voice name**: Bayu **Local name**: Bayu **voice parameter**: `qwen-audio-3.1-tts-flash-bayu_ms`",
+    "Malay",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamps: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9188.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-sailom_th",
+   "cells": [
+    "**Voice name**: Sailom **Local name**: สายลม **voice parameter**: `qwen-audio-3.1-tts-flash-sailom_th`",
+    "Thai",
+    "Male",
+    "SSML: Supported Instruction control: Supported Timestamps: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f918f.wav"
+   ]
+  },
+  {
+   "voice": "qwen-audio-3.1-tts-flash-hiraya_tl",
+   "cells": [
+    "**Voice name**: Hiraya **Local name**: Hiraya **voice parameter**: `qwen-audio-3.1-tts-flash-hiraya_tl`",
+    "Filipino (Tagalog)",
+    "Female",
+    "SSML: Supported Instruction control: Supported Timestamps: Supported",
+    ""
+   ],
+   "wavs": [
+    "https://g-adoc.alcasset.com/media/maas_docs/sfm/common/audios/6a4b3c2d1e0f9189.wav"
+   ]
+  }
+ ]
+}

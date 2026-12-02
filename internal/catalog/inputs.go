@@ -37,6 +37,10 @@ type ImageInputs struct {
 	RefDurations []float64 `json:"ref_durations,omitempty"`
 	// FrameDurations are the same for a video made from frames.
 	FrameDurations []float64 `json:"frame_durations,omitempty"`
+	// Of a voice: NeedsAudio, a picture goes only beside a sound; Alone, a
+	// picture goes only without sounds (References).
+	NeedsAudio bool `json:"needs_audio,omitempty"`
+	Alone      bool `json:"alone,omitempty"`
 }
 
 // ClipInputs are the attached videos or sounds of a run.
@@ -52,6 +56,9 @@ type ClipInputs struct {
 	// Durations are the only lengths the model adds to a source, or to a
 	// video of its own it continues; nil when it adds any it lists.
 	Durations []float64 `json:"durations,omitempty"`
+	// Experimental: no run has shown yet that the model takes these
+	// (References.Experimental).
+	Experimental bool `json:"experimental,omitempty"`
 }
 
 // Span is a range of seconds; 0 is no bound.
@@ -83,14 +90,21 @@ func InputsOf(m Model, of Offer) Inputs {
 	var in Inputs
 
 	img := ImageInputs{}
-	if p, ok := of.Params[referencesParam]; ok && p.Type == Range && p.Max != nil {
+	p, own := of.Params[referencesParam]
+	own = own && p.Type == Range && p.Max != nil
+	if own {
 		img.Refs = int(*p.Max)
 		if p.Min != nil {
 			img.Min = int(*p.Min)
 		}
 	}
 	if m.Kind == Video && takes("image") {
-		img.Refs = refs.Image
+		// A video offer that lists input_references, as a hand-written one
+		// may, says its own count: SpaceXSI takes 14 for Grok Imagine Video
+		// 1.5, where OpenRouter's offer of the same model takes frames only.
+		if !own {
+			img.Refs = refs.Image
+		}
 		if img.Refs > 0 {
 			img.RefDurations = refs.ImageDurations
 		}
@@ -103,6 +117,10 @@ func InputsOf(m Model, of Offer) Inputs {
 		if refs.FrameRequired && img.Frames > 0 {
 			img.Min = 1
 		}
+	} else if m.Kind == Speech && takes("image") {
+		// OpenRouter's speech list says a voice model takes a picture and
+		// not how many; the overlay says (docs/design.md, Voice).
+		img.Refs, img.NeedsAudio, img.Alone = refs.Image, refs.ImageNeedsAudio, refs.ImageAlone
 	} else if refs.Image > 0 && refs.Image < img.Refs {
 		// The maker takes fewer than OpenRouter lists.
 		img.Refs = refs.Image
@@ -129,6 +147,7 @@ func InputsOf(m Model, of Offer) Inputs {
 	}
 	if refs.Audio > 0 && takes("audio") {
 		in.Audio = clipInputs(refs.Audio, refs.AudioClip)
+		in.Audio.Experimental = refs.Experimental
 	}
 	in.Files = refs.Files
 	return in
@@ -231,6 +250,10 @@ func (in Inputs) Check(kind Kind, c Count) error {
 		return fmt.Errorf("frames and references do not go together: OpenRouter keeps the frames and drops the rest")
 	case in.Files > 0 && c.Images+c.Videos+c.Audio > in.Files:
 		return fmt.Errorf("at most %d files in all, and %d are attached", in.Files, c.Images+c.Videos+c.Audio)
+	case c.Images > 0 && img.NeedsAudio && c.Audio == 0:
+		return fmt.Errorf("a picture goes with a sound of the voice, not alone")
+	case c.Images > 0 && img.Alone && c.Audio > 0:
+		return fmt.Errorf("a picture or sounds of the voice, not both")
 	}
 	if d := in.Durations(c); kind == Video && d != nil && len(d) == 0 {
 		return fmt.Errorf("these files together leave no length the model makes")

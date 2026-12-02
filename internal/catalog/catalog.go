@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package catalog keeps the models framy can run and the offers they come in.
-// Three sources feed it: what OpenRouter publishes, what catalog/openai.yaml
-// and catalog/gemini.yaml describe by hand in the same form, and what
-// catalog/overlay.yaml adds on top, which no API says. Build turns them into
+// Three sources feed it: what OpenRouter publishes, what catalog/openai.yaml,
+// catalog/gemini.yaml and catalog/xai.yaml describe by hand in the same form,
+// and what catalog/overlay.yaml adds on top, which no API says. Build turns them into
 // one Snapshot; the store saves it and disables what left.
 package catalog
 
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -20,15 +21,34 @@ type Kind string
 const (
 	Image Kind = "image"
 	Video Kind = "video"
+	// Speech is a voice read from a text (docs/design.md, Voice). It runs
+	// on the site, the Mini App and the CLI; the Telegram bot and chats
+	// never offer it (OfKinds).
+	Speech Kind = "speech"
 )
 
-func (k Kind) valid() bool { return k == Image || k == Video }
+func (k Kind) valid() bool { return k == Image || k == Video || k == Speech }
+
+// OfKinds keeps the models of the given kinds, for a surface that runs only
+// those: the bot and the chats run images and videos and never a voice.
+func OfKinds(models []Model, kinds ...Kind) []Model {
+	out := make([]Model, 0, len(models))
+	for _, m := range models {
+		if slices.Contains(kinds, m.Kind) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
 
 // Providers a person can connect. An offer's id is "<provider>:<model id>".
 const (
 	OpenRouter = "openrouter"
 	OpenAI     = "openai"
 	Gemini     = "gemini"
+	// XAI is SpaceXSI's API (api.x.ai), xAI before its renames; the code
+	// and the logs keep the API's old name.
+	XAI = "xai"
 )
 
 // ProviderName is how people see a provider: on the site, in the bot and in
@@ -43,13 +63,15 @@ func ProviderName(provider string) string {
 		return "OpenAI"
 	case Gemini:
 		return "AI Studio"
+	case XAI:
+		return "SpaceXSI"
 	}
 	return provider
 }
 
 // makers names the company behind a direct provider's models, for a model
 // OpenRouter does not carry and the overlay does not name.
-var makers = map[string]string{OpenAI: "OpenAI", Gemini: "Google"}
+var makers = map[string]string{OpenAI: "OpenAI", Gemini: "Google", XAI: "SpaceXSI"}
 
 // OfferID is the offer's key in the catalog and in jobs.
 func OfferID(provider, providerModelID string) string {
@@ -90,6 +112,17 @@ type Param struct {
 	// rather than as a field of the request. The overlay supplies its values,
 	// since OpenRouter lists only the names.
 	Passthrough bool `json:"passthrough,omitempty" yaml:"-"`
+	// Refused are the values a text setting does not take, as the overlay
+	// excludes them: a free-text voice id of Seed Audio named after a real
+	// actor (Seed-TTS lists the same ids, and the overlay leaves them out of
+	// its enum). A value matches whatever its case and the spaces around it
+	// (RefusedText).
+	Refused []any `json:"refused,omitempty" yaml:"-"`
+	// Required, where a hand-written descriptor says so, is a setting a run
+	// cannot go without and that has no default to fall back on: Gemini's
+	// voice, since Gemini has no voice of its own to speak with. A run that
+	// leaves it out is refused when it is created, never in the worker.
+	Required bool `json:"required,omitempty" yaml:"required,omitempty"`
 }
 
 // Parameter types. Text exists only for pass-through settings such as a
@@ -102,6 +135,9 @@ const (
 )
 
 func (p Param) validate(name string, allowText bool) error {
+	if p.Required && p.Default != nil {
+		return fmt.Errorf("parameter %s: a required setting has no default", name)
+	}
 	switch p.Type {
 	case Enum:
 		if len(p.Values) == 0 {
@@ -128,6 +164,32 @@ func (p Param) validate(name string, allowText bool) error {
 		return fmt.Errorf("parameter %s: unknown type %q", name, p.Type)
 	}
 	return nil
+}
+
+// RefusedText is the first setting among settings whose text value the
+// offer, or one of its routes, refuses (Param.Refused), and that value; ""
+// when none is.
+func RefusedText(of Offer, settings map[string]any) (string, string) {
+	for _, name := range slices.Sorted(maps.Keys(settings)) {
+		s, ok := settings[name].(string)
+		if !ok {
+			continue
+		}
+		for _, params := range allParams(&of) {
+			if p, ok := params[name]; ok && p.Type == Text && p.refuses(s) {
+				return name, s
+			}
+		}
+	}
+	return "", ""
+}
+
+func (p Param) refuses(s string) bool {
+	s = strings.ToLower(strings.TrimSpace(s))
+	return slices.ContainsFunc(p.Refused, func(x any) bool {
+		v, ok := x.(string)
+		return ok && strings.ToLower(strings.TrimSpace(v)) == s
+	})
 }
 
 // without returns p with the given enum values removed. Values compare as
@@ -162,6 +224,28 @@ type Price struct {
 	Variant  string  `json:"variant,omitempty" yaml:"variant,omitempty"`
 }
 
+// DatedPrice is a line of a hand-written offer's rates with the day it is
+// billed from: the descriptor's own line has none, and a dated value of it
+// has the day the provider changes the rate (catalog/gemini.yaml: Google
+// doubles Gemini 3.8 TTS on 1 January 2027).
+type DatedPrice struct {
+	// From is the first day of the rate, YYYY-MM-DD, from midnight UTC;
+	// empty for the line the descriptor starts with.
+	From string `json:"from,omitempty"`
+	Price
+}
+
+// fromTime is the moment the line is billed from, zero for the first one
+// and for a day that does not parse (pricesDuring counts such a line toward
+// the dearest on its own).
+func (d DatedPrice) fromTime() time.Time {
+	t, err := time.Parse(time.DateOnly, d.From)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
+}
+
 // Route is a place an offer's request can go. OpenRouter routes an image model
 // to one of several upstream providers, each with its own parameters and
 // price; a video model and a direct provider have one route.
@@ -177,6 +261,13 @@ type Route struct {
 	Params      map[string]Param `json:"params,omitempty"`
 	Passthrough []string         `json:"passthrough,omitempty"`
 	Prices      []Price          `json:"prices,omitempty"`
+	// Schedule is every line of a hand-written offer whose rates change on
+	// a day, each value with the day it is billed from, in order; empty for
+	// any other route. Prices are then the rates in force when the snapshot
+	// was built, and PricedAt and PricedDuring read the schedule, so a run
+	// is priced at the rate of its own time, also between midnight and the
+	// next sync.
+	Schedule []DatedPrice `json:"schedule,omitempty"`
 	// SKUs is OpenRouter's pricing_skus of a video model, kept as published:
 	// the units are not documented, and the estimate reads them.
 	SKUs map[string]string `json:"skus,omitempty"`
@@ -236,6 +327,70 @@ func (of Offer) FreeRoute(now time.Time, images, results int) (Route, bool) {
 		}
 	}
 	return Route{}, false
+}
+
+// PricedAt is the offer with each route's prices those in force at t.
+func (of Offer) PricedAt(t time.Time) Offer { return of.PricedDuring(t, t) }
+
+// PricedDuring is the offer with, on each line of a route, the dearest rate
+// in force at any moment from a to b: a run is billed by the provider at
+// the moment its request arrives, which framy knows only to lie between
+// the two, so a change of rate in between never makes its cost come out
+// low. An offer without a schedule is returned as it is.
+func (of Offer) PricedDuring(a, b time.Time) Offer {
+	if !slices.ContainsFunc(of.Routes, func(r Route) bool { return len(r.Schedule) > 0 }) {
+		return of
+	}
+	if b.Before(a) {
+		a, b = b, a
+	}
+	of.Routes = slices.Clone(of.Routes)
+	for i, r := range of.Routes {
+		if len(r.Schedule) > 0 {
+			of.Routes[i].Prices = pricesDuring(r.Schedule, a, b)
+		}
+	}
+	return of
+}
+
+// pricesDuring reads a schedule: for each line, in the order the lines
+// first appear, the dearest of the value in force at a and of every value
+// that starts after a and by b.
+func pricesDuring(schedule []DatedPrice, a, b time.Time) []Price {
+	type line struct{ billable, unit, variant string }
+	var order []line
+	at := map[line]DatedPrice{}
+	dearest := map[line]float64{}
+	for _, d := range schedule {
+		k := line{d.Billable, d.Unit, d.Variant}
+		cur, seen := at[k]
+		if !seen {
+			order = append(order, k)
+		}
+		if _, err := time.Parse(time.DateOnly, d.From); d.From != "" && err != nil {
+			// A day that does not parse (only a row saved by hand could
+			// hold one) counts toward the dearest whatever its place.
+			dearest[k] = max(dearest[k], d.CostUSD)
+			continue
+		}
+		from := d.fromTime()
+		switch {
+		case !from.After(a):
+			// In force at a, unless a later value already is.
+			if !seen || !cur.fromTime().After(from) {
+				at[k] = d
+			}
+		case !from.After(b):
+			dearest[k] = max(dearest[k], d.CostUSD)
+		}
+	}
+	out := make([]Price, 0, len(order))
+	for _, k := range order {
+		// Every line starts undated (the descriptor's check), so a value is
+		// in force at a.
+		out = append(out, Price{Billable: k.billable, Unit: k.unit, Variant: k.variant, CostUSD: max(dearest[k], at[k].CostUSD)})
+	}
+	return out
 }
 
 // Discounted reports whether d is a discount framy believes: above zero and
@@ -303,6 +458,16 @@ type References struct {
 	// the maker makes those at fewer lengths than from words: Gemini Omni 1.2
 	// at 3 to 10 s, where words go to 15.
 	FrameDurations []float64 `json:"frame_durations,omitempty" yaml:"frame_durations,omitempty"`
+	// Of a voice model (docs/design.md, Voice): ImageNeedsAudio, a picture
+	// goes only beside a sound, as HeyGen Voice's scene image sets the room
+	// a cloned voice speaks in; ImageAlone, a picture goes only without
+	// sounds, as Seed Audio designs a voice from a picture alone.
+	ImageNeedsAudio bool `json:"image_needs_audio,omitempty" yaml:"image_needs_audio,omitempty"`
+	ImageAlone      bool `json:"image_alone,omitempty" yaml:"image_alone,omitempty"`
+	// Experimental: OpenRouter lists the references, and no run has shown
+	// that the upstream takes them, as Qwen3-TTS on Together (2 December
+	// 2026). The picker says so.
+	Experimental bool `json:"experimental,omitempty" yaml:"experimental,omitempty"`
 }
 
 // Clip bounds the attached videos or sounds of one run: the seconds and the
@@ -418,7 +583,35 @@ type PriceHints struct {
 	// do not: HeyGen Video's are "Video Output (over 15 s)" on OpenRouter's
 	// page. Without it a long SKU stays a maybe.
 	Long *LongRate `json:"long,omitempty" yaml:"long"`
+	// Units says what a voice model's rates are per, by billable, where
+	// the shape of OpenRouter's two rates would read otherwise
+	// (speechPrices): Fish bills a UTF-8 byte of the text, so a Cyrillic
+	// letter costs two. Build writes them on the offer's prices.
+	Units map[string]string `json:"-" yaml:"units"`
+	// AudioTokensPerSecond is how many tokens a second of speech takes, for
+	// a voice model billed in audio tokens: Gemini's 25.
+	AudioTokensPerSecond float64 `json:"audio_tokens_per_second,omitempty" yaml:"audio_tokens_per_second"`
 }
+
+// Billables and units of a voice model's prices. OpenRouter lists a speech
+// model's rates as a prompt and a completion rate and does not say per
+// what (2 December 2026); its guide does: a character of the text for most,
+// a token of the text and of the audio for Gemini, a second of the audio
+// for Seed Audio. The sync writes them so (speechPrices), and the overlay
+// says otherwise where a maker bills another way (PriceHints.Units).
+const (
+	InputText     = "input_text"
+	OutputAudio   = "output_audio"
+	UnitCharacter = "character"
+	UnitByte      = "byte"
+	UnitToken     = "token"
+	UnitSecond    = "second"
+	// UnitCharacterCJK2 is a character, a Han ideograph counted as two, as
+	// Alibaba bills Qwen and BytePlus billed Seed-TTS 2.0 (kana, Hangul and
+	// every other character once). Where a maker's rule is not known for
+	// sure it errs on the dear side.
+	UnitCharacterCJK2 = "character_cjk2"
+)
 
 // LongRate is when a video is billed at its long rate.
 type LongRate struct {
@@ -461,7 +654,65 @@ type Traits struct {
 	// model that would share one with another and does not keep it (shortIDs)
 	// has none, which Build marks as the id itself.
 	ShortID string `json:"short_id,omitempty"`
+	// Mark is the site's mark for the model where it is not its maker's
+	// (the overlay's mark), kept with the traits so it needs no column.
+	Mark string `json:"mark,omitempty"`
+	// Speaking is what the overlay knows of a voice model.
+	Speaking *Speaking `json:"speaking,omitempty"`
 }
+
+// Speaking is what the overlay knows of a text-to-speech model and no API
+// says (docs/design.md, Voice).
+type Speaking struct {
+	// Languages are those the model speaks, as BCP 47 primary language
+	// subtags (en, uk, yue), from the maker's own list: OpenRouter documents
+	// a languages field on its speech models and serves none (2 December
+	// 2026). Empty when the maker publishes no list.
+	Languages []string `json:"languages,omitempty" yaml:"languages"`
+	// LanguageFrom is how the model takes the language: LanguageText,
+	// LanguageVoice or LanguageSetting.
+	LanguageFrom string `json:"language_from,omitempty" yaml:"language_from"`
+	// MaxChars is the longest text one run takes, and MaxSeconds the
+	// longest voice it makes, where the maker caps them.
+	MaxChars   int     `json:"max_chars,omitempty" yaml:"max_chars"`
+	MaxSeconds float64 `json:"max_seconds,omitempty" yaml:"max_seconds"`
+	// ModelPicksLength: the length of the voice does not follow from the
+	// text, as Seed Audio's prompt describes a scene, so a voice billed by
+	// its length is priced "up to" MaxSeconds, which it then needs.
+	ModelPicksLength bool `json:"model_picks_length,omitempty" yaml:"model_picks_length"`
+}
+
+// SpeechTextCap is the longest text a voice run takes on any model: its
+// answer has to come within the request's 10 minutes (docs/design.md, Voice,
+// Length of a text), and 10,000 characters is HeyGen's own cap, below the
+// 40,000 ElevenLabs Flash takes. It is to follow the times seen.
+const SpeechTextCap = 10000
+
+// TextLimit is the longest text, in Unicode characters, one run of the offer
+// takes: SpeechTextCap, or the model's own limit where the overlay knows a
+// lower one. 0 for an offer that is no voice. It is per offer, since two
+// offers of one model can differ (SpaceXSI's own takes 60,000 characters,
+// OpenRouter's 15,000); both are above the cap today.
+func TextLimit(m Model, of Offer) int {
+	if of.Kind != Speech && m.Kind != Speech {
+		return 0
+	}
+	limit := SpeechTextCap
+	if sp := m.Traits.Speaking; sp != nil && sp.MaxChars > 0 {
+		limit = min(limit, sp.MaxChars)
+	}
+	return limit
+}
+
+// How a voice model takes the language of its text.
+const (
+	// LanguageText: the model hears it in the words.
+	LanguageText = "text"
+	// LanguageVoice: each voice speaks its own language.
+	LanguageVoice = "voice"
+	// LanguageSetting: a setting of the request names it, beside the words.
+	LanguageSetting = "setting"
+)
 
 // Family is a model's place among its kin, for the picker: one row per
 // family with the variants inside, the outdated ones apart. The overlay
@@ -556,6 +807,10 @@ type Snapshot struct {
 	// Keep lists offers whose details could not be fetched this time: the
 	// store leaves their rows as they are instead of disabling them.
 	Keep []string
+	// KeepKinds are the kinds whose listing was not read this time
+	// (Upstream.Unread): the store leaves every row of an offer of such a
+	// kind as it is, hidden ones included, whatever the snapshot has.
+	KeepKinds []Kind
 	// Warnings are mismatches between the overlay and the sources, such as a
 	// featured model that left OpenRouter. They do not stop a sync.
 	Warnings []string

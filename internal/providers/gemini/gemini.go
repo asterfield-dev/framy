@@ -5,7 +5,8 @@
 // OpenRouter does not pass on: thinking_level, Google Search and Image Search
 // grounding, and Gemini Omni, the one video model a Gemini key has. An image
 // run is one synchronous call that answers with the picture, so there is
-// nothing to poll. A video runs in the background: Submit returns the
+// nothing to poll; so is a voice (Gemini 3.8 TTS), one call that answers with
+// the sound, whose cost is the tokens it reports. A video runs in the background: Submit returns the
 // interaction's id and Poll asks about it until the video is in the answer.
 //
 // The adapter tells three kinds of "no" apart, because the queue and the
@@ -139,12 +140,15 @@ func New(cfg Config) *Provider {
 	return &Provider{cfg: cfg}
 }
 
-// Submit runs an image, or starts a video. Everything framy can check is
+// Submit runs an image or a voice, or starts a video. Everything framy can check is
 // checked before the key is asked for and before a file is fetched, so a run
 // refused for its settings costs nothing.
 func (p *Provider) Submit(ctx context.Context, j jobs.Job) (jobs.Submission, error) {
-	if j.Kind != catalog.Image && j.Kind != catalog.Video {
+	if j.Kind != catalog.Image && j.Kind != catalog.Video && j.Kind != catalog.Speech {
 		return jobs.Submission{}, &jobs.Error{Class: jobs.NoAdapter, Err: fmt.Errorf("framy cannot run a Gemini %s", j.Kind)}
+	}
+	if j.Kind == catalog.Speech {
+		return p.speak(ctx, j)
 	}
 	pl, err := planFor(j)
 	if err != nil {

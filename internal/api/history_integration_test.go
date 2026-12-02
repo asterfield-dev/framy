@@ -254,12 +254,14 @@ func TestForgettingAnAccount(t *testing.T) {
 	_, pool := pg(t)
 	ctx := context.Background()
 	d := pgData{pool: pool}
-	for _, table := range []string{"connection", "oauth_state", "album_item"} {
+	for _, table := range []string{"connection", "oauth_state", "album_item", "voice"} {
 		exec(t, pool, `DELETE FROM `+table+` WHERE user_id IN (1001, 1002)`)
 	}
 	for _, user := range []int64{alice, bob} {
 		exec(t, pool, `INSERT INTO connection (id, user_id, provider, ciphertext, wrapped_dek, kek_version, last4, status)
 			VALUES (gen_random_uuid(), $1, 'openai', 'c', 'd', 1, 'WXYZ', 'valid')`, user)
+		exec(t, pool, `INSERT INTO voice (user_id, provider, provider_voice_id, name, consent_by, consent_at, consent_version)
+			VALUES ($1, 'xai', 'abcdefgh', 'Mine', $1, now(), 'v')`, user)
 		exec(t, pool, `INSERT INTO profile (user_id, currency) VALUES ($1, 'UAH')`, user)
 		exec(t, pool, `INSERT INTO album_item (chat_id, media_group_id, message_id, user_id, kind, file_id, file_unique_id, sent_at)
 			VALUES (-100, 'g', $1, $1, 'photo', 'f', 'u', now())`, user)
@@ -271,6 +273,11 @@ func TestForgettingAnAccount(t *testing.T) {
 	draft := aJob(t, pool, alice, "draft", "image", "a draft fox", false)
 	running := aJob(t, pool, alice, "running", "image", "a running fox", false)
 	bobs := aJob(t, pool, bob, "done", "image", "bob's fox", false)
+	// The word for a cloned voice goes with the account; bob's stays.
+	for _, job := range []int64{done, bobs} {
+		exec(t, pool, `INSERT INTO job_voice (job_id, consent_by, consent_at, consent_version)
+			SELECT id, user_id, now(), 'v' FROM job WHERE id = $1`, job)
+	}
 	for _, job := range []int64{done, bobs} {
 		exec(t, pool, `INSERT INTO site_delivery (job_id, state, message_id) VALUES ($1, 'sent', 77)`, job)
 	}
@@ -303,7 +310,7 @@ func TestForgettingAnAccount(t *testing.T) {
 	if err := d.Forget(ctx, alice); err != nil {
 		t.Fatal(err)
 	}
-	for table, want := range map[string]int{"connection": 0, "oauth_state": 0, "profile": 0, "album_item": 0} {
+	for table, want := range map[string]int{"connection": 0, "oauth_state": 0, "profile": 0, "album_item": 0, "voice": 0} {
 		if n := count(`SELECT count(*) FROM ` + table + ` WHERE user_id = 1001`); n != want {
 			t.Errorf("%s: %d rows of alice left", table, n)
 		}
@@ -335,6 +342,12 @@ func TestForgettingAnAccount(t *testing.T) {
 	}
 	if n := count(`SELECT count(*) FROM site_delivery WHERE job_id = $1 AND message_id = 77`, bobs); n != 1 {
 		t.Error("bob's DM message was forgotten")
+	}
+	if n := count(`SELECT count(*) FROM job_voice WHERE consent_by = 1001`); n != 0 {
+		t.Errorf("%d words of alice's are left", n)
+	}
+	if n := count(`SELECT count(*) FROM job_voice WHERE job_id = $1`, bobs); n != 1 {
+		t.Error("bob's word went")
 	}
 	if n := count(`SELECT count(*) FROM core.person WHERE telegram_user_id = 1001`); n != 1 {
 		t.Error("the person went from core")

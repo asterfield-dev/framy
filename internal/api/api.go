@@ -198,6 +198,9 @@ type Config struct {
 	// Sheets is nil while framy keeps no files: asking for a contact sheet
 	// answers 503.
 	Sheets Sheets
+	// Voices is nil while framy keeps no voices: the voice routes answer
+	// 503.
+	Voices Voices
 	// Sharing is nil without the bot's flow: sharing answers 503.
 	Sharing Sharing
 	// Keys is nil without a KEK file, which is no connection for anyone.
@@ -373,6 +376,16 @@ func (a *API) Register(site *web.Server) {
 		web.Deadlines(10*time.Second, 30*time.Second))
 	site.HandleFunc("GET /api/catalog", a.catalogRoute)
 	site.HandleFunc("POST /api/quote", a.quoteRoute)
+	// A voice is made by Google from two recordings sent inline, or checked
+	// at SpaceXSI; both ask the provider, and Google takes some seconds.
+	// The agent API has the same routes (docs/agents.md, Voices).
+	for _, p := range []string{"/api/", agentapi.PathPrefix} {
+		site.HandleFunc("GET "+p+"voices", a.listVoices)
+		site.HandleFunc("POST "+p+"voices", a.createVoice, web.Limit(web.ClassJob), web.Body(smallBody),
+			web.Deadlines(10*time.Second, 2*time.Minute))
+		site.HandleFunc("DELETE "+p+"voices/{id}", a.deleteVoice, web.Limit(web.ClassJob),
+			web.Deadlines(10*time.Second, time.Minute))
+	}
 }
 
 // PersonKey makes web.Config.Person of the API's Person: the per-person rate

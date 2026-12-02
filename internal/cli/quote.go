@@ -18,15 +18,16 @@ import (
 var quoteCmd = &Command{
 	Name:    "quote",
 	Summary: "Plan a run without running it: the payer and why, every field and where its value comes from, the price; --models compares",
-	Usage:   `framy quote "<prompt>" --model <id> [--models <id>,<id>] [--kind image|video]` + runUsage,
+	Usage:   `framy quote "<prompt>" --model <id> [--models <id>,<id>] [--kind image|video|speech] [--clone <file>]` + runUsage,
 	Example: `framy quote "a red fox in fresh snow at dawn" --model gpt-image-2.6-flare --aspect 16:9 --models gemini-nano-banana-2.1`,
 	MaxArgs: -1,
 	// A quote only reads.
 	Repeat: true,
 	Setup: func(fs *flag.FlagSet) Runner {
 		rf := addRunFlags(fs)
+		addCloneFlag(fs, rf)
 		models := fs.String("models", "", "more models to price the same run on, comma-separated; without --model the first is the plan's")
-		kind := fs.String("kind", "", "image or video (default: the model's own kind)")
+		kind := fs.String("kind", "", "image, video or speech (default: the model's own kind)")
 		return func(ctx context.Context, x *Exec) (any, error) {
 			return quote(ctx, x, rf, *models, *kind)
 		}
@@ -39,10 +40,10 @@ func quote(ctx context.Context, x *Exec, rf *runFlags, models, kind string) (any
 		return nil, err
 	}
 	switch kind {
-	case "", agentapi.KindImage, agentapi.KindVideo:
+	case "", agentapi.KindImage, agentapi.KindVideo, agentapi.KindSpeech:
 	default:
-		f := usageError("--kind is image or video, not %q", kind)
-		f.Field, f.Allowed = "kind", []any{agentapi.KindImage, agentapi.KindVideo}
+		f := usageError("--kind is image, video or speech, not %q", kind)
+		f.Field, f.Allowed = "kind", []any{agentapi.KindImage, agentapi.KindVideo, agentapi.KindSpeech}
 		return nil, f
 	}
 	model := rf.model.text
@@ -163,6 +164,9 @@ func writePlanText(w io.Writer, p agentapi.Plan) {
 	}
 	if p.Refusal != nil {
 		fmt.Fprintf(w, "would be refused: %s (%s)\n", p.Refusal.Message, p.Refusal.Code)
+	}
+	if c := p.Consent; c != nil {
+		fmt.Fprintf(w, "needs the person's word: %q\n  once they confirm it, the run takes --voice-consent %s\n", c.ConsentText, c.ConsentVersion)
 	}
 	if len(p.Fields) > 0 {
 		fmt.Fprintln(w, "\nfields")

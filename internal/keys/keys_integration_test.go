@@ -46,6 +46,7 @@ var (
 	annOpenAI  = "sk-proj-AnnZq81nT3vLw5RkE7yUo2Pd9Hs4Bj6Xc0MaGfIt"
 	annGemini  = "AIzaSyAnn-Qw1Er2Ty3Ui4Op5As6Df7Gh8Jk9Lz"
 	annRouter  = "sk-or-v1-" + strings.Repeat("a1b2c3d4", 8)
+	annXAI     = "xai-" + strings.Repeat("Ann7vT2m", 10)
 	bobOpenAI  = "sk-proj-BobMx47kV1cNq9ZsH3tYw6Re2Pu8Ld5Jf0AgBb"
 	evesOpenAI = "sk-proj-EveHj62sP4vTn8KcX1qWy5Rz9Ua3Md7Lf0GbNe"
 )
@@ -160,7 +161,7 @@ func newService(t *testing.T, pool *pgxpool.Pool, kek *KEK, p *providers) (*Serv
 	logs := &syncBuffer{}
 	svc, err := New(Config{
 		Pool: pool, KEK: kek, HTTP: p.Client(), UserAgent: "framy-test",
-		OpenAIBase: p.URL, GeminiBase: p.URL, OpenRouterBase: p.URL + "/api/v1",
+		OpenAIBase: p.URL, GeminiBase: p.URL, OpenRouterBase: p.URL + "/api/v1", XAIBase: p.URL,
 		Log: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	})
 	if err != nil {
@@ -471,10 +472,10 @@ func TestAServiceWithoutAKEKRefusesEverything(t *testing.T) {
 
 func TestOneConnectionPerPersonAndProvider(t *testing.T) {
 	pool := testPool(t)
-	p := newProviders(t, annOpenAI, annGemini, annRouter, bobOpenAI)
+	p := newProviders(t, annOpenAI, annGemini, annRouter, annXAI, bobOpenAI)
 	svc, _ := newService(t, pool, testKEK(t, 1), p)
 	ctx := context.Background()
-	for provider, key := range map[string]string{catalog.OpenAI: annOpenAI, catalog.Gemini: annGemini, catalog.OpenRouter: annRouter} {
+	for provider, key := range map[string]string{catalog.OpenAI: annOpenAI, catalog.Gemini: annGemini, catalog.OpenRouter: annRouter, catalog.XAI: annXAI} {
 		if _, err := svc.Save(ctx, ann, provider, key); err != nil {
 			t.Fatalf("%s: %v", provider, err)
 		}
@@ -483,11 +484,11 @@ func TestOneConnectionPerPersonAndProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 	list, err := svc.List(ctx, ann)
-	if err != nil || len(list) != 3 {
+	if err != nil || len(list) != 4 {
 		t.Fatalf("list = %+v, %v", list, err)
 	}
-	if list[0].Provider != "gemini" || list[1].Provider != "openai" || list[2].Provider != "openrouter" {
-		t.Errorf("order = %s, %s, %s", list[0].Provider, list[1].Provider, list[2].Provider)
+	if list[0].Provider != "gemini" || list[1].Provider != "openai" || list[2].Provider != "openrouter" || list[3].Provider != "xai" {
+		t.Errorf("order = %s, %s, %s, %s", list[0].Provider, list[1].Provider, list[2].Provider, list[3].Provider)
 	}
 	if mine, _ := svc.List(ctx, bob); len(mine) != 1 || mine[0].UserID != bob {
 		t.Errorf("bob's list = %+v", mine)
@@ -500,7 +501,7 @@ func TestOneConnectionPerPersonAndProvider(t *testing.T) {
 	if _, err := svc.Save(ctx, bob, catalog.Gemini, annGemini); err != nil {
 		t.Fatal(err)
 	}
-	if countRows(t, pool) != 5 {
+	if countRows(t, pool) != 6 {
 		t.Errorf("rows = %d", countRows(t, pool))
 	}
 }
@@ -1515,5 +1516,53 @@ func TestAJobKeepsTheKeyItWasSentWith(t *testing.T) {
 	_, _ = tracked.Submit(ctx, gemini)
 	if got := keyLast4Of(t, pool, gemini.ID); got != nil {
 		t.Errorf("no key: %v", *got)
+	}
+}
+
+// A call that runs nothing, as a voice made or deleted at Google, writes
+// what its answer showed about the key as a run does: a refused key goes
+// invalid and is not handed out again, a success verifies it, and an
+// answer that is no provider's error says nothing.
+func TestACallThatRunsNothingWritesTheKeysStatus(t *testing.T) {
+	pool := testPool(t)
+	p := newProviders(t, annGemini)
+	svc, _ := newService(t, pool, testKEK(t, 1), p)
+	ctx := context.Background()
+	if _, err := svc.Save(ctx, ann, catalog.Gemini, annGemini); err != nil {
+		t.Fatal(err)
+	}
+	status := func() string {
+		var s string
+		if err := pool.QueryRow(ctx, `SELECT status FROM connection WHERE user_id = $1`, ann).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	before := status()
+	var got string
+	if err := svc.Call(ctx, ann, catalog.Gemini, func(_ context.Context, key string) error { got = key; return errors.New("no such voice") }); err == nil || got != annGemini {
+		t.Fatalf("%v, key %q", err, got)
+	}
+	if s := status(); s != before {
+		t.Errorf("a plain error moved the status to %s", s)
+	}
+	if err := svc.Call(ctx, ann, catalog.Gemini, func(context.Context, string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if s := status(); s != string(Verified) {
+		t.Errorf("after a success: %s", s)
+	}
+	refused := &jobs.Error{Class: jobs.Key, Err: hinted{status: string(Invalid)}}
+	if err := svc.Call(ctx, ann, catalog.Gemini, func(context.Context, string) error { return refused }); !errors.Is(err, refused) {
+		t.Fatal(err)
+	}
+	if s := status(); s != string(Invalid) {
+		t.Errorf("after a refused key: %s", s)
+	}
+	called := false
+	err := svc.Call(ctx, ann, catalog.Gemini, func(context.Context, string) error { called = true; return nil })
+	asJobsError(t, err, jobs.Key)
+	if called {
+		t.Error("a refused key was used again")
 	}
 }

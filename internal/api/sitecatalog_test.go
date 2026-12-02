@@ -112,9 +112,10 @@ func fixtureServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	const dir = "../catalog/testdata/openrouter"
 	listing := map[string]string{
-		"/api/v1/models":        "models.json",
-		"/api/v1/images/models": "images.json",
-		"/api/v1/videos/models": "videos.json",
+		"/api/v1/models":              "models.json",
+		"/api/v1/images/models":       "images.json",
+		"/api/v1/videos/models":       "videos.json",
+		"/api/v1/audio/speech/models": "speech.json",
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if name, ok := listing[r.URL.Path]; ok {

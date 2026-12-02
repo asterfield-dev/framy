@@ -28,7 +28,7 @@ type historyJSON struct {
 }
 
 // history answers GET /api/jobs: the person's jobs that were queued, newest
-// first, each as GET /api/jobs/{id} gives it. kind is image or video, q a
+// first, each as GET /api/jobs/{id} gives it. kind is image, video or speech, q a
 // part of the prompt in any case, failed=1 only the jobs that ended without a
 // result (failed, cancelled or expired), before the next of the previous page
 // and limit up to 100 (30 by default). A draft that was never generated and a
@@ -42,10 +42,10 @@ func (a *API) history(w http.ResponseWriter, r *http.Request) {
 	f := Filter{Limit: defaultPage}
 	switch k := q.Get("kind"); k {
 	case "":
-	case string(catalog.Image), string(catalog.Video):
+	case string(catalog.Image), string(catalog.Video), string(catalog.Speech):
 		f.Kind = catalog.Kind(k)
 	default:
-		badRequest("kind", `kind is "image" or "video"`).write(w)
+		badRequest("kind", `kind is "image", "video" or "speech"`).write(w)
 		return
 	}
 	f.Query = strings.TrimSpace(q.Get("q"))

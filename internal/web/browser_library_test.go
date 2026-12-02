@@ -37,8 +37,9 @@ type fakeLibrary struct {
 	lists   []string         // the query of every GET /api/jobs
 	created []map[string]any // the bodies of POST /api/jobs
 	deleted []int64
-	lang    string        // the person's language, English when empty
-	slow    time.Duration // how long a page of GET /api/jobs takes, as on a phone's network
+	lang    string           // the person's language, English when empty
+	slow    time.Duration    // how long a page of GET /api/jobs takes, as on a phone's network
+	conns   []map[string]any // connections beside OpenRouter's
 }
 
 const libTotal = 70
@@ -125,7 +126,7 @@ func (f *fakeLibrary) mount(srv *Server) {
 	srv.HandleFunc("GET /api/me", func(w http.ResponseWriter, _ *http.Request) {
 		writeTestJSON(w, http.StatusOK, map[string]any{
 			"user_id": 1, "name": "Ada", "language": cmp.Or(f.lang, "en"), "currency": "USD",
-			"connections": []map[string]any{{"id": "c1", "provider": "openrouter", "last4": "abcd", "status": "ok"}},
+			"connections": append([]map[string]any{{"id": "c1", "provider": "openrouter", "last4": "abcd", "status": "ok"}}, f.conns...),
 			"free": map[string]any{
 				"images": map[string]any{"used": 2, "limit": 5, "left": 3, "window_seconds": 86400},
 				"videos": map[string]any{"used": 0, "limit": 1, "left": 1, "window_seconds": 604800},
@@ -216,6 +217,12 @@ func (f *fakeLibrary) mount(srv *Server) {
 			"free": in["pay"] == "free", "prompt": in["prompt"], "settings": in["settings"], "surface": "site", "inputs": []any{}, "created_at": time.Now().UTC(),
 			"cost":    map[string]any{"usd": 0.04, "amount": 0.04, "currency": "USD", "label": "$0.040"},
 			"results": []any{map[string]any{"id": 2000 + len(f.created), "content_type": "image/png", "width": 1024, "height": 1024, "url": "/test/result.png", "download": "/test/result.png?download=1"}}}
+		if set, _ := in["settings"].(map[string]any); set["voice"] != nil || in["custom_voice"] != nil {
+			j["kind"], j["results"] = "speech", []any{voiceResult(2000 + len(f.created))}
+		}
+		if in["custom_voice"] != nil {
+			j["custom_voice"] = in["custom_voice"]
+		}
 		f.jobs = append([]map[string]any{j}, f.jobs...)
 		writeTestJSON(w, http.StatusAccepted, j)
 	})

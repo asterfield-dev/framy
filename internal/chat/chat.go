@@ -306,6 +306,7 @@ func New(cfg Config) (*Flow, error) {
 		cfg.MaxVideo = storage.DefaultMaxVideo
 	}
 	cfg.AppURL = miniAppURL(cfg.AppURL)
+	cfg.Store = noVoices{cfg.Store}
 	p := newPace()
 	cfg.Telegram = guarded{Telegram: cfg.Telegram, pace: p}
 	f := &Flow{cfg: cfg, log: cfg.Log, now: time.Now, pace: p, slot: make(chan struct{}, cfg.Commands), stopping: make(chan struct{}),
@@ -316,6 +317,24 @@ func New(cfg Config) (*Flow, error) {
 		f.mention = regexp.MustCompile(`(?i)[ \t]*@` + regexp.QuoteMeta(name) + `\b[ \t]*`)
 	}
 	return f, nil
+}
+
+// noVoices keeps the voice models out of the bot and the chats, which run
+// images and videos only (docs/design.md, Voice): a voice is in no list, and
+// its offer is not one the chat knows.
+type noVoices struct{ Store }
+
+func (s noVoices) Catalog(ctx context.Context) ([]catalog.Model, error) {
+	models, err := s.Store.Catalog(ctx)
+	return catalog.OfKinds(models, catalog.Image, catalog.Video), err
+}
+
+func (s noVoices) Offer(ctx context.Context, id string) (catalog.Model, catalog.Offer, error) {
+	m, of, err := s.Store.Offer(ctx, id)
+	if err == nil && of.Kind != catalog.Image && of.Kind != catalog.Video {
+		return catalog.Model{}, catalog.Offer{}, db.ErrNoOffer
+	}
+	return m, of, err
 }
 
 // Wait waits for the commands and presses in flight; the caller cancels

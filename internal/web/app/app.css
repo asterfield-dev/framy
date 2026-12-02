@@ -480,6 +480,7 @@ input.search::placeholder {color: var(--muted);}
 .chipbtn .nm > .out {position: absolute; inset-inline-start: 0; top: 0; width: 100%;}
 .chipbtn.set {flex: none;}
 .chipbtn > .lg.o {width: 28px; height: 28px; font-size: 13px;}
+.kindpick {display: none;}
 @media (max-width: 959px) {
   .stage {align-content: center;}
   .composer {position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; grid-template-columns: 84px minmax(0, 1fr); gap: 8px;
@@ -490,6 +491,13 @@ input.search::placeholder {color: var(--muted);}
   .composer > .dtools {grid-column: 2; grid-row: 1; display: flex; gap: var(--gap); min-width: 0;}
   .composer > .seg.kind > button {min-height: 46px; padding: 0;}
   .composer > .seg.kind .t {display: none;}
+  /* Three kinds (Voice beside Image and Video) do not fit the square beside the model as three buttons a
+     finger can press: there the kind is a list of the system's, over the icon of the one chosen. */
+  .composer > .seg.kind:has(> button:nth-child(3)) {display: none;}
+  .composer > .kindpick:not([hidden]) {grid-column: 1; grid-row: 1; position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; background: var(--ink); color: var(--field);}
+  .kindpick .kic {display: flex;}
+  .kindpick > select {position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px;}
+  .kindpick:has(> select:focus-visible) {outline: 2px solid var(--ink); outline-offset: 2px;}
   .composer > .how {display: none;}
   .composer textarea#prompt {min-height: 54px; max-height: 30vh; overflow: auto; padding: 12px 14px; font-size: 18px;}
   /* The tiles scroll sideways in a row of their own; the line about them stands beside the row while
@@ -851,6 +859,8 @@ main.library {display: grid; gap: 18px; padding: 6px 0 calc(48px + env(safe-area
   /* A width of 0 so the field adds nothing to the least the row needs; it grows into the room that is left. */
   .lfind .lsearch {flex: 1 1 0; width: 0; min-width: 120px;}
 }
+/* Four kinds of runs do not fit a phone's row with their words: two rows of two. */
+@media (max-width: 479px) { .libhead .seg {display: grid; grid-template-columns: 1fr 1fr;} }
 .lday {display: grid; gap: 12px;}
 .lday + .lday {margin-top: 10px;}
 .lday > h2 {margin: 0; font-size: 17px; font-weight: 700;}
@@ -1172,3 +1182,79 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
   .agp th, .agp td {padding: 0; background: none;}
   .agp td {margin-top: 2px;}
 }
+
+/* Voices (docs/design.md, Voice). The count of a text against its limit sits in the prompt's corner. */
+.pcount {position: absolute; inset-inline-end: 10px; bottom: 8px; font: 700 15px/1 var(--display); letter-spacing: .02em; font-variant-numeric: tabular-nums; color: var(--muted); pointer-events: none;}
+.pcount.near {color: var(--soft);}
+.pcount.over {color: var(--ink); background: var(--line); padding: 3px 5px;}
+#pwrap:has(> .pcount:not([hidden])) textarea#prompt {padding-bottom: 32px;}
+/* A voice in the form: its name opens the sheet of voices, and its sample plays beside it. */
+.vfield {display: flex; gap: var(--gap); min-width: 0;}
+.vchoose {flex: 1; min-width: 0; min-height: var(--row); padding: 6px 12px; display: flex; align-items: center; gap: 8px; background: var(--deep); font-weight: 600;}
+.vchoose .vn {min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+.vchoose small {min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--muted);}
+.vchoose > .ic {margin-inline-start: auto;}
+.vplay {flex: none; width: var(--row); min-height: var(--row); display: grid; place-items: center; background: var(--deep);}
+.vplay.on {background: var(--ink); color: var(--field);}
+.vplay:disabled, .vplay.none {color: var(--line);}
+.sfield {position: relative; display: flex; min-width: 0;}
+.sfield select {flex: 1; min-width: 0; height: var(--row); padding: 0 40px 0 12px; background: var(--deep); font-weight: 600; appearance: none; -webkit-appearance: none;}
+.sfield > .ic {position: absolute; inset-inline-end: 12px; top: 15px; pointer-events: none;}
+[dir="rtl"] .sfield select {padding: 0 12px 0 40px;}
+/* The sheet of voices: a search and the languages, then a row a voice. */
+.vtools {display: flex; gap: var(--gap); position: sticky; top: 0; z-index: 2; padding-bottom: 8px; background: var(--field);}
+.vlang {position: relative; flex: 0 1 220px; min-width: 0; display: flex; align-items: center; background: var(--deep);}
+.vlang > .ic {position: absolute; inset-inline-start: 12px; pointer-events: none; color: var(--muted);}
+.vlang select {width: 100%; min-width: 0; height: var(--row); padding: 0 12px 0 36px; appearance: none; -webkit-appearance: none; font-weight: 600;}
+[dir="rtl"] .vlang select {padding: 0 36px 0 12px;}
+.vnote {padding: 4px 2px 10px; font-size: 14px; color: var(--muted); line-height: 1.35;}
+.vrows {display: grid; gap: var(--gap);}
+.vrow {position: relative; display: flex; gap: var(--gap); min-width: 0;}
+.vrow.on::before {content: ""; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 4px; background: var(--ink); z-index: 1;}
+.vpick {flex: 1; min-width: 0; min-height: var(--row); padding: 6px 14px; display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 10px; background: var(--deep);}
+.vpick .vn {font-weight: 600;}
+.vpick small {min-width: 0; overflow-wrap: anywhere; font-size: 12px; color: var(--muted);}
+.vpick .vl2 {margin-inline-start: auto; font-size: 13px; color: var(--soft);}
+.vrows .ghead {margin: 14px 0 4px;}
+.vrows .morebtn {margin-top: 6px;}
+@media (hover: hover) { .vchoose:hover, .vpick:hover, .vplay:not(.on, .none, :disabled):hover {background-color: var(--line);} }
+/* A voice of the person's (mine.js): their word for a run, a box they check themselves, never checked for them. */
+.word {display: grid; gap: var(--gap); margin-top: 6px;}
+.wordt {margin: 0; padding: 12px 14px; background: var(--deep); font-size: 14px; line-height: 1.4; color: var(--soft); text-wrap: pretty;}
+.wordbox {min-height: var(--row); padding: 8px 14px; display: flex; align-items: center; gap: 12px; background: var(--deep); font-weight: 600; text-align: start;}
+.wordbox .box {flex: none; width: 18px; height: 18px; box-shadow: inset 0 0 0 2px var(--ink);}
+.word.on .wordbox .box {background: var(--ink); box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 5px var(--deep);}
+.wordbox:disabled {opacity: .55; cursor: default;}
+.snote.clone {display: flex; align-items: center; gap: 8px; margin: 0 0 6px;}
+.snote.clone > .ic {flex: none; width: 15px; height: 15px;}
+.vrows .vadd {margin: 0;}
+.vdrop {color: var(--muted);}
+/* The sheet a voice is made or brought in. */
+.mfield {display: grid; gap: 6px; margin-top: 10px;}
+.mfield > label, .mfield > .ml {font-size: 14px; font-weight: 600; color: var(--soft);}
+.mfield > input {min-width: 0; height: var(--row); padding: 0 12px; background: var(--deep); color: var(--ink); font-weight: 600;}
+.mfield > input::placeholder {color: var(--muted); font-weight: 400;}
+.mfield .snote {margin: 0;}
+.mclip {min-height: var(--row); padding: 6px 12px; display: flex; align-items: center; gap: 10px; background: var(--deep); font-weight: 600; text-align: start;}
+.mclip .vn {flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+.mclip:not(.on) .vn {color: var(--muted); font-weight: 500;}
+.mclip small {color: var(--muted);}
+.mphrase {margin: 0; padding: 12px 14px; border-inline-start: 4px solid var(--ink); background: var(--deep); font-size: 15px; line-height: 1.45;}
+.mgo {width: 100%; margin-top: 14px;}
+.mgo:disabled {opacity: .55; cursor: default;}
+@media (hover: hover) { .wordbox:not(:disabled):hover, .mclip:hover, .vdrop:hover {background-color: var(--line);} }
+/* A voice framy made: still bars over the player's own bar, which move while it plays. Stripes and gaps 7 : 4. */
+.vplayer {position: relative; width: 100%; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: #00262B; user-select: none; -webkit-user-select: none; container-type: inline-size;}
+.vplayer > audio {display: none;}
+.vwave {display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 0; padding: 12px 16px; overflow: hidden;}
+.vwave > i {flex: 0 1 7px; height: calc(var(--k, .5) * 70%); min-height: 4px; background: var(--line); transform-origin: 50% 50%;}
+.vplayer.on .vwave > i {background: var(--soft);}
+.vplayer .pbar {position: static;}
+.vplayer.small .vwave {padding: 8px;}
+.vbox.sound {background: transparent;}
+.vbox.sound > .vplayer {position: absolute; inset: 0;}
+.jbox > .vplayer {position: absolute; inset: 0;}
+.li .cover.voice {place-items: stretch;}
+.li .cover.voice .vwave {position: absolute; inset: 0; padding: 18% 12px; opacity: .55;}
+.li .cover.voice .c {position: relative; align-self: center; justify-self: center;}
+.li .cover.voice .c .ic {color: var(--ink);}

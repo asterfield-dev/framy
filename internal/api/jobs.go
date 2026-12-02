@@ -17,13 +17,17 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
 	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
+	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/price"
+	"github.com/asterfield-dev/framy/internal/providers/gemini"
+	"github.com/asterfield-dev/framy/internal/voices"
 	"github.com/asterfield-dev/framy/internal/web"
 )
 
@@ -78,6 +82,15 @@ type createRequest struct {
 	// run continues, on the model that made it, where the catalog says the
 	// model continues one (continue in its traits). 0 for none.
 	Continues int64 `json:"continues"`
+	// CustomVoice is the id of a voice the person keeps (GET /api/voices)
+	// that a voice run speaks with, on a model of the voice's provider. 0
+	// for none.
+	CustomVoice int64 `json:"custom_voice"`
+	// VoiceConsent is the consent_version of the wording the person
+	// confirmed: that the voice is theirs or that they may use it. A voice
+	// run that clones from a sound among its inputs, or speaks with a
+	// custom voice, is refused with 422 voice_consent without it.
+	VoiceConsent string `json:"voice_consent"`
 }
 
 // create answers POST /api/jobs: 202 with the job at once. The run happens
@@ -140,7 +153,7 @@ func (a *API) create(w http.ResponseWriter, r *http.Request) {
 	}
 	id, created, err := a.cfg.Queue.Enqueue(ctx, n)
 	if err != nil {
-		a.refused(w, r, err)
+		a.refused(w, r, lang, err)
 		return
 	}
 	a.accepted(w, r, user, id, created)
@@ -202,6 +215,10 @@ func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *con
 	if aerr := checkSettings(m, offer, settings); aerr != nil {
 		return prepared{}, aerr, nil
 	}
+	if name, v := catalog.RefusedText(offer, settings); name != "" {
+		return prepared{}, newError(http.StatusBadRequest, agentapi.ErrBadValue,
+			fmt.Sprintf("%s does not take the %s %q", m.ID, name, v)).with("field", name), nil
+	}
 	isFree := req.Pay == payFree
 	if isFree {
 		plan, ok := free.PlanOf(offer.ID)
@@ -249,10 +266,27 @@ func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *con
 	if aerr := checkInputs(m, offer, files); aerr != nil {
 		return prepared{}, aerr, nil
 	}
+	// A voice run that speaks with a voice of the person's (one they keep, or
+	// one cloned from a clip) gets no voice of the model's by default: the
+	// providers refuse one beside it, and voiceOf refuses one the request
+	// named.
+	own := ownVoice(offer, req, inputs)
 	if !isFree {
+		named := map[string]bool{}
+		for _, name := range voiceSettings {
+			_, named[name] = settings[name]
+		}
 		fillDefaults(settings, offer, shapeOf(assetSizes(inputs)...))
+		for _, name := range voiceSettings {
+			if own && !named[name] {
+				delete(settings, name)
+			}
+		}
 	}
 	if aerr := checkGIF(offer, settings); aerr != nil {
+		return prepared{}, aerr, nil
+	}
+	if aerr := checkSpeech(m, offer, req.Prompt, settings, own); aerr != nil {
 		return prepared{}, aerr, nil
 	}
 	p := prepared{m: m, offer: offer, inputs: inputs, source: source}
@@ -262,6 +296,9 @@ func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *con
 	}
 	if req.Surface == string(jobs.MiniApp) {
 		p.n.Surface = jobs.MiniApp
+	}
+	if aerr := a.voiceOf(r, user, req, offer, inputs, &p.n); aerr != nil {
+		return prepared{}, aerr, nil
 	}
 	estimate := p.priceWith(settings)
 	p.n.Estimate = &estimate
@@ -287,9 +324,13 @@ func (a *API) accepted(w http.ResponseWriter, r *http.Request, user, id int64, c
 	writeJSON(w, http.StatusAccepted, a.render(r.Context(), user, st, a.language(r.Context(), r, user)))
 }
 
-// refused answers a job the queue would not make.
-func (a *API) refused(w http.ResponseWriter, r *http.Request, err error) {
+// refused answers a job the queue would not make, in the person's
+// language where the answer has words to show.
+func (a *API) refused(w http.ResponseWriter, r *http.Request, lang string, err error) {
 	if e := a.refusal(err); e != nil {
+		if e.code == codeVoiceConsent {
+			e.with("consent_text", i18n.T(lang, "voice.consent"))
+		}
 		e.write(w)
 		return
 	}
@@ -325,6 +366,14 @@ func (a *API) refusal(err error) *apiError {
 		return e
 	case errors.Is(err, jobs.ErrNoInput):
 		return newError(http.StatusUnprocessableEntity, codeUnknownInput, "an input is not one of your files")
+	case errors.Is(err, jobs.ErrNoConsent):
+		// The wording in English; refused puts it in the person's language.
+		return newError(http.StatusUnprocessableEntity, codeVoiceConsent, jobs.ErrNoConsent.Error()).
+			with("consent_version", voices.ConsentVersion).with("consent_text", voices.ConsentText)
+	case errors.Is(err, jobs.ErrNotLibraryVoice):
+		return newError(http.StatusBadRequest, agentapi.ErrBadValue, jobs.ErrNotLibraryVoice.Error()).with("field", "voice")
+	case errors.Is(err, jobs.ErrNoVoice):
+		return newError(http.StatusNotFound, codeVoiceNotFound, "no such voice of yours at this model's provider, or it expired")
 	}
 	return nil
 }
@@ -612,11 +661,45 @@ func checkGIF(offer catalog.Offer, settings map[string]any) *apiError {
 	return nil
 }
 
+// checkSpeech refuses a voice run before it is queued: a text longer than
+// the offer takes (catalog.TextLimit), whose answer could not come within
+// the request's time, and a setting the offer cannot go without that the run
+// leaves out (catalog.Param.Required: Gemini's voice), which the worker
+// would otherwise refuse after the job was made. A required setting is
+// checked on any kind, though only voices have one. A run that speaks with a
+// voice of the person's, one they keep or one cloned from a clip (own,
+// ownVoice), needs none of the model's.
+func checkSpeech(m catalog.Model, offer catalog.Offer, prompt string, settings map[string]any, own bool) *apiError {
+	if limit := catalog.TextLimit(m, offer); limit > 0 && utf8.RuneCountInString(prompt) > limit {
+		return badRequest("prompt", fmt.Sprintf("%s takes a text of up to %d characters", offer.ID, limit)).with("limit", limit)
+	}
+	if _, takes := offer.Params[catalog.SecondVoiceParam]; takes {
+		if v, set := settings[catalog.SecondVoiceParam]; set && v != nil && v != "" {
+			if err := gemini.Dialogue(prompt); err != nil {
+				return badRequest("prompt", "with a second voice the text is a dialogue of two speakers: "+err.Error())
+			}
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(offer.Params)) {
+		// A run with a voice of the person's needs no voice of the model's.
+		if !offer.Params[name].Required || own && slices.Contains(voiceSettings, name) {
+			continue
+		}
+		if v, set := settings[name]; !set || v == nil || v == "" {
+			return badRequest("settings."+name, fmt.Sprintf("%s needs %s: the model has none of its own", offer.ID, name)).with("setting", name)
+		}
+	}
+	return nil
+}
+
 func knownSetting(m catalog.Model, offer catalog.Offer, name string) bool {
 	if _, ok := offer.Params[name]; ok {
 		return true
 	}
 	if m.Kind == catalog.Video && name == framesSetting {
+		return true
+	}
+	if name == catalog.LanguageParam && catalog.TakesLanguage(m, offer) {
 		return true
 	}
 	for _, r := range offer.Routes {

@@ -45,6 +45,11 @@ type RunSpec struct {
 	// Continues is a job of the person's whose video the run goes on from, 0
 	// for none.
 	Continues int64
+	// CustomVoice is a voice the person keeps that a voice run speaks with,
+	// 0 for none; VoiceConsent the version of the wording they confirmed
+	// (createRequest).
+	CustomVoice  int64
+	VoiceConsent string
 }
 
 // item is the run as POST /api/quote takes it.
@@ -53,7 +58,7 @@ func (s RunSpec) item() quoteItem {
 	if s.Free {
 		pay = payFree
 	}
-	return quoteItem{Offer: s.Offer, Pay: pay, Prompt: s.Prompt, Settings: s.Settings, Inputs: s.Inputs, Files: s.Files, Continues: s.Continues}
+	return quoteItem{Offer: s.Offer, Pay: pay, Prompt: s.Prompt, Settings: s.Settings, Inputs: s.Inputs, Files: s.Files, Continues: s.Continues, CustomVoice: s.CustomVoice}
 }
 
 // FileMeta is what a client read of a file before uploading it.
@@ -231,6 +236,25 @@ func (a *API) Press(ctx context.Context, user, id int64) ([]State, error) {
 	return a.data.Batch(ctx, user, id)
 }
 
+// KeptVoice is the provider of a voice the person keeps, which a run names
+// as custom_voice, or the refusal of one that is not theirs or has expired,
+// as GET /api/voices no longer lists it.
+func (a *API) KeptVoice(ctx context.Context, user, id int64) (string, *Refusal, error) {
+	if a.cfg.Voices == nil {
+		return "", voicesOff(), nil
+	}
+	list, err := a.cfg.Voices.List(ctx, user)
+	if err != nil {
+		return "", nil, err
+	}
+	for _, v := range list {
+		if v.ID == id {
+			return v.Provider, nil, nil
+		}
+	}
+	return "", newError(http.StatusNotFound, codeVoiceNotFound, "no such voice of yours, or it expired"), nil
+}
+
 // ContinuationOf is a job of the person's as a run that goes on from it
 // sees it: ErrNotFound for anyone else's.
 func (a *API) ContinuationOf(ctx context.Context, user, id int64) (Continuation, error) {
@@ -243,7 +267,8 @@ func (s RunSpec) create() createRequest {
 	if s.Free {
 		pay = payFree
 	}
-	return createRequest{Offer: s.Offer, Prompt: s.Prompt, Settings: maps.Clone(s.Settings), Inputs: s.Inputs, Pay: pay, Continues: s.Continues}
+	return createRequest{Offer: s.Offer, Prompt: s.Prompt, Settings: maps.Clone(s.Settings), Inputs: s.Inputs, Pay: pay, Continues: s.Continues,
+		CustomVoice: s.CustomVoice, VoiceConsent: s.VoiceConsent}
 }
 
 // Prepared is a job of a run checked and priced as POST /api/jobs checks

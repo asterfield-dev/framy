@@ -58,6 +58,9 @@ type quoteItem struct {
 	// Continues is a finished job of the person's whose video the run would
 	// continue, as in POST /api/jobs.
 	Continues int64 `json:"continues"`
+	// CustomVoice is a voice the person keeps that the run would speak
+	// with, as in POST /api/jobs: it stands for the model's voice.
+	CustomVoice int64 `json:"custom_voice"`
 }
 
 // fileMeta is what the browser reads of a file before Create
@@ -314,6 +317,9 @@ func (a *API) quoteOne(r *http.Request, user int64, rd quoteReads, it quoteItem)
 	wrong := checkSettings(m, offer, it.Settings)
 	if wrong == nil {
 		wrong = checkGIF(offer, settings)
+	}
+	if wrong == nil {
+		wrong = checkSpeech(m, offer, it.Prompt, settings, it.CustomVoice != 0)
 	}
 	if wrong == nil {
 		wrong = checkInputs(m, offer, count)

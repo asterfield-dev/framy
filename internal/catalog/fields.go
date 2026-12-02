@@ -206,7 +206,7 @@ func (v Vocabulary) validate() error {
 		case f.Flag != flagOf(f.Name):
 			return fmt.Errorf("fields: %s has the flag %q, not %s", f.Name, f.Flag, flagOf(f.Name))
 		case len(f.Kinds) == 0 || slices.ContainsFunc(f.Kinds, func(k Kind) bool { return !k.valid() }):
-			return fmt.Errorf("fields: %s needs kinds, image or video", f.Name)
+			return fmt.Errorf("fields: %s needs kinds: image, video or speech", f.Name)
 		case !slices.Contains([]string{Enum, Range, Integer, Boolean, Text}, f.Type):
 			return fmt.Errorf("fields: %s has the type %q", f.Name, f.Type)
 		case strings.TrimSpace(f.Meaning) == "" || strings.ContainsRune(f.Meaning, '\u2014'):
@@ -368,6 +368,11 @@ type OfferField struct {
 	// png or webp (Param.Needs).
 	Only  map[string][]any
 	Needs map[string]map[string][]any
+	// Required: a run that leaves the field out is refused. A voice's own
+	// voice is one, where the offer names no default: OpenRouter takes a
+	// run without it only where the maker has one, and Google none
+	// (docs/research/voice).
+	Required bool
 	// Param is the offer's parameter, and Part which part of a size it is;
 	// Param is empty for the fast mode and for a count the offer makes in
 	// several jobs.
@@ -430,6 +435,13 @@ func offerParams(of Offer) map[string]Param {
 // Map describes the offer of model m in the vocabulary.
 func (v Vocabulary) Map(m Model, of Offer) OfferFields {
 	params := offerParams(of)
+	if _, ok := params[LanguageParam]; !ok && TakesLanguage(m, of) {
+		params[LanguageParam] = Param{Type: Text}
+	}
+	if onlyRaw(of, params) {
+		// There is nothing to choose.
+		delete(params, speechFormatParam)
+	}
 	used := map[string]bool{}
 	var out OfferFields
 	def := Defaults(of, 0)
@@ -554,6 +566,7 @@ func (v Vocabulary) Map(m Model, of Offer) OfferFields {
 	for i := range out.Fields {
 		if out.Fields[i].Default == nil {
 			out.Fields[i].DefaultFrom = DefaultFromProvider
+			out.Fields[i].Required = of.Kind == Speech && out.Fields[i].Param == VoiceParam && params[VoiceParam].Default == nil
 		}
 	}
 	// Only and Needs, in the vocabulary's words. A run cannot meet a
@@ -673,7 +686,7 @@ func (v Vocabulary) mapParam(vf VocabField, pm ParamMap, p Param, of Offer) (Off
 			return f, nil, false
 		}
 		f.Type = Enum
-	case vf.Type == Text:
+	case vf.Type == Text && p.Type != Enum:
 		if p.Type != Text {
 			return f, nil, false
 		}
@@ -686,6 +699,9 @@ func (v Vocabulary) mapParam(vf VocabField, pm ParamMap, p Param, of Offer) (Off
 	case p.Type == Enum:
 		f.Type = Enum
 		for _, x := range p.Values {
+			if of.Kind == Speech && pm.Param == speechFormatParam && x == rawFormat {
+				continue
+			}
 			w, ok := f.word(x)
 			if !ok || (len(vf.Values) > 0 && !slices.Contains(vf.Values, fmt.Sprint(w))) {
 				unknown = append(unknown, valueText(x))
@@ -845,6 +861,9 @@ func resName(kind Kind, w, h float64) string {
 type RunFiles struct {
 	Roles map[string]int
 	Shape float64
+	// OwnVoice: a voice run speaks with a voice the person keeps at the
+	// provider, not with one of the model's.
+	OwnVoice bool
 }
 
 // Settings turns the fields a run sets into the offer's own settings, and
@@ -890,6 +909,10 @@ func (v Vocabulary) Settings(m Model, of Offer, fields map[string]any, files Run
 		w, err := f.check(val)
 		if err != nil {
 			return nil, err
+		}
+		if s, ok := w.(string); ok && name == LanguageParam && f.Type == Text && !languageTag.MatchString(s) {
+			return nil, &FieldError{Code: CodeBadValue, Field: name,
+				Message: fmt.Sprintf("%s takes a language tag, such as en or pt-BR, not %q", flagOf(name), s)}
 		}
 		chosen[name] = w
 		switch {
@@ -940,6 +963,27 @@ func (v Vocabulary) Settings(m Model, of Offer, fields map[string]any, files Run
 		}
 		return nil, &FieldError{Code: CodeBadValue, Field: name, Allowed: allowed,
 			Message: fmt.Sprintf("%s %s needs %s", flagOf(name), valueText(w), onlyWords(needs))}
+	}
+	// A voice kept at the provider, and a recording or a picture sent as the
+	// voice (a ref of a voice model), stand instead of the model's own.
+	own := of.Kind == Speech && (files.OwnVoice || files.Roles[RoleRef] > 0)
+	if own {
+		for _, name := range []string{VoiceParam, SecondVoiceParam} {
+			if fields[name] != nil {
+				return nil, &FieldError{Code: CodeBadValue, Field: name,
+					Message: "a run that clones a voice or speaks with one of yours names no " + flagOf(name) + ": leave it out"}
+			}
+		}
+	}
+	for _, f := range om.Fields {
+		if !f.Required || fields[f.Name] != nil || own {
+			continue
+		}
+		msg := fmt.Sprintf("%s needs %s: say whose voice reads the text (framy voices %s)", m.ID, flagOf(f.Name), m.ID)
+		if len(f.Values) > 0 {
+			msg += "; one of " + listWords(f.Values)
+		}
+		return nil, &FieldError{Code: CodeBadValue, Field: f.Name, Allowed: f.Values, Message: msg}
 	}
 	frames, err := framesOf(of, files.Roles)
 	if err != nil {
@@ -1222,7 +1266,9 @@ func Jobs(of Offer, count int) []int {
 // offer cannot send now (OfferFields.Unsendable).
 func (v Vocabulary) Unmapped(snap Snapshot) (unmapped, unsendable []string) {
 	for _, m := range snap.Models {
-		if !m.Shown() {
+		// The agent API runs no voice yet: the fields of a voice come with
+		// it (#117).
+		if !m.Shown() || m.Kind == Speech {
 			continue
 		}
 		for _, of := range m.Offers {

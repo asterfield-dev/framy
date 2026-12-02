@@ -4,7 +4,8 @@
 // POST /api/v1/images, which answers with the image itself, so a run is one
 // call. Video goes through POST /api/v1/videos, which answers with a job to
 // poll, and a webhook (Hook) that brings the poll forward (docs/design.md,
-// Jobs).
+// Jobs). A voice goes through POST /api/v1/audio/speech, which answers with
+// the sound and the id its charge is read by (docs/design.md, Voice).
 package openrouter
 
 import (
@@ -14,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"net"
 	"net/http"
@@ -78,6 +80,23 @@ type Config struct {
 	// MaxVideo bounds a finished video: DefaultMaxVideo when zero. A larger
 	// one fails the run as Storage, after it was paid.
 	MaxVideo int64
+	// MaxSpeech bounds a voice: DefaultMaxSpeech when zero. A larger one
+	// fails the run as provider, after it was likely paid.
+	MaxSpeech int64
+	// CostWait is how long a voice's charge is asked for after the sound
+	// came: DefaultCostWait when zero. The request of a voice ends this
+	// much before the call does.
+	CostWait time.Duration
+	// stopCostWait bounds that ask once a stop has cut the call:
+	// stopCostWait when zero; tests shorten it.
+	stopCostWait time.Duration
+	// Log takes what the adapter notes on its own, such as a voice whose
+	// charge could not be read; it is discarded when nil. No key and no
+	// link with a signature go in it.
+	Log *slog.Logger
+	// costPauses are the waits between the asks for a charge, costPauses
+	// when nil; tests shorten them.
+	costPauses []time.Duration
 	// Fetch downloads finished videos, HTTP when nil. A download may be
 	// redirected to a link OpenRouter signed, so framy points this at the
 	// client that refuses private addresses (safehttp.Client). The key goes
@@ -86,6 +105,12 @@ type Config struct {
 	// Callbacks puts a callback_url on every video request. The zero value
 	// sends none, and the poll alone finishes the run.
 	Callbacks Callbacks
+	// LibraryVoice reports whether framy offers a voice of a maker's
+	// library (jobs.LibraryVoices: Fish's) on a model: jobs.IsLibraryVoice.
+	// A voice run that names another is refused before it is paid, since
+	// it may be a clone of someone's voice made at Fish. Nil refuses every
+	// such voice.
+	LibraryVoice func(ctx context.Context, model, voice string) (bool, error)
 }
 
 // Provider is the OpenRouter adapter of the job queue.
@@ -108,15 +133,33 @@ func New(cfg Config) *Provider {
 	if cfg.MaxVideo <= 0 {
 		cfg.MaxVideo = DefaultMaxVideo
 	}
+	if cfg.MaxSpeech <= 0 {
+		cfg.MaxSpeech = DefaultMaxSpeech
+	}
+	if cfg.CostWait <= 0 {
+		cfg.CostWait = DefaultCostWait
+	}
+	if cfg.costPauses == nil {
+		cfg.costPauses = costPauses
+	}
+	if cfg.stopCostWait <= 0 {
+		cfg.stopCostWait = stopCostWait
+	}
+	if cfg.Log == nil {
+		cfg.Log = slog.New(slog.DiscardHandler)
+	}
 	return &Provider{cfg: cfg}
 }
 
-// Submit runs an image, or sends a video and returns its job id. Everything
-// framy can check is checked before the request goes, so a run refused for
-// its settings costs nothing.
+// Submit runs an image or a voice, or sends a video and returns its job
+// id. Everything framy can check is checked before the request goes, so a
+// run refused for its settings costs nothing.
 func (p *Provider) Submit(ctx context.Context, j jobs.Job) (jobs.Submission, error) {
-	if j.Kind == catalog.Video {
+	switch j.Kind {
+	case catalog.Video:
 		return p.submitVideo(ctx, j)
+	case catalog.Speech:
+		return p.submitSpeech(ctx, j)
 	}
 	if j.Kind != catalog.Image {
 		return jobs.Submission{}, &jobs.Error{Class: jobs.NoAdapter, Err: fmt.Errorf("framy cannot run OpenRouter %s", j.Kind)}
@@ -136,10 +179,8 @@ func (p *Provider) Submit(ctx context.Context, j jobs.Job) (jobs.Submission, err
 		}
 		return jobs.Submission{Outcome: &out}, nil
 	}
-	if j.Free && j.EstimateUSD != nil && *j.EstimateUSD <= 0 {
-		// A free run priced at nothing was meant for a free variant that is
-		// gone now; on the paid route framy would pay for it unseen.
-		return jobs.Submission{}, &jobs.Error{Class: jobs.Invalid, Err: fmt.Errorf("the free variant of %s does not take this run any more", j.OfferID)}
+	if freeGone(j) {
+		return jobs.Submission{}, notFreeAnyMore(j)
 	}
 	body, err := imageRequest(j)
 	if err != nil {
@@ -157,10 +198,14 @@ func (p *Provider) Submit(ctx context.Context, j jobs.Job) (jobs.Submission, err
 }
 
 // Poll asks about a video. It is never called for an image: Submit returns
-// the result.
+// the result. A voice is asked about only when its sound was not kept
+// (pollSpeech).
 func (p *Provider) Poll(ctx context.Context, j jobs.Job) (jobs.Outcome, error) {
-	if j.Kind == catalog.Video {
+	switch j.Kind {
+	case catalog.Video:
 		return p.pollVideo(ctx, j)
+	case catalog.Speech:
+		return p.pollSpeech(ctx, j)
 	}
 	return jobs.Outcome{}, &jobs.Error{Class: jobs.NoAdapter, Err: fmt.Errorf("OpenRouter %s runs are not polled yet", j.Kind)}
 }

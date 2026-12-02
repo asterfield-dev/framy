@@ -28,8 +28,12 @@ const Schema = "framy"
 const (
 	QueueOpenAI          = "openai"
 	QueueGemini          = "gemini"
+	QueueXAI             = "xai"
 	QueueOpenRouterImage = "openrouter_image"
 	QueueOpenRouterVideo = "openrouter_video"
+	// QueueOpenRouterSpeech holds the voices, which OpenRouter answers in
+	// one request with the audio itself (#111).
+	QueueOpenRouterSpeech = "openrouter_speech"
 )
 
 // StackQueue is the name of queue on stack (docs/design.md, Stacks): the
@@ -47,10 +51,14 @@ func QueueFor(provider string, kind catalog.Kind) string {
 	switch {
 	case provider == "openrouter" && kind == catalog.Video:
 		return QueueOpenRouterVideo
+	case provider == "openrouter" && kind == catalog.Speech:
+		return QueueOpenRouterSpeech
 	case provider == "openrouter":
 		return QueueOpenRouterImage
 	case provider == "gemini":
 		return QueueGemini
+	case provider == "xai":
+		return QueueXAI
 	}
 	return QueueOpenAI
 }
@@ -58,16 +66,22 @@ func QueueFor(provider string, kind catalog.Kind) string {
 // DefaultWorkers is how many jobs of each queue one process works at once. A
 // video job waits for the provider snoozed, not holding a worker.
 var DefaultWorkers = map[string]int{
-	QueueOpenAI:          4,
-	QueueGemini:          4,
-	QueueOpenRouterImage: 8,
-	QueueOpenRouterVideo: 4,
+	QueueOpenAI:           4,
+	QueueGemini:           4,
+	QueueXAI:              4,
+	QueueOpenRouterImage:  8,
+	QueueOpenRouterVideo:  4,
+	QueueOpenRouterSpeech: 4,
 }
 
 // Timings. The image call's limit is the design's; River rescues a job whose
 // worker died after RescueAfter, which has to outlast the longest attempt.
 const (
 	imageCall = 180 * time.Second
+	// speechCall bounds the request of a voice, which answers with the
+	// sound once it is read. The site and the CLI keep a text short
+	// enough to be answered within it (docs/design.md, Voice).
+	speechCall = 600 * time.Second
 	// videoCall bounds sending a video request and asking about a run that
 	// is not done. A request that carries files gets sendPerMiB more for
 	// each MiB of them (callLimit), up to videoPoll.
@@ -93,7 +107,12 @@ const (
 	// rescueAfter says it is, and an attempt still alive is never rescued.
 	imageAttempt = imageCall + settleWrites + imageKeep + settleWrites + time.Minute
 	videoAttempt = videoPoll + settleWrites + videoKeep + settleWrites + time.Minute
-	rescueAfter  = 5 * time.Minute
+	// speechAttempt is a voice's: the request, which answers with the
+	// sound itself, the ask for its charge after it, and the rest as an
+	// image's. It is longer than StopGrace: a voice still being read when
+	// a stop's grace is over is cut short and ends interrupted.
+	speechAttempt = speechCall + SpeechCostWait + settleWrites + imageKeep + settleWrites + time.Minute
+	rescueAfter   = 5 * time.Minute
 	// maxSubmits caps the paid requests refused before the run started.
 	maxSubmits = 5
 	// maxRetryWait is the longest a refused run waits in line to be sent
@@ -110,6 +129,12 @@ const (
 	// the settings of a preview is not timed out by its age.
 	draftTTL = 10 * time.Minute
 )
+
+// SpeechCostWait is what a voice's call gets after its request for the
+// ask that reads its charge (GET /generation at OpenRouter): the adapter
+// ends the request this much before the call's limit, so the ask never
+// shares the request's deadline.
+const SpeechCostWait = 20 * time.Second
 
 // RunDeadline: a run the provider has not finished by then, counted from
 // the paid request, expires. Until then framy asks about it, and the key it
@@ -644,6 +669,9 @@ func (q *Queue) insert(ctx context.Context, tx pgx.Tx, n New, status Status) (in
 	if err := insertInputs(ctx, tx, id, n.UserID, n.Inputs); err != nil {
 		return 0, false, err
 	}
+	if err := insertVoice(ctx, tx, id, n); err != nil {
+		return 0, false, err
+	}
 	return id, true, nil
 }
 
@@ -676,7 +704,8 @@ func insertInputs(ctx context.Context, tx pgx.Tx, id, userID int64, inputs []int
 // schedule inserts the River job that works job id, in the same
 // transaction, in this stack's queue.
 func (q *Queue) schedule(ctx context.Context, tx pgx.Tx, id int64, provider string, kind catalog.Kind) error {
-	res, err := q.river.InsertTx(ctx, tx, generateArgs{JobID: id, Video: kind == catalog.Video}, &river.InsertOpts{
+	args := generateArgs{JobID: id, Video: kind == catalog.Video, Speech: kind == catalog.Speech}
+	res, err := q.river.InsertTx(ctx, tx, args, &river.InsertOpts{
 		Queue:      StackQueue(q.cfg.Stack, QueueFor(provider, kind)),
 		UniqueOpts: river.UniqueOpts{ByArgs: true},
 	})
@@ -696,19 +725,32 @@ func load(ctx context.Context, db querier, id int64) (Job, error) {
 	var chatID, messageID *int64
 	var dedupe, providerJobID, errClass, errText *string
 	var params, routes []byte
+	var consentBy, voiceID *int64
+	var consentAt *time.Time
+	var consentVersion, providerVoiceID *string
 	err := db.QueryRow(ctx, `
 		SELECT j.id, COALESCE(j.user_id, 0), j.surface, j.chat_id, j.message_id, j.dedupe_key, j.offer_id, j.model_id, j.provider, j.kind,
 		       j.prompt, j.settings, j.free, j.status, j.idempotency_key::text, j.submits, j.submitted_at, j.retry_at, j.provider_job_id,
-		       j.estimate_usd::float8, j.actual_usd::float8, j.error_class, j.error, j.created_at,
-		       o.provider_model_id, o.name, o.input_modalities, o.params, o.routes
+		       j.estimate_usd::float8, COALESCE((j.estimate->>'free')::boolean, false), j.actual_usd::float8, j.error_class, j.error, j.created_at,
+		       o.provider_model_id, o.name, o.input_modalities, o.params, o.routes,
+		       jv.consent_by, jv.consent_at, jv.consent_version, v.id, v.provider_voice_id
 		FROM job j JOIN catalog_offer o ON o.id = j.offer_id
+		LEFT JOIN job_voice jv ON jv.job_id = j.id
+		LEFT JOIN voice v ON v.id = jv.voice_id
 		WHERE j.id=$1`, id).Scan(
 		&j.ID, &j.UserID, &j.Surface, &chatID, &messageID, &dedupe, &j.OfferID, &j.ModelID, &j.Provider, &j.Kind,
 		&j.Prompt, &j.Settings, &j.Free, &j.Status, &j.IdempotencyKey, &j.Submits, &j.SubmittedAt, &j.RetryAt, &providerJobID,
-		&j.EstimateUSD, &j.ActualUSD, &errClass, &errText, &j.CreatedAt,
-		&j.Offer.ProviderModelID, &j.Offer.Name, &j.Offer.InputModalities, &params, &routes)
+		&j.EstimateUSD, &j.EstimateFree, &j.ActualUSD, &errClass, &errText, &j.CreatedAt,
+		&j.Offer.ProviderModelID, &j.Offer.Name, &j.Offer.InputModalities, &params, &routes,
+		&consentBy, &consentAt, &consentVersion, &voiceID, &providerVoiceID)
 	if err != nil {
 		return Job{}, fmt.Errorf("load job %d: %w", id, err)
+	}
+	if consentBy != nil && consentAt != nil && consentVersion != nil {
+		j.Consent = &Consent{By: *consentBy, At: *consentAt, Version: *consentVersion}
+	}
+	if voiceID != nil && providerVoiceID != nil {
+		j.Voice = &Voice{ID: *voiceID, ProviderVoiceID: *providerVoiceID}
 	}
 	j.ChatID, j.MessageID = deref(chatID), deref(messageID)
 	j.ProviderJobID, j.Error = deref(providerJobID), deref(errText)

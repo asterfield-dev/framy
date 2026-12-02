@@ -12,6 +12,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -136,6 +137,17 @@ type ModelOverlay struct {
 	// ShortID names the model for agents where the part of its id after the
 	// slash would not do, as when two makers use one slug.
 	ShortID string `yaml:"short_id"`
+	// Mark names the mark the site draws for the model, the file
+	// internal/web/app/logos/<mark>.svg, where it is not its maker's: Muse's
+	// own, or Hugging Face's for an open-weight model whose maker has none.
+	Mark string `yaml:"mark"`
+	// Speaking is what a voice model speaks and how much it takes.
+	Speaking *Speaking `yaml:"speaking"`
+	// Upstreams keeps an OpenRouter offer to the routes of these upstreams,
+	// by the provider of OpenRouter's tag, the part before the slash
+	// (deepinfra keeps deepinfra/us): Kokoro runs on DeepInfra, where
+	// Together asks four times as much. A run then goes only there.
+	Upstreams []string `yaml:"upstreams"`
 }
 
 // descriptorFile is catalog/<provider>.yaml.
@@ -145,17 +157,39 @@ type descriptorFile struct {
 }
 
 // descriptor is one hand-written offer, in the form OpenRouter uses for an
-// image endpoint.
+// image endpoint. A video priced by the second takes OpenRouter's form for a
+// video model instead, or beside it: skus, as pricing_skus.
 type descriptor struct {
-	ID                  string           `yaml:"id"`
-	Kind                Kind             `yaml:"kind"`
-	Name                string           `yaml:"name"`
-	Description         string           `yaml:"description"`
-	InputModalities     []string         `yaml:"input_modalities"`
-	SupportedParameters map[string]Param `yaml:"supported_parameters"`
-	Passthrough         []string         `yaml:"passthrough"`
-	Pricing             []Price          `yaml:"pricing"`
+	ID                  string            `yaml:"id"`
+	Kind                Kind              `yaml:"kind"`
+	Name                string            `yaml:"name"`
+	Description         string            `yaml:"description"`
+	InputModalities     []string          `yaml:"input_modalities"`
+	SupportedParameters map[string]Param  `yaml:"supported_parameters"`
+	Passthrough         []string          `yaml:"passthrough"`
+	Pricing             []descriptorPrice `yaml:"pricing"`
+	SKUs                map[string]string `yaml:"skus"`
 }
+
+// descriptorPrice is a line of a descriptor's pricing: today's rate, and the
+// rates the provider has announced, each from its day.
+type descriptorPrice struct {
+	Price `yaml:",inline"`
+	Dated []datedRate `yaml:"dated"`
+}
+
+// datedRate is a rate a line is billed at from a day on, midnight UTC.
+type datedRate struct {
+	From    string  `yaml:"from"`
+	CostUSD float64 `yaml:"cost_usd"`
+}
+
+// Direct are the providers whose offers catalog/<provider>.yaml describes
+// by hand: none of them publishes a catalog to sync.
+var Direct = []string{OpenAI, Gemini, XAI}
+
+// IsDirect reports whether catalog/ describes the provider's offers.
+func IsDirect(provider string) bool { return slices.Contains(Direct, provider) }
 
 // overlayFile is the overlay's file name in catalog/, and fieldsFile the
 // vocabulary's; every other .yaml file there describes one direct provider.
@@ -224,8 +258,8 @@ func decodeStrict(data []byte, out any) error {
 }
 
 func (d descriptorFile) offers(file string) ([]Offer, error) {
-	if d.Provider != OpenAI && d.Provider != Gemini {
-		return nil, fmt.Errorf("%s: provider must be %s or %s, not %q", file, OpenAI, Gemini, d.Provider)
+	if !IsDirect(d.Provider) {
+		return nil, fmt.Errorf("%s: provider must be one of %s, not %q", file, strings.Join(Direct, ", "), d.Provider)
 	}
 	if want := d.Provider + ".yaml"; file != want {
 		return nil, fmt.Errorf("%s: the %s descriptors belong in %s", file, d.Provider, want)
@@ -241,13 +275,14 @@ func (d descriptorFile) offers(file string) ([]Offer, error) {
 		}
 		seen[m.ID] = true
 		if !m.Kind.valid() {
-			return nil, fmt.Errorf("%s: model %s: kind must be image or video", file, m.ID)
+			return nil, fmt.Errorf("%s: model %s: kind must be image, video or speech", file, m.ID)
 		}
 		if m.Name == "" {
 			return nil, fmt.Errorf("%s: model %s has no name", file, m.ID)
 		}
 		for name, p := range m.SupportedParameters {
-			if err := p.validate(name, false); err != nil {
+			// A voice takes its direction as words (instructions).
+			if err := p.validate(name, m.Kind == Speech); err != nil {
 				return nil, fmt.Errorf("%s: model %s: %w", file, m.ID, err)
 			}
 			if err := checkOnly(name, p, m.SupportedParameters); err != nil {
@@ -260,12 +295,19 @@ func (d descriptorFile) offers(file string) ([]Offer, error) {
 				return nil, fmt.Errorf("%s: model %s: %w", file, m.ID, err)
 			}
 		}
-		if len(m.Pricing) == 0 {
+		if len(m.Pricing) == 0 && len(m.SKUs) == 0 {
 			return nil, fmt.Errorf("%s: model %s has no pricing", file, m.ID)
 		}
-		for _, p := range m.Pricing {
-			if p.Billable == "" || p.Unit == "" || p.CostUSD <= 0 {
-				return nil, fmt.Errorf("%s: model %s: a price needs billable, unit and a positive cost_usd", file, m.ID)
+		prices, schedule, err := scheduleOf(m.Pricing)
+		if err != nil {
+			return nil, fmt.Errorf("%s: model %s: %w", file, m.ID, err)
+		}
+		if len(m.SKUs) > 0 && m.Kind != Video {
+			return nil, fmt.Errorf("%s: model %s: skus price a video", file, m.ID)
+		}
+		for name, v := range m.SKUs {
+			if f, err := strconv.ParseFloat(v, 64); name == "" || err != nil || f <= 0 {
+				return nil, fmt.Errorf("%s: model %s: sku %q needs a positive number, as OpenRouter writes one", file, m.ID, name)
 			}
 		}
 		out = append(out, Offer{
@@ -280,11 +322,64 @@ func (d descriptorFile) offers(file string) ([]Offer, error) {
 			Routes: []Route{{
 				Params:      m.SupportedParameters,
 				Passthrough: m.Passthrough,
-				Prices:      m.Pricing,
+				Prices:      prices,
+				Schedule:    schedule,
+				SKUs:        m.SKUs,
 			}},
 		})
 	}
 	return out, nil
+}
+
+// scheduleOf checks a descriptor's pricing and reads it: the lines as they
+// stand before any dated rate, and, when a line has dated rates, the
+// schedule of every line (Route.Schedule), so Build can price the offer at
+// its own time. A line's dates go up one by one: a list out of order or with
+// a day twice is a typo that would bill the wrong rate.
+func scheduleOf(pricing []descriptorPrice) ([]Price, []DatedPrice, error) {
+	var prices []Price
+	var schedule []DatedPrice
+	dated := false
+	seen := map[Price]bool{}
+	var twice Price
+	for _, p := range pricing {
+		if p.Billable == "" || p.Unit == "" || !(p.CostUSD > 0) || math.IsInf(p.CostUSD, 0) {
+			return nil, nil, errors.New("a price needs billable, unit and a positive cost_usd")
+		}
+		line := Price{Billable: p.Billable, Unit: p.Unit, Variant: p.Variant}
+		if seen[line] {
+			twice = line
+		}
+		seen[line] = true
+		prices = append(prices, p.Price)
+		schedule = append(schedule, DatedPrice{Price: p.Price})
+		var last time.Time
+		for i, d := range p.Dated {
+			day, err := time.Parse(time.DateOnly, d.From)
+			if err != nil {
+				return nil, nil, fmt.Errorf("price %s per %s: dated[%d].from %q is not a day such as 2027-01-01", p.Billable, p.Unit, i, d.From)
+			}
+			if i > 0 && !day.After(last) {
+				return nil, nil, fmt.Errorf("price %s per %s: dated[%d] is from %s, not after the rate before it", p.Billable, p.Unit, i, d.From)
+			}
+			if !(d.CostUSD > 0) || math.IsInf(d.CostUSD, 0) {
+				return nil, nil, fmt.Errorf("price %s per %s: dated[%d] needs a positive cost_usd", p.Billable, p.Unit, i)
+			}
+			last = day
+			dated = true
+			at := p.Price
+			at.CostUSD = d.CostUSD
+			schedule = append(schedule, DatedPrice{From: d.From, Price: at})
+		}
+	}
+	if !dated {
+		return prices, nil, nil
+	}
+	if twice.Billable != "" {
+		// The schedule could not tell which of the two a date changes.
+		return nil, nil, fmt.Errorf("price %s per %s is listed twice in pricing with dated rates", twice.Billable, twice.Unit)
+	}
+	return prices, schedule, nil
 }
 
 func (f Files) validate() error {
@@ -310,8 +405,8 @@ func (f Files) validate() error {
 		if len(r.Values) == 0 {
 			return fmt.Errorf("overlay: exclude rule %q lists no values", r.Match)
 		}
-		if r.Provider != "" && r.Provider != OpenRouter && r.Provider != OpenAI && r.Provider != Gemini {
-			return fmt.Errorf("overlay: exclude rule %q: provider %q is not %s, %s or %s", r.Match, r.Provider, OpenRouter, OpenAI, Gemini)
+		if r.Provider != "" && r.Provider != OpenRouter && !IsDirect(r.Provider) {
+			return fmt.Errorf("overlay: exclude rule %q: provider %q is not %s or one of %s", r.Match, r.Provider, OpenRouter, strings.Join(Direct, ", "))
 		}
 		for name, values := range r.Values {
 			if len(values) == 0 {
@@ -333,6 +428,11 @@ func (f Files) validate() error {
 		}
 		shortIDs[short] = id
 	}
+	for _, id := range slices.Sorted(maps.Keys(o.Models)) {
+		if mark := o.Models[id].Mark; mark != "" && !markName.MatchString(mark) {
+			return fmt.Errorf("overlay: model %s: mark %q is lowercase letters and digits, the name of a file in the site's logos", id, mark)
+		}
+	}
 	direct := map[string]bool{}
 	for _, offer := range f.Offers {
 		direct[offer.ID] = true
@@ -344,7 +444,7 @@ func (f Files) validate() error {
 		}
 		for _, offer := range m.Offers {
 			provider, model, ok := strings.Cut(offer, ":")
-			if !ok || model == "" || (provider != OpenRouter && provider != OpenAI && provider != Gemini) {
+			if !ok || model == "" || (provider != OpenRouter && !IsDirect(provider)) {
 				return fmt.Errorf("overlay: model %s: offer %q is not <provider>:<model id>", id, offer)
 			}
 			if provider != OpenRouter && !direct[offer] {
@@ -407,6 +507,16 @@ func (f Files) validate() error {
 		if err := m.Price.validate(); err != nil {
 			return fmt.Errorf("overlay: model %s: %w", id, err)
 		}
+		if err := m.Speaking.validate(); err != nil {
+			return fmt.Errorf("overlay: model %s: %w", id, err)
+		}
+		seen := map[string]bool{}
+		for _, tag := range m.Upstreams {
+			if strings.TrimSpace(tag) == "" || seen[tag] {
+				return fmt.Errorf("overlay: model %s: upstreams lists an empty or a repeated tag", id)
+			}
+			seen[tag] = true
+		}
 	}
 	for _, offer := range f.Offers {
 		if _, ok := owner[offer.ID]; !ok {
@@ -419,10 +529,11 @@ func (f Files) validate() error {
 }
 
 var (
-	version = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
-	word    = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
-	slug    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
-	shortID = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*$`)
+	version  = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
+	word     = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	slug     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+	shortID  = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*$`)
+	markName = regexp.MustCompile(`^[a-z0-9]+$`)
 )
 
 // validatePicker checks what the model picker reads: makers, families,
@@ -577,8 +688,16 @@ func (h *PriceHints) validate() error {
 	if h == nil {
 		return nil
 	}
-	if len(h.Tokens) == 0 && len(h.OpenAITokens) == 0 && len(h.OpenAITokenFactor) == 0 && h.OpenAIInputPatches == 0 && h.InputTokensPerMP == 0 && len(h.Variants) == 0 && len(h.Skip) == 0 && h.From == "" && h.FreeImages == 0 && len(h.Sizes) == 0 && h.ClipMinSeconds == 0 && len(h.Unlisted) == 0 && h.Long == nil {
+	if len(h.Tokens) == 0 && len(h.OpenAITokens) == 0 && len(h.OpenAITokenFactor) == 0 && h.OpenAIInputPatches == 0 && h.InputTokensPerMP == 0 && len(h.Variants) == 0 && len(h.Skip) == 0 && h.From == "" && h.FreeImages == 0 && len(h.Sizes) == 0 && h.ClipMinSeconds == 0 && len(h.Unlisted) == 0 && h.Long == nil && len(h.Units) == 0 && h.AudioTokensPerSecond == 0 {
 		return errors.New("price says nothing")
+	}
+	for billable, unit := range h.Units {
+		if !slices.Contains(speechUnits[billable], unit) {
+			return fmt.Errorf("price.units.%s: %q is not a unit framy reads of it (%v)", billable, unit, speechUnits[billable])
+		}
+	}
+	if !(h.AudioTokensPerSecond >= 0) || math.IsInf(h.AudioTokensPerSecond, 0) {
+		return errors.New("price.audio_tokens_per_second cannot be negative")
 	}
 	for i, p := range h.Unlisted {
 		if p.Billable == "" || p.Unit == "" || !(p.CostUSD > 0) || math.IsInf(p.CostUSD, 0) {
@@ -652,4 +771,44 @@ func (h *PriceHints) validate() error {
 // positive reports whether every length is above zero.
 func positive(secs []float64) bool {
 	return !slices.ContainsFunc(secs, func(d float64) bool { return d <= 0 })
+}
+
+// speechUnits are the units a voice model's billables may be per.
+var speechUnits = map[string][]string{
+	InputText:   {UnitCharacter, UnitCharacterCJK2, UnitByte, UnitToken},
+	OutputAudio: {UnitSecond, UnitToken},
+}
+
+// language is a BCP 47 primary language subtag.
+var language = regexp.MustCompile(`^[a-z]{2,3}$`)
+
+func (sp *Speaking) validate() error {
+	if sp == nil {
+		return nil
+	}
+	if len(sp.Languages) == 0 && sp.LanguageFrom == "" && sp.MaxChars == 0 && sp.MaxSeconds == 0 && !sp.ModelPicksLength {
+		return errors.New("speaking says nothing")
+	}
+	seen := map[string]bool{}
+	for _, l := range sp.Languages {
+		if !language.MatchString(l) {
+			return fmt.Errorf("speaking.languages: %q is not a language subtag such as en or yue", l)
+		}
+		if seen[l] {
+			return fmt.Errorf("speaking.languages lists %s twice", l)
+		}
+		seen[l] = true
+	}
+	switch sp.LanguageFrom {
+	case "", LanguageText, LanguageVoice, LanguageSetting:
+	default:
+		return fmt.Errorf("speaking.language_from %q is not %s, %s or %s", sp.LanguageFrom, LanguageText, LanguageVoice, LanguageSetting)
+	}
+	if sp.MaxChars < 0 || !(sp.MaxSeconds >= 0) || math.IsInf(sp.MaxSeconds, 0) {
+		return errors.New("speaking: max_chars and max_seconds cannot be negative")
+	}
+	if sp.ModelPicksLength && sp.MaxSeconds == 0 {
+		return errors.New("speaking.model_picks_length needs max_seconds, the most the price can be")
+	}
+	return nil
 }

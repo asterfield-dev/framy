@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # What no API says about the models, laid over OpenRouter's catalogs and the
-# hand-written openai.yaml and gemini.yaml. The fields are explained in
-# docs/design.md, "Model catalog", and in internal/catalog/files.go.
+# hand-written openai.yaml, gemini.yaml and xai.yaml. The fields are
+# explained in docs/design.md, "Model catalog", and in
+# internal/catalog/files.go.
 #
 # A model's id is its OpenRouter id. A model OpenRouter does not carry gets an
 # id here. Every hand-written offer is listed under its model: names are not
@@ -48,9 +49,18 @@ families:
   seedance: {name: Seedance}
   wan: {name: Wan}
   happyhorse: {name: HappyHorse}
+  # Voices.
+  eleven: {name: Eleven}
+  gemini-tts: {name: Gemini TTS}
+  mai-voice: {name: MAI-Voice}
+  fish-s: {name: Fish Audio S}
+  voxtral-tts: {name: Voxtral TTS}
+  heygen-voice: {name: HeyGen Voice}
+  deepgram-tts: {name: Deepgram}
+  qwen-audio-tts: {name: Qwen-Audio TTS}
 
 # The tiers of a family's variants, least first.
-tiers: [mini, lite, turbo, klein, fast, flash, flare, medium, std, flex, large, quality, sunburst, pro, max]
+tiers: [mini, lite, turbo, klein, fast, flash, flare, medium, std, plus, flex, large, quality, sunburst, pro, max]
 
 # What the picker suggests first, best first: an image, an image from more
 # than five photos, a video, and a video made from an attached one.
@@ -84,6 +94,13 @@ hide:
     why: a router, not a model
   - match: tencent/hy-world-2.1-panorama
     why: bills output tokens and nobody publishes how many a panorama takes, so it has no price before the run (16 November 2026); the site is to list it once it has one
+  # Neither is in OpenRouter's speech list today, so the sync does not take
+  # them; they are hidden by name so that they stay so if it ever lists them
+  # (owner, 2 December 2026).
+  - match: minimax/speech-2.8*
+    why: MiniMax Speech 2.8 has no live endpoint on OpenRouter (2 December 2026); left out by the owner's decision of that day
+  - match: fish-audio/s2.1-pro-free*
+    why: Fish turned its free S2.1 Pro off on 30 November 2026; left out by the owner's decision of 2 December
 
 # Values left out of every model whose id matches, so a new version comes
 # without them too.
@@ -104,6 +121,20 @@ exclude:
   - match: bytedance/seedance-2.5*
     values: {duration: [-1]}
     why: the model picks the length, so the price is known only after the run
+  # Seed-TTS 3.0 lists five voice ids named after actors and singers, which
+  # are not on BytePlus's own list of 512 voices (owner, 2 December 2026).
+  # A pattern over every Seed model, so a later Seed-TTS comes without them
+  # too, and Seed Audio, whose voice is free text, refuses them when a run
+  # names one (catalog.Param.Refused).
+  - match: bytedance-seed/*
+    values:
+      voice:
+        - multi_female_zendaya_p1_v3_uranus_bigtts
+        - multi_male_brad_pitt_p1_v3_uranus_bigtts
+        - multi_male_tom_hiddleston_p1_v3_uranus_bigtts
+        - multi_female_lana_del_rey_parky_s_p1_v3_uranus_bigtts
+        - multi_female_lana_del_rey_kelley_d_p1_v3_uranus_bigtts
+    why: voices named after real actors and singers, not on the maker's own list
 
 models:
   # Images.
@@ -393,6 +424,10 @@ models:
     price:
       variants: {high_resolution: {resolution: 2K}}
 
+  # Muse has a mark of its own besides Meta's.
+  meta/muse-image:
+    mark: muse
+
   # Up to 20 references, which are not billed. Tencent's price table counts
   # 15,000 tokens an image at 1K and 2K and 20,000 at 4K; 1.5K lies between
   # two tiers of 15,000.
@@ -497,8 +532,17 @@ models:
     family: {id: seedream, gen: "5", tier: lite, label: 5.0 Lite}
   bytedance-seed/seedream-4.5:
     family: {id: seedream, gen: "4.5", tier: std, label: "4.5"}
+  # SpaceXSI's own offer adds 1.5K and sends every picture of the run as a
+  # source of the edit, as OpenRouter's does.
   x-ai/grok-imagine-image-2.0:
     family: {id: grok-image, gen: "2", tier: std, label: "2.0"}
+    offers: [xai:grok-imagine-image-2.0]
+  # On SpaceXSI only, at half of 2.0's lowest price. OpenRouter does not
+  # carry it, so its id is framy's; superseded by 2.0, so it is outdated.
+  x-ai/grok-imagine-image:
+    name: Grok Imagine Image 1.0
+    family: {id: grok-image, gen: "1", tier: std, label: "1.0"}
+    offers: [xai:grok-imagine-image]
   qwen/qwen-image-3-pro:
     family: {id: qwen-image, gen: "3", tier: pro, label: 3 Pro}
   qwen/qwen-image-3:
@@ -698,6 +742,7 @@ models:
   # as the cheaper one from another vendor.
   x-ai/grok-imagine-video-1.5-lite:
     family: {id: grok-video, gen: "1.5", tier: lite, label: 1.5 Lite}
+    offers: [xai:grok-imagine-video-1.5-lite]
     featured: true
     free: true
 
@@ -845,15 +890,31 @@ models:
   tbc/mischief-1:
     references: {frame_required: true}
 
-  # Variants with nothing to add but their place in the picker.
+  # 1.5 takes 14 reference images at SpaceXSI (docs.grok.com video guide,
+  # 1 December 2026), which its own offer lists (catalog/xai.yaml);
+  # OpenRouter lists first_frame and last_frame only (Lite: first).
   x-ai/grok-imagine-video-1.5:
     family: {id: grok-video, gen: "1.5", tier: std, label: "1.5"}
-  # Seven reference images, by xAI and by OpenRouter's description; 1.5
-  # takes 14 at xAI (docs.grok.com video guide, 1 December 2026), but
-  # OpenRouter lists first_frame and last_frame only for 1.5 (Lite: first).
+    offers: [xai:grok-imagine-video-1.5]
+  # Seven reference images, by SpaceXSI and by OpenRouter's description,
+  # for a video of 10 s at most (SpaceXSI's reference-to-video guide).
   x-ai/grok-imagine-video:
-    family: {id: grok-video, gen: "1", tier: std, label: "1.0", keep: "takes 7 reference images, where 1.5 takes a first and a last frame through OpenRouter"}
-    references: {image: 7}
+    family: {id: grok-video, gen: "1", tier: std, label: "1.0", keep: "through OpenRouter it takes 7 reference images, where 1.5 takes a first and a last frame only (through SpaceXSI 1.5 takes 14)"}
+    offers: [xai:grok-imagine-video]
+    references: {image: 7, image_durations: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
+  # Video 1.0's edit and extension, on SpaceXSI only: models of their own in
+  # the picker, as the other editors are, each at its own endpoint. An edit
+  # keeps the source's length, up to 8.7 s at SpaceXSI (framy takes 8, the
+  # whole seconds it can check); an extension adds 2 to 10 s to a source of
+  # 2 to 15 s and brings back the whole clip, which may be billed whole.
+  x-ai/grok-imagine-video-edit:
+    name: Grok Imagine Video Edit
+    offers: [xai:grok-imagine-video/edits]
+    source_video: {required: true, max_seconds: 8, keeps_length: true}
+  x-ai/grok-imagine-video-extend:
+    name: Grok Imagine Video Extend
+    offers: [xai:grok-imagine-video/extensions]
+    source_video: {required: true, min_seconds: 2, max_seconds: 15, durations: [2, 3, 4, 5, 6, 7, 8, 9, 10]}
   # Up to 12 files: a reference video imitates motion and camera or is the
   # clip to change by the prompt. A sound needs an image or a video beside
   # it. Max takes text and images only.
@@ -881,3 +942,315 @@ models:
   alibaba/happyhorse-1.0:
     family: {id: happyhorse, gen: "1", tier: std, label: "1.0"}
     references: {image: 9}
+
+  # Voices (docs/design.md, Voice). OpenRouter's /api/v1/audio/speech/models
+  # is the source; the owner's lineup is of 2 December 2026, from research
+  # of each maker's own pages that day. Rule: the newest model framy can
+  # reach is current, an older one stays as outdated, and one its maker
+  # deprecated names its successor and hides itself 14 days before it
+  # shuts down.
+  #
+  # speaking.languages are BCP 47 primary subtags from the maker's own list,
+  # since OpenRouter serves no languages field; none where the maker gives
+  # only a count. Norwegian is nb and Filipino fil whatever a maker writes.
+  # language_from is how the language is taken: text (the model hears it),
+  # voice (each voice speaks its own) or setting (a provider option names
+  # it, else the text does).
+  #
+  # Units: OpenRouter bills a voice per character unless it says otherwise.
+  # The sync reads the unit from the shape of an endpoint's rates (prompt
+  # only: characters; completion only: seconds; both: tokens); price.units
+  # names what the shape does not show.
+
+  # ElevenLabs (elevenlabs.io/docs/overview/models, read 2 December 2026).
+  # v4 and v4 Turbo are the current pair; v3 and Multilingual v2 are the
+  # previous generations, and v4 Turbo is the successor of v3
+  # Conversational, the real-time variant, so it sits on the turbo tier.
+  # max_chars is OpenRouter's limit: ElevenLabs raised v4's to 100,000 on
+  # 1 December 2026, OpenRouter's pages still say 10,000. The language is
+  # provider.options.elevenlabs.language_code, else read from the text;
+  # ElevenLabs gives only a count for every model but the English ones
+  # (v4 90+, v3 70+, Flash v2.5 32, Multilingual v2 29).
+  elevenlabs/eleven-v4:
+    family: {id: eleven, gen: "4", tier: std, label: v4}
+    speaking: {language_from: setting, max_chars: 10000}
+  elevenlabs/eleven-v4-turbo:
+    family: {id: eleven, gen: "4", tier: turbo, label: v4 Turbo}
+    speaking: {language_from: setting, max_chars: 10000}
+  elevenlabs/eleven-flash-v2.5:
+    family: {id: eleven, gen: "2.5", tier: flash, label: Flash v2.5}
+    speaking: {language_from: setting, max_chars: 40000}
+  elevenlabs/eleven-flash-v2:
+    family: {id: eleven, gen: "2", tier: flash, label: Flash v2, keep: "English only, and the one ElevenLabs model that reads phoneme tags"}
+    speaking: {languages: [en], language_from: text, max_chars: 30000}
+  elevenlabs/eleven-v3:
+    family: {id: eleven, gen: "3", tier: std, label: v3}
+    speaking: {language_from: setting, max_chars: 5000}
+  elevenlabs/eleven-v3-conversational:
+    family: {id: eleven, gen: "3", tier: turbo, label: v3 Conversational}
+    speaking: {language_from: setting, max_chars: 5000}
+  # language_code is ignored by Multilingual v2.
+  elevenlabs/eleven-multilingual-v2:
+    family: {id: eleven, gen: "2", tier: std, label: Multilingual v2}
+    speaking: {language_from: text, max_chars: 10000}
+  # On ElevenLabs' list of deprecated models with no shutdown day; Flash is
+  # "functionally equivalent" at the same price.
+  elevenlabs/eleven-turbo-v2.5:
+    family: {id: eleven, gen: "2.5", tier: turbo, label: Turbo v2.5}
+    deprecated: {successor: elevenlabs/eleven-flash-v2.5}
+    speaking: {language_from: setting, max_chars: 40000}
+  elevenlabs/eleven-turbo-v2:
+    family: {id: eleven, gen: "2", tier: turbo, label: Turbo v2}
+    deprecated: {successor: elevenlabs/eleven-flash-v2}
+    speaking: {languages: [en], language_from: text, max_chars: 30000}
+
+  # Gemini TTS bills text in and audio out in tokens, 25 audio tokens a
+  # second (Google's pricing page). The language is read from the text;
+  # the lists are Google's table (ai.google.dev/gemini-api/docs/speech-generation,
+  # read 2 December 2026: 132 rows for Flash, 103 for Flash-Lite), with
+  # Ukrainian added: Google's table omits it, and the owner heard Gemini
+  # speak it well (2 December 2026). Google doubles the 3.8 prices on 1
+  # January 2027: the OpenRouter offer shows OpenRouter's price, which the
+  # hourly sync follows, and the direct offer's descriptor (gemini.yaml)
+  # holds both of Google's rates, the new one dated.
+  # At most 16,384 output tokens (OpenRouter), 655 s of voice.
+  google/gemini-3.8-flash-tts:
+    family: {id: gemini-tts, gen: "3.8", tier: flash, label: 3.8 Flash}
+    offers: [gemini:gemini-3.8-flash-tts]
+    price: {audio_tokens_per_second: 25}
+    speaking:
+      languages: [ace, af, ak, am, ar, as, awa, az, ba, ban, be, bem, bg, bho, bjn, bn, bs, bug, ca, ceb, ckb, crh, cs, da, de, dyu, dz, el, en, es, et, eu, fa, fi, fil, fr, fuv, gl, gn, gu, ha, he, hi, hne, hr, ht, hu, hy, id, ig, ilo, is, it, ja, jv, ka, kab, kam, kg, ki, kk, km, kn, ko, ks, ky, lb, lg, ln, lo, lt, ltg, lus, lv, mag, mai, min, mk, ml, mn, mni, mr, ms, mt, my, nb, ne, nl, nn, nso, ny, oc, or, pa, pag, pl, ps, pt, ro, ru, rw, sat, sd, si, sk, sl, so, sq, sr, ss, st, sv, sw, ta, te, tg, th, ti, tr, ug, uk, uz, vi, yue, zh]
+      language_from: text
+      max_seconds: 655
+  google/gemini-3.8-flash-lite-tts:
+    family: {id: gemini-tts, gen: "3.8", tier: lite, label: 3.8 Flash-Lite}
+    offers: [gemini:gemini-3.8-flash-lite-tts]
+    price: {audio_tokens_per_second: 25}
+    speaking:
+      languages: [ace, af, ak, am, ar, as, awa, az, ban, be, bg, bho, bjn, bn, bs, bug, ca, ceb, ckb, cs, da, de, el, en, es, et, eu, fa, fil, fr, fuv, gl, gu, ha, he, hi, hne, hr, ht, hu, hy, id, ilo, is, it, ja, jv, ka, kam, kg, ki, kk, km, kn, ko, ks, ky, lg, ln, lo, lus, lv, mag, mai, min, mk, ml, mn, mni, mr, ms, mt, nb, ne, nl, nn, nso, ny, or, pa, pl, ps, pt, ro, ru, rw, sat, si, sk, sr, ta, te, tr, uk, uz, vi, yue, zh]
+      language_from: text
+      max_seconds: 655
+  # Google shuts the older TTS models down on 18 December 2026 and names
+  # 3.8 in their place (Gemini API deprecations page, 2 December 2026).
+  # They publish 24 locales and 60 in preview, not as a list.
+  google/gemini-3.1-flash-tts-preview:
+    family: {id: gemini-tts, gen: "3.1", tier: flash, label: 3.1 Flash Preview}
+    deprecated: {shuts_down: "2026-12-18", successor: google/gemini-3.8-flash-tts}
+    price: {audio_tokens_per_second: 25}
+    speaking: {language_from: text}
+  google/gemini-2.5-flash-tts:
+    family: {id: gemini-tts, gen: "2.5", tier: flash, label: 2.5 Flash}
+    deprecated: {shuts_down: "2026-12-18", successor: google/gemini-3.8-flash-tts}
+    price: {audio_tokens_per_second: 25}
+    speaking: {language_from: text}
+  google/gemini-2.5-pro-tts:
+    family: {id: gemini-tts, gen: "2.5", tier: pro, label: 2.5 Pro}
+    deprecated: {shuts_down: "2026-12-18", successor: google/gemini-3.8-flash-tts}
+    price: {audio_tokens_per_second: 25}
+    speaking: {language_from: text}
+
+  # Microsoft AI: each voice id starts with its locale, and the same voice
+  # speaks in each of 23 languages (learn.microsoft.com mai-voices, updated
+  # 1 October 2026; the 97 voice ids OpenRouter lists agree). MAI-Voice-2
+  # shuts down on 31 December 2026 by OpenRouter's expiration_date; Microsoft
+  # has announced nothing, and 2.1 replaced it on 1 October (owner,
+  # 2 December 2026). OpenRouter serves four voices of it.
+  microsoft/mai-voice-2.1:
+    family: {id: mai-voice, gen: "2.1", tier: std, label: "2.1"}
+    speaking:
+      languages: [cs, da, de, en, es, fi, fr, hi, hu, id, it, ko, nb, nl, pl, pt, ro, ru, sv, th, tr, vi, zh]
+      language_from: voice
+  microsoft/mai-voice-2.1-flash:
+    family: {id: mai-voice, gen: "2.1", tier: flash, label: 2.1 Flash}
+    speaking:
+      languages: [cs, da, de, en, es, fi, fr, hi, hu, id, it, ko, nb, nl, pl, pt, ro, ru, sv, th, tr, vi, zh]
+      language_from: voice
+  microsoft/mai-voice-2:
+    family: {id: mai-voice, gen: "2", tier: std, label: "2"}
+    deprecated: {shuts_down: "2026-12-31", successor: microsoft/mai-voice-2.1}
+    speaking: {languages: [de, en, es, fr], language_from: voice}
+  microsoft/mai-voice-2-flash:
+    family: {id: mai-voice, gen: "2", tier: flash, label: 2 Flash}
+    deprecated: {shuts_down: "2026-12-31", successor: microsoft/mai-voice-2.1-flash}
+    speaking: {languages: [de, en, es, fr], language_from: voice}
+
+  # Fish Audio bills UTF-8 bytes of the text, bracketed directions included
+  # (docs.fish.audio pricing, read 2 December 2026; OpenRouter's pages say
+  # "per M UTF-8 bytes"): a Cyrillic letter costs two. Drama 3 is a sibling
+  # of S3 Pro (which OpenRouter does not carry) for directed performances,
+  # not a step of the S line: $10 a million bytes until 14 December 2026,
+  # then $50. Fish lists no languages for S2.1 Pro (83), S2 Pro (80+) or
+  # Drama 3 (80+). S1 retires on 31 December 2026, after which Fish serves
+  # and bills its requests as S2.1 Pro. Fish's own free id,
+  # fish-audio/s2.1-pro-free:free (turned off on 30 November), is not a free
+  # variant of a listed model, so the sync takes it for none.
+  #
+  # S2.1 Pro and Drama 3 clone a voice from one clip sent with the run
+  # (input_references, #114); S2 Pro and S1 do not through OpenRouter. Fish
+  # asks for 10 to 30 s and publishes no limit; OpenRouter fetches up to
+  # 15 MiB.
+  fish-audio/s2.1-pro:
+    family: {id: fish-s, gen: "2.1", tier: pro, label: S2.1 Pro}
+    price: {units: {input_text: byte}}
+    references: {audio: 1, audio_clip: {max_mb: 15}}
+    speaking: {language_from: text}
+  fish-audio/s2-pro:
+    family: {id: fish-s, gen: "2", tier: pro, label: S2 Pro}
+    price: {units: {input_text: byte}}
+    speaking: {language_from: text}
+  fish-audio/s1:
+    family: {id: fish-s, gen: "1", tier: std, label: S1}
+    deprecated: {shuts_down: "2026-12-31", successor: fish-audio/s2.1-pro}
+    price: {units: {input_text: byte}}
+    speaking: {languages: [ar, de, en, es, fr, it, ja, ko, nl, pl, pt, ru, zh], language_from: text}
+  fish-audio/drama-3:
+    price: {units: {input_text: byte}}
+    references: {audio: 1, audio_clip: {max_mb: 15}}
+    speaking: {language_from: text}
+
+  # Mistral: the language is the voice's. Through OpenRouter only the preset
+  # voices are reachable: 36 of Voxtral 3 in 21 languages, and the 30 of
+  # Voxtral TTS 26.03 (en, fr), which 3.0 still takes. 26.03 has been
+  # deprecated since 31 October 2026 with no retirement day
+  # (docs.mistral.ai, read 2 December 2026).
+  mistralai/voxtral-mini-tts-3-0:
+    family: {id: voxtral-tts, gen: "3", tier: std, label: "3"}
+    speaking:
+      languages: [ar, ca, de, en, es, fr, hi, hu, it, ja, ko, nb, nl, pl, pt, ro, ru, tr, uk, vi, zh]
+      language_from: voice
+  mistralai/voxtral-mini-tts-2603:
+    family: {id: voxtral-tts, gen: "2", tier: std, label: "26.03"}
+    deprecated: {successor: mistralai/voxtral-mini-tts-3-0}
+    speaking: {languages: [en, fr], language_from: voice}
+
+  # HeyGen: 39 languages, by provider.options.heygen.language or from the
+  # text (developers.heygen.com, read 2 December 2026). Turbo's limit is
+  # OpenRouter's page; HeyGen and OpenRouter's guide say 10,000. Turbo's
+  # :free variant is a free route of the same offer.
+  #
+  # Both clone a voice from one recording sent with the run (WAV or MP3, of
+  # which HeyGen uses the first 3 minutes), with a picture of the speaker's
+  # scene beside it if the person likes: the voice takes the room's sound. A
+  # picture without a recording is refused (#114).
+  heygen/heygen-voice-1:
+    family: {id: heygen-voice, gen: "1", tier: std, label: "1"}
+    references: {audio: 1, image: 1, image_needs_audio: true, audio_clip: {max_seconds: 180, max_mb: 15}}
+    speaking:
+      languages: [ar, be, bg, ca, cs, da, de, el, en, es, fa, fi, fil, fr, he, hi, hr, hu, id, it, ja, ko, mk, ms, nl, pl, pt, ro, ru, sk, sl, sr, sv, ta, th, tr, uk, vi, zh]
+      language_from: setting
+      max_chars: 10000
+  heygen/heygen-voice-1-turbo:
+    family: {id: heygen-voice, gen: "1", tier: turbo, label: 1 Turbo}
+    references: {audio: 1, image: 1, image_needs_audio: true, audio_clip: {max_seconds: 180, max_mb: 15}}
+    speaking:
+      languages: [ar, be, bg, ca, cs, da, de, el, en, es, fa, fi, fil, fr, he, hi, hr, hu, id, it, ja, ko, mk, ms, nl, pl, pt, ro, ru, sk, sl, sr, sv, ta, th, tr, uk, vi, zh]
+      language_from: setting
+      max_chars: 5000
+
+  # ByteDance Seed. Seed-TTS 3.0: BytePlus's table of 120 rows (100
+  # languages; Chinese dialects are zh); OpenRouter takes no language_code,
+  # so the text decides. Its five voice ids named after actors and singers
+  # are left out under exclude above. BytePlus counts a Chinese character
+  # as two for Seed-TTS 2.0 and does not say for 3.0, so the estimate counts
+  # it so (character_cjk2), which errs on the dear side.
+  bytedance-seed/seed-tts-3-0:
+    price: {units: {input_text: character_cjk2}}
+    speaking:
+      languages: [af, am, ar, as, ast, az, be, bg, bn, bs, ca, ceb, ckb, cs, cy, da, de, el, en, es, et, fa, fi, fil, fr, fuv, gl, gu, ha, he, hi, hr, hu, hy, id, ig, is, it, ja, jv, ka, kam, kea, kk, km, kn, ko, ky, lb, lg, ln, lo, lt, luo, lv, mi, mk, ml, mn, mr, ms, mt, my, nb, ne, nl, nso, ny, oc, or, pa, pl, ps, pt, ro, ru, sd, sk, sl, sn, sq, sr, sv, sw, ta, te, tg, th, tr, uk, umb, ur, uz, vi, wo, xh, yo, yue, zh, zu]
+      language_from: text
+      max_chars: 10000
+  # Seed Audio 1.0 bills each second it makes, at most 120 ($0.30), from a
+  # text of up to 3,000 characters (docs.byteplus.com seedaudio-01). 1.5 is
+  # at BytePlus only. Its prompt describes a scene, timing included, so the
+  # length does not follow from the text: the price is "up to" 120 s
+  # (model_picks_length).
+  #
+  # It clones from up to 3 clips of up to 30 s and 10 MB each, named in the
+  # text as @Audio1 to @Audio3, or designs a voice from one picture alone,
+  # never both (BytePlus's seedaudio page; OpenRouter's guide, #114).
+  bytedance-seed/seed-audio-1-0:
+    references: {audio: 3, image: 1, image_alone: true, audio_clip: {max_seconds: 30, max_mb: 10}}
+    speaking:
+      languages: [de, en, es, fil, fr, id, it, ja, ko, ms, nl, pl, pt, ru, sv, th, tr, vi, zh]
+      language_from: text
+      max_chars: 3000
+      max_seconds: 120
+      model_picks_length: true
+
+  # Deepgram numbers neither line: Flux TTS is its latest generation and
+  # Aura-2 the previous one, still served with no end (developers.deepgram.com,
+  # read 2 December 2026). The gens order them only. OpenRouter carries
+  # Flux's 36 English voices of Deepgram's 230.
+  deepgram/flux-tts:
+    family: {id: deepgram-tts, gen: "3", tier: std, label: Flux}
+    speaking: {languages: [en], language_from: voice}
+  deepgram/aura-2:
+    family: {id: deepgram-tts, gen: "2", tier: std, label: Aura-2}
+    speaking: {languages: [de, en, es, fr, it, ja, nl], language_from: voice}
+
+  # Alibaba. Qwen3-TTS: nine voices, each speaking all ten languages.
+  # Qwen-Audio 3.0: OpenRouter's two voices of each speak Mandarin and
+  # English (3.1, with Russian and Ukrainian voices, is at Alibaba only).
+  # Alibaba counts a Chinese character as two and every other character,
+  # kana and Hangul included, as one (model-pricing, read 2 December 2026):
+  # character_cjk2. Qwen3-TTS runs on Together, which says nothing of it;
+  # counted the same, it errs on the dear side.
+  #
+  # Qwen3-TTS's one reference clip is OpenRouter's flag alone: Together
+  # documents no reference field, so cloning on it is experimental until a
+  # run shows it works (#114).
+  qwen/qwen3-tts-1.7b:
+    price: {units: {input_text: character_cjk2}}
+    references: {audio: 1, experimental: true, audio_clip: {max_mb: 15}}
+    speaking: {languages: [de, en, es, fr, it, ja, ko, pt, ru, zh], language_from: text}
+  qwen/qwen-audio-3.0-tts-plus:
+    family: {id: qwen-audio-tts, gen: "3", tier: plus, label: 3.0 Plus}
+    price: {units: {input_text: character_cjk2}}
+    speaking: {languages: [en, zh], language_from: voice}
+  qwen/qwen-audio-3.0-tts-flash:
+    family: {id: qwen-audio-tts, gen: "3", tier: flash, label: 3.0 Flash}
+    price: {units: {input_text: character_cjk2}}
+    speaking: {languages: [en, zh], language_from: voice}
+
+  # Speechify: 48 languages by provider.options.speechify.language, else the
+  # voice's own; every voice keeps its accent. The list has the 47 codes the
+  # research found. 2,000 characters a request on Speechify's
+  # /v1/audio/speech; OpenRouter names no limit.
+  speechify/simba-3.5:
+    speaking:
+      languages: [ar, be, bn, bs, ca, cs, da, de, el, en, es, fa, fi, fil, fr, gu, he, hi, hr, hu, id, it, ja, ka, ko, la, mr, ms, my, nb, nl, pl, pt, ro, ru, sk, sl, sr, sv, ta, te, th, tr, uk, ur, vi, zh]
+      language_from: setting
+      max_chars: 2000
+
+  # SpaceXSI: 20 BCP 47 codes in 16 languages by provider.options.xai.language,
+  # else detected; every voice speaks any of them (docs.grok.com, read
+  # 2 December 2026).
+  #
+  # Two offers of one model: SpaceXSI's own, with its 28 voices, 20 languages,
+  # tags and a text of up to 60,000 characters, and OpenRouter's, with 5
+  # voices, mp3 or pcm and the pace, whose context is 15,000.
+  x-ai/grok-voice-tts-1.0:
+    offers: [xai:grok-voice-tts-1.0]
+    speaking:
+      languages: [ar, bn, de, en, es, fr, hi, id, it, ja, ko, pt, ru, tr, vi, zh]
+      language_from: setting
+
+  # Kokoro runs on DeepInfra at $0.99 a million characters and on Together
+  # at $4 with no speed setting; a run goes to DeepInfra only. upstreams
+  # names the provider, the part of a tag before the slash, so DeepInfra
+  # moving Kokoro from deepinfra/us to another region keeps it. The first
+  # letter of a voice is its language. Its maker, hexgrad, has no mark.
+  hexgrad/kokoro-82m:
+    mark: huggingface
+    upstreams: [deepinfra]
+    speaking: {languages: [en, es, fr, hi, it, ja, pt, zh], language_from: voice}
+
+  assemblyai/assemblyai-tts-1:
+    hide: six languages and nothing the other voices lack
+  # Orpheus 0.1 is frozen since May 2025, outdated by Canopy Labs' own
+  # Orpheus v1, which OpenRouter does not carry; CSM 1B is a base model with
+  # no voice of its own. Both speak English only.
+  canopylabs/orpheus-3b-0.1-ft:
+    hide: an English-only open model its maker has replaced with one OpenRouter does not carry
+  sesame/csm-1b:
+    hide: an English-only base model with no voice of its own, whose voices drift without context

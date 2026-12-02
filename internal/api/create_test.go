@@ -837,3 +837,83 @@ func TestAGIFTooLargeIsRefused(t *testing.T) {
 		t.Errorf("9 frames of 960x960 are refused: %v", r)
 	}
 }
+
+// The site runs voices (#116): its catalog lists them with the longest text
+// each offer takes, and a voice runs on a key. A text over that limit and a
+// Gemini voice run that names no voice are refused before a job exists, and
+// a voice is never free.
+func TestTheSiteRunsVoices(t *testing.T) {
+	r := jobRig(t)
+	const voice = "openrouter:elevenlabs/eleven-v3"
+	r.store.offers[voice] = catalog.Model{ID: "elevenlabs/eleven-v3", Kind: catalog.Speech, Name: "Eleven v3",
+		Traits: catalog.Traits{Speaking: &catalog.Speaking{LanguageFrom: catalog.LanguageSetting, MaxChars: 5000}},
+		Offers: []catalog.Offer{{ID: voice, ModelID: "elevenlabs/eleven-v3", Provider: catalog.OpenRouter, Kind: catalog.Speech,
+			Params: map[string]catalog.Param{"voice": {Type: catalog.Enum, Values: []any{"rachel", "adam"}}}}}}
+	const gemini = "gemini:gemini-3.8-flash-tts"
+	r.store.offers[gemini] = catalog.Model{ID: "google/gemini-3.8-flash-tts", Kind: catalog.Speech, Name: "Gemini 3.8 Flash TTS",
+		Offers: []catalog.Offer{{ID: gemini, ModelID: "google/gemini-3.8-flash-tts", Provider: catalog.Gemini, Kind: catalog.Speech,
+			Params: map[string]catalog.Param{"voice": {Type: catalog.Enum, Values: []any{"Kore", "Puck"}, Required: true},
+				"second_voice": {Type: catalog.Enum, Values: []any{"Kore", "Puck"}}}}}}
+	r.conns.list = append(r.conns.list, keys.Connection{Provider: catalog.Gemini, Status: keys.Valid})
+
+	resp := r.do(0, http.MethodGet, "/api/catalog", nil)
+	out := jsonOf(t, resp)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("%d %v", resp.StatusCode, out)
+	}
+	listed := false
+	for _, x := range out["models"].([]any) {
+		m := x.(map[string]any)
+		if m["id"] != "elevenlabs/eleven-v3" {
+			continue
+		}
+		listed = true
+		of := m["offers"].([]any)[0].(map[string]any)
+		if of["text_limit"] != 5000.0 || m["traits"].(map[string]any)["speaking"] == nil {
+			t.Errorf("the voice's limit and languages: %v", m)
+		}
+	}
+	if !listed {
+		t.Error("the site's catalog does not list the voice")
+	}
+
+	run := func(offer, pay, prompt, settings string) (*http.Response, map[string]any) {
+		b := fmt.Sprintf(`{"offer":%q,"pay":%q,"prompt":%q,"settings":%s,"shown_usd":%s}`, offer, pay, prompt, settings, seenUSD)
+		resp := r.post(alice, "/api/jobs", nextKey(), b)
+		return resp, jsonOf(t, resp)
+	}
+	if resp, m := run(voice, "key", "Hello there.", `{"voice":"rachel"}`); resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("a voice on a key: %d %v", resp.StatusCode, m)
+	}
+	if got := r.queue.last(); got.Offer.Kind != catalog.Speech || got.Prompt != "Hello there." {
+		t.Errorf("queued %v", got)
+	}
+	calls := r.queue.calls()
+	if resp, m := run(voice, "key", strings.Repeat("я", 5001), `{"voice":"rachel"}`); resp.StatusCode != http.StatusBadRequest || m["field"] != "prompt" || m["limit"] != 5000.0 {
+		t.Errorf("a text over the limit: %d %v", resp.StatusCode, m)
+	}
+	if resp, m := run(voice, "key", strings.Repeat("я", 5000), `{"voice":"rachel"}`); resp.StatusCode != http.StatusAccepted {
+		t.Errorf("a text at the limit: %d %v", resp.StatusCode, m)
+	}
+	calls++
+	if resp, m := run(gemini, "key", "Hello there.", `{}`); resp.StatusCode != http.StatusBadRequest || m["field"] != "settings.voice" {
+		t.Errorf("Gemini without a voice: %d %v", resp.StatusCode, m)
+	}
+	if resp, m := run(gemini, "key", "Hello there.", `{"voice":"Kore"}`); resp.StatusCode != http.StatusAccepted {
+		t.Errorf("Gemini with a voice: %d %v", resp.StatusCode, m)
+	}
+	calls++
+	if resp, m := run(gemini, "key", "Hello there.", `{"voice":"Kore","second_voice":"Puck"}`); resp.StatusCode != http.StatusBadRequest || m["field"] != "prompt" {
+		t.Errorf("two voices on a text that is no dialogue: %d %v", resp.StatusCode, m)
+	}
+	if resp, m := run(gemini, "key", "Joe: Hello there.\nJane: Hi.", `{"voice":"Kore","second_voice":"Puck"}`); resp.StatusCode != http.StatusAccepted {
+		t.Errorf("a dialogue: %d %v", resp.StatusCode, m)
+	}
+	calls++
+	if resp, m := run(voice, "free", "Hello there.", `{"voice":"rachel"}`); resp.StatusCode != http.StatusUnprocessableEntity || m["error"] != "not_free" {
+		t.Errorf("a free voice: %d %v", resp.StatusCode, m)
+	}
+	if got := r.queue.calls(); got != calls {
+		t.Errorf("%d runs queued, want %d", got, calls)
+	}
+}

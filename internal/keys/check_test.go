@@ -4,6 +4,7 @@ package keys
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -42,6 +43,7 @@ func (p *provider) checker() checker {
 		HTTP:       p.Client(),
 		UserAgent:  "framy-test",
 		OpenAIBase: p.URL, GeminiBase: p.URL, OpenRouterBase: p.URL + "/api/v1",
+		XAIBase: p.URL,
 	})
 }
 
@@ -52,6 +54,7 @@ func TestCheckAsksForTheListOfModels(t *testing.T) {
 		{catalog.OpenAI, "/v1/models", "", "Authorization", "Bearer " + checkedKey},
 		{catalog.Gemini, "/v1beta/models", "pageSize=1", "x-goog-api-key", checkedKey},
 		{catalog.OpenRouter, "/api/v1/key", "", "Authorization", "Bearer " + checkedKey},
+		{catalog.XAI, "/v1/api-key", "", "Authorization", "Bearer " + checkedKey},
 	} {
 		t.Run(tc.provider, func(t *testing.T) {
 			p := newProvider(t, 200, `{"data":[]}`)
@@ -121,6 +124,22 @@ func TestCheckVerdicts(t *testing.T) {
 		{"OpenRouter accepts", catalog.OpenRouter, 200, `{"data":{}}`, nil},
 		{"OpenRouter does not know the key", catalog.OpenRouter, 401, `{"error":{"message":"User not found.","code":401}}`, ErrRejected},
 		{"OpenRouter 502", catalog.OpenRouter, 502, ``, ErrUnavailable},
+
+		{"SpaceXSI accepts", catalog.XAI, 200, xaiRecord(false, false, false), nil},
+		{"SpaceXSI's key is blocked", catalog.XAI, 200, xaiRecord(false, true, false), ErrRejected},
+		{"SpaceXSI's key is disabled", catalog.XAI, 200, xaiRecord(false, false, true), ErrRejected},
+		{"SpaceXSI's team is blocked", catalog.XAI, 200, xaiRecord(true, false, false), ErrRejected},
+		{"SpaceXSI does not know the key", catalog.XAI, 400, `{"code":"invalid-argument","error":"Incorrect API key provided. You can obtain an API key from https://console.x.ai."}`, ErrRejected},
+		{"SpaceXSI 400 about something else", catalog.XAI, 400, `{"code":"invalid-argument","error":"Client specified an invalid argument"}`, ErrUnavailable},
+		{"SpaceXSI 401", catalog.XAI, 401, `{"code":"unauthenticated:no-credentials","error":"No credentials presented."}`, ErrRejected},
+		{"SpaceXSI 403, key or team blocked", catalog.XAI, 403, `{"code":"permission-denied","error":"Your API key or team is blocked."}`, ErrRejected},
+		{"SpaceXSI 403, key disabled", catalog.XAI, 403, `{"code":"permission-denied","error":"The API key is disabled."}`, ErrRejected},
+		{"SpaceXSI 403, region", catalog.XAI, 403, `{"code":"permission-denied","error":"This service is not available in your region."}`, ErrRegion},
+		{"SpaceXSI 403, ACLs", catalog.XAI, 403, `{"code":"permission-denied","error":"The API key does not have access to this endpoint."}`, ErrForbidden},
+		{"SpaceXSI 403, no body", catalog.XAI, 403, ``, ErrForbidden},
+		{"SpaceXSI 429", catalog.XAI, 429, `{"code":"resource-exhausted","error":"Too many requests"}`, ErrUnavailable},
+		{"SpaceXSI 503", catalog.XAI, 503, ``, ErrUnavailable},
+		{"Google's 400 words on SpaceXSI", catalog.XAI, 400, geminiBadKey, ErrUnavailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := newProvider(t, tc.status, tc.body)
@@ -140,6 +159,12 @@ func TestCheckVerdicts(t *testing.T) {
 			}
 		})
 	}
+}
+
+// xaiRecord is SpaceXSI's answer to GET /v1/api-key, as its reference
+// writes it.
+func xaiRecord(team, blocked, disabled bool) string {
+	return fmt.Sprintf(`{"redacted_api_key":"xai-…Wq3e","user_id":"5f1c","name":"framy","create_time":"2026-11-30T10:00:00Z","modify_time":"2026-11-30T10:00:00Z","modified_by":"5f1c","team_id":"9d2a","acls":["api-key:model:*","api-key:endpoint:*"],"api_key_id":"0b7e","team_blocked":%t,"api_key_blocked":%t,"api_key_disabled":%t}`, team, blocked, disabled)
 }
 
 func TestCheckUnsupportedProvider(t *testing.T) {

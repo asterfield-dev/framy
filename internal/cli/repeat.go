@@ -59,7 +59,7 @@ import (
 var againCmd = &Command{
 	Name:    "again",
 	Summary: "Make a run again: the same request, so the same seed; --dry-run plans it and prices it first",
-	Usage:   `framy again <run | <run>-<n>.framy.json> [--pay <source>] [--deliver] [--dry-run] [--no-wait] [--timeout <seconds>] [--out <folder>]`,
+	Usage:   `framy again <run | <run>-<n>.framy.json> [--pay <source>] [--deliver] [--voice-consent <version>] [--dry-run] [--no-wait] [--timeout <seconds>] [--out <folder>]`,
 	Example: "framy again 812 --dry-run",
 	MinArgs: 1,
 	MaxArgs: 1,
@@ -77,7 +77,7 @@ var againCmd = &Command{
 var varyCmd = &Command{
 	Name:    "vary",
 	Summary: "Make a run again with new seeds: --count runs, each with a seed of its own; --dry-run plans and prices them first",
-	Usage:   `framy vary <run | <run>-<n>.framy.json> [--count <n>] [--pay <source>] [--deliver] [--dry-run] [--no-wait] [--timeout <seconds>] [--out <folder>]`,
+	Usage:   `framy vary <run | <run>-<n>.framy.json> [--count <n>] [--pay <source>] [--deliver] [--voice-consent <version>] [--dry-run] [--no-wait] [--timeout <seconds>] [--out <folder>]`,
 	Example: "framy vary 812 --count 4 --dry-run",
 	MinArgs: 1,
 	MaxArgs: 1,
@@ -99,6 +99,9 @@ type repeatOpts struct {
 	deliver bool
 	dryRun  bool
 	noWait  bool
+	// consent is --voice-consent: a run that spoke with a voice that is not
+	// the model's own asks for the person's word again.
+	consent string
 	// count is vary's --count.
 	count int
 	wait  waitOpts
@@ -109,10 +112,11 @@ func addRepeatFlags(fs *flag.FlagSet, vary bool) *repeatOpts {
 	if vary {
 		fs.IntVar(&o.count, "count", 1, fmt.Sprintf("how many runs, each with a seed of its own: 1 to %d for a picture, 1 to %d for a clip", agentapi.MaxCountImages, agentapi.MaxCountVideos))
 	}
-	fs.Var(&o.pay, "pay", "who pays, a `source`: auto, free, openrouter, openai or gemini (default: the run's own payer)")
+	fs.Var(&o.pay, "pay", "who pays, a `source`: auto, free, openrouter, openai, gemini or xai (default: the run's own payer)")
 	fs.BoolVar(&o.deliver, "deliver", false, "send the results to your Telegram chat with framy as well, unless you turned those messages off")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "plan it and print the plan and its price (and the card, when this machine has not shown it); nothing runs")
 	fs.BoolVar(&o.noWait, "no-wait", false, "end once the runs started, with their ids; framy wait waits for them and downloads their files")
+	addConsentFlag(fs, &o.consent)
 	addWaitFlags(fs, &o.wait)
 	return o
 }
@@ -225,6 +229,10 @@ func repeat(ctx context.Context, x *Exec, o *repeatOpts, vary bool) (any, error)
 	if err := x.RequireInspected(ctx, plan.Model, plan.CardVersion); err != nil {
 		return nil, stop(err)
 	}
+	consent, refused := consentFor(plan, o.consent)
+	if refused != nil {
+		return nil, stop(refused)
+	}
 
 	if n > 1 {
 		x.Out.progress(fmt.Sprintf("starting %d runs, %s, paid by %s", n, estimateText(&plan.Estimate), payerText(plan.Payer)))
@@ -236,6 +244,7 @@ func repeat(ctx context.Context, x *Exec, o *repeatOpts, vary bool) (any, error)
 	for _, r := range reqs {
 		r.Model = plan.Model
 		r.Shown = &shown
+		r.VoiceConsent = consent
 		// again keeps its key by the command; vary's requests are new each
 		// time, so the body keeps theirs.
 		var key any
@@ -439,7 +448,7 @@ func repeatRequest(src agentapi.RunRequest, pay string, deliver bool) agentapi.R
 		req.Continue = &c
 	}
 	req.Deliver = deliver
-	req.Shown = nil
+	req.Shown, req.VoiceConsent = nil, ""
 	if pay != "" {
 		req.Pay = pay
 	}

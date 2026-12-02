@@ -1,0 +1,5 @@
+# Voices of Fish Audio's library pinned beyond the pages the sync reads: one
+# id (32 hex characters) a line, a comment after #. Empty today. The sync keeps
+# every voice of the library, Fish's own and the community's alike, so a voice
+# is listed here only if the pages do not hold it. It still has to be trained
+# and public, and Fish must not have taken it down.

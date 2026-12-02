@@ -2,7 +2,9 @@
 #
 # Gemini API models, written by hand: Google publishes no catalog to sync.
 # The form is OpenRouter's for an image endpoint: supported_parameters as
-# enum, range or boolean, and pricing as billable, unit and cost_usd.
+# enum, range or boolean, and pricing as billable, unit and cost_usd. A rate
+# Google has announced a change of lists it under dated, each with the day
+# it is billed from (from, midnight UTC) and its cost_usd, in order.
 # overlay.yaml joins each one to its model.
 #
 # Sources, read on 26 October 2026 and again on 28 October, and for Gemini
@@ -187,3 +189,63 @@ models:
       - {billable: output_text, unit: token, cost_usd: 0.000009}
       # 5,792 tokens per second of 720p, about $0.10 a second.
       - {billable: output_video, unit: token, cost_usd: 0.0000175}
+
+  # Gemini 3.8 TTS, the voice models of the Interactions API (read on 2
+  # December 2026: ai.google.dev/gemini-api/docs/speech-generation and
+  # pricing; docs/research/voice/google.md). Both are generally available
+  # since 22 September 2026 with no shutdown day, and the same model runs
+  # at OpenRouter: the overlay joins the two offers.
+  #
+  # The text goes in, 25 tokens a second of audio comes out, and each is
+  # billed in tokens. Google doubles every 3.8 price on 1 January 2027
+  # (Flash $1.00 in and $18.00 out, Flash-Lite $1.00 and $12.00, per million
+  # tokens), so each rate is dated. The research notes the day, not the
+  # hour or the time zone; framy takes midnight UTC. Google's Cloud Billing
+  # counts days in Pacific time (UTC-8 in January), so midnight UTC comes
+  # eight hours before Google's and a run is priced at the new rate early
+  # rather than late. A run is estimated at the rates
+  # of the moment it is made, and its cost is read at the dearer where the
+  # new one starts before Google takes the request (docs/design.md, Voice).
+  #
+  # Settings: voice is one of the 30 prebuilt voices (the Extended Voice
+  # Library and voices of a person's own come with replication, #114).
+  # second_voice makes the run a dialogue of two speakers, both prebuilt
+  # (Google takes no more, and no custom voice in one request): the text is
+  # then a script with a line "Name: words" (or "Name (style): words", or
+  # "Name [style]: words") for each turn, and the first name speaks with
+  # voice, the second with second_voice. instructions is
+  # how to say it, in words ("whispered urgently", "speaking slowly"): Google
+  # reads it as speech_metadata.style and the text aloud verbatim, so
+  # direction and tags such as <laugh> go in the text only where they belong
+  # there. No speed, pitch or seed exists: pace and pitch go in the
+  # instructions. The language is heard in the text (Ukrainian too, which
+  # Google's table leaves out); the reference lists a language field with no
+  # values, so framy sends none.
+  - id: gemini-3.8-flash-tts
+    kind: speech
+    name: Gemini 3.8 Flash TTS
+    input_modalities: [text]
+    supported_parameters:
+      # voice is required: Gemini has no voice of its own, so a run that
+      # names none is refused when it is created (docs/design.md, Voice).
+      voice: &gemini_voice
+        type: enum
+        required: true
+        values: &gemini_voices [Zephyr, Puck, Charon, Kore, Fenrir, Leda, Orus, Aoede, Callirrhoe, Autonoe, Enceladus, Iapetus, Umbriel, Algieba, Despina, Erinome, Algenib, Rasalgethi, Laomedeia, Achernar, Alnilam, Schedar, Gacrux, Pulcherrima, Achird, Zubenelgenubi, Vindemiatrix, Sadachbia, Sadaltager, Sulafat]
+      second_voice: &gemini_second_voice {type: enum, values: *gemini_voices}
+      instructions: {type: text}
+    pricing:
+      - {billable: input_text, unit: token, cost_usd: 0.0000005, dated: [{from: 2027-01-01, cost_usd: 0.000001}]}
+      - {billable: output_audio, unit: token, cost_usd: 0.000009, dated: [{from: 2027-01-01, cost_usd: 0.000018}]}
+
+  - id: gemini-3.8-flash-lite-tts
+    kind: speech
+    name: Gemini 3.8 Flash-Lite TTS
+    input_modalities: [text]
+    supported_parameters:
+      voice: *gemini_voice
+      second_voice: *gemini_second_voice
+      instructions: {type: text}
+    pricing:
+      - {billable: input_text, unit: token, cost_usd: 0.0000005, dated: [{from: 2027-01-01, cost_usd: 0.000001}]}
+      - {billable: output_audio, unit: token, cost_usd: 0.000006, dated: [{from: 2027-01-01, cost_usd: 0.000012}]}

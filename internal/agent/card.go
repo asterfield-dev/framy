@@ -52,7 +52,7 @@ type offerView struct {
 
 // sourceOrder is the order a card lists the sources in: the makers' own
 // APIs, then OpenRouter, as auto prefers at an equal price.
-var sourceOrder = []string{agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayOpenRouter}
+var sourceOrder = []string{agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayOpenRouter}
 
 func sourceRank(s string) int {
 	if i := slices.Index(sourceOrder, s); i >= 0 {
@@ -78,6 +78,7 @@ var samplePicture = func() catalog.RunFile {
 
 // build describes every shown model of the catalog.
 func build(models []catalog.Model, v catalog.Vocabulary) *catalogView {
+	models = catalog.OfKinds(models, catalog.Image, catalog.Video, catalog.Speech)
 	cv := &catalogView{models: models, byID: map[string]*view{}, byShort: map[string]*view{}}
 	b := builder{v: v, models: models}
 	shared := map[string]bool{}
@@ -86,6 +87,10 @@ func build(models []catalog.Model, v catalog.Vocabulary) *catalogView {
 			continue
 		}
 		vw := b.view(m)
+		if len(vw.offers) == 0 {
+			// Every offer is of a provider the agent API does not name.
+			continue
+		}
 		cv.views = append(cv.views, vw)
 		cv.byID[m.ID] = vw
 		s := catalog.ShortIDOf(m)
@@ -146,6 +151,12 @@ func (b builder) view(m catalog.Model) *view {
 	c.Unmapped = slices.Compact(c.Unmapped)
 	c.Pay, vw.plan, vw.freeOpen = b.pay(m, vw.offers, &c.Rules)
 	c.Example = example(m, c.Inputs)
+	if m.Kind == catalog.Speech {
+		c.Speaking = speakingOf(m)
+		c.Example = voiceExample(m, c.Fields)
+		c.Rules = append(c.Rules, speechRules(c.Speaking, c.Fields)...)
+		c.Rules = append(c.Rules, cloneRules(m)...)
+	}
 	c.CardVersion = versionOf(c)
 	vw.card = c
 	for _, r := range b.v.Roles {
@@ -193,15 +204,14 @@ func (b builder) estimate(m catalog.Model, of catalog.Offer, fields map[string]a
 			all = append(all, f)
 		}
 	}
+	if m.Kind == catalog.Speech {
+		fields = withRequired(b.v.Map(m, of), fields, all)
+	}
 	r, err := b.v.Resolve(b.models, m, of, catalog.Run{Fields: fields, Files: all})
 	if err != nil {
 		return price.Estimate{Offer: of.ID, Kind: price.Unknown}, r, all, false
 	}
-	prompt := imagePrompt
-	if m.Kind == catalog.Video {
-		prompt = videoPrompt
-	}
-	return priceOf(r, all, prompt), r, all, true
+	return priceOf(r, all, samplePrompt(m.Kind)), r, all, true
 }
 
 // priceOf is the price of a resolved run: each of its jobs at its own n,
@@ -428,6 +438,7 @@ func (b builder) fields(m catalog.Model, offers []offerView, rules *[]string) ([
 				cf.Sources = append(cf.Sources, offers[i].source)
 			}
 		}
+		cf.Required, conds = requiredBy(offers, has, vf, conds)
 		b.prices(m, offers, has, vf, &cf, defaults)
 		if cf.Pricing && vf.Name == agentapi.FieldInputDetail {
 			conds = append(conds, fmt.Sprintf("The prices of %s are for one %dx%d picture as --ref.", flagOf(vf.Name), samplePicture.Width, samplePicture.Height))
@@ -496,6 +507,11 @@ func fullProduct(sizes [][2]string) bool {
 // exists, else at the nearest pair, which the price's note names. A price
 // taken where another field is not at the card's default says so in at.
 func (b builder) prices(m catalog.Model, offers []offerView, has []int, vf catalog.VocabField, cf *agentapi.CardField, defaults map[string]catalog.OfferField) {
+	if vf.Name == agentapi.FieldVoice || vf.Name == agentapi.FieldSecondVoice {
+		// Whose voice reads does not change the price, and a model has
+		// hundreds.
+		return
+	}
 	var values []any
 	switch cf.Type {
 	case catalog.Text:
@@ -567,7 +583,7 @@ func atOf(r catalog.Resolved, name string, defaults map[string]catalog.OfferFiel
 	for _, f := range r.Fields {
 		d, onCard := defaults[f.Name]
 		switch {
-		case f.Name == name || !onCard || sameJSON(f.Value, d.Default):
+		case f.Name == name || !onCard || d.Required || sameJSON(f.Value, d.Default):
 		case d.DefaultFrom == catalog.DefaultFromInput && f.SetBy == catalog.DefaultFromInput:
 		default:
 			at[f.Name] = f.Value

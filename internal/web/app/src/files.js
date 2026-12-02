@@ -169,12 +169,16 @@ async function addNow(list, slot) {
   if (over.length) { toast(t("files.too_many", { n: MAX_FILES })); for (const f of over) if (f.url?.startsWith("blob:")) URL.revokeObjectURL(f.url); }
   if (!got.length) return;
   const clip0 = got.find((f) => f.kind === "video"), snd0 = got.some((f) => f.kind === "audio"), kind0 = S.kind;
+  // Files put to a voice are its own: the voice to clone, and nothing of the other kinds.
+  if (S.kind === "speech" && !slot) for (const f of got) f.voice = true;
   act(() => {
     if (slot) {
       // Slots are a video's: the files go there as they were put.
       S.kind = "video";
       if (frame) for (const f of inSlot(slot)) removeFile(f, false);
       for (const f of got) f.slot = f.kind === "audio" ? "ref" : slot;
+    } else if (snd0 && !clip0 && S.kind === "speech") {
+      // A sound on a voice is the voice to clone (docs/design.md, Cloning): the voice stays.
     } else if (clip0 || snd0) {
       // A sound is a video's reference.
       if (clip0) toClip();

@@ -238,8 +238,11 @@ func (f *fake) settle(fr *fakeRun) {
 // resultFile is a new result of kind with its link.
 func (f *fake) resultFile(kind string) agentapi.File {
 	ct := "image/png"
-	if kind == agentapi.KindVideo {
+	switch kind {
+	case agentapi.KindVideo:
 		ct = "video/mp4"
+	case agentapi.KindSpeech:
+		ct = "audio/mpeg"
 	}
 	data := []byte(fmt.Sprintf("result %d of the fake", f.runs.nextFile+1))
 	id := f.newFile(ct, data)

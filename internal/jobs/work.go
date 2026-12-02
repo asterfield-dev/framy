@@ -23,6 +23,9 @@ type generateArgs struct {
 	// Video gives the attempt a video's limits. A River job written before
 	// the field existed has false, and an image's limits.
 	Video bool `json:"video,omitempty"`
+	// Speech gives the attempt a voice's limits, on whichever provider's
+	// queue it waits.
+	Speech bool `json:"speech,omitempty"`
 }
 
 func (generateArgs) Kind() string { return "framy_generate" }
@@ -34,10 +37,14 @@ type generateWorker struct {
 
 // Timeout is the attempt's limit: an image's call and the copy of its
 // pictures to R2, and longer for a video, whose last poll downloads it and
-// copies it to R2. River rescues no job before its limit has passed.
+// copies it to R2, and for a voice, whose request answers with the sound
+// when it is read. River rescues no job before its limit has passed.
 func (w *generateWorker) Timeout(rj *river.Job[generateArgs]) time.Duration {
-	if rj.Args.Video {
+	switch {
+	case rj.Args.Video:
 		return videoAttempt
+	case rj.Args.Speech:
+		return speechAttempt
 	}
 	return imageAttempt
 }
@@ -95,6 +102,7 @@ func (q *Queue) work(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
+	j.Offer = j.Offer.PricedDuring(j.CreatedAt, billedBy(j, q.now()))
 	switch j.Status {
 	case Draft:
 		return river.JobCancel(fmt.Errorf("job %d is a draft", id))
@@ -147,6 +155,11 @@ func (q *Queue) work(ctx context.Context, id int64) error {
 			return fmt.Errorf("inputs of job %d: %w", j.ID, err)
 		}
 		j.Inputs = inputs
+	}
+	// No surface may have a voice cloned without the person's word for it.
+	var pe *Error
+	if err := CheckVoice(j); errors.As(err, &pe) {
+		return q.end(ctx, j.ID, ending{status: Failed, class: pe.Class, msg: pe.Error()})
 	}
 	return q.submit(ctx, p, j)
 }
@@ -210,6 +223,7 @@ func (q *Queue) submit(ctx context.Context, p Provider, j Job) error {
 	j.Submits++
 	now := q.now()
 	j.SubmittedAt = &now
+	j.Offer = j.Offer.PricedDuring(j.CreatedAt, billedBy(j, now))
 
 	call, cancel := context.WithTimeout(ctx, callLimit(j))
 	sub, err := p.Submit(call, j)
@@ -263,8 +277,14 @@ func (q *Queue) submit(ctx context.Context, p Provider, j Job) error {
 // call cut short by its own limit would read as a run that may be paid. So
 // the call gets sendPerMiB for each MiB of the files, the download and the
 // upload at the line the copy to R2 assumes (keepPerMiB), up to videoPoll.
+// A voice's request answers when the sound is read, which takes minutes for
+// a long text, and its charge is asked for after it, apart from its limit.
 func callLimit(j Job) time.Duration {
-	if j.Kind != catalog.Video {
+	switch j.Kind {
+	case catalog.Speech:
+		return speechCall + SpeechCostWait
+	case catalog.Video:
+	default:
 		return imageCall
 	}
 	var size int64
@@ -385,6 +405,11 @@ func (q *Queue) settle(ctx context.Context, j Job, out Outcome) error {
 		if err != nil {
 			if j.ProviderJobID != "" {
 				// The provider still holds the result: ask for it again.
+				// The error stays on the job, without a class the site
+				// shows, for a poll that cannot fetch it again to say why
+				// the run ended (a voice, which OpenRouter keeps no copy
+				// of). A link in it is taken out.
+				q.noteKeepError(ctx, j.ID, err)
 				return &keepError{id: j.ID, err: err}
 			}
 			e.status, e.class, e.msg = Failed, Storage, err.Error()
@@ -421,6 +446,18 @@ func (q *Queue) noteOutcome(ctx context.Context, id int64, out Outcome) {
 		UPDATE job SET actual_usd=COALESCE($2, actual_usd), grounding=COALESCE($3::jsonb, grounding), updated_at=now()
 		WHERE id=$1 AND status='running'`, id, out.CostUSD, grounding); err != nil {
 		q.log.Warn("job cost not written before its results", "job", id, "error", err)
+	}
+}
+
+// noteKeepError writes why a run's results could not be copied on the job
+// that is still running, with no class: the site shows no error of a job
+// without one, and the ending that follows replaces it.
+func (q *Queue) noteKeepError(ctx context.Context, id int64, err error) {
+	ctx, done := detach(ctx)
+	defer done()
+	if _, werr := q.pool.Exec(ctx, `UPDATE job SET error=$2, updated_at=now() WHERE id=$1 AND status='running'`,
+		id, clip(unlink(redact(err.Error())))); werr != nil {
+		q.log.Warn("job keep error not written", "job", id, "error", werr)
 	}
 }
 
@@ -483,6 +520,11 @@ func (q *Queue) end(ctx context.Context, id int64, e ending) error {
 			return err
 		}
 		ended = true
+		if e.status == Done && kind == string(catalog.Speech) {
+			if err := touchVoice(ctx, tx, id); err != nil {
+				return fmt.Errorf("job %d: the day of its voice: %w", id, err)
+			}
+		}
 		return q.wake(ctx, tx, userID, stack)
 	})
 	if err != nil || !ended {
@@ -659,10 +701,36 @@ func redact(s string) string {
 	return presigned.ReplaceAllString(s, "<presigned link>")
 }
 
+// link matches any link: a storage error may name the bucket's host and a
+// file's key, which a person's error text has no need of.
+var link = regexp.MustCompile(`https?://[^\s"'<>]+`)
+
+// unlink takes every link out of a message.
+func unlink(s string) string {
+	return link.ReplaceAllString(s, "<link>")
+}
+
 func clip(s string) string {
 	const limit = 2000
 	if len(s) <= limit {
 		return s
 	}
 	return s[:limit]
+}
+
+// billedBy is the last moment the provider can bill the job's request at:
+// the end of the request's own limit (callLimit) after it went out, or,
+// before then, after now, when this attempt sends it. A provider may take
+// its rate when the request arrives or when the answer is done, which for
+// a long voice is ten minutes later, and says neither. With the job's
+// creation it bounds the rates an adapter costs the run at
+// (catalog.Offer.PricedDuring): the estimate was made at the creation, and
+// where a dated rate starts in between, the cost is the dearer, as the
+// provider may bill it. submit reads it again once the request has a
+// moment, so time spent between loading the job and sending it is covered.
+func billedBy(j Job, now time.Time) time.Time {
+	if j.SubmittedAt != nil {
+		now = *j.SubmittedAt
+	}
+	return now.Add(callLimit(j))
 }

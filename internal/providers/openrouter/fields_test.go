@@ -26,6 +26,10 @@ func TestEveryRunOfACardIsSent(t *testing.T) {
 	var toFree, options int
 	upstreams := map[string]bool{}
 	send := func(j jobs.Job) error {
+		if j.Kind == catalog.Speech {
+			_, err := speechRequest(j, catalogtest.When)
+			return err
+		}
 		if j.Kind == catalog.Video {
 			body, err := videoRequest(j, "")
 			if p, ok := body["provider"].(map[string]any); ok {

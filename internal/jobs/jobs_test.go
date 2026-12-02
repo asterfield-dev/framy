@@ -41,6 +41,9 @@ func TestTheLimitsFitTogether(t *testing.T) {
 	if videoPoll+settleWrites+videoKeep+settleWrites >= videoAttempt {
 		t.Errorf("a video: poll %v, writes %v, copy %v and ending %v, attempt %v", videoPoll, settleWrites, videoKeep, settleWrites, videoAttempt)
 	}
+	if speechCall+SpeechCostWait+settleWrites+imageKeep+settleWrites >= speechAttempt {
+		t.Errorf("a voice: call %v, cost %v, writes %v, copy %v and ending %v, attempt %v", speechCall, SpeechCostWait, settleWrites, imageKeep, settleWrites, speechAttempt)
+	}
 	if attemptLimit >= rescueAfter {
 		t.Errorf("the sweep's attempt %v, rescue %v", attemptLimit, rescueAfter)
 	}
@@ -50,6 +53,20 @@ func TestTheLimitsFitTogether(t *testing.T) {
 	}
 	if got := w.Timeout(&river.Job[generateArgs]{Args: generateArgs{JobID: 1}}); got != imageAttempt {
 		t.Errorf("an image's attempt has %v", got)
+	}
+	if got := w.Timeout(&river.Job[generateArgs]{Args: generateArgs{JobID: 1, Speech: true}}); got != speechAttempt {
+		t.Errorf("a voice's attempt has %v", got)
+	}
+}
+
+// A voice's request has its own limit, on any provider, and the ask for its
+// charge has time of its own after it.
+func TestAVoiceHasItsOwnLimit(t *testing.T) {
+	if got := callLimit(Job{Kind: catalog.Speech, Provider: "gemini"}); got != speechCall+SpeechCostWait {
+		t.Errorf("a voice's call has %v", got)
+	}
+	if speechCall < 10*time.Minute || speechCall <= imageCall {
+		t.Errorf("a voice's request has %v", speechCall)
 	}
 }
 
@@ -110,5 +127,42 @@ func TestAKeyLookupThatFailedIsTriedAgain(t *testing.T) {
 	}
 	if (&Error{Class: Internal, Err: errors.New("no provider id")}).retryable() {
 		t.Error("another internal error is tried again")
+	}
+}
+
+// TestARunIsCostedAtTheDearestRateOfItsSpan: the worker hands the adapter
+// the offer at the dearest rates from the job's creation to a minute after
+// its request goes out, or, before it has gone, after now, when this
+// attempt sends it. A rate that starts later, while a video is polled, is
+// not the run's.
+func TestARunIsCostedAtTheDearestRateOfItsSpan(t *testing.T) {
+	rise := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	of := catalog.Offer{Routes: []catalog.Route{{Schedule: []catalog.DatedPrice{
+		{Price: catalog.Price{Billable: catalog.OutputAudio, Unit: catalog.UnitToken, CostUSD: 1}},
+		{From: "2027-01-01", Price: catalog.Price{Billable: catalog.OutputAudio, Unit: catalog.UnitToken, CostUSD: 2}},
+	}}}}
+	at := func(d time.Duration) *time.Time { x := rise.Add(d); return &x }
+	for _, c := range []struct {
+		name      string
+		kind      catalog.Kind
+		made      time.Time
+		submitted *time.Time
+		now       time.Time
+		want      float64
+	}{
+		{"made and taken in 2026", catalog.Image, rise.Add(-time.Hour), nil, rise.Add(-50 * time.Minute), 1},
+		{"taken seconds before midnight", catalog.Image, rise.Add(-time.Hour), nil, rise.Add(-10 * time.Second), 2},
+		{"taken after midnight", catalog.Image, rise.Add(-time.Minute), nil, rise.Add(time.Second), 2},
+		{"sent in 2026, polled in 2027", catalog.Image, rise.Add(-time.Hour), at(-50 * time.Minute), rise.Add(time.Hour), 1},
+		{"sent at midnight", catalog.Image, rise.Add(-time.Hour), at(0), rise.Add(time.Hour), 2},
+		{"image sent four minutes before midnight", catalog.Image, rise.Add(-time.Hour), at(-4 * time.Minute), rise.Add(time.Hour), 1},
+		{"voice sent at 23:55, read until 00:05", catalog.Speech, rise.Add(-time.Hour), at(-5 * time.Minute), rise.Add(time.Hour), 2},
+		{"voice sent an hour before midnight", catalog.Speech, rise.Add(-2 * time.Hour), at(-time.Hour), rise.Add(time.Hour), 1},
+	} {
+		j := Job{Kind: c.kind, CreatedAt: c.made, SubmittedAt: c.submitted, Offer: of}
+		got := j.Offer.PricedDuring(j.CreatedAt, billedBy(j, c.now)).Routes[0].Prices
+		if len(got) != 1 || got[0].CostUSD != c.want {
+			t.Errorf("%s: %+v, want %v", c.name, got, c.want)
+		}
 	}
 }

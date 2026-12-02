@@ -329,8 +329,11 @@ func result(b block) (jobs.Result, error) {
 // Google blocked it or the model answered in words, a failure otherwise.
 func noResult(r interaction, raw []byte, text, key string, kind catalog.Kind) *jobs.Error {
 	none, what, noun := ReasonNoImage, "an image", "image"
-	if kind == catalog.Video {
+	switch kind {
+	case catalog.Video:
 		none, what, noun = ReasonNoVideo, "a video", "video"
+	case catalog.Speech:
+		none, what, noun = ReasonNoAudio, "audio", "audio"
 	}
 	// An error object Google put in the body.
 	if r.Error != nil {
@@ -358,7 +361,7 @@ func noResult(r interaction, raw []byte, text, key string, kind catalog.Kind) *j
 		if !declined[found.finish] {
 			return &jobs.Error{Class: jobs.ProviderFailed, Err: fmt.Errorf("gemini ended the run without %s (%s)%s", what, found.finish, suffix(found.finishMessage))}
 		}
-		if found.finish == ReasonNoImage || found.finish == ReasonNoVideo {
+		if isNone(found.finish) {
 			return refusal(found.finish, stageResult, cmp.Or(text, found.finishMessage), "")
 		}
 		return refusal(found.finish, stageResult, "", cmp.Or(found.finishMessage, text))
@@ -380,7 +383,7 @@ func noResult(r interaction, raw []byte, text, key string, kind catalog.Kind) *j
 // withText adds the model's words to a refusal that came without them.
 func withText(pe *jobs.Error, text string) *jobs.Error {
 	var r *Refusal
-	if errors.As(pe, &r) && r.Text == "" && (r.Reason == ReasonNoImage || r.Reason == ReasonNoVideo) {
+	if errors.As(pe, &r) && r.Text == "" && isNone(r.Reason) {
 		r.Text = text
 	}
 	return pe

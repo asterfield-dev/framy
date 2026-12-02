@@ -19,6 +19,7 @@ import (
 	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/price"
+	"github.com/asterfield-dev/framy/internal/voices"
 )
 
 // candidate is one way to pay a run: a source and the offer it runs on,
@@ -149,6 +150,13 @@ func (a *API) candidates(c *catalogView, p payer, x *asked) ([]*candidate, *refu
 		out = append(out, cd)
 	}
 	offers := x.vw.offers
+	if x.voiceAt != "" {
+		// A kept voice speaks only at the provider that keeps it.
+		offers = slices.DeleteFunc(slices.Clone(offers), func(o offerView) bool { return o.of.Provider != x.voiceAt })
+		if len(offers) == 0 {
+			return nil, badValue("custom_voice", fmt.Sprintf("the voice is kept at %s, which does not run %s", catalog.ProviderName(x.voiceAt), m.ID))
+		}
+	}
 	sourcesOf := func() []any {
 		var s []any
 		if x.vw.plan != nil && x.cont == nil {
@@ -226,7 +234,7 @@ func (a *API) price(r *http.Request, user int64, c *catalogView, p payer, cands 
 			continue
 		}
 		x := cd.x
-		run := catalog.Run{Fields: x.fields, Files: x.runFiles(cd.m)}
+		run := catalog.Run{Fields: x.fields, Files: x.runFiles(cd.m), OwnVoice: x.voiceAt != ""}
 		if x.cont != nil {
 			run.Continues = x.cont.c.ProviderJobID
 		}
@@ -386,6 +394,7 @@ func (x *asked) spec(cd *candidate, settings map[string]any) api.RunSpec {
 	if x.cont != nil {
 		s.Continues = x.cont.job
 	}
+	s.CustomVoice, s.VoiceConsent = x.req.CustomVoice, x.req.VoiceConsent
 	return s
 }
 
@@ -451,8 +460,11 @@ func meterOf(u free.Usage, kind catalog.Kind) free.Meter {
 
 func plural(kind catalog.Kind, n int) string {
 	word := "picture"
-	if kind == catalog.Video {
+	switch kind {
+	case catalog.Video:
 		word = "video"
+	case catalog.Speech:
+		word = "voice"
 	}
 	if n == 1 {
 		return word
@@ -744,6 +756,9 @@ func (pl *planned) plan(v catalog.Vocabulary) agentapi.Plan {
 		out.Refusal = &body
 	}
 	out.Fields, out.Unused = resolved(cd)
+	if x.speaksAnother() {
+		out.Consent = &agentapi.ConsentWording{ConsentVersion: voices.ConsentVersion, ConsentText: voices.ConsentText}
+	}
 	return out
 }
 

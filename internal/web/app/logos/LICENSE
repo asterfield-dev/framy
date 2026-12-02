@@ -2,7 +2,7 @@ The marks in this folder come from lobe-icons (https://github.com/lobehub/lobe-i
 drawn as one-colour SVG. They are the trademarks of their owners and name the
 maker or the provider of a model; framy is not affiliated with any of them.
 
-Three marks lobe-icons does not have were taken from the makers' own sites,
+Five marks lobe-icons does not have were taken from the makers' own sites,
 their paths unchanged but scaled into the same 24 x 24 box and filled with
 one colour. They are not covered by the MIT License below:
 
@@ -14,6 +14,20 @@ one colour. They are not covered by the MIT License below:
 - tbc.svg: the mark of The Biological Computing Co. logo at the top of
   https://www.tbc.co/, the same as in its lockup with the company's name
   (31 October 2026).
+- speechify.svg: Logomark_black.svg in Speechify's logo kit,
+  https://preview.website.cdn.speechify.com/Speechify-Logo.zip, linked from
+  https://speechify.com/brand-kit/ (2 December 2026). The kit allows the
+  monochrome logo for most uses.
+- deepgram.svg: the glyph of the icon at https://deepgram.com/icon.svg, the
+  site's own favicon (2 December 2026), without its gradient square. Deepgram
+  has no public brand kit page that we found.
+
+ElevenLabs, Fish Audio, Mistral, Meta and Hugging Face are lobe-icons marks.
+muse.svg is lobe-icons' Muse mark (added to lobe-icons on 25 October 2026 as
+the Muse series icon, in Meta blue); we did not find Meta publishing a Muse
+mark of its own to take instead. Meta's models named Muse (meta/muse-image)
+show it, and meta.svg is the maker's mark for the rest. A model that says it is
+open-weight and whose maker has no mark shows huggingface.svg.
 
 MIT License
 

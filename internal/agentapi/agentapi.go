@@ -88,6 +88,12 @@ const (
 	FieldUpscale     = "upscale"
 	FieldCreativity  = "creativity"
 	FieldFast        = "fast"
+	// Fields of a voice run. The text it reads is the run's prompt.
+	FieldVoice       = "voice"
+	FieldSecondVoice = "second_voice"
+	FieldLanguage    = "language"
+	FieldSpeed       = "speed"
+	FieldDirection   = "direction"
 )
 
 // Roles of the inputs of a run, each a flag of the CLI that takes a file.
@@ -127,12 +133,18 @@ const (
 	PayOpenRouter = "openrouter"
 	PayOpenAI     = "openai"
 	PayGemini     = "gemini"
+	// PayXAI is SpaceXSI (formerly xAI). Its API still lives at api.x.ai, so
+	// the contract, the catalog and the logs call it xai; people see
+	// "SpaceXSI" (catalog.ProviderName).
+	PayXAI = "xai"
 )
 
 // Kinds of a run and of a model.
 const (
 	KindImage = "image"
 	KindVideo = "video"
+	// KindSpeech is a voice read from a text. It takes no files.
+	KindSpeech = "speech"
 )
 
 // Kinds of an estimate, as the site's quote has them.
@@ -413,6 +425,13 @@ var exitCodes = map[string]int{
 	"unsupported_type":     ExitRefused,
 	"video_too_long":       ExitRefused,
 	ErrWrongInputs:         ExitRefused,
+	ErrVoiceConsent:        ExitPerson,
+	"voice_in_use":         ExitRefused,
+	"voice_limit":          ExitRefused,
+	"voice_not_found":      ExitUsage,
+	"voice_paid_tier":      ExitMoney,
+	"voice_refused":        ExitRefused,
+	"voice_unknown":        ExitUsage,
 
 	// Sign-in (internal/auth).
 	ErrInitDataExpired: ExitPerson,
@@ -1042,11 +1061,31 @@ type Card struct {
 	// map yet, by the provider's name; a run cannot set them.
 	Unmapped []string `json:"unmapped,omitempty"`
 	Example  string   `json:"example"`
+	// Speaking, on a voice model, is what it speaks and how much text one
+	// run takes.
+	Speaking *CardSpeaking `json:"speaking,omitempty"`
+}
+
+// CardSpeaking is what a voice model's card says beside its fields.
+type CardSpeaking struct {
+	// LibraryVoices: the voice field takes an id of the maker's library
+	// that framy offers, those framy voices lists, and no other.
+	LibraryVoices bool `json:"library_voices,omitempty"`
+	// MaxChars is the longest text one run takes, in characters (Unicode
+	// code points); a longer one is bad_value on prompt.
+	MaxChars int `json:"max_chars"`
+	// Languages are those the model speaks, as BCP 47 primary language
+	// subtags, where the maker publishes a list.
+	Languages []string `json:"languages,omitempty"`
+	// LanguageFrom is how the model takes the language: text (it hears it
+	// in the words), voice (each voice speaks its own) or setting (the
+	// field language names it).
+	LanguageFrom string `json:"language_from,omitempty"`
 }
 
 // PaySource is one way to pay for a model.
 type PaySource struct {
-	Source string `json:"source"` // free, openrouter, openai, gemini
+	Source string `json:"source"` // free, openrouter, openai, gemini, xai
 	Offer  string `json:"offer,omitempty"`
 	// Connected: the person has a key at the provider; for free, someone is
 	// signed in, since the allowance is everyone's.
@@ -1100,6 +1139,9 @@ type CardField struct {
 	Only map[string][]any `json:"only,omitempty"`
 	// Sources lists the payers whose offer has the field, when not all do.
 	Sources []string `json:"sources,omitempty"`
+	// Required says every offer that has the field refuses a run without
+	// it, as a voice model's voice.
+	Required bool `json:"required,omitempty"`
 }
 
 // Input is one file of a run in a role: a file id of the person's (an
@@ -1169,6 +1211,94 @@ type RunRequest struct {
 	// Shown is what the agent saw in the plan. A run that resolves to a key
 	// needs it; ignored by quote.
 	Shown *Shown `json:"shown,omitempty"`
+	// CustomVoice is the id of a voice the person keeps (GET voices) that a
+	// voice run speaks with, on a model of the voice's provider.
+	CustomVoice int64 `json:"custom_voice,omitempty"`
+	// VoiceConsent is the consent_version of GET voices, sent once the
+	// person confirmed its wording: that the voice is theirs or that they
+	// may use it. A voice run that clones from a sound among its inputs, or
+	// speaks with a custom voice, is voice_consent without it.
+	VoiceConsent string `json:"voice_consent,omitempty"`
+}
+
+// Voices (docs/agents.md, Kept voices): the voices a person keeps at a provider,
+// which a voice run names as custom_voice, and the word a person gives that
+// a voice is theirs or that they may use it.
+
+// Providers a voice is kept at.
+const (
+	VoiceProviderGemini = "gemini"
+	VoiceProviderXAI    = "xai"
+)
+
+// Voice is a voice the person keeps at a provider: the answer of POST
+// voices, and an item of GET voices.
+type Voice struct {
+	// ID is framy's id, what a run names as its custom_voice.
+	ID int64 `json:"id"`
+	// Provider is gemini or xai.
+	Provider string `json:"provider"`
+	// ProviderVoiceID is the provider's id: Gemini's voice_..., or a
+	// SpaceXSI custom voice's.
+	ProviderVoiceID string `json:"provider_voice_id"`
+	Name            string `json:"name"`
+	// Model is the model the provider made it for, "" when it did not say.
+	Model      string     `json:"model,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	// ExpiresAt is when the provider drops it unless a run uses it first
+	// (Gemini: a year after the last use); none for SpaceXSI's.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+}
+
+// ConsentPhrase is one of Google's consent sentences, which the speaker
+// reads aloud for a voice made at AI Studio.
+type ConsentPhrase struct {
+	Locale string `json:"locale"`
+	Text   string `json:"text"`
+}
+
+// Voices is the answer of GET voices: the person's voices that have not
+// expired, newest first, and what to show before one is used or made: the
+// wording of the consent in the person's language with its version, and
+// Google's consent sentences.
+type Voices struct {
+	Voices []Voice `json:"voices"`
+	// ConsentVersion is what a run sends as voice_consent and a new voice
+	// as consent, once the person confirmed ConsentText.
+	ConsentVersion string          `json:"consent_version"`
+	ConsentText    string          `json:"consent_text"`
+	ConsentPhrases []ConsentPhrase `json:"consent_phrases"`
+}
+
+// VoiceRequest is the body of POST voices: {provider gemini, name, source,
+// consent_recording, consent} makes a voice at AI Studio from two sounds of
+// the person's (uploaded as clips are); {provider xai, voice_id, name?,
+// consent} brings a custom voice made in SpaceXSI's console.
+type VoiceRequest struct {
+	Provider string `json:"provider"`
+	Name     string `json:"name,omitempty"`
+	// Source is 10 to 30 s of the speaker, and ConsentRecording the speaker
+	// reading one of the consent phrases: file ids, for gemini.
+	Source           int64 `json:"source,omitempty"`
+	ConsentRecording int64 `json:"consent_recording,omitempty"`
+	// VoiceID is a SpaceXSI custom voice's id, for xai.
+	VoiceID string `json:"voice_id,omitempty"`
+	// Consent is the consent_version of GET voices the person confirmed.
+	Consent string `json:"consent"`
+}
+
+// VoiceDeleted is the answer of DELETE voices/{id} when framy forgot the
+// voice but could not delete it at its provider: a Gemini voice with no
+// working key, which stays in the person's Google project until they
+// remove it in AI Studio or it expires. A voice deleted everywhere is 204,
+// with no body.
+type VoiceDeleted struct {
+	Deleted bool `json:"deleted"`
+	// LeftAt is the provider where the voice stays: gemini.
+	LeftAt string `json:"left_at"`
+	// Message says so in the person's language.
+	Message string `json:"message"`
 }
 
 // QuoteRequest is the body of POST quote: a run, and optionally more models
@@ -1228,6 +1358,24 @@ type Plan struct {
 	Refusal *Error `json:"refusal,omitempty"`
 	// CardVersion is the model's card version this plan was made against.
 	CardVersion string `json:"card_version"`
+	// Consent is there when the run speaks with a voice that is not the
+	// model's own, cloned from a sound among its inputs or kept by the
+	// person (custom_voice): POST runs then needs voice_consent, sent once
+	// the person confirmed this wording.
+	Consent *ConsentWording `json:"consent,omitempty"`
+}
+
+// ErrVoiceConsent: a voice run that speaks with a voice that is not the
+// model's own came without the person's word, or with the word for an older
+// wording; consent_version and consent_text say what to show and send.
+const ErrVoiceConsent = "voice_consent"
+
+// ConsentWording is what a person confirms before a voice that is not a
+// model's own is used: the wording in English, and the version a run sends
+// as voice_consent once they did.
+type ConsentWording struct {
+	ConsentVersion string `json:"consent_version"`
+	ConsentText    string `json:"consent_text"`
 }
 
 // Quote is the answer of POST quote.

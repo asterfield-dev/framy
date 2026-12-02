@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -43,6 +45,10 @@ func TestTheVocabularyMapsEveryShownOffer(t *testing.T) {
 	}
 	offers := 0
 	shownOffers(snap, func(m Model, of Offer) {
+		if m.Kind == Speech {
+			// No voice on the agent API yet (#117).
+			return
+		}
 		offers++
 		om := v.Map(m, of)
 		if len(om.Unmapped) > 0 {
@@ -179,6 +185,9 @@ func sample(f OfferField) []any {
 	case Range, Integer:
 		return []any{*f.Min, *f.Max}
 	case Text:
+		if f.Name == LanguageParam {
+			return []any{"en"}
+		}
 		return []any{"blurry hands"}
 	}
 	return nil
@@ -205,6 +214,12 @@ func TestFieldsGoToSettingsAndBack(t *testing.T) {
 			}
 			for _, w := range sample(f) {
 				fields := map[string]any{f.Name: w}
+				// A run needs every required field, whichever it tries.
+				for _, g := range om.Fields {
+					if g.Required && g.Name != f.Name {
+						fields[g.Name] = sample(g)[0]
+					}
+				}
 				if len(f.Only) > 0 {
 					for other, values := range f.Only {
 						fields[other] = values[0]
@@ -216,7 +231,7 @@ func TestFieldsGoToSettingsAndBack(t *testing.T) {
 					continue
 				}
 				for name := range s {
-					if _, ok := offerParams(of)[name]; !ok {
+					if _, ok := offerParams(of)[name]; !ok && !(name == LanguageParam && TakesLanguage(m, of)) {
 						t.Errorf("%s: %s=%v sets %s, which the offer does not have", of.ID, f.Name, w, name)
 					}
 				}
@@ -590,5 +605,45 @@ func TestSyncLogsAFieldNotMapped(t *testing.T) {
 	}
 	if !strings.Contains(logged.String(), `msg="catalog field not mapped" detail="openrouter:google/veo-3.1: camera_motion"`) {
 		t.Fatalf("log:\n%s", logged.String())
+	}
+}
+
+func TestOverlayMark(t *testing.T) {
+	for _, bad := range []string{"models:\n  a/x: {mark: Hugging-Face}\n", "models:\n  a/x: {mark: \"a b\"}\n", "models:\n  a/x: {mark: ../x}\n"} {
+		if _, err := LoadFiles(fstest.MapFS{"overlay.yaml": {Data: []byte(bad)}}); err == nil {
+			t.Errorf("loaded %q", bad)
+		}
+	}
+	files, err := LoadFiles(fstest.MapFS{"overlay.yaml": {Data: []byte("models:\n  a/x: {mark: huggingface}\n  a/y: {}\n")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	up := Upstream{Offers: []Offer{
+		{ID: "openrouter:a/x", Provider: OpenRouter, ProviderModelID: "a/x", Kind: Image, Name: "A: X", Routes: []Route{{Provider: "a"}}},
+		{ID: "openrouter:a/y", Provider: OpenRouter, ProviderModelID: "a/y", Kind: Image, Name: "A: Y", Routes: []Route{{Provider: "a"}}},
+	}}
+	got := map[string]string{}
+	for _, m := range Build(up, files, time.Now()).Models {
+		got[m.ID] = m.Traits.Mark
+	}
+	if got["a/x"] != "huggingface" || got["a/y"] != "" {
+		t.Errorf("marks = %v", got)
+	}
+}
+
+// Every mark the overlay names is a file the site bundles.
+func TestEveryOverlayMarkHasALogo(t *testing.T) {
+	marks := 0
+	for id, m := range embeddedFiles(t).Overlay.Models {
+		if m.Mark == "" {
+			continue
+		}
+		marks++
+		if _, err := os.Stat(filepath.Join("..", "web", "app", "logos", m.Mark+".svg")); err != nil {
+			t.Errorf("model %s: mark %s has no file in internal/web/app/logos: %v", id, m.Mark, err)
+		}
+	}
+	if marks == 0 {
+		t.Error("no model has a mark, Muse Image should")
 	}
 }

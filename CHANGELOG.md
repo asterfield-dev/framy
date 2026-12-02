@@ -11,6 +11,309 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.15 - 2026-12-02
+
+### Added
+
+- **Voices on the site and in the Mini App (#116).** The composer has a
+  third kind, Voice. The text is counted against the offer's limit as it
+  is typed: the model's own, never above 10,000 characters, so the answer
+  comes within the request's 10 minutes; a run or a quote over it is
+  refused with 400 and the limit. The voice opens a sheet with a search, a
+  language filter where the voices speak their own, and each voice's
+  sample, one playing at a time; Fish's own voices are shown apart from
+  the community's. Language, format, speed and delivery show where the
+  offer takes them, and Gemini takes a second voice for a two-voice
+  script. The price follows the text, with the server's "about" and "up
+  to". A voice plays on the stage, in the library (a Voices filter) and in
+  the viewer, with its text, its length and the download. A setting can
+  now be required: a Gemini run with no voice is refused at creation with
+  400, not in the worker, and so are a Gemini script that is no dialogue
+  and a voice of the model's beside a picture or a clip that is the
+  voice. The free allowance makes no voice. The bot and the chats stay
+  without voices, and a voice made on the site is not sent to the DM.
+  No migration.
+
+- **Voices in the CLI and the agent API (#117).** `framy speech "<text>"
+  --model <id> --voice <voice>` reads a text aloud: the price and the payer
+  come first, as for a picture, and the sound is saved as an audio file.
+  The text can come from a file or stdin, and `--language`, `--speed`,
+  `--direction`, `--second-voice` and `--format` set what the model takes.
+  `framy voices <model>` lists a model's voices, and `--sample <voice>`
+  saves a free recording of one. The agent API shows voice models with
+  their fields, a `speaking` block and `required` on a field a run must
+  give; a text over the model's limit (10,000 characters, less where the
+  model takes less) is refused before anything is paid, so that a reply
+  fits in the request's 10 minutes. The free allowance covers no voice,
+  and a voice is not sent to Telegram. `--clone <file>` speaks with a
+  voice recorded in a local file, on the models that take one: the plan
+  shows the wording the person confirms (`consent`), and a run without
+  `--voice-consent <version>` ends with `voice_consent` before anything is
+  uploaded; `again` and `vary` ask again. The agent API runs a kept voice
+  as `custom_voice` at its provider; the CLI does not manage kept voices
+  yet. `framy voices --search` narrows a long list, and the samples list
+  names a voice's `language` where its id says it.
+- **Dated prices in the hand-written catalog (#128).** A rate of
+  `catalog/openai.yaml`, `gemini.yaml` or `xai.yaml` can list the rates the
+  provider has announced, each from its day (`dated: [{from: 2027-01-01,
+  cost_usd: …}]`, midnight UTC), and a list out of order or with a day
+  twice stops the start. Gemini 3.8 Flash TTS goes from $0.50 in and
+  $9.00 out per million tokens to $1.00 and $18.00 on 1 January 2027, and
+  Flash-Lite from $0.50 and $6.00 to $1.00 and $12.00, as Google
+  announced. A run is estimated at the rates of the moment it is made,
+  also between midnight and the next hourly sync, which is when the
+  catalog shows the new ones. Its cost is read at the dearest rate in
+  force from its creation to a minute after its request went out, so a
+  run made on 31 December and sent after midnight costs the new rate:
+  Google does not say which moment counts, so framy takes the dearer.
+  Without this a direct run after that day would have been priced and
+  costed at half of Google's bill. No migration: the dated rates are kept
+  with the route.
+- Marks for ElevenLabs, Fish Audio, Mistral, Deepgram and Speechify, which the speech models of OpenRouter name as their makers, and for Meta, whose Muse Image showed none. Muse Image shows Muse's own mark, and an open-weight model whose maker has no mark can show Hugging Face's: both are the overlay's `mark` of a model, which the catalog API gives and the site reads, not a guess from the model's description. A maker's group in the picker is headed by the maker's mark.
+- **SpaceXSI, a fourth provider, on a person's own key (#108).** The
+  backend: Grok Imagine Image 2.0 (1K, 1.5K and 2K at low or medium
+  quality, up to 5 pictures to edit) and 1.0 (outdated by 2.0, half its
+  price), Grok Imagine Video 1.5 (a first and a last frame, or up to 14
+  reference images), 1.5 Lite and 1.0, and 1.0's edit and extension of a
+  clip as two models of their own. The prices are SpaceXSI's list, and the
+  cost of a run is SpaceXSI's own figure, `usage.cost_in_usd_ticks`. A key
+  is checked with `GET /v1/api-key`, which spends nothing, and a message
+  with an `xai-` key in it is deleted as the others are.
+- **SpaceXSI on the site, the Mini App, the CLI and the agent API (#109).**
+  The settings have a SpaceXSI row to connect, check and remove a key,
+  with the console (`console.x.ai`) as the place a key is made, and
+  SpaceXSI's mark and name show wherever providers are listed: the model
+  picker, the pay chooser, the run and the library. The agent API names
+  `xai` as a source: `--pay xai` (and `framy config set pay xai`), cards
+  list SpaceXSI's offers beside the others, and `framy status` shows a
+  SpaceXSI key as `xai`. Runs and charges already said `xai`, so every old
+  request and answer reads as before; the new value is only added.
+- Grok Imagine Video 1.0 with reference images offers lengths up to 10 s,
+  the most SpaceXSI makes from references, on OpenRouter too.
+- The bot's profile and the About card name SpaceXSI beside OpenRouter,
+  OpenAI and Google, in all sixteen languages.
+- **Voices in the catalog.** The hourly sync reads OpenRouter's
+  text-to-speech models (`/api/v1/audio/speech/models`) and each one's
+  rates, as a new kind of model, `speech`, with the owner's lineup of
+  2 December in the overlay: families, outdated and deprecated models with
+  their successors, hidden models (MiniMax Speech 2.8 and Fish's free
+  S2.1 Pro by name, should OpenRouter ever list them), the voices of every
+  Seed-TTS named after actors and singers left out, what each model speaks
+  and how it takes the language. Gemini TTS offers Ukrainian, which
+  Google's own table leaves out. A failed or empty speech list keeps the
+  voices as they were and still refreshes the images and the videos.
+  Kokoro is kept to DeepInfra by the provider, so a renamed region keeps
+  its route.
+- **The price of a voice.** The estimate reads a voice's price per
+  character, per character with a Chinese character as two (Qwen and
+  Seed-TTS), per UTF-8 byte (Fish Audio, so Cyrillic costs twice a letter),
+  in tokens (Gemini) and per second. A length read from the text is taken
+  at a slow pace, 9 letters or 3 syllables a second, and the price "about"
+  is that figure, so it is not shown low; Seed Audio, whose prompt
+  describes a scene and whose length the model picks, is "up to" its
+  longest, 120 s. Nothing runs a voice yet: the adapters come next, the bot
+  and the chats never offer one, and the site and the CLI leave voices out
+  until their own pickers.
+- **SpaceXSI's voice (#113).** Grok Voice TTS 1.0 through `POST /v1/tts`
+  on a person's own SpaceXSI key: 28 voices, 20 languages and `auto`, mp3
+  or wav, a pace of 0.7 to 1.5, a text of up to 60,000 characters with
+  SpaceXSI's tags (`[pause]`, `[laugh]`, `<whisper>…</whisper>`) as written.
+  The model is one entry of two offers, SpaceXSI's and OpenRouter's, which
+  keeps its 5 voices. SpaceXSI reports no cost for a voice, so the run
+  costs what the text says, every character counted (the tags and spaces
+  too) at $0.000015, the figure the estimate showed, bit for bit.
+  SpaceXSI does not document whether it bills characters or bytes; framy
+  counts characters, so if it bills bytes Cyrillic costs twice what is
+  shown: the owner checks one Cyrillic run against the console's billing
+  before voice goes live. A text for WAV is limited to 15,000 characters
+  (MP3 keeps 60,000), the answer to 128 MiB, and it is read once, so a
+  long voice does not fill a worker's memory. A run whose answer was cut
+  off or too large keeps its cost. A custom voice's id goes as it is. The site, the CLI and the agent API still leave voices
+  out. A failed or empty OpenRouter speech list no longer shows the voice
+  with SpaceXSI's offer alone.
+- A job can hold a voice: its text, voice, language and format, in a River
+  queue of its own (`openrouter_speech`), and its result is kept in R2 as a
+  sound of the type its bytes say, with no thumbnail.
+- **Gemini 3.8 TTS at AI Studio (#112).** Flash and Flash-Lite are offered
+  on a person's own Gemini key, beside OpenRouter's offer of the same model,
+  through the Interactions API. One voice of Google's 30, or a dialogue of
+  two (`second_voice`, the text a script with a line `Name: words` for each
+  turn, and `Name (how to say it): words` or `Name [how to say it]: words`
+  for the style of one turn; a colon not followed by a space, as in a time or
+  a link, and a start of more than three words are words, not a speaker; a
+  name in another case is the same speaker), and a style in words
+  (`instructions`). The sound is kept as a WAV, and raw PCM
+  is given a header. The cost after the run is the tokens Google reports,
+  text in and audio out, at the catalog's rates; with no usage the job
+  keeps its estimate. A key's trouble reads as it does for pictures: no
+  billing, a spent balance, a wrong key. Google doubles every 3.8 price on
+  1 January 2027, and the catalog holds both rates (#128). Nothing offers a
+  voice to a person yet.
+- **Voices run on OpenRouter (#111).** A voice job goes to
+  `POST /api/v1/audio/speech` with its text, voice, speed and direction,
+  and its language as the upstream's own option where it takes one
+  (ElevenLabs, HeyGen, Speechify, xAI). It is asked as MP3, or as WAV
+  where the model makes no MP3 (Gemini), so the kept voice plays in a
+  browser; HeyGen's raw PCM is put in a WAV at its 44.1 kHz. What it cost
+  is read afterwards from `GET /api/v1/generation`, asked again for a few
+  seconds while the record is not written; without it the run keeps its
+  estimate, labelled as one. A setting the model does not take, or a
+  format framy could not keep, is refused before anything is paid. The
+  site and the CLI still offer no voices.
+
+  A voice's request has 10 minutes, apart from an image's 3, and the ask
+  for its cost 20 s more after it; the limit goes by the kind, so it holds
+  on whichever provider reads the voice. A voice whose sound breaks off on
+  that limit, or on a stop, after the answer began ends as a timeout or as
+  interrupted with its cost read, since it was likely paid; a stop waits
+  3 min 30 s, so a long voice can be cut that way on a deploy. ElevenLabs,
+  HeyGen and AssemblyAI get the language without its region (`pt` of
+  `pt-BR`), xAI and Speechify the whole tag. A WAV that comes without its
+  header is put in one. A cost that never comes is logged and counted in
+  `framy_speech_cost_missing_total`, and a voice that could not be kept
+  says why the copy failed.
+- **Voice cloning, on the server (#114).** A voice run can speak with a
+  voice that is not the model's own, and only with the person's word that
+  the voice is theirs or that they have permission to use it. The word is
+  versioned, kept on the job (who, when, which wording), and asked for by
+  the queue itself, so no surface can skip it; a run or a new voice without
+  it is `422 voice_consent`, with the wording to show. On OpenRouter the
+  run's sounds and a picture go as `input_references`: HeyGen Voice 1 and
+  1 Turbo (one clip, and a scene picture with it), Fish S2.1 Pro and
+  Drama 3 (one clip), Seed Audio 1.0 (up to three clips named `@Audio1` to
+  `@Audio3` in the text, or a picture alone) and Qwen3-TTS 1.7B (one clip,
+  experimental); what each takes is overlay data. At AI Studio a voice is
+  made once from 10 to 30 s of the speaker and their reading of Google's
+  consent sentence, on a paid project only, and kept until a year after its
+  last use; deleting it deletes it at Google. A SpaceXSI custom voice is
+  brought by its id, checked on the person's key. `GET`, `POST` and
+  `DELETE /api/voices` (and the same under `/api/agent/v1/voices`) list,
+  make and delete them, and a run names one as `custom_voice`. The
+  site's own `POST /api/jobs` takes no voice run until it shows them
+  (#116). Cloning
+  costs what the run costs: no model bills a clone apart, and an estimate
+  with reference sounds stays "about". The `voice` setting of SpaceXSI's
+  own offer now takes only its 28 voices: a custom voice goes as a kept
+  voice, with the word. Fish's `voice` takes only the public library voices
+  framy offers (those the samples sync keeps), so a clone someone made at
+  Fish never goes without the word; any other id is `400 bad_value`, and
+  the adapter checks again. Seed Audio's free-text `voice` refuses the five
+  ids named after actors and singers that Seed-TTS already leaves out. A
+  repeated run keeps its `custom_voice` and asks for the word again.
+  SpaceXSI's 403 to a custom voice that says nothing of the key is
+  `voice_refused`, not a key to replace. A Gemini voice deleted without a
+  working key is forgotten by framy, which says it stays in the person's
+  Google project until removed in AI Studio or expired. The voice routes'
+  types are in `agentapi` for the CLI.
+
+- **Voice samples (#115).** framy keeps a short recording of each voice of
+  each voice model in R2 and serves it itself, so the picker and the CLI
+  can let a person hear a voice before paying for a run. Production copies
+  the makers' public files every few hours, only for the voices the catalog
+  offers: ElevenLabs' previews, every voice of Fish's library that is
+  trained, public and not taken down (455 of 456 on 2 December 2026, read
+  page by page), Fish's own 7 as `official` and the 448 that people
+  uploaded as `community`, each with the name and description Fish gives,
+  SpaceXSI's `voice_<id>.mp3` of the docs, Seed-TTS 3.0's 512 voices,
+  Mistral's Voxtral 3 presets, Qwen-Audio's four voices of 3.0 (and every
+  voice of 3.1, which no catalog lists yet) and Deepgram's Aura-2. A
+  file that is gone is "no sample", never an error, and a copy already
+  kept stays; the five Seed-TTS voices named after actors and singers are
+  never kept. `GET /api/voice-samples?model=<id>` lists a model's samples,
+  each with its `group` (`official` or `community`; every other maker's
+  voice is `official`) and, where the maker gives them, its `name` and
+  `description`, so the picker and the CLI can show the two groups apart,
+  and `GET /api/voice-samples/audio?model=<id>&voice=<id>` answers 302 to a
+  link into R2 that lives 20 minutes; both read no person and are limited
+  per address (the rate class `sample`). The voices no maker publishes a
+  file of are made once with `framy voice-samples synthesize`, which lists
+  them, the line each reads and the estimate, and spends nothing until it
+  is run with `--go`. HeyGen Voice 1 and Voice 1 Turbo, which make raw PCM
+  only, are among them, their sound put in a WAV at 44.1 kHz; Turbo is
+  priced as the paid run it is, not as its free variant. The dry run ends
+  with the total and the `--budget` that covers it (426 voices, $0.33 on 2
+  December 2026). That takes the owner's own OpenRouter key from
+  `--key-file` (or `FRAMY_SAMPLES_OPENROUTER_KEY_FILE`) and refuses without
+  one: the service's `OPENROUTER_API_KEY` pays for the free allowance and is
+  never used. Before it spends, it prints the key's last four characters and
+  its usage and limit, which OpenRouter gives for nothing. The dry run needs
+  no key; it only reads the makers' public lists.
+  A sample is a sound only if its first bytes say so: an `ftyp` file counts
+  as M4A only with an audio brand, so a video or a photo is none. A file
+  several models name is read once per sync, and a voice whose bytes did not
+  change has its object put back if the bucket lost it. A stored Fish sample
+  whose voice stops passing the filters is no longer served. A model or voice
+  id in the query that is not valid UTF-8 is a 400.
+
+- **A voice of your own on the site and in the Mini App (#114).** A model
+  that clones takes a clip of the voice beside its text (HeyGen, Fish S2.1
+  Pro and Drama 3, Seed Audio, Qwen3-TTS), and on Gemini's and SpaceXSI's
+  own offers the sheet of voices lists the person's kept voices first, with
+  a way to make one at AI Studio from two clips (Google's consent sentence
+  is shown to read) or to add a SpaceXSI custom voice by its id, and to
+  delete one; a voice a waiting run still uses is not deleted, and says
+  so. A run with a voice of one's own shows the server's wording under a
+  box the person checks for that run alone: it is never checked for them,
+  Create waits for it, and the next run, Again among them, asks again. A
+  refusal for a missing word or an expired voice says what to do. A job
+  now names the kept voice it spoke with as `custom_voice`.
+
+### Fixed
+
+- A run with a voice of the person's no longer gets a voice of the model's
+  by default: a SpaceXSI custom voice and a clone on a model with a default
+  voice were refused, and a kept voice on Gemini, whose `voice` is
+  required, could not run at all.
+- A run shown free whose free variant is gone by the time it runs is
+  refused before it is paid on a person's key too, for images as for
+  voices. Before, only a run of the free allowance was; one on a person's
+  key went to the paid route at a price they never saw.
+
+### Known Limitations
+
+- SpaceXSI does not document whether its voice bills characters or bytes.
+  framy counts characters; if SpaceXSI bills bytes, a Cyrillic text costs
+  up to twice the figure framy shows. One Cyrillic run is checked against
+  SpaceXSI's console after this release.
+- The voices that have no recording at their maker get one after the
+  deploy (`framy voice-samples synthesize`); until then they show no
+  sample in the picker.
+- The site takes the clip of a voice to clone as a file; recording it in
+  the browser is still to come. The CLI runs a kept voice but does not
+  make, list or delete one.
+- A sound sent to a video model as a reference (lip sync) is not yet asked
+  the person's word that the voice is theirs (#132).
+
+### Migrations
+
+- `040_xai.sql`: `catalog_offer` and `connection` take the provider `xai`.
+  Both checks are widened `NOT VALID` and scan no row; a release before it
+  reads offers and connections by the provider it asks for, so it passes
+  SpaceXSI's by.
+- `041_xai_valid.sql`: validates the two checks of migration 040 (`VALIDATE
+  CONSTRAINT` lets writes through).
+- `042_speech.sql`: catalog models and jobs may be of the kind `speech`.
+  The widened checks go in `NOT VALID`; a release before it writes only
+  images and videos, which they allow, and only production syncs the
+  catalog, so no voice is in it before production runs a release that
+  reads one.
+- `043_speech_valid.sql`: validates the two checks, which does not block
+  writes.
+- `044_voice_sample.sql`: the table `voice_sample`, one row for each voice of
+  each voice model: the file's key in R2, its type, size and SHA-256, where
+  a synced one came from and when it was read, and whether it was synced
+  or synthesized. A new table, which no release before it reads.
+- `045_voice_sample_group.sql`: `voice_sample` gets `voice_group`
+  (`official` or `community`), `display_name` and `description`, NULL
+  until a sync fills them, with their checks added `NOT VALID`. A release
+  before it names none of them.
+- `046_voice_sample_group_valid.sql`: validates the three checks, which
+  does not block writes.
+- `047_voice.sql`: two new tables, `voice` (a person's voices at Google
+  and SpaceXSI, with the word for each and its day) and `job_voice` (the
+  word a voice run went with, and its kept voice). Nothing existing
+  changes, so a release before it runs beside it.
+
 ## v0.1.0-alpha.14 - 2026-12-02
 
 ### Fixed

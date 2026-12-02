@@ -3,10 +3,12 @@ package price
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -32,10 +34,31 @@ var (
 func fixtureCatalog(t *testing.T) catalog.Snapshot {
 	t.Helper()
 	snapOnce.Do(func() {
-		listing := map[string]string{"/api/v1/models": "models.json", "/api/v1/images/models": "images.json", "/api/v1/videos/models": "videos.json"}
+		listing := map[string]string{
+			"/api/v1/models":              "models.json",
+			"/api/v1/images/models":       "images.json",
+			"/api/v1/videos/models":       "videos.json",
+			"/api/v1/audio/speech/models": "speech.json",
+		}
+		voices := map[string]bool{}
+		if snapErr = speechIDs(voices); snapErr != nil {
+			return
+		}
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if name, ok := listing[r.URL.Path]; ok {
 				http.ServeFile(w, r, filepath.Join(fixtures, name))
+				return
+			}
+			// The endpoints of the voices only, which carry their rates: the
+			// tests of the videos price them at their list rates.
+			if rest, ok := strings.CutPrefix(r.URL.Path, "/api/v1/models/"); ok {
+				id, _ := strings.CutSuffix(rest, "/endpoints")
+				name := filepath.Join(fixtures, "model-endpoints", strings.NewReplacer("/", "_", ":", "_").Replace(id)+".json")
+				if _, err := os.Stat(name); err != nil || !voices[strings.TrimSuffix(id, ":free")] {
+					http.NotFound(w, r)
+					return
+				}
+				http.ServeFile(w, r, name)
 				return
 			}
 			id, ok := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/images/models/"), "/endpoints")
@@ -61,6 +84,26 @@ func fixtureCatalog(t *testing.T) catalog.Snapshot {
 		t.Fatal(snapErr)
 	}
 	return snap
+}
+
+// speechIDs adds the ids of the voice models of the fixture to ids.
+func speechIDs(ids map[string]bool) error {
+	b, err := os.ReadFile(filepath.Join(fixtures, "speech.json"))
+	if err != nil {
+		return err
+	}
+	var list struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(b, &list); err != nil {
+		return err
+	}
+	for _, m := range list.Data {
+		ids[m.ID] = true
+	}
+	return nil
 }
 
 func offer(t *testing.T, id string) (catalog.Model, catalog.Offer) {
@@ -246,6 +289,29 @@ func TestEstimates(t *testing.T) {
 		{"omni 1.2 extending a clip", "gemini:gemini-omni-1.2-flash", Request{Settings: set{"resolution": "360p", "duration": 6}, Video: clip}, 1931 * 6 * 1.2e-5, 1931 * 11 * 1.2e-5, UpTo},
 		// Through OpenRouter, at its listed rate a second.
 		{"omni 1.2 through openrouter", "openrouter:google/gemini-omni-1.2-flash", Request{Settings: set{"resolution": "720p", "duration": 10}}, 0.069504 * 10, 0, Exact},
+
+		// SpaceXSI's price table: Image 2.0 by quality and resolution, 1.5K
+		// only on its own API, and $0.01 a source of an edit. Its example:
+		// five sources at medium 1K are $0.06 + $0.05.
+		{"grok image 2.0 low 1K", "xai:grok-imagine-image-2.0", Request{Settings: set{"quality": "low", "resolution": "1K"}}, 0.04, 0, Exact},
+		{"grok image 2.0 low 1.5K", "xai:grok-imagine-image-2.0", Request{Settings: set{"quality": "low", "resolution": "1.5K"}}, 0.05, 0, Exact},
+		{"grok image 2.0 medium 2K, two", "xai:grok-imagine-image-2.0", Request{Settings: set{"quality": "medium", "resolution": "2K", "n": 2}}, 0.16, 0, Exact},
+		{"grok image 2.0 edit of five", "xai:grok-imagine-image-2.0", Request{Settings: set{"quality": "medium", "resolution": "1K"}, Images: images(5)}, 0.11, 0, Exact},
+		{"grok image 1.0 edit of one", "xai:grok-imagine-image", Request{Settings: set{"resolution": "2K"}, Images: images(1)}, 0.022, 0, Exact},
+		// Video by the second at each resolution, a picture sent at 1 cent
+		// (0.2 on 1.0). 8 s of 1.5 at 1080p is $2.00, of Lite at 480p $0.16.
+		{"grok video 1.5 at 1080p for 8 s", "xai:grok-imagine-video-1.5", Request{Settings: set{"resolution": "1080p", "duration": 8}}, 2, 0, Exact},
+		{"grok video 1.5 from a first and a last frame", "xai:grok-imagine-video-1.5", Request{Settings: set{"resolution": "720p", "duration": 5}, Frames: 2}, 0.7 + 0.02, 0, Exact},
+		{"grok video 1.5 from 14 references", "xai:grok-imagine-video-1.5", Request{Settings: set{"resolution": "720p", "duration": 15}, Images: images(14)}, 2.1 + 0.14, 0, Exact},
+		{"grok video 1.5 lite at 480p for 8 s", "xai:grok-imagine-video-1.5-lite", Request{Settings: set{"resolution": "480p", "duration": 8}}, 0.16, 0, Exact},
+		{"grok video 1.0 from 7 references", "xai:grok-imagine-video", Request{Settings: set{"resolution": "720p", "duration": 10}, Images: images(7)}, 0.7 + 0.014, 0, Exact},
+		// An edit keeps the source's length and resolution, at most 720p,
+		// and the source's seconds are billed at a cent each, rounded up
+		// here: 5 s out at 5 or 7 cents and 5 s in.
+		{"grok video edit", "xai:grok-imagine-video/edits", Request{Video: clip}, 0.25 + 0.05, 0.35 + 0.05, UpTo},
+		// An extension of a 5 s clip by 6 s may be billed for the 6 s or
+		// for the whole 11 s it brings back.
+		{"grok video extension", "xai:grok-imagine-video/extensions", Request{Settings: set{"duration": 6}, Video: clip}, 0.30 + 0.05, 0.77 + 0.05, UpTo},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, of := offer(t, tc.offer)

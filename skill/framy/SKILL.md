@@ -1,13 +1,13 @@
 ---
 name: framy
-description: Make or edit images and videos with AI models through framy, a command line program that states the price before every run. Use it when the person asks you to generate, draw, restyle or change the content of a picture, photo, logo or illustration, to generate a GIF, or to make, edit, extend or animate a video clip with AI. Not for charts, diagrams, icons or SVG that code can draw, and not for cropping, resizing, converting, compressing or trimming files or screen recordings, which local tools do.
+description: Make or edit images, videos and speech with AI models through framy, a command line program that states the price before every run. Use it when the person asks you to generate, draw, restyle or change the content of a picture, photo, logo or illustration, to generate a GIF, to make, edit, extend or animate a video clip with AI, or to read a text aloud as a voiceover or narration. Not for charts, diagrams, icons or SVG that code can draw, and not for cropping, resizing, converting, compressing or trimming files or screen recordings, which local tools do.
 metadata:
   framy-version: "{{version}}"
 ---
 
 # framy
 
-`framy` makes images and videos with many AI models. It tells you the price and the payer before a run and keeps the results as files. `framy --help` lists the commands and `framy <command> --help` the flags and an example. Run it only for what the person asked for: past the free allowance a run spends their money.
+`framy` makes images, videos and speech with many AI models. It tells you the price and the payer before a run and keeps the results as files. `framy --help` lists the commands and `framy <command> --help` the flags and an example. Run it only for what the person asked for: past the free allowance a run spends their money.
 
 ## Sign in
 
@@ -19,9 +19,9 @@ metadata:
 ## The pipeline
 
 1. `framy status`: free runs left and when the next one frees, the connected keys and their spending.
-2. Choose a model, never from memory: models come and go every hour. `framy pick --kind image` (or `video`; also `--can ref` for a picture edit, `--can start,end,sound`, `--max-usd 0.10`, `--fast`) lists fitting models best first, each with a reason. `framy models` lists everything.
+2. Choose a model, never from memory: models come and go every hour. `framy pick --kind image` (or `video`, `speech`; also `--can ref` for a picture edit, `--can start,end,sound`, `--max-usd 0.10`, `--fast`) lists fitting models best first, each with a reason. `framy models` lists everything.
 3. `framy model <id>`: the card with every input, field, value, default and price. Read it before you set a field. Its `example` is a command that runs the model.
-4. `framy image "a red fox" --model <id> --dry-run`: the plan, with the payer, every field resolved and the price. Nothing is made or charged. If `plan.refusal` is set the run would be refused: fix that first. `plan.estimate` is the price of the whole run, every `--count` result included. Use `framy video` for a clip, and `framy quote --models a,b,c` to price one run on several models.
+4. `framy image "a red fox" --model <id> --dry-run`: the plan, with the payer, every field resolved and the price. Nothing is made or charged. If `plan.refusal` is set the run would be refused: fix that first. `plan.estimate` is the price of the whole run, every `--count` result included. Use `framy video` for a clip, `framy speech` for a voice (Voices below), and `framy quote --models a,b,c` to price one run on several models.
 5. The same command without `--dry-run` makes it. Add `--no-wait` for a video or anything slow: `data.run.id` is then what `framy wait` takes.
 6. Look at the contact sheet first (`sheet` in the result, one picture of every result; `sheet_cells` says which result each numbered cell shows), then open only the files you need. `framy sheet <run> --frames 16 --density high` makes another one later, and `framy open <run>` shows the run's page to the person.
 7. For another result or a change, one thing at a time: `framy again <run>` (the same request, the same seed), `framy vary <run> --count 4` (4 runs, each with a new seed; the model needs a `seed` field), either also from the `<run>-<n>.framy.json` beside a result, `framy video --continue <run>` to go on from a clip, or the same command with one field changed. Dry-run these too (`framy vary <run> --count 4 --dry-run`) and apply the money rule as for a new run. A command that got an answer, run again, starts a new run and costs again: for another result of the same request use `again` or `vary`. A command whose outcome is unknown (exit 6, interrupted) can be run again as it is, when its hint is that command: within 10 minutes it returns the same run, not a second charge. `vary` is the exception: its hint is `framy jobs --running`, which also lists a run of it whose answer was lost.
@@ -33,13 +33,19 @@ metadata:
 - Settings are one vocabulary on every model: `--aspect`, `--res`, `--duration`, `--sound`, `--count`, `--seed`, `--format` and more. `framy fields` lists them with their meanings, and the card says which the model has. Use only these names, never a provider's (`aspect_ratio`, `size`). A field the model lacks is refused (`unsupported_field`) and so is a value it does not take (`bad_value`); both name what is allowed.
 - A dry run reads local files and uploads nothing. Only the real run uploads.
 
+## Voices
+
+`framy speech "<text>" --model <id> --voice <voice>` reads a text aloud into a sound file; a long text comes from `--prompt-file <path>` (`-` reads stdin). The same pipeline applies: pick (`--kind speech`), card, `--dry-run`, run. Never invent a voice: `framy voices <model>` lists them (`--search <text>` narrows a long list), and `framy voices <model> --sample <voice>` saves a free recording the person can hear before paying, and the output names the file. `--language`, `--speed`, `--direction` (how to read) and `--second-voice` work where the card has them; with a second voice the text is a dialogue, each turn a line `Name: words`. One run takes at most the card's `speaking.max_chars` characters: split a longer text and say how many runs it makes and their total price. The free allowance covers no voice, so a voice is paid by one of the person's keys. A sound has no contact sheet, is not sent to Telegram and cannot be varied (`again` makes it once more).
+
+To speak with someone's own voice, on a model whose card says it takes one, give a recording with `--clone <file>` and no `--voice`. Run it with `--dry-run` first: the plan's `consent.consent_text` is what the person must confirm, that the voice is theirs or that they may use it. Show them that text with the price, and only after they say yes add `--voice-consent <consent_version>`. Never add it on your own, and ask again for another recording or a run made again.
+
 ## The first run of a model
 
 A run on a model whose current card this machine has not shown is refused with `inspect_first` (exit 8), with the card in `error.card`. Read it, fix any field or input it does not take, then dry-run the command (step 4) before you run it: the gate does not check the price. A dry run prints the card too, so the pipeline never meets the gate.
 
 ## Money
 
-- The plan names the payer: the free allowance, or one of the person's own keys. `--pay free|openrouter|openai|gemini` names one; the default `auto` takes the free allowance first, then the cheapest key.
+- The plan names the payer: the free allowance, or one of the person's own keys. `--pay free|openrouter|openai|gemini|xai` names one (`xai` is SpaceXSI); the default `auto` takes the free allowance first, then the cheapest key.
 - Before a paid run (`again`, `vary` and `--continue` included) whose `plan.estimate.shown` is over 0.25 USD, or whose estimate is `from` or `unknown`, tell the person the price, the payer and that it is an estimate if it is one, and wait for their yes, unless they already agreed to a budget in this conversation. Free runs never ask. A video costs more than an image: dry-run every one.
 - Never loop on a refusal, and never repeat a refused command unchanged, with one exception: after `payer_changed` or `price_changed` (exit 4), show the person the new plan in `error.plan`, and once they agree under the rule above, run the `hint`, which is the same command with `--dry-run`, then the command without it. A run sends what its dry run showed, so a payer or a price that changed since is refused again, never charged.
 - Never switch `--pay` to get past a refusal or to spend a key the person did not expect.

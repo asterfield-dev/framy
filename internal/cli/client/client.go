@@ -249,6 +249,10 @@ type Request struct {
 	// SkipVersionCheck sends the request even when the server would refuse
 	// this CLI: logout, doctor.
 	SkipVersionCheck bool
+	// Redirect says the answer wanted is a redirect, as a voice sample's
+	// is: Open returns a 302, 303 or 307 as it came instead of failing.
+	// The client follows no redirect itself.
+	Redirect bool
 }
 
 // Content is a raw body: its media type, its length, sent as
@@ -425,7 +429,15 @@ func (c *Client) send(ctx context.Context, req Request, timeout time.Duration) (
 			hreq.Header.Set("Authorization", "Bearer "+auth)
 		}
 
-		resp, err := c.http.Do(hreq)
+		do := c.http
+		if req.Redirect {
+			// Whatever the client was given, the redirect asked for is
+			// answered with, never followed.
+			kept := *c.http
+			kept.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+			do = &kept
+		}
+		resp, err := do.Do(hreq)
 		if err != nil {
 			if rctx.Err() != nil {
 				cancel()
@@ -443,7 +455,7 @@ func (c *Client) send(ctx context.Context, req Request, timeout time.Duration) (
 			return nil, nil, &Error{Code: agentapi.ErrNetwork, Method: req.Method, Path: routeOf(req.Path), Err: err,
 				Message: fmt.Sprintf("no answer from %s: %v", c.hostOf(req.Path), unwrapURLError(err))}
 		}
-		if resp.StatusCode < 300 {
+		if resp.StatusCode < 300 || req.Redirect && isRedirect(resp.StatusCode) {
 			return resp, cancel, nil
 		}
 		e := readError(resp, req, c.now())
@@ -462,6 +474,12 @@ func (c *Client) send(ctx context.Context, req Request, timeout time.Duration) (
 		cancel()
 		return nil, nil, e
 	}
+}
+
+// isRedirect says a status sends the client to another address with a GET
+// or the same method.
+func isRedirect(status int) bool {
+	return status == http.StatusFound || status == http.StatusSeeOther || status == http.StatusTemporaryRedirect
 }
 
 // checkHeaders refuses a header the transport would refuse, before it is

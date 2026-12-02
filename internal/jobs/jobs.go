@@ -106,6 +106,13 @@ type New struct {
 	// each of its jobs, so a repeat of its Idempotency-Key with another
 	// request can be told from a retry.
 	RequestDigest string
+	// Voice is the id of a voice the person keeps at the offer's provider
+	// that a voice run speaks with (framy.voice), 0 for none.
+	Voice int64
+	// Consent is the person's word that the voice of a voice run that
+	// clones a sound among its files, or speaks with Voice, is theirs or
+	// that they may use it. Such a job is not made without it (voice.go).
+	Consent *Consent
 }
 
 // TelegramUpdate is the dedupe key of a job a Telegram update starts.
@@ -136,16 +143,25 @@ type Job struct {
 	RetryAt       *time.Time
 	ProviderJobID string
 	EstimateUSD   *float64
-	ActualUSD     *float64
-	ErrorClass    Class
-	Error         string
-	CreatedAt     time.Time
+	// EstimateFree: the price shown was the model's free variant
+	// (price.Estimate.Free), on whichever key. A run that would now go to
+	// a paid route instead is refused, not paid unseen.
+	EstimateFree bool
+	ActualUSD    *float64
+	ErrorClass   Class
+	Error        string
+	CreatedAt    time.Time
 	// Offer is the job's offer as the catalog has it at the run: the
 	// provider's model id, the routes and their settings.
 	Offer catalog.Offer
 	// Inputs are the files the run takes, found by Config.Inputs just before
 	// the paid request.
 	Inputs []Input
+	// Voice is the stored voice a voice run speaks with, nil for none; and
+	// Consent the person's word for it, or for the sound among Inputs it
+	// clones (voice.go).
+	Voice   *Voice
+	Consent *Consent
 }
 
 // Input is a file a run takes, such as a photo to edit: a link the provider
@@ -224,6 +240,12 @@ type Provider interface {
 
 // Submission is what a paid request returned.
 type Submission struct {
+	// ProviderJobID is the provider's id of the run, kept on the job: what
+	// Poll asks about, or, beside an Outcome, the id the run's charge is
+	// read by. A voice through OpenRouter answers with the audio alone and
+	// an X-Generation-Id; its adapter (#111) returns that id here and reads
+	// the charge from GET /api/v1/generation?id= for Outcome.CostUSD,
+	// leaving it nil, and the estimate standing, when that has no answer yet.
 	ProviderJobID string
 	Outcome       *Outcome
 }

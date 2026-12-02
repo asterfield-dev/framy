@@ -15,11 +15,16 @@ import { halftone } from "./halftone.js";
 import { grounding, groundRoom } from "./ground.js";
 import { player, fmtClock } from "./player.js";
 import { isGif, gifView, gifButton } from "./gif.js";
+import { voicePlayer, nameOf } from "./voice.js";
 import { openPrefs } from "./prefs.js";
 import { again, quiet, editPrompt, otherModel, cancel, byKey, keyFor, takePrice, drop, pickPart, copyPrompt, continueFrom, fromLastFrame, changePicture, animate, canShare, share, jobsOf, frameRun } from "./run.js";
 
 // The shape of a run: its ratio, or the photo's for "auto", else square.
+// A voice has no picture: its frame is a wide strip for the player.
+export const VOICE_RATIO = 2;
+export const isSound = (res) => !!res?.content_type?.startsWith("audio/");
 export function ratioOf(set, m) {
+  if (m?.kind === "speech") return VOICE_RATIO;
   if (set.size && /x/.test(set.size)) return ratioNum(ratioOfSize(set.size));
   if (set.aspect_ratio && set.aspect_ratio !== "auto") return ratioNum(set.aspect_ratio);
   return sourceRatio() || (m?.kind === "video" ? 16 / 9 : 1);
@@ -135,7 +140,7 @@ function drawStage() {
     const pay = payOf(m), set = settings(m, pay), r = ratioOf(set, m), b = fit(r, under), f = C.famOf[m.id];
     main = h("div", { class: "ghost", "data-k": "pv", style: { width: b.w + "px", height: b.h + "px" } },
       h("i"), h("i"), h("i"), h("i"),
-      h("div", { class: "c" }, ic(m.kind), h("b", {}, ratioLabel(set)),
+      h("div", { class: "c" }, ic(m.kind), h("b", {}, m.kind === "speech" ? (set.voice != null ? nameOf(m, set.voice) : t("voice.default")) : ratioLabel(set)),
         h("small", {}, h("span", { class: "it" }, lg(famLogo(f), f.maker, "s"), vname(m)))));
     main._r = r; main._under = under;
   } else main = phone ? stripOf(P) : boardOf(P, under);
@@ -250,6 +255,7 @@ export function syncStrip(id) {
 }
 
 function runRatio(run, res = outsOf(run.job)[0]) {
+  if (run.kind === "speech" || isSound(res)) return VOICE_RATIO;
   if (res?.width && res?.height) return res.width / res.height;
   const m = C.byId[run.model], set = run.settings || {};
   if (set.size && /x/.test(set.size)) return ratioNum(ratioOfSize(set.size));
@@ -420,7 +426,7 @@ function refusalActs(run, acts) {
 }
 function doneActs(run, j, res, o = {}) {
   // A GIF goes on as nothing: no model takes one as a photo or a frame.
-  const vid = res.content_type?.startsWith("video/"), still = !vid && !isGif(res);
+  const vid = res.content_type?.startsWith("video/"), still = !!res.content_type?.startsWith("image/") && !isGif(res);
   let sb = null;
   if (canShare(res)) { sb = B("send", t("act.share"), () => share(res, sb), "sq"); sb.title = t("act.share_tip"); }
   // The joined clip shows; the part this run made saves on its own too.
@@ -479,7 +485,7 @@ function runCell(run, c, mixed, items) {
   let media = null, pp = null;
   if (v.done) {
     const res = v.res, vid = res.content_type?.startsWith("video/"), gif = isGif(res), key = `p${run.n}-${i}-${res.id}`;
-    media = keepMedia(key, () => (vid ? cellVideo(res) : gif ? gifView(res, run.prompt || "") : h("img", { src: res.url, alt: run.prompt || "", decoding: "async" })));
+    media = keepMedia(key, () => (vid ? cellVideo(res) : isSound(res) ? voicePlayer(res, { small: true }) : gif ? gifView(res, run.prompt || "") : h("img", { src: res.url, alt: run.prompt || "", decoding: "async" })));
     if (vid) pp = keepMedia(key + "-pp", () => playBtn(media));
     else if (gif) pp = keepMedia(key + "-pp", () => gifButton(media));
   }
@@ -594,6 +600,8 @@ function renderRun(st, run) {
   if (v.done) {
     const res = v.res;
     media = keepMedia(`r${run.n}-${res.id}`, () => {
+      // A voice plays in the frame; it starts on its Play, never by itself.
+      if (isSound(res)) return voicePlayer(res);
       const el = res.content_type?.startsWith("video/") ? player(res) : isGif(res) ? gifView(res, run.prompt || "") : h("img", { src: res.url, alt: run.prompt || "", decoding: "async" });
       const pic = el.tagName === "IMG" ? el : el.querySelector("img, video"), fade = el.classList.contains("gifv") ? el : pic;
       pic.addEventListener(pic.tagName === "IMG" ? "load" : "loadeddata", () => anim(fade, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.l }), { once: true });
@@ -641,7 +649,8 @@ addEventListener("input", (e) => {
 // attachment, which a browser saves where it is and Telegram's downloadFile
 // takes; res.url only shows the file, and a browser ignores the download
 // attribute on another site's link, so without the first it opens in a tab.
-const EXT = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/avif": "avif", "image/gif": "gif", "image/svg+xml": "svg", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" };
+const EXT = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/avif": "avif", "image/gif": "gif", "image/svg+xml": "svg", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov",
+  "audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav", "audio/ogg": "ogg", "audio/flac": "flac", "audio/aac": "aac", "audio/mp4": "m4a" };
 export function download(j, res, i = 0, o = {}) {
   // The name the server gives the download, for Telegram, which asks for one.
   const name = `framy-${j.id}-${res === j.joined ? "joined" : i + 1}.${EXT[res.content_type] || (res.content_type || "").split("/")[1] || "bin"}`;

@@ -88,8 +88,8 @@ type Config struct {
 	UserAgent string
 	// The providers' roots, their defaults when empty. Tests point them at a
 	// local server.
-	OpenAIBase, GeminiBase, OpenRouterBase string
-	Log                                    *slog.Logger
+	OpenAIBase, GeminiBase, OpenRouterBase, XAIBase string
+	Log                                             *slog.Logger
 	// Listed hears the models OpenAI's list named each time a key of OpenAI
 	// passed its check, with the day each is shut down where OpenAI gave one.
 	// It runs on the caller's goroutine, so it must not wait. Nil hears
@@ -133,6 +133,7 @@ func newChecker(cfg Config) checker {
 			catalog.OpenAI:     strings.TrimRight(orDefault(cfg.OpenAIBase, DefaultOpenAIBase), "/"),
 			catalog.Gemini:     strings.TrimRight(orDefault(cfg.GeminiBase, DefaultGeminiBase), "/"),
 			catalog.OpenRouter: strings.TrimRight(orDefault(cfg.OpenRouterBase, DefaultOpenRouterBase), "/"),
+			catalog.XAI:        strings.TrimRight(orDefault(cfg.XAIBase, DefaultXAIBase), "/"),
 		},
 	}
 }

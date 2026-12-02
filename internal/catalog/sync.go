@@ -101,6 +101,9 @@ func (s *Syncer) SyncOnce(ctx context.Context) error {
 	for _, id := range snap.Keep {
 		s.Log.Warn("catalog offer not refreshed; kept as it was", "offer", id, "why", up.Why[id])
 	}
+	for _, kind := range snap.KeepKinds {
+		s.Log.Warn("catalog listing not read; its models kept as they were", "kind", string(kind), "why", up.Unread[kind])
+	}
 	for _, w := range up.Unreadable {
 		s.Log.Warn("catalog entry not understood; skipped", "detail", w)
 	}
@@ -144,7 +147,7 @@ func (s *Syncer) SyncOnce(ctx context.Context) error {
 	s.Log.Info("catalog synced",
 		"models", saved.Models, "offers", saved.Offers,
 		"added", saved.Added, "restored", saved.Restored, "disabled", saved.Disabled,
-		"kept", len(snap.Keep), "warnings", len(snap.Warnings), "unpriced", len(unpriced), "unmapped", len(unmapped), "unsendable", len(unsendable), "discounted", discounted,
+		"kept", len(snap.Keep), "kept_kinds", len(snap.KeepKinds), "warnings", len(snap.Warnings), "unpriced", len(unpriced), "unmapped", len(unmapped), "unsendable", len(unsendable), "discounted", discounted,
 		"took", s.now().Sub(started).Round(time.Millisecond).String())
 	return nil
 }
