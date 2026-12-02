@@ -94,6 +94,17 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   1 January 2027, and the catalog's rates are today's: they are to be
   changed by hand on that day (#128; a test fails from then on while they
   stand). Nothing offers a voice to a person yet.
+- **Voices run on OpenRouter (#111).** A voice job goes to
+  `POST /api/v1/audio/speech` with its text, voice, speed and direction,
+  and its language as the upstream's own option where it takes one
+  (ElevenLabs, HeyGen, Speechify, xAI). It is asked as MP3, or as WAV
+  where the model makes no MP3 (Gemini), so the kept voice plays in a
+  browser; HeyGen's raw PCM is put in a WAV at its 44.1 kHz. What it cost
+  is read afterwards from `GET /api/v1/generation`, asked again for a few
+  seconds while the record is not written; without it the run keeps its
+  estimate, labelled as one. A setting the model does not take, or a
+  format framy could not keep, is refused before anything is paid. The
+  site and the CLI still offer no voices.
 
 ### Migrations
 
