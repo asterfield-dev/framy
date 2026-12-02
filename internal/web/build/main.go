@@ -134,6 +134,30 @@ func run() error {
 	}
 	jsURL := o.put("app.js", js)
 
+	// /agents is its own small page: the same stylesheet, one script for its Copy button, and a template
+	// the server fills in (the site's address, the prompt, the tables), so its Go actions stay as they are.
+	agentsJS, err := bundle(api.BuildOptions{EntryPoints: []string{filepath.Join(src, "agents.js")}, Format: api.FormatESModule})
+	if err != nil {
+		return fmt.Errorf("agents.js: %w", err)
+	}
+	agents, err := os.ReadFile(filepath.Join(src, "agents.html"))
+	if err != nil {
+		return err
+	}
+	agentsHTML := string(agents)
+	for _, r := range []struct{ from, to string }{
+		{"{{app.css}}", cssURL},
+		{"{{agents.js}}", o.put("agents.js", agentsJS)},
+		{"{{icon.svg}}", icons["framy.svg"]},
+		{"{{icon.png}}", icons["framy-32.png"]},
+		{"{{icon.touch}}", icons["framy-180.png"]},
+	} {
+		if !strings.Contains(agentsHTML, r.from) {
+			return fmt.Errorf("agents.html: want %s", r.from)
+		}
+		agentsHTML = strings.ReplaceAll(agentsHTML, r.from, r.to)
+	}
+
 	boot, err := transform(filepath.Join(src, "boot.js"), api.LoaderJS, map[string]string{"TEXTS": mustJSON(texts)})
 	if err != nil {
 		return err
@@ -172,6 +196,9 @@ func run() error {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(dist, "index.html"), []byte(html), 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dist, "agents.html"), []byte(agentsHTML), 0o644); err != nil {
 		return err
 	}
 	names := make([]string, 0, len(o.files))

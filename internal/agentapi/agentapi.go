@@ -16,6 +16,7 @@ package agentapi
 import (
 	"encoding/json"
 	"reflect"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -191,6 +192,13 @@ const (
 	ErrConfigUnreadable  = "config_unreadable"  // CLI only: config.json or the folder of the CLI's files cannot be read
 	ErrLocal             = "local_error"        // CLI only: the CLI failed on this machine, as a file it could not write
 
+	// The server's CLI (CLIRelease). The site answers it on
+	// CLILatestPath when the image carries no builds of the CLI, as a
+	// laptop's go run does not.
+	ErrNoCLIBuild       = "no_cli_build"      // the server carries no build of the CLI, or none for this system
+	ErrDevBuild         = "dev_build"         // CLI only: framy update on a development build, or from a server that runs one
+	ErrChecksumMismatch = "checksum_mismatch" // CLI only: a download differs from the server's checksum or the GitHub Release's, or the Release has none for it
+
 	ErrAuthorizationPending = "authorization_pending"
 	ErrSlowDown             = "slow_down"
 	ErrAccessDenied         = "access_denied"
@@ -203,24 +211,32 @@ const (
 // rest. Every code the CLI writes is a constant of this package; a test in
 // internal/cli refuses a literal.
 const (
-	ErrSignIn            = "sign_in"            // nobody signed in, or a token the server or the CLI refuses
-	ErrBadRequest        = "bad_request"        // a request the server cannot read as it is; Field. The CLI gives it to a local file of a type the server refuses
-	ErrInterrupted       = "interrupted"        // the command was stopped (the job class of a stopped job)
-	ErrUnavailable       = "unavailable"        // framy or a provider is down; a 5xx in front of framy
-	ErrTooLarge          = "too_large"          // a body over the limit; a 413 in front of framy
-	ErrInitDataExpired   = "init_data_expired"  // the Mini App's sign-in is too old
-	ErrInitDataInvalid   = "init_data_invalid"  // the Mini App's sign-in does not check out
-	ErrFreeLimit         = "free_limit"         // no free slot left; frees_at
-	ErrFreeClosed        = "free_closed"        // the free allowance is closed
-	ErrNotFree           = "not_free"           // the run does not fit a free plan
-	ErrNoConnection      = "no_connection"      // no key of that provider is connected
-	ErrConnectionInvalid = "connection_invalid" // the connected key is marked invalid
-	ErrKeyUnreadable     = "key_unreadable"     // the key cannot be decrypted
-	ErrKeyRejected       = "key_rejected"       // the provider refused the key
-	ErrKeyForbidden      = "key_forbidden"      // the key may not use the model
-	ErrKeyRegion         = "key_region"         // the provider refuses the key's region
-	ErrUnknownOffer      = "unknown_offer"      // no offer of the model has that provider
-	ErrUnknownSetting    = "unknown_setting"    // the offer has no such setting
+	ErrSignIn             = "sign_in"             // nobody signed in, or a token the server or the CLI refuses
+	ErrBadRequest         = "bad_request"         // a request the server cannot read as it is; Field. The CLI gives it to a local file of a type the server refuses
+	ErrInterrupted        = "interrupted"         // the command was stopped (the job class of a stopped job)
+	ErrUnavailable        = "unavailable"         // framy or a provider is down; a 5xx in front of framy
+	ErrTooLarge           = "too_large"           // a body over the limit; a 413 in front of framy
+	ErrInitDataExpired    = "init_data_expired"   // the Mini App's sign-in is too old
+	ErrInitDataInvalid    = "init_data_invalid"   // the Mini App's sign-in does not check out
+	ErrFreeLimit          = "free_limit"          // no free slot left; frees_at
+	ErrFreeClosed         = "free_closed"         // the free allowance is closed
+	ErrNotFree            = "not_free"            // the run does not fit a free plan
+	ErrNoConnection       = "no_connection"       // no key of that provider is connected
+	ErrConnectionInvalid  = "connection_invalid"  // the connected key is marked invalid
+	ErrKeyUnreadable      = "key_unreadable"      // the key cannot be decrypted
+	ErrKeyRejected        = "key_rejected"        // the provider refused the key
+	ErrKeyForbidden       = "key_forbidden"       // the key may not use the model
+	ErrKeyRegion          = "key_region"          // the provider refuses the key's region
+	ErrUnknownOffer       = "unknown_offer"       // no offer of the model has that provider
+	ErrUnknownSetting     = "unknown_setting"     // the offer has no such setting
+	ErrPriceChanged       = "price_changed"       // the run would now cost more than shown; Plan
+	ErrNotFound           = "not_found"           // no run or file of the person's has the id
+	ErrJobRunning         = "job_running"         // cancel: the run's jobs that are left are running
+	ErrTooManyStreams     = "too_many_streams"    // the person holds every event stream they may; Retry-After
+	ErrShuttingDown       = "shutting_down"       // framy is restarting; Retry-After
+	ErrBusy               = "busy"                // framy works on as many clips as it can; Retry-After
+	ErrStorageUnavailable = "storage_unavailable" // the bucket refused or failed a file; the CLI gives it to a failed download or PUT
+	ErrWrongInputs        = "wrong_inputs"        // the inputs do not fit the model; Field names the role
 )
 
 // Keys of CLIError.Extra for the CLI's own codes (docs/agents.md, Output).
@@ -253,6 +269,25 @@ const (
 	// ExtraKeys is the settings framy config takes, with the usage error
 	// for a setting it does not know.
 	ExtraKeys = "keys"
+	// ExtraUpdate is the Update of a framy update that replaced the binary
+	// and then failed at framy skill install.
+	ExtraUpdate = "update"
+	// ExtraLatest is the version the server runs, of dev_build when the
+	// server's is a development build.
+	ExtraLatest = "latest"
+	// ExtraSource is what a checksum_mismatch of framy update compared the
+	// download with: ChecksumServer or ChecksumGitHub.
+	ExtraSource = "source"
+)
+
+// What extra.source of checksum_mismatch says.
+const (
+	// ChecksumServer: the download is not what the server's latest.json
+	// says, a download that went wrong on the way.
+	ChecksumServer = "server"
+	// ChecksumGitHub: the server's build is not the GitHub Release's, or
+	// the Release has no checksum for it.
+	ChecksumGitHub = "github"
 )
 
 // Check is one check of framy doctor: in its data, and in extra.checks
@@ -319,6 +354,9 @@ var exitCodes = map[string]int{
 	ErrCredentialsUnsafe:    ExitPerson,
 	ErrConfigUnreadable:     ExitPerson,
 	ErrLocal:                ExitFailed,
+	ErrNoCLIBuild:           ExitFailed,
+	ErrDevBuild:             ExitPerson,
+	ErrChecksumMismatch:     ExitFailed,
 	ErrCancelled:            ExitFailed,
 	ErrExpired:              ExitFailed,
 	ErrNoResults:            ExitRefused,
@@ -332,7 +370,7 @@ var exitCodes = map[string]int{
 	"bad_cut":              ExitRefused,
 	"bad_key":              ExitRefused,
 	ErrBadRequest:          ExitUsage,
-	"busy":                 ExitUnavailable,
+	ErrBusy:                ExitUnavailable,
 	"cannot_continue":      ExitRefused,
 	"check_unavailable":    ExitUnavailable,
 	ErrConnectionInvalid:   ExitMoney,
@@ -342,7 +380,7 @@ var exitCodes = map[string]int{
 	"internal":             ExitFailed,
 	"job_active":           ExitRefused,
 	"job_draft":            ExitRefused,
-	"job_running":          ExitRefused,
+	ErrJobRunning:          ExitRefused,
 	"jobs_active":          ExitRefused,
 	ErrKeyForbidden:        ExitMoney,
 	"key_in_prompt":        ExitRefused,
@@ -354,17 +392,17 @@ var exitCodes = map[string]int{
 	ErrNoConnection:        ExitMoney,
 	"no_upload":            ExitRefused,
 	"not_a_video":          ExitRefused,
-	"not_found":            ExitUsage,
+	ErrNotFound:            ExitUsage,
 	ErrNotFree:             ExitMoney,
 	"not_shareable":        ExitRefused,
 	"picture_too_large":    ExitRefused,
-	"price_changed":        ExitMoney,
-	"shutting_down":        ExitUnavailable,
+	ErrPriceChanged:        ExitMoney,
+	ErrShuttingDown:        ExitUnavailable,
 	ErrSignIn:              ExitPerson,
-	"storage_unavailable":  ExitUnavailable,
+	ErrStorageUnavailable:  ExitUnavailable,
 	"telegram_unavailable": ExitUnavailable,
 	ErrTooLarge:            ExitRefused,
-	"too_many_streams":     ExitUnavailable,
+	ErrTooManyStreams:      ExitUnavailable,
 	ErrUnavailable:         ExitUnavailable,
 	"unknown_input":        ExitUsage,
 	ErrUnknownOffer:        ExitUsage,
@@ -373,7 +411,7 @@ var exitCodes = map[string]int{
 	"unreadable":           ExitRefused,
 	"unsupported_type":     ExitRefused,
 	"video_too_long":       ExitRefused,
-	"wrong_inputs":         ExitRefused,
+	ErrWrongInputs:         ExitRefused,
 
 	// Sign-in (internal/auth).
 	ErrInitDataExpired: ExitPerson,
@@ -634,6 +672,164 @@ type Line struct {
 	Data    []RunResult `json:"data,omitempty"`
 	Error   *CLIError   `json:"error,omitempty"`
 }
+
+// The CLI a server serves (docs/agents.md, Install and updates). The
+// server's image carries a build of the CLI for each of CLITargets, made
+// from the same source and with the same version as the server, and their
+// SHA256SUMS; the site serves them, and the GitHub Release of a version
+// has the same files. A server serves the CLI of its own version only, so a
+// CLI and the API it was installed from are one release.
+const (
+	// CLILatestPath answers a CLIRelease, or 404 ErrNoCLIBuild.
+	CLILatestPath = "/cli/latest.json"
+	// CLIFilesPath is where the files are: /cli/<version>/<name> and
+	// /cli/<version>/SHA256SUMS, for the server's own version only.
+	CLIFilesPath = "/cli/"
+	// CLISums is the checksums' file, in the format of sha256sum.
+	CLISums = "SHA256SUMS"
+	// CLIReleases is where GitHub keeps the files of a release, under
+	// v<version>/: the installer and framy update compare the server's
+	// files with the SHA256SUMS there.
+	CLIReleases = "https://github.com/asterfield-dev/framy/releases/download"
+	// InstallShPath is the installer for macOS and Linux, run as
+	// InstallShCommand; InstallPS1Path the one for Windows, run as
+	// InstallPS1Command. Both are text with the site's SITE_URL and version
+	// written in, 503 without a SITE_URL they can carry.
+	InstallShPath  = "/install.sh"
+	InstallPS1Path = "/install.ps1"
+)
+
+// InstallShCommand is the line that installs framy from site on macOS and
+// Linux: curl -fsSL <site>/install.sh | sh.
+func InstallShCommand(site string) string {
+	return "curl -fsSL " + strings.TrimRight(site, "/") + InstallShPath + " | sh"
+}
+
+// InstallPS1Command is the line that installs framy from site on Windows,
+// in Windows PowerShell 5.1 and PowerShell 7. It first adds TLS 1.2 (3072,
+// a number older .NET has no name for) to what Windows PowerShell 5.1 may
+// use: install.ps1 cannot do that for the irm that fetches it. Every place
+// that gives the Windows line gives this one.
+func InstallPS1Command(site string) string {
+	return "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm " +
+		strings.TrimRight(site, "/") + InstallPS1Path + " | iex"
+}
+
+// MaxReleaseVersion is the longest version a release may have.
+const MaxReleaseVersion = 64
+
+// releaseVersion is semantic versioning without build metadata: what a
+// release tag v<version> names.
+var releaseVersion = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$`)
+
+// IsReleaseVersion says v, without its "v", is the version of a release,
+// which has a GitHub Release: "0.1.0-alpha.12", never "dev". It is the one
+// definition the server, its installers and framy update share; anything
+// else is a development build, or from a server, a bad answer.
+func IsReleaseVersion(v string) bool {
+	return len(v) <= MaxReleaseVersion && releaseVersion.MatchString(v)
+}
+
+// CLITarget is a system the CLI is built for, as GOOS and GOARCH name it.
+type CLITarget struct {
+	OS   string
+	Arch string
+}
+
+// CLITargets are the systems the image carries the CLI for, in the order
+// CLIRelease lists them. The Dockerfile and the CI scripts read them from
+// CLITargetsFile, which go generate writes from this list; a test keeps
+// the file in step.
+//
+//go:generate go run gen_cli_targets.go
+var CLITargets = []CLITarget{
+	{"darwin", "arm64"},
+	{"darwin", "amd64"},
+	{"linux", "amd64"},
+	{"linux", "arm64"},
+	{"windows", "amd64"},
+}
+
+// CLITargetsFile is the file beside this package that lists CLITargets for
+// the Dockerfile and .github/scripts, one "os arch name" a line under a
+// comment: what a shell reads without Go.
+const CLITargetsFile = "cli-targets.txt"
+
+// CLITargetsText is CLITargetsFile's content.
+func CLITargetsText() string {
+	var b strings.Builder
+	b.WriteString("# agentapi.CLITargets, one \"os arch name\" a line, for the Dockerfile and\n")
+	b.WriteString("# .github/scripts. Written by go generate ./internal/agentapi; do not edit.\n")
+	for _, t := range CLITargets {
+		b.WriteString(t.OS + " " + t.Arch + " " + CLIFileName(t.OS, t.Arch) + "\n")
+	}
+	return b.String()
+}
+
+// CLIFileName is the name of the CLI's build for a system:
+// framy-darwin-arm64, framy-windows-amd64.exe.
+func CLIFileName(goos, goarch string) string {
+	name := "framy-" + goos + "-" + goarch
+	if goos == "windows" {
+		name += ".exe"
+	}
+	return name
+}
+
+// CLIRelease is GET CLILatestPath: the version of the CLI the server
+// serves, which is its own, and its builds.
+type CLIRelease struct {
+	// Version is the server's version without its "v" ("0.1.0-alpha.12"),
+	// or "dev" for a development build, which has no GitHub Release.
+	Version string    `json:"version"`
+	Files   []CLIFile `json:"files"`
+	// SumsURL is the SHA256SUMS of the files.
+	SumsURL string `json:"sums_url"`
+}
+
+// CLIFile is the CLI's build for one system.
+type CLIFile struct {
+	OS   string `json:"os"`
+	Arch string `json:"arch"`
+	// Name is CLIFileName(OS, Arch).
+	Name string `json:"name"`
+	// URL is SITE_URL/cli/<version>/<name>.
+	URL    string `json:"url"`
+	SHA256 string `json:"sha256"`
+	Bytes  int64  `json:"bytes"`
+}
+
+// Update is the data of framy update: what it found on the server, and
+// what it did. With --check, or when the server's version is not newer,
+// Updated is false and nothing changed.
+type Update struct {
+	// Server is the server it asked, FRAMY_URL.
+	Server string `json:"server"`
+	// Current is this CLI's version before the update, Latest the
+	// server's.
+	Current string `json:"current"`
+	Latest  string `json:"latest"`
+	// Newer: the server's version is newer than this CLI's.
+	Newer   bool `json:"newer"`
+	Updated bool `json:"updated"`
+	// Path is the binary that was replaced, and SHA256 the new one's.
+	Path   string `json:"path,omitempty"`
+	SHA256 string `json:"sha256,omitempty"`
+	// GitHub is what the check against the GitHub Release found:
+	// GitHubMatch, or GitHubUnreachable, which Notes explains.
+	GitHub string `json:"github,omitempty"`
+	// Skill is the data of the new binary's framy skill install, absent
+	// when that version has no such command (Notes says so).
+	Skill json.RawMessage `json:"skill,omitempty"`
+	// Notes are what the agent should tell the person.
+	Notes []string `json:"notes,omitempty"`
+}
+
+// What Update.GitHub says.
+const (
+	GitHubMatch       = "match"
+	GitHubUnreachable = "unreachable"
+)
 
 // Meta is GET meta.
 type Meta struct {

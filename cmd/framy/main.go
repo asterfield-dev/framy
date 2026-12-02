@@ -257,7 +257,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 
 	started := time.Now()
 	// The site and the Mini App: the page and its assets, built by go generate.
-	app, err := web.NewApp()
+	app, err := web.NewApp(web.WithSite(cfg.SiteURL))
 	if err != nil {
 		return err
 	}
@@ -344,6 +344,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	}
 	mountSite(site, siteRoutes{
 		app: app, signIn: signIn, health: http.HandlerFunc(checks.Public), connect: connector, share: share, api: jobAPI, agent: agentAPI,
+		cli:   web.NewCLI(web.CLIConfig{Dir: cfg.CLIDir, Version: version, SiteURL: cfg.SiteURL, Log: log.With("component", "cli")}),
 		hooks: cfg.Hooks, pool: store.Pool(), queue: queue, log: log,
 	})
 

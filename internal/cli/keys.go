@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/cli/client"
@@ -30,7 +31,16 @@ import (
 // the command. A command that must start something new each time (framy
 // again, framy vary) sends client.NewKey() instead, and is not Repeat.
 func (x *Exec) Once(ctx context.Context, c *client.Client, req client.Request, out any) error {
-	dir, hash, derr := x.keyOf(c.Base(), req)
+	return x.OnceBy(ctx, c, req, req.Body, out)
+}
+
+// OnceBy is Once with the key kept under same in place of the request's
+// body: what makes two runs of a command the same. A run's body names its
+// inputs by the ids of files uploaded just before it, new each time, so a
+// run keeps its key by the command as the agent wrote it instead: its
+// files by path, size and time of change.
+func (x *Exec) OnceBy(ctx context.Context, c *client.Client, req client.Request, same any, out any) error {
+	dir, hash, derr := x.keyOf(c.Base(), req, same)
 	now := x.Env.Now()
 	key, made, kept := "", now, false
 	if dir != "" {
@@ -89,10 +99,10 @@ func outcomeUnknown(err error) bool {
 	}
 }
 
-// keyOf is the keys folder and the hash of req; no folder, and why, when
-// framy has no cache folder.
-func (x *Exec) keyOf(server string, req client.Request) (dir, hash string, err error) {
-	body, _ := json.Marshal(req.Body)
+// keyOf is the keys folder and the hash of req with same in place of its
+// body; no folder, and why, when framy has no cache folder.
+func (x *Exec) keyOf(server string, req client.Request, same any) (dir, hash string, err error) {
+	body, _ := json.Marshal(same)
 	tok := sha256.Sum256([]byte(x.authState().token))
 	h := sha256.New()
 	for _, part := range [][]byte{[]byte(server), tok[:], []byte(req.Method), []byte(req.Path), []byte(req.Query.Encode()), body} {
@@ -104,4 +114,60 @@ func (x *Exec) keyOf(server string, req client.Request) (dir, hash string, err e
 		return "", "", err
 	}
 	return p.Keys(), hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// runRecord is where a run of a command keeps what outlives the command:
+// its Idempotency-Key, kept while the outcome is unknown, and what its last
+// dry run showed. Both live under the hash of POST runs with what makes two
+// runs of the command the same (sameRun). A CLI without a cache folder
+// keeps neither, and its record is the zero one.
+type runRecord struct {
+	keys, shown, hash string
+}
+
+func (x *Exec) runRecord(c *client.Client, req client.Request, same any) runRecord {
+	dir, hash, err := x.keyOf(c.Base(), req, same)
+	if err != nil || dir == "" {
+		return runRecord{}
+	}
+	p, err := x.Paths()
+	if err != nil {
+		return runRecord{}
+	}
+	return runRecord{keys: dir, shown: p.Shown(), hash: hash}
+}
+
+// keptKey says the key of an unknown outcome is kept for the run, and when
+// it was made: a run of the command may have started then.
+func (r runRecord) keptKey(now time.Time) (time.Time, bool) {
+	if r.hash == "" {
+		return time.Time{}, false
+	}
+	_, made, ok := config.KeptKey(r.keys, r.hash, now, agentapi.IdempotencyKeyLife)
+	return made, ok
+}
+
+// keepShown keeps what a dry run showed, for agentapi.IdempotencyKeyLife.
+func (r runRecord) keepShown(s agentapi.Shown, now time.Time) {
+	if r.hash != "" {
+		_ = config.KeepShown(r.shown, r.hash, s, now)
+	}
+}
+
+// keptShown is what the last dry run of the command showed, and when.
+func (r runRecord) keptShown(now time.Time) (agentapi.Shown, time.Time, bool) {
+	var s agentapi.Shown
+	if r.hash == "" {
+		return s, time.Time{}, false
+	}
+	made, ok := config.KeptShown(r.shown, r.hash, now, agentapi.IdempotencyKeyLife, &s)
+	return s, made, ok
+}
+
+// forgetShown forgets what the dry run showed, once the run it showed
+// started.
+func (r runRecord) forgetShown() {
+	if r.hash != "" {
+		_ = config.ForgetKey(r.shown, r.hash)
+	}
 }

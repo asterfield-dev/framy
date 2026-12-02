@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -21,8 +22,9 @@ import (
 )
 
 // fake is a framy server with the routes of the contract the CLI uses:
-// meta, the device flow, logout and status, and the discovery routes of
-// fake_agent_test.go (fields, models, a card, quote).
+// meta, the device flow, logout and status, the discovery routes of
+// fake_agent_test.go (fields, models, a card, quote), and the runs and
+// uploads of fake_runs_test.go.
 type fake struct {
 	t   *testing.T
 	srv *httptest.Server
@@ -40,6 +42,7 @@ type fake struct {
 	logoutStatus int
 	status       agentapi.Status
 	cat          *fakeCatalog
+	runs         *fakeRuns
 	// noStatus answers GET status with the mux's 404.
 	noStatus bool
 
@@ -68,6 +71,7 @@ func newFake(t *testing.T) *fake {
 		tokens:  map[string]bool{},
 		arrived: make(chan struct{}, 8),
 		cat:     newFakeCatalog(),
+		runs:    newFakeRuns(),
 		status: agentapi.Status{
 			UserID: 42, Name: "Ada", Pay: "auto",
 			FreeImages: &agentapi.Meter{Used: 2, Limit: 5, Left: 3, WindowSeconds: 86400},
@@ -123,6 +127,7 @@ func newFake(t *testing.T) *fake {
 	mux.HandleFunc("GET /api/agent/v1/models", f.handleModels)
 	mux.HandleFunc("GET /api/agent/v1/models/{id...}", f.handleCard)
 	mux.HandleFunc("POST /api/agent/v1/quote", f.handleQuote)
+	f.routeRuns(mux)
 	// The gate of the server: a token outside agentapi.CLIRoutes is 403
 	// not_for_agents, and in a test the CLI's bug.
 	gate := http.NewServeMux()
@@ -332,6 +337,12 @@ type harness struct {
 	term   bool
 	goos   string
 	opened []string
+	// exe is the binary's path, "" for /opt/framy/bin/framy; version is
+	// the build's, "" for v0.1.0-alpha.12.
+	exe, version string
+	// lookPath is what PATH finds as framy, "" for /opt/framy/bin/framy
+	// and "-" for nothing.
+	lookPath string
 	// stdin is what the command reads on stdin, unless stdinFile is set;
 	// stdout, when set, takes the output in place of the result's buffer.
 	stdin     string
@@ -374,6 +385,13 @@ func (h *harness) run(args ...string) result {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	exe, version := h.exe, h.version
+	if exe == "" {
+		exe = "/opt/framy/bin/framy"
+	}
+	if version == "" {
+		version = "v0.1.0-alpha.12"
+	}
 	var stdout io.Writer = &out
 	if h.stdout != nil {
 		stdout = h.stdout
@@ -389,7 +407,7 @@ func (h *harness) run(args ...string) result {
 		Stderr:     &errb,
 		Getenv:     func(k string) string { return h.env[k] },
 		Terminal:   h.term,
-		Build:      Build{Version: "v0.1.0-alpha.12", Commit: "abc1234", Date: "2026-12-01T00:00:00Z"},
+		Build:      Build{Version: version, Commit: "abc1234", Date: "2026-12-01T00:00:00Z"},
 		GOOS:       h.goos,
 		GOARCH:     "arm64",
 		Home:       h.home,
@@ -398,8 +416,16 @@ func (h *harness) run(args ...string) result {
 		Now:        h.clock.Now,
 		Sleep:      h.clock.Sleep,
 		Hostname:   func() (string, error) { return "MacBook-Pro.local", nil },
-		Executable: func() (string, error) { return "/opt/framy/bin/framy", nil },
-		LookPath:   func(string) (string, error) { return "/opt/framy/bin/framy", nil },
+		Executable: func() (string, error) { return exe, nil },
+		LookPath: func(string) (string, error) {
+			switch h.lookPath {
+			case "":
+				return "/opt/framy/bin/framy", nil
+			case "-":
+				return "", exec.ErrNotFound
+			}
+			return h.lookPath, nil
+		},
 		OpenURL: func(goos, link string) error {
 			h.opened = append(h.opened, link)
 			return nil
