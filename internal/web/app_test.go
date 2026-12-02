@@ -76,12 +76,13 @@ func TestAppPage(t *testing.T) {
 func TestAppViews(t *testing.T) {
 	s, _ := appSite(t)
 	page := s.get(t, "/").Body.String()
-	for _, p := range []string{"/library", "/r/1", "/r/42"} {
+	// /link is the page too, with the code of the device in its query, which the page reads itself.
+	for _, p := range []string{"/library", "/r/1", "/r/42", "/link", "/link?c=KXWP-RTMB"} {
 		if rr := s.get(t, p); rr.Code != 200 || rr.Body.String() != page {
 			t.Errorf("%s: status %d", p, rr.Code)
 		}
 	}
-	for _, p := range []string{"/r/", "/r/abc", "/r/0", "/r/01", "/r/-1", "/r/1x", "/r/1234567890123456789", "/library/x"} {
+	for _, p := range []string{"/r/", "/r/abc", "/r/0", "/r/01", "/r/-1", "/r/1x", "/r/1234567890123456789", "/library/x", "/link/KXWP-RTMB"} {
 		if rr := s.get(t, p); rr.Code != http.StatusNotFound {
 			t.Errorf("%s: status %d, want 404", p, rr.Code)
 		}

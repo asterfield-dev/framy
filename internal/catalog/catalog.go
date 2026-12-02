@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -80,6 +81,11 @@ type Param struct {
 	// frames with the limits of one picture (GIFSheet). SizeChoices keeps
 	// those whose sheet fits the frames.
 	GIFValues []any `json:"gif_values,omitempty" yaml:"gif_values,omitempty"`
+	// Needs, where a hand-written descriptor says so, is when one value of
+	// the setting goes: while every setting it names has one of the values
+	// listed, as set or as its default. GPT Image's background transparent
+	// needs output_format png or webp. A key is the value as text (Allows).
+	Needs map[string]map[string][]any `json:"needs,omitempty" yaml:"needs,omitempty"`
 	// Passthrough marks a setting the provider takes among its own options
 	// rather than as a field of the request. The overlay supplies its values,
 	// since OpenRouter lists only the names.
@@ -258,6 +264,10 @@ type Offer struct {
 	ExpiresOn *time.Time
 	// Hidden says why the picker leaves the offer out; empty while shown.
 	Hidden string
+	// Created is when OpenRouter listed the model, zero for a hand-written
+	// offer. It is not saved: Build reads it to settle a short id two models
+	// would share, and keeps the outcome in the model's traits.
+	Created time.Time
 }
 
 // Effort is the one "Effort" control framy shows for whatever the model calls
@@ -446,6 +456,11 @@ type Traits struct {
 	// Recommend is where the picker suggests the model first, by situation,
 	// 1 for the first suggestion. Build fills it from the overlay.
 	Recommend map[string]int `json:"recommend,omitempty"`
+	// ShortID is the name an agent may use instead of the id: the part after
+	// the slash, unless the overlay names another. Build fills it; a shown
+	// model that would share one with another and does not keep it (shortIDs)
+	// has none, which Build marks as the id itself.
+	ShortID string `json:"short_id,omitempty"`
 }
 
 // Family is a model's place among its kin, for the picker: one row per
@@ -513,6 +528,26 @@ type Model struct {
 	Traits      Traits
 	Hidden      string
 	Offers      []Offer
+}
+
+// ShortIDOf is the model's short id (Traits.ShortID): for a model saved
+// before short ids were, the part of its id after the slash. It is empty
+// for a model that left its short id to another.
+func ShortIDOf(m Model) string {
+	switch m.Traits.ShortID {
+	case m.ID:
+		return ""
+	case "":
+		return defaultShortID(m.ID)
+	}
+	return m.Traits.ShortID
+}
+
+func defaultShortID(id string) string {
+	if i := strings.LastIndexByte(id, '/'); i >= 0 && i < len(id)-1 {
+		return id[i+1:]
+	}
+	return id
 }
 
 // Snapshot is the whole catalog as the sources describe it now.

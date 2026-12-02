@@ -18,6 +18,7 @@ import { isGif, gifView, gifButton } from "./gif.js";
 import { grounding } from "./ground.js";
 import { openSheet, closeSheets, toast, ask, layer, goBack, inHistory, takeEntry } from "./ui.js";
 import { view, B, actRow, ticking, renderStage, refit } from "./stage.js";
+import { showLink } from "./link.js";
 import { runOfJob, runOfBatch, frameRun, again, removeJob, signIn, closeMini, shownOf, onLeave, copyPrompt, refreshMe } from "./run.js";
 
 /* Views and addresses. */
@@ -37,11 +38,12 @@ function setPath(path, how, state = null) {
 // the history, tell the library and a run from the composer.
 function nameTab() {
   if (S.mini) return;
-  const p = location.pathname, name = RUN.test(p) ? (V.j ? t("kind." + V.j.kind) : "") : p === "/library" ? t("tab.library") : "";
+  const p = location.pathname, name = RUN.test(p) ? (V.j ? t("kind." + V.j.kind) : "") : p === "/library" ? t("tab.library") : p === "/link" ? t("link.title") : "";
   document.title = name ? name + " · framy" : "framy";
 }
 
-// go shows one view: "create" or "library". how is what it does to the
+// go shows one view: "create", "library" or "link" (the page where a device is confirmed, which the
+// address /link?c=<code> opens and nothing in the page leads to). how is what it does to the
 // address: push it, replace it, or leave it (a load, the back button).
 export function go(v, how = "push") {
   if (S.view !== v) {
@@ -49,16 +51,18 @@ export function go(v, how = "push") {
     $("#app").dataset.view = v;
     $("#create").hidden = v !== "create";
     $("#library").hidden = v !== "library";
+    $("#link").hidden = v !== "link";
     if (v === "library") showLibrary();
+    else if (v === "link") showLink();
     else { placeSegs($("#create")); renderStage(); refit(); }
     if (how !== "none") {
       scrollTo(0, 0);
-      anim($(v === "library" ? "#library" : "#create"), [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: DUR.s });
+      anim($("#" + v), [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: DUR.s });
     }
     window.dispatchEvent(new Event("framy:view"));
     polling();
   }
-  setPath(v === "library" ? "/library" : "/", how);
+  if (v !== "link") setPath(v === "library" ? "/library" : "/", how);
 }
 
 // route shows what the address names, at load and on back and forward.
@@ -71,7 +75,7 @@ export function route() {
     return;
   }
   if (viewerOpen()) { V.quiet = true; V.pushed = false; closeSheets(); }
-  go(p === "/library" ? "library" : "create", "none");
+  go(p === "/library" ? "library" : p === "/link" && !S.mini ? "link" : "create", "none");
   nameTab();
 }
 addEventListener("popstate", () => { if (!S.mini) route(); });

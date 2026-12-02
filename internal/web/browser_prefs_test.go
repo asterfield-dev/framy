@@ -65,6 +65,41 @@ type fakePrefs struct {
 	// being answered at once, mostPatching the most there were.
 	patchLate              time.Duration
 	patching, mostPatching int
+	// sessions is GET /api/sessions, the last used first: the browser the
+	// page runs on, another browser and an agent. listDown answers the list
+	// 503 that many times first, endDown does the same to ending one (with
+	// endStatus, a refusal of that status in place of 503), and ended keeps
+	// the ids ended.
+	sessions          []map[string]any
+	listDown, endDown int
+	endStatus         int
+	ended             []string
+}
+
+// The ids of the sessions the fake starts with, as a uuid is written.
+const (
+	sessHere  = "11111111-1111-4111-8111-111111111111"
+	sessOther = "22222222-2222-4222-8222-222222222222"
+	sessAgent = "33333333-3333-4333-8333-333333333333"
+)
+
+// session is one line of GET /api/sessions, made ago before now and last
+// used lastAgo before now (none when it is zero).
+func session(id, kind, label, client string, ago, lastAgo time.Duration, current bool) map[string]any {
+	s := map[string]any{"id": id, "kind": kind, "created_at": time.Now().Add(-ago).UTC(), "expires_at": time.Now().Add(24 * time.Hour).UTC()}
+	if label != "" {
+		s["label"] = label
+	}
+	if client != "" {
+		s["client"] = client
+	}
+	if lastAgo > 0 {
+		s["last_used_at"] = time.Now().Add(-lastAgo).UTC()
+	}
+	if current {
+		s["current"] = true
+	}
+	return s
 }
 
 func (f *fakePrefs) me() map[string]any {
@@ -99,6 +134,13 @@ func (f *fakePrefs) connect(p, last4, status string) {
 func (f *fakePrefs) mount(srv *Server) {
 	f.conns = map[string]map[string]any{}
 	f.currency, f.language, f.defaults, f.deliver = "", "en", map[string]string{}, true
+	if f.sessions == nil {
+		f.sessions = []map[string]any{
+			session(sessHere, "site", "macOS", "Chrome", 72*time.Hour, 5*time.Minute, true),
+			session(sessAgent, "cli", "Claude Code on MacBook-Pro", "framy-cli/0.1.0-alpha.12", 48*time.Hour, time.Hour, false),
+			session(sessOther, "site", "iPhone", "Safari", 20*24*time.Hour, 30*time.Hour, false),
+		}
+	}
 	signIn := func(w http.ResponseWriter) bool {
 		if f.deleted || f.out || f.allOut || f.launchOld {
 			writeTestJSON(w, http.StatusUnauthorized, map[string]any{"error": "sign_in"})
@@ -303,6 +345,45 @@ func (f *fakePrefs) mount(srv *Server) {
 		f.out = true
 		w.WriteHeader(http.StatusNoContent)
 	})
+	srv.HandleFunc("GET /api/sessions", func(w http.ResponseWriter, _ *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if !signIn(w) {
+			return
+		}
+		if f.listDown > 0 {
+			f.listDown--
+			writeTestJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "unavailable"})
+			return
+		}
+		writeTestJSON(w, http.StatusOK, map[string]any{"sessions": f.sessions})
+	})
+	srv.HandleFunc("DELETE /api/sessions/{id}", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if !signIn(w) {
+			return
+		}
+		if f.endDown > 0 {
+			f.endDown--
+			if f.endStatus != 0 {
+				writeTestJSON(w, f.endStatus, map[string]any{"error": "refused"})
+				return
+			}
+			writeTestJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "unavailable"})
+			return
+		}
+		id := r.PathValue("id")
+		for i, s := range f.sessions {
+			if s["id"] == id {
+				f.sessions = append(f.sessions[:i:i], f.sessions[i+1:]...)
+				f.ended = append(f.ended, id)
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
+		writeTestJSON(w, http.StatusNotFound, map[string]any{"error": "not_found"})
+	})
 	srv.HandleFunc("POST /auth/miniapp", func(w http.ResponseWriter, _ *http.Request) {
 		f.mu.Lock()
 		old := f.launchOld
@@ -363,8 +444,8 @@ func TestBrowserPrefs(t *testing.T) {
 	if fmt.Sprint(s["or"]) != "map[bad:false btns:[Connect] sub:Sign in through OpenRouter and pay with its credits. Have a key? Paste it]" ||
 		fmt.Sprint(s["oa"]) != "map[bad:false btns:[Key] sub:Needs credits on the account]" ||
 		fmt.Sprint(s["ge"]) != "map[bad:false btns:[Key] sub:Needs a project with billing]" ||
-		fmt.Sprint(s["groups"]) != "[Model keys Free Default models Telegram Currency Language Account]" ||
-		s["out"] != true || s["who"] != "AAdaA sign-in lasts 30 days after your last visitSign outSign out everywhere" ||
+		fmt.Sprint(s["groups"]) != "[Model keys Free Default models Telegram Currency Language Devices and agents Account]" ||
+		s["out"] != true || s["who"] != "AAdaA sign-in lasts 30 days after your last visitSign out everywhere" ||
 		s["store"] != "Files stored: 1230 MB · images, videos and uploads" || !strings.HasPrefix(s["free"].(string), "Images0 of 5 left in any 24 hours · next free one in 3 hours") {
 		t.Errorf("settings: %v", s)
 	}
@@ -735,7 +816,7 @@ func TestBrowserSignOutEverywhere(t *testing.T) {
 	await until(() => sheet().hidden && document.querySelector(".signin"));
 	await wait(100);
 	return { row, q, failed, toast: toastText(), top: (() => { const c = document.querySelector("#top").cloneNode(true); c.querySelectorAll("select").forEach((e) => e.remove()); return c.textContent; })() };`)
-	if fmt.Sprint(s["row"]) != "[Sign out Sign out everywhere]" || s["q"] != "Sign out of framy on every device?" ||
+	if fmt.Sprint(s["row"]) != "[Sign out everywhere]" || s["q"] != "Sign out of framy on every device?" ||
 		fmt.Sprint(s["failed"]) != "map[me:true open:true toast:framy is busy right now. Try again in a minute.]" ||
 		s["toast"] != "You signed out." || s["top"] != "framyENSign in with TelegramSign in" {
 		t.Errorf("sign out everywhere: %v", s)

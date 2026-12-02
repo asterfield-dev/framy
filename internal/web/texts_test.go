@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/media"
 )
@@ -36,5 +37,22 @@ func TestTheSiteSaysTheServersNumbers(t *testing.T) {
 		if got, _ := strconv.Atoi(string(m[1])); got != c.want {
 			t.Errorf("errors.js says %s = %d, the server %d", c.name, got, c.want)
 		}
+	}
+}
+
+// The page at /link reads the letters of a user code from its own list,
+// which is agentapi.UserCodeAlphabet: a letter missing from the page's list
+// would turn a code of the server's away before it was asked.
+func TestTheLinkPageKnowsTheCodesAlphabet(t *testing.T) {
+	src, err := os.ReadFile("app/src/link.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`const CODE_ALPHABET = "([A-Z]+)";`).FindSubmatch(src)
+	if m == nil {
+		t.Fatal("link.js has no CODE_ALPHABET")
+	}
+	if string(m[1]) != agentapi.UserCodeAlphabet {
+		t.Errorf("link.js reads codes of %q, the server makes them of %q", m[1], agentapi.UserCodeAlphabet)
 	}
 }

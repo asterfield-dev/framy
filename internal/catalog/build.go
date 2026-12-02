@@ -2,6 +2,7 @@
 package catalog
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"path"
@@ -16,8 +17,19 @@ import (
 // Build joins what OpenRouter listed with the hand-written offers and applies
 // the overlay. It does not fail on upstream drift, such as an overlay entry
 // for a model OpenRouter dropped: that becomes a warning, and the sync goes
-// on.
+// on. It is BuildAfter with no catalog before.
 func Build(up Upstream, files Files, now time.Time) Snapshot {
+	return BuildAfter(nil, up, files, now)
+}
+
+// BuildAfter is Build after the catalog saved before, prior: its shown
+// models with their shown offers, as the store's Catalog gives them, nil
+// when there is none. It carries over what one fetch could not read and an
+// agent relies on: the one upstream of a video whose endpoints failed this
+// time (Upstream.NoUpstream), and each short id, which the model that held
+// it keeps (shortIDs).
+func BuildAfter(prior []Model, up Upstream, files Files, now time.Time) Snapshot {
+	up.Offers = carryUpstreams(up.Offers, up.NoUpstream, prior)
 	o := files.Overlay
 	snap := Snapshot{Keep: slices.Clone(up.Partial)}
 	warn := func(format string, args ...any) {
@@ -101,7 +113,114 @@ func Build(up Upstream, files Files, now time.Time) Snapshot {
 		}
 	}
 	arrange(snap.Models, o, warn)
+	shortIDs(snap.Models, o.Models, holders(prior), warn)
 	return snap
+}
+
+// carryUpstreams gives each video offer whose upstream was not read this
+// time the one upstream it had in prior, so its own settings stay on its
+// card. An offer prior does not have, or had with no single upstream, stays
+// as read.
+func carryUpstreams(offers []Offer, unread []string, prior []Model) []Offer {
+	if len(unread) == 0 || len(prior) == 0 {
+		return offers
+	}
+	before := map[string]string{}
+	for _, m := range prior {
+		for _, of := range m.Offers {
+			if len(of.Routes) == 1 && of.Routes[0].Upstream != "" {
+				before[of.ID] = of.Routes[0].Upstream
+			}
+		}
+	}
+	out := slices.Clone(offers)
+	for i, of := range out {
+		u, had := before[of.ID]
+		if !had || !slices.Contains(unread, of.ID) || len(of.Routes) != 1 || of.Routes[0].Upstream != "" {
+			continue
+		}
+		routes := slices.Clone(of.Routes)
+		routes[0].Upstream = u
+		out[i].Routes = routes
+	}
+	return out
+}
+
+// holders are the short ids of the shown models of prior: the model that
+// held each, by short id.
+func holders(prior []Model) map[string]string {
+	out := map[string]string{}
+	for _, m := range prior {
+		if s := ShortIDOf(m); s != "" && shown(m) {
+			out[s] = m.ID
+		}
+	}
+	return out
+}
+
+// shortIDs settles shown models that would share a short id: the one the
+// overlay names keeps it; else the one that held it in the catalog before
+// (held, by short id), so a model shown again after a while takes no name
+// from the one agents have used since; else the oldest by OpenRouter's
+// created, so a newcomer on OpenRouter takes no name agents already use.
+// The rest go without one. The build goes on, as the hourly sync must, and
+// warns; every model keeps its id. A hidden model takes no short id from a
+// shown one.
+func shortIDs(models []Model, overlay map[string]ModelOverlay, held map[string]string, warn func(string, ...any)) {
+	by := map[string][]int{}
+	for i, m := range models {
+		if shown(m) {
+			by[m.Traits.ShortID] = append(by[m.Traits.ShortID], i)
+		}
+	}
+	for _, short := range slices.Sorted(maps.Keys(by)) {
+		clash := by[short]
+		if len(clash) < 2 {
+			continue
+		}
+		keeper := -1
+		holder := slices.IndexFunc(clash, func(i int) bool { return held[short] == models[i].ID })
+		if named := slices.DeleteFunc(slices.Clone(clash), func(i int) bool { return overlay[models[i].ID].ShortID != short }); len(named) == 1 {
+			keeper = named[0]
+		} else if holder >= 0 {
+			keeper = clash[holder]
+		} else {
+			slices.SortStableFunc(clash, func(a, b int) int { return createdOf(models[a]).Compare(createdOf(models[b])) })
+			if !createdOf(models[clash[0]]).Equal(createdOf(models[clash[1]])) {
+				keeper = clash[0]
+			}
+		}
+		var without []string
+		for _, i := range clash {
+			if i != keeper {
+				without = append(without, models[i].ID)
+				models[i].Traits.ShortID = models[i].ID
+			}
+		}
+		slices.Sort(without)
+		if keeper < 0 {
+			warn("models %s share the short id %s, so none has it; name one in the overlay (short_id)", strings.Join(without, " and "), short)
+			continue
+		}
+		has := "has"
+		if len(without) > 1 {
+			has = "have"
+		}
+		warn("model %s keeps the short id %s, and %s %s none; name another in the overlay (short_id)",
+			models[keeper].ID, short, strings.Join(without, " and "), has)
+	}
+}
+
+// createdOf is when OpenRouter first listed the model: the earliest of its
+// offers'; zero for a model only described by hand, which came first.
+func createdOf(m Model) time.Time {
+	var out time.Time
+	for _, of := range m.Offers {
+		if !of.Created.IsZero() && (out.IsZero() || of.Created.Before(out)) {
+			out = of.Created
+		}
+	}
+	return out
 }
 
 // describe fills a model from the overlay first, then from OpenRouter's
@@ -126,6 +245,7 @@ func describe(id string, kind Kind, offers []Offer, ov ModelOverlay, makerNames 
 			Faces:       ov.Faces,
 			FastOf:      ov.FastOf,
 			Deprecated:  ov.Deprecated,
+			ShortID:     cmp.Or(ov.ShortID, defaultShortID(id)),
 		},
 	}
 	if ov.Family != nil {

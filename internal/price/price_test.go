@@ -835,3 +835,21 @@ func TestAFreeVariantIsFree(t *testing.T) {
 		}
 	}
 }
+
+// Seedance 2.5's duration -1 (auto) leaves the length to the model: the
+// price runs from its shortest length to its longest.
+func TestAutoDurationIsUpToTheLongest(t *testing.T) {
+	m, of := offer(t, "openrouter:bytedance/seedance-2.5")
+	d := of.Params["duration"]
+	d.Values = append([]any{-1}, d.Values...)
+	of.Params = map[string]catalog.Param{"duration": d, "resolution": of.Params["resolution"], "aspect_ratio": of.Params["aspect_ratio"]}
+	at := func(duration any) Estimate {
+		s := catalog.Defaults(of, 0)
+		s["duration"] = duration
+		return Of(m, of, Request{Settings: s, Prompt: "a fox in the snow"})
+	}
+	auto, shortest, longest := at(-1), at(4), at(30)
+	if auto.Kind != UpTo || !near(auto.USD, shortest.USD) || !near(auto.MaxUSD, longest.MaxUSD) || auto.USD <= 0 {
+		t.Fatalf("auto = %+v; 4 s %v, 30 s %v", auto, shortest.USD, longest.USD)
+	}
+}
