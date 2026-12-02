@@ -6,6 +6,7 @@ package api
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -367,6 +368,7 @@ func TestADeletedAccountsJobsForgetWhoseTheyWere(t *testing.T) {
 	old := ran("image", true, "30 hours")     // out of it
 	video := ran("video", true, "2 days")     // in the 7-day window
 	paid := ran("image", false, "10 minutes") // never counted
+	exec(t, pool, `UPDATE job SET dedupe_key = 'agent:' || user_id || ':k#0' WHERE id = $1`, paid)
 	draft := aJob(t, pool, alice, "draft", "image", "a draft fox", true)
 	exec(t, pool, `INSERT INTO chat_run (job_id, chat_id, command_message_id, preview_message_id, lang)
 		VALUES ($1, 42, 7, 8, 'en')`, draft)
@@ -405,6 +407,11 @@ func TestADeletedAccountsJobsForgetWhoseTheyWere(t *testing.T) {
 		if owner(id) != nil {
 			t.Errorf("job %d still says whose it was", id)
 		}
+	}
+	// Its dedupe key held the person's id too.
+	var keyed int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM job WHERE id = ANY($1) AND dedupe_key IS NOT NULL`, []int64{old, paid}).Scan(&keyed); err != nil || keyed != 0 {
+		t.Errorf("%d forgotten jobs keep a dedupe key; %v", keyed, err)
 	}
 	for _, id := range []int64{recent, video, bobs} {
 		if owner(id) == nil {
@@ -446,5 +453,47 @@ func TestADeletedAccountsJobsForgetWhoseTheyWere(t *testing.T) {
 	// Only a deleted job may be without a person.
 	if _, err := pool.Exec(ctx, `UPDATE job SET user_id = NULL WHERE id = $1`, bobs); err == nil {
 		t.Error("a live job lost its person")
+	}
+}
+
+// Runs reads the runs of ids in one query of jobs and one of files: a run
+// of the agent API with every job of its batch, its first job's id once
+// that one is deleted, and a site's job as a run of its own; nobody else's.
+func TestRunsAreReadFromTheDatabase(t *testing.T) {
+	_, pool := pg(t)
+	ctx := context.Background()
+	d := pgData{pool: pool}
+	var run []int64
+	for i := range 3 {
+		id := aJob(t, pool, alice, "done", "image", "a fox", false)
+		exec(t, pool, `UPDATE job SET surface = 'cli', batch = 'agent-1', batch_frames = ARRAY[$2::int],
+			request_digest = 'd1', key_last4 = 'x7Qk' WHERE id = $1`, id, i)
+		run = append(run, id)
+	}
+	out := anAsset(t, pool, alice, run[1], "u/1001/out/run.png", false)
+	site := aJob(t, pool, alice, "done", "image", "a hare", false)
+	exec(t, pool, `UPDATE job SET batch = 'site-1' WHERE id = $1`, site)
+	theirs := aJob(t, pool, bob, "done", "image", "an owl", false)
+	if err := d.Remove(ctx, alice, run[0]); err != nil {
+		t.Fatal(err)
+	}
+	got, err := d.Runs(ctx, alice, []int64{run[2], run[0], site, theirs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{run[0], run[2]} {
+		r, ok := got[id]
+		if !ok || r.ID != run[0] || !reflect.DeepEqual(idsOfRun(r), run[1:]) || r.Seq < seqOf(t, pool, run[1]) {
+			t.Fatalf("by %d: %+v", id, r)
+		}
+		if j := r.Jobs[0]; j.RequestDigest != "d1" || j.KeyLast4 != "x7Qk" || len(j.Results) != 1 || j.Results[0].ID != out || !reflect.DeepEqual(j.BatchFrames, []int32{1}) {
+			t.Errorf("%+v", j)
+		}
+	}
+	if r := got[site]; r.ID != site || !reflect.DeepEqual(idsOfRun(r), []int64{site}) {
+		t.Errorf("a site job: %+v", r)
+	}
+	if _, ok := got[theirs]; ok {
+		t.Errorf("another person's job is a run of alice's")
 	}
 }

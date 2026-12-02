@@ -70,6 +70,12 @@ type Config struct {
 	// Allowance is nil in tests that leave the free allowance out: no free
 	// slot then makes a model payable.
 	Allowance Allowance
+	// Jobs is the site's job path (*api.API), which quotes and runs go
+	// through. Nil answers them 503 unavailable.
+	Jobs Jobs
+	// SiteURL is where the site is, for a run's page; a run's URL is a path
+	// without it.
+	SiteURL string
 	// Version is the server's version, which Meta reports.
 	Version string
 	Log     *slog.Logger
@@ -108,6 +114,10 @@ func (a *API) Register(site *web.Server) {
 	site.HandleFunc("GET "+p+"fields", a.counted("fields", a.fieldsRoute))
 	site.HandleFunc("GET "+p+"models", a.counted("models", a.models))
 	site.HandleFunc("GET "+p+"models/{id...}", a.counted("model", a.card))
+	site.HandleFunc("POST "+p+"quote", a.counted("quote", a.quote))
+	site.HandleFunc("POST "+p+"runs", a.counted("start", a.startRun), web.Limit(web.ClassJob))
+	site.HandleFunc("GET "+p+"runs/{id}", a.counted("run", a.getRun))
+	site.HandleFunc("GET "+p+"runs", a.counted("runs_list", a.listRuns))
 }
 
 func (a *API) counted(route string, h http.HandlerFunc) http.HandlerFunc {
@@ -269,7 +279,9 @@ type cache struct {
 // catalogView is the catalog as the agent API describes it: a view of every
 // shown model, made once per sync.
 type catalogView struct {
-	synced  time.Time
+	synced time.Time
+	// models are the catalog's, for the fast mode of a model.
+	models  []catalog.Model
 	views   []*view
 	byID    map[string]*view
 	byShort map[string]*view

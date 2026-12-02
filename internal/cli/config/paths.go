@@ -71,3 +71,7 @@ func (p Paths) PendingLogin() string { return filepath.Join(p.Cache, "login.json
 
 // Keys holds the Idempotency-Keys of recent requests that start something.
 func (p Paths) Keys() string { return filepath.Join(p.Cache, "keys") }
+
+// Shown holds what recent dry runs showed: the payer and the price a run
+// of the same command sends as shown.
+func (p Paths) Shown() string { return filepath.Join(p.Cache, "shown") }

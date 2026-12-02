@@ -30,7 +30,10 @@ export async function signIn() {
   // Back where the person was: the composer, the library or one run of it. A run the stage
   // still follows comes back as that run of the library, which goes on following it.
   const r = S.run, on = r?.phase === "job" && r.job && !(r.jobs || [r.job]).every((j) => isFinal(j.status));
-  const back = on ? "/r/" + r.job.id : /^\/(library|r\/\d+)$/.test(location.pathname) ? location.pathname : "/";
+  // The page where a device is confirmed comes back with its code.
+  const code = new URLSearchParams(location.search).get("c") || "";
+  const back = on ? "/r/" + r.job.id : /^\/(library|r\/\d+)$/.test(location.pathname) ? location.pathname
+    : location.pathname === "/link" ? "/link" + (/^[A-Za-z-]{1,12}$/.test(code) ? "?c=" + code : "") : "/";
   location.assign("/auth/login?return_to=" + encodeURIComponent(back));
 }
 

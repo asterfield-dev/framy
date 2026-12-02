@@ -221,8 +221,11 @@ type Request struct {
 	Path  string
 	Query url.Values
 	// Body is sent as JSON when it is not nil.
-	Body   any
-	Header http.Header
+	Body any
+	// Content is a body sent as it is, in place of Body: a picture to POST
+	// /api/uploads, a clip to its presigned PUT.
+	Content *Content
+	Header  http.Header
 	// Auth is Bearer or Anonymous. A request that says neither is the
 	// CLI's bug, refused with local_error before anything is sent.
 	Auth Auth
@@ -246,6 +249,15 @@ type Request struct {
 	// SkipVersionCheck sends the request even when the server would refuse
 	// this CLI: logout, doctor.
 	SkipVersionCheck bool
+}
+
+// Content is a raw body: its media type, its length, sent as
+// Content-Length, and what opens it afresh for each attempt, so a retry
+// sends it whole again.
+type Content struct {
+	Type   string
+	Length int64
+	Open   func() (io.ReadCloser, error)
 }
 
 func (r Request) idempotent() bool {
@@ -279,11 +291,11 @@ func (c *Client) Do(ctx context.Context, req Request, out any) error {
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
 		if ctx.Err() != nil {
-			return stopped(req, ctx.Err(), c.base.Host)
+			return stopped(req, ctx.Err(), c.hostOf(req.Path))
 		}
 		if errors.Is(err, context.DeadlineExceeded) || isTimeout(err) {
 			return &Error{Code: agentapi.ErrNetwork, Method: req.Method, Path: routeOf(req.Path), Err: err,
-				Message: fmt.Sprintf("%s did not finish its answer to %s %s in time", c.base.Host, req.Method, routeOf(req.Path))}
+				Message: fmt.Sprintf("%s did not finish its answer to %s %s in time", c.hostOf(req.Path), req.Method, routeOf(req.Path))}
 		}
 		return &Error{Status: resp.StatusCode, Code: agentapi.ErrBadResponse, Method: req.Method, Path: routeOf(req.Path), Err: err,
 			Message: fmt.Sprintf("the answer of %s %s could not be read: %v", req.Method, routeOf(req.Path), err)}
@@ -332,7 +344,11 @@ func (c *Client) send(ctx context.Context, req Request, timeout time.Duration) (
 		return nil, nil, err
 	}
 	var body []byte
-	if req.Body != nil {
+	switch {
+	case req.Content != nil && req.Body != nil:
+		return nil, nil, &Error{Code: agentapi.ErrLocal, Method: req.Method, Path: routeOf(req.Path),
+			Message: fmt.Sprintf("%s %s has both a JSON body and content; this is a bug of framy", req.Method, routeOf(req.Path))}
+	case req.Body != nil:
 		if body, err = json.Marshal(req.Body); err != nil {
 			return nil, nil, fmt.Errorf("encode %s %s: %w", req.Method, routeOf(req.Path), err)
 		}
@@ -364,8 +380,26 @@ func (c *Client) send(ctx context.Context, req Request, timeout time.Duration) (
 		if body != nil {
 			rd = bytes.NewReader(body)
 		}
+		if req.Content != nil {
+			rc, err := req.Content.Open()
+			if err != nil {
+				cancel()
+				return nil, nil, &Error{Code: agentapi.ErrLocal, Method: req.Method, Path: routeOf(req.Path), Err: err,
+					Message: fmt.Sprintf("the body of %s %s could not be read: %v", req.Method, routeOf(req.Path), err)}
+			}
+			rd = rc
+			if req.Content.Length == 0 {
+				// A body of 0 bytes with a reader is one of unknown
+				// length to net/http.
+				rc.Close()
+				rd = http.NoBody
+			}
+		}
 		hreq, err := http.NewRequestWithContext(rctx, req.Method, target, rd)
 		if err != nil {
+			if rc, ok := rd.(io.Closer); ok {
+				rc.Close()
+			}
 			cancel()
 			return nil, nil, err
 		}
@@ -379,6 +413,14 @@ func (c *Client) send(ctx context.Context, req Request, timeout time.Duration) (
 		if body != nil {
 			hreq.Header.Set("Content-Type", "application/json")
 		}
+		if req.Content != nil {
+			// The length is the content's own: a presigned PUT takes the
+			// length it was signed for and no other.
+			hreq.ContentLength = req.Content.Length
+			if req.Content.Type != "" {
+				hreq.Header.Set("Content-Type", req.Content.Type)
+			}
+		}
 		if auth != "" {
 			hreq.Header.Set("Authorization", "Bearer "+auth)
 		}
@@ -387,19 +429,19 @@ func (c *Client) send(ctx context.Context, req Request, timeout time.Duration) (
 		if err != nil {
 			if rctx.Err() != nil {
 				cancel()
-				return nil, nil, stopped(req, rctx.Err(), c.base.Host)
+				return nil, nil, stopped(req, rctx.Err(), c.hostOf(req.Path))
 			}
 			wait := backoff(attempt)
 			if idem && attempt < attempts && fits(wait) {
 				if err := c.sleep(rctx, wait); err != nil {
 					cancel()
-					return nil, nil, stopped(req, err, c.base.Host)
+					return nil, nil, stopped(req, err, c.hostOf(req.Path))
 				}
 				continue
 			}
 			cancel()
 			return nil, nil, &Error{Code: agentapi.ErrNetwork, Method: req.Method, Path: routeOf(req.Path), Err: err,
-				Message: fmt.Sprintf("no answer from %s: %v", c.base.Host, unwrapURLError(err))}
+				Message: fmt.Sprintf("no answer from %s: %v", c.hostOf(req.Path), unwrapURLError(err))}
 		}
 		if resp.StatusCode < 300 {
 			return resp, cancel, nil
@@ -413,7 +455,7 @@ func (c *Client) send(ctx context.Context, req Request, timeout time.Duration) (
 		if retry && attempt < attempts && wait <= maxRetryAfter && fits(wait) {
 			if err := c.sleep(rctx, wait); err != nil {
 				cancel()
-				return nil, nil, stopped(req, err, c.base.Host)
+				return nil, nil, stopped(req, err, c.hostOf(req.Path))
 			}
 			continue
 		}
@@ -485,6 +527,17 @@ func (c *Client) target(req Request) (string, string, error) {
 		u.RawQuery = q.Encode()
 	}
 	return u.String(), tok, nil
+}
+
+// hostOf is the host a request goes to: the server's, or a presigned
+// link's own, so a message about the bucket does not name framy.
+func (c *Client) hostOf(path string) string {
+	if strings.HasPrefix(path, "https://") || strings.HasPrefix(path, "http://") {
+		if u, err := url.Parse(path); err == nil && u.Host != "" {
+			return u.Host
+		}
+	}
+	return c.base.Host
 }
 
 // backoff is the wait before attempt n+1 when the server named none:

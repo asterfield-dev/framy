@@ -129,6 +129,45 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   uploaded for a quote; a length the CLI cannot read is left out, never
   sent as 0 seconds, and a file of a type framy does not take is refused
   before anything is sent.
+- **`framy image` and `framy video` start runs.** Each quotes first, stops
+  at the model's card the first time (`inspect_first`), uploads the local
+  files (pictures to `/api/uploads`, clips and sounds by the presigned link
+  the site uses, waiting out `busy`), and starts the run with the payer and
+  the price the person was shown: those of the command's `--dry-run` within
+  10 minutes, else of its own quote. A payer or a price that changed since
+  the dry run is refused with the new plan instead of charged, and the hint
+  is the dry run again, not the paid command. `--dry-run` prints the plan
+  and, on a model this machine has not shown, its whole card, and uploads
+  nothing. A plan the server would refuse (no free slot, no key) stops
+  before anything goes up. The run's idempotency key is kept by the command
+  as written, its files by path, size and time of change, so the same
+  command after a lost answer gets the run it started though its files go
+  up again under new ids; while such a key is kept, a refusal before the
+  start says a run may have started and points to `framy jobs --running`.
+  A clip whose length only framy can read, now priced higher, comes back
+  with a dry run that names the uploaded files by id. `--deliver` sends the
+  results to the person's Telegram chat too.
+- **Runs are waited for and their files downloaded.** `framy image` and
+  `framy video` wait for the run they start unless `--no-wait`, and
+  `framy wait <runs>` waits for any of the person's runs: one stream for
+  all of them, a line on every change, a heartbeat every 30 s while runs
+  go on or their files come, and each run's files in `--out`
+  (`./framy-out`) as `<run>-<n>.<ext>` the moment it ends. A folder that
+  cannot take the files stops the run before its quote, not after it is
+  paid. When the person holds every stream, framy restarts, or a stream
+  goes silent for 70 s, the CLI opens it again or asks every 3 seconds
+  instead. At `--timeout` (100 s for the whole command) runs still going,
+  or files not all downloaded, end the wait with `wait_timeout`, exit 7,
+  and `framy wait` on them as the hint; a failed run ends it with its
+  job's code, and a sign-in keeps `framy login` as its hint. Waiting again
+  fetches only the files that are missing and goes on from where a cut
+  download stopped (`Range`), so a large clip comes over several waits; a
+  download link that ran out is had anew. `framy get` shows a run and
+  downloads its results, giving the run with the error when a download
+  fails; `framy jobs` lists the person's runs (`--running` for queued and
+  running together, without missing a run that starts between the two);
+  and `framy cancel` cancels a run's queued jobs, and a second cancel is
+  not an error.
 - **Agents sign in with a device code.** `framy login` asks for a code, the
   person confirms it on the site, and the CLI gets a token of its own
   (`fy_…`) that lasts 90 days from its last use. The token reaches only the
@@ -140,6 +179,17 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   starts at most 6 sign-ins a minute; a CLI that polls faster than every
   5 seconds is told `slow_down`. Sign-ins are counted in
   `framy_device_logins_total{result}`.
+- **Confirm a device on the site, and end any session from the settings.**
+  `/link?c=KXWP-RTMB`, the address `framy login` prints, shows what the
+  device says of itself, the country its request came from beside the
+  country of the person's browser (with a warning when they differ) and the
+  code to compare with the terminal, and connects the device or refuses it
+  with one press; someone not signed in signs in with Telegram first and
+  comes back to the same page. The settings gain "Devices and agents": every
+  session of the person on this stack, with its label, its client, when it
+  began and when it was last used, an End button for each, and the session
+  the page runs on tagged and with Sign out, which has moved there from the
+  account row; Sign out everywhere stays. Both in the sixteen languages.
 - **Contact sheets for agents** (#69). `POST /api/agent/v1/sheets` draws one
   JPEG of a run's results or of files the person names: a cell for each
   picture and 4 to 36 frames of each clip, taken at even times from its
@@ -152,6 +202,36 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   request finds it again instead of drawing it twice. An answer comes
   within 90 s: a sheet still being drawn then is 503 `busy`, and the same
   request asked again joins the drawing or gets the sheet.
+- `POST /api/agent/v1/quote` plans a run in the vocabulary as the site would
+  start it: the payer, the offer, every field with where its value came
+  from, the jobs a `count` takes and the price, priced and checked by the
+  very code of the site's quote. `pay: auto` takes the free allowance when
+  the whole run fits a plan and a slot is left for every result, else the
+  cheapest key whose offer has every field and input asked, a key without a
+  problem first and a maker's own API before OpenRouter at an equal price.
+  A run nobody can pay now still gets its plan, with the refusal (exit 4)
+  and the person's keys that could pay once replaced, each with its status;
+  `compare` prices the same run on up to 20 more models.
+- `POST /api/agent/v1/runs` starts the plan as the site starts a press:
+  through the site's own checks, as one batch of surface `cli`, at most 6
+  pictures or 4 videos. It needs an `Idempotency-Key`: a repeat with the
+  same key starts nothing and answers with the run it started, even when
+  the two arrive at once, and the same key with another request is
+  `idempotency_key_reused`. A run on a key carries the payer and the price
+  the agent was shown, and is refused with the new plan when another
+  source, offer or key would pay (`payer_changed`) or the price the jobs
+  are queued with would show higher (`price_changed`).
+- `GET /api/agent/v1/runs/{id}` and `GET /api/agent/v1/runs?ids=` (up to 50)
+  show a run as one: its status summed from its jobs, its results numbered
+  by the frame each job was queued for, its charge billed, estimated, at
+  least the known part, or not known, with the key each job was sent with,
+  and its request in the vocabulary. Any job's id finds its run, whose id
+  stays its first job's after that one is deleted; a job of the site, the
+  Mini App or a chat is a run of its own. `GET runs?ids=` reads its runs in
+  two queries.
+- `deliver: true` sends the run's results to the person's DM as the site's
+  are, unless the person turned those messages off.
+- `framy_agent_runs_total{kind,payer}` counts the runs the agent API starts.
 - **The image carries the `framy` CLI, and the site serves it.** Builds for
   macOS (arm64, amd64), Linux (amd64, arm64) and Windows (amd64), made from
   the same source and with the same version as the server, and their
@@ -171,6 +251,28 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   from them stops with an error.
 - **`CLI_DIR`** names the folder of the CLI's builds; the default is the
   image's `/usr/share/framy/cli`, and nothing on the host changes.
+- **Installers on the site.** `curl -fsSL <site>/install.sh | sh` on macOS
+  and Linux, and on Windows
+  `[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm <site>/install.ps1 | iex`
+  (the first half lets Windows PowerShell 5.1 use TLS 1.2), install the CLI
+  of the server they come from into a folder of the person's own, with no
+  sudo or administrator rights. Each checks the build against the server's
+  `SHA256SUMS` and, for a released version, against the GitHub Release, and
+  refuses a build the Release does not have. The new build has to run
+  before it replaces a framy that works. Then the installer says how to
+  put the folder on `PATH`, or on Windows adds it to the user's Path
+  without touching the entries already there, and runs `framy skill
+  install`. Both need a `SITE_URL` of the form `https://<host>[:<port>]`,
+  which every stack has; with another the service logs one line and the
+  installers answer 503.
+- **`framy update`** replaces the binary with the server's version when it
+  is newer, checked the same way and run once before it replaces anything,
+  and then installs the skill again with the new binary. A server that
+  names a version GitHub cannot answer for is refused, and running out of
+  time is never mistaken for GitHub being down. `framy update --check`
+  only says whether there is one.
+- **Give to your agent.** A button in the header of the site and the Mini App opens a small panel with a prompt to paste into a coding agent: install the framy CLI with one line, run `framy skill install` and `framy login`, and send the link and the code it prints. The prompt is in the page's language, in all sixteen, with the commands kept literal and the site's own address in them. The name beside the mark stays; where the header has no room the button gives way, and the settings keep the same entry. If the clipboard is refused, the words are selected and copied from the selection.
+- **`/agents`**, a page in English on what framy gives an agent, with the prompt, the commands and the pipeline, and **`/llms.txt`**, the same in short for an agent that was given only the site's address, in the llms.txt convention. Both name the configured `SITE_URL`.
 
 ### Changed
 
@@ -236,6 +338,9 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   and priced it from below zero. A length a model picks is now priced from
   the shortest length the model lists to the longest, should one offer it
   again.
+- A deleted account's jobs lose their dedupe keys when framy forgets whose
+  they were. The site's keys and the agent API's hold the person's id, so a
+  forgotten job still said whose it had been.
 
 ### Removed
 
@@ -263,6 +368,13 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   only as HMAC under a key of the stack's own. The widened
   check of the kind is `NOT VALID`; every new column has a default, so a
   release before it keeps signing people in.
+- `038_cli_runs.sql`: a job may be of surface `cli`, and keeps `deliver`,
+  whether its results go to the DM, `request_digest`, the digest of the
+  run's request its `Idempotency-Key` is checked against, and `key_last4`,
+  the last four of the key it was sent with; a partial index for the DM's
+  sender. The surface's check is widened `NOT VALID`; a release before it
+  reads a `cli` job as a site's in the library, sends no DM of it and
+  leaves the new columns empty.
 - `039_sheet.sql`: the file kind `sheet`, and the columns that say what a
   sheet shows, what was asked for it and when. A release before it passes
   sheets by, counts them in storage and deletes them with the account; a

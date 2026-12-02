@@ -1,0 +1,493 @@
+// SPDX-License-Identifier: Apache-2.0
+package cli
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/asterfield-dev/framy/internal/agentapi"
+	"github.com/asterfield-dev/framy/internal/cli/client"
+	"github.com/asterfield-dev/framy/internal/cli/shellarg"
+)
+
+// framy image and framy video (docs/agents.md, Runs and Paying): one
+// grammar of flags (runflags.go), and one way to run:
+//
+//  1. read the prompt first, so a hint carries one read from stdin;
+//  2. quote: the plan names the model, the payer and the price, and a plan
+//     the server would refuse stops here, with the plan;
+//  3. a dry run prints the plan, and the card when this machine has not
+//     shown it, and ends;
+//  4. the inspect gate (gate.go), before anything is uploaded;
+//  5. upload the local files (upload.go);
+//  6. POST runs with what the person was shown (Shown): the plan of the
+//     command's dry run within agentapi.IdempotencyKeyLife, else of its
+//     own quote; through Exec.OnceBy, so the same command again after an
+//     unknown outcome starts nothing new;
+//  7. wait for the run and download its files (follow.go), unless
+//     --no-wait.
+//
+// The whole command keeps to --timeout, 100 s unless set. A command whose
+// key is kept from a lost answer, and which stops before POST runs, says a
+// run may have started (stopBeforeStart).
+
+var imageCmd = &Command{
+	Name:    "image",
+	Summary: "Make pictures with a model: quotes first, then runs; --ref edits or follows pictures, --dry-run only plans",
+	Usage:   `framy image "<prompt>" --model <id> [--count <n>] [--dry-run] [--no-wait] [--timeout <seconds>] [--out <folder>] [--deliver]` + runUsage,
+	Example: `framy image "a red fox in fresh snow at dawn" --model gpt-image-2.6-flare --aspect 16:9`,
+	MaxArgs: -1,
+	// A run starts through Exec.OnceBy; a dry run only reads.
+	Repeat: true,
+	// It keeps to its --timeout.
+	Budget: Unbounded,
+	Setup: func(fs *flag.FlagSet) Runner {
+		return runSetup(fs, agentapi.KindImage)
+	},
+}
+
+var videoCmd = &Command{
+	Name:    "video",
+	Summary: "Make videos with a model: quotes first, then runs; --start, --end, --ref, --source edits, --continue goes on; --dry-run only plans",
+	Usage:   `framy video "<prompt>" --model <id> [--count <n>] [--dry-run] [--no-wait] [--timeout <seconds>] [--out <folder>] [--deliver]` + runUsage,
+	Example: `framy video "the fox trots off through the snow" --model wan-3.0 --start fox.png --duration 5`,
+	MaxArgs: -1,
+	Repeat:  true,
+	Budget:  Unbounded,
+	Setup: func(fs *flag.FlagSet) Runner {
+		return runSetup(fs, agentapi.KindVideo)
+	},
+}
+
+// runOpts are the flags of a run beside the grammar's.
+type runOpts struct {
+	dryRun  bool
+	deliver bool
+	noWait  bool
+	wait    waitOpts
+}
+
+func runSetup(fs *flag.FlagSet, kind string) Runner {
+	rf := addRunFlags(fs)
+	o := &runOpts{}
+	fs.BoolVar(&o.dryRun, "dry-run", false, "plan the run and print the plan (and the card, when this machine has not shown it); nothing runs and nothing is uploaded")
+	fs.BoolVar(&o.deliver, "deliver", false, "send the results to your Telegram chat with framy as well, unless you turned those messages off")
+	fs.BoolVar(&o.noWait, "no-wait", false, "end once the run started, with its id; framy wait waits for it and downloads its files")
+	addWaitFlags(fs, &o.wait)
+	return func(ctx context.Context, x *Exec) (any, error) {
+		return startRun(ctx, x, rf, o, kind)
+	}
+}
+
+func startRun(ctx context.Context, x *Exec, rf *runFlags, o *runOpts, kind string) (any, error) {
+	ctx, cancel := o.wait.begin(ctx, x)
+	defer cancel()
+	prompt, err := rf.prompt(x)
+	if err != nil {
+		return nil, err
+	}
+	if !rf.model.set {
+		f := usageError("a run needs a model: --model <id>; framy pick --kind %s suggests one", kind).hint("framy pick --kind " + kind)
+		f.Field = "model"
+		return nil, f
+	}
+	if strings.TrimSpace(prompt) == "" && len(rf.files) == 0 {
+		f := usageError("a run needs a prompt, as the argument or with --prompt-file; only a run with an input file (an edit, an upscale) may go without one")
+		f.Field = "prompt"
+		return nil, f
+	}
+	c, err := x.SignedIn()
+	if err != nil {
+		return nil, err
+	}
+	var dir string
+	if !o.noWait && !o.dryRun {
+		if dir, err = x.outDir(&o.wait); err != nil {
+			return nil, err
+		}
+	}
+	spec, err := rf.spec(ctx, x, kind, prompt)
+	if err != nil {
+		return nil, err
+	}
+	spec.Request.Deliver = o.deliver
+	metas, err := spec.quoteInputs()
+	if err != nil {
+		return nil, err
+	}
+	// What makes two runs of this command the same, before anything is
+	// asked or uploaded: the key a lost answer kept, and the plan a dry run
+	// showed, are found by it.
+	same, err := sameRun(spec)
+	if err != nil {
+		return nil, err
+	}
+	start := client.Request{Method: http.MethodPost, Path: agentapi.PathPrefix + "runs", Auth: client.Bearer}
+	rec := x.runRecord(c, start, same)
+	stop := x.stopBeforeStart(rec)
+
+	x.Out.progress("quoting")
+	ask := spec.Request
+	ask.Inputs = metas
+	var q agentapi.Quote
+	err = c.Do(ctx, client.Request{Method: http.MethodPost, Path: agentapi.PathPrefix + "quote", Auth: client.Bearer,
+		Body: agentapi.QuoteRequest{RunRequest: ask}, Idempotent: true}, &q)
+	if err != nil {
+		return nil, stop(x.withModelHint(err, spec.Request.Model))
+	}
+	normQuote(&q)
+	plan := q.Plan
+	if plan.Refusal != nil {
+		// The run would be refused as it is: nothing runs and nothing is
+		// uploaded, a dry run included, and the plan says what to change.
+		f := x.failure(&client.Error{Code: plan.Refusal.Code, Message: plan.Refusal.Message, API: *plan.Refusal})
+		f.Plan = &plan
+		return nil, stop(f)
+	}
+	if plan.Model == "" {
+		return nil, stop(fail(agentapi.ErrBadResponse, "the quote named no model"))
+	}
+
+	if o.dryRun {
+		card, err := x.DryRunCard(ctx, plan.Model, plan.CardVersion)
+		if err != nil {
+			return nil, err
+		}
+		// The run of this command sends what the person was shown here.
+		rec.keepShown(shownOf(plan), x.Env.Now())
+		return dryRunOut{Plan: plan, Card: card}, nil
+	}
+
+	// The run sends what its dry run showed, so a payer or a price that
+	// changed since is refused with the new plan instead of charged; a run
+	// with no dry run sends what its own quote showed.
+	shown := shownOf(plan)
+	if prev, at, ok := rec.keptShown(x.Env.Now()); ok {
+		if f := x.changedSince(prev, at, plan); f != nil {
+			return nil, stop(f)
+		}
+		shown = prev
+	}
+
+	// The gate's refusal goes back as it came: it carries the card.
+	if err := x.RequireInspected(ctx, plan.Model, plan.CardVersion); err != nil {
+		return nil, stop(err)
+	}
+
+	inputs, uploaded, err := x.uploadInputs(ctx, c, spec.Files, metas)
+	if err != nil {
+		return nil, stop(err)
+	}
+	req := spec.Request
+	req.Model = plan.Model
+	req.Inputs = inputs
+	req.Shown = &shown
+	x.Out.progress("starting the run, " + estimateText(&plan.Estimate) + ", paid by " + payerText(plan.Payer))
+	var runs agentapi.Runs
+	start.Body = req
+	err = x.OnceBy(ctx, c, start, same, &runs)
+	if err != nil {
+		return nil, x.runRefused(err, uploaded)
+	}
+	rec.forgetShown()
+	if len(runs.Runs) != 1 || runs.Runs[0].ID <= 0 {
+		return nil, fail(agentapi.ErrBadResponse, "POST runs answered %d runs, not the one it started", len(runs.Runs))
+	}
+	run := runs.Runs[0]
+	normRun(&run)
+	// A run started before by the same command comes back without its
+	// plan (Idempotent-Replayed).
+	out := runOut{RunResult: agentapi.RunResult{Run: run, Files: []string{}}, replayed: run.Plan == nil}
+	if o.noWait {
+		return out, nil
+	}
+	if out.replayed {
+		x.Out.progress(replayedText)
+	}
+	// From here on the output is the lines of the wait, and a failure
+	// names the run to wait for, not the command, which would start
+	// another.
+	return x.waitRuns(ctx, c, x.Out.Stream(), []agentapi.Run{run}, dir, &o.wait)
+}
+
+const replayedText = "the same command started this run before; nothing new started"
+
+// shownOf is what a plan shows the person: who pays and the price.
+func shownOf(p agentapi.Plan) agentapi.Shown {
+	return agentapi.Shown{Source: p.Payer.Source, Offer: p.Payer.Offer, Last4: p.Payer.Last4, USD: p.Estimate.Shown}
+}
+
+// stopBeforeStart is how a run stops before POST runs. When a key of this
+// command is kept, an earlier run of it lost its answer and may have
+// started: a refusal now (no free slot left, say, as that run took it) is
+// no proof that nothing runs, so the message says so and the hint is
+// framy jobs --running, before anything else is tried.
+func (x *Exec) stopBeforeStart(rec runRecord) func(error) error {
+	made, kept := rec.keptKey(x.Env.Now())
+	return func(err error) error {
+		if !kept {
+			return err
+		}
+		f := x.failure(err)
+		f.Message += fmt.Sprintf("; the same command lost its answer at %s and may have started a run then", made.UTC().Format(time.RFC3339))
+		f.Hint = "framy jobs --running"
+		return f
+	}
+}
+
+// changedSince refuses a run whose quote no longer shows what its dry run
+// showed at at, as the server would (payer_changed, price_changed), before
+// anything is uploaded: another payer, or a price whose label went up.
+func (x *Exec) changedSince(prev agentapi.Shown, at time.Time, plan agentapi.Plan) *Failure {
+	when := at.UTC().Format(time.RFC3339)
+	var f *Failure
+	switch now := shownOf(plan); {
+	case now.Source != prev.Source || now.Offer != prev.Offer || now.Last4 != prev.Last4:
+		f = fail(agentapi.ErrPayerChanged, "the run would now be paid by %s, not by %s as its dry run showed at %s; show the person the new plan",
+			payerText(plan.Payer), payerText(agentapi.Payer{Source: prev.Source, Offer: prev.Offer, Last4: prev.Last4}), when)
+	case plan.Payer.Source != agentapi.PayFree && plan.Estimate.Kind != agentapi.EstimateUnknown &&
+		now.USD > prev.USD && usd(now.USD) != usd(prev.USD):
+		f = fail(agentapi.ErrPriceChanged, "the price is now %s, higher than the %s its dry run showed at %s; show the person the new plan",
+			plan.Estimate.Label, usd(prev.USD), when)
+	default:
+		return nil
+	}
+	f.Plan = &plan
+	f.Hint = x.dryRunHint(nil)
+	return f
+}
+
+// runRefused is POST runs refused. A plan that changed since it was shown
+// (payer_changed, price_changed) carries the new plan, and the hint is the
+// same command as a dry run: it shows the plan as it is now and keeps it
+// as the one the run then sends, so the command itself is never the way
+// past the person. When files went up for the run, the hint names them by
+// their ids, so they do not go up again and the quote prices them as they
+// are: a clip whose length the CLI could not read is priced exactly only
+// once framy has it.
+func (x *Exec) runRefused(err error, uploaded uploads) error {
+	var ce *client.Error
+	if !errors.As(err, &ce) {
+		return err
+	}
+	switch ce.Code {
+	case agentapi.ErrPriceChanged, agentapi.ErrPayerChanged:
+	default:
+		return err
+	}
+	f := x.failure(err)
+	f.Hint = x.dryRunHint(uploaded)
+	if len(uploaded) > 0 {
+		f.Message += "; the files are uploaded, and the command in the hint names them by id"
+	}
+	return f
+}
+
+// dryRunHint is this command as a dry run, with the files uploaded for it
+// named by their ids.
+func (x *Exec) dryRunHint(uploaded uploads) string {
+	args := replayArgs(withUploads(x.Env.Args, uploaded), x.stdinPrompt)
+	at := len(args)
+	for i, a := range args {
+		if a == "--" {
+			at = i
+			break
+		}
+	}
+	args = append(args[:at:at], append([]string{"--dry-run"}, args[at:]...)...)
+	return "framy " + shellarg.Join(x.Env.GOOS, args)
+}
+
+// withUploads is the command line with each uploaded file's path, after a
+// role's flag, given as its id: --ref clip.webm is --ref @812.
+func withUploads(args []string, uploaded uploads) []string {
+	if len(uploaded) == 0 {
+		return args
+	}
+	roles := map[string]bool{}
+	for _, r := range runRoles {
+		roles[flagName(r)] = true
+	}
+	out := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			out = append(out, args[i:]...)
+			break
+		}
+		name, value, inline := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if !strings.HasPrefix(a, "-") || !roles[name] {
+			out = append(out, a)
+			continue
+		}
+		if !inline {
+			out = append(out, a)
+			if i+1 < len(args) {
+				i++
+				out = append(out, idOr(args[i], uploaded))
+			}
+			continue
+		}
+		out = append(out, a[:len(a)-len(value)]+idOr(value, uploaded))
+	}
+	return out
+}
+
+func idOr(path string, uploaded uploads) string {
+	if id, ok := uploaded[path]; ok {
+		return fmt.Sprintf("@%d", id)
+	}
+	return path
+}
+
+// sameRun is what makes two runs of a command the same for its
+// Idempotency-Key (Exec.OnceBy): the request as the command line gave it,
+// a model as named and a file by its path, size and time of change, never
+// by the id of an upload made for this run, nor by what the plan showed.
+func sameRun(spec runSpec) (any, error) {
+	type fileKey struct {
+		Role    string    `json:"role"`
+		Path    string    `json:"path,omitempty"`
+		Bytes   int64     `json:"bytes,omitempty"`
+		ModTime time.Time `json:"mod_time,omitzero"`
+		File    int64     `json:"file,omitempty"`
+	}
+	files := make([]fileKey, 0, len(spec.Files))
+	for _, in := range spec.Files {
+		if in.Path == "" {
+			files = append(files, fileKey{Role: in.Role, File: in.File})
+			continue
+		}
+		abs, err := filepath.Abs(in.Path)
+		if err != nil {
+			abs = in.Path
+		}
+		info, err := os.Stat(in.Path)
+		if err != nil {
+			return nil, usageError("--%s %s: %v", in.Role, in.Path, err)
+		}
+		files = append(files, fileKey{Role: in.Role, Path: abs, Bytes: info.Size(), ModTime: info.ModTime().UTC()})
+	}
+	return struct {
+		Request agentapi.RunRequest `json:"request"`
+		Files   []fileKey           `json:"files"`
+	}{spec.Request, files}, nil
+}
+
+// normRun keeps the lists of a run from being null.
+func normRun(r *agentapi.Run) {
+	r.Jobs = list(r.Jobs)
+	if r.Plan != nil {
+		normPlan(r.Plan)
+	}
+}
+
+// dryRunOut is a dry run as framy image and framy video print it: the plan,
+// and the card when this machine has not shown it, which counts as shown
+// once the output is written (gate.go).
+type dryRunOut agentapi.DryRun
+
+func (d dryRunOut) printedCards() []*agentapi.Card {
+	if d.Card == nil {
+		return nil
+	}
+	return []*agentapi.Card{d.Card}
+}
+
+func (d dryRunOut) writeText(w io.Writer) {
+	writePlanText(w, d.Plan)
+	if d.Card != nil {
+		fmt.Fprintln(w, "\nThis machine has not shown the card of the model; here it is whole:")
+		fmt.Fprintln(w)
+		writeCardText(w, d.Card)
+	}
+	fmt.Fprintln(w, "\nnothing ran: this was a dry run")
+}
+
+// runOut is a run as framy prints it: the run, and the local paths of its
+// files; as JSON, agentapi.RunResult.
+type runOut struct {
+	agentapi.RunResult
+	// replayed: the same command started the run before, and this one
+	// started nothing.
+	replayed bool
+}
+
+func (r runOut) writeText(w io.Writer) {
+	writeRunText(w, r.RunResult)
+	if r.replayed {
+		fmt.Fprintln(w, replayedText)
+	}
+}
+
+// writeRunText writes a run for a person: what it is and how it stands,
+// who pays or paid and how much, its files and its page.
+func writeRunText(w io.Writer, rr agentapi.RunResult) {
+	r := rr.Run
+	model := orDefault(r.Request.Model, "a model")
+	if r.Plan != nil && r.Plan.Model != "" {
+		model = r.Plan.Model
+	}
+	fmt.Fprintf(w, "run %d, %s: %s\n", r.ID, model, runStateText(r))
+	switch {
+	case r.Charge != nil:
+		fmt.Fprintf(w, "paid: %s\n", chargeText(*r.Charge))
+	case r.Plan != nil:
+		fmt.Fprintf(w, "will be paid by %s, %s\n", payerText(r.Plan.Payer), estimateText(&r.Plan.Estimate))
+	}
+	if r.Error != nil {
+		fmt.Fprintf(w, "error: %s (%s)\n", r.Error.Message, r.Error.Code)
+	}
+	for _, f := range rr.Files {
+		fmt.Fprintf(w, "  %s\n", f)
+	}
+	if rr.Joined != "" {
+		fmt.Fprintf(w, "  %s (joined with the video it goes on from)\n", rr.Joined)
+	}
+	if r.URL != "" {
+		fmt.Fprintf(w, "page: %s\n", r.URL)
+	}
+}
+
+// runStateText is a run's status in words, with its jobs while there are
+// several going.
+func runStateText(r agentapi.Run) string {
+	t := orDefault(r.Status, "unknown")
+	if n := len(r.Jobs); n > 1 && !ended(r) {
+		ended := 0
+		for _, j := range r.Jobs {
+			if j.Status != agentapi.StatusQueued && j.Status != agentapi.StatusRunning {
+				ended++
+			}
+		}
+		t += fmt.Sprintf(", %d of %d jobs ended", ended, n)
+	}
+	if n := len(r.Results); n > 0 {
+		t += ", " + plural(n, "result")
+	}
+	return t
+}
+
+// chargeText is who paid and how much, as the run's charge says it.
+func chargeText(ch agentapi.Charge) string {
+	if ch.Free {
+		return orDefault(ch.Label, "free")
+	}
+	who := orDefault(ch.Source, "the provider")
+	if ch.Last4 != "" {
+		who += ", key ..." + ch.Last4
+	}
+	label := ch.Label
+	if label == "" && ch.USD != nil {
+		label = usd(*ch.USD)
+	}
+	return who + ", " + orDefault(label, "cost not known")
+}

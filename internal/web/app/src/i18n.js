@@ -29,6 +29,12 @@ export function t(key, vars) {
   return s;
 }
 
+// A line that is handed to something else, such as a prompt with commands in it: the values go in
+// as they are, with none of the marks that t() puts round them in Arabic.
+export function plain(key, vars = {}) {
+  return String(lines[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? String(vars[k]) : m));
+}
+
 // Locale-aware numbers and times for what the server does not format. A
 // formatter is slow to make, so each one is made once.
 const fmts = new Map();
@@ -82,6 +88,12 @@ export function fmtIn(ms) {
   if (sec < 3600) return fmtRel(Math.round(sec / 60), "minute");
   if (sec < 86400) return fmtRel(Math.round(sec / 3600), "hour");
   return fmtRel(Math.round(sec / 86400), "day");
+}
+// "Germany", or the code where the language has no name for it. T1 is what Cloudflare calls Tor.
+export function fmtRegion(code) {
+  if (code === "T1") return "Tor";
+  if (fill) return fill.region?.(code) || code;
+  try { return made("g" + lang, () => new Intl.DisplayNames([lang], { type: "region" })).of(code) || code; } catch { return code; }
 }
 // "US dollar", or the code where the language has no name for it.
 export function fmtCurrency(code) {

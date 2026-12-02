@@ -137,6 +137,20 @@ func (d *fakeData) Batch(_ context.Context, userID, id int64) ([]State, error) {
 	return out, nil
 }
 
+func (d *fakeData) Runs(_ context.Context, userID int64, ids []int64) (map[int64]Run, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var all []State
+	for id, s := range d.states {
+		if d.owners[id] == userID {
+			s.Deleted = d.removed[id]
+			all = append(all, s)
+		}
+	}
+	slices.SortFunc(all, func(a, b State) int { return int(a.ID - b.ID) })
+	return GroupRuns(all, ids), nil
+}
+
 func (d *fakeData) ByKey(_ context.Context, key string) (int64, bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()

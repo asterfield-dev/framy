@@ -57,8 +57,12 @@ func estimateOf(e price.Estimate) agentapi.Estimate {
 func usd(x float64) string { return fx.Format(x, fx.USD, "en") }
 
 // dollars drops the noise of float sums, 2.4000000000000004, and never
-// rounds a price down: it goes up to the next billionth of a dollar.
+// rounds a price down: it goes up to the next billionth of a dollar. Zero
+// is +0, never the -0 the rounding gives it.
 func dollars(x float64) float64 {
+	if x <= 0 {
+		return 0
+	}
 	return math.Ceil(x*1e9-1e-6) / 1e9
 }
 
