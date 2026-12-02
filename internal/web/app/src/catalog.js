@@ -138,20 +138,26 @@ export const fieldsOf = (o) => SHOWN.filter((n) => o.params[n] && (n !== "size" 
 
 /* Voices. A voice's language, where its id says it: a MAI voice starts with
    its locale (en-US-Harper:MAI-Voice-2), a Deepgram one ends with it
-   (aura-2-thalia-en), a Kokoro one's first letter is it (af_heart), and a
-   Voxtral preset starts with it (en_paul_neutral). */
+   (aura-2-thalia-en), a Kokoro one's first letter is it (af_heart), a
+   Voxtral preset starts with it (en_paul_neutral), and a Qwen-Audio voice of
+   one language ends with it, a region after it where there is one
+   (qwen-audio-3.1-tts-flash-veter_ru, brisa_es_mx). */
 const KOKORO = { a: "en", b: "en", e: "es", f: "fr", h: "hi", i: "it", j: "ja", p: "pt", z: "zh" };
+const QWEN_OWN = /^qwen-audio-[\d.]+-tts-[a-z]+-([a-z]+)_([a-z]{2,3})(?:_[a-z]{2})?$/;
+// Alibaba's Norwegian and Filipino voices end with nn and tl; framy writes nb and fil.
+const QWEN_CODES = { nn: "nb", tl: "fil" };
 export function voiceLang(m, id) {
   const s = String(id), langs = m?.traits?.speaking?.languages || [];
   let x;
   if ((x = s.match(/^([a-z]{2,3})-[A-Z]{2}-/))) return x[1];
+  if ((x = s.match(QWEN_OWN))) return QWEN_CODES[x[2]] || x[2];
   if ((x = s.match(/-([a-z]{2,3})$/)) && langs.includes(x[1])) return x[1];
   if (/kokoro/.test(m?.id || "") && (x = s.match(/^([a-z])[fm]_/))) return KOKORO[x[1]] || "";
   if ((x = s.match(/^([a-z]{2,3})_/)) && langs.includes(x[1])) return x[1];
   return "";
 }
 // A voice as people read it: the name a sample gives, else the name in its id
-// without the model's prefixes, its locale and its version.
+// without the model's prefixes, its locale and its version (Emily_v3.1).
 const cap = (w) => (w ? w[0].toLocaleUpperCase() + w.slice(1) : w);
 export function voiceName(m, id, given = "") {
   if (given) return given;
@@ -161,6 +167,8 @@ export function voiceName(m, id, given = "") {
   if ((x = s.match(/^(?:aura-\d+|flux)-([a-z]+)-[a-z]{2,3}$/))) return cap(x[1]);
   if ((x = s.match(/^[a-z][fm]_([a-z]+)$/)) && /kokoro/.test(m?.id || "")) return cap(x[1]);
   if ((x = s.match(/^(?:multi|zh|en|ja|es|id|pt|de|fr)_(?:male|female)_(.+?)_(?:v\d|mars|moon|uranus|jupiter).*$/))) return cap(x[1].replace(/_/g, " "));
+  if ((x = s.match(QWEN_OWN))) return cap(x[1]);
+  if ((x = s.match(/^([A-Za-z]+)_v\d+(?:\.\d+)*$/))) return cap(x[1]);
   if (/^[a-z]+$/.test(s)) return cap(s);
   if (/^[a-z]+(_[a-z]+)+$/.test(s)) return s.split("_").map(cap).join(" ");
   return s;
@@ -325,9 +333,11 @@ export function facts(list, max = 4) {
   if (ms.some(freePlan)) f.push(["ticket", t("fact.free"), "hi"]);
   if (ms[0].kind === "speech") {
     const voices = Math.max(0, ...offers.map((o) => o.params.voice?.values?.length || 0)), langs = Math.max(0, ...ms.map((m) => m.traits?.speaking?.languages?.length || 0));
-    if (voices) f.push(["speech", t("fact.voices", { n: fmtNum(voices) })]);
+    if (voices > 1) f.push(["speech", t("fact.voices", { n: fmtNum(voices) })]);
     if (langs > 1) f.push(["globe", t("fact.langs", { n: fmtNum(langs) })]);
-    else if (langs === 1) f.push(["globe", langName(ms[0].traits.speaking.languages[0])]);
+    // One language is said only when every model names that one: a family
+    // whose other variants name none (Eleven) may speak many.
+    else if (langs === 1) { const one = new Set(ms.map((m) => m.traits?.speaking?.languages?.[0])); if (one.size === 1) f.push(["globe", langName([...one][0])]); }
     if (offers.some((o) => o.params.second_voice)) f.push(["stack", t("fact.two_voices")]);
     const lim = Math.max(0, ...offers.map(textLimit));
     if (lim) f.push(["edit", t("fact.chars", { n: fmtNum(lim) })]);

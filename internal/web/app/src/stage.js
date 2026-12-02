@@ -4,8 +4,8 @@
 import { $, $$, h, ic, isPhone, docked, inFlow, keepFocus } from "./dom.js";
 import { anim, rise, snap, EASE, motion, DUR } from "./motion.js";
 import { t, fmtNum, fmtSecs, fmtList } from "./i18n.js";
-import { C, vname, famLogo, lg, ratioNum, ratioOfSize, PNAME, provMark, show, SICON } from "./catalog.js";
-import { S, M, payOf, settings, sourceRatio, connection, keyToConnect, FR, MAXFR, scopeFr, plan } from "./state.js";
+import { C, vname, famLogo, lg, ratioNum, ratioOfSize, PNAME, provMark, show, SICON, offerOf } from "./catalog.js";
+import { S, M, payOf, settings, sourceRatio, connection, keyToConnect, FR, MAXFR, scopeFr, plan, frt, picksVoice, customOf } from "./state.js";
 import { isFinal, outsOf, POLL_MS } from "./api.js";
 import { failure, waiting, left, BILLING } from "./errors.js";
 import { priceText, sumOf } from "./price.js";
@@ -15,7 +15,7 @@ import { halftone } from "./halftone.js";
 import { grounding, groundRoom } from "./ground.js";
 import { player, fmtClock } from "./player.js";
 import { isGif, gifView, gifButton } from "./gif.js";
-import { voicePlayer, nameOf } from "./voice.js";
+import { voicePlayer, voiceWait, nameOf } from "./voice.js";
 import { openPrefs } from "./prefs.js";
 import { again, quiet, editPrompt, otherModel, cancel, byKey, keyFor, takePrice, drop, pickPart, copyPrompt, continueFrom, fromLastFrame, changePicture, animate, canShare, share, jobsOf, frameRun } from "./run.js";
 
@@ -28,6 +28,14 @@ export function ratioOf(set, m) {
   if (set.size && /x/.test(set.size)) return ratioNum(ratioOfSize(set.size));
   if (set.aspect_ratio && set.aspect_ratio !== "auto") return ratioNum(set.aspect_ratio);
   return sourceRatio() || (m?.kind === "video" ? 16 / 9 : 1);
+}
+// What a frame says of itself: a picture's or a video's shape; a voice's
+// voice, or nothing where its model has no voice to choose.
+function frameLabel(m, pay, set) {
+  if (m?.kind !== "speech") return ratioLabel(set);
+  const o = offerOf(m, pay), mv = customOf(o);
+  if (!picksVoice(o)) return "";
+  return mv ? mv.name || mv.provider_voice_id : set.voice != null ? nameOf(m, set.voice) : t("voice.default");
 }
 function ratioLabel(set) {
   if (set.size && /x/.test(set.size)) return ratioOfSize(set.size);
@@ -130,17 +138,17 @@ function drawStage() {
   const P = plan(), phone = isPhone(), many = P.length > 1;
   // Over the frames: the frame being set up, its cross back to all, and the button for one more.
   const full = P.length >= MAXFR[S.kind], fr = scopeFr(), fi = fr ? FR().indexOf(fr) : -1;
-  const add = h("button", { type: "button", class: "link addf", "data-k": "pv-add", disabled: full, "aria-label": t("fr.add"), title: full ? t("fr.max", { n: MAXFR[S.kind] }) : t("fr.add_sub"), onclick: () => addFrame() }, ic("plus"), t("fr.add_short"));
-  const tip = fr && !phone ? h("span", { class: "scopetip", "data-k": "pv-tip" }, miniShape(ratioOf(P[fi].set, P[fi].m), 14), h("span", { class: "t" }, t("fr.tune", { n: fi + 1 })),
-    h("button", { type: "button", "aria-label": t("fr.to_all"), title: t("fr.to_all"), onclick: () => setScope(null) }, ic("close"))) : null;
+  const add = h("button", { type: "button", class: "link addf", "data-k": "pv-add", disabled: full, "aria-label": frt("add"), title: full ? t("fr.max", { n: MAXFR[S.kind] }) : t("fr.add_sub"), onclick: () => addFrame() }, ic("plus"), frt("add_short"));
+  const tip = fr && !phone ? h("span", { class: "scopetip", "data-k": "pv-tip" }, miniShape(ratioOf(P[fi].set, P[fi].m), 14), h("span", { class: "t" }, frt("tune", { n: fi + 1 })),
+    h("button", { type: "button", "aria-label": frt("to_all"), title: frt("to_all"), onclick: () => setScope(null) }, ic("close"))) : null;
   // Under the frames on a phone: the dots of a strip, or the way back to a run; one empty frame needs no room there.
   const head = h("div", { class: "shead", "data-k": "pv-head" }, tip, add), under = phone ? (many || run ? 48 : 0) : 40;
   let main;
   if (!many) {
-    const pay = payOf(m), set = settings(m, pay), r = ratioOf(set, m), b = fit(r, under), f = C.famOf[m.id];
+    const pay = payOf(m), set = settings(m, pay), r = ratioOf(set, m), b = fit(r, under), f = C.famOf[m.id], lb = frameLabel(m, pay, set);
     main = h("div", { class: "ghost", "data-k": "pv", style: { width: b.w + "px", height: b.h + "px" } },
       h("i"), h("i"), h("i"), h("i"),
-      h("div", { class: "c" }, ic(m.kind), h("b", {}, m.kind === "speech" ? (set.voice != null ? nameOf(m, set.voice) : t("voice.default")) : ratioLabel(set)),
+      h("div", { class: "c" }, ic(m.kind), lb ? h("b", {}, lb) : null,
         h("small", {}, h("span", { class: "it" }, lg(famLogo(f), f.maker, "s"), vname(m)))));
     main._r = r; main._under = under;
   } else main = phone ? stripOf(P) : boardOf(P, under);
@@ -162,11 +170,11 @@ function diffDims(P) {
   if (differs((it) => it.m.id)) dims.push("model");
   if (differs((it) => it.pay)) dims.push("pay");
   const names = new Set(P.flatMap((it) => (it.pay === "free" ? [] : Object.keys(it.set))));
-  for (const k of names) if (!["aspect_ratio", "size", "frame_images"].includes(k) && differs((it) => (it.pay === "free" || !(k in it.set) ? "" : String(it.set[k])))) dims.push(k);
+  for (const k of names) if (!["aspect_ratio", "size", "frame_images", "voice"].includes(k) && differs((it) => (it.pay === "free" || !(k in it.set) ? "" : String(it.set[k])))) dims.push(k);
   return dims;
 }
 function ghostCell(it, dims) {
-  const { fr, m, pay, set, i } = it, on = S.scope[S.kind] === fr.id, own = fr.own, f = C.famOf[m.id];
+  const { fr, m, pay, set, i } = it, on = S.scope[S.kind] === fr.id, own = fr.own, f = C.famOf[m.id], lb = frameLabel(m, pay, set);
   const chip = (mine, icon, text) => h("span", { class: "chip" + (mine ? " own" : ""), title: text }, icon, h("span", {}, text));
   const chips = dims.map((k) => (k === "model" ? chip(!!own.model, lg(famLogo(f), f.maker, "s"), vname(m))
     : k === "pay" ? chip(!!own.pay, pay === "free" ? ic("ticket") : provMark(pay), pay === "free" ? t("pay.free") : PNAME[pay] || pay)
@@ -180,10 +188,10 @@ function ghostCell(it, dims) {
      anywhere on the frame but the cross picks it. */
   const said = chips.length ? "pvo-" + fr.id : null;
   return h("div", { class: "ghost cell" + (on ? " on" : ""), "data-k": "pv-" + fr.id, onclick: pick },
-    h("button", { type: "button", class: "fhit", "aria-pressed": String(on), "aria-label": t("fr.n", { n: i + 1 }), "aria-describedby": said }),
+    h("button", { type: "button", class: "fhit", "aria-pressed": String(on), "aria-label": frt("n", { n: i + 1 }), "aria-describedby": said }),
     h("i"), h("i"), h("i"), h("i"),
-    h("div", { class: "c" }, h("b", {}, ratioLabel(set)), h("small", {}, t("fr.n", { n: i + 1 })), said ? h("span", { class: "fown", id: said }, chips) : null),
-    h("button", { type: "button", class: "frm", "aria-label": t("fr.remove_n", { n: i + 1 }), title: t("fr.remove"), onclick: (e) => { e.stopPropagation(); removeFrame(fr); } }, ic("close")));
+    h("div", { class: "c" }, lb ? h("b", {}, lb) : null, h("small", {}, frt("n", { n: i + 1 })), said ? h("span", { class: "fown", id: said }, chips) : null),
+    h("button", { type: "button", class: "frm", "aria-label": frt("remove_n", { n: i + 1 }), title: frt("remove"), onclick: (e) => { e.stopPropagation(); removeFrame(fr); } }, ic("close")));
 }
 function boardOf(P, under) {
   const dims = diffDims(P), rs = P.map((it) => ratioOf(it.set, it.m));
@@ -498,11 +506,14 @@ function runCell(run, c, mixed, items) {
   if (dl) { dl.className = "sq tdl"; dl.setAttribute("aria-label", t("stage.download")); dl.title = t("stage.download"); dl.addEventListener("click", (e) => e.stopPropagation()); }
   const f = C.famOf[sub.model], m = C.byId[sub.model];
   // As a frame before the press: the button that opens the result lies over it, beside Download and Play, not around them.
-  const cell = h("div", { class: "jbox cell" + (v.done ? " done" : ""), "data-k": "pc-" + i, onclick: v.done ? open : null },
-    v.done ? media : [h("i"), h("i"), h("i"), h("i")], v.done ? null : v.status || null,
+  // A voice on its way is the bars of its player, never a picture's frame and dots.
+  const wave = run.kind === "speech" && !v.done && !v.fail ? keepMedia(`p${run.n}-${i}-w`, () => h("div", { class: "vwait" }, voiceWait(`${run.n}-${i}`))) : null;
+  const cell = h("div", { class: "jbox cell" + (v.done ? " done" : "") + (wave ? " vw" : ""), "data-k": "pc-" + i, onclick: v.done ? open : null },
+    v.done ? media : wave || [h("i"), h("i"), h("i"), h("i")], v.done ? null : v.status || null,
     v.done ? h("button", { type: "button", class: "fhit", "aria-label": t("view.result", { n: fmtNum(i + 1) }) }) : null,
     h("span", { class: "num" }, String(i + 1)), mixed && f && m ? h("span", { class: "chip tm" }, lg(famLogo(f), f.maker, "s"), h("span", {}, vname(m))) : null, dl, pp);
-  if (v.ht) halftone(cell, v.ht.fig, { ...v.ht, n: run.n, id, lost: going && !!NETLINE[run.net] });
+  if (wave) { /* the bars are the voice's wait */ }
+  else if (v.ht) halftone(cell, v.ht.fig, { ...v.ht, n: run.n, id, lost: going && !!NETLINE[run.net] });
   else if (v.done) halftone(cell, "reveal", { n: run.n, id });
   return cell;
 }
@@ -534,7 +545,7 @@ function renderPress(st, run) {
     : paidJobs.length || run.frames.some((fm) => fm.pay !== "free") ? run.shownLabel : t("bar.free");
   const line = h("p", { class: "jline", "data-k": "j-line" }, [fmtList(models.map((id) => (C.byId[id] ? vname(C.byId[id]) : "")).filter(Boolean), "narrow"), cost].filter(Boolean).join(" · "),
     going && run.net === "poll" ? pollTag() : null);
-  const why = failed.length ? h("div", { class: "jwhy", "data-k": "j-why" }, failed.map((c) => h("p", {}, t("fr.failed", { n: c.i + 1, why: c.v.status?.querySelector("b")?.textContent || "" })))) : null;
+  const why = failed.length ? h("div", { class: "jwhy", "data-k": "j-why" }, failed.map((c) => h("p", {}, frt("failed", { n: c.i + 1, why: c.v.status?.querySelector("b")?.textContent || "" }, run.kind)))) : null;
   const queued = run.phase === "prep" ? !run.sending : js.some((j) => j.status === "queued");
   const acts = going
     ? [queued ? B("stop", t("act.cancel"), () => cancel(run)) : busyEl(run, run.job)]
@@ -615,11 +626,13 @@ function renderRun(st, run) {
     const lost = h("small", { class: "lost" }, t(NETLINE[run.net])), sub = v.status.querySelector("small");
     if (sub) sub.replaceWith(lost); else v.status.append(lost);
   }
-  const box = h("div", { class: "jbox" + (v.done ? " done" : "") + (v.fail ? " failed" : ""), "data-k": "pv", style: { width: b.w + "px", height: b.h + "px" } },
-    v.done ? media : [h("i"), h("i"), h("i"), h("i")], v.status || null, pp);
+  const wave = run.kind === "speech" && !v.done && !v.fail ? keepMedia(`r${run.n}-w`, () => h("div", { class: "vwait" }, voiceWait(run.n))) : null;
+  const box = h("div", { class: "jbox" + (v.done ? " done" : "") + (v.fail ? " failed" : "") + (wave ? " vw" : ""), "data-k": "pv", style: { width: b.w + "px", height: b.h + "px" } },
+    v.done ? media : wave || [h("i"), h("i"), h("i"), h("i")], v.status || null, pp);
   if (v.status) { box._c = v.status; v.status._box = box; }
   // The dots: a figure for the state, or the result showing through them as it arrives.
-  if (v.ht) halftone(box, v.ht.fig, { ...v.ht, n: run.n, lost: going && !!NETLINE[run.net] });
+  if (wave) { /* the bars are the voice's wait */ }
+  else if (v.ht) halftone(box, v.ht.fig, { ...v.ht, n: run.n, lost: going && !!NETLINE[run.net] });
   else if (v.done) halftone(box, "reveal", { n: run.n });
   const cost = j?.cost?.label ? j.cost.label : v.zero ? zeroOf(j?.estimate?.label || run.priceLabel)
     : j?.free || (run.pay === "free" && !v.fail) ? t("bar.free") : run.shownLabel && !v.fail ? run.shownLabel : "";
@@ -705,7 +718,7 @@ function phaseOf(run) {
     if (js.some((j) => !isFinal(j.status))) return t("stage.queued");
     const cells = cellsOf(run), failed = cells.filter((c) => c.v.fail);
     if (failed.length === cells.length) return phaseOf(failed[0].sub);
-    return withWhy(t("stage.done"), failed.map((c) => t("fr.failed", { n: c.i + 1, why: labelOf(c.v) })).join(" "));
+    return withWhy(t("stage.done"), failed.map((c) => frt("failed", { n: c.i + 1, why: labelOf(c.v) }, run.kind)).join(" "));
   }
   const v = view(run);
   return v.done ? t("stage.done") : withWhy(labelOf(v), v.fail ? v.why.filter(Boolean).join(" ") : "");

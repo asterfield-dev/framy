@@ -142,6 +142,8 @@ async function addNow(list, slot) {
   if (list.length > room) toast(t("files.too_many", { n: MAX_FILES }));
   const got = [];
   for (const file of list.slice(0, Math.max(0, room))) {
+    // A voice takes a sound alone, the voice to clone: a photo or a clip dropped there is refused.
+    if (S.kind === "speech" && !slot && !looksLikeSound(file)) { toast(t("files.sound_type")); continue; }
     if (looksLikeClip(file)) {
       if (!clipTypeOk(file)) { toast(t("files.clip_type")); continue; }
       if (file.size > MAX_CLIP) { toast(t("files.clip_big", { n: 512 })); continue; }

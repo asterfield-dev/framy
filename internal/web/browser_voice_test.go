@@ -18,6 +18,7 @@ import (
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
+	"github.com/evanw/esbuild/pkg/api"
 )
 
 // voiceModel is the voice the checks make: Gemini's, which needs a voice and
@@ -382,5 +383,88 @@ func TestBrowserVoiceSmooth(t *testing.T) {
 			t.Logf("long tasks, laptop ms: %v", worst)
 			noErrors(t, ctx)
 		})
+	}
+}
+
+// TestBrowserVoiceNamesAndLanguages holds the names and languages the site
+// reads from a voice's id: a Qwen-Audio voice of one language says it at the
+// end of its id, a region after it where there is one, and a version ends
+// the name of the others.
+func TestBrowserVoiceNamesAndLanguages(t *testing.T) {
+	ts := fakeAPI(t)
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	res := api.Build(api.BuildOptions{
+		Stdin: &api.StdinOptions{
+			Contents:   `import * as C from "./catalog.js"; window.__catalog = C;`,
+			ResolveDir: "app/src",
+			Loader:     api.LoaderJS,
+		},
+		Bundle: true,
+		Format: api.FormatIIFE,
+		Plugins: []api.Plugin{{Name: "assets", Setup: func(b api.PluginBuild) {
+			b.OnResolve(api.OnResolveOptions{Filter: `^assets:logos$`}, func(a api.OnResolveArgs) (api.OnResolveResult, error) {
+				return api.OnResolveResult{Path: a.Path, Namespace: "assets"}, nil
+			})
+			b.OnLoad(api.OnLoadOptions{Filter: `.*`, Namespace: "assets"}, func(api.OnLoadArgs) (api.OnLoadResult, error) {
+				s := "export default {};"
+				return api.OnLoadResult{Contents: &s, Loader: api.LoaderJS}, nil
+			})
+		}}},
+	})
+	if len(res.Errors) > 0 {
+		t.Fatalf("bundling catalog.js: %v", res.Errors[0].Text)
+	}
+	js[bool](t, ctx, string(res.OutputFiles[0].Contents)+"; return true;")
+	got := js[[][]string](t, ctx, `const C = window.__catalog;
+	const model = (id, langs) => ({ id, traits: { speaking: { languages: langs, language_from: "voice" } } });
+	const flash = model("qwen/qwen-audio-3.1-tts-flash", ["en", "zh", "ru", "uk", "be", "es", "pt"]);
+	const plus = model("qwen/qwen-audio-3.1-tts-plus", ["en", "zh"]);
+	const kokoro = model("hexgrad/kokoro-82m", ["en", "ja"]);
+	const aura = model("deepgram/aura-2", ["en", "ja"]);
+	const voxtral = model("mistralai/voxtral-mini-tts-3-0", ["en", "fr"]);
+	const mai = model("microsoft/mai-voice-2.1", ["de", "en"]);
+	const old = model("qwen/qwen-audio-3.0-tts-flash", ["en", "zh"]);
+	const seed = model("bytedance-seed/seed-tts-3-0", ["en", "zh"]);
+	return [
+	  [flash, "qwen-audio-3.1-tts-flash-veter_ru"], [flash, "qwen-audio-3.1-tts-flash-zoria_uk"], [flash, "qwen-audio-3.1-tts-flash-zorka_be"],
+	  [flash, "qwen-audio-3.1-tts-flash-brisa_es_mx"], [flash, "qwen-audio-3.1-tts-flash-aurora_pt_br"], [flash, "qwen-audio-3.1-tts-flash-or_he"],
+	  [flash, "qwen-audio-3.1-tts-flash-solglimt_nn"], [flash, "qwen-audio-3.1-tts-flash-hiraya_tl"],
+	  [flash, "Emily_v3.1"], [flash, "longanhuan_v3.1"], [plus, "longanlingxin_v3.1"], [old, "longanhuan_v3.6"], [old, "loongjohn"],
+	  [mai, "de-DE-Klaus:MAI-Voice-2.1"], [aura, "aura-2-thalia-en"], [aura, "aura-2-ama-ja"], [kokoro, "jf_alpha"], [kokoro, "af_heart"],
+	  [voxtral, "fr_marie_neutral"], [voxtral, "voice_589"], [seed, "zh_male_jingqiangkanye_moon_bigtts"],
+	].map(([m, id]) => [id, C.voiceName(m, id), C.voiceLang(m, id)]);`)
+	want := [][]string{
+		{"qwen-audio-3.1-tts-flash-veter_ru", "Veter", "ru"},
+		{"qwen-audio-3.1-tts-flash-zoria_uk", "Zoria", "uk"},
+		{"qwen-audio-3.1-tts-flash-zorka_be", "Zorka", "be"},
+		{"qwen-audio-3.1-tts-flash-brisa_es_mx", "Brisa", "es"},
+		{"qwen-audio-3.1-tts-flash-aurora_pt_br", "Aurora", "pt"},
+		{"qwen-audio-3.1-tts-flash-or_he", "Or", "he"},
+		{"qwen-audio-3.1-tts-flash-solglimt_nn", "Solglimt", "nb"},
+		{"qwen-audio-3.1-tts-flash-hiraya_tl", "Hiraya", "fil"},
+		{"Emily_v3.1", "Emily", ""},
+		{"longanhuan_v3.1", "Longanhuan", ""},
+		{"longanlingxin_v3.1", "Longanlingxin", ""},
+		{"longanhuan_v3.6", "Longanhuan", ""},
+		{"loongjohn", "Loongjohn", ""},
+		{"de-DE-Klaus:MAI-Voice-2.1", "Klaus", "de"},
+		{"aura-2-thalia-en", "Thalia", "en"},
+		{"aura-2-ama-ja", "Ama", "ja"},
+		{"jf_alpha", "Alpha", "ja"},
+		{"af_heart", "Heart", "en"},
+		{"fr_marie_neutral", "Fr Marie Neutral", "fr"},
+		{"voice_589", "voice_589", ""},
+		{"zh_male_jingqiangkanye_moon_bigtts", "Jingqiangkanye", "zh"},
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		for i := range want {
+			if i >= len(got) || fmt.Sprint(got[i]) != fmt.Sprint(want[i]) {
+				var g []string
+				if i < len(got) && len(got[i]) == 3 {
+					g = got[i][1:]
+				}
+				t.Errorf("%s: name and language %q, want %q", want[i][0], g, want[i][1:])
+			}
+		}
 	}
 }

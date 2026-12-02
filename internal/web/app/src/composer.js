@@ -9,14 +9,14 @@ import { C, PNAME, vname, famLogo, lg, provMark, freePlan, pays, offerOf, facts,
 import { S, M, images, clip, payOf, usable, keyOk, connection, freeLeft, freeLimit, freesAt, freePer, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
   maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths,
   FR, MAXFR, scopeFr, newFrame, common, wanted, setModelHere, setPayHere, setWantedHere, tidy, ownBits, hasOwn, plan, paidItems, cutLimits, cutNeeded, renewFiles, renewRefused,
-  KINDS, SAID_MS, limitOf, textLen, keeps, mineOf, customOf, cloning, ownVoice } from "./state.js";
+  KINDS, SAID_MS, limitOf, textLen, keeps, mineOf, customOf, cloning, ownVoice, frt, picksVoice, textCap } from "./state.js";
 import { priceEl, priceText, known, need, priced, onPrices, usd, needTotal, knownTotal } from "./price.js";
 import { renderStage, stageFrom, refit, runOver, ratioOf, syncStrip } from "./stage.js";
 import { openPicker } from "./picker.js";
 import { openSheet, closeSheets, hint, sheetOpen } from "./ui.js";
 import { addFiles, removeFile, fitModel, looksLikePhoto } from "./files.js";
 import { generate, signIn, closeMini, keepPrompt } from "./run.js";
-import { openCut, thumbMedia, frameEl, looksLikeClip, fmtPart } from "./clips.js";
+import { openCut, thumbMedia, frameEl, looksLikeClip, looksLikeSound, fmtPart } from "./clips.js";
 import { openPrefs } from "./prefs.js";
 import { needSamples, voicesOf, nameOf, sampleBtn, openVoices } from "./voice.js";
 import { needMine, wordEl, openMine, dropMine } from "./mine.js";
@@ -33,6 +33,8 @@ const FILES = { dur: DUR.m,
 const PICS = "image/png,image/jpeg,image/webp,image/gif,image/avif,image/heic,image/heif,.heic,.heif";
 const CLIPS = "video/mp4,video/quicktime,video/webm,video/x-matroska,.mkv,.mov,.m4v";
 const SOUNDS = "audio/mpeg,audio/wav,audio/ogg,audio/flac,audio/aac,audio/mp4,audio/x-m4a,.mp3,.wav,.ogg,.oga,.opus,.flac,.aac,.m4a";
+// What the file chooser offers in each kind: a voice takes only the sound of a voice to clone.
+const ACCEPT = { image: PICS + "," + CLIPS + "," + SOUNDS, video: PICS + "," + CLIPS + "," + SOUNDS, speech: SOUNDS };
 
 // The longest prompt of a picture or a video; a voice's text has its offer's own (limitOf).
 const PROMPT_MAX = 4000;
@@ -65,7 +67,7 @@ export function mountComposer() {
       // A voice's text has a limit of its offer: the count says how much of it is used.
       h("span", { class: "pcount", id: "pcount", hidden: true, "aria-live": "off" })),
     h("div", { class: "files", id: "files" }),
-    h("input", { type: "file", id: "file", multiple: true, accept: PICS + "," + CLIPS + "," + SOUNDS, hidden: true }),
+    h("input", { type: "file", id: "file", multiple: true, accept: ACCEPT.image, hidden: true }),
     h("input", { type: "file", id: "slotfile", hidden: true }),
     h("div", { class: "how", id: "how" }),
     h("div", { class: "bar", id: "bar" },
@@ -119,7 +121,7 @@ export function wireComposer() {
   document.addEventListener("paste", (e) => {
     const field = e.target.closest?.("input, textarea, [contenteditable]");
     if (!inSight() || (field && field.id !== "prompt")) return;
-    const fs = [...(e.clipboardData?.files || [])].filter((f) => looksLikePhoto(f) || looksLikeClip(f));
+    const fs = [...(e.clipboardData?.files || [])].filter((f) => looksLikePhoto(f) || looksLikeClip(f) || looksLikeSound(f));
     if (fs.length) { e.preventDefault(); addFiles(fs); }
   });
   // A price can make a row of tiles stack, and its marker has to follow.
@@ -169,7 +171,7 @@ function sayLater() {
 // How much of its limit a voice's text takes, and the limit it may not pass.
 function countText() {
   const el = $("#pcount"), p = $("#prompt"), m = M();
-  const voice = S.kind === "speech" && m?.kind === "speech", lim = voice ? limitOf(m) : 0;
+  const voice = S.kind === "speech" && m?.kind === "speech", lim = voice ? textCap() : 0;
   p.maxLength = lim || PROMPT_MAX;
   el.hidden = !lim;
   if (!lim) return;
@@ -200,6 +202,7 @@ function draw() {
   if ($("#kindsel").options.length !== kinds.length) $("#kindsel").replaceChildren(...kinds.map((k) => h("option", { value: k }, t("kind." + k))));
   $("#kindsel").value = S.kind;
   $("#kindic").replaceChildren(ic(S.kind));
+  $("#file").accept = ACCEPT[S.kind] || ACCEPT.image;
   const voice = m.kind === "speech";
   // The text of a voice is the run: what was typed is the price's as soon as the composer is drawn.
   if (voice) { S.said = $("#prompt").value.trim(); needSamples(m.id, () => { if (M()?.id === m.id) render(); }); needMine(() => { if (S.kind === "speech") render(); }); }
@@ -233,14 +236,14 @@ function renderTools() {
   $("#dtools").replaceChildren(
     h("button", { type: "button", class: "chipbtn", id: "mchip", "aria-haspopup": "dialog", onclick: () => { if (S.scope[S.kind] != null) { S.scope[S.kind] = null; render(); } openPicker(); } },
       lg(famLogo(f), f.maker, "o"), h("span", { class: "nm" }, h("span", {}, vname(m))), more ? h("small", { class: "more" }, "+" + fmtNum(more)) : null, ic("chevd")),
-    h("button", { type: "button", class: "chipbtn set", id: "tchip", onclick: () => openTune(null), "aria-label": P.length > 1 ? `${t("tune.title")}, ${t("fr.label")}: ${fmtNum(P.length)}` : t("tune.title") },
+    h("button", { type: "button", class: "chipbtn set", id: "tchip", onclick: () => openTune(null), "aria-label": P.length > 1 ? `${t("tune.title")}, ${frt("label")}: ${fmtNum(P.length)}` : t("tune.title") },
       ic("sliders"), h("span", {}, t("tune.short")), P.length > 1 ? h("b", { class: "cnt" }, "×" + fmtNum(P.length)) : null));
 }
 // On a phone the settings live in a sheet: they are built when it opens, not
 // on every change behind it. A frame pressed on the stage opens it on that frame.
 let howStale = false;
 const howShown = () => !isPhone() || $("#how").parentElement !== $("#composer");
-const tuneTitle = () => { const fr = scopeFr(); return fr ? t("fr.n", { n: FR().indexOf(fr) + 1 }) : FR().length > 1 ? t("fr.all_title") : t("tune.title"); };
+const tuneTitle = () => { const fr = scopeFr(); return fr ? frt("n", { n: FR().indexOf(fr) + 1 }) : FR().length > 1 ? frt("all_title") : t("tune.title"); };
 export function openTune(id = null) {
   const body = $("#tuneBody");
   body.append($("#how"));
@@ -417,20 +420,20 @@ function renderHow(m, pay) {
 /* Frames: one press makes each of them. All changes what they share; a frame changes only itself. */
 // "Only frame 2": the value is this frame's own; the cross gives it the common one back.
 function ownMark(fr, reset) {
-  return h("button", { type: "button", class: "ownmark", title: t("fr.back_all"), onclick: () => act(() => { reset(); render(); }) }, t("fr.only", { n: FR().indexOf(fr) + 1 }), ic("close"));
+  return h("button", { type: "button", class: "ownmark", title: t("fr.back_all"), onclick: () => act(() => { reset(); render(); }) }, frt("only", { n: FR().indexOf(fr) + 1 }), ic("close"));
 }
 export const miniShape = (r, k = 18) => h("span", { class: "shp", style: { width: Math.max(4, r >= 1 ? k : k * r) + "px", height: Math.max(4, r >= 1 ? k / r : k) + "px" } });
 const bitText = (b, set) => (b.k === "model" ? vname(b.m) : b.k === "pay" ? (b.pay === "free" ? t("pay.free") : PNAME[b.pay] || b.pay) : show(b.k, b.v, set));
 function framesSec() {
   const P = plan(), sel = S.scope[S.kind], n = P.length, max = MAXFR[S.kind];
-  const lab = h("span", { class: "lab" }, ic("stack"), h("span", { class: "lt" }, t("fr.label")), h("span", { class: "labr" }, h("span", { class: "right fcount" }, framesCount(P))));
+  const lab = h("span", { class: "lab" }, ic("stack"), h("span", { class: "lt" }, frt("label")), h("span", { class: "labr" }, h("span", { class: "right fcount" }, framesCount(P))));
   if (n < 2) return h("div", { class: "sec", "data-k": "h-frames" }, lab,
-    h("button", { type: "button", class: "addfr wide", onclick: () => addFrame() }, ic("plus"), h("span", {}, t("fr.add_wide"), h("small", {}, t("fr.add_sub")))));
+    h("button", { type: "button", class: "addfr wide", onclick: () => addFrame() }, ic("plus"), h("span", {}, frt("add_wide"), h("small", {}, t("fr.add_sub")))));
   const seg = h("div", { class: "seg fseg", role: "radiogroup", "aria-label": t("fr.scope"), "data-seg": "scope", "data-dur": DUR.m },
-    opt({ key: "scope", v: "all", on: sel == null, cls: "all", pick: () => setScope(null) }, t("fr.all")),
-    P.map((it) => opt({ key: "scope", v: it.fr.id, on: sel === it.fr.id, title: t("fr.n", { n: it.i + 1 }), pick: () => setScope(it.fr.id) },
+    opt({ key: "scope", v: "all", on: sel == null, cls: "all", pick: () => setScope(null) }, frt("all")),
+    P.map((it) => opt({ key: "scope", v: it.fr.id, on: sel === it.fr.id, title: frt("n", { n: it.i + 1 }), pick: () => setScope(it.fr.id) },
       miniShape(ratioOf(it.set, it.m)), String(it.i + 1), hasOwn(it.fr) ? h("span", { class: "dot" }) : null)));
-  const add = h("button", { type: "button", class: "addfr", disabled: n >= max, "aria-label": t("fr.add"), title: n >= max ? t("fr.max", { n: max }) : t("fr.add"), onclick: () => addFrame() }, ic("plus"));
+  const add = h("button", { type: "button", class: "addfr", disabled: n >= max, "aria-label": frt("add"), title: n >= max ? t("fr.max", { n: max }) : frt("add"), onclick: () => addFrame() }, ic("plus"));
   return h("div", { class: "sec", "data-k": "h-frames" }, lab, h("div", { class: "frames" }, seg, add), framesNote(P, true));
 }
 // How many models, and once framy has said it, how many requests the press is:
@@ -448,15 +451,15 @@ export function framesNote(P = plan(), phone = isPhone()) {
   if (fr) {
     const bits = ownBits(fr);
     if (!bits.length && !phone) return null;
-    return h("p", { class: "fnote", "data-k": "h-fnote" }, (bits.length ? t("fr.own", { what: bits.map((b) => bitText(b, wanted())).join(" · ") }) : t("fr.own_none")) + " ",
-      bits.length ? h("button", { type: "button", class: "link-t", onclick: () => act(() => { fr.own = { wanted: {} }; render(); }) }, t("fr.same")) : null,
+    return h("p", { class: "fnote", "data-k": "h-fnote" }, (bits.length ? t("fr.own", { what: bits.map((b) => bitText(b, wanted())).join(" · ") }) : frt("own_none")) + " ",
+      bits.length ? h("button", { type: "button", class: "link-t", onclick: () => act(() => { fr.own = { wanted: {} }; render(); }) }, frt("same")) : null,
       bits.length && phone ? " · " : null,
-      phone ? h("button", { type: "button", class: "link-t", onclick: () => removeFrame(fr) }, t("fr.remove")) : null);
+      phone ? h("button", { type: "button", class: "link-t", onclick: () => removeFrame(fr) }, frt("remove")) : null);
   }
   const owned = P.filter((it) => hasOwn(it.fr));
   if (!owned.length) return null;
-  return h("p", { class: "fnote", "data-k": "h-fnote" }, t("fr.owned", { list: fmtList(owned.map((it) => it.i + 1)) }) + " ",
-    h("button", { type: "button", class: "link-t", onclick: () => act(() => { owned.forEach((it) => (it.fr.own = { wanted: {} })); render(); }) }, t("fr.make_same")));
+  return h("p", { class: "fnote", "data-k": "h-fnote" }, frt("owned", { list: fmtList(owned.map((it) => it.i + 1)) }) + " ",
+    h("button", { type: "button", class: "link-t", onclick: () => act(() => { owned.forEach((it) => (it.fr.own = { wanted: {} })); render(); }) }, frt("make_same")));
 }
 // Another frame: the form slides to it, its frame on the stage answers, the card's name rolls.
 export function setScope(id, dir = 0) {
@@ -575,7 +578,9 @@ function settingsBlock(m, pay) {
   const names = (open ? fieldsOf(o).filter((x) => open.includes(x)) : [...fieldsOf(o).filter((x) => applies(o, x, s)), ...("fast" in s ? ["fast"] : [])])
     // A voice's one format is no choice (HeyGen makes raw PCM alone, which framy keeps as WAV).
     .filter((x) => x !== "response_format" || (o.params[x].values || []).length > 1)
-    .filter((x) => !(clones && VOICES.has(x)) && !(custom && x === "second_voice"));
+    .filter((x) => !(clones && VOICES.has(x)) && !(custom && x === "second_voice"))
+    // A model with no voice to choose has no voice field: it speaks with its one.
+    .filter((x) => !VOICES.has(x) || picksVoice(o, x));
   if (clones) box.append(h("p", { class: "snote clone", "data-k": "h-clone" }, ic("audio"), h("span", {}, t("voice.from_clip"))));
   const prim = names.filter((x) => !SECONDARY.has(x)), sec = names.filter((x) => SECONDARY.has(x));
   // A model that picks the length itself (Omni) says so where the length would be.

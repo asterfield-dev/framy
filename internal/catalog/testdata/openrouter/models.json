@@ -1331,6 +1331,24 @@
    "expiration_date": null
   },
   {
+   "id": "qwen/qwen-audio-3.1-tts-plus",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "qwen/qwen-audio-3.1-tts-flash",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
    "id": "deepgram/aura-2",
    "architecture": {
     "input_modalities": [

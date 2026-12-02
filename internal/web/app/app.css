@@ -1257,4 +1257,13 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 .li .cover.voice {place-items: stretch;}
 .li .cover.voice .vwave {position: absolute; inset: 0; padding: 18% 12px; opacity: .55;}
 .li .cover.voice .c {position: relative; align-self: center; justify-self: center;}
+/* A voice on its way: its player's bars in a wave (voice.js, voiceWait), what the run is at under them. */
+.vwait {position: absolute; inset: 0; display: grid; background: #00262B;}
+.vwait > .vwave {height: 100%; padding: 14px 16px 64px;}
+.vwave.going > i {background: var(--soft);}
+.jbox.vw .c {position: absolute; left: 0; right: 0; bottom: 0; gap: 4px; padding: 0 24px 16px;}
+.jbox.vw .c b {font-size: clamp(18px, 2.4vw, 28px);}
+.jbox.cell .vwait > .vwave {padding: 8px 8px 48px;}
+.jbox.cell.vw .c {padding: 0 12px 10px;}
+.li .cover.voice.wait .vwave {opacity: .8;}
 .li .cover.voice .c .ic {color: var(--ink);}
