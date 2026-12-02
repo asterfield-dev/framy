@@ -31,7 +31,7 @@ func Build(up Upstream, files Files, now time.Time) Snapshot {
 func BuildAfter(prior []Model, up Upstream, files Files, now time.Time) Snapshot {
 	up.Offers = carryUpstreams(up.Offers, up.NoUpstream, prior)
 	o := files.Overlay
-	snap := Snapshot{Keep: slices.Clone(up.Partial), KeepKinds: slices.Sorted(maps.Keys(up.Unread))}
+	snap := Snapshot{Keep: slices.Clone(up.Partial), KeepKinds: slices.Sorted(maps.Keys(up.Unread)), FilesSHA256: files.SHA256}
 	warn := func(format string, args ...any) {
 		snap.Warnings = append(snap.Warnings, fmt.Sprintf(format, args...))
 	}

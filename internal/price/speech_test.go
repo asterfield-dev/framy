@@ -57,6 +57,9 @@ func TestVoiceEstimates(t *testing.T) {
 		{"Seed Audio up to its longest", "openrouter:bytedance-seed/seed-audio-1-0", english, nil, 0.3, 0.3, UpTo, catalog.UnitSecond, 120},
 		{"Seed Audio at twice the pace", "openrouter:bytedance-seed/seed-audio-1-0", english, map[string]any{"speed": 2.0}, 0.3, 0.3, UpTo, catalog.UnitSecond, 120},
 		{"Seed Audio of a long text", "openrouter:bytedance-seed/seed-audio-1-0", strings.Repeat("a", 3000), nil, 0.3, 0.3, UpTo, catalog.UnitSecond, 120},
+		// 1.5 up to ModelArk's 6 minutes, $0.90: OpenRouter does not say
+		// whether it caps 1.5 lower, and the estimate never shows less.
+		{"Seed Audio 1.5 up to its longest", "openrouter:bytedance-seed/seed-audio-1-5", english, nil, 0.9, 0.9, UpTo, catalog.UnitSecond, 360},
 		// DeepInfra only, at $0.99 a million.
 		{"Kokoro", "openrouter:hexgrad/kokoro-82m", "Hello", nil, 5 * 0.00000099, 5 * 0.00000099, Exact, catalog.UnitCharacter, 5},
 		// $11.25 a million is OpenRouter's rate with its 25% off already.

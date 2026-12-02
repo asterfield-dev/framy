@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,7 +22,7 @@ func catalogStore(t *testing.T) *Store {
 	reset := func() {
 		for _, stmt := range []string{
 			`TRUNCATE framy.catalog_offer, framy.catalog_model CASCADE`,
-			`UPDATE framy.runtime_state SET catalog_synced_at = NULL`,
+			`UPDATE framy.runtime_state SET catalog_synced_at = NULL, catalog_files_sha256 = NULL`,
 		} {
 			if _, err := store.pool.Exec(context.Background(), stmt); err != nil {
 				t.Fatalf("%s: %v", stmt, err)
@@ -109,6 +110,34 @@ func TestCatalogSaveShowsNanoBananaWithTwoOffers(t *testing.T) {
 	}
 	if at, err := store.CatalogSyncedAt(ctx); err != nil || !at.Equal(now) {
 		t.Fatalf("synced at = %v, %v", at, err)
+	}
+}
+
+// A save keeps the SHA-256 of the catalog files the snapshot was built
+// from, for the next start to compare; none is kept as unknown.
+func TestCatalogKeepsTheFilesItWasBuiltFrom(t *testing.T) {
+	store := catalogStore(t)
+	ctx := context.Background()
+	if sum, err := store.CatalogFilesSHA256(ctx); err != nil || sum != "" {
+		t.Fatalf("before the first sync: %q, %v", sum, err)
+	}
+	t0 := time.Date(2026, 12, 2, 21, 0, 0, 0, time.UTC)
+	first := strings.Repeat("a", 64)
+	snap := catalog.Snapshot{Models: []catalog.Model{nanoBanana()}, FilesSHA256: first}
+	if _, err := store.SaveCatalog(ctx, snap, t0); err != nil {
+		t.Fatal(err)
+	}
+	if sum, err := store.CatalogFilesSHA256(ctx); err != nil || sum != first {
+		t.Fatalf("after a sync: %q, %v", sum, err)
+	}
+	// A snapshot that knows no files (a test's, or a caller's that did not
+	// load them) leaves the next start to sync at once.
+	snap.FilesSHA256 = ""
+	if _, err := store.SaveCatalog(ctx, snap, t0.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if sum, err := store.CatalogFilesSHA256(ctx); err != nil || sum != "" {
+		t.Fatalf("after a sync of unknown files: %q, %v", sum, err)
 	}
 }
 

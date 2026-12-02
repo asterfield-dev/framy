@@ -11,6 +11,28 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Added
+
+- **Seed Audio 1.5.** ByteDance's Seed Audio 1.5, on OpenRouter since
+  2 December 2026, is in the voice picker in one family with Seed Audio
+  1.0, which stays as the older generation. It bills each second it makes
+  at $0.0025, as 1.0 does, and makes up to 6 minutes, so a run is priced
+  "up to" $0.90 (1.0: 120 s, $0.30). It speaks 29 languages (Russian among
+  them, Swedish not) and clones from up to 3 clips of 2 to 30 s, or
+  designs a voice from one picture. OpenRouter does not yet say how long a
+  text it takes for 1.5, so framy keeps it at the 3,000 characters it
+  documents for 1.0. No migration.
+
+### Fixed
+
+- A deploy that changes the catalog files (`catalog/overlay.yaml` and the
+  hand-written descriptors) shows them at once. A start used to wait out
+  the hour since the last catalog sync, so on 2 December the new Qwen-Audio
+  3.1 voices showed for up to an hour with no family, no languages and the
+  price "$?". The sync now keeps the SHA-256 of the files it was built from
+  (migration 048, `048_catalog_files.sql`), and a start whose files differ,
+  or with no SHA-256 kept, syncs at once; an ordinary restart still waits.
+
 ## v0.1.0-alpha.16 - 2026-12-02
 
 ### Added

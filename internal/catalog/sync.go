@@ -17,10 +17,12 @@ type Source interface {
 	Fetch(context.Context) (Upstream, error)
 }
 
-// Store saves a snapshot and says when the last one was saved.
+// Store saves a snapshot and says when the last one was saved and from
+// which catalog files (Snapshot.FilesSHA256, "" when unknown).
 type Store interface {
 	SaveCatalog(context.Context, Snapshot, time.Time) (Saved, error)
 	CatalogSyncedAt(context.Context) (time.Time, error)
+	CatalogFilesSHA256(context.Context) (string, error)
 }
 
 // PriorStore is a store that gives back the catalog it saved: its shown
@@ -61,16 +63,17 @@ type Syncer struct {
 }
 
 // Run syncs until ctx ends. After a restart it waits out what is left of the
-// hour since the last sync, so a deploy does not cost an extra round of
-// requests.
+// hour since the last sync, so a restart does not cost an extra round of
+// requests, unless the last sync was built from other catalog files: a
+// deploy that changed the overlay or a descriptor syncs at once, or the site
+// would show the new models without what the files say of them for up to
+// an hour.
+//
+// Only production syncs (upkeepOf in cmd/framy), so production alone reads
+// and writes the files' SHA-256 in runtime_state: the test bot, on dev with
+// files of its own, shares the row but never syncs and never compares.
 func (s *Syncer) Run(ctx context.Context) {
-	now := s.now()
-	wait := time.Duration(0)
-	if last, err := s.Store.CatalogSyncedAt(ctx); err != nil {
-		s.Log.Warn("catalog sync time unknown; syncing now", "error", err)
-	} else if !last.IsZero() {
-		wait = max(0, s.Every-now.Sub(last))
-	}
+	wait := s.firstWait(ctx)
 	for {
 		if !sleep(ctx, wait) {
 			return
@@ -83,6 +86,29 @@ func (s *Syncer) Run(ctx context.Context) {
 			wait = s.Retry
 		}
 	}
+}
+
+// firstWait is how long a start waits before its first sync: nothing when
+// the last sync's time or files are unknown or its files differ from these.
+func (s *Syncer) firstWait(ctx context.Context) time.Duration {
+	last, err := s.Store.CatalogSyncedAt(ctx)
+	if err != nil {
+		s.Log.Warn("catalog sync time unknown; syncing now", "error", err)
+		return 0
+	}
+	if last.IsZero() {
+		return 0
+	}
+	files, err := s.Store.CatalogFilesSHA256(ctx)
+	switch {
+	case err != nil:
+		s.Log.Warn("catalog files of the last sync unknown; syncing now", "error", err)
+		return 0
+	case files == "" || files != s.Files.SHA256:
+		s.Log.Info("catalog files changed since the last sync; syncing now")
+		return 0
+	}
+	return max(0, s.Every-s.now().Sub(last))
 }
 
 // SyncOnce fetches, builds and saves one snapshot.
