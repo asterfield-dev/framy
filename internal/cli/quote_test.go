@@ -274,7 +274,7 @@ func TestRunFlagsGrammar(t *testing.T) {
 		{[]string{"--continue", "x"}, "continue", "such as 812-2"},
 		{[]string{"--continue", "812-0"}, "continue", "such as 812-2"},
 		{[]string{"--continue", "-2"}, "continue", "such as 812-2"},
-		{[]string{"--pay", "paypal"}, "pay", "auto, free, openrouter, openai or gemini"},
+		{[]string{"--pay", "paypal"}, "pay", "auto, free, openrouter, openai, gemini or xai"},
 		{[]string{"more", "words"}, "", "the prompt is one argument"},
 	} {
 		e := q(tc.args...).failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
@@ -299,7 +299,7 @@ func TestRunFlagsGrammar(t *testing.T) {
 		t.Errorf("allowed %v", e)
 	}
 	e = q("--pay", "paypal").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
-	if allowed, _ := e["allowed"].([]any); len(allowed) != 5 {
+	if allowed, _ := e["allowed"].([]any); len(allowed) != 6 {
 		t.Errorf("allowed %v", e)
 	}
 

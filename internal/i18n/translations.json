@@ -8585,6 +8585,24 @@
     "ja": "キー …{last4} · 使えます",
     "ar": "مفتاح …{last4} · يعمل"
   },
+  "web.key.xai_sub": {
+    "en": "Needs credits on the team",
+    "ru": "Нужны средства на счёте команды",
+    "uk": "Потрібні кошти на рахунку команди",
+    "es": "Necesita saldo en el equipo",
+    "fr": "Il faut des crédits sur l’équipe",
+    "de": "Braucht Guthaben im Team",
+    "it": "Serve credito sul team",
+    "pl": "Potrzebne środki w zespole",
+    "cs": "Potřebuje kredit v týmu",
+    "tr": "Ekipte bakiye gerekir",
+    "sv": "Kräver krediter i teamet",
+    "be": "Патрэбныя сродкі на рахунку каманды",
+    "ca": "Cal saldo a l’equip",
+    "zh": "团队需要有余额",
+    "ja": "チームに残高が必要です",
+    "ar": "يحتاج إلى رصيد في الفريق"
+  },
   "web.kind.image": {
     "en": "Image",
     "ru": "Картинка",

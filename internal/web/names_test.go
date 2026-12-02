@@ -26,12 +26,12 @@ func TestProviderNames(t *testing.T) {
 	for _, kv := range regexp.MustCompile(`(\w+): "([^"]*)"`).FindAllSubmatch(m[1], -1) {
 		site[string(kv[1])] = string(kv[2])
 	}
-	for _, p := range []string{catalog.OpenRouter, catalog.OpenAI, catalog.Gemini} {
+	for _, p := range []string{catalog.OpenRouter, catalog.OpenAI, catalog.Gemini, catalog.XAI} {
 		if site[p] != catalog.ProviderName(p) {
 			t.Errorf("%s: the site says %q, Telegram %q", p, site[p], catalog.ProviderName(p))
 		}
 	}
-	if len(site) != 3 {
+	if len(site) != 4 {
 		t.Errorf("PNAME names %d providers: %v", len(site), site)
 	}
 }

@@ -9,7 +9,7 @@ export const C = { models: [], byId: {}, FAM: [], famOf: {}, varOf: {}, plans: {
 
 // The providers as people see them, the same names the bot and the chat use
 // (catalog.ProviderName): Google's is AI Studio, where its key is made.
-export const PNAME = { openrouter: "OpenRouter", openai: "OpenAI", gemini: "AI Studio" };
+export const PNAME = { openrouter: "OpenRouter", openai: "OpenAI", gemini: "AI Studio", xai: "SpaceXSI" };
 
 export function loadCatalog(cat) {
   const models = cat.models || [];
@@ -53,7 +53,7 @@ const MAKER_LOGO = { "Alibaba": "alibaba", "Black Forest Labs": "bfl", "ByteDanc
   "Google": "google", "HeyGen": "heygen", "Kling": "kling", "Krea": "krea", "Meta": "meta", "Microsoft AI": "microsoft", "MiniMax": "minimax", "Mistral": "mistral", "OpenAI": "openai",
   "Qwen": "qwen", "Recraft": "recraft", "Runway": "runway", "Sourceful": "sourceful", "Speechify": "speechify", "TBC": "tbc", "Tencent": "tencent", "SpaceXSI": "xai" };
 const FAMILY_LOGO = { "nano-banana": "nanobanana", "flux": "flux", "grok-image": "grok", "grok-video": "grok", "hailuo": "hailuo", "happyhorse": "happyhorse", "qwen-image": "qwen", "gemini-omni": "gemini", "seedream": "doubao", "seedance": "jimeng" };
-const PROVIDER_LOGO = { openrouter: "openrouter", openai: "openai", gemini: "aistudio" };
+const PROVIDER_LOGO = { openrouter: "openrouter", openai: "openai", gemini: "aistudio", xai: "xai" };
 export function famLogo(f) {
   const id = f.vars[0].id;
   // The overlay's mark of the model comes first: Muse's own, or Hugging Face's for an open-weight model whose maker has none.

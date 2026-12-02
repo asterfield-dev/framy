@@ -109,7 +109,7 @@ func addRepeatFlags(fs *flag.FlagSet, vary bool) *repeatOpts {
 	if vary {
 		fs.IntVar(&o.count, "count", 1, fmt.Sprintf("how many runs, each with a seed of its own: 1 to %d for a picture, 1 to %d for a clip", agentapi.MaxCountImages, agentapi.MaxCountVideos))
 	}
-	fs.Var(&o.pay, "pay", "who pays, a `source`: auto, free, openrouter, openai or gemini (default: the run's own payer)")
+	fs.Var(&o.pay, "pay", "who pays, a `source`: auto, free, openrouter, openai, gemini or xai (default: the run's own payer)")
 	fs.BoolVar(&o.deliver, "deliver", false, "send the results to your Telegram chat with framy as well, unless you turned those messages off")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "plan it and print the plan and its price (and the card, when this machine has not shown it); nothing runs")
 	fs.BoolVar(&o.noWait, "no-wait", false, "end once the runs started, with their ids; framy wait waits for them and downloads their files")

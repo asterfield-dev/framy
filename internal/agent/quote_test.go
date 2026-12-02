@@ -350,6 +350,45 @@ func TestANamedSource(t *testing.T) {
 	}
 }
 
+// SpaceXSI is a source as the other makers' APIs are: named by its code,
+// refused without its key, and priced at its own offer.
+func TestSpaceXSIIsASource(t *testing.T) {
+	const grok = "x-ai/grok-imagine-image-2.0"
+	w := newWorld(t)
+	run := func(pay string) agentapi.QuoteRequest {
+		return agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{Model: grok, Prompt: "a fox", Pay: pay}}
+	}
+	if p := w.quote(run(agentapi.PayXAI)).Plan; p.Payer.Source != agentapi.PayXAI || p.Refusal == nil || p.Refusal.Code != "no_connection" {
+		t.Errorf("without a key: %+v", p)
+	}
+	w.connect(catalog.XAI, keys.Invalid)
+	if p := w.quote(run(agentapi.PayXAI)).Plan; p.Refusal == nil || p.Refusal.Code != "connection_invalid" {
+		t.Errorf("an invalid key: %+v", p.Refusal)
+	}
+	w.keys.list = nil
+	w.connect(catalog.XAI, keys.Valid)
+	p := w.quote(run(agentapi.PayXAI)).Plan
+	if p.Payer.Source != agentapi.PayXAI || p.Refusal != nil || p.Payer.Last4 == "" {
+		t.Errorf("a key: %+v %+v", p, p.Refusal)
+	}
+	if p := w.quote(run("")).Plan; p.Payer.Source != agentapi.PayXAI || p.Refusal != nil {
+		t.Errorf("auto with only that key: %+v", p.Refusal)
+	}
+	// A card lists the source, and the price it shows is the quote's.
+	var card agentapi.Card
+	code, body := w.do("GET", "/api/agent/v1/models/"+grok, nil)
+	if code != http.StatusOK || json.Unmarshal(body, &card) != nil {
+		t.Fatalf("card: %d %s", code, body)
+	}
+	var seen []string
+	for _, s := range card.Pay {
+		seen = append(seen, s.Source)
+	}
+	if !slices.Contains(seen, agentapi.PayXAI) {
+		t.Errorf("the card's sources %v lack %s", seen, agentapi.PayXAI)
+	}
+}
+
 // A run that goes on from a video is paid by the provider that made it, on
 // the person's key, never free.
 func TestAContinuationPaysWhereTheVideoWasMade(t *testing.T) {
