@@ -49,15 +49,17 @@ export const vname = (m) => { const f = C.famOf[m.id]; return f && f.vars.length
 export const famText = (f) => (f.name + " " + f.maker + " " + f.vars.map((v) => v.m.name + " " + v.label).join(" ")).toLowerCase();
 
 /* Marks: a model's own where it has one, else its maker's, else a monogram. */
-const MAKER_LOGO = { "Alibaba": "alibaba", "Black Forest Labs": "bfl", "ByteDance": "bytedance", "Google": "google", "HeyGen": "heygen", "Kling": "kling", "Krea": "krea",
-  "Microsoft AI": "microsoft", "MiniMax": "minimax", "OpenAI": "openai", "Qwen": "qwen", "Recraft": "recraft", "Runway": "runway", "Sourceful": "sourceful",
-  "TBC": "tbc", "Tencent": "tencent", "SpaceXSI": "xai" };
+const MAKER_LOGO = { "Alibaba": "alibaba", "Black Forest Labs": "bfl", "ByteDance": "bytedance", "Deepgram": "deepgram", "ElevenLabs": "elevenlabs", "Fish Audio": "fishaudio",
+  "Google": "google", "HeyGen": "heygen", "Kling": "kling", "Krea": "krea", "Meta": "meta", "Microsoft AI": "microsoft", "MiniMax": "minimax", "Mistral": "mistral", "OpenAI": "openai",
+  "Qwen": "qwen", "Recraft": "recraft", "Runway": "runway", "Sourceful": "sourceful", "Speechify": "speechify", "TBC": "tbc", "Tencent": "tencent", "SpaceXSI": "xai" };
 const FAMILY_LOGO = { "nano-banana": "nanobanana", "flux": "flux", "grok-image": "grok", "grok-video": "grok", "hailuo": "hailuo", "happyhorse": "happyhorse", "qwen-image": "qwen", "gemini-omni": "gemini", "seedream": "doubao", "seedance": "jimeng" };
 const PROVIDER_LOGO = { openrouter: "openrouter", openai: "openai", gemini: "aistudio" };
 export function famLogo(f) {
   const id = f.vars[0].id;
-  const own = FAMILY_LOGO[f.key] || (/black-forest-labs\/flux/.test(id) ? "flux" : /tencent/.test(id) ? "hunyuan" : null);
-  return [own, MAKER_LOGO[f.maker]].filter(Boolean);
+  const own = FAMILY_LOGO[f.key] || (/black-forest-labs\/flux/.test(id) ? "flux" : /tencent/.test(id) ? "hunyuan" : /^meta\/muse/.test(id) ? "muse" : null);
+  // An open-weight model whose maker has no mark of its own gets Hugging Face's.
+  const open = /open[- ](weight|source)/i.test(f.vars[0].m.description || "") ? "huggingface" : null;
+  return [own, MAKER_LOGO[f.maker], open].filter(Boolean);
 }
 const monogram = (maker) => (maker || "?").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 function maskOf(slug) { const i = h("i", { "aria-hidden": "true" }); i.style.setProperty("--m", `url("${LOGOS[slug]}")`); return i; }
