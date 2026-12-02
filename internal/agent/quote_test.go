@@ -221,7 +221,7 @@ func TestAutoChoosesThePayer(t *testing.T) {
 		w := newWorld(t)
 		w.connect(catalog.OpenRouter, keys.Valid)
 		p := w.quote(run(mai, map[string]any{"aspect": "16:9"})).Plan
-		if p.Payer.Source != agentapi.PayOpenRouter || !strings.Contains(p.Payer.Why, "does not take this run") {
+		if p.Payer.Source != agentapi.PayOpenRouter || !strings.Contains(p.Payer.Why, "does not take this run: --aspect is locked on the free allowance") {
 			t.Errorf("%+v", p.Payer)
 		}
 	})

@@ -355,6 +355,46 @@ func TestTheList(t *testing.T) {
 	}
 }
 
+// A model of the free allowance names the fields a free run may set; a list
+// asked for a field the allowance does not set prices it as a key's and
+// marks it not free, so pick and free=true do not promise a free run.
+func TestTheListKnowsWhatTheFreeAllowanceSets(t *testing.T) {
+	h := newHarness(t, Config{})
+	var all agentapi.Models
+	h.decode("models", true, &all)
+	var model agentapi.ModelSummary
+	var field string
+	for _, s := range all.Models {
+		if !s.Free {
+			if s.FreeFields != nil {
+				t.Errorf("%s: free fields %v on a model off the allowance", s.ID, s.FreeFields)
+			}
+			continue
+		}
+		for _, f := range s.FieldNames {
+			if field == "" && !slices.Contains(s.FreeFields, f) {
+				model, field = s, f
+			}
+		}
+	}
+	if field == "" {
+		t.Fatal("no model of the free allowance with a field it does not set")
+	}
+	var got agentapi.Models
+	h.decode("models?can="+field, true, &got)
+	i := slices.IndexFunc(got.Models, func(s agentapi.ModelSummary) bool { return s.ID == model.ID })
+	if i < 0 {
+		t.Fatalf("can=%s: %s is gone", field, model.ID)
+	}
+	if s := got.Models[i]; s.Free || s.FreeFields != nil || s.Price == nil || s.Price.Label == "free" {
+		t.Errorf("can=%s: %s free %v, fields %v, price %+v", field, s.ID, s.Free, s.FreeFields, s.Price)
+	}
+	h.decode("models?free=true&can="+field, true, &got)
+	if slices.ContainsFunc(got.Models, func(s agentapi.ModelSummary) bool { return s.ID == model.ID }) {
+		t.Errorf("free=true&can=%s keeps %s", field, model.ID)
+	}
+}
+
 // The person's card names their keys, whether they can pay, and the price
 // on the source they would pay with.
 func TestThePersonsCard(t *testing.T) {

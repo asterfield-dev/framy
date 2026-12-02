@@ -375,10 +375,13 @@ func paySourceText(p agentapi.PaySource) string {
 }
 
 // modelMarks are the words of the list and the card on a model's state.
+// freeMark is the mark of a model on the free allowance.
+const freeMark = "on the free allowance"
+
 func modelMarks(m agentapi.ModelInfo) []string {
 	var marks []string
 	if m.Free {
-		marks = append(marks, "on the free allowance")
+		marks = append(marks, freeMark)
 	}
 	if m.Payable != nil {
 		if *m.Payable {

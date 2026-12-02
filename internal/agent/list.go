@@ -99,7 +99,10 @@ func list(c *catalogView, p payer, f filter) agentapi.Models {
 			continue
 		}
 		s := agentapi.ModelSummary{
-			ModelInfo: vw.infoFor(p, c.typical), Roles: vw.roles, FieldNames: make([]string, 0, len(vw.card.Fields)),
+			ModelInfo: vw.infoFor(p, c.typical, f.can...), Roles: vw.roles, FieldNames: make([]string, 0, len(vw.card.Fields)),
+		}
+		if s.Free {
+			s.FreeFields = slices.Clone(vw.freeOpen)
 		}
 		if s.Roles == nil {
 			s.Roles = []string{}
