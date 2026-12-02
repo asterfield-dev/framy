@@ -283,6 +283,19 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - `deliver: true` sends the run's results to the person's DM as the site's
   are, unless the person turned those messages off.
 - `framy_agent_runs_total{kind,payer}` counts the runs the agent API starts.
+- `GET /api/agent/v1/events?ids=` follows up to 50 runs on one stream: each
+  run whole on every change, a ping after 30 s of quiet, the end when every
+  run has ended. It is one of the person's 3 streams, the site's tabs
+  included.
+- `GET /api/agent/v1/runs?status=&limit=&before=` lists the person's runs
+  from every surface, newest first; `POST /api/agent/v1/runs/{id}/cancel`
+  cancels a run's queued jobs; `GET /api/agent/v1/status` shows the person,
+  the free meters, each key with what framy's runs on it cost since it was
+  saved, and the files framy keeps. For an OpenRouter key it adds
+  `left_usd`, what the key may still spend before OpenRouter refuses it (its
+  own limit or the budget that binds it, whichever is lower), asked of
+  OpenRouter with the key at most once a minute. What framy does not count
+  is left out rather than shown as 0.
 - **The image carries the `framy` CLI, and the site serves it.** Builds for
   macOS (arm64, amd64), Linux (amd64, arm64) and Windows (amd64), made from
   the same source and with the same version as the server, and their

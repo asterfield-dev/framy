@@ -50,6 +50,31 @@ func TestAKeyWithoutALimitSaysSo(t *testing.T) {
 	}
 }
 
+// What a key may still spend is the lower of its own limit left and the
+// budget that binds it first, a workspace's or a guardrail's included.
+func TestWhatAKeyMayStillSpend(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		left float64
+		ok   bool
+	}{
+		{`{"data":{"limit":10,"limit_remaining":4,"effective_budget":{"remaining_usd":2.5,"reset_interval":"monthly"}}}`, 2.5, true},
+		{`{"data":{"limit":10,"limit_remaining":1.5,"effective_budget":{"remaining_usd":2.5}}}`, 1.5, true},
+		{`{"data":{"limit":null,"limit_remaining":null,"effective_budget":{"remaining_usd":7}}}`, 7, true},
+		{`{"data":{"limit":5,"limit_remaining":5}}`, 5, true},
+		{`{"data":{"limit":null,"limit_remaining":null,"effective_budget":null}}`, 0, false},
+	} {
+		p, _ := keyServer(t, reply(200, tc.body))
+		info, err := p.KeyInfo(context.Background(), "k")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if left, ok := info.Left(); left != tc.left || ok != tc.ok {
+			t.Errorf("%s: %v %v", tc.body, left, ok)
+		}
+	}
+}
+
 func TestKeyInfoErrorsAreClassifiedAndNeverNameTheKey(t *testing.T) {
 	const secret = "sk-or-v1-do-not-print"
 	for name, c := range map[string]struct {

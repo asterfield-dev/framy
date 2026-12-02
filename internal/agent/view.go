@@ -38,9 +38,12 @@ func (a *API) views(ctx context.Context, user int64, c *catalogView, p payer, ru
 			}
 		}
 	}
-	links, err := a.cfg.Jobs.Links(ctx, user, ids)
-	if err != nil {
-		return nil, err
+	var links map[int64]string
+	if len(ids) > 0 {
+		var err error
+		if links, err = a.cfg.Jobs.Links(ctx, user, ids); err != nil {
+			return nil, err
+		}
 	}
 	out := make([]agentapi.Run, len(runs))
 	for i, run := range runs {

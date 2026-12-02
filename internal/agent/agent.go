@@ -82,7 +82,29 @@ type Config struct {
 	Now     func() time.Time
 	// CatalogTTL is DefaultCatalogTTL when zero.
 	CatalogTTL time.Duration
+	// Ping is how long GET events stays quiet before a ": ping" comment;
+	// DefaultPing when zero.
+	Ping time.Duration
+	// Left tells what a person's key may still spend, as its provider
+	// tells the key itself; nil leaves left_usd out of GET status.
+	Left KeyLeft
+	// LeftTTL is how long GET status keeps what Left told of a key;
+	// DefaultLeftTTL when zero.
+	LeftTTL time.Duration
 }
+
+// KeyLeft tells what a person's key at provider may still spend before the
+// provider refuses it: OpenRouter's GET /key, read with the key itself.
+// ok is false when nothing bounds the key, or the provider tells nobody.
+type KeyLeft interface {
+	Left(ctx context.Context, user int64, provider string) (usd float64, ok bool, err error)
+}
+
+// DefaultPing is the heartbeat of GET events (docs/agents.md, Runs).
+const DefaultPing = 30 * time.Second
+
+// DefaultLeftTTL is how long GET status keeps what a key may still spend.
+const DefaultLeftTTL = time.Minute
 
 // API serves the routes.
 type API struct {
@@ -90,6 +112,7 @@ type API struct {
 	log    *slog.Logger
 	fields agentapi.Fields
 	cache  cache
+	left   leftCache
 }
 
 // New makes the agent API.
@@ -102,6 +125,12 @@ func New(cfg Config) *API {
 	}
 	if cfg.CatalogTTL <= 0 {
 		cfg.CatalogTTL = DefaultCatalogTTL
+	}
+	if cfg.Ping <= 0 {
+		cfg.Ping = DefaultPing
+	}
+	if cfg.LeftTTL <= 0 {
+		cfg.LeftTTL = DefaultLeftTTL
 	}
 	return &API{cfg: cfg, log: cfg.Log, fields: fieldsOf(cfg.Vocabulary), cache: cache{ttl: cfg.CatalogTTL}}
 }
@@ -118,6 +147,9 @@ func (a *API) Register(site *web.Server) {
 	site.HandleFunc("POST "+p+"runs", a.counted("start", a.startRun), web.Limit(web.ClassJob))
 	site.HandleFunc("GET "+p+"runs/{id}", a.counted("run", a.getRun))
 	site.HandleFunc("GET "+p+"runs", a.counted("runs_list", a.listRuns))
+	site.HandleFunc("POST "+p+"runs/{id}/cancel", a.counted("cancel", a.cancelRun))
+	site.HandleFunc("GET "+p+"events", a.counted("events", a.events), web.Stream())
+	site.HandleFunc("GET "+p+"status", a.counted("status", a.status))
 }
 
 func (a *API) counted(route string, h http.HandlerFunc) http.HandlerFunc {

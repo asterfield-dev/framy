@@ -74,13 +74,13 @@ func newFake(t *testing.T) *fake {
 		runs:    newFakeRuns(),
 		status: agentapi.Status{
 			UserID: 42, Name: "Ada", Pay: "auto",
-			FreeImages: agentapi.Meter{Used: 2, Limit: 5, Left: 3, WindowSeconds: 86400},
-			FreeVideos: agentapi.Meter{Used: 1, Limit: 1, Left: 0, WindowSeconds: 604800},
+			FreeImages: &agentapi.Meter{Used: 2, Limit: 5, Left: 3, WindowSeconds: 86400},
+			FreeVideos: &agentapi.Meter{Used: 1, Limit: 1, Left: 0, WindowSeconds: 604800},
 			Connections: []agentapi.Connection{
 				{Provider: "openrouter", Last4: "x7Qk", Status: "valid", SpentUSD: 1.23, Spent30d: 0.4, LeftUSD: ptr(8.77)},
 				{Provider: "openai", Last4: "ab12", Status: "verified", SpentUSD: 0.041, Spent30d: 0.041},
 			},
-			Files: 12, Bytes: 5 << 20,
+			Files: ptr(12), Bytes: ptr(int64(5 << 20)),
 		},
 	}
 	f.status.FreeVideos.FreesAt = ptr(time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC))

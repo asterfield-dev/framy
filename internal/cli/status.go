@@ -62,10 +62,17 @@ func (s statusOut) writeText(w io.Writer) {
 				k.Provider, k.Last4, k.Status, usd(k.SpentUSD), usd(k.Spent30d), left)
 		}
 	}
-	fmt.Fprintf(w, "\nfiles %d (%s); a run without --pay is paid by %s\n", s.Files, bytesText(s.Bytes), orDefault(s.Pay, agentapi.PayAuto))
+	files := "files not counted on this server"
+	if s.Files != nil && s.Bytes != nil {
+		files = fmt.Sprintf("files %d (%s)", *s.Files, bytesText(*s.Bytes))
+	}
+	fmt.Fprintf(w, "\n%s; a run without --pay is paid by %s\n", files, orDefault(s.Pay, agentapi.PayAuto))
 }
 
-func meterText(m agentapi.Meter) string {
+func meterText(m *agentapi.Meter) string {
+	if m == nil {
+		return "not counted on this server"
+	}
 	t := fmt.Sprintf("%d of %d left", m.Left, m.Limit)
 	if m.FreesAt != nil && m.Left < m.Limit {
 		t += ", the next frees at " + utc(*m.FreesAt)

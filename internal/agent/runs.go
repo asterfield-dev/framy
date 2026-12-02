@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/api"
+	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/metrics"
 	"github.com/asterfield-dev/framy/internal/price"
 )
@@ -292,8 +294,9 @@ func (a *API) getRun(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, runs[0])
 }
 
-// listRuns answers GET runs?ids=: the runs of the ids, in the order asked,
-// each once; an id that finds no run of the person's is left out.
+// listRuns answers GET runs?ids=, the runs of the ids in the order asked,
+// each once, an id that finds no run of the person's left out; and GET
+// runs?status=&limit=&before=, the person's runs (recentRuns).
 func (a *API) listRuns(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.require(w, r)
 	if !ok {
@@ -301,6 +304,10 @@ func (a *API) listRuns(w http.ResponseWriter, r *http.Request) {
 	}
 	if a.cfg.Jobs == nil {
 		unavailable(w)
+		return
+	}
+	if !r.URL.Query().Has("ids") {
+		a.recentRuns(w, r, user)
 		return
 	}
 	ids, bad := parseIDs(r.URL.Query().Get("ids"))
@@ -363,4 +370,166 @@ func (a *API) runsOf(r *http.Request, user int64, ids []int64) ([]agentapi.Run, 
 		runs = append(runs, run)
 	}
 	return a.views(ctx, user, c, p, runs)
+}
+
+// Pages of GET runs?status=.
+const (
+	defaultRuns = 20
+	maxRuns     = 50
+	// maxScan is how many jobs one page reads at most looking for runs of
+	// the status asked; the page then ends early, with its cursor.
+	maxScan = 500
+)
+
+// statuses are a run's, which GET runs?status= takes.
+var statuses = []any{agentapi.StatusQueued, agentapi.StatusRunning, agentapi.StatusDone, agentapi.StatusPartial, agentapi.StatusFailed, agentapi.StatusCancelled}
+
+// recentRuns answers GET runs?status=&limit=&before=: the person's runs of
+// every surface, newest first, of the status asked or any, no draft of the
+// chat. before is what the previous page answered as its own, absent after
+// the last page; a page that read maxScan jobs ends early with its cursor.
+func (a *API) recentRuns(w http.ResponseWriter, r *http.Request, user int64) {
+	q := r.URL.Query()
+	status := q.Get("status")
+	if status != "" && !slices.Contains(statuses, any(status)) {
+		badValue("status", "status is one of a run's", statuses...).write(w)
+		return
+	}
+	limit := defaultRuns
+	if s := q.Get("limit"); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 1 || n > maxRuns {
+			badRequest("limit", fmt.Sprintf("limit is 1 to %d", maxRuns)).write(w)
+			return
+		}
+		limit = n
+	}
+	var before int64
+	if s := q.Get("before"); s != "" {
+		n, err := strconv.ParseInt(s, 10, 64)
+		if err != nil || n < 1 {
+			badRequest("before", "before is the id of the last run of the previous page").write(w)
+			return
+		}
+		before = n
+	}
+	ctx := r.Context()
+	c, err := a.cache.get(ctx, a.cfg.Store, a.cfg.Vocabulary, a.cfg.Now())
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	p, err := a.payerOf(ctx, user)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	// A page of jobs at a time, and their runs in one read: a run of
+	// several jobs is taken at its oldest job left, so the newer ones of
+	// its batch, which come first, are passed by without a read of their
+	// own, and a page never splits a run. The status is told from the jobs,
+	// before any run is shown.
+	var picked []api.Run
+	cursor, scanned, last := before, 0, false
+	for len(picked) < limit && !last && scanned < maxScan {
+		page, err := a.cfg.Jobs.History(ctx, user, cursor, maxRuns)
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		last = len(page) < maxRuns
+		ids := make([]int64, len(page))
+		for i, st := range page {
+			ids[i] = st.ID
+		}
+		found, err := a.cfg.Jobs.Runs(ctx, user, ids)
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		for i, st := range page {
+			cursor = st.ID
+			scanned++
+			run, ok := found[st.ID]
+			if !ok || run.Jobs[0].ID != st.ID || status != "" && runStatus(run.Jobs) != status {
+				continue
+			}
+			picked = append(picked, run)
+			if len(picked) == limit {
+				// The last page, taken to its end, leaves nothing after it.
+				last = last && i == len(page)-1
+				break
+			}
+		}
+	}
+	runs, err := a.views(ctx, user, c, p, picked)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	out := agentapi.Runs{Runs: append([]agentapi.Run{}, runs...)}
+	if !last {
+		out.Before = cursor
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// cancelRun answers POST runs/{id}/cancel: each job of the run that is
+// still queued is cancelled, and the run comes back as it is now. A job
+// that started runs to its end, as on the site; a run none of whose jobs
+// could be cancelled because they run is job_running.
+func (a *API) cancelRun(w http.ResponseWriter, r *http.Request) {
+	user, ok := a.require(w, r)
+	if !ok {
+		return
+	}
+	if a.cfg.Jobs == nil {
+		unavailable(w)
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		badRequest("id", "a run's id is a whole number").write(w)
+		return
+	}
+	ctx := r.Context()
+	run, err := runJobs(ctx, a.cfg.Jobs, user, id)
+	switch {
+	case errors.Is(err, api.ErrNotFound):
+		newRefusal(http.StatusNotFound, codeNotFound, fmt.Sprintf("run %d is not one of yours", id)).write(w)
+		return
+	case err != nil:
+		a.internal(w, r, err)
+		return
+	}
+	cancelled, running := 0, 0
+	for _, st := range run.Jobs {
+		switch st.Status {
+		case jobs.Queued:
+			switch err := a.cfg.Jobs.Cancel(ctx, st.ID); {
+			case errors.Is(err, jobs.ErrRunning):
+				running++
+			case err != nil:
+				a.internal(w, r, err)
+				return
+			default:
+				cancelled++
+			}
+		case jobs.Running:
+			running++
+		}
+	}
+	if cancelled == 0 && running > 0 {
+		newRefusal(http.StatusConflict, codeJobRunning, "the run's jobs are running and cannot be stopped; they end on their own").write(w)
+		return
+	}
+	runs, err := a.runsOf(r, user, []int64{run.ID})
+	switch {
+	case err != nil:
+		a.internal(w, r, err)
+	case len(runs) == 0:
+		newRefusal(http.StatusNotFound, codeNotFound, fmt.Sprintf("run %d is not one of yours", id)).write(w)
+	default:
+		writeJSON(w, http.StatusOK, runs[0])
+	}
 }

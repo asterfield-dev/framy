@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -50,6 +52,10 @@ func (s *siteStore) Offer(_ context.Context, id string) (catalog.Model, catalog.
 func (s *siteStore) Quote(context.Context, string, time.Time) (fx.Quote, error) {
 	return fx.Dollar, nil
 }
+func (s *siteStore) Card(context.Context, int64) (db.Card, error) { return db.Card{Name: "Ada"}, nil }
+func (s *siteStore) Spent(context.Context, int64) (map[string]db.Spent, error) {
+	return map[string]db.Spent{catalog.OpenRouter: {USD: 4.25, Last30DaysUSD: 1.5}}, nil
+}
 func (s *siteStore) Currency(context.Context, int64) (string, error)  { return "", nil }
 func (s *siteStore) UserLang(context.Context, int64) (string, error)  { return "en", nil }
 func (s *siteStore) Catalog(context.Context) ([]catalog.Model, error) { return s.models, nil }
@@ -77,7 +83,10 @@ func (q *siteQueue) Enqueue(_ context.Context, n jobs.New) (int64, bool, error) 
 	q.next++
 	id := 9000 + q.next
 	q.jobs = append(q.jobs, n)
-	q.data.add(n.UserID, api.State{ID: id, Status: jobs.Queued, Kind: n.Offer.Kind, Offer: n.Offer.ID, Surface: string(n.Surface)})
+	est := n.Estimate.USD
+	q.data.add(n.UserID, api.State{ID: id, Seq: 1, Status: jobs.Queued, Kind: n.Offer.Kind, Offer: n.Offer.ID, Model: n.Offer.ModelID,
+		Prompt: n.Prompt, Settings: n.Settings, Surface: string(n.Surface), EstimateUSD: &est, Estimate: n.Estimate,
+		CreatedAt: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)})
 	return id, true, nil
 }
 
@@ -115,7 +124,24 @@ func (q *siteQueue) EnqueueBatch(_ context.Context, ns []jobs.New) ([]int64, boo
 	return ids, true, nil
 }
 
-func (q *siteQueue) Cancel(context.Context, int64) error { return nil }
+// Cancel cancels a queued job as the queue does: a running one is
+// jobs.ErrRunning, one that ended stays.
+func (q *siteQueue) Cancel(_ context.Context, id int64) error {
+	d := q.data
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	st := d.states[id]
+	switch st.Status {
+	case jobs.Running:
+		return jobs.ErrRunning
+	case jobs.Queued, jobs.Draft:
+		at := time.Date(2026, 12, 1, 12, 5, 0, 0, time.UTC)
+		st.Status, st.FinishedAt = jobs.Cancelled, &at
+		st.Seq++
+		d.states[id] = st
+	}
+	return nil
+}
 
 // siteData is the person's files and jobs.
 type siteData struct {
@@ -128,6 +154,15 @@ type siteData struct {
 	states map[int64]api.State
 	owners map[int64]int64
 	conts  map[int64]api.Continuation
+	// wake is what the listener does on a change of a job: the API's
+	// Changed, so a stream learns of a change by a wake, not a ping.
+	wake func(job int64)
+	// reads counts the reads of Runs; fail fails that many of the next;
+	// afterRead runs once after the next, as a change that comes between
+	// a read and what follows it.
+	reads     int
+	fail      int
+	afterRead func()
 }
 
 func newSiteData() *siteData {
@@ -170,15 +205,33 @@ func (d *siteData) batch(id int64) []api.State {
 // deleted ones too.
 func (d *siteData) Runs(_ context.Context, user int64, ids []int64) (map[int64]api.Run, error) {
 	d.mu.Lock()
-	defer d.mu.Unlock()
+	d.reads++
+	if d.fail > 0 {
+		d.fail--
+		d.mu.Unlock()
+		return nil, errors.New("the database went away")
+	}
 	var all []api.State
 	for id, st := range d.states {
 		if d.owners[id] == user {
 			all = append(all, st)
 		}
 	}
+	after := d.afterRead
+	d.afterRead = nil
+	d.mu.Unlock()
+	if after != nil {
+		defer after()
+	}
 	slices.SortFunc(all, func(a, b api.State) int { return int(a.ID - b.ID) })
 	return api.GroupRuns(all, ids), nil
+}
+
+// runReads is how many times Runs was read.
+func (d *siteData) runReads() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.reads
 }
 
 // remove deletes a job as the library does: it stays, marked.
@@ -186,8 +239,23 @@ func (d *siteData) remove(id int64) {
 	d.set(id, func(s *api.State) { s.Deleted = true })
 }
 
-// set changes a job as a worker would, its seq bumped.
+// set changes a job as a worker would, its seq bumped, and wakes its
+// streams as the listener would.
 func (d *siteData) set(id int64, change func(*api.State)) {
+	d.mu.Lock()
+	st := d.states[id]
+	change(&st)
+	st.Seq++
+	d.states[id] = st
+	wake := d.wake
+	d.mu.Unlock()
+	if wake != nil {
+		wake(id)
+	}
+}
+
+// quietly changes a job with no notice, as a change no listener saw.
+func (d *siteData) quietly(id int64, change func(*api.State)) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	st := d.states[id]
@@ -233,6 +301,23 @@ func (d *siteData) Batch(_ context.Context, user, id int64) ([]api.State, error)
 	return out, nil
 }
 
+// List is a page of the person's history: no draft, newest first.
+func (d *siteData) List(_ context.Context, user int64, f api.Filter) ([]api.State, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out []api.State
+	for id, st := range d.states {
+		if d.owners[id] == user && st.Status != jobs.Draft && !st.Deleted && (f.Before == 0 || id < f.Before) {
+			out = append(out, st)
+		}
+	}
+	slices.SortFunc(out, func(a, b api.State) int { return int(b.ID - a.ID) })
+	if len(out) > f.Limit {
+		out = out[:f.Limit]
+	}
+	return out, nil
+}
+
 func (d *siteData) Continuation(_ context.Context, user, id int64) (api.Continuation, error) {
 	c, ok := d.conts[id]
 	if !ok || d.owners[id] != user {
@@ -242,9 +327,15 @@ func (d *siteData) Continuation(_ context.Context, user, id int64) (api.Continua
 }
 
 // siteLinks presigns every file.
-type siteLinks struct{}
+type siteLinks struct {
+	// calls counts the reads, where it is given.
+	calls *atomic.Int64
+}
 
-func (siteLinks) LinkAll(_ context.Context, _ int64, ids []int64, _ map[int64]string) (map[int64]storage.FileLinks, error) {
+func (l siteLinks) LinkAll(_ context.Context, _ int64, ids []int64, _ map[int64]string) (map[int64]storage.FileLinks, error) {
+	if l.calls != nil {
+		l.calls.Add(1)
+	}
 	out := map[int64]storage.FileLinks{}
 	for _, id := range ids {
 		out[id] = storage.FileLinks{URL: "https://files.test/" + strconv.FormatInt(id, 10)}
@@ -307,6 +398,8 @@ type world struct {
 	keys  *siteKeys
 	allow *siteAllowance
 	store *siteStore
+	// links counts the reads of presigned links.
+	links *atomic.Int64
 	// lastHeader is the header of the last answer.
 	lastHeader http.Header
 }
@@ -315,14 +408,14 @@ func newWorld(t *testing.T) *world {
 	t.Helper()
 	snap, v := fixture(t)
 	models := shownOnly(snap.Models)
-	w := &world{t: t, data: newSiteData(), keys: &siteKeys{}, store: &siteStore{models: models}}
+	w := &world{t: t, data: newSiteData(), keys: &siteKeys{}, store: &siteStore{models: models}, links: new(atomic.Int64)}
 	w.allow = &siteAllowance{usage: free.Usage{
 		Images: free.Meter{Limit: free.ImagesPerWindow, Window: free.ImageWindow},
 		Videos: free.Meter{Limit: free.VideosPerWindow, Window: free.VideoWindow},
 	}}
 	w.queue = &siteQueue{data: w.data}
 	cfg := api.WithData(api.Config{
-		Queue: w.queue, Store: w.store, Keys: w.keys, Allowance: w.allow, Person: person, Links: siteLinks{},
+		Queue: w.queue, Store: w.store, Keys: w.keys, Allowance: w.allow, Person: person, Links: siteLinks{calls: w.links},
 		Revoke: func(context.Context, int64) error { return nil },
 	}, w.data)
 	var err error
@@ -330,6 +423,7 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	t.Cleanup(w.jobs.Close)
+	w.data.wake = w.jobs.Changed
 	wide := web.ClassLimit{IP: web.Bucket{Rate: 1000, Burst: 1000}, Person: web.Bucket{Rate: 1000, Burst: 1000}}
 	if w.site, err = web.New(web.Config{Limits: web.Limits{web.ClassDefault: wide, web.ClassJob: wide, web.ClassUpload: wide}}); err != nil {
 		t.Fatal(err)
