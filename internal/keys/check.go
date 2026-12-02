@@ -45,6 +45,7 @@ const (
 	DefaultOpenAIBase     = "https://api.openai.com"
 	DefaultGeminiBase     = "https://generativelanguage.googleapis.com"
 	DefaultOpenRouterBase = "https://openrouter.ai/api/v1"
+	DefaultXAIBase        = "https://api.x.ai"
 )
 
 // maxCheckBody bounds what is read of an answer. A Gemini error is parsed, and
@@ -63,7 +64,8 @@ type checker struct {
 }
 
 // check asks the provider whether it accepts the key, with a call that costs
-// nothing: the list of models, or for OpenRouter the key's own record. The key
+// nothing: the list of models, or for OpenRouter and SpaceXSI the key's own
+// record. The key
 // goes in a header, never in the URL, which a log would carry.
 func (c *checker) check(ctx context.Context, provider, key string) error {
 	var target, header string
@@ -74,6 +76,9 @@ func (c *checker) check(ctx context.Context, provider, key string) error {
 		target, header = c.bases[provider]+"/v1beta/models?pageSize=1", "x-goog-api-key"
 	case catalog.OpenRouter:
 		target, header = c.bases[provider]+"/key", "Authorization"
+	case catalog.XAI:
+		// The key's own record, with whether it or its team is blocked.
+		target, header = c.bases[provider]+"/v1/api-key", "Authorization"
 	default:
 		return ErrUnsupportedProvider
 	}
@@ -147,6 +152,9 @@ func openAIModels(body []byte) []catalog.Listed {
 func verdict(provider string, status int, body []byte) error {
 	name := providerName(provider)
 	switch {
+	case status == http.StatusOK && provider == catalog.XAI && xaiKeyBlocked(body):
+		// The record answers, and says the key cannot be used.
+		return ErrRejected
 	case status == http.StatusOK:
 		return nil
 	case status == http.StatusUnauthorized:
@@ -154,6 +162,16 @@ func verdict(provider string, status int, body []byte) error {
 	case status == http.StatusBadRequest && provider == catalog.Gemini && geminiKeyInvalid(body):
 		// Google answers a bad key with a 400, not a 401.
 		return ErrRejected
+	case status == http.StatusBadRequest && provider == catalog.XAI && xaiKeyInvalid(body):
+		// So does SpaceXSI.
+		return ErrRejected
+	case status == http.StatusForbidden && provider == catalog.XAI && xaiForbidden(body, xaiBlockedWords):
+		// A 403 that says the key or its team is blocked or disabled: the
+		// record GET /v1/api-key would show, as the adapter reads it.
+		return ErrRejected
+	case status == http.StatusForbidden && provider == catalog.XAI && xaiForbidden(body, xaiRegionWords):
+		// SpaceXSI does not serve framy's server's country.
+		return ErrRegion
 	case regionRefused(provider, status, body):
 		// Not the key: framy's server, which the person cannot change.
 		return ErrRegion
@@ -215,4 +233,52 @@ func geminiKeyInvalid(body []byte) bool {
 		}
 	}
 	return strings.Contains(e.Error.Message, "API key not valid")
+}
+
+// xaiKeyInvalid reads SpaceXSI's 400 for a key it does not know:
+// {"code":"invalid-argument","error":"Incorrect API key provided. …"}. Only
+// these two fields are looked at.
+func xaiKeyInvalid(body []byte) bool {
+	var e struct {
+		Code  string `json:"code"`
+		Error string `json:"error"`
+	}
+	if json.NewDecoder(bytes.NewReader(body)).Decode(&e) != nil {
+		return false
+	}
+	return strings.Contains(e.Error, "Incorrect API key") || strings.Contains(e.Error, "API key is invalid")
+}
+
+// The words of SpaceXSI's 403, the same the adapter reads
+// (internal/providers/xai): a blocked or disabled key or team, and a country
+// it does not serve. Any other 403 is a key whose ACLs leave something out.
+var (
+	xaiBlockedWords = regexp.MustCompile(`(?i)\b(api key|team)\b[^.]*\bis (blocked|disabled)\b`)
+	xaiRegionWords  = regexp.MustCompile(`(?i)not available in your (country|region)|(country|region|territory) (is )?not supported`)
+)
+
+// xaiForbidden reports whether the message of SpaceXSI's error body has the
+// words.
+func xaiForbidden(body []byte, words *regexp.Regexp) bool {
+	var e struct {
+		Error string `json:"error"`
+	}
+	if json.NewDecoder(bytes.NewReader(body)).Decode(&e) != nil {
+		return false
+	}
+	return words.MatchString(e.Error)
+}
+
+// xaiKeyBlocked reads the record GET /v1/api-key answers: a key that is
+// disabled, or blocked with its team, is refused on every call.
+func xaiKeyBlocked(body []byte) bool {
+	var r struct {
+		TeamBlocked    bool `json:"team_blocked"`
+		APIKeyBlocked  bool `json:"api_key_blocked"`
+		APIKeyDisabled bool `json:"api_key_disabled"`
+	}
+	if json.NewDecoder(bytes.NewReader(body)).Decode(&r) != nil {
+		return false
+	}
+	return r.TeamBlocked || r.APIKeyBlocked || r.APIKeyDisabled
 }

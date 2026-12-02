@@ -26,7 +26,8 @@ const (
 	// NeedsVerification: OpenAI wants the organization verified before the
 	// model runs (a 403 about it).
 	NeedsVerification Status = "needs_verification"
-	// NoCredits: OpenRouter's 402, or OpenAI's insufficient_quota.
+	// NoCredits: OpenRouter's 402, OpenAI's insufficient_quota, or
+	// SpaceXSI's answer about credits or the spending limit.
 	NoCredits Status = "no_credits"
 	// Invalid: the provider refused the key itself: revoked or mistyped.
 	Invalid Status = "invalid"
@@ -43,7 +44,7 @@ func (s Status) problem() bool {
 }
 
 // Providers are the services a person can connect a key of.
-var Providers = []string{catalog.OpenRouter, catalog.OpenAI, catalog.Gemini}
+var Providers = []string{catalog.OpenRouter, catalog.OpenAI, catalog.Gemini, catalog.XAI}
 
 func supported(provider string) bool {
 	for _, p := range Providers {
@@ -63,6 +64,8 @@ func providerName(provider string) string {
 		return "Gemini"
 	case catalog.OpenRouter:
 		return "OpenRouter"
+	case catalog.XAI:
+		return "SpaceXSI"
 	}
 	return provider
 }

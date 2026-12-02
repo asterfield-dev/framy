@@ -83,14 +83,21 @@ func InputsOf(m Model, of Offer) Inputs {
 	var in Inputs
 
 	img := ImageInputs{}
-	if p, ok := of.Params[referencesParam]; ok && p.Type == Range && p.Max != nil {
+	p, own := of.Params[referencesParam]
+	own = own && p.Type == Range && p.Max != nil
+	if own {
 		img.Refs = int(*p.Max)
 		if p.Min != nil {
 			img.Min = int(*p.Min)
 		}
 	}
 	if m.Kind == Video && takes("image") {
-		img.Refs = refs.Image
+		// A video offer that lists input_references, as a hand-written one
+		// may, says its own count: SpaceXSI takes 14 for Grok Imagine Video
+		// 1.5, where OpenRouter's offer of the same model takes frames only.
+		if !own {
+			img.Refs = refs.Image
+		}
 		if img.Refs > 0 {
 			img.RefDurations = refs.ImageDurations
 		}

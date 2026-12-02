@@ -198,6 +198,7 @@ var billing = map[string]string{
 	catalog.OpenRouter: "https://openrouter.ai/settings/credits",
 	catalog.OpenAI:     "https://platform.openai.com/settings/organization/billing/overview",
 	catalog.Gemini:     "https://console.cloud.google.com/billing",
+	catalog.XAI:        "https://console.x.ai",
 }
 
 // runProvider is the provider of the run's offer: "openrouter" of

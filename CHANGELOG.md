@@ -14,6 +14,28 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 ### Added
 
 - Marks for ElevenLabs, Fish Audio, Mistral, Deepgram and Speechify, which the speech models of OpenRouter name as their makers, and for Meta, whose Muse Image showed none. Muse Image shows Muse's own mark, and an open-weight model whose maker has no mark can show Hugging Face's: both are the overlay's `mark` of a model, which the catalog API gives and the site reads, not a guess from the model's description. A maker's group in the picker is headed by the maker's mark.
+- **SpaceXSI, a fourth provider, on a person's own key (#108).** The
+  backend: Grok Imagine Image 2.0 (1K, 1.5K and 2K at low or medium
+  quality, up to 5 pictures to edit) and 1.0 (outdated by 2.0, half its
+  price), Grok Imagine Video 1.5 (a first and a last frame, or up to 14
+  reference images), 1.5 Lite and 1.0, and 1.0's edit and extension of a
+  clip as two models of their own. The prices are SpaceXSI's list, and the
+  cost of a run is SpaceXSI's own figure, `usage.cost_in_usd_ticks`. A key
+  is checked with `GET /v1/api-key`, which spends nothing, and a message
+  with an `xai-` key in it is deleted as the others are. The settings, the
+  site's name for it and the agent API follow in #109; until then the
+  agent API lists no SpaceXSI offer.
+- Grok Imagine Video 1.0 with reference images offers lengths up to 10 s,
+  the most SpaceXSI makes from references, on OpenRouter too.
+
+### Migrations
+
+- `040_xai.sql`: `catalog_offer` and `connection` take the provider `xai`.
+  Both checks are widened `NOT VALID` and scan no row; a release before it
+  reads offers and connections by the provider it asks for, so it passes
+  SpaceXSI's by.
+- `041_xai_valid.sql`: validates the two checks of migration 040 (`VALIDATE
+  CONSTRAINT` lets writes through).
 
 ## v0.1.0-alpha.14 - 2026-12-02
 

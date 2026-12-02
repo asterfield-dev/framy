@@ -39,6 +39,7 @@ import (
 	"github.com/asterfield-dev/framy/internal/providers/gemini"
 	"github.com/asterfield-dev/framy/internal/providers/openai"
 	"github.com/asterfield-dev/framy/internal/providers/openrouter"
+	"github.com/asterfield-dev/framy/internal/providers/xai"
 	"github.com/asterfield-dev/framy/internal/r2"
 	"github.com/asterfield-dev/framy/internal/safehttp"
 	"github.com/asterfield-dev/framy/internal/storage"
@@ -182,8 +183,8 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 				Fetch:     safehttp.Client(storage.DefaultFetchTimeout),
 				Callbacks: openRouterCallbacks(cfg.Hooks),
 			})),
-			// Only a person's own key pays at OpenAI and Gemini, never
-			// framy's: JobKey refuses a free run.
+			// Only a person's own key pays at OpenAI, Gemini and
+			// SpaceXSI, never framy's: JobKey refuses a free run.
 			catalog.OpenAI: people.Track(openai.New(openai.Config{
 				UserAgent: userAgent,
 				Key:       people.JobKey,
@@ -194,6 +195,12 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 				// Results taken as inputs are made upload-sized when a
 				// run's files would not fit inline.
 				Shrink: shrinker(files),
+			})),
+			// A finished video is a link the Sink downloads through
+			// safehttp.
+			catalog.XAI: people.Track(xai.New(xai.Config{
+				UserAgent: userAgent,
+				Key:       people.JobKey,
 			})),
 		},
 		Log:       log.With("component", "jobs"),

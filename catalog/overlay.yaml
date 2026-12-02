@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # What no API says about the models, laid over OpenRouter's catalogs and the
-# hand-written openai.yaml and gemini.yaml. The fields are explained in
-# docs/design.md, "Model catalog", and in internal/catalog/files.go.
+# hand-written openai.yaml, gemini.yaml and xai.yaml. The fields are
+# explained in docs/design.md, "Model catalog", and in
+# internal/catalog/files.go.
 #
 # A model's id is its OpenRouter id. A model OpenRouter does not carry gets an
 # id here. Every hand-written offer is listed under its model: names are not
@@ -501,8 +502,17 @@ models:
     family: {id: seedream, gen: "5", tier: lite, label: 5.0 Lite}
   bytedance-seed/seedream-4.5:
     family: {id: seedream, gen: "4.5", tier: std, label: "4.5"}
+  # SpaceXSI's own offer adds 1.5K and sends every picture of the run as a
+  # source of the edit, as OpenRouter's does.
   x-ai/grok-imagine-image-2.0:
     family: {id: grok-image, gen: "2", tier: std, label: "2.0"}
+    offers: [xai:grok-imagine-image-2.0]
+  # On SpaceXSI only, at half of 2.0's lowest price. OpenRouter does not
+  # carry it, so its id is framy's; superseded by 2.0, so it is outdated.
+  x-ai/grok-imagine-image:
+    name: Grok Imagine Image 1.0
+    family: {id: grok-image, gen: "1", tier: std, label: "1.0"}
+    offers: [xai:grok-imagine-image]
   qwen/qwen-image-3-pro:
     family: {id: qwen-image, gen: "3", tier: pro, label: 3 Pro}
   qwen/qwen-image-3:
@@ -702,6 +712,7 @@ models:
   # as the cheaper one from another vendor.
   x-ai/grok-imagine-video-1.5-lite:
     family: {id: grok-video, gen: "1.5", tier: lite, label: 1.5 Lite}
+    offers: [xai:grok-imagine-video-1.5-lite]
     featured: true
     free: true
 
@@ -849,15 +860,31 @@ models:
   tbc/mischief-1:
     references: {frame_required: true}
 
-  # Variants with nothing to add but their place in the picker.
+  # 1.5 takes 14 reference images at SpaceXSI (docs.grok.com video guide,
+  # 1 December 2026), which its own offer lists (catalog/xai.yaml);
+  # OpenRouter lists first_frame and last_frame only (Lite: first).
   x-ai/grok-imagine-video-1.5:
     family: {id: grok-video, gen: "1.5", tier: std, label: "1.5"}
-  # Seven reference images, by xAI and by OpenRouter's description; 1.5
-  # takes 14 at xAI (docs.grok.com video guide, 1 December 2026), but
-  # OpenRouter lists first_frame and last_frame only for 1.5 (Lite: first).
+    offers: [xai:grok-imagine-video-1.5]
+  # Seven reference images, by SpaceXSI and by OpenRouter's description,
+  # for a video of 10 s at most (SpaceXSI's reference-to-video guide).
   x-ai/grok-imagine-video:
-    family: {id: grok-video, gen: "1", tier: std, label: "1.0", keep: "takes 7 reference images, where 1.5 takes a first and a last frame through OpenRouter"}
-    references: {image: 7}
+    family: {id: grok-video, gen: "1", tier: std, label: "1.0", keep: "through OpenRouter it takes 7 reference images, where 1.5 takes a first and a last frame only (through SpaceXSI 1.5 takes 14)"}
+    offers: [xai:grok-imagine-video]
+    references: {image: 7, image_durations: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
+  # Video 1.0's edit and extension, on SpaceXSI only: models of their own in
+  # the picker, as the other editors are, each at its own endpoint. An edit
+  # keeps the source's length, up to 8.7 s at SpaceXSI (framy takes 8, the
+  # whole seconds it can check); an extension adds 2 to 10 s to a source of
+  # 2 to 15 s and brings back the whole clip, which may be billed whole.
+  x-ai/grok-imagine-video-edit:
+    name: Grok Imagine Video Edit
+    offers: [xai:grok-imagine-video/edits]
+    source_video: {required: true, max_seconds: 8, keeps_length: true}
+  x-ai/grok-imagine-video-extend:
+    name: Grok Imagine Video Extend
+    offers: [xai:grok-imagine-video/extensions]
+    source_video: {required: true, min_seconds: 2, max_seconds: 15, durations: [2, 3, 4, 5, 6, 7, 8, 9, 10]}
   # Up to 12 files: a reference video imitates motion and camera or is the
   # clip to change by the prompt. A sound needs an image or a video beside
   # it. Max takes text and images only.

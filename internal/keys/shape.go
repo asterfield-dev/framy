@@ -9,9 +9,13 @@ import (
 )
 
 // keyLike finds a token shaped like a provider key: OpenAI's sk-proj-…,
-// OpenRouter's sk-or-v1-…, any other sk-… and Gemini's AIza…. A key does not
-// start in the middle of a word, so "task-…" is not one.
-var keyLike = regexp.MustCompile(`(?:^|[^A-Za-z0-9_-])(sk-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{30,})`)
+// OpenRouter's sk-or-v1-…, any other sk-…, Gemini's AIza… and SpaceXSI's
+// xai-…. A key does not start in the middle of a word, so "task-…" is not
+// one. SpaceXSI's key is xai- and about 80 letters and digits, with no dash
+// or underscore, so a model id such as xai-grok-imagine-video-1.5 or a tag
+// such as xai-2026-12-02-release-notes, which break at the first dash, are
+// not taken for one.
+var keyLike = regexp.MustCompile(`(?:^|[^A-Za-z0-9_-])(sk-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{30,}|xai-[A-Za-z0-9]{40,})`)
 
 // LooksLikeKey reports whether any of the texts holds something shaped like a
 // provider key. The bot deletes such a message at once. A real key is random,
@@ -25,20 +29,27 @@ func LooksLikeKey(texts ...string) bool {
 
 // KeyIn finds the first thing in texts shaped like a provider key, as
 // LooksLikeKey does, and names the provider whose settings it belongs in:
-// OpenRouter for sk-or-…, Gemini for AIza…, OpenAI for any other sk-…. A key
+// OpenRouter for sk-or-…, Gemini for AIza…, SpaceXSI for xai-…, OpenAI for
+// any other sk-…. A key
 // of a provider framy takes no key of, Anthropic's sk-ant-…, has none, and
 // the settings open at the top.
 func KeyIn(texts ...string) (provider string, ok bool) {
 	for _, text := range texts {
 		for _, m := range keyLike.FindAllStringSubmatch(text, -1) {
 			body, sk := strings.CutPrefix(m[1], "sk-")
+			xai := false
 			if !sk {
+				body, xai = strings.CutPrefix(m[1], "xai-")
+			}
+			if !sk && !xai {
 				body = strings.TrimPrefix(m[1], "AIza")
 			}
 			if strings.IndexFunc(body, func(r rune) bool { return r >= '0' && r <= '9' || r >= 'A' && r <= 'Z' }) < 0 {
 				continue
 			}
 			switch {
+			case xai:
+				return catalog.XAI, true
 			case !sk:
 				return catalog.Gemini, true
 			case strings.HasPrefix(body, "or-"):
