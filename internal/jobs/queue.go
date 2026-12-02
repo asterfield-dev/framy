@@ -31,6 +31,9 @@ const (
 	QueueXAI             = "xai"
 	QueueOpenRouterImage = "openrouter_image"
 	QueueOpenRouterVideo = "openrouter_video"
+	// QueueOpenRouterSpeech holds the voices, which OpenRouter answers in
+	// one request with the audio itself (#111).
+	QueueOpenRouterSpeech = "openrouter_speech"
 )
 
 // StackQueue is the name of queue on stack (docs/design.md, Stacks): the
@@ -48,6 +51,8 @@ func QueueFor(provider string, kind catalog.Kind) string {
 	switch {
 	case provider == "openrouter" && kind == catalog.Video:
 		return QueueOpenRouterVideo
+	case provider == "openrouter" && kind == catalog.Speech:
+		return QueueOpenRouterSpeech
 	case provider == "openrouter":
 		return QueueOpenRouterImage
 	case provider == "gemini":
@@ -61,11 +66,12 @@ func QueueFor(provider string, kind catalog.Kind) string {
 // DefaultWorkers is how many jobs of each queue one process works at once. A
 // video job waits for the provider snoozed, not holding a worker.
 var DefaultWorkers = map[string]int{
-	QueueOpenAI:          4,
-	QueueGemini:          4,
-	QueueXAI:             4,
-	QueueOpenRouterImage: 8,
-	QueueOpenRouterVideo: 4,
+	QueueOpenAI:           4,
+	QueueGemini:           4,
+	QueueXAI:              4,
+	QueueOpenRouterImage:  8,
+	QueueOpenRouterVideo:  4,
+	QueueOpenRouterSpeech: 4,
 }
 
 // Timings. The image call's limit is the design's; River rescues a job whose

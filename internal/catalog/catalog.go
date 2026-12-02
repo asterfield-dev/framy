@@ -20,9 +20,25 @@ type Kind string
 const (
 	Image Kind = "image"
 	Video Kind = "video"
+	// Speech is a voice read from a text (docs/design.md, Voice). It runs
+	// on the site, the Mini App and the CLI; the Telegram bot and chats
+	// never offer it (OfKinds).
+	Speech Kind = "speech"
 )
 
-func (k Kind) valid() bool { return k == Image || k == Video }
+func (k Kind) valid() bool { return k == Image || k == Video || k == Speech }
+
+// OfKinds keeps the models of the given kinds, for a surface that runs only
+// those: the bot and the chats run images and videos and never a voice.
+func OfKinds(models []Model, kinds ...Kind) []Model {
+	out := make([]Model, 0, len(models))
+	for _, m := range models {
+		if slices.Contains(kinds, m.Kind) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
 
 // Providers a person can connect. An offer's id is "<provider>:<model id>".
 const (
@@ -423,7 +439,30 @@ type PriceHints struct {
 	// do not: HeyGen Video's are "Video Output (over 15 s)" on OpenRouter's
 	// page. Without it a long SKU stays a maybe.
 	Long *LongRate `json:"long,omitempty" yaml:"long"`
+	// Units says what a voice model's rates are per, by billable, where
+	// the shape of OpenRouter's two rates would read otherwise
+	// (speechPrices): Fish bills a UTF-8 byte of the text, so a Cyrillic
+	// letter costs two. Build writes them on the offer's prices.
+	Units map[string]string `json:"-" yaml:"units"`
+	// AudioTokensPerSecond is how many tokens a second of speech takes, for
+	// a voice model billed in audio tokens: Gemini's 25.
+	AudioTokensPerSecond float64 `json:"audio_tokens_per_second,omitempty" yaml:"audio_tokens_per_second"`
 }
+
+// Billables and units of a voice model's prices. OpenRouter lists a speech
+// model's rates as a prompt and a completion rate and does not say per
+// what (2 December 2026); its guide does: a character of the text for most,
+// a token of the text and of the audio for Gemini, a second of the audio
+// for Seed Audio. The sync writes them so (speechPrices), and the overlay
+// says otherwise where a maker bills another way (PriceHints.Units).
+const (
+	InputText     = "input_text"
+	OutputAudio   = "output_audio"
+	UnitCharacter = "character"
+	UnitByte      = "byte"
+	UnitToken     = "token"
+	UnitSecond    = "second"
+)
 
 // LongRate is when a video is billed at its long rate.
 type LongRate struct {
@@ -469,7 +508,36 @@ type Traits struct {
 	// Mark is the site's mark for the model where it is not its maker's
 	// (the overlay's mark), kept with the traits so it needs no column.
 	Mark string `json:"mark,omitempty"`
+	// Speaking is what the overlay knows of a voice model.
+	Speaking *Speaking `json:"speaking,omitempty"`
 }
+
+// Speaking is what the overlay knows of a text-to-speech model and no API
+// says (docs/design.md, Voice).
+type Speaking struct {
+	// Languages are those the model speaks, as BCP 47 primary language
+	// subtags (en, uk, yue), from the maker's own list: OpenRouter documents
+	// a languages field on its speech models and serves none (2 December
+	// 2026). Empty when the maker publishes no list.
+	Languages []string `json:"languages,omitempty" yaml:"languages"`
+	// LanguageFrom is how the model takes the language: LanguageText,
+	// LanguageVoice or LanguageSetting.
+	LanguageFrom string `json:"language_from,omitempty" yaml:"language_from"`
+	// MaxChars is the longest text one run takes, and MaxSeconds the
+	// longest voice it makes, where the maker caps them.
+	MaxChars   int     `json:"max_chars,omitempty" yaml:"max_chars"`
+	MaxSeconds float64 `json:"max_seconds,omitempty" yaml:"max_seconds"`
+}
+
+// How a voice model takes the language of its text.
+const (
+	// LanguageText: the model hears it in the words.
+	LanguageText = "text"
+	// LanguageVoice: each voice speaks its own language.
+	LanguageVoice = "voice"
+	// LanguageSetting: a setting of the request names it, beside the words.
+	LanguageSetting = "setting"
+)
 
 // Family is a model's place among its kin, for the picker: one row per
 // family with the variants inside, the outdated ones apart. The overlay

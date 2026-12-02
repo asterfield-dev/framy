@@ -437,7 +437,7 @@ func (s *Store) keep(ctx context.Context, j jobs.Job, i int, r jobs.Result) erro
 	case r.Data != nil:
 		a.ContentType = resultType(r.ContentType, r.Data)
 		s.noteType(j, r.ContentType, a.ContentType)
-		if err := s.checkType(a.ContentType); err != nil {
+		if err := checkType(j.Kind, a.ContentType); err != nil {
 			return err
 		}
 		a.Key = resultKey(s.cfg.Prefix, j, i, a.ContentType)
@@ -471,7 +471,7 @@ func (s *Store) keep(ctx context.Context, j jobs.Job, i int, r jobs.Result) erro
 		}
 		a.ContentType = resultType(declared, head)
 		s.noteType(j, declared, a.ContentType)
-		if err := s.checkType(a.ContentType); err != nil {
+		if err := checkType(j.Kind, a.ContentType); err != nil {
 			return err
 		}
 		a.Key = resultKey(s.cfg.Prefix, j, i, a.ContentType)
@@ -522,9 +522,10 @@ func (s *Store) thumbs(ctx context.Context) bool {
 // keepThumb makes the thumbnail of the result a as it is kept. A failure
 // never holds the result back: it is kept without one, and FillThumbs tries
 // again. An SVG gets none: ffmpeg does not draw one, and the file itself is
-// small and sharp at any size, so the site shows it as it is.
+// small and sharp at any size, so the site shows it as it is. A sound has no
+// picture to draw.
 func (s *Store) keepThumb(ctx context.Context, a Asset, fill func(dst string) error) *Thumb {
-	if a.ContentType == svgType || !s.thumbs(ctx) {
+	if a.ContentType == svgType || strings.HasPrefix(a.ContentType, "audio/") || !s.thumbs(ctx) {
 		return nil
 	}
 	t, err := s.makeThumb(ctx, a, fill)
@@ -607,6 +608,7 @@ func (s *Store) fillThumb(ctx context.Context) (found, made bool, err error) {
 		WHERE id = (
 			SELECT id FROM asset
 			WHERE kind IN ('result', 'joined') AND thumb_key IS NULL AND thumb_tries < $1 AND content_type <> 'image/svg+xml'
+			  AND content_type NOT LIKE 'audio/%'
 			ORDER BY thumb_tries, id DESC
 			LIMIT 1
 			FOR UPDATE SKIP LOCKED)
@@ -710,7 +712,15 @@ func (s *Store) putFile(ctx context.Context, a *Asset, path string) error {
 	return s.bucket.Put(ctx, a.Key, a.ContentType, f, n, a.SHA256)
 }
 
-func (s *Store) checkType(contentType string) error {
+// checkType refuses a result of a type its kind of run does not make: a
+// voice is a sound, and a picture or a video run makes no sound alone.
+func checkType(kind catalog.Kind, contentType string) error {
+	if kind == catalog.Speech {
+		if strings.HasPrefix(contentType, "audio/") {
+			return nil
+		}
+		return fmt.Errorf("the result is %q, not a sound", contentType)
+	}
 	if strings.HasPrefix(contentType, "image/") || strings.HasPrefix(contentType, "video/") {
 		return nil
 	}
@@ -1271,8 +1281,8 @@ func resultType(declared string, head []byte) string {
 	return http.DetectContentType(head)
 }
 
-// sniffType names the picture or video whose first bytes are head, of the
-// formats framy knows, or "".
+// sniffType names the picture, video or sound whose first bytes are head,
+// of the formats framy knows, or "".
 func sniffType(head []byte) string {
 	if f := media.Sniff(head); f != "" {
 		return "image/" + string(f)
@@ -1293,7 +1303,14 @@ func sniffType(head []byte) string {
 	case "image/gif", "video/webm":
 		return t
 	}
-	return ""
+	return audioTypes[media.SniffAudio(head)]
+}
+
+// audioTypes are the types of the sounds media.SniffAudio tells by their
+// demuxer. Raw PCM has no header to tell, and a voice in it is kept only
+// as the type its provider names.
+var audioTypes = map[string]string{
+	"mp3": "audio/mpeg", "wav": "audio/wav", "ogg": "audio/ogg", "flac": "audio/flac", "aac": "audio/aac",
 }
 
 // generic: a type that says nothing of what the file is.
@@ -1321,7 +1338,7 @@ func resultKey(prefix string, j jobs.Job, i int, contentType string) string {
 var exts = map[string]string{
 	"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/avif": ".avif", "image/heif": ".heic",
 	gifType: ".gif", svgType: ".svg", "video/mp4": ".mp4", "video/webm": ".webm", "video/quicktime": ".mov",
-	"audio/mpeg": ".mp3", "audio/wav": ".wav",
+	"audio/mpeg": ".mp3", "audio/wav": ".wav", "audio/ogg": ".ogg", "audio/flac": ".flac", "audio/aac": ".aac",
 }
 
 // svgType is a vector picture: Recraft's vector models draw one.

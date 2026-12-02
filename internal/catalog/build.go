@@ -100,6 +100,7 @@ func BuildAfter(prior []Model, up Upstream, files Files, now time.Time) Snapshot
 		if h := m.Traits.Price; h != nil {
 			checkPrice(id, *h, offers, warn)
 		}
+		checkSpeech(id, kind, o.Models[id], offers, warn)
 		for _, name := range slices.Sorted(maps.Keys(o.Models[id].Passthrough)) {
 			if !slices.ContainsFunc(offers, func(of Offer) bool { _, ok := of.Params[name]; return ok }) {
 				warn("model %s: no offer accepts the pass-through setting %s", id, name)
@@ -247,6 +248,7 @@ func describe(id string, kind Kind, offers []Offer, ov ModelOverlay, makerNames 
 			Deprecated:  ov.Deprecated,
 			ShortID:     cmp.Or(ov.ShortID, defaultShortID(id)),
 			Mark:        ov.Mark,
+			Speaking:    ov.Speaking,
 		},
 	}
 	if ov.Family != nil {
@@ -300,9 +302,26 @@ func hiddenBy(id string, o Overlay) string {
 	return ""
 }
 
-// applyOverlay removes the excluded values and adds the values of the
-// pass-through settings the offer accepts, on the offer and on each route.
+// applyOverlay keeps an OpenRouter offer to the upstreams the overlay
+// names, writes a voice model's units on its prices, removes the excluded
+// values and adds the values of the pass-through settings the offer
+// accepts, on the offer and on each route.
 func applyOverlay(offer Offer, ov ModelOverlay) Offer {
+	if len(ov.Upstreams) > 0 && offer.Provider == OpenRouter {
+		offer.Routes = slices.DeleteFunc(slices.Clone(offer.Routes), func(r Route) bool { return !slices.Contains(ov.Upstreams, r.Provider) })
+	}
+	if h := ov.Price; h != nil && len(h.Units) > 0 && offer.Kind == Speech {
+		offer.Routes = slices.Clone(offer.Routes)
+		for i := range offer.Routes {
+			prices := slices.Clone(offer.Routes[i].Prices)
+			for j, p := range prices {
+				if unit, ok := h.Units[p.Billable]; ok {
+					prices[j].Unit = unit
+				}
+			}
+			offer.Routes[i].Prices = prices
+		}
+	}
 	if len(ov.Exclude) == 0 && len(ov.Passthrough) == 0 {
 		return offer
 	}
@@ -578,5 +597,47 @@ func checkPrice(model string, h PriceHints, offers []Offer, warn func(string, ..
 				warn("model %s: price.sizes.%s.%s, but no offer has that aspect ratio", model, res, ratio)
 			}
 		}
+	}
+}
+
+// checkSpeech warns when the overlay's voice entries do not fit the model:
+// what a voice model speaks or is billed in, on a model that is not one; an
+// upstream the overlay keeps that no offer has, which leaves the offer with
+// no route; a unit for a billable no offer bills; and audio tokens with no
+// count of them per second, which leaves the price unknown.
+func checkSpeech(model string, kind Kind, ov ModelOverlay, offers []Offer, warn func(string, ...any)) {
+	h := ov.Price
+	if kind != Speech {
+		if ov.Speaking != nil {
+			warn("model %s: speaking is set, but it is a %s model", model, kind)
+		}
+		if h != nil && (len(h.Units) > 0 || h.AudioTokensPerSecond > 0) {
+			warn("model %s: price.units or price.audio_tokens_per_second, but it is a %s model", model, kind)
+		}
+		return
+	}
+	for _, tag := range ov.Upstreams {
+		if !slices.ContainsFunc(offers, func(of Offer) bool {
+			return of.Provider == OpenRouter && slices.ContainsFunc(of.Routes, func(r Route) bool { return r.Provider == tag })
+		}) {
+			warn("model %s: upstreams keeps %s, which no OpenRouter route of it is", model, tag)
+		}
+	}
+	bills := func(billable, unit string) bool {
+		return slices.ContainsFunc(offers, func(of Offer) bool {
+			return slices.ContainsFunc(of.Routes, func(r Route) bool {
+				return slices.ContainsFunc(r.Prices, func(p Price) bool { return p.Billable == billable && (unit == "" || p.Unit == unit) })
+			})
+		})
+	}
+	if h != nil {
+		for _, billable := range slices.Sorted(maps.Keys(h.Units)) {
+			if !bills(billable, "") {
+				warn("model %s: price.units.%s, but no offer bills it", model, billable)
+			}
+		}
+	}
+	if bills(OutputAudio, UnitToken) && (h == nil || h.AudioTokensPerSecond <= 0) {
+		warn("model %s: bills the audio in tokens; say how many a second takes in price.audio_tokens_per_second", model)
 	}
 }

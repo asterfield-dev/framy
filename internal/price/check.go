@@ -39,7 +39,7 @@ func Check(snap catalog.Snapshot) []string {
 			}
 			for _, r := range of.Routes {
 				for _, p := range r.Prices {
-					if _, skipped := hints.Skip[p.Billable]; !skipped && !knownLine(p.Billable, p.Unit) {
+					if _, skipped := hints.Skip[p.Billable]; !skipped && !knownLine(of.Kind, p.Billable, p.Unit) {
 						out = append(out, fmt.Sprintf("price: %s bills %s per %s, which the estimate does not read", of.ID, p.Billable, p.Unit))
 					}
 				}

@@ -224,6 +224,12 @@ type Provider interface {
 
 // Submission is what a paid request returned.
 type Submission struct {
+	// ProviderJobID is the provider's id of the run, kept on the job: what
+	// Poll asks about, or, beside an Outcome, the id the run's charge is
+	// read by. A voice through OpenRouter answers with the audio alone and
+	// an X-Generation-Id; its adapter (#111) returns that id here and reads
+	// the charge from GET /api/v1/generation?id= for Outcome.CostUSD,
+	// leaving it nil, and the estimate standing, when that has no answer yet.
 	ProviderJobID string
 	Outcome       *Outcome
 }

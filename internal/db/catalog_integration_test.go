@@ -251,3 +251,56 @@ func TestCatalogLeavesUnchangedRowsAlone(t *testing.T) {
 		t.Fatalf("offer updated %v, fetched %v, %v", offerUpdated, fetched, err)
 	}
 }
+
+// A voice is a model of the catalog like any other: kept with what it
+// speaks and how it is billed, and disabled, not deleted, when the sync
+// stops seeing it (migration 042 lets the kind in).
+func TestCatalogKeepsAVoiceAndDisablesItWhenItLeaves(t *testing.T) {
+	store := catalogStore(t)
+	ctx := context.Background()
+	t0 := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	fish := orOffer("fish-audio/s2.1-pro", catalog.Speech)
+	fish.Params = map[string]catalog.Param{"voice": {Type: catalog.Text}, "speed": {Type: catalog.Range}}
+	fish.Routes = []catalog.Route{{Provider: "fish-audio", Prices: []catalog.Price{{Billable: catalog.InputText, Unit: catalog.UnitByte, CostUSD: 0.000015}}}}
+	voice := model("fish-audio/s2.1-pro", fish)
+	voice.Traits.Speaking = &catalog.Speaking{Languages: []string{"en", "ru", "uk"}, LanguageFrom: catalog.LanguageText, MaxChars: 10000}
+	voice.Traits.Price = &catalog.PriceHints{AudioTokensPerSecond: 25}
+	if _, err := store.SaveCatalog(ctx, catalog.Snapshot{Models: []catalog.Model{nanoBanana(), voice}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	m, of, err := store.Offer(ctx, fish.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Kind != catalog.Speech || of.Kind != catalog.Speech {
+		t.Fatalf("kinds %s and %s", m.Kind, of.Kind)
+	}
+	if !reflect.DeepEqual(m.Traits.Speaking, voice.Traits.Speaking) {
+		t.Fatalf("speaking did not survive the round trip: %+v", m.Traits.Speaking)
+	}
+	if p := m.Traits.Price; p == nil || p.AudioTokensPerSecond != 25 {
+		t.Fatalf("price hints did not survive the round trip: %+v", p)
+	}
+	if !reflect.DeepEqual(of.Routes, fish.Routes) {
+		t.Fatalf("routes did not survive the round trip: %+v", of.Routes)
+	}
+
+	saved, err := store.SaveCatalog(ctx, catalog.Snapshot{Models: []catalog.Model{nanoBanana()}}, t0.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(saved.Disabled, []string{fish.ID}) {
+		t.Fatalf("saved = %+v", saved)
+	}
+	var kind string
+	var off *time.Time
+	if err := store.pool.QueryRow(ctx, `SELECT kind, disabled_at FROM catalog_model WHERE id = $1`, voice.ID).Scan(&kind, &off); err != nil {
+		t.Fatal(err)
+	}
+	if kind != "speech" || off == nil {
+		t.Fatalf("the voice's row: kind %q, disabled_at %v", kind, off)
+	}
+	if _, _, err := store.Offer(ctx, fish.ID); !errors.Is(err, ErrNoOffer) {
+		t.Fatalf("a voice that left is offered: %v", err)
+	}
+}

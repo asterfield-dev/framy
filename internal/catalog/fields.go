@@ -1222,7 +1222,9 @@ func Jobs(of Offer, count int) []int {
 // offer cannot send now (OfferFields.Unsendable).
 func (v Vocabulary) Unmapped(snap Snapshot) (unmapped, unsendable []string) {
 	for _, m := range snap.Models {
-		if !m.Shown() {
+		// The agent API runs no voice yet: the fields of a voice come with
+		// it (#117).
+		if !m.Shown() || m.Kind == Speech {
 			continue
 		}
 		for _, of := range m.Offers {

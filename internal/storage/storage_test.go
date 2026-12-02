@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/jobs"
 )
 
@@ -36,9 +37,39 @@ func TestResultType(t *testing.T) {
 		{"none, an mp4", "", mp4, "video/mp4"},
 		{"generic, a quicktime", "binary/octet-stream", mov, "video/quicktime"},
 		{"none, text", "", []byte("hello"), "text/plain; charset=utf-8"},
+		// A voice comes in one of these, often with a generic type.
+		{"generic, an mp3", "application/octet-stream", []byte("ID3\x04\x00\x00\x00\x00\x00\x00"), "audio/mpeg"},
+		{"generic, an mp3 frame", "", []byte("\xff\xfb\x90\x64\x00"), "audio/mpeg"},
+		{"a wav called mpeg", "audio/mpeg", []byte("RIFF\x24\x00\x00\x00WAVEfmt "), "audio/wav"},
+		{"generic, an ogg", "", []byte("OggS\x00\x02\x00\x00"), "audio/ogg"},
+		{"generic, a flac", "", []byte("fLaC\x00\x00\x00\x22"), "audio/flac"},
+		{"declared pcm, bytes unknown", "audio/pcm", []byte("\x01\x00\xfe\xff\x10\x00"), "audio/pcm"},
 	} {
 		if got := resultType(c.declared, c.head); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// A voice is kept only as a sound, and a picture or a video run only as a
+// picture or a video.
+func TestCheckType(t *testing.T) {
+	for _, c := range []struct {
+		kind        catalog.Kind
+		contentType string
+		ok          bool
+	}{
+		{catalog.Speech, "audio/mpeg", true},
+		{catalog.Speech, "audio/wav", true},
+		{catalog.Speech, "image/png", false},
+		{catalog.Speech, "application/octet-stream", false},
+		{catalog.Image, "image/png", true},
+		{catalog.Image, "audio/mpeg", false},
+		{catalog.Video, "video/mp4", true},
+		{catalog.Video, "audio/wav", false},
+	} {
+		if err := checkType(c.kind, c.contentType); (err == nil) != c.ok {
+			t.Errorf("%s %s: %v", c.kind, c.contentType, err)
 		}
 	}
 }
@@ -57,7 +88,7 @@ func TestDisposition(t *testing.T) {
 }
 
 func TestExt(t *testing.T) {
-	for ct, want := range map[string]string{"image/jpeg": ".jpg", "image/png": ".png", "video/mp4": ".mp4", "application/x-thing": ".bin"} {
+	for ct, want := range map[string]string{"image/jpeg": ".jpg", "image/png": ".png", "video/mp4": ".mp4", "audio/mpeg": ".mp3", "audio/wav": ".wav", "audio/ogg": ".ogg", "application/x-thing": ".bin"} {
 		if got := ext(ct); got != want {
 			t.Errorf("ext(%q) = %q", ct, got)
 		}

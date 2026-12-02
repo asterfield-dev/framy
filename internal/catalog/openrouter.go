@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -26,9 +28,12 @@ const maxBody = 8 << 20
 //   - /images/models, and /images/models/{id}/endpoints for each image model,
 //     which holds the exact price of every upstream route;
 //   - /videos/models, with the parameters and pricing_skus of every video model;
+//   - /audio/speech/models, with the parameters of every voice model and of
+//     each of its upstreams;
 //   - /models, the only one that carries expiration_date;
 //   - /models/{id}/endpoints for every model, the only one that carries a
-//     discount off the listed price (pricing.discount, per upstream).
+//     discount off the listed price (pricing.discount, per upstream), and
+//     a voice model's rates per upstream.
 type OpenRouterSource struct {
 	Base      string
 	HTTP      *http.Client
@@ -89,16 +94,125 @@ type orEndpoints struct {
 }
 
 // orModelEndpoints is the answer of /models/{id}/endpoints. Its tag is the
-// provider_slug of the Images API's endpoints.
+// provider_slug of the Images API's endpoints, and of the speech API's.
 type orModelEndpoints struct {
 	Data struct {
 		Endpoints []struct {
 			Tag     string `json:"tag"`
 			Pricing struct {
 				Discount float64 `json:"discount"`
+				// Prompt and Completion are a voice model's rates, read
+				// only for one (speechPrices).
+				Prompt     orAmount `json:"prompt"`
+				Completion orAmount `json:"completion"`
 			} `json:"pricing"`
 		} `json:"endpoints"`
 	} `json:"data"`
+}
+
+// orAmount is a rate OpenRouter writes as a decimal string, "0.000015".
+// One that is not a number is no rate: it never fails the answer around
+// it, which carries the discounts of every kind.
+type orAmount struct {
+	USD float64
+	OK  bool
+}
+
+func (a *orAmount) UnmarshalJSON(b []byte) error {
+	var v any
+	if json.Unmarshal(b, &v) != nil {
+		return nil
+	}
+	var f float64
+	var err error
+	switch x := v.(type) {
+	case string:
+		f, err = strconv.ParseFloat(strings.TrimSpace(x), 64)
+	case float64:
+		f = x
+	default:
+		return nil
+	}
+	if err == nil && f >= 0 && !math.IsInf(f, 0) && !math.IsNaN(f) {
+		*a = orAmount{USD: f, OK: true}
+	}
+	return nil
+}
+
+// orSpeechModel is an entry of /audio/speech/models: the model's settings,
+// the kinds of input it takes, and the same for each upstream that serves
+// it, whose provider_slug is the tag of /models/{id}/endpoints.
+type orSpeechModel struct {
+	ID               string             `json:"id"`
+	Name             string             `json:"name"`
+	Description      string             `json:"description"`
+	Created          int64              `json:"created"`
+	InputModalities  []orSpeechModality `json:"input_modalities"`
+	OutputModalities []orSpeechModality `json:"output_modalities"`
+	Endpoints        []struct {
+		ProviderSlug     string             `json:"provider_slug"`
+		OutputModalities []orSpeechModality `json:"output_modalities"`
+	} `json:"endpoints"`
+}
+
+type orSpeechModality struct {
+	Type                string           `json:"type"`
+	SupportedParameters map[string]Param `json:"supported_parameters"`
+}
+
+// params are the settings of the speech output. OpenRouter calls a setting
+// it does not enumerate "unknown", as the instructions and Fish's voice ids:
+// a text, here.
+func speechParams(out []orSpeechModality) map[string]Param {
+	for _, o := range out {
+		if o.Type != "speech" {
+			continue
+		}
+		params := make(map[string]Param, len(o.SupportedParameters))
+		for name, p := range o.SupportedParameters {
+			if p.Type == "unknown" {
+				p = Param{Type: Text}
+			}
+			params[name] = p
+		}
+		return params
+	}
+	return nil
+}
+
+func (m orSpeechModel) inputs() []string {
+	var out []string
+	for _, in := range m.InputModalities {
+		if in.Type != "" && !slices.Contains(out, in.Type) {
+			out = append(out, in.Type)
+		}
+	}
+	return out
+}
+
+// speechPrices are a voice upstream's rates as price lines. OpenRouter
+// lists a prompt and a completion rate and does not say per what; its text
+// to speech guide does (2 December 2026): a rate of the prompt alone is per
+// character of the text, as most models bill; of the completion alone, per
+// second of the audio, as Seed Audio bills; both, per token of the text and
+// of the audio, as Gemini bills. The overlay says otherwise where a maker
+// bills another way (PriceHints.Units), as Fish bills UTF-8 bytes. A rate
+// that is zero bills nothing; a route with no line has no price, which the
+// estimate never takes for free.
+func speechPrices(prompt, completion orAmount) []Price {
+	in, out := prompt.OK && prompt.USD > 0, completion.OK && completion.USD > 0
+	switch {
+	case in && out:
+		return []Price{
+			{Billable: InputText, Unit: UnitToken, CostUSD: prompt.USD},
+			{Billable: OutputAudio, Unit: UnitToken, CostUSD: completion.USD},
+		}
+	case in:
+		return []Price{{Billable: InputText, Unit: UnitCharacter, CostUSD: prompt.USD}}
+	case out:
+		return []Price{{Billable: OutputAudio, Unit: UnitSecond, CostUSD: completion.USD}}
+	}
+	return nil
 }
 
 type orVideoModel struct {
@@ -159,7 +273,7 @@ func (m orModel) zeroPriced() bool {
 // changes on one model keeps that model as it was and refreshes the rest.
 func (s *OpenRouterSource) Fetch(ctx context.Context) (Upstream, error) {
 	up := Upstream{Why: map[string]string{}}
-	models, badMeta, err := listOf[orModel](ctx, s, "/models?output_modalities=image,video", &up)
+	models, badMeta, err := listOf[orModel](ctx, s, "/models?output_modalities=image,video,speech", &up)
 	if err != nil {
 		return Upstream{}, err
 	}
@@ -175,9 +289,13 @@ func (s *OpenRouterSource) Fetch(ctx context.Context) (Upstream, error) {
 	if err != nil {
 		return Upstream{}, err
 	}
-	if len(images) == 0 || len(videos) == 0 {
+	voices, badVoices, err := listOf[orSpeechModel](ctx, s, "/audio/speech/models", &up)
+	if err != nil {
+		return Upstream{}, err
+	}
+	if len(images) == 0 || len(videos) == 0 || len(voices) == 0 {
 		// An empty list is an outage, not every model leaving at once.
-		return Upstream{}, fmt.Errorf("openrouter catalog: %d image and %d video models listed", len(images), len(videos))
+		return Upstream{}, fmt.Errorf("openrouter catalog: %d image, %d video and %d speech models listed", len(images), len(videos), len(voices))
 	}
 	// A model whose entry in /models did not decode lacks its input kinds
 	// and its shutdown day: it is kept as it was too.
@@ -188,7 +306,7 @@ func (s *OpenRouterSource) Fetch(ctx context.Context) (Upstream, error) {
 		}
 		up.Why[id] = why.Error()
 	}
-	for _, bad := range []map[string]error{badImages, badVideos} {
+	for _, bad := range []map[string]error{badImages, badVideos, badVoices} {
 		for _, model := range slices.Sorted(maps.Keys(bad)) {
 			keep(model, bad[model])
 		}
@@ -201,6 +319,13 @@ func (s *OpenRouterSource) Fetch(ctx context.Context) (Upstream, error) {
 		return false
 	})
 	videos = slices.DeleteFunc(videos, func(m orVideoModel) bool {
+		if err, bad := badMeta[m.ID]; bad {
+			keep(m.ID, err)
+			return true
+		}
+		return false
+	})
+	voices = slices.DeleteFunc(voices, func(m orSpeechModel) bool {
 		if err, bad := badMeta[m.ID]; bad {
 			keep(m.ID, err)
 			return true
@@ -221,12 +346,20 @@ func (s *OpenRouterSource) Fetch(ctx context.Context) (Upstream, error) {
 	for _, m := range videos {
 		ids = append(ids, m.ID)
 	}
-	discounts := s.discounts(ctx, ids)
+	for _, m := range voices {
+		ids = append(ids, m.ID)
+	}
+	upstreams := s.upstreams(ctx, ids)
+	discounts := make(map[string]discount, len(upstreams))
+	for id, u := range upstreams {
+		discounts[id] = u.discount()
+	}
 	now := time.Now
 	if s.Now != nil {
 		now = s.Now
 	}
-	frees := s.freeVariants(ctx, images, meta, now())
+	frees := s.freeVariants(ctx, imageIDs(images), meta, now())
+	freeVoices := s.freeVariants(ctx, voiceIDs(voices), meta, now())
 
 	for _, m := range images {
 		id := OfferID(OpenRouter, m.ID)
@@ -276,7 +409,58 @@ func (s *OpenRouterSource) Fetch(ctx context.Context) (Upstream, error) {
 			Created:   unixTime(m.Created),
 		})
 	}
+	for _, m := range voices {
+		// A voice's rates come only from its endpoints: one whose answer
+		// failed keeps the price it had, rather than running unpriced.
+		u, ok := upstreams[m.ID]
+		if !ok {
+			keep(m.ID, fmt.Errorf("openrouter /models/%s/endpoints: not read, so its rates are not known", m.ID))
+			continue
+		}
+		var routes []Route
+		for _, ep := range m.Endpoints {
+			at := u.at(ep.ProviderSlug)
+			routes = append(routes, Route{
+				Provider: ep.ProviderSlug,
+				Params:   speechParams(ep.OutputModalities),
+				Prices:   speechPrices(at.prompt, at.completion),
+			})
+		}
+		up.Offers = append(up.Offers, Offer{
+			ID:              OfferID(OpenRouter, m.ID),
+			Provider:        OpenRouter,
+			ProviderModelID: m.ID,
+			Kind:            Speech,
+			Name:            m.Name,
+			Description:     m.Description,
+			InputModalities: m.inputs(),
+			Params:          speechParams(m.OutputModalities),
+			// A voice's rate is what OpenRouter charges, its discount taken
+			// off already: Simba 3.5's $11.25 a million characters is
+			// Speechify's $15 less the 25% its endpoint names (2 December
+			// 2026). Taking it off again would put the estimate low.
+			Routes:    freeVoices[m.ID].apply(routes),
+			ExpiresOn: expiration(meta[m.ID].ExpirationDate),
+			Created:   unixTime(m.Created),
+		})
+	}
 	return up, nil
+}
+
+func imageIDs(images []orImageModel) []string {
+	out := make([]string, len(images))
+	for i, m := range images {
+		out[i] = m.ID
+	}
+	return out
+}
+
+func voiceIDs(voices []orSpeechModel) []string {
+	out := make([]string, len(voices))
+	for i, m := range voices {
+		out[i] = m.ID
+	}
+	return out
 }
 
 // unixTime is a time OpenRouter gives in seconds, zero for none.
@@ -422,15 +606,67 @@ func (d discount) apply(routes []Route) []Route {
 	return out
 }
 
-// discounts reads the discount of every model, a few at a time. A model whose
-// answer fails is left out of the map, and its offers are saved with no
-// discount: the price then errs on the dear side until the next sync, which
-// is better than failing the sync for a figure that only lowers prices.
-func (s *OpenRouterSource) discounts(ctx context.Context, ids []string) map[string]discount {
+// upstream is what /models/{id}/endpoints says of one upstream of a model:
+// its discount, and a voice model's two rates.
+type upstream struct {
+	discount           float64
+	prompt, completion orAmount
+}
+
+// upstreams is the answer of /models/{id}/endpoints for one model, by tag.
+type upstreams map[string]upstream
+
+// at is the upstream of a voice model's route. The speech API and
+// /models/{id}/endpoints name one upstream two ways at times: Mistral's
+// route is mistral/eu in the one and mistral/zdr in the other (2 December
+// 2026). A tag not found is matched by the provider before the slash, the
+// dearest of those, so the price errs on the dear side; none, no rates.
+func (u upstreams) at(tag string) upstream {
+	if at, ok := u[tag]; ok {
+		return at
+	}
+	base, _, _ := strings.Cut(tag, "/")
+	var out upstream
+	seen := false
+	for _, other := range slices.Sorted(maps.Keys(u)) {
+		if b, _, _ := strings.Cut(other, "/"); b != base {
+			continue
+		}
+		at := u[other]
+		out.prompt, out.completion = dearer(out.prompt, at.prompt, seen), dearer(out.completion, at.completion, seen)
+		if seen {
+			out.discount = min(out.discount, at.discount)
+		} else {
+			out.discount = at.discount
+		}
+		seen = true
+	}
+	return out
+}
+
+// discount is the discount of each upstream.
+func (u upstreams) discount() discount {
+	if u == nil {
+		return nil
+	}
+	d := make(discount, len(u))
+	for tag, at := range u {
+		d[tag] = at.discount
+	}
+	return d
+}
+
+// upstreams reads /models/{id}/endpoints of every model, a few at a time. A
+// model whose answer fails is left out of the map. Its image and video
+// offers are saved with no discount: the price then errs on the dear side
+// until the next sync, which is better than failing the sync for a figure
+// that only lowers prices. A voice offer has its rates only there, so the
+// fetch keeps it as it was (Fetch).
+func (s *OpenRouterSource) upstreams(ctx context.Context, ids []string) map[string]upstreams {
 	parallel := max(s.Parallel, 1)
 	var (
 		mu    sync.Mutex
-		out   = make(map[string]discount, len(ids))
+		out   = make(map[string]upstreams, len(ids))
 		wg    sync.WaitGroup
 		slots = make(chan struct{}, parallel)
 	)
@@ -442,23 +678,45 @@ func (s *OpenRouterSource) discounts(ctx context.Context, ids []string) map[stri
 			if err := s.get(ctx, "/models/"+escapeID(id)+"/endpoints", &e); err != nil {
 				return
 			}
-			d := discount{}
+			u := upstreams{}
 			for _, ep := range e.Data.Endpoints {
 				v := ep.Pricing.Discount
 				if !Discounted(v) {
 					v = 0
 				}
-				if cur, seen := d[ep.Tag]; !seen || v < cur {
-					d[ep.Tag] = v
+				// Two endpoints of one tag: the smaller discount and the
+				// dearer rates, so the price errs on the dear side.
+				cur, seen := u[ep.Tag]
+				if seen {
+					v = min(v, cur.discount)
+				}
+				u[ep.Tag] = upstream{
+					discount:   v,
+					prompt:     dearer(cur.prompt, ep.Pricing.Prompt, seen),
+					completion: dearer(cur.completion, ep.Pricing.Completion, seen),
 				}
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			out[id] = d
+			out[id] = u
 		})
 	}
 	wg.Wait()
 	return out
+}
+
+// dearer is the higher of two rates, or b alone when a was not seen. A rate
+// that was not read beside one that was is not known.
+func dearer(a, b orAmount, seen bool) orAmount {
+	switch {
+	case !seen:
+		return b
+	case !a.OK || !b.OK:
+		return orAmount{}
+	case b.USD > a.USD:
+		return b
+	}
+	return a
 }
 
 // freeAt is an image model's free variant and the upstreams that serve it,
@@ -483,16 +741,18 @@ func (f freeAt) apply(routes []Route) []Route {
 	return out
 }
 
-// freeVariants finds the image models OpenRouter also lists at no price, as
-// "<id>:free" on /models, and which upstreams serve them. The Images API does
-// not list a free variant, so /models/<id>:free/endpoints names the
-// upstream. One whose price is not zero, that has left by now, or whose
-// endpoints cannot be read is left out: a run then goes to the paid route,
-// at the price the estimate showed.
-func (s *OpenRouterSource) freeVariants(ctx context.Context, images []orImageModel, meta map[string]orModel, now time.Time) map[string]freeAt {
+// freeVariants finds the image and voice models OpenRouter also lists at no
+// price, as "<id>:free" on /models, and which upstreams serve them. Neither
+// the Images API nor the speech API lists a free variant, so
+// /models/<id>:free/endpoints names the upstream. One whose price is not
+// zero, that has left by now, or whose endpoints cannot be read is left
+// out: a run then goes to the paid route, at the price the estimate showed.
+// A free id of another name, as Fish's s2.1-pro-free:free, is no variant of
+// a listed model and is not read.
+func (s *OpenRouterSource) freeVariants(ctx context.Context, ids []string, meta map[string]orModel, now time.Time) map[string]freeAt {
 	out := map[string]freeAt{}
-	for _, m := range images {
-		fm, ok := meta[m.ID+freeSuffix]
+	for _, id := range ids {
+		fm, ok := meta[id+freeSuffix]
 		if !ok || !fm.zeroPriced() {
 			continue
 		}
@@ -514,7 +774,7 @@ func (s *OpenRouterSource) freeVariants(ctx context.Context, images []orImageMod
 			}
 		}
 		if len(tags) > 0 {
-			out[m.ID] = freeAt{variant: v, tags: tags}
+			out[id] = freeAt{variant: v, tags: tags}
 		}
 	}
 	return out

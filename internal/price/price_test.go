@@ -3,10 +3,12 @@ package price
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -32,10 +34,31 @@ var (
 func fixtureCatalog(t *testing.T) catalog.Snapshot {
 	t.Helper()
 	snapOnce.Do(func() {
-		listing := map[string]string{"/api/v1/models": "models.json", "/api/v1/images/models": "images.json", "/api/v1/videos/models": "videos.json"}
+		listing := map[string]string{
+			"/api/v1/models":              "models.json",
+			"/api/v1/images/models":       "images.json",
+			"/api/v1/videos/models":       "videos.json",
+			"/api/v1/audio/speech/models": "speech.json",
+		}
+		voices := map[string]bool{}
+		if snapErr = speechIDs(voices); snapErr != nil {
+			return
+		}
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if name, ok := listing[r.URL.Path]; ok {
 				http.ServeFile(w, r, filepath.Join(fixtures, name))
+				return
+			}
+			// The endpoints of the voices only, which carry their rates: the
+			// tests of the videos price them at their list rates.
+			if rest, ok := strings.CutPrefix(r.URL.Path, "/api/v1/models/"); ok {
+				id, _ := strings.CutSuffix(rest, "/endpoints")
+				name := filepath.Join(fixtures, "model-endpoints", strings.NewReplacer("/", "_", ":", "_").Replace(id)+".json")
+				if _, err := os.Stat(name); err != nil || !voices[strings.TrimSuffix(id, ":free")] {
+					http.NotFound(w, r)
+					return
+				}
+				http.ServeFile(w, r, name)
 				return
 			}
 			id, ok := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/images/models/"), "/endpoints")
@@ -61,6 +84,26 @@ func fixtureCatalog(t *testing.T) catalog.Snapshot {
 		t.Fatal(snapErr)
 	}
 	return snap
+}
+
+// speechIDs adds the ids of the voice models of the fixture to ids.
+func speechIDs(ids map[string]bool) error {
+	b, err := os.ReadFile(filepath.Join(fixtures, "speech.json"))
+	if err != nil {
+		return err
+	}
+	var list struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(b, &list); err != nil {
+		return err
+	}
+	for _, m := range list.Data {
+		ids[m.ID] = true
+	}
+	return nil
 }
 
 func offer(t *testing.T, id string) (catalog.Model, catalog.Offer) {

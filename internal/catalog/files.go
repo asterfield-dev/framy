@@ -141,6 +141,12 @@ type ModelOverlay struct {
 	// internal/web/app/logos/<mark>.svg, where it is not its maker's: Muse's
 	// own, or Hugging Face's for an open-weight model whose maker has none.
 	Mark string `yaml:"mark"`
+	// Speaking is what a voice model speaks and how much it takes.
+	Speaking *Speaking `yaml:"speaking"`
+	// Upstreams keeps an OpenRouter offer to the routes of these upstreams,
+	// by OpenRouter's tag: Kokoro runs on DeepInfra, where Together asks
+	// four times as much. A run then goes only there.
+	Upstreams []string `yaml:"upstreams"`
 }
 
 // descriptorFile is catalog/<provider>.yaml.
@@ -255,7 +261,7 @@ func (d descriptorFile) offers(file string) ([]Offer, error) {
 		}
 		seen[m.ID] = true
 		if !m.Kind.valid() {
-			return nil, fmt.Errorf("%s: model %s: kind must be image or video", file, m.ID)
+			return nil, fmt.Errorf("%s: model %s: kind must be image, video or speech", file, m.ID)
 		}
 		if m.Name == "" {
 			return nil, fmt.Errorf("%s: model %s has no name", file, m.ID)
@@ -435,6 +441,16 @@ func (f Files) validate() error {
 		if err := m.Price.validate(); err != nil {
 			return fmt.Errorf("overlay: model %s: %w", id, err)
 		}
+		if err := m.Speaking.validate(); err != nil {
+			return fmt.Errorf("overlay: model %s: %w", id, err)
+		}
+		seen := map[string]bool{}
+		for _, tag := range m.Upstreams {
+			if strings.TrimSpace(tag) == "" || seen[tag] {
+				return fmt.Errorf("overlay: model %s: upstreams lists an empty or a repeated tag", id)
+			}
+			seen[tag] = true
+		}
 	}
 	for _, offer := range f.Offers {
 		if _, ok := owner[offer.ID]; !ok {
@@ -606,8 +622,16 @@ func (h *PriceHints) validate() error {
 	if h == nil {
 		return nil
 	}
-	if len(h.Tokens) == 0 && len(h.OpenAITokens) == 0 && len(h.OpenAITokenFactor) == 0 && h.OpenAIInputPatches == 0 && h.InputTokensPerMP == 0 && len(h.Variants) == 0 && len(h.Skip) == 0 && h.From == "" && h.FreeImages == 0 && len(h.Sizes) == 0 && h.ClipMinSeconds == 0 && len(h.Unlisted) == 0 && h.Long == nil {
+	if len(h.Tokens) == 0 && len(h.OpenAITokens) == 0 && len(h.OpenAITokenFactor) == 0 && h.OpenAIInputPatches == 0 && h.InputTokensPerMP == 0 && len(h.Variants) == 0 && len(h.Skip) == 0 && h.From == "" && h.FreeImages == 0 && len(h.Sizes) == 0 && h.ClipMinSeconds == 0 && len(h.Unlisted) == 0 && h.Long == nil && len(h.Units) == 0 && h.AudioTokensPerSecond == 0 {
 		return errors.New("price says nothing")
+	}
+	for billable, unit := range h.Units {
+		if !slices.Contains(speechUnits[billable], unit) {
+			return fmt.Errorf("price.units.%s: %q is not a unit framy reads of it (%v)", billable, unit, speechUnits[billable])
+		}
+	}
+	if !(h.AudioTokensPerSecond >= 0) || math.IsInf(h.AudioTokensPerSecond, 0) {
+		return errors.New("price.audio_tokens_per_second cannot be negative")
 	}
 	for i, p := range h.Unlisted {
 		if p.Billable == "" || p.Unit == "" || !(p.CostUSD > 0) || math.IsInf(p.CostUSD, 0) {
@@ -681,4 +705,41 @@ func (h *PriceHints) validate() error {
 // positive reports whether every length is above zero.
 func positive(secs []float64) bool {
 	return !slices.ContainsFunc(secs, func(d float64) bool { return d <= 0 })
+}
+
+// speechUnits are the units a voice model's billables may be per.
+var speechUnits = map[string][]string{
+	InputText:   {UnitCharacter, UnitByte, UnitToken},
+	OutputAudio: {UnitSecond, UnitToken},
+}
+
+// language is a BCP 47 primary language subtag.
+var language = regexp.MustCompile(`^[a-z]{2,3}$`)
+
+func (sp *Speaking) validate() error {
+	if sp == nil {
+		return nil
+	}
+	if len(sp.Languages) == 0 && sp.LanguageFrom == "" && sp.MaxChars == 0 && sp.MaxSeconds == 0 {
+		return errors.New("speaking says nothing")
+	}
+	seen := map[string]bool{}
+	for _, l := range sp.Languages {
+		if !language.MatchString(l) {
+			return fmt.Errorf("speaking.languages: %q is not a language subtag such as en or yue", l)
+		}
+		if seen[l] {
+			return fmt.Errorf("speaking.languages lists %s twice", l)
+		}
+		seen[l] = true
+	}
+	switch sp.LanguageFrom {
+	case "", LanguageText, LanguageVoice, LanguageSetting:
+	default:
+		return fmt.Errorf("speaking.language_from %q is not %s, %s or %s", sp.LanguageFrom, LanguageText, LanguageVoice, LanguageSetting)
+	}
+	if sp.MaxChars < 0 || !(sp.MaxSeconds >= 0) || math.IsInf(sp.MaxSeconds, 0) {
+		return errors.New("speaking: max_chars and max_seconds cannot be negative")
+	}
+	return nil
 }

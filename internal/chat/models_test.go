@@ -2,12 +2,15 @@
 package chat
 
 import (
+	"context"
+	"errors"
 	"reflect"
 	"testing"
 
 	"github.com/asterfield-dev/tg"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
+	"github.com/asterfield-dev/framy/internal/db"
 	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/keys"
 )
@@ -130,5 +133,34 @@ func TestTheListGroupsFamiliesAndFoldsWhatNeedsAKey(t *testing.T) {
 	}
 	if got := list(actFamily + nano); got[1][0] != "✓ 2.1 · $0.04" {
 		t.Fatalf("family = %v", got)
+	}
+}
+
+// The bot and the chats run images and videos: a voice model is in none of
+// their lists, and a press or a plan that names its offer finds none.
+func TestTheBotOffersNoVoice(t *testing.T) {
+	h := newHarness(t)
+	voice := catalog.Model{ID: "google/gemini-3.8-flash-tts", Kind: catalog.Speech, Name: "Gemini 3.8 Flash TTS", Maker: "Google", Featured: true, Offers: []catalog.Offer{
+		{ID: "openrouter:google/gemini-3.8-flash-tts", ModelID: "google/gemini-3.8-flash-tts", Provider: catalog.OpenRouter, Kind: catalog.Speech},
+	}}
+	h.store.models = append(familyCatalog(), voice)
+	ctx := context.Background()
+	models, err := h.flow.cfg.Store.Catalog(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(models) != len(familyCatalog()) {
+		t.Errorf("the bot's catalog has %d models, want %d", len(models), len(familyCatalog()))
+	}
+	for _, m := range models {
+		if m.Kind == catalog.Speech {
+			t.Errorf("the bot lists the voice %s", m.ID)
+		}
+	}
+	if _, _, err := h.flow.cfg.Store.Offer(ctx, voice.Offers[0].ID); !errors.Is(err, db.ErrNoOffer) {
+		t.Errorf("Offer(%s) = %v, want ErrNoOffer", voice.Offers[0].ID, err)
+	}
+	if _, of, err := h.flow.cfg.Store.Offer(ctx, "openrouter:google/nano-banana-2.1"); err != nil || of.Kind != catalog.Image {
+		t.Errorf("an image offer: %v, %v", of.Kind, err)
 	}
 }

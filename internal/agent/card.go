@@ -76,8 +76,10 @@ var samplePicture = func() catalog.RunFile {
 	return f
 }()
 
-// build describes every shown model of the catalog.
+// build describes every shown model of the catalog. The agent API runs no
+// voice yet: its voices come with the CLI's (#117).
 func build(models []catalog.Model, v catalog.Vocabulary) *catalogView {
+	models = catalog.OfKinds(models, catalog.Image, catalog.Video)
 	cv := &catalogView{models: models, byID: map[string]*view{}, byShort: map[string]*view{}}
 	b := builder{v: v, models: models}
 	shared := map[string]bool{}
