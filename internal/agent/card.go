@@ -52,13 +52,7 @@ type offerView struct {
 
 // sourceOrder is the order a card lists the sources in: the makers' own
 // APIs, then OpenRouter, as auto prefers at an equal price.
-var sourceOrder = []string{agentapi.PayOpenAI, agentapi.PayGemini, catalog.XAI, agentapi.PayOpenRouter}
-
-// named reports whether the agent API names the provider among its sources
-// (sources, docs/agents.md, Paying). SpaceXSI's offers wait for the
-// contract to name it (#109): a card that listed one would price a source
-// no run may ask for.
-func named(provider string) bool { return slices.Contains(sources, provider) }
+var sourceOrder = []string{agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayOpenRouter}
 
 func sourceRank(s string) int {
 	if i := slices.Index(sourceOrder, s); i >= 0 {
@@ -122,7 +116,7 @@ type builder struct {
 func (b builder) view(m catalog.Model) *view {
 	vw := &view{m: m}
 	for _, of := range m.Offers {
-		if of.Hidden != "" || !named(of.Provider) {
+		if of.Hidden != "" {
 			continue
 		}
 		vw.offers = append(vw.offers, offerView{of: of, source: of.Provider, om: b.v.Map(m, of)})

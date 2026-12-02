@@ -127,6 +127,10 @@ const (
 	PayOpenRouter = "openrouter"
 	PayOpenAI     = "openai"
 	PayGemini     = "gemini"
+	// PayXAI is SpaceXSI (formerly xAI). Its API still lives at api.x.ai, so
+	// the contract, the catalog and the logs call it xai; people see
+	// "SpaceXSI" (catalog.ProviderName).
+	PayXAI = "xai"
 )
 
 // Kinds of a run and of a model.
@@ -1046,7 +1050,7 @@ type Card struct {
 
 // PaySource is one way to pay for a model.
 type PaySource struct {
-	Source string `json:"source"` // free, openrouter, openai, gemini
+	Source string `json:"source"` // free, openrouter, openai, gemini, xai
 	Offer  string `json:"offer,omitempty"`
 	// Connected: the person has a key at the provider; for free, someone is
 	// signed in, since the allowance is everyone's.

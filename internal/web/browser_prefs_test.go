@@ -104,7 +104,7 @@ func session(id, kind, label, client string, ago, lastAgo time.Duration, current
 
 func (f *fakePrefs) me() map[string]any {
 	list := []map[string]any{}
-	for _, p := range []string{"openrouter", "openai", "gemini"} {
+	for _, p := range []string{"openrouter", "openai", "gemini", "xai"} {
 		if c := f.conns[p]; c != nil {
 			list = append(list, c)
 		}
@@ -437,13 +437,14 @@ func TestBrowserPrefs(t *testing.T) {
 	document.querySelector("#meBtn").click();
 	await until(() => !sheet().hidden && rowOf("gemini"));
 	await wait(500);
-	return { or: rowText("openrouter"), oa: rowText("openai"), ge: rowText("gemini"), groups: [...document.querySelectorAll("#prefs .group")].map((g) => g.textContent),
+	return { or: rowText("openrouter"), oa: rowText("openai"), ge: rowText("gemini"), xa: rowText("xai"), groups: [...document.querySelectorAll("#prefs .group")].map((g) => g.textContent),
 	  out: !!btn(sheet(), "Sign out"), who: note("p-out"), store: note("p-store"), free: note("p-free-image") };`)
 	// Each says what the key needs to make anything, which the check on save
 	// cannot see: credits, or a project with billing.
 	if fmt.Sprint(s["or"]) != "map[bad:false btns:[Connect] sub:Sign in through OpenRouter and pay with its credits. Have a key? Paste it]" ||
 		fmt.Sprint(s["oa"]) != "map[bad:false btns:[Key] sub:Needs credits on the account]" ||
 		fmt.Sprint(s["ge"]) != "map[bad:false btns:[Key] sub:Needs a project with billing]" ||
+		fmt.Sprint(s["xa"]) != "map[bad:false btns:[Key] sub:Needs credits on the team]" ||
 		fmt.Sprint(s["groups"]) != "[Model keys Free Default models Telegram Currency Language Devices and agents Account]" ||
 		s["out"] != true || s["who"] != "AAdaA sign-in lasts 30 days after your last visitSign out everywhere" ||
 		s["store"] != "Files stored: 1230 MB · images, videos and uploads" || !strings.HasPrefix(s["free"].(string), "Images0 of 5 left in any 24 hours · next free one in 3 hours") {
@@ -527,6 +528,30 @@ func TestBrowserPrefs(t *testing.T) {
 	return { note: note("pr-openai"), row: rowText("openai") };`)
 	if s["note"] != "The key is gone from framy. Revoke it at OpenAI too: platform.openai.com/api-keys." || fmt.Sprint(s["row"]) != "map[bad:false btns:[Key] sub:Needs credits on the account]" {
 		t.Errorf("disconnected: %v", s)
+	}
+
+	// SpaceXSI's key goes the same way: pasted from its console, kept,
+	// checked and removed, under its own name and mark.
+	s = prefs(t, ctx, `
+	btn(rowOf("xai"), "Key").click();
+	await until(() => form("xai"));
+	const hint = form("xai").querySelector(".khint").textContent, ph = form("xai").querySelector("input").placeholder,
+	  mark = !!rowOf("xai").querySelector("i.lgi"), title = rowOf("xai").querySelector(".l b").textContent;
+	await typeKey("xai", "xai-test-good-00000000wxyz");
+	await until(() => !form("xai"));
+	await wait(400);
+	const r = rowText("xai");
+	btn(rowOf("xai"), "Check").click();
+	await until(() => rowText("xai").btns[0] === "Check" && !rowOf("xai").querySelector("[data-wait]").disabled);
+	const after = rowText("xai");
+	btn(rowOf("xai"), "Disconnect").click();
+	await until(() => note("pr-xai"));
+	return { hint, ph, mark, title, r, after, gone: rowText("xai"), note: note("pr-xai") };`)
+	if s["hint"] != "Keys are made at console.x.ai. Only the last 4 characters will show." || s["ph"] != "xai-…" || s["mark"] != true || s["title"] != "SpaceXSI" ||
+		fmt.Sprint(s["r"]) != "map[bad:false btns:[Check Disconnect] sub:Key …wxyz · accepted]" || fmt.Sprint(s["after"]) != fmt.Sprint(s["r"]) ||
+		fmt.Sprint(s["gone"]) != "map[bad:false btns:[Key] sub:Needs credits on the team]" ||
+		s["note"] != "The key is gone from framy. Revoke it at SpaceXSI too: console.x.ai." {
+		t.Errorf("SpaceXSI key: %v", s)
 	}
 
 	// A kept key the provider refuses on Check turns invalid: it is pasted again.

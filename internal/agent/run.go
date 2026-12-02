@@ -216,7 +216,7 @@ type continuedJob struct {
 }
 
 // sources the agent may name, besides auto.
-var sources = []string{agentapi.PayFree, agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini}
+var sources = []string{agentapi.PayFree, agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI}
 
 // readRun checks a RunRequest and reads the files and the run it names. A
 // quote may name files by Meta; a run takes only the person's files.
@@ -227,8 +227,8 @@ func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.
 		x.pay = agentapi.PayAuto
 	}
 	if x.pay != agentapi.PayAuto && !slices.Contains(sources, x.pay) {
-		return nil, badValue("pay", "pay is auto, free, openrouter, openai or gemini", agentapi.PayAuto, agentapi.PayFree,
-			agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini), nil
+		return nil, badValue("pay", "pay is auto, free, openrouter, openai, gemini or xai", agentapi.PayAuto, agentapi.PayFree,
+			agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI), nil
 	}
 	if req.Kind != "" && req.Kind != agentapi.KindImage && req.Kind != agentapi.KindVideo {
 		return nil, badValue("kind", "kind is image or video", agentapi.KindImage, agentapi.KindVideo), nil

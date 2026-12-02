@@ -16,10 +16,10 @@ import { keepDraft } from "./draft.js";
 import { openAgent } from "./agent.js";
 import { LANGS, CURRENCIES } from "assets:lists";
 
-const PROVIDERS = ["openrouter", "openai", "gemini"];
+const PROVIDERS = ["openrouter", "openai", "gemini", "xai"];
 // Where each provider makes and revokes keys.
-const KEYS_AT = { openrouter: "https://openrouter.ai/settings/keys", openai: "https://platform.openai.com/api-keys", gemini: "https://aistudio.google.com/apikey" };
-const LOOK = { openrouter: "sk-or-v1-…", openai: "sk-…", gemini: "AIza…" };
+const KEYS_AT = { openrouter: "https://openrouter.ai/settings/keys", openai: "https://platform.openai.com/api-keys", gemini: "https://aistudio.google.com/apikey", xai: "https://console.x.ai" };
+const LOOK = { openrouter: "sk-or-v1-…", openai: "sk-…", gemini: "AIza…", xai: "xai-…" };
 export const OAUTH_START = "/oauth/openrouter/start";
 const OAUTH_TICKET = "/oauth/openrouter/ticket";
 // How a connect through OpenRouter ended (internal/oauth, Result).

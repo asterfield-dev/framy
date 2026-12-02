@@ -22,9 +22,16 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   clip as two models of their own. The prices are SpaceXSI's list, and the
   cost of a run is SpaceXSI's own figure, `usage.cost_in_usd_ticks`. A key
   is checked with `GET /v1/api-key`, which spends nothing, and a message
-  with an `xai-` key in it is deleted as the others are. The settings, the
-  site's name for it and the agent API follow in #109; until then the
-  agent API lists no SpaceXSI offer.
+  with an `xai-` key in it is deleted as the others are.
+- **SpaceXSI on the site, the Mini App, the CLI and the agent API (#109).**
+  The settings have a SpaceXSI row to connect, check and remove a key,
+  with the console (`console.x.ai`) as the place a key is made, and
+  SpaceXSI's mark and name show wherever providers are listed: the model
+  picker, the pay chooser, the run and the library. The agent API names
+  `xai` as a source: `--pay xai` (and `framy config set pay xai`), cards
+  list SpaceXSI's offers beside the others, and `framy status` shows a
+  SpaceXSI key as `xai`. Runs and charges already said `xai`, so every old
+  request and answer reads as before; the new value is only added.
 - Grok Imagine Video 1.0 with reference images offers lengths up to 10 s,
   the most SpaceXSI makes from references, on OpenRouter too.
 

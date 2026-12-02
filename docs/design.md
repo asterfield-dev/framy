@@ -2,7 +2,7 @@
 
 Written on 26 October 2026, before the code, and updated as framy was built. The research behind it is in [research/](research/README.md) (in Russian, with sources).
 
-framy makes images and videos with the models of OpenRouter, OpenAI and Google. The website is the person's main interface; almost everything it does can also be done in the Mini App and in an ordinary Telegram chat. Since 1 December 2026 framy is built around a CLI for AI agents, which uses the same jobs, prices and keys ([agents.md](agents.md)) **(owner)**. framy pays for a small free allowance; everything beyond it runs on the person's own keys, at the provider's price, with nothing added on top.
+framy makes images and videos with the models of OpenRouter, OpenAI, Google and SpaceXSI. The website is the person's main interface; almost everything it does can also be done in the Mini App and in an ordinary Telegram chat. Since 1 December 2026 framy is built around a CLI for AI agents, which uses the same jobs, prices and keys ([agents.md](agents.md)) **(owner)**. framy pays for a small free allowance; everything beyond it runs on the person's own keys, at the provider's price, with nothing added on top.
 
 Marks used below: **(owner)** is a decision of the owner, of 26 October 2026 unless it names another day; **Proposal** is mine and still open to change.
 
@@ -60,9 +60,9 @@ Each run uses one **offer**: a model at a provider, paid either by the free allo
 | OpenRouter | "Connect" button: OAuth PKCE, no app registration; pasting a key as a fallback | `GET /api/v1/key` | about 60 image models and 30 video models (63 and 33 on 5 November 2026, Omni 1.1 and 1.2 Flash among them) |
 | OpenAI | Paste a key from an account with credits | `GET /v1/models` | `gpt-image-2.6-sunburst`, `gpt-image-2.6-flare`, `gpt-image-2.5-sunburst`, `gpt-image-2.5-flare`, `gpt-image-2`; no video, Sora closed on 24 September 2026 |
 | Gemini | Paste a key from a project with billing | `GET /v1beta/models` | Nano Banana 2.1, 3.1 Flash, 3.1 Flash Lite, 3 Pro; video only `gemini-omni-1.1-flash` |
-| SpaceXSI | Paste a key from a team with credits | `GET /v1/api-key` | Grok Imagine Image 2.0, with 1.5K besides 1K and 2K, and 1.0; Grok Imagine Video 1.5 (first and last frame, 14 references), 1.5 Lite and 1.0, with 1.0's edit and extension of a clip |
+| SpaceXSI | Paste a key from a team with credits, made at `console.x.ai` | `GET /v1/api-key` | Grok Imagine Image 2.0, with 1.5K besides 1K and 2K, and 1.0; Grok Imagine Video 1.5 (first and last frame, 14 references), 1.5 Lite and 1.0, with 1.0's edit and extension of a clip |
 
-A person meets each provider under one name, on the site, in the bot and in the chat, the same in every language (`catalog.ProviderName`, and `PNAME` in the site's `catalog.js`, which a test keeps equal). Google's is **AI Studio**, where its key is made and its billing is turned on, with AI Studio's mark on the site; the code, the catalog and the logs call it Gemini, after its API. **SpaceXSI** is xAI after its renames; its API still lives at `api.x.ai`, so the code, the catalog and the logs call it `xai`. Its name on the site and the settings of its key are #109's.
+A person meets each provider under one name, on the site, in the bot and in the chat, the same in every language (`catalog.ProviderName`, and `PNAME` in the site's `catalog.js`, which a test keeps equal). Google's is **AI Studio**, where its key is made and its billing is turned on, with AI Studio's mark on the site; the code, the catalog and the logs call it Gemini, after its API. **SpaceXSI** is xAI after its renames; its API still lives at `api.x.ai`, so the code, the catalog, the logs and the agent API (`--pay xai`, `source: xai`, `provider: xai` in `GET status`) call it `xai`. On the site and in the Mini App it has a row among the keys in the settings, with the connect, check and remove of the other pasted keys, its mark (`logos/xai.svg`), and its console as the place a key is made and credits are bought; the agent API names it as a source (`docs/agents.md`, Paying).
 
 OpenRouter OAuth (`internal/oauth`, `SITE_URL` for the callback, a KEK file for the key):
 
@@ -1153,7 +1153,7 @@ Details and sources in [research/build.md](research/build.md).
 framy (Go, one service on ws04)
   ├─ HTTP: site and Mini App statics, API, SSE, OAuth callbacks, provider webhooks
   ├─ bot: long polling through tg, /img and /edit, album cache, delivery
-  ├─ workers: jobs in Postgres, provider adapters (openrouter, openai, gemini), result download
+  ├─ workers: jobs in Postgres, provider adapters (openrouter, openai, gemini, xai), result download
   ├─ catalog: hourly OpenRouter sync, local descriptors and overlay, daily FX rates
   ├─ price: the estimate before a run, from the catalog's rates
   └─ renderer: loops and previews (internal/anim, from maply), error and preview cards
