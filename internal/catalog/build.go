@@ -39,6 +39,12 @@ func BuildAfter(prior []Model, up Upstream, files Files, now time.Time) Snapshot
 	expiringBefore := day(now).AddDate(0, 0, o.HideExpiringWithinDays)
 	byModel := map[string][]Offer{}
 	for _, offer := range append(slices.Clone(up.Offers), files.Offers...) {
+		if _, unread := up.Unread[offer.Kind]; unread {
+			// A kind whose listing was not read keeps the rows it had, a
+			// hand-written offer's too: a voice shown with SpaceXSI's offer
+			// alone would drop OpenRouter's from the picker for an hour.
+			continue
+		}
 		offer.ModelID = o.modelOf(offer)
 		ov := o.Models[offer.ModelID]
 		ov.Exclude = o.excludeOf(offer.ModelID, offer.Provider)

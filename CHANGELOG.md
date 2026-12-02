@@ -58,6 +58,17 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   longest, 120 s. Nothing runs a voice yet: the adapters come next, the bot
   and the chats never offer one, and the site and the CLI leave voices out
   until their own pickers.
+- **SpaceXSI's voice (#113).** Grok Voice TTS 1.0 through `POST /v1/tts`
+  on a person's own SpaceXSI key: 28 voices, 20 languages and `auto`, mp3
+  or wav, a pace of 0.7 to 1.5, a text of up to 60,000 characters with
+  SpaceXSI's tags (`[pause]`, `[laugh]`, `<whisper>…</whisper>`) as written.
+  The model is one entry of two offers, SpaceXSI's and OpenRouter's, which
+  keeps its 5 voices. SpaceXSI reports no cost for a voice, so the run
+  costs what the text says, every character counted (the tags and spaces
+  too) at $0.000015, the figure the estimate showed. A custom voice's id
+  goes as it is. The site, the CLI and the agent API still leave voices
+  out. A failed or empty OpenRouter speech list no longer shows the voice
+  with SpaceXSI's offer alone.
 - A job can hold a voice: its text, voice, language and format, in a River
   queue of its own (`openrouter_speech`), and its result is kept in R2 as a
   sound of the type its bytes say, with no thumbnail.

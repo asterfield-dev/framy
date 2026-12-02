@@ -76,7 +76,9 @@ func newFake(t *testing.T) *fake {
 		for k, v := range a.header {
 			w.Header()[k] = v
 		}
-		w.Header().Set("Content-Type", "application/json")
+		if w.Header().Get("Content-Type") == "" {
+			w.Header().Set("Content-Type", "application/json")
+		}
 		w.WriteHeader(a.status)
 		_, _ = w.Write([]byte(a.body))
 	}))
