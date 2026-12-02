@@ -100,9 +100,9 @@ export function photoLimit(m, pay) {
 }
 
 /* Settings. Only the ones a person decides go on the form; the rest keep the offer's default. */
-export const SHOWN = ["output_format", "frame_count", "frame_duration_ms", "aspect_ratio", "size", "resolution", "quality", "duration", "generate_audio", "thinking_level", "complexity", "background", "google_search", "image_search", "creativity", "upscale_factor",
+export const SHOWN = ["output_format", "frame_count", "frame_duration_ms", "aspect_ratio", "size", "resolution", "quality", "duration", "generate_audio", "thinking_level", "thinking_mode", "complexity", "background", "google_search", "image_search", "creativity", "upscale_factor",
   "negative_prompt", "negativePrompt", "seed"];
-export const SECONDARY = new Set(["background", "thinking_level", "complexity", "google_search", "image_search", "creativity", "negative_prompt", "negativePrompt", "seed"]);
+export const SECONDARY = new Set(["background", "thinking_level", "thinking_mode", "complexity", "google_search", "image_search", "creativity", "negative_prompt", "negativePrompt", "seed"]);
 // Set by the person or not at all, with nothing to choose from: what a video should leave out, in
 // words (Veo calls it negativePrompt, Kling and Wan negative_prompt), and a seed, a whole number.
 // Left empty they are not sent, and the model goes as it would.
@@ -111,7 +111,7 @@ export const SEED_MAX = 2147483647;
 const openVal = (name, v) => (name === "seed" ? (Number.isInteger(v) && v >= 0 && v <= SEED_MAX ? v : undefined) : typeof v === "string" && v.trim() ? v : undefined);
 const NEG = (name) => (name === "negativePrompt" ? "negative_prompt" : name);
 export const SEARCH = ["google_search", "image_search"];
-export const SICON = { output_format: "loop", frame_count: "frames", frame_duration_ms: "clock", aspect_ratio: "ratio", size: "ratio", resolution: "res", quality: "bars", thinking_level: "bars", background: "checker", duration: "clock",
+export const SICON = { output_format: "loop", frame_count: "frames", frame_duration_ms: "clock", aspect_ratio: "ratio", size: "ratio", resolution: "res", quality: "bars", thinking_level: "bars", thinking_mode: "bars", background: "checker", duration: "clock",
   generate_audio: "audio", fast: "bolt", google_search: "search", image_search: "image", upscale_factor: "res", creativity: "spark", complexity: "layers",
   negative_prompt: "without", negativePrompt: "without", seed: "dice" };
 // The fields of an offer in the form's order. "size" is a choice only where

@@ -273,14 +273,14 @@ func TestAutoChoosesThePayer(t *testing.T) {
 		w := newWorld(t)
 		w.connect(catalog.OpenAI, keys.Valid)
 		w.connect(catalog.OpenRouter, keys.Valid)
-		if p := w.quote(run(gptImage, map[string]any{"planning": "low"})).Plan; p.Payer.Source != agentapi.PayOpenAI {
+		if p := w.quote(run(gptImage, map[string]any{"res": "2K"})).Plan; p.Payer.Source != agentapi.PayOpenAI {
 			t.Errorf("%+v", p.Payer)
 		}
 	})
 	t.Run("no_payer names the sources that could", func(t *testing.T) {
 		w := newWorld(t)
 		w.connect(catalog.OpenRouter, keys.Valid)
-		p := w.quote(run(gptImage, map[string]any{"planning": "low"})).Plan
+		p := w.quote(run(gptImage, map[string]any{"res": "2K"})).Plan
 		if p.Refusal == nil || p.Refusal.Code != agentapi.ErrNoPayer || !slices.Equal(p.Refusal.Sources, []string{agentapi.PayOpenAI}) || p.Payer.Source != agentapi.PayOpenAI {
 			t.Errorf("%+v", p)
 		}
@@ -288,6 +288,13 @@ func TestAutoChoosesThePayer(t *testing.T) {
 		p = w.quote(run(gptImage, nil)).Plan
 		if p.Refusal == nil || p.Refusal.Code != agentapi.ErrNoPayer || len(p.Refusal.Sources) != 2 {
 			t.Errorf("%+v", p.Refusal)
+		}
+	})
+	t.Run("planning goes through OpenRouter as well", func(t *testing.T) {
+		w := newWorld(t)
+		w.connect(catalog.OpenRouter, keys.Valid)
+		if p := w.quote(run(gptImage, map[string]any{"planning": "low"})).Plan; p.Payer.Source != agentapi.PayOpenRouter || p.Refusal != nil {
+			t.Errorf("%+v", p)
 		}
 	})
 }

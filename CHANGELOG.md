@@ -19,6 +19,21 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   2.6 Flash, which move among the older variants.
 - Seedance 2.5 Flash, the faster and cheaper tier of 2.5: 480p and 720p, 4
   to 30 s, up to 10 reference images, 5 clips and 5 sounds.
+- **Effort for Krea K3 Edit** (owner, 1 December): "Thinking" under More
+  settings, `fast` (Krea's default) or `high` for $0.02 more a run, with the
+  price of each. It goes to Krea as `thinking_mode` among the route's own
+  options only when `high` is picked: on `fast` nothing is sent, as before.
+  Krea's `ultra` is not offered: it needs Krea's Max plan and OpenRouter
+  lists no price for it.
+- GPT Image 2.6 on OpenRouter takes "Planning" (`complexity`) too, as on an
+  OpenAI key: OpenRouter lists it among the options its OpenAI route takes
+  (1 December). It starts on `high`, OpenAI's own default, which is not
+  sent: only `low` or `medium` goes, as `complexity` among the route's
+  options. It costs nothing extra.
+- Muse Image from Meta is shown in the picker (owner, 1 December): $0.01 an
+  image, up to 10 at once and up to 10 reference pictures. OpenRouter gave
+  it an endpoint in November; it was hidden as having none. It is not among
+  the suggestions until someone has looked at what it draws.
 - **The agent API describes every model in one vocabulary of fields.**
   `catalog/fields.yaml` names 20 fields and 4 input roles, each with one
   meaning, and maps every parameter of a shown offer to exactly one of them:
@@ -364,6 +379,9 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ### Fixed
 
+- An estimate on a model whose price depends on a setting nobody chose
+  counts what the provider does without it, where the catalog says: K3
+  Edit without a choice is priced at `fast`, not with the $0.02 of `high`.
 - A GIF whose sheet OpenAI would not draw, outside a picture's limits
   (655,360 to 8,294,400 pixels, 3,840 px a side, 3:1), is refused in the
   quote and on create with `unknown_setting` on `size` and a message that

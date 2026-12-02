@@ -118,18 +118,24 @@ func (c *calc) choose(rows []catalog.Price) (chosen catalog.Price, hiRate float6
 }
 
 // variant says whether a price variant applies. The overlay's conditions
-// come first; otherwise every part of the name, split at "_", must be a
-// chosen value, as low_1k is quality low at resolution 1K. A part that is a
-// value of a setting chosen otherwise rules the variant out; a part that
-// matches nothing leaves it open.
+// come first, a setting nobody chose read as what the provider does without
+// it where the catalog says (Param.Default: K3 Edit thinks fast);
+// otherwise every part of the name, split at "_", must be a chosen value,
+// as low_1k is quality low at resolution 1K. A part that is a value of a
+// setting chosen otherwise rules the variant out; a part that matches
+// nothing leaves it open.
 func (c *calc) variant(name string) (spec int, applies, contradicted bool) {
 	if when, ok := c.hints.Variants[name]; ok {
 		applies = true
 		for param, want := range when {
-			if _, offered := c.of.Params[param]; !offered {
+			p, offered := c.of.Params[param]
+			if !offered {
 				return 0, false, true
 			}
 			chosen := c.setting(param)
+			if chosen == "" && p.Default != nil {
+				chosen = strings.ToLower(toString(p.Default))
+			}
 			switch {
 			case chosen == "":
 				applies = false

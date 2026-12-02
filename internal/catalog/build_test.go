@@ -126,7 +126,6 @@ func TestBuildHides(t *testing.T) {
 		"google/gemini-3-pro-image-preview":     "preview",
 		"openai/gpt-5-image":                    "chat model",
 		"openai/gpt-image-1":                    "shut gpt-image-1 down",
-		"meta/muse-image":                       "hidden until the owner decides",
 		"google/gemini-2.5-flash-image":         "deprecation",
 		"heygen/avatar-iv":                      "talking head",
 		"heygen/heygen-avatar-6":                "talking head",
@@ -185,6 +184,12 @@ func TestBuildHides(t *testing.T) {
 	}
 	if m := modelByID(t, Build(up, embeddedFiles(t), fixtureDay), "google/gemini-4-flash-image-preview"); m.Hidden != "" {
 		t.Errorf("a new Google preview is hidden: %q", m.Hidden)
+	}
+	// Muse Image has an endpoint since November 2026 and is shown, though
+	// suggested nowhere until someone has seen what it draws (owner, 1
+	// December 2026).
+	if m := modelByID(t, snap, "meta/muse-image"); m.Hidden != "" || m.Featured || len(m.Traits.Recommend) != 0 || m.Offers[0].Hidden != "" {
+		t.Errorf("muse = hidden %q, featured %v, recommend %v; want it shown and not suggested", m.Hidden, m.Featured, m.Traits.Recommend)
 	}
 	// An empty endpoint list hides the offer: meta/muse-image had one on
 	// the Images API until November 2026.

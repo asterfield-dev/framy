@@ -594,7 +594,7 @@ func TestAModelThatNeedsFilesKeepsItsPrice(t *testing.T) {
 	models := shownOnly(snap.Models)
 	cv := build(models, v)
 	for id, pricing := range map[string][]string{
-		"krea/k3-edit":                         {"res", "count"},
+		"krea/k3-edit":                         {"res", "effort", "count"}, // effort: thinking_mode high costs $0.02 more
 		"recraft/recraft-v4-styles":            {"count"},
 		"recraft/recraft-v4-styles-pro":        {"count"},
 		"recraft/recraft-v4-styles-vector":     {"count"},

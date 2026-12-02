@@ -14,7 +14,7 @@
   },
   "free": false,
   "suggested": true,
-  "card_version": "296410e7234d8ac7",
+  "card_version": "af98ae1a71c8e979",
   "description": "GPT Image 2.6 Flare is OpenAI's image generation and editing model optimized for speed: fast iteration and interactive text-to-image and image-to-image workflows, generating about 50% faster than GPT Image 2.5.",
   "pay": [
     {
@@ -23,7 +23,6 @@
       "connected": false,
       "only": [
         "res",
-        "planning",
         "gif_frames",
         "gif_frame_ms"
       ]
@@ -319,10 +318,7 @@
         "high"
       ],
       "default": "high",
-      "default_from": "default",
-      "sources": [
-        "openai"
-      ]
+      "default_from": "default"
     },
     {
       "name": "count",

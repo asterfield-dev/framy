@@ -80,8 +80,6 @@ hide:
     why: a chat model wrapped around GPT Image; the image models are listed themselves
   - match: openai/gpt-image-1*
     why: OpenAI shut gpt-image-1 down on 23 October 2026 and closes gpt-image-1-mini and gpt-image-1.5 on 1 December 2026
-  - match: meta/muse-image
-    why: an endpoint on the Images API since November 2026, at $0.01 an image; hidden until the owner decides whether to show it (#64)
   - match: openrouter/auto*
     why: a router, not a model
   - match: tencent/hy-world-2.1-panorama
@@ -132,6 +130,12 @@ models:
     offers: [openai:gpt-image-2.6-sunburst]
     featured: true
     effort: {parameter: quality, values: [low, medium, high, xhigh, max]}
+    # complexity is a pass-through of OpenAI's route on OpenRouter
+    # (allowed_passthrough_parameters, 1 December 2026; 2.5 and 2 have only
+    # moderation), sent as provider.options.openai.complexity. It starts on
+    # high, OpenAI's own default (owner, 1 December), and has no fee.
+    passthrough:
+      complexity: {type: enum, values: [low, medium, high], default: high}
     price:
       openai_tokens: {low: 16, medium: 24, high: 48, xhigh: 64, max: 96}
       openai_token_factor: {low: 4.2, medium: 3.3}
@@ -142,6 +146,12 @@ models:
     offers: [openai:gpt-image-2.6-flare]
     featured: true
     effort: {parameter: quality, values: [low, medium, high, xhigh, max]}
+    # complexity is a pass-through of OpenAI's route on OpenRouter
+    # (allowed_passthrough_parameters, 1 December 2026; 2.5 and 2 have only
+    # moderation), sent as provider.options.openai.complexity. It starts on
+    # high, OpenAI's own default (owner, 1 December), and has no fee.
+    passthrough:
+      complexity: {type: enum, values: [low, medium, high], default: high}
     price:
       openai_tokens: {low: 16, medium: 24, high: 48, xhigh: 64, max: 96}
       openai_token_factor: {low: 4.2, medium: 3.3}
@@ -337,7 +347,15 @@ models:
     family: {id: krea-2, gen: "2", tier: turbo, label: Medium Turbo}
     price:
       variants: {style_references: {image_style_references: "*"}, moodboards: {moodboards: "*"}}
+  # thinking_mode is a pass-through of Krea's route on OpenRouter, framy's
+  # Effort for K3 Edit (owner, 1 December 2026): fast, Krea's default, and
+  # high for $0.02 more (high_thinking_surcharge). ultra is left out: Krea
+  # gives it on its Max plan only, at 2K, for $0.20 more (krea.ai/docs, read
+  # 1 December 2026), and OpenRouter lists no price for it.
   krea/k3-edit:
+    passthrough:
+      thinking_mode: {type: enum, values: [fast, high], default: fast}
+    effort: {parameter: thinking_mode, values: [fast, high]}
     price:
       variants: {high_thinking_surcharge: {thinking_mode: high}}
 
