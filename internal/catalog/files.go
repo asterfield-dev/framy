@@ -3,6 +3,8 @@ package catalog
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -27,6 +29,10 @@ type Files struct {
 	Offers     []Offer
 	Overlay    Overlay
 	Vocabulary Vocabulary
+	// SHA256 is the hex SHA-256 of every file read, by name and content: a
+	// start whose files are not those the last sync was built from syncs at
+	// once (Syncer.Run).
+	SHA256 string
 }
 
 // Overlay adds to the sources what no API says.
@@ -206,11 +212,14 @@ func LoadFiles(fsys fs.FS) (Files, error) {
 		return Files{}, err
 	}
 	sawOverlay := false
+	sum := sha256.New()
 	for _, name := range names {
 		data, err := fs.ReadFile(fsys, name)
 		if err != nil {
 			return Files{}, err
 		}
+		fmt.Fprintf(sum, "%s\x00%d\x00", name, len(data))
+		sum.Write(data)
 		if name == overlayFile {
 			sawOverlay = true
 			if err := decodeStrict(data, &f.Overlay); err != nil {
@@ -243,6 +252,7 @@ func LoadFiles(fsys fs.FS) (Files, error) {
 	if err := f.validate(); err != nil {
 		return Files{}, err
 	}
+	f.SHA256 = hex.EncodeToString(sum.Sum(nil))
 	return f, nil
 }
 

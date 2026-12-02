@@ -814,6 +814,9 @@ type Snapshot struct {
 	// Warnings are mismatches between the overlay and the sources, such as a
 	// featured model that left OpenRouter. They do not stop a sync.
 	Warnings []string
+	// FilesSHA256 is the Files.SHA256 of the files it was built from; the
+	// store keeps it beside the time of the sync.
+	FilesSHA256 string
 }
 
 // Offers returns every offer of the snapshot.

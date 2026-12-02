@@ -163,7 +163,7 @@ func (s *Store) SaveCatalog(ctx context.Context, snap catalog.Snapshot, now time
 		UPDATE catalog_model m SET disabled_at = $1, updated_at = $1
 		WHERE disabled_at IS NULL
 		  AND NOT EXISTS (SELECT 1 FROM catalog_offer o WHERE o.model_id = m.id AND o.disabled_at IS NULL)`, now)
-	batch.Queue(`UPDATE runtime_state SET catalog_synced_at = $1, updated_at = now() WHERE singleton`, now)
+	batch.Queue(`UPDATE runtime_state SET catalog_synced_at = $1, catalog_files_sha256 = NULLIF($2, ''), updated_at = now() WHERE singleton`, now, snap.FilesSHA256)
 	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
 		return catalog.Saved{}, fmt.Errorf("save catalog: %w", err)
 	}
@@ -187,6 +187,20 @@ func (s *Store) CatalogSyncedAt(ctx context.Context) (time.Time, error) {
 		return time.Time{}, nil
 	}
 	return *at, nil
+}
+
+// CatalogFilesSHA256 is the SHA-256 of the catalog files the last snapshot
+// was built from (catalog.Files.SHA256), "" before the first or when a
+// release before migration 048 saved it.
+func (s *Store) CatalogFilesSHA256(ctx context.Context) (string, error) {
+	var sum *string
+	if err := s.pool.QueryRow(ctx, `SELECT catalog_files_sha256 FROM runtime_state WHERE singleton`).Scan(&sum); err != nil {
+		return "", err
+	}
+	if sum == nil {
+		return "", nil
+	}
+	return *sum, nil
 }
 
 // TypicalRuns is how many runs in TypicalWindow it takes to say how long

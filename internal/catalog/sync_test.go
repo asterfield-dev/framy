@@ -30,6 +30,7 @@ func (f *fakeSource) Fetch(context.Context) (Upstream, error) {
 type fakeStore struct {
 	mu     sync.Mutex
 	last   time.Time
+	files  string
 	saves  []Snapshot
 	saveAt []time.Time
 	err    error
@@ -50,6 +51,12 @@ func (f *fakeStore) CatalogSyncedAt(context.Context) (time.Time, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.last, nil
+}
+
+func (f *fakeStore) CatalogFilesSHA256(context.Context) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.files, nil
 }
 
 func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
@@ -124,20 +131,63 @@ func TestRunSyncsAtOnceWithoutAPastSync(t *testing.T) {
 	<-done
 }
 
-func TestRunWaitsOutTheHourAfterARestart(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	src := &fakeSource{calls: make(chan struct{}, 4)}
-	now := time.Now()
-	s := &Syncer{Source: src, Files: embeddedFiles(t), Store: &fakeStore{last: now.Add(-10 * time.Minute)}, Log: quiet(), Every: time.Hour, Retry: time.Hour}
-	done := make(chan struct{})
-	go func() { s.Run(ctx); close(done) }()
-	select {
-	case <-src.calls:
-		t.Fatal("synced again ten minutes after the last sync")
-	case <-time.After(100 * time.Millisecond):
+// A restart ten minutes after the last sync waits out the hour when the
+// last sync was built from the same catalog files, and syncs at once when
+// they changed (a deploy that brought overlay entries) or are unknown (a
+// row from before migration 048).
+func TestRunAfterARestartWaitsOnlyForTheSameFiles(t *testing.T) {
+	files := embeddedFiles(t)
+	if len(files.SHA256) != 64 {
+		t.Fatalf("files SHA-256 = %q", files.SHA256)
 	}
-	cancel()
-	<-done
+	for _, tc := range []struct {
+		name  string
+		files string
+		now   bool
+	}{
+		{"same files", files.SHA256, false},
+		{"changed files", strings.Repeat("0", 64), true},
+		{"unknown files", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			src := &fakeSource{err: errors.New("down"), calls: make(chan struct{}, 4)}
+			store := &fakeStore{last: time.Now().Add(-10 * time.Minute), files: tc.files}
+			s := &Syncer{Source: src, Files: files, Store: store, Log: quiet(), Every: time.Hour, Retry: time.Hour}
+			done := make(chan struct{})
+			go func() { s.Run(ctx); close(done) }()
+			wait := 100 * time.Millisecond
+			if tc.now {
+				wait = 5 * time.Second
+			}
+			select {
+			case <-src.calls:
+				if !tc.now {
+					t.Error("synced again ten minutes after the last sync from the same files")
+				}
+			case <-time.After(wait):
+				if tc.now {
+					t.Error("no sync at start though the catalog files are not the last sync's")
+				}
+			}
+			cancel()
+			<-done
+		})
+	}
+}
+
+// A sync saves the SHA-256 of the files it was built from, for the next
+// start to compare.
+func TestSyncOnceSavesTheFilesItWasBuiltFrom(t *testing.T) {
+	store := &fakeStore{}
+	files := embeddedFiles(t)
+	s := &Syncer{Source: &fakeSource{up: fixtureUpstream(t)}, Files: files, Store: store, Log: quiet(), Now: func() time.Time { return fixtureDay }}
+	if err := s.SyncOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.saves[0].FilesSHA256; got != files.SHA256 {
+		t.Fatalf("saved files SHA-256 = %q, want %q", got, files.SHA256)
+	}
 }
 
 // priorStore gives back the catalog it saved last, as db.Store does.

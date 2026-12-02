@@ -221,6 +221,8 @@ func TestTheVoiceLineup(t *testing.T) {
 		"qwen/qwen-audio-3.0-tts-plus":        "qwen/qwen-audio-3.1-tts-plus",
 		"qwen/qwen-audio-3.0-tts-flash":       "qwen/qwen-audio-3.1-tts-flash",
 		"heygen/heygen-voice-1-turbo":         "",
+		"bytedance-seed/seed-audio-1-5":       "",
+		"bytedance-seed/seed-audio-1-0":       "bytedance-seed/seed-audio-1-5",
 	} {
 		m := modelByID(t, snap, id)
 		if m.Kind != Speech || m.Traits.Family == nil {
@@ -231,7 +233,7 @@ func TestTheVoiceLineup(t *testing.T) {
 			t.Errorf("%s is outdated by %q, want %q", id, got, by)
 		}
 	}
-	for _, id := range []string{"elevenlabs/eleven-v4", "google/gemini-3.8-flash-tts", "microsoft/mai-voice-2.1", "fish-audio/s2.1-pro", "mistralai/voxtral-mini-tts-3-0", "heygen/heygen-voice-1", "deepgram/flux-tts", "qwen/qwen-audio-3.1-tts-plus"} {
+	for _, id := range []string{"elevenlabs/eleven-v4", "google/gemini-3.8-flash-tts", "microsoft/mai-voice-2.1", "fish-audio/s2.1-pro", "mistralai/voxtral-mini-tts-3-0", "heygen/heygen-voice-1", "deepgram/flux-tts", "qwen/qwen-audio-3.1-tts-plus", "bytedance-seed/seed-audio-1-5"} {
 		if f := modelByID(t, snap, id).Traits.Family; !f.Default {
 			t.Errorf("the row %s does not open on %s", f.ID, id)
 		}
@@ -407,6 +409,35 @@ func TestTheVoicesBilledByTheCharacterOrTheScene(t *testing.T) {
 	}
 	if sp := modelByID(t, snap, "bytedance-seed/seed-audio-1-0").Traits.Speaking; sp == nil || !sp.ModelPicksLength || sp.MaxSeconds != 120 {
 		t.Errorf("Seed Audio speaking %+v", sp)
+	}
+}
+
+// Seed Audio 1.5 is one family with 1.0 and bills each second it makes, up
+// to ModelArk's 6 minutes, from a text of the 3,000 characters OpenRouter
+// documents; it clones from up to 3 clips of 2 to 30 s or designs a voice
+// from a picture alone.
+func TestSeedAudioOnePointFive(t *testing.T) {
+	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
+	m := modelByID(t, snap, "bytedance-seed/seed-audio-1-5")
+	if f := m.Traits.Family; f == nil || f.ID != "seed-audio" || f.Label != "1.5" {
+		t.Fatalf("Seed Audio 1.5 family %+v", f)
+	}
+	if p := pricesOf(m.Offers[0].Routes[0])[OutputAudio]; p.Unit != UnitSecond || p.CostUSD != 0.0025 {
+		t.Errorf("Seed Audio 1.5 price %+v", p)
+	}
+	sp := m.Traits.Speaking
+	if sp == nil || !sp.ModelPicksLength || sp.MaxSeconds != 360 || sp.MaxChars != 3000 || sp.LanguageFrom != LanguageText {
+		t.Fatalf("Seed Audio 1.5 speaking %+v", sp)
+	}
+	if len(sp.Languages) != 27 || !slices.Contains(sp.Languages, "ru") || slices.Contains(sp.Languages, "sv") {
+		t.Errorf("Seed Audio 1.5 languages %v", sp.Languages)
+	}
+	r := m.Traits.References
+	if r == nil || r.Audio != 3 || r.Image != 1 || !r.ImageAlone || r.AudioClip == nil || r.AudioClip.MinSeconds != 2 || r.AudioClip.MaxSeconds != 30 || r.AudioClip.MaxMB != 15 {
+		t.Errorf("Seed Audio 1.5 references %+v", r)
+	}
+	if old := modelByID(t, snap, "bytedance-seed/seed-audio-1-0").Traits.Family; old == nil || old.ID != "seed-audio" || old.Label != "1.0" {
+		t.Errorf("Seed Audio 1.0 family %+v", old)
 	}
 }
 

@@ -58,6 +58,7 @@ families:
   heygen-voice: {name: HeyGen Voice}
   deepgram-tts: {name: Deepgram}
   qwen-audio-tts: {name: Qwen-Audio TTS}
+  seed-audio: {name: Seed Audio}
 
 # The tiers of a family's variants, least first.
 tiers: [mini, lite, turbo, klein, fast, flash, flare, medium, std, plus, flex, large, quality, sunburst, pro, max]
@@ -1159,16 +1160,43 @@ models:
       languages: [af, am, ar, as, ast, az, be, bg, bn, bs, ca, ceb, ckb, cs, cy, da, de, el, en, es, et, fa, fi, fil, fr, fuv, gl, gu, ha, he, hi, hr, hu, hy, id, ig, is, it, ja, jv, ka, kam, kea, kk, km, kn, ko, ky, lb, lg, ln, lo, lt, luo, lv, mi, mk, ml, mn, mr, ms, mt, my, nb, ne, nl, nso, ny, oc, or, pa, pl, ps, pt, ro, ru, sd, sk, sl, sn, sq, sr, sv, sw, ta, te, tg, th, tr, uk, umb, ur, uz, vi, wo, xh, yo, yue, zh, zu]
       language_from: text
       max_chars: 10000
-  # Seed Audio 1.0 bills each second it makes, at most 120 ($0.30), from a
-  # text of up to 3,000 characters (docs.byteplus.com seedaudio-01). 1.5 is
-  # at BytePlus only. Its prompt describes a scene, timing included, so the
-  # length does not follow from the text: the price is "up to" 120 s
-  # (model_picks_length).
+  # Seed Audio bills each second it makes ($0.0025 on OpenRouter, BytePlus's
+  # $0.15 a minute). Its prompt describes a scene, timing included, so the
+  # length does not follow from the text: the price is "up to" the longest
+  # it makes (model_picks_length). Either clones from up to 3 clips, named
+  # in the text as @Audio1 to @Audio3, or designs a voice from one picture
+  # alone, never both (OpenRouter's listing; BytePlus's seedaudio page and
+  # OpenRouter's guide, #114).
   #
-  # It clones from up to 3 clips of up to 30 s and 10 MB each, named in the
-  # text as @Audio1 to @Audio3, or designs a voice from one picture alone,
-  # never both (BytePlus's seedaudio page; OpenRouter's guide, #114).
+  # 1.0 takes a text of up to 3,000 characters and makes at most 120 s
+  # ($0.30), clips of up to 30 s and 10 MB each (docs.byteplus.com
+  # seedaudio-01; OpenRouter's guide says the same of the text and the
+  # seconds).
+  #
+  # 1.5 came to OpenRouter on 2 December 2026 (BytePlus id
+  # dola-seed-audio-1-5-261128) and takes 1.0's place in the family:
+  # BytePlus calls 1.0 outdated and names no day it ends. OpenRouter lists
+  # the same rate, references and settings as 1.0 and says nothing of 1.5's
+  # limits. BytePlus's ModelArk page (docs.byteplus.com ModelArk
+  # seed-audio-1-5, read 2 December 2026) gives a prompt of up to 10,000
+  # characters (the rest cut off), up to 6 minutes of audio, clips of 2 to
+  # 30 s and up to 15 MB, and 29 languages, without Swedish (Norwegian is
+  # nb; both Spanishes es, both Portugueses pt). Not confirmed through
+  # OpenRouter, so: the longest is ModelArk's 360 s, which prices a run "up
+  # to" $0.90 and never below what it can cost, and the text stays at the
+  # 3,000 characters OpenRouter documents for Seed Audio, so no run framy
+  # takes is refused upstream or cut off for its length.
+  bytedance-seed/seed-audio-1-5:
+    family: {id: seed-audio, gen: "1.5", tier: std, label: "1.5"}
+    references: {audio: 3, image: 1, image_alone: true, audio_clip: {min_seconds: 2, max_seconds: 30, max_mb: 15}}
+    speaking:
+      languages: [ar, cs, da, de, el, en, es, fi, fil, fr, hi, hu, id, it, ja, ko, ms, nb, nl, pl, pt, ro, ru, th, tr, vi, zh]
+      language_from: text
+      max_chars: 3000
+      max_seconds: 360
+      model_picks_length: true
   bytedance-seed/seed-audio-1-0:
+    family: {id: seed-audio, gen: "1", tier: std, label: "1.0"}
     references: {audio: 3, image: 1, image_alone: true, audio_clip: {max_seconds: 30, max_mb: 10}}
     speaking:
       languages: [de, en, es, fil, fr, id, it, ja, ko, ms, nl, pl, pt, ru, sv, th, tr, vi, zh]
