@@ -92,6 +92,7 @@ func (s *Syncer) Run(ctx context.Context) {
 type task struct {
 	model, voice, url, source string
 	have                      *Sample
+	info                      Info
 }
 
 // Once reads the catalog's voice models and brings in the sample of each
@@ -147,6 +148,10 @@ func (s *Syncer) Once(ctx context.Context) (Report, error) {
 					}
 				}
 			}
+			var details map[string]Info
+			if d, ok := src.(Describer); ok {
+				details = d.Describe(m.ID)
+			}
 			for _, voice := range sortedKeys(urls) {
 				switch {
 				case Excluded(voice), named[voice]:
@@ -156,7 +161,7 @@ func (s *Syncer) Once(ctx context.Context) (Report, error) {
 					continue
 				}
 				named[voice] = true
-				tasks = append(tasks, task{model: m.ID, voice: voice, url: urls[voice], source: src.Name(), have: have[voice]})
+				tasks = append(tasks, task{model: m.ID, voice: voice, url: urls[voice], source: src.Name(), have: have[voice], info: details[voice]})
 			}
 		}
 	}
@@ -219,6 +224,17 @@ const (
 func (s *Syncer) bring(ctx context.Context, t task, reads *readCache) result {
 	now := s.now()
 	if h := t.have; h != nil && h.Origin == Synced && h.SourceURL == t.url && now.Sub(h.FetchedAt) < s.Refresh {
+		if h.Info() != t.info {
+			// The file is fresh but the maker's list says something else of
+			// the voice (a rename, a voice that is now Fish's own): the row
+			// is brought up to date without reading the file again.
+			upd := *h
+			upd.Group, upd.Name, upd.Description = t.info.Group, t.info.Name, t.info.Description
+			if err := s.Records.Save(ctx, upd); err != nil {
+				s.Log.Error("voice samples: the row could not be written", "model", t.model, "voice", t.voice, "error", err)
+				return failed
+			}
+		}
 		return unchanged
 	}
 	body, status, err := reads.get(t.url, func() ([]byte, int, error) { return s.read(ctx, t.url) })
@@ -245,6 +261,7 @@ func (s *Syncer) bring(ctx context.Context, t task, reads *readCache) result {
 	smp := Sample{
 		Model: t.model, Voice: t.voice, Origin: Synced, SourceURL: t.url,
 		Key: KeyOf(s.Prefix, checksum, ct), ContentType: ct, Size: int64(len(body)), Checksum: checksum, FetchedAt: now,
+		Group: t.info.Group, Name: t.info.Name, Description: t.info.Description,
 	}
 	if h := t.have; h != nil && h.Checksum == checksum && h.Origin == Synced {
 		// The same bytes: only the day is new, once the object is known to be

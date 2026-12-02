@@ -137,21 +137,29 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   each voice model in R2 and serves it itself, so the picker and the CLI
   can let a person hear a voice before paying for a run. Production copies
   the makers' public files every few hours, only for the voices the catalog
-  offers: ElevenLabs' previews, Fish's own licensed voices of the first page
-  of its library (7 of 456 today; the clones people uploaded are never kept,
-  and an allowlist of the owner's can add voices),
+  offers: ElevenLabs' previews, every voice of Fish's library that is
+  trained, public and not taken down (455 of 456 on 2 December 2026, read
+  page by page), Fish's own 7 as `official` and the 448 that people
+  uploaded as `community`, each with the name and description Fish gives,
   SpaceXSI's `voice_<id>.mp3` of the docs, Seed-TTS 3.0's 512 voices,
   Mistral's Voxtral 3 presets, Qwen-Audio's four voices of 3.0 (and every
   voice of 3.1, which no catalog lists yet) and Deepgram's Aura-2. A
   file that is gone is "no sample", never an error, and a copy already
   kept stays; the five Seed-TTS voices named after actors and singers are
-  never kept. `GET /api/voice-samples?model=<id>` lists a model's samples
+  never kept. `GET /api/voice-samples?model=<id>` lists a model's samples,
+  each with its `group` (`official` or `community`; every other maker's
+  voice is `official`) and, where the maker gives them, its `name` and
+  `description`, so the picker and the CLI can show the two groups apart,
   and `GET /api/voice-samples/audio?model=<id>&voice=<id>` answers 302 to a
   link into R2 that lives 20 minutes; both read no person and are limited
   per address (the rate class `sample`). The voices no maker publishes a
   file of are made once with `framy voice-samples synthesize`, which lists
   them, the line each reads and the estimate, and spends nothing until it
-  is run with `--go`. That takes the owner's own OpenRouter key from
+  is run with `--go`. HeyGen Voice 1 and Voice 1 Turbo, which make raw PCM
+  only, are among them, their sound put in a WAV at 44.1 kHz; Turbo is
+  priced as the paid run it is, not as its free variant. The dry run ends
+  with the total and the `--budget` that covers it (426 voices, $0.33 on 2
+  December 2026). That takes the owner's own OpenRouter key from
   `--key-file` (or `FRAMY_SAMPLES_OPENROUTER_KEY_FILE`) and refuses without
   one: the service's `OPENROUTER_API_KEY` pays for the free allowance and is
   never used. Before it spends, it prints the key's last four characters and
@@ -190,6 +198,12 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   each voice model: the file's key in R2, its type, size and SHA-256, where
   a synced one came from and when it was read, and whether it was synced
   or synthesized. A new table, which no release before it reads.
+- `045_voice_sample_group.sql`: `voice_sample` gets `voice_group`
+  (`official` or `community`), `display_name` and `description`, NULL
+  until a sync fills them, with their checks added `NOT VALID`. A release
+  before it names none of them.
+- `046_voice_sample_group_valid.sql`: validates the three checks, which
+  does not block writes.
 
 ## v0.1.0-alpha.14 - 2026-12-02
 

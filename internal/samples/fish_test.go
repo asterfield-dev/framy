@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,10 +18,11 @@ import (
 // voice is one item of Fish's library as a test writes it; the zero value is
 // a voice that passes every filter.
 type fishItem struct {
-	id, source, state, visibility string
-	dmca                          bool
-	takedown                      string // "" is null
-	audio                         string
+	id, title, description    string
+	source, state, visibility string
+	dmca                      bool
+	takedown                  string // "" is null
+	audio                     string
 }
 
 func (f fishItem) json() string {
@@ -38,99 +40,264 @@ func (f fishItem) json() string {
 	if f.audio != "" {
 		samples = fmt.Sprintf(`[{"audio":%q}]`, f.audio)
 	}
-	return fmt.Sprintf(`{"_id":%q,"source":%q,"state":%q,"visibility":%q,"dmca_taken_down":%v,"takedown_category":%s,"samples":%s}`,
-		f.id, def(f.source, "licensed"), def(f.state, "trained"), def(f.visibility, "public"), f.dmca, takedown, samples)
+	return fmt.Sprintf(`{"_id":%q,"title":%q,"description":%q,"source":%q,"state":%q,"visibility":%q,"dmca_taken_down":%v,"takedown_category":%s,"samples":%s}`,
+		f.id, f.title, f.description, def(f.source, "licensed"), def(f.state, "trained"), def(f.visibility, "public"), f.dmca, takedown, samples)
 }
 
-func fishPage(items ...fishItem) string {
+// fishPage is the only page of a library.
+func fishPage(items ...fishItem) string { return fishList(`"has_more":false`, items...) }
+
+// fishList is a page of the library with the fields beside its items, if any.
+func fishList(fields string, items ...fishItem) string {
 	parts := make([]string, len(items))
 	for i, it := range items {
 		parts[i] = it.json()
 	}
-	return `{"total":` + fmt.Sprint(len(items)) + `,"items":[` + strings.Join(parts, ",") + `]}`
+	if fields != "" {
+		fields += ","
+	}
+	return `{"total":` + fmt.Sprint(len(items)) + `,` + fields + `"items":[` + strings.Join(parts, ",") + `]}`
+}
+
+// pages answers /model with the page the query numbers, and an empty one past
+// the last.
+func (r *rig) pages(t *testing.T, pages ...string) {
+	t.Helper()
+	r.maker.handle("/model", func(w http.ResponseWriter, req *http.Request) {
+		q := req.URL.Query()
+		if q.Get("licensed") != "true" || q.Get("sort_by") != "score" || q.Get("page_size") != "100" {
+			t.Errorf("query %v", q)
+		}
+		n, err := strconv.Atoi(q.Get("page_number"))
+		if err != nil || n < 1 {
+			t.Errorf("page %q", q.Get("page_number"))
+		}
+		if n < 1 || n > len(pages) {
+			fmt.Fprint(w, fishList(""))
+			return
+		}
+		fmt.Fprint(w, pages[n-1])
+	})
+}
+
+// kept is the voices of a model that have a sample, as one string.
+func (r *rig) kept(model string) string {
+	rows, _ := r.records.List(context.Background(), model)
+	var got []string
+	for _, s := range rows {
+		got = append(got, s.Voice)
+	}
+	return strings.Join(got, ",")
 }
 
 func (r *rig) fish(allow ...string) *fishLibrary {
 	return &fishLibrary{http: r.maker.client(), base: "https://api.fish.audio", limit: FishVoices, allow: allow}
 }
 
-func TestFishTakesOnlyItsOwnLicensedPublicTrainedVoices(t *testing.T) {
+func TestFishKeepsItsOwnVoicesAndTheCommunitysApart(t *testing.T) {
 	r := newRig(t)
 	// Fish's voice is free text: the catalog lists none of its library.
 	r.models = []catalog.Model{speechModel("fish-audio/s2.1-pro")}
-	r.maker.handle("/model", func(w http.ResponseWriter, req *http.Request) {
-		q := req.URL.Query()
-		if q.Get("licensed") != "true" || q.Get("sort_by") != "score" || q.Get("page_size") != "100" {
-			t.Errorf("query %v", q)
-		}
-		fmt.Fprint(w, fishPage(
-			fishItem{id: "ok", audio: "https://platform.r2.fish.audio/task/ok.mp3"},
-			// A clone somebody uploaded, maybe of a real person.
-			fishItem{id: "clone", source: "pvc", audio: "https://platform.r2.fish.audio/task/clone.mp3"},
-			fishItem{id: "untrained", state: "created", audio: "https://platform.r2.fish.audio/task/u.mp3"},
-			fishItem{id: "private", visibility: "private", audio: "https://platform.r2.fish.audio/task/p.mp3"},
-			fishItem{id: "unlisted", visibility: "unlist", audio: "https://platform.r2.fish.audio/task/l.mp3"},
-			fishItem{id: "dmca", dmca: true, audio: "https://platform.r2.fish.audio/task/d.mp3"},
-			fishItem{id: "taken", takedown: "impersonation", audio: "https://platform.r2.fish.audio/task/t.mp3"},
-			fishItem{id: "nofile"},
-			fishItem{id: "nosource", source: "?", audio: "https://platform.r2.fish.audio/task/n.mp3"},
-		))
-	})
-	for _, f := range []string{"ok", "clone", "u", "p", "l", "d", "t", "n"} {
+	r.pages(t, fishPage(
+		fishItem{id: "own", title: "さとる Satoru", description: "A calm voice.\n\tFor  stories.", audio: "https://platform.r2.fish.audio/task/own.mp3"},
+		fishItem{id: "clone", source: "pvc", title: "Somebody", audio: "https://platform.r2.fish.audio/task/clone.mp3"},
+		fishItem{id: "other", source: "?", audio: "https://platform.r2.fish.audio/task/other.mp3"},
+		fishItem{id: "untrained", state: "created", audio: "https://platform.r2.fish.audio/task/x.mp3"},
+		fishItem{id: "private", source: "pvc", visibility: "private", audio: "https://platform.r2.fish.audio/task/x.mp3"},
+		fishItem{id: "unlisted", visibility: "unlist", audio: "https://platform.r2.fish.audio/task/x.mp3"},
+		fishItem{id: "dmca", source: "pvc", dmca: true, audio: "https://platform.r2.fish.audio/task/x.mp3"},
+		fishItem{id: "taken", source: "pvc", takedown: "impersonation", audio: "https://platform.r2.fish.audio/task/x.mp3"},
+		fishItem{id: "nofile"},
+	))
+	for _, f := range []string{"own", "clone", "other", "x"} {
 		r.maker.serve("/task/"+f+".mp3", mp3)
 	}
 	r.sources = []Source{r.fish()}
 	rep := r.once()
-	if rep.Fetched != 1 || rep.Voices != 1 {
+	if rep.Fetched != 3 || rep.Voices != 3 {
 		t.Fatalf("report %+v", rep)
 	}
-	rows, _ := r.records.List(context.Background(), "fish-audio/s2.1-pro")
-	if len(rows) != 1 || rows[0].Voice != "ok" {
-		t.Fatalf("kept %+v", rows)
+	if got := r.kept("fish-audio/s2.1-pro"); got != "clone,other,own" {
+		t.Fatalf("kept %s", got)
 	}
-	for _, f := range []string{"clone", "u", "p", "l", "d", "t", "n"} {
-		if r.maker.hit("/task/"+f+".mp3") != 0 {
-			t.Errorf("the file of %s was read", f)
+	for voice, want := range map[string]Info{
+		"own":   {Group: Official, Name: "さとる Satoru", Description: "A calm voice. For stories."},
+		"clone": {Group: Community, Name: "Somebody"},
+		"other": {Group: Community},
+	} {
+		s, _ := r.records.Get(context.Background(), "fish-audio/s2.1-pro", voice)
+		if s.Info() != want {
+			t.Errorf("%s: %+v, want %+v", voice, s.Info(), want)
 		}
-	}
-}
-
-// The owner's allowlist excuses the source, nothing else: a clone the owner
-// listed is served, unless it is not trained, not public or taken down.
-func TestFishAllowlistExcusesTheSourceAndNothingElse(t *testing.T) {
-	r := newRig(t)
-	r.models = []catalog.Model{speechModel("fish-audio/s2.1-pro")}
-	r.maker.handle("/model", func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, fishPage(
-			fishItem{id: "own", audio: "https://platform.r2.fish.audio/task/own.mp3"},
-			fishItem{id: "allowed", source: "pvc", audio: "https://platform.r2.fish.audio/task/allowed.mp3"},
-			fishItem{id: "allowed-private", source: "pvc", visibility: "private", audio: "https://platform.r2.fish.audio/task/x.mp3"},
-			fishItem{id: "allowed-dmca", source: "pvc", dmca: true, audio: "https://platform.r2.fish.audio/task/x.mp3"},
-			fishItem{id: "allowed-taken", source: "pvc", takedown: "x", audio: "https://platform.r2.fish.audio/task/x.mp3"},
-			fishItem{id: "allowed-untrained", source: "pvc", state: "created", audio: "https://platform.r2.fish.audio/task/x.mp3"},
-			fishItem{id: "stranger", source: "pvc", audio: "https://platform.r2.fish.audio/task/x.mp3"},
-		))
-	})
-	// Off the first page: asked for by itself, and its answer is one voice.
-	r.maker.handle("/model/deep", func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, fishItem{id: "something-else", source: "pvc", audio: "https://platform.r2.fish.audio/task/deep.mp3"}.json())
-	})
-	r.maker.handle("/model/gone", func(w http.ResponseWriter, req *http.Request) { http.NotFound(w, req) })
-	for _, f := range []string{"own", "allowed", "deep"} {
-		r.maker.serve("/task/"+f+".mp3", mp3)
-	}
-	r.sources = []Source{r.fish("allowed", "allowed-private", "allowed-dmca", "allowed-taken", "allowed-untrained", "deep", "gone")}
-	r.once()
-	rows, _ := r.records.List(context.Background(), "fish-audio/s2.1-pro")
-	var got []string
-	for _, s := range rows {
-		got = append(got, s.Voice)
-	}
-	if strings.Join(got, ",") != "allowed,deep,own" {
-		t.Errorf("kept %v, want allowed, deep, own", got)
 	}
 	if r.maker.hit("/task/x.mp3") != 0 {
 		t.Error("the file of a voice that fails the filters was read")
+	}
+}
+
+func TestFishReadsEveryPage(t *testing.T) {
+	item := func(id, source string) fishItem {
+		return fishItem{id: id, source: source, audio: "https://platform.r2.fish.audio/task/" + id + ".mp3"}
+	}
+	for name, c := range map[string]struct {
+		pages []string
+		asked int
+	}{
+		// The library says when it ends.
+		"has more": {[]string{
+			fishList(`"has_more":true`, item("a", ""), item("b", "pvc")),
+			// By score, which moved as it was read: b comes twice.
+			fishList(`"has_more":true`, item("b", "pvc"), item("c", "pvc")),
+			fishList(`"has_more":false`, item("d", "")),
+		}, 3},
+		// Without the field, an empty page ends it.
+		"empty page": {[]string{
+			fishList("", item("a", ""), item("b", "pvc")),
+			fishList("", item("c", "pvc")),
+			fishList("", item("d", "")),
+		}, 4},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			r.models = []catalog.Model{speechModel("fish-audio/s2.1-pro")}
+			r.pages(t, c.pages...)
+			for _, f := range []string{"a", "b", "c", "d"} {
+				r.maker.serve("/task/"+f+".mp3", mp3)
+			}
+			r.sources = []Source{r.fish()}
+			if rep := r.once(); rep.Voices != 4 || rep.Fetched != 4 {
+				t.Errorf("report %+v", rep)
+			}
+			if got := r.kept("fish-audio/s2.1-pro"); got != "a,b,c,d" {
+				t.Errorf("kept %s", got)
+			}
+			if n := r.maker.hit("/model"); n != c.asked {
+				t.Errorf("%d pages asked for, want %d", n, c.asked)
+			}
+		})
+	}
+}
+
+// A page that fails, or a list Fish says it cut, does not show what left the
+// library: nothing is withdrawn by it.
+func TestFishWithdrawsNothingByAListItDidNotReadWhole(t *testing.T) {
+	a := fishItem{id: "a", audio: "https://platform.r2.fish.audio/task/a.mp3"}
+	b := fishItem{id: "b", source: "pvc", audio: "https://platform.r2.fish.audio/task/b.mp3"}
+	for name, c := range map[string]struct {
+		second func(http.ResponseWriter)
+		failed int
+	}{
+		"a later page fails": {func(w http.ResponseWriter) { http.Error(w, "down", 503) }, 1},
+		"the list is cut": {func(w http.ResponseWriter) {
+			fmt.Fprint(w, fishList(`"has_more":false,"window_limited":true`, a))
+		}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			r.models = []catalog.Model{speechModel("fish-audio/s2.1-pro")}
+			r.pages(t, fishList(`"has_more":true`, a), fishPage(b))
+			r.maker.serve("/task/a.mp3", mp3)
+			r.maker.serve("/task/b.mp3", wav)
+			r.sources = []Source{r.fish()}
+			r.once()
+			r.maker.handle("/model", func(w http.ResponseWriter, req *http.Request) {
+				if req.URL.Query().Get("page_number") == "1" {
+					fmt.Fprint(w, fishList(`"has_more":true`, a))
+					return
+				}
+				c.second(w)
+			})
+			r.sources = []Source{r.fish()}
+			if rep := r.once(); rep.Withdrawn != 0 || rep.Failed != c.failed {
+				t.Errorf("report %+v", rep)
+			}
+			if got := r.kept("fish-audio/s2.1-pro"); got != "a,b" {
+				t.Errorf("kept %s", got)
+			}
+		})
+	}
+}
+
+// A voice Fish renames, or takes into its own, changes its row at the next
+// sync, though its file is fresh and is not read again; a row written before
+// the groups were kept gets its group the same way.
+func TestAFishVoicesGroupAndNameFollowTheList(t *testing.T) {
+	r := newRig(t)
+	r.models = []catalog.Model{speechModel("fish-audio/s2.1-pro")}
+	it := fishItem{id: "v", source: "pvc", title: "Old", audio: "https://platform.r2.fish.audio/task/v.mp3"}
+	r.pages(t, fishPage(it))
+	r.maker.serve("/task/v.mp3", mp3)
+	r.sources = []Source{r.fish()}
+	r.once()
+	ctx := context.Background()
+	before, _ := r.records.Get(ctx, "fish-audio/s2.1-pro", "v")
+
+	it.source, it.title, it.description = "licensed", "New", "Now Fish's own."
+	r.pages(t, fishPage(it))
+	r.now = r.now.Add(time.Hour)
+	r.sources = []Source{r.fish()}
+	if rep := r.once(); rep.Unchanged != 1 || rep.Fetched != 0 || rep.Failed != 0 {
+		t.Errorf("report %+v", rep)
+	}
+	after, _ := r.records.Get(ctx, "fish-audio/s2.1-pro", "v")
+	if after.Info() != (Info{Group: Official, Name: "New", Description: "Now Fish's own."}) {
+		t.Errorf("row %+v", after)
+	}
+	if after.Key != before.Key || !after.FetchedAt.Equal(before.FetchedAt) || r.maker.hit("/task/v.mp3") != 1 {
+		t.Errorf("the file was read again: %+v, %d hits", after, r.maker.hit("/task/v.mp3"))
+	}
+	// Nothing changed: nothing is written.
+	saves := r.records.saves
+	r.sources = []Source{r.fish()}
+	r.once()
+	if r.records.saves != saves {
+		t.Errorf("%d writes of an unchanged voice", r.records.saves-saves)
+	}
+}
+
+func TestCleanTextKeepsWhatAMakerWroteAndNoControlCharacters(t *testing.T) {
+	for in, want := range map[string]string{
+		"  さとる Satoru ":             "さとる Satoru",
+		"a\r\nb\x00c\x7f\td\u2028e": "a b c d e",
+		"bad\xffbyte":               "bad byte",
+		"":                          "",
+	} {
+		if got := CleanText(in, MaxName); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+	if got := CleanText(strings.Repeat("я", 300), MaxName); got != strings.Repeat("я", MaxName) {
+		t.Errorf("%d characters", len([]rune(got)))
+	}
+}
+
+// The owner's allowlist pins an id beyond the pages; the filters apply to it
+// as to any voice, and its source says its group.
+func TestFishAllowlistPinsAVoiceBeyondThePages(t *testing.T) {
+	r := newRig(t)
+	r.models = []catalog.Model{speechModel("fish-audio/s2.1-pro")}
+	r.pages(t, fishPage(fishItem{id: "own", audio: "https://platform.r2.fish.audio/task/own.mp3"}))
+	// Off the pages: asked for by itself, and its answer is one voice.
+	r.maker.handle("/model/deep", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, fishItem{id: "something-else", source: "pvc", audio: "https://platform.r2.fish.audio/task/deep.mp3"}.json())
+	})
+	r.maker.handle("/model/taken", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, fishItem{id: "taken", source: "pvc", takedown: "x", audio: "https://platform.r2.fish.audio/task/x.mp3"}.json())
+	})
+	r.maker.handle("/model/gone", func(w http.ResponseWriter, req *http.Request) { http.NotFound(w, req) })
+	for _, f := range []string{"own", "deep", "x"} {
+		r.maker.serve("/task/"+f+".mp3", mp3)
+	}
+	r.sources = []Source{r.fish("own", "deep", "taken", "gone")}
+	r.once()
+	if got := r.kept("fish-audio/s2.1-pro"); got != "deep,own" {
+		t.Errorf("kept %s, want deep, own", got)
+	}
+	if s, _ := r.records.Get(context.Background(), "fish-audio/s2.1-pro", "deep"); s.Group != Community {
+		t.Errorf("group %q", s.Group)
+	}
+	if r.maker.hit("/model/own") != 0 || r.maker.hit("/task/x.mp3") != 0 {
+		t.Error("a voice on the pages was asked for again, or a taken one's file was read")
 	}
 }
 

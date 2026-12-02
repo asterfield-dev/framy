@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"unicode"
 )
 
 // The public sample files of the makers (docs/research/voice.md, section 8).
@@ -46,6 +47,15 @@ type Authority interface {
 	Authoritative(model string) bool
 }
 
+// Describer is a source that says more of a voice than where its file is: its
+// group and what the maker calls it.
+type Describer interface {
+	Source
+	// Describe is the details of the voices the last URLs call named for the
+	// model, by voice id.
+	Describe(model string) map[string]Info
+}
+
 // Endpoints are the hosts the sources that ask a maker's server read. A
 // zero field is the maker's own.
 type Endpoints struct {
@@ -67,9 +77,13 @@ func (e Endpoints) withDefaults() Endpoints {
 	return e
 }
 
-// FishVoices is how many of the library's voices are looked at: the first
-// page of the licensed ones by score, so the sync is one request.
-const FishVoices = 100
+// FishVoices is how many voices of Fish's library one request asks for, and
+// FishPages how many pages are read at most: the library is paged until an
+// answer is empty, and 100 pages of 100 are ten times what it holds.
+const (
+	FishVoices = 100
+	FishPages  = 100
+)
 
 // DefaultSources are the sources of the makers named in the design, reading
 // through h, which must be the dialer that refuses private addresses
@@ -163,41 +177,52 @@ func (s *elevenLabs) URLs(ctx context.Context, model string, _ []string) (map[st
 	return s.byVoc, s.err
 }
 
-// fishLibrary reads the first page of Fish's voice library, the licensed
-// voices by score, which answers without a key: each item's id is what a
-// run names as its voice, and samples[].audio is an MP3 of it. Fish's voice
-// is free text, so the catalog lists no voices of its models and the
-// library's are all offered.
+// fishLibrary reads Fish's voice library, the licensed voices by score,
+// which answers without a key: each item's id is what a run names as its
+// voice, and samples[].audio is an MP3 of it. Fish's voice is free text, so
+// the catalog lists no voices of its models and the library's are all
+// offered. Every page is read, until one is empty (456 voices on 2 December
+// 2026, five pages).
 //
-// The list is mostly clones that people uploaded (source "pvc"), some of them
-// imitating real people, so a voice is kept only when it is Fish's own
-// (source "licensed"), is trained and public, and has not been taken down; or
-// when the owner listed its id in data/fish-allowlist.txt, which excuses the
-// source and nothing else. A voice a sync no longer finds in that set has its
-// sample withdrawn (Authority).
+// The library holds Fish's own voices (source "licensed", served as
+// Official) and clones that people uploaded (source "pvc" and any other,
+// served as Community), with the names and descriptions as Fish gives them:
+// the picker shows the two apart (owner, 2 December 2026). A voice is kept
+// only when it is trained and public and has not been taken down; a voice
+// that stops passing has its sample withdrawn (Authority). The owner can
+// pin an id beyond the pages in data/fish-allowlist.txt, which is asked
+// for by itself; it is no longer needed for a community voice.
 type fishLibrary struct {
 	http  *http.Client
 	base  string
 	limit int
-	// allow are the ids the owner allows besides Fish's own.
+	// allow are the ids the owner pins besides the pages.
 	allow []string
 
 	once sync.Once
 	urls map[string]string
-	err  error
+	info map[string]Info
+	// partial is a list Fish says it cut: what is missing from it may still
+	// be in the library, so nothing is withdrawn by it.
+	partial bool
+	err     error
 }
 
 func (*fishLibrary) Name() string { return "fish-audio" }
 
-func (*fishLibrary) Authoritative(model string) bool { return strings.HasPrefix(model, "fish-audio/") }
+func (*fishLibrary) mine(model string) bool { return strings.HasPrefix(model, "fish-audio/") }
+
+func (s *fishLibrary) Authoritative(model string) bool { return s.mine(model) && !s.partial }
 
 // fishVoice is the part of a library item the filter reads.
 type fishVoice struct {
-	ID         string `json:"_id"`
-	Source     string `json:"source"`
-	State      string `json:"state"`
-	Visibility string `json:"visibility"`
-	DMCA       bool   `json:"dmca_taken_down"`
+	ID          string `json:"_id"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Source      string `json:"source"`
+	State       string `json:"state"`
+	Visibility  string `json:"visibility"`
+	DMCA        bool   `json:"dmca_taken_down"`
 	// Takedown is null for a voice nobody took down; any value is a reason.
 	Takedown any `json:"takedown_category"`
 	Samples  []struct {
@@ -205,56 +230,107 @@ type fishVoice struct {
 	} `json:"samples"`
 }
 
-// sample is the file of a voice that may be served, or "".
-func (v fishVoice) sample(allowed bool) string {
+// admit is the sample file of a voice that may be served and what is known
+// of it, or "" when it may not.
+func (v fishVoice) admit() (string, Info) {
 	if v.ID == "" || len(v.Samples) == 0 || v.Samples[0].Audio == "" {
-		return ""
-	}
-	if v.Source != "licensed" && !allowed {
-		return ""
+		return "", Info{}
 	}
 	if v.State != "trained" || v.Visibility != "public" || v.DMCA || v.Takedown != nil {
-		return ""
+		return "", Info{}
 	}
-	return v.Samples[0].Audio
+	group := Community
+	if v.Source == "licensed" {
+		group = Official
+	}
+	return v.Samples[0].Audio, Info{Group: group, Name: CleanText(v.Title, MaxName), Description: CleanText(v.Description, MaxDescription)}
+}
+
+// CleanText is a maker's text made safe to keep and show: invalid UTF-8
+// and control characters become spaces, runs of white space one space, the
+// ends are trimmed, and it is cut at limit characters.
+func CleanText(s string, limit int) string {
+	s = strings.ToValidUTF8(s, " ")
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			return ' '
+		}
+		return r
+	}, s)
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > limit {
+		s = strings.TrimSpace(string(r[:limit]))
+	}
+	return s
 }
 
 func (s *fishLibrary) URLs(ctx context.Context, model string, _ []string) (map[string]string, error) {
-	if !s.Authoritative(model) {
+	if !s.mine(model) {
 		return nil, nil
 	}
-	s.once.Do(func() { s.urls, s.err = s.read(ctx) })
+	s.once.Do(func() { s.err = s.read(ctx) })
 	return s.urls, s.err
 }
 
-func (s *fishLibrary) read(ctx context.Context) (map[string]string, error) {
-	q := url.Values{"page_size": {fmt.Sprint(s.limit)}, "page_number": {"1"}, "licensed": {"true"}, "sort_by": {"score"}}
-	var page struct {
-		Items []fishVoice `json:"items"`
+func (s *fishLibrary) Describe(model string) map[string]Info {
+	if !s.mine(model) {
+		return nil
 	}
-	if err := getJSON(ctx, s.http, s.base+"/model?"+q.Encode(), &page); err != nil {
-		return nil, err
-	}
-	if len(page.Items) == 0 {
-		// An empty page is a fault of the list, not a library with no voice:
-		// answering it would withdraw every sample.
-		return nil, errors.New("fish audio: the library page is empty")
-	}
+	return s.info
+}
+
+func (s *fishLibrary) read(ctx context.Context) error {
 	allowed := map[string]bool{}
 	for _, id := range s.allow {
 		allowed[id] = true
 	}
 	urls := map[string]string{}
+	info := map[string]Info{}
 	seen := map[string]bool{}
-	for _, it := range page.Items {
-		seen[it.ID] = true
-		if u := it.sample(allowed[it.ID]); u != "" {
-			urls[it.ID] = u
+	partial := false
+	for page := 1; ; page++ {
+		if page > FishPages {
+			partial = true
+			break
+		}
+		q := url.Values{"page_size": {fmt.Sprint(s.limit)}, "page_number": {fmt.Sprint(page)}, "licensed": {"true"}, "sort_by": {"score"}}
+		var list struct {
+			Items         []fishVoice `json:"items"`
+			HasMore       *bool       `json:"has_more"`
+			WindowLimited bool        `json:"window_limited"`
+		}
+		if err := getJSON(ctx, s.http, s.base+"/model?"+q.Encode(), &list); err != nil {
+			return err
+		}
+		if len(list.Items) == 0 {
+			if page == 1 {
+				// An empty page is a fault of the list, not a library with no
+				// voice: answering it would withdraw every sample.
+				return errors.New("fish audio: the library page is empty")
+			}
+			break
+		}
+		for _, it := range list.Items {
+			// The list is by score, which moves as it is read: a voice can
+			// come twice.
+			if seen[it.ID] {
+				continue
+			}
+			seen[it.ID] = true
+			if u, in := it.admit(); u != "" {
+				urls[it.ID], info[it.ID] = u, in
+			}
+		}
+		if list.WindowLimited {
+			partial = true
+		}
+		if list.HasMore != nil && !*list.HasMore {
+			break
 		}
 	}
-	// An id the owner allowed that is not on the first page is asked for by
-	// itself. A voice Fish no longer has is none; any other failure fails the
-	// read, and a failed read withdraws nothing.
+	// An id the owner pinned that is not on the pages is asked for by itself.
+	// A voice Fish no longer has is none; any other failure fails the read,
+	// and a failed read withdraws nothing.
 	for _, id := range s.allow {
 		if seen[id] {
 			continue
@@ -265,14 +341,15 @@ func (s *fishLibrary) read(ctx context.Context) (map[string]string, error) {
 		if errors.As(err, &st) && (st.code == http.StatusNotFound || st.code == http.StatusGone) {
 			continue
 		} else if err != nil {
-			return nil, err
+			return err
 		}
 		it.ID = id // the answer names the voice we asked for, and no other
-		if u := it.sample(true); u != "" {
-			urls[id] = u
+		if u, in := it.admit(); u != "" {
+			urls[id], info[id] = u, in
 		}
 	}
-	return urls, nil
+	s.urls, s.info, s.partial = urls, info, partial
+	return nil
 }
 
 var fishID = regexp.MustCompile(`^[0-9a-f]{32}$`)

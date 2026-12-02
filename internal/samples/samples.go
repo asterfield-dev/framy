@@ -36,6 +36,35 @@ const (
 	Synthesized Origin = "synthesized"
 )
 
+// Group says whose a voice is where the maker's list tells it: Fish's library
+// holds its own voices and clones that people uploaded, and a picker shows
+// them apart.
+type Group string
+
+const (
+	// Official: a voice of the maker's own. A sample with no group (the
+	// makers whose list has no such split) is served as official.
+	Official Group = "official"
+	// Community: a voice a person uploaded to the maker's library.
+	Community Group = "community"
+)
+
+// Info is what a source says of a voice besides its file.
+type Info struct {
+	Group Group
+	// Name and Description are what the maker's list calls the voice, as it
+	// gives them: cleaned of control characters and bounded (MaxName,
+	// MaxDescription).
+	Name, Description string
+}
+
+// MaxName and MaxDescription are the longest name and description kept, in
+// characters; migration 045 checks the same.
+const (
+	MaxName        = 200
+	MaxDescription = 2000
+)
+
 // MaxBytes is the largest sample framy keeps. The makers' are 15 KB to
 // 1 MB; a file past this is not a sample of a voice.
 const MaxBytes = 4 << 20
@@ -58,7 +87,14 @@ type Sample struct {
 	// same bytes under two models are one object.
 	Checksum  string
 	FetchedAt time.Time
+	// Group, Name and Description are empty for a voice whose source says
+	// nothing of them (stored as NULL).
+	Group             Group
+	Name, Description string
 }
+
+// Info is the sample's group, name and description.
+func (s Sample) Info() Info { return Info{Group: s.Group, Name: s.Name, Description: s.Description} }
 
 // Records is what the sync, the handler and the synthesis read and write of
 // the table: *Store.
@@ -72,20 +108,23 @@ type Records interface {
 	Delete(ctx context.Context, model, voice string) error
 }
 
-// Store is the table voice_sample (migration 044).
+// Store is the table voice_sample (migrations 044 and 045).
 type Store struct{ pool *pgxpool.Pool }
 
 // NewStore reads and writes the table through pool, whose search_path is
 // framy.
 func NewStore(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
 
-const columns = `model, voice, origin, source_url, r2_key, content_type, size_bytes, checksum, fetched_at`
+const columns = `model, voice, origin, source_url, r2_key, content_type, size_bytes, checksum, fetched_at,
+	COALESCE(voice_group, ''), COALESCE(display_name, ''), COALESCE(description, '')`
 
 func scan(row pgx.Row) (Sample, error) {
 	var s Sample
-	var origin string
-	err := row.Scan(&s.Model, &s.Voice, &origin, &s.SourceURL, &s.Key, &s.ContentType, &s.Size, &s.Checksum, &s.FetchedAt)
+	var origin, group string
+	err := row.Scan(&s.Model, &s.Voice, &origin, &s.SourceURL, &s.Key, &s.ContentType, &s.Size, &s.Checksum, &s.FetchedAt,
+		&group, &s.Name, &s.Description)
 	s.Origin = Origin(origin)
+	s.Group = Group(group)
 	return s, err
 }
 
@@ -120,13 +159,17 @@ func (s *Store) Get(ctx context.Context, model, voice string) (Sample, error) {
 // found later replaces a synthesized one, and a changed file its old copy.
 func (s *Store) Save(ctx context.Context, smp Sample) error {
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO voice_sample (`+columns+`)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		INSERT INTO voice_sample (model, voice, origin, source_url, r2_key, content_type, size_bytes, checksum, fetched_at,
+			voice_group, display_name, description)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), NULLIF($11, ''), NULLIF($12, ''))
 		ON CONFLICT (model, voice) DO UPDATE SET
 			origin = EXCLUDED.origin, source_url = EXCLUDED.source_url, r2_key = EXCLUDED.r2_key,
 			content_type = EXCLUDED.content_type, size_bytes = EXCLUDED.size_bytes,
-			checksum = EXCLUDED.checksum, fetched_at = EXCLUDED.fetched_at`,
-		smp.Model, smp.Voice, string(smp.Origin), smp.SourceURL, smp.Key, smp.ContentType, smp.Size, smp.Checksum, smp.FetchedAt)
+			checksum = EXCLUDED.checksum, fetched_at = EXCLUDED.fetched_at,
+			voice_group = EXCLUDED.voice_group, display_name = EXCLUDED.display_name,
+			description = EXCLUDED.description`,
+		smp.Model, smp.Voice, string(smp.Origin), smp.SourceURL, smp.Key, smp.ContentType, smp.Size, smp.Checksum, smp.FetchedAt,
+		string(smp.Group), smp.Name, smp.Description)
 	return err
 }
 

@@ -472,6 +472,21 @@ func (p *Provider) readSpeech(ctx context.Context, resp *http.Response, call spe
 	return jobs.Result{ContentType: contentType, Data: data}, nil
 }
 
+// PCMRate is the sample rate framy puts the raw PCM of an offer in when it
+// asks for it as PCM, or 0 when the offer makes no PCM at a rate framy knows
+// (the speech adapter would refuse it).
+func PCMRate(of catalog.Offer) int {
+	format, _, rate, err := speechFormat(of.ID, "pcm", of.Routes)
+	if err != nil || format != "pcm" {
+		return 0
+	}
+	return rate
+}
+
+// WAV puts raw PCM, mono and 16-bit little-endian, in a WAV of the given
+// sample rate, as the adapter does with a voice that comes as PCM.
+func WAV(pcm []byte, rate int) []byte { return wav(pcm, rate) }
+
 // wav puts raw PCM, mono and 16-bit little-endian, in a WAV of the given
 // sample rate: a 44-byte RIFF header in front of the samples. A trailing odd
 // byte is no whole sample and is left out.

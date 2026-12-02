@@ -152,3 +152,70 @@ func TestDeletingARowTakesThatVoiceAndNoOther(t *testing.T) {
 		t.Errorf("deleting what is not there: %v", err)
 	}
 }
+
+// Migrations 045 and 046: the group, the name and the description are kept
+// where a source says them and are NULL otherwise, a row written as the
+// release before them writes it is read as one with none, and the table
+// refuses a group it does not know.
+func TestTheTableKeepsWhoseAVoiceIs(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	smp := sampleOf("fish-audio/s2.1-pro", "a")
+	smp.Group, smp.Name, smp.Description = Community, "Somebody さとる", "A voice."
+	if err := s.Save(ctx, smp); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Get(ctx, smp.Model, "a")
+	if err != nil || got.Info() != smp.Info() {
+		t.Fatalf("%+v %v", got, err)
+	}
+	// Saving again moves the voice between the groups and drops what is gone.
+	smp.Group, smp.Description = Official, ""
+	if err := s.Save(ctx, smp); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = s.Get(ctx, smp.Model, "a"); got.Info() != smp.Info() {
+		t.Errorf("%+v", got)
+	}
+	nulls := func(voice string) (n int) {
+		t.Helper()
+		if err := s.pool.QueryRow(ctx, `SELECT num_nulls(voice_group, display_name, description) FROM voice_sample WHERE model = $1 AND voice = $2`, smp.Model, voice).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if err := s.Save(ctx, sampleOf(smp.Model, "b")); err != nil {
+		t.Fatal(err)
+	}
+	if nulls("a") != 1 || nulls("b") != 3 {
+		t.Errorf("NULLs: %d and %d", nulls("a"), nulls("b"))
+	}
+	// The released binary names only the columns of 044.
+	if _, err := s.pool.Exec(ctx, `INSERT INTO voice_sample (model, voice, origin, source_url, r2_key, content_type, size_bytes, checksum, fetched_at)
+		VALUES ($1, 'old', 'synced', '', 'voice/x.mp3', 'audio/mpeg', 1, $2, now())`, smp.Model, hexSum(mp3)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = s.Get(ctx, smp.Model, "old"); err != nil || got.Info() != (Info{}) {
+		t.Errorf("%+v %v", got, err)
+	}
+	for name, mutate := range map[string]func(*Sample){
+		"a group of no kind":     func(s *Sample) { s.Group = "licensed" },
+		"a name too long":        func(s *Sample) { s.Name = strings.Repeat("я", MaxName+1) },
+		"a description too long": func(s *Sample) { s.Description = strings.Repeat("я", MaxDescription+1) },
+	} {
+		bad := sampleOf(smp.Model, "bad")
+		mutate(&bad)
+		if err := s.Save(ctx, bad); err == nil {
+			t.Errorf("%s was saved", name)
+		}
+	}
+	long := sampleOf(smp.Model, "long")
+	long.Name, long.Description = strings.Repeat("я", MaxName), strings.Repeat("я", MaxDescription)
+	if err := s.Save(ctx, long); err != nil {
+		t.Errorf("the longest kept were refused: %v", err)
+	}
+	var unvalidated int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM pg_constraint WHERE conrelid = 'voice_sample'::regclass AND NOT convalidated`).Scan(&unvalidated); err != nil || unvalidated != 0 {
+		t.Errorf("%d constraints not validated, %v", unvalidated, err)
+	}
+}
