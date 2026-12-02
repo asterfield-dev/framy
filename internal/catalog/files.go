@@ -12,6 +12,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -149,17 +150,26 @@ type descriptorFile struct {
 }
 
 // descriptor is one hand-written offer, in the form OpenRouter uses for an
-// image endpoint.
+// image endpoint. A video priced by the second takes OpenRouter's form for a
+// video model instead, or beside it: skus, as pricing_skus.
 type descriptor struct {
-	ID                  string           `yaml:"id"`
-	Kind                Kind             `yaml:"kind"`
-	Name                string           `yaml:"name"`
-	Description         string           `yaml:"description"`
-	InputModalities     []string         `yaml:"input_modalities"`
-	SupportedParameters map[string]Param `yaml:"supported_parameters"`
-	Passthrough         []string         `yaml:"passthrough"`
-	Pricing             []Price          `yaml:"pricing"`
+	ID                  string            `yaml:"id"`
+	Kind                Kind              `yaml:"kind"`
+	Name                string            `yaml:"name"`
+	Description         string            `yaml:"description"`
+	InputModalities     []string          `yaml:"input_modalities"`
+	SupportedParameters map[string]Param  `yaml:"supported_parameters"`
+	Passthrough         []string          `yaml:"passthrough"`
+	Pricing             []Price           `yaml:"pricing"`
+	SKUs                map[string]string `yaml:"skus"`
 }
+
+// Direct are the providers whose offers catalog/<provider>.yaml describes
+// by hand: none of them publishes a catalog to sync.
+var Direct = []string{OpenAI, Gemini, XAI}
+
+// IsDirect reports whether catalog/ describes the provider's offers.
+func IsDirect(provider string) bool { return slices.Contains(Direct, provider) }
 
 // overlayFile is the overlay's file name in catalog/, and fieldsFile the
 // vocabulary's; every other .yaml file there describes one direct provider.
@@ -228,8 +238,8 @@ func decodeStrict(data []byte, out any) error {
 }
 
 func (d descriptorFile) offers(file string) ([]Offer, error) {
-	if d.Provider != OpenAI && d.Provider != Gemini {
-		return nil, fmt.Errorf("%s: provider must be %s or %s, not %q", file, OpenAI, Gemini, d.Provider)
+	if !IsDirect(d.Provider) {
+		return nil, fmt.Errorf("%s: provider must be one of %s, not %q", file, strings.Join(Direct, ", "), d.Provider)
 	}
 	if want := d.Provider + ".yaml"; file != want {
 		return nil, fmt.Errorf("%s: the %s descriptors belong in %s", file, d.Provider, want)
@@ -264,12 +274,20 @@ func (d descriptorFile) offers(file string) ([]Offer, error) {
 				return nil, fmt.Errorf("%s: model %s: %w", file, m.ID, err)
 			}
 		}
-		if len(m.Pricing) == 0 {
+		if len(m.Pricing) == 0 && len(m.SKUs) == 0 {
 			return nil, fmt.Errorf("%s: model %s has no pricing", file, m.ID)
 		}
 		for _, p := range m.Pricing {
 			if p.Billable == "" || p.Unit == "" || p.CostUSD <= 0 {
 				return nil, fmt.Errorf("%s: model %s: a price needs billable, unit and a positive cost_usd", file, m.ID)
+			}
+		}
+		if len(m.SKUs) > 0 && m.Kind != Video {
+			return nil, fmt.Errorf("%s: model %s: skus price a video", file, m.ID)
+		}
+		for name, v := range m.SKUs {
+			if f, err := strconv.ParseFloat(v, 64); name == "" || err != nil || f <= 0 {
+				return nil, fmt.Errorf("%s: model %s: sku %q needs a positive number, as OpenRouter writes one", file, m.ID, name)
 			}
 		}
 		out = append(out, Offer{
@@ -285,6 +303,7 @@ func (d descriptorFile) offers(file string) ([]Offer, error) {
 				Params:      m.SupportedParameters,
 				Passthrough: m.Passthrough,
 				Prices:      m.Pricing,
+				SKUs:        m.SKUs,
 			}},
 		})
 	}
@@ -314,8 +333,8 @@ func (f Files) validate() error {
 		if len(r.Values) == 0 {
 			return fmt.Errorf("overlay: exclude rule %q lists no values", r.Match)
 		}
-		if r.Provider != "" && r.Provider != OpenRouter && r.Provider != OpenAI && r.Provider != Gemini {
-			return fmt.Errorf("overlay: exclude rule %q: provider %q is not %s, %s or %s", r.Match, r.Provider, OpenRouter, OpenAI, Gemini)
+		if r.Provider != "" && r.Provider != OpenRouter && !IsDirect(r.Provider) {
+			return fmt.Errorf("overlay: exclude rule %q: provider %q is not %s or one of %s", r.Match, r.Provider, OpenRouter, strings.Join(Direct, ", "))
 		}
 		for name, values := range r.Values {
 			if len(values) == 0 {
@@ -353,7 +372,7 @@ func (f Files) validate() error {
 		}
 		for _, offer := range m.Offers {
 			provider, model, ok := strings.Cut(offer, ":")
-			if !ok || model == "" || (provider != OpenRouter && provider != OpenAI && provider != Gemini) {
+			if !ok || model == "" || (provider != OpenRouter && !IsDirect(provider)) {
 				return fmt.Errorf("overlay: model %s: offer %q is not <provider>:<model id>", id, offer)
 			}
 			if provider != OpenRouter && !direct[offer] {

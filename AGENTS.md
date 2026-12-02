@@ -20,7 +20,8 @@ careful with people's keys, and production-minded.
   model catalog sync, the price estimate, the currency rates, the job queue
   on River, the free allowance, the encrypted store of people's keys, the
   adapters of OpenRouter (images, and video with its webhook), OpenAI
-  (images) and Gemini (images, and Omni's video), connecting OpenRouter with
+  (images), Gemini (images, and Omni's video) and SpaceXSI (`xai`: images
+  and video), connecting OpenRouter with
   OAuth PKCE (`internal/oauth`),
   storage in R2 with the ffmpeg photo pipeline, the renderer of the album
   preview, the generating loop and the error card (`internal/anim`), the

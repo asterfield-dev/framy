@@ -2357,6 +2357,24 @@
     "ja": "作業を計画し結果を確認",
     "ar": "يخطط للعمل ويتحقق من النتيجة"
   },
+  "note.x-ai/grok-imagine-image-2.0": {
+    "en": "Edits up to 5 photos, up to 2K",
+    "ru": "Правка до 5 фото, до 2K",
+    "uk": "Редагування до 5 фото, до 2K",
+    "es": "Edita hasta 5 fotos, hasta 2K",
+    "fr": "Retouche jusqu’à 5 photos, jusqu’à 2K",
+    "de": "Bearbeitet bis zu 5 Fotos, bis 2K",
+    "it": "Modifica fino a 5 foto, fino a 2K",
+    "pl": "Edycja do 5 zdjęć, do 2K",
+    "cs": "Úpravy až 5 fotek, až 2K",
+    "tr": "5 fotoğrafa kadar düzenleme, 2K’ya kadar",
+    "sv": "Redigerar upp till 5 foton, upp till 2K",
+    "be": "Праўка да 5 фота, да 2K",
+    "ca": "Edita fins a 5 fotos, fins a 2K",
+    "zh": "最多编辑 5 张照片，最高 2K",
+    "ja": "写真5枚まで編集、最大2K",
+    "ar": "تحرير حتى 5 صور، حتى 2K"
+  },
   "note.x-ai/grok-imagine-video": {
     "en": "Up to 7 reference photos, up to 720p",
     "ru": "До 7 фото-образцов, до 720p",

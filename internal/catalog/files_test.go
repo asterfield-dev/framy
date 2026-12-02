@@ -12,11 +12,11 @@ func TestEmbeddedFilesLoad(t *testing.T) {
 	providers := map[string]int{}
 	for _, of := range f.Offers {
 		providers[of.Provider]++
-		if len(of.Routes) != 1 || len(of.Routes[0].Prices) == 0 {
+		if len(of.Routes) != 1 || len(of.Routes[0].Prices) == 0 && len(of.Routes[0].SKUs) == 0 {
 			t.Errorf("offer %s routes = %+v", of.ID, of.Routes)
 		}
 	}
-	if providers[OpenAI] == 0 || providers[Gemini] == 0 {
+	if providers[OpenAI] == 0 || providers[Gemini] == 0 || providers[XAI] == 0 {
 		t.Fatalf("offers by provider = %v", providers)
 	}
 	if f.Overlay.HideExpiringWithinDays != 14 {

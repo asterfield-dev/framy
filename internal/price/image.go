@@ -32,6 +32,7 @@ const (
 	unitMegapixel = "megapixel"
 	unitToken     = "token"
 	unitRequest   = "request"
+	unitSecond    = "second"
 )
 
 // knownLine reports whether the estimate can read a price line.
@@ -41,7 +42,7 @@ func knownLine(billable, unit string) bool {
 		inputImage + "/" + unitImage, inputImage + "/" + unitMegapixel, inputImage + "/" + unitToken,
 		inputReference + "/" + unitImage, inputReference + "/" + unitRequest,
 		inputFont + "/" + unitImage, inputText + "/" + unitToken, outputText + "/" + unitToken,
-		inputVideo + "/" + unitToken, outputVideo + "/" + unitToken:
+		inputVideo + "/" + unitToken, outputVideo + "/" + unitToken, inputVideo + "/" + unitSecond:
 		return true
 	}
 	return false
@@ -247,6 +248,17 @@ func (c *calc) quantity(billable, unit string) (lo, hi float64, ok bool) {
 		c.about()
 		t := per * c.videoInSeconds()
 		return t, t, true
+	case inputVideo + "/" + unitSecond:
+		// The seconds of the clip a model edits or extends, as SpaceXSI
+		// bills video 1.0's source. It does not say how it counts them, so
+		// each clip goes as whole seconds, rounded up, and the price is
+		// about.
+		if c.req.Video == nil {
+			return 0, 0, true
+		}
+		c.about()
+		s := c.videoInSeconds()
+		return s, s, true
 	case outputVideo + "/" + unitToken:
 		// The setting is read lower-case, and the overlay writes 4K as the
 		// catalog lists it.
