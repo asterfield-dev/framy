@@ -334,6 +334,29 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - H3 Image Highspeed is priced by its own token counts from MiniMax's
   examples (4,643, 4,766 and 17,106 at 1K, 2K and 4K), not the standard
   model's; its estimate was 6 to 29% high.
+- **A GIF of GPT Image 2.6 is priced as one picture: the sheet of its
+  frames** (owner, 1 December). This reverses the rule of 6 November that
+  counted every frame as a picture. OpenAI draws the frames on one sheet,
+  ⌈√F⌉ to a row, and bills it as a still of that size; three GIFs measured
+  on 1 December match to the cent (12 frames of 512×512 at medium: 1,835
+  tokens, $0.055).
+- A GIF has frame sizes of its own, from 432×768 to 1536×1024, in place of
+  the picture sizes, named by their long side in pixels ("960 px"). The
+  sheet is held to the four limits of a picture: 655,360 to 8,294,400
+  pixels, at most 3,840 px a side and 3:1, so 2 frames of 512×512, 768×432
+  or 1280×720 are not offered. The composer and the chat offer only the
+  sizes whose sheet fits the frames and step the size down as frames are
+  added; on the site the size chosen comes back when frames are taken away
+  or the format is a picture again. The API refuses a sheet that does not
+  fit; an agent's `--format gif` takes the largest frame of its aspect that
+  fits. A GIF nobody chose a size for gets 960×960 at 9 frames, and Again or
+  Try again on a GIF made at the old default makes one at frames that fit.
+- The composer prices Image and GIF as pressing them makes the run, with
+  the size and the frames the person chose, not the settings of the format
+  on screen.
+- GPT Image 2.6's token count is rounded up after its factor, as OpenAI
+  support described: 196 × 4.2 is billed as 824 tokens, not 823.2. A
+  low-quality 1024×1024 picture is now $0.02472 against $0.02469.
 - **The image is about 33 MB larger** (14 MB compressed): the five builds of
   the CLI. They build in a stage of their own beside the server's, from only
   the CLI's packages, with Go's build cache kept between builds on the same
@@ -341,6 +364,11 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ### Fixed
 
+- A GIF whose sheet OpenAI would not draw, outside a picture's limits
+  (655,360 to 8,294,400 pixels, 3,840 px a side, 3:1), is refused in the
+  quote and on create with `unknown_setting` on `size` and a message that
+  says to pick other frames or another number of them. Before, it was
+  priced and sent.
 - Seedance 2.5 no longer offers a length of -1. OpenRouter lists it since
   11 November to let the model pick the length; framy showed it as a length
   and priced it from below zero. A length a model picks is now priced from

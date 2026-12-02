@@ -106,11 +106,12 @@ func TestEstimates(t *testing.T) {
 		{"gpt-image-2.5 with no quality chosen", "openai:gpt-image-2.5-sunburst", Request{Settings: set{"size": "1024x1024"}}, 196 * 3e-5, 7024 * 3e-5, UpTo},
 		// OpenAI's calculator: 2.6 takes 2.5's tokens times 4.2 at low and
 		// 3.3 at medium, rounded, and the same from high up.
-		{"gpt-image-2.6 low square", "openai:gpt-image-2.6-flare", Request{Settings: set{"size": "1024x1024", "quality": "low"}}, 823 * 3e-5, 0, About},
+		// 196 × 4.2 = 823.2, rounded up as OpenAI bills it.
+		{"gpt-image-2.6 low square", "openai:gpt-image-2.6-flare", Request{Settings: set{"size": "1024x1024", "quality": "low"}}, 824 * 3e-5, 0, About},
 		{"gpt-image-2.6 medium square", "openai:gpt-image-2.6-sunburst", Request{Settings: set{"size": "1024x1024", "quality": "medium"}}, 1449 * 3e-5, 0, About},
 		{"gpt-image-2.6 high square", "openai:gpt-image-2.6-sunburst", Request{Settings: set{"size": "1024x1024", "quality": "high"}}, 1756 * 3e-5, 0, About},
 		{"gpt-image-2.6 on OpenRouter at 16:9", "openrouter:openai/gpt-image-2.6-flare", Request{Settings: set{"aspect_ratio": "16:9", "quality": "low"}}, 504 * 3e-5, 0, About},
-		{"gpt-image-2.6 with no quality chosen", "openrouter:openai/gpt-image-2.6-sunburst", Request{Settings: set{"aspect_ratio": "1:1"}}, 823 * 3e-5, 7024 * 3e-5, UpTo},
+		{"gpt-image-2.6 with no quality chosen", "openrouter:openai/gpt-image-2.6-sunburst", Request{Settings: set{"aspect_ratio": "1:1"}}, 824 * 3e-5, 7024 * 3e-5, UpTo},
 
 		// Google's pricing page: Nano Banana 2.1 at 1K is $0.0336, at 4K $0.113.
 		{"nano banana direct 1K", "gemini:gemini-nano-banana-2.1", Request{Settings: set{"resolution": "1K"}}, 1120 * 3e-5, 0, About},
@@ -488,8 +489,10 @@ func TestPublishedPrices(t *testing.T) {
 		{"openai:gpt-image-2", set{"size": "1024x1536", "quality": "medium"}, 0.041, 0.001},
 		{"openai:gpt-image-2", set{"size": "1536x1024", "quality": "high"}, 0.165, 0.001},
 		{"openrouter:openai/gpt-image-2", set{"aspect_ratio": "16:9", "quality": "high"}, 0.13, 0.01},
-		// OpenAI's calculator for GPT Image 2.6 at low 1024×1024: $0.02469.
-		{"openai:gpt-image-2.6-sunburst", set{"size": "1024x1024", "quality": "low"}, 0.02469, 0.00001},
+		// OpenAI's calculator for GPT Image 2.6 at low 1024×1024 says
+		// $0.02469, 823 tokens, a token short: the API rounds 823.2 up
+		// (OpenAI support on its forum, 29 November 2026).
+		{"openai:gpt-image-2.6-sunburst", set{"size": "1024x1024", "quality": "low"}, 0.02472, 0.00001},
 		// Tencent's 20,000 tokens at 4K at OpenRouter's rate.
 		{"openrouter:tencent/hy-image-v3.5-preview", set{"resolution": "4K"}, 0.032, 0.001},
 	} {
@@ -742,39 +745,61 @@ func TestMegapixelsFollowTheChosenSize(t *testing.T) {
 	}
 }
 
-// A GIF costs as many pictures as it has frames (owner, 6 November 2026):
-// each frame is a still of its size and quality, the prompt counts once,
-// and the 9 frames OpenAI makes when none are set count when none are.
-func TestAGIFIsItsFramesInStills(t *testing.T) {
+// A GIF is drawn and billed as one picture, the sheet of its frames, ⌈√F⌉
+// to a row (owner, 1 December 2026). The sheet's tokens are what GIFs
+// measured by others were billed: 12 frames of 512×512 at medium $0.055
+// and at high $0.067, 16 of 720×720 at medium $0.147, 9 of 512×512 at low
+// 1,172 tokens. The prompt counts once, and n counts sheets.
+func TestAGIFIsOneSheet(t *testing.T) {
 	m, of := offer(t, "openai:gpt-image-2.6-flare")
-	still := Of(m, of, Request{Settings: set{"size": "1024x1024", "quality": "low"}})
-	frame := func(s set) float64 {
+	tokens := func(s set) float64 {
 		var out float64
 		for _, l := range Of(m, of, Request{Settings: s}).Lines {
 			if l.Billable == outputImage {
-				out += l.USD
+				out += l.Quantity
 			}
 		}
 		return out
 	}
-	one := frame(set{"size": "1024x1024", "quality": "low"})
+	gif := func(size, quality string, frames any) set {
+		s := set{"size": size, "quality": quality, "output_format": "gif"}
+		if frames != nil {
+			s["frame_count"] = frames
+		}
+		return s
+	}
 	for _, tc := range []struct {
-		name   string
-		set    set
-		frames float64
+		name string
+		set  set
+		want float64
 	}{
-		{"none set", set{"size": "1024x1024", "quality": "low", "output_format": "gif"}, 9},
-		{"two", set{"size": "1024x1024", "quality": "low", "output_format": "gif", "frame_count": 2}, 2},
-		{"sixteen, as JSON has them", set{"size": "1024x1024", "quality": "low", "output_format": "gif", "frame_count": 16.0}, 16},
-		{"frames of a PNG count nothing", set{"size": "1024x1024", "quality": "low", "output_format": "png", "frame_count": 16}, 1},
+		{"12 of 512 at medium", gif("512x512", "medium", 12), 1835},
+		{"12 of 512 at high", gif("512x512", "high", 12), 2223},
+		{"16 of 720 at medium, as JSON has them", gif("720x720", "medium", 16.0), 4894},
+		{"9 of 512 at low", gif("512x512", "low", 9), 1172},
+		// OpenAI's 9 frames when none are set: a sheet of 3×3.
+		{"none set", gif("960x960", "medium", nil), 4894},
+		// 7 frames take the 3×3 sheet of 9, empty cells and all.
+		{"7 of 1024", gif("1024x1024", "low", 7), 3075},
+		{"9 of 1024", gif("1024x1024", "low", 9), 3075},
+		{"frames of a PNG count nothing", set{"size": "1024x1024", "quality": "low", "output_format": "png", "frame_count": 16}, 824},
 	} {
-		if got := frame(tc.set); !near(got, tc.frames*one) {
-			t.Errorf("%s: the frames cost $%.5f, want %g × $%.5f", tc.name, got, tc.frames, one)
+		if got := tokens(tc.set); got != tc.want {
+			t.Errorf("%s: %v output tokens, want %v", tc.name, got, tc.want)
 		}
 	}
-	gif := Of(m, of, Request{Settings: set{"size": "1024x1024", "quality": "low", "output_format": "gif", "frame_count": 4, "n": 2}, Prompt: "a fox"})
-	if gif.Kind != About || gif.USD < 8*one || gif.USD < 8*still.USD-1e-9 {
-		t.Errorf("two GIFs of 4 frames = $%.5f (%s), want about 8 stills of $%.5f", gif.USD, gif.Kind, still.USD)
+	two := Of(m, of, Request{Settings: set{"size": "512x512", "quality": "medium", "output_format": "gif", "frame_count": 12, "n": 2}, Prompt: "a fox"})
+	var sheets, prompt float64
+	for _, l := range two.Lines {
+		switch l.Billable {
+		case outputImage:
+			sheets += l.Quantity
+		case inputText:
+			prompt += l.USD
+		}
+	}
+	if two.Kind != About || sheets != 2*1835 || prompt <= 0 || !near(two.USD, 2*1835*3e-5+prompt) {
+		t.Errorf("two GIFs of 12 frames = $%.5f (%s), %v sheet tokens, want two sheets and the prompt once: %+v", two.USD, two.Kind, sheets, two.Lines)
 	}
 }
 

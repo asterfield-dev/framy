@@ -118,11 +118,12 @@ models:
   #
   # GPT Image 2.6 (4 November 2026) has 2.5's base and rates, and the
   # calculator multiplies its tokens by 4.2 at low quality and 3.3 at
-  # medium: $0.025 and $0.043 for 1024×1024, where 2.5 costs $0.006 and
-  # $0.013. OpenAI says nothing of its input tokens, so they are 2.5's and
-  # the estimate stays "about". Its GIF (direct port only, see exclude
-  # above) is priced as one still of its quality and size a frame (owner, 6
-  # November), since OpenAI publishes no price of its own for it. The family
+  # medium, rounded up as the API bills them: $0.025 and $0.043 for
+  # 1024×1024, where 2.5 costs $0.006 and $0.013. OpenAI says nothing of its
+  # input tokens, so they are 2.5's and the estimate stays "about". Its GIF
+  # (direct port only, see exclude above) is priced as one still the size of
+  # the sheet of its frames (owner, 1 December; catalog/openai.yaml), since
+  # OpenAI publishes no price of its own for it. The family
   # opens on 2.6 (owner, 6 November). 2.5 gave way to 2.6 on 1 December 2026
   # (owner): no keep, so it is outdated, not hidden. OpenAI has named no
   # shutdown day for it (deprecations page, 1 December 2026), so no deprecated.

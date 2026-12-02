@@ -49,9 +49,6 @@ func defaults(of Offer, shape float64, chosen map[string]any) map[string]any {
 			out[name] = v
 		}
 	}
-	if len(dependent) == 0 {
-		return out
-	}
 	now := maps.Clone(out)
 	maps.Copy(now, chosen)
 	for _, name := range dependent {
@@ -60,6 +57,18 @@ func defaults(of Offer, shape float64, chosen map[string]any) map[string]any {
 		}
 		if v, ok := defaultOf(of.Kind, name, of.Params[name], shape); ok && everyRouteTakes(of, name, v) {
 			out[name] = v
+			if cur, set := now[name]; !set || cur == nil {
+				now[name] = v
+			}
+		}
+	}
+	// A GIF's size nobody chose is one of its frame sizes whose sheet fits
+	// its frames, the largest of the shape the picture would have.
+	if v, ok := out["size"]; ok {
+		if cur, set := chosen["size"]; (!set || cur == nil) && IsGIF(of, now) {
+			if g, ok := gifSizeFor(SizeChoices(of, now), v); ok {
+				out["size"] = g
+			}
 		}
 	}
 	return out
@@ -299,6 +308,8 @@ func number(v any) (float64, bool) {
 	case float64:
 		return x, true
 	case int:
+		return float64(x), true
+	case int64:
 		return float64(x), true
 	case string:
 		f, err := strconv.ParseFloat(x, 64)

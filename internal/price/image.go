@@ -169,13 +169,13 @@ func (c *calc) quantity(billable, unit string) (lo, hi float64, ok bool) {
 	refs := float64(len(c.req.Images))
 	switch billable + "/" + unit {
 	case outputImage + "/" + unitImage:
-		f := c.frames()
-		return n * f, n * f, true
+		// A GIF is one picture, the sheet of its frames.
+		return n, n, true
 	case outputImage + "/" + unitRequest:
 		return 1, 1, true
 	case outputImage + "/" + unitMegapixel:
 		c.about()
-		mp := c.outputPixels() / 1e6 * c.frames()
+		mp := c.outputPixels() / 1e6 * c.sheetCells()
 		return n * mp, n * mp, true
 	case outputImage + "/" + unitToken:
 		lo, hi, ok := c.outputTokens()
@@ -184,8 +184,7 @@ func (c *calc) quantity(billable, unit string) (lo, hi float64, ok bool) {
 			return 0, 0, false
 		}
 		c.about()
-		f := c.frames()
-		return n * f * lo, n * f * hi, true
+		return n * lo, n * hi, true
 	case inputImage + "/" + unitImage, inputReference + "/" + unitImage:
 		return refs, refs, true
 	case inputReference + "/" + unitRequest:
@@ -324,11 +323,17 @@ func (c *calc) inputTokensBySize() (float64, bool) {
 func (c *calc) outputTokens() (lo, hi float64, ok bool) {
 	if base := c.hints.OpenAITokens; len(base) > 0 {
 		w, h := c.openAISize()
+		if f := c.frames(); f > 1 {
+			// A GIF is drawn and billed as the sheet of its frames.
+			w, h = catalog.GIFSheet(w, h, int(f))
+		}
 		tokens := func(quality string) float64 {
 			t := float64(openAITokens(w, h, base[quality]))
 			if f, ok := c.hints.OpenAITokenFactor[quality]; ok {
-				// The calculator's Math.round, which takes a half up.
-				t = math.Floor(t*f + 0.5)
+				// Rounded up: "Math.ceil on the final result matches the
+				// API" (OpenAI support on its forum, 29 November 2026). The
+				// calculator's Math.round came out a token short at times.
+				t = math.Ceil(t*f - 1e-9)
 			}
 			return t
 		}
@@ -367,6 +372,17 @@ func (c *calc) outputTokens() (lo, hi float64, ok bool) {
 		return slices.Min(ts), slices.Max(ts), true
 	}
 	return 0, 0, false
+}
+
+// sheetCells is how many frames' room the sheet of a GIF takes, empty
+// cells of its last row included: 9 for 7 frames. 1 for anything else.
+func (c *calc) sheetCells() float64 {
+	f := int(c.frames())
+	if f <= 1 {
+		return 1
+	}
+	w, h := catalog.GIFSheet(1, 1, f)
+	return float64(w * h)
 }
 
 // outputPixels is the area of one output image: the chosen size, or the

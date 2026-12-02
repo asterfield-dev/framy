@@ -122,6 +122,34 @@ func TestResolveSaysWhatIsDerived(t *testing.T) {
 	}
 }
 
+// An agent's GIF goes as the composer's does: the picture size its fields
+// name steps down to the largest frame of that shape whose sheet fits the
+// frames, so the adapter is never handed a sheet OpenAI would not draw.
+func TestResolveAGIFTakesFramesThatFit(t *testing.T) {
+	snap, v := fixtureSnapshot(t)
+	gpt := modelByID(t, snap, "openai/gpt-image-2.6-flare")
+	of := offerOf(t, gpt, OpenAI)
+	for _, tc := range []struct {
+		fields map[string]any
+		want   string
+	}{
+		{map[string]any{"format": "gif"}, "960x960"},
+		{map[string]any{"format": "gif", "aspect": "1:1", "res": "2K"}, "960x960"},
+		{map[string]any{"format": "gif", "gif_frames": 16.0}, "720x720"},
+		{map[string]any{"format": "gif", "aspect": "16:9"}, "1280x720"},
+		{map[string]any{"aspect": "1:1", "res": "2K"}, "2048x2048"},
+	} {
+		r, err := v.Resolve(snap.Models, gpt, of, Run{Fields: tc.fields})
+		if err != nil {
+			t.Errorf("%v: %v", tc.fields, err)
+			continue
+		}
+		if got := r.Settings["size"]; got != tc.want || CheckGIF(of, r.Settings) != nil {
+			t.Errorf("%v: size %v, want %s (%v)", tc.fields, got, tc.want, CheckGIF(of, r.Settings))
+		}
+	}
+}
+
 // The files of a run go in the order the job takes them, start and end
 // first, each in a role and medium the offer takes; a default that follows
 // the input takes the first file's shape.

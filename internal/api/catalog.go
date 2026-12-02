@@ -94,6 +94,17 @@ type catalogJSON struct {
 	// best first: image, many_photos, video and video_edit.
 	Recommend map[string][]string `json:"recommend"`
 	Free      freeJSON            `json:"free"`
+	// GIFSheet are the limits of the sheet a GIF of GPT Image 2.6 is drawn
+	// on (catalog.GIFFits), for the composer to offer the frame sizes that
+	// fit as the server checks them.
+	GIFSheet gifSheetJSON `json:"gif_sheet"`
+}
+
+type gifSheetJSON struct {
+	MinPixels int `json:"min_pixels"`
+	MaxPixels int `json:"max_pixels"`
+	MaxSide   int `json:"max_side"`
+	MaxRatio  int `json:"max_ratio"`
 }
 
 // catalogModelJSON is a model as the picker shows it. The price hints of the
@@ -217,6 +228,10 @@ func (a *API) catalogRoute(w http.ResponseWriter, r *http.Request) {
 func catalogBody(models []catalog.Model, lang string, typical map[string]int, words bool, synced, now time.Time) catalogJSON {
 	out := catalogJSON{
 		Models: make([]catalogModelJSON, 0, len(models)), Recommend: recommendJSON(models), Free: freeAllowanceJSON(models, words, now),
+		GIFSheet: gifSheetJSON{
+			MinPixels: catalog.GIFSheetMinPixels, MaxPixels: catalog.GIFSheetMaxPixels,
+			MaxSide: catalog.GIFSheetMaxSide, MaxRatio: catalog.GIFSheetMaxRatio,
+		},
 	}
 	if !synced.IsZero() {
 		at := synced.UTC()

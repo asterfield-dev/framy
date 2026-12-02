@@ -253,6 +253,9 @@ func (d descriptorFile) offers(file string) ([]Offer, error) {
 			if err := checkOnly(name, p, m.SupportedParameters); err != nil {
 				return nil, fmt.Errorf("%s: model %s: %w", file, m.ID, err)
 			}
+			if err := checkGIFValues(name, p, m.SupportedParameters); err != nil {
+				return nil, fmt.Errorf("%s: model %s: %w", file, m.ID, err)
+			}
 			if err := checkNeeds(name, p, m.SupportedParameters); err != nil {
 				return nil, fmt.Errorf("%s: model %s: %w", file, m.ID, err)
 			}

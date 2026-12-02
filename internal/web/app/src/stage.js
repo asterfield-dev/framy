@@ -165,7 +165,7 @@ function ghostCell(it, dims) {
   const chip = (mine, icon, text) => h("span", { class: "chip" + (mine ? " own" : ""), title: text }, icon, h("span", {}, text));
   const chips = dims.map((k) => (k === "model" ? chip(!!own.model, lg(famLogo(f), f.maker, "s"), vname(m))
     : k === "pay" ? chip(!!own.pay, pay === "free" ? ic("ticket") : provMark(pay), pay === "free" ? t("pay.free") : PNAME[pay] || pay)
-    : pay === "free" || !(k in set) ? null : chip(k in own.wanted, ic(SICON[k] || "sliders"), show(k, set[k])))).filter(Boolean);
+    : pay === "free" || !(k in set) ? null : chip(k in own.wanted, ic(SICON[k] || "sliders"), show(k, set[k], set)))).filter(Boolean);
   if (it.short) chips.push(h("span", { class: "chip warn" }, ic("ticket"), h("span", {}, t("fr.short"))));
   // A press sets up that frame: on a phone in the sheet, on a computer in the form beside it.
   const pick = () => (isPhone() ? openTune(fr.id) : setScope(on ? null : fr.id));

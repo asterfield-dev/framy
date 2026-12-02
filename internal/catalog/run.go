@@ -194,7 +194,8 @@ func (r Resolved) JobSettings(i int) map[string]any {
 //     allow (FitDuration);
 //  7. the files against the offer's limits (Inputs.Check);
 //  8. on a key, framy's default of every setting left out, at the shape of
-//     the first file (Fill);
+//     the first file (Fill), and on a GIF a frame size whose sheet fits
+//     (FitGIF);
 //  9. every field read back with where its value came from (SetBy), and
 //     count split into jobs (Jobs; a free job makes one result).
 //
@@ -266,6 +267,10 @@ func (v Vocabulary) Resolve(models []Model, m Model, of Offer, run Run) (Resolve
 	if run.Free == nil {
 		Fill(of, settings, out.Shape)
 	}
+	// A GIF is drawn as one sheet of its frames, so its size is a frame's
+	// (GIFValues): the picture size the fields name steps down to the
+	// largest frame of its shape whose sheet fits, as in the composer.
+	FitGIF(of, settings)
 	out.Settings = settings
 
 	count := 1

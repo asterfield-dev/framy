@@ -30,12 +30,18 @@ func TestAGIFsSettingsGoOnlyWithAGIF(t *testing.T) {
 		want map[string]any
 		gone []string
 	}{
-		{"a GIF nobody set", map[string]any{"output_format": "gif"}, map[string]any{"frame_count": 9.0, "frame_duration_ms": 200.0}, []string{"background"}},
+		// A GIF's size is the largest square frame whose sheet fits its
+		// frames: 3×3 of 960×960 is OpenAI's limit, 4×4 needs 720×720.
+		{"a GIF nobody set", map[string]any{"output_format": "gif"}, map[string]any{"frame_count": 9.0, "frame_duration_ms": 200.0, "size": "960x960"}, []string{"background"}},
 		{"a GIF of its own", map[string]any{"output_format": "gif", "frame_count": 4, "frame_duration_ms": 80, "background": "transparent"},
-			map[string]any{"frame_count": 4, "frame_duration_ms": 80}, []string{"background"}},
+			map[string]any{"frame_count": 4, "frame_duration_ms": 80, "size": "960x960"}, []string{"background"}},
+		{"a GIF of 16 frames", map[string]any{"output_format": "gif", "frame_count": 16}, map[string]any{"size": "720x720"}, []string{"background"}},
+		// A size chosen stays, fitting or not: the API refuses one that
+		// does not fit (CheckGIF) rather than change it.
+		{"a GIF of a size chosen", map[string]any{"output_format": "gif", "size": "1024x1024"}, map[string]any{"size": "1024x1024"}, nil},
 		{"a still with frames left over", map[string]any{"output_format": "png", "frame_count": 4, "frame_duration_ms": 80},
-			map[string]any{"background": "auto"}, []string{"frame_count", "frame_duration_ms"}},
-		{"nothing set", map[string]any{}, map[string]any{"output_format": "png", "background": "auto"}, []string{"frame_count", "frame_duration_ms"}},
+			map[string]any{"background": "auto", "size": "1024x1024"}, []string{"frame_count", "frame_duration_ms"}},
+		{"nothing set", map[string]any{}, map[string]any{"output_format": "png", "background": "auto", "size": "1024x1024"}, []string{"frame_count", "frame_duration_ms"}},
 	} {
 		s := maps.Clone(tc.set)
 		Fill(of, s, 0)
@@ -49,7 +55,7 @@ func TestAGIFsSettingsGoOnlyWithAGIF(t *testing.T) {
 				t.Errorf("%s: %s goes along: %v", tc.name, k, s)
 			}
 		}
-		if s["quality"] != "medium" || s["size"] != "1024x1024" {
+		if s["quality"] != "medium" || s["size"] == nil {
 			t.Errorf("%s: the rest of the defaults are missing: %v", tc.name, s)
 		}
 	}

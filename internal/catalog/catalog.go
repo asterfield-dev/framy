@@ -75,6 +75,12 @@ type Param struct {
 	// only with output_format gif. A setting it leaves out gets no default
 	// and is not sent (Applies, Fill).
 	Only map[string][]any `json:"only,omitempty" yaml:"only,omitempty"`
+	// GIFValues, where a hand-written descriptor gives them, are an enum's
+	// values while output_format is gif: GPT Image 2.6's frame sizes,
+	// smaller than any picture's, since a GIF is drawn as one sheet of its
+	// frames with the limits of one picture (GIFSheet). SizeChoices keeps
+	// those whose sheet fits the frames.
+	GIFValues []any `json:"gif_values,omitempty" yaml:"gif_values,omitempty"`
 	// Needs, where a hand-written descriptor says so, is when one value of
 	// the setting goes: while every setting it names has one of the values
 	// listed, as set or as its default. GPT Image's background transparent
