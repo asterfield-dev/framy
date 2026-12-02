@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -590,5 +592,45 @@ func TestSyncLogsAFieldNotMapped(t *testing.T) {
 	}
 	if !strings.Contains(logged.String(), `msg="catalog field not mapped" detail="openrouter:google/veo-3.1: camera_motion"`) {
 		t.Fatalf("log:\n%s", logged.String())
+	}
+}
+
+func TestOverlayMark(t *testing.T) {
+	for _, bad := range []string{"models:\n  a/x: {mark: Hugging-Face}\n", "models:\n  a/x: {mark: \"a b\"}\n", "models:\n  a/x: {mark: ../x}\n"} {
+		if _, err := LoadFiles(fstest.MapFS{"overlay.yaml": {Data: []byte(bad)}}); err == nil {
+			t.Errorf("loaded %q", bad)
+		}
+	}
+	files, err := LoadFiles(fstest.MapFS{"overlay.yaml": {Data: []byte("models:\n  a/x: {mark: huggingface}\n  a/y: {}\n")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	up := Upstream{Offers: []Offer{
+		{ID: "openrouter:a/x", Provider: OpenRouter, ProviderModelID: "a/x", Kind: Image, Name: "A: X", Routes: []Route{{Provider: "a"}}},
+		{ID: "openrouter:a/y", Provider: OpenRouter, ProviderModelID: "a/y", Kind: Image, Name: "A: Y", Routes: []Route{{Provider: "a"}}},
+	}}
+	got := map[string]string{}
+	for _, m := range Build(up, files, time.Now()).Models {
+		got[m.ID] = m.Traits.Mark
+	}
+	if got["a/x"] != "huggingface" || got["a/y"] != "" {
+		t.Errorf("marks = %v", got)
+	}
+}
+
+// Every mark the overlay names is a file the site bundles.
+func TestEveryOverlayMarkHasALogo(t *testing.T) {
+	marks := 0
+	for id, m := range embeddedFiles(t).Overlay.Models {
+		if m.Mark == "" {
+			continue
+		}
+		marks++
+		if _, err := os.Stat(filepath.Join("..", "web", "app", "logos", m.Mark+".svg")); err != nil {
+			t.Errorf("model %s: mark %s has no file in internal/web/app/logos: %v", id, m.Mark, err)
+		}
+	}
+	if marks == 0 {
+		t.Error("no model has a mark, Muse Image should")
 	}
 }

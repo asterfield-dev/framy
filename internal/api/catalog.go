@@ -110,10 +110,12 @@ type gifSheetJSON struct {
 // catalogModelJSON is a model as the picker shows it. The price hints of the
 // overlay stay on the server: a price comes from POST /api/quote.
 type catalogModelJSON struct {
-	ID          string `json:"id"`
-	Kind        string `json:"kind"`
-	Name        string `json:"name"`
-	Maker       string `json:"maker"`
+	ID    string `json:"id"`
+	Kind  string `json:"kind"`
+	Name  string `json:"name"`
+	Maker string `json:"maker"`
+	// Mark is the site's own mark for the model where it is not its maker's.
+	Mark        string `json:"mark,omitempty"`
 	Description string `json:"description,omitempty"`
 	// Note is a line on the variant in the person's language, absent where
 	// framy has none.
@@ -239,7 +241,7 @@ func catalogBody(models []catalog.Model, lang string, typical map[string]int, wo
 	}
 	for _, m := range models {
 		mj := catalogModelJSON{
-			ID: m.ID, Kind: string(m.Kind), Name: m.Name, Maker: m.Maker, Description: m.Description,
+			ID: m.ID, Kind: string(m.Kind), Name: m.Name, Maker: m.Maker, Mark: m.Traits.Mark, Description: m.Description,
 			Note: noteOf(lang, m.ID), Featured: m.Featured, Free: m.Free,
 			Family: m.Traits.Family, FastOf: m.Traits.FastOf, Fast: m.Traits.Fast,
 			Traits: traitsJSON{

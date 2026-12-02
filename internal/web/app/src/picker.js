@@ -4,7 +4,7 @@
 import { $, $$, h, ic, isWide, keepFocus } from "./dom.js";
 import { anim, rise, morph, opt, placeSegs, placeSeg, fly, ticker, EASE, OUT, SPRING, DUR } from "./motion.js";
 import { t, fmtNum, fmtList, byName, lang, spaced } from "./i18n.js";
-import { C, PNAME, vname, famText, famLogo, lg, provMark, freePlan, facts, refsOf, framesOf, needsImage, needsVideo, resRangeOf, durRangeOf, union, hasAudio, deprecation, fieldsOf, label } from "./catalog.js";
+import { C, PNAME, vname, famText, famLogo, makerLogo, lg, provMark, freePlan, facts, refsOf, framesOf, needsImage, needsVideo, resRangeOf, durRangeOf, union, hasAudio, deprecation, fieldsOf, label } from "./catalog.js";
 import { S, M, images, payOf, keyOk, settings, altItem, misfit, famMisfit, freeTerms, refuses } from "./state.js";
 import { minEl, lowest, need } from "./price.js";
 import { openSheet, closeSheets } from "./ui.js";
@@ -118,7 +118,7 @@ function renderPicker(o = {}) {
     for (const mk of [...new Set(fams.map((f) => f.maker))].sort(byName)) {
       const fs = fams.filter((f) => f.maker === mk).sort((a, b) => a.order - b.order);
       found.push(...fs);
-      rows.push(ghead("m-" + mk, lg(famLogo(fs[0]).slice(-1), mk, "s"), mk, count(fs)), ...fs.map((f) => famRow(f, wide)));
+      rows.push(ghead("m-" + mk, lg(makerLogo(mk, fs[0]), mk, "s"), mk, count(fs)), ...fs.map((f) => famRow(f, wide)));
     }
   }
   if (!fams.length) rows.push(h("div", { class: "pkempty", "data-k": "none" }, h("p", {}, t("pick.nothing", { q: query.trim() })),

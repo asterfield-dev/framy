@@ -461,6 +461,9 @@ type Traits struct {
 	// model that would share one with another and does not keep it (shortIDs)
 	// has none, which Build marks as the id itself.
 	ShortID string `json:"short_id,omitempty"`
+	// Mark is the site's mark for the model where it is not its maker's
+	// (the overlay's mark), kept with the traits so it needs no column.
+	Mark string `json:"mark,omitempty"`
 }
 
 // Family is a model's place among its kin, for the picker: one row per

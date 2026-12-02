@@ -56,11 +56,12 @@ const FAMILY_LOGO = { "nano-banana": "nanobanana", "flux": "flux", "grok-image":
 const PROVIDER_LOGO = { openrouter: "openrouter", openai: "openai", gemini: "aistudio" };
 export function famLogo(f) {
   const id = f.vars[0].id;
-  const own = FAMILY_LOGO[f.key] || (/black-forest-labs\/flux/.test(id) ? "flux" : /tencent/.test(id) ? "hunyuan" : /^meta\/muse/.test(id) ? "muse" : null);
-  // An open-weight model whose maker has no mark of its own gets Hugging Face's.
-  const open = /open[- ](weight|source)/i.test(f.vars[0].m.description || "") ? "huggingface" : null;
-  return [own, MAKER_LOGO[f.maker], open].filter(Boolean);
+  // The overlay's mark of the model comes first: Muse's own, or Hugging Face's for an open-weight model whose maker has none.
+  const own = f.vars[0].m.mark || FAMILY_LOGO[f.key] || (/black-forest-labs\/flux/.test(id) ? "flux" : /tencent/.test(id) ? "hunyuan" : null);
+  return [own, MAKER_LOGO[f.maker]].filter(Boolean);
 }
+// A maker's group is headed by the maker's mark where it has one, never by the mark of one of its models.
+export const makerLogo = (maker, f) => (MAKER_LOGO[maker] ? [MAKER_LOGO[maker]] : famLogo(f));
 const monogram = (maker) => (maker || "?").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 function maskOf(slug) { const i = h("i", { "aria-hidden": "true" }); i.style.setProperty("--m", `url("${LOGOS[slug]}")`); return i; }
 export function lg(chain, maker, cls = "") {

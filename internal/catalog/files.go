@@ -136,6 +136,10 @@ type ModelOverlay struct {
 	// ShortID names the model for agents where the part of its id after the
 	// slash would not do, as when two makers use one slug.
 	ShortID string `yaml:"short_id"`
+	// Mark names the mark the site draws for the model, the file
+	// internal/web/app/logos/<mark>.svg, where it is not its maker's: Muse's
+	// own, or Hugging Face's for an open-weight model whose maker has none.
+	Mark string `yaml:"mark"`
 }
 
 // descriptorFile is catalog/<provider>.yaml.
@@ -333,6 +337,11 @@ func (f Files) validate() error {
 		}
 		shortIDs[short] = id
 	}
+	for _, id := range slices.Sorted(maps.Keys(o.Models)) {
+		if mark := o.Models[id].Mark; mark != "" && !markName.MatchString(mark) {
+			return fmt.Errorf("overlay: model %s: mark %q is lowercase letters and digits, the name of a file in the site's logos", id, mark)
+		}
+	}
 	direct := map[string]bool{}
 	for _, offer := range f.Offers {
 		direct[offer.ID] = true
@@ -419,10 +428,11 @@ func (f Files) validate() error {
 }
 
 var (
-	version = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
-	word    = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
-	slug    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
-	shortID = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*$`)
+	version  = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
+	word     = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	slug     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+	shortID  = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*$`)
+	markName = regexp.MustCompile(`^[a-z0-9]+$`)
 )
 
 // validatePicker checks what the model picker reads: makers, families,
