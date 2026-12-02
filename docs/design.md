@@ -2,7 +2,7 @@
 
 Written on 26 October 2026, before the code, and updated as framy was built. The research behind it is in [research/](research/README.md) (in Russian, with sources).
 
-framy makes images and videos with the models of OpenRouter, OpenAI and Google. The website is the person's main interface; almost everything it does can also be done in the Mini App and in an ordinary Telegram chat. Since 1 December 2026 framy is built around a CLI for AI agents, which uses the same jobs, prices and keys ([agents.md](agents.md)) **(owner)**. framy pays for a small free allowance; everything beyond it runs on the person's own keys, at the provider's price, with nothing added on top.
+framy makes images and videos with the models of OpenRouter, OpenAI, Google and SpaceXSI. The website is the person's main interface; almost everything it does can also be done in the Mini App and in an ordinary Telegram chat. Since 1 December 2026 framy is built around a CLI for AI agents, which uses the same jobs, prices and keys ([agents.md](agents.md)) **(owner)**. framy pays for a small free allowance; everything beyond it runs on the person's own keys, at the provider's price, with nothing added on top.
 
 Marks used below: **(owner)** is a decision of the owner, of 26 October 2026 unless it names another day; **Proposal** is mine and still open to change.
 
@@ -1153,7 +1153,7 @@ Details and sources in [research/build.md](research/build.md).
 framy (Go, one service on ws04)
   ├─ HTTP: site and Mini App statics, API, SSE, OAuth callbacks, provider webhooks
   ├─ bot: long polling through tg, /img and /edit, album cache, delivery
-  ├─ workers: jobs in Postgres, provider adapters (openrouter, openai, gemini), result download
+  ├─ workers: jobs in Postgres, provider adapters (openrouter, openai, gemini, xai), result download
   ├─ catalog: hourly OpenRouter sync, local descriptors and overlay, daily FX rates
   ├─ price: the estimate before a run, from the catalog's rates
   └─ renderer: loops and previews (internal/anim, from maply), error and preview cards

@@ -5,8 +5,8 @@ careful with people's keys, and production-minded.
 
 ## Project Shape
 
-- framy makes images and videos with the models of OpenRouter, OpenAI and
-  Google. Since 1 December 2026 it is built around a CLI for AI agents
+- framy makes images and videos with the models of OpenRouter, OpenAI,
+  Google and SpaceXSI. Since 1 December 2026 it is built around a CLI for AI agents
   ([`docs/agents.md`](docs/agents.md)); the website is the person's main
   interface, and almost everything it does also works in the Mini App and in
   an ordinary Telegram chat. The product is in

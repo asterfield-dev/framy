@@ -775,7 +775,7 @@ func TestAFreeRunTheAllowanceDoesNotTake(t *testing.T) {
 // offer's defaults and at every price per value a card lists.
 func TestCardPriceIsQuotePrice(t *testing.T) {
 	w := newWorld(t)
-	for _, p := range []string{catalog.OpenRouter, catalog.OpenAI, catalog.Gemini} {
+	for _, p := range []string{catalog.OpenRouter, catalog.OpenAI, catalog.Gemini, catalog.XAI} {
 		w.connect(p, keys.Valid)
 	}
 	c, err := w.agent.cache.get(t.Context(), w.agent.cfg.Store, w.agent.cfg.Vocabulary, time.Now())
