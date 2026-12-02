@@ -1189,12 +1189,28 @@ models:
     speaking: {languages: [de, en, es, fr, it, ja, nl], language_from: voice}
 
   # Alibaba. Qwen3-TTS: nine voices, each speaking all ten languages.
-  # Qwen-Audio 3.0: OpenRouter's two voices of each speak Mandarin and
-  # English (3.1, with Russian and Ukrainian voices, is at Alibaba only).
+  # Qwen-Audio 3.0: OpenRouter's voices speak Mandarin and English. 3.1
+  # came to OpenRouter on 2 December 2026 and takes 3.0's place, which
+  # Alibaba still serves with no end announced: its overview recommends
+  # only 3.1. 3.1 Plus has four voices, whose languages Alibaba's voice
+  # list does not name: Mandarin and English is implied. 3.1 Flash has 153:
+  # four that speak Mandarin and its dialects, about 75 Chinese ones,
+  # English ones of the UK and the US, and 65 that speak one language each,
+  # whose id ends with it (qwen-audio-3.1-tts-flash-veter_ru, Russian;
+  # brisa_es_mx, Mexican Spanish; solglimt_nn, Norwegian, is nb and
+  # hiraya_tl, Filipino, fil). The list is those 65 and Mandarin and
+  # English.
+  #
   # Alibaba counts a Chinese character as two and every other character,
   # kana and Hangul included, as one (model-pricing, read 2 December 2026):
   # character_cjk2. Qwen3-TTS runs on Together, which says nothing of it;
-  # counted the same, it errs on the dear side.
+  # counted the same, it errs on the dear side. 3.1 Plus is $0.30 per
+  # 10,000 characters at Alibaba International and on OpenRouter. 3.1 Flash
+  # bills tokens, $0.23 a million in and $1.87 a million out, the audio's;
+  # OpenRouter lists both, so it has no character unit. A second of audio
+  # is 12.5 tokens: Alibaba's pricing page says so of its realtime
+  # Qwen-Audio models, and Wiro and Empirio Labs of 3.1 Flash (read
+  # 2 December 2026); its TTS row names no rate.
   #
   # Qwen3-TTS's one reference clip is OpenRouter's flag alone: Together
   # documents no reference field, so cloning on it is experimental until a
@@ -1211,6 +1227,16 @@ models:
     family: {id: qwen-audio-tts, gen: "3", tier: flash, label: 3.0 Flash}
     price: {units: {input_text: character_cjk2}}
     speaking: {languages: [en, zh], language_from: voice}
+  qwen/qwen-audio-3.1-tts-plus:
+    family: {id: qwen-audio-tts, gen: "3.1", tier: plus, label: 3.1 Plus}
+    price: {units: {input_text: character_cjk2}}
+    speaking: {languages: [en, zh], language_from: voice}
+  qwen/qwen-audio-3.1-tts-flash:
+    family: {id: qwen-audio-tts, gen: "3.1", tier: flash, label: 3.1 Flash}
+    price: {audio_tokens_per_second: 12.5}
+    speaking:
+      languages: [af, ar, az, be, bg, bs, ca, ceb, crs, cs, da, de, el, en, es, et, fa, fi, fil, fr, he, hi, hr, hu, hy, id, is, it, ja, ka, kk, km, ko, la, lb, lo, lt, lv, ml, mn, ms, mt, my, nb, ne, nl, pl, pt, ro, ru, si, sk, sl, sq, sr, sv, sw, ta, te, th, tr, uk, ur, vi, zh]
+      language_from: voice
 
   # Speechify: 48 languages by provider.options.speechify.language, else the
   # voice's own; every voice keeps its accent. The list has the 47 codes the
