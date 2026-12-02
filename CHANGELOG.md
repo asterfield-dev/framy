@@ -106,6 +106,25 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   format framy could not keep, is refused before anything is paid. The
   site and the CLI still offer no voices.
 
+  A voice's request has 10 minutes, apart from an image's 3, and the ask
+  for its cost 20 s more after it; the limit goes by the kind, so it holds
+  on whichever provider reads the voice. A voice whose sound breaks off on
+  that limit, or on a stop, after the answer began ends as a timeout or as
+  interrupted with its cost read, since it was likely paid; a stop waits
+  3 min 30 s, so a long voice can be cut that way on a deploy. ElevenLabs,
+  HeyGen and AssemblyAI get the language without its region (`pt` of
+  `pt-BR`), xAI and Speechify the whole tag. A WAV that comes without its
+  header is put in one. A cost that never comes is logged and counted in
+  `framy_speech_cost_missing_total`, and a voice that could not be kept
+  says why the copy failed.
+
+### Fixed
+
+- A run shown free whose free variant is gone by the time it runs is
+  refused before it is paid on a person's key too, for images as for
+  voices. Before, only a run of the free allowance was; one on a person's
+  key went to the paid route at a price they never saw.
+
 ### Migrations
 
 - `040_xai.sql`: `catalog_offer` and `connection` take the provider `xai`.

@@ -182,6 +182,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 				// signed: the client refuses private addresses.
 				Fetch:     safehttp.Client(storage.DefaultFetchTimeout),
 				Callbacks: openRouterCallbacks(cfg.Hooks),
+				Log:       log,
 			})),
 			// Only a person's own key pays at OpenAI, Gemini and
 			// SpaceXSI, never framy's: JobKey refuses a free run.

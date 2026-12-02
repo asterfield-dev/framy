@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"net"
 	"net/http"
@@ -83,8 +84,16 @@ type Config struct {
 	// fails the run as provider, after it was likely paid.
 	MaxSpeech int64
 	// CostWait is how long a voice's charge is asked for after the sound
-	// came: DefaultCostWait when zero.
+	// came: DefaultCostWait when zero. The request of a voice ends this
+	// much before the call does.
 	CostWait time.Duration
+	// stopCostWait bounds that ask once a stop has cut the call:
+	// stopCostWait when zero; tests shorten it.
+	stopCostWait time.Duration
+	// Log takes what the adapter notes on its own, such as a voice whose
+	// charge could not be read; it is discarded when nil. No key and no
+	// link with a signature go in it.
+	Log *slog.Logger
 	// costPauses are the waits between the asks for a charge, costPauses
 	// when nil; tests shorten them.
 	costPauses []time.Duration
@@ -127,6 +136,12 @@ func New(cfg Config) *Provider {
 	if cfg.costPauses == nil {
 		cfg.costPauses = costPauses
 	}
+	if cfg.stopCostWait <= 0 {
+		cfg.stopCostWait = stopCostWait
+	}
+	if cfg.Log == nil {
+		cfg.Log = slog.New(slog.DiscardHandler)
+	}
 	return &Provider{cfg: cfg}
 }
 
@@ -158,10 +173,8 @@ func (p *Provider) Submit(ctx context.Context, j jobs.Job) (jobs.Submission, err
 		}
 		return jobs.Submission{Outcome: &out}, nil
 	}
-	if j.Free && j.EstimateUSD != nil && *j.EstimateUSD <= 0 {
-		// A free run priced at nothing was meant for a free variant that is
-		// gone now; on the paid route framy would pay for it unseen.
-		return jobs.Submission{}, &jobs.Error{Class: jobs.Invalid, Err: fmt.Errorf("the free variant of %s does not take this run any more", j.OfferID)}
+	if freeGone(j) {
+		return jobs.Submission{}, notFreeAnyMore(j)
 	}
 	body, err := imageRequest(j)
 	if err != nil {
