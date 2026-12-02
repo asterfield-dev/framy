@@ -118,6 +118,16 @@ func TestLoadFilesRejects(t *testing.T) {
 		{"suggested twice", map[string]string{"overlay.yaml": "recommend:\n  image: [a/b, a/b]\n"}, "twice"},
 		{"suggested fast mode", map[string]string{"overlay.yaml": "recommend:\n  video: [a/b]\nmodels:\n  a/b:\n    fast_of: a/c\n"}, "is a fast mode"},
 		{"maker renamed on", map[string]string{"overlay.yaml": "makers:\n  A: B\n  B: C\n"}, "renamed again"},
+		{"voice unit of a picture", map[string]string{"overlay.yaml": "models:\n  a/b:\n    price: {units: {input_text: megapixel}}\n"}, "not a unit framy reads"},
+		{"voice unit of an unknown billable", map[string]string{"overlay.yaml": "models:\n  a/b:\n    price: {units: {output_image: second}}\n"}, "not a unit framy reads"},
+		{"negative audio tokens", map[string]string{"overlay.yaml": "models:\n  a/b:\n    price: {audio_tokens_per_second: -25}\n"}, "cannot be negative"},
+		{"empty speaking", map[string]string{"overlay.yaml": "models:\n  a/b:\n    speaking: {}\n"}, "speaking says nothing"},
+		{"language not a subtag", map[string]string{"overlay.yaml": "models:\n  a/b:\n    speaking: {languages: [en-US]}\n"}, "not a language subtag"},
+		{"language twice", map[string]string{"overlay.yaml": "models:\n  a/b:\n    speaking: {languages: [uk, en, uk]}\n"}, "lists uk twice"},
+		{"unknown language source", map[string]string{"overlay.yaml": "models:\n  a/b:\n    speaking: {language_from: accent}\n"}, "is not text, voice or setting"},
+		{"negative voice length", map[string]string{"overlay.yaml": "models:\n  a/b:\n    speaking: {max_seconds: -1}\n"}, "cannot be negative"},
+		{"a length the model picks with no most", map[string]string{"overlay.yaml": "models:\n  a/b:\n    speaking: {model_picks_length: true}\n"}, "needs max_seconds"},
+		{"upstream twice", map[string]string{"overlay.yaml": "models:\n  a/b:\n    upstreams: [deepinfra/us, deepinfra/us]\n"}, "repeated tag"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fsys := fstest.MapFS{}

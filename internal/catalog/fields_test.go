@@ -45,6 +45,10 @@ func TestTheVocabularyMapsEveryShownOffer(t *testing.T) {
 	}
 	offers := 0
 	shownOffers(snap, func(m Model, of Offer) {
+		if m.Kind == Speech {
+			// No voice on the agent API yet (#117).
+			return
+		}
 		offers++
 		om := v.Map(m, of)
 		if len(om.Unmapped) > 0 {

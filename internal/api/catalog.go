@@ -40,6 +40,8 @@ func (c *catalogCache) get(ctx context.Context, store Store, now time.Time) ([]c
 	if err != nil {
 		return nil, nil, time.Time{}, err
 	}
+	// The site shows no voice yet: its voices come with their picker (#116).
+	models = catalog.OfKinds(models, catalog.Image, catalog.Video)
 	synced, err := store.CatalogSyncedAt(ctx)
 	if err != nil {
 		return nil, nil, time.Time{}, err

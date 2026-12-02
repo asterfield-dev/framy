@@ -26,7 +26,7 @@ var ErrCatalogShrank = errors.New("catalog sync would disable more than half of 
 // upserted, a row only when something in it differs (the hourly sync used to
 // rewrite every offer, with its large jsonb, for the sake of a timestamp; the
 // time of the sync is runtime_state.catalog_synced_at), and an offer the snapshot no longer has is disabled, unless the
-// snapshot asks to keep it. A model whose offers are all disabled is disabled
+// snapshot asks to keep it or its kind (Snapshot.KeepKinds). A model whose offers are all disabled is disabled
 // too. Nothing is deleted: jobs will point at these rows.
 func (s *Store) SaveCatalog(ctx context.Context, snap catalog.Snapshot, now time.Time) (catalog.Saved, error) {
 	tx, err := s.pool.Begin(ctx)
@@ -40,20 +40,24 @@ func (s *Store) SaveCatalog(ctx context.Context, snap catalog.Snapshot, now time
 
 	type state struct {
 		provider string
+		kind     catalog.Kind
 		disabled bool
 	}
 	before := map[string]state{}
-	rows, err := tx.Query(ctx, `SELECT id, provider, disabled_at IS NOT NULL FROM catalog_offer`)
+	rows, err := tx.Query(ctx, `
+		SELECT o.id, o.provider, m.kind, o.disabled_at IS NOT NULL
+		FROM catalog_offer o JOIN catalog_model m ON m.id = o.model_id`)
 	if err != nil {
 		return catalog.Saved{}, err
 	}
 	for rows.Next() {
-		var id string
+		var id, kind string
 		var st state
-		if err := rows.Scan(&id, &st.provider, &st.disabled); err != nil {
+		if err := rows.Scan(&id, &st.provider, &kind, &st.disabled); err != nil {
 			rows.Close()
 			return catalog.Saved{}, err
 		}
+		st.kind = catalog.Kind(kind)
 		before[id] = st
 	}
 	rows.Close()
@@ -68,6 +72,13 @@ func (s *Store) SaveCatalog(ctx context.Context, snap catalog.Snapshot, now time
 	}
 	for _, id := range snap.Keep {
 		present[id] = true
+	}
+	// A kind whose listing was not read keeps every offer it had enabled;
+	// one disabled before stays so.
+	for id, st := range before {
+		if !st.disabled && !present[id] && slices.Contains(snap.KeepKinds, st.kind) {
+			present[id] = true
+		}
 	}
 	var saved catalog.Saved
 	enabledOR, goneOR := 0, 0

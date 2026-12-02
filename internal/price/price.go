@@ -160,14 +160,27 @@ func Of(m catalog.Model, of catalog.Offer, req Request) Estimate {
 
 // FreeRoute is the route whose free variant runs the request, if one does:
 // an image from words, or from photos where the variant takes them, with one
-// result. The OpenRouter adapter sends the run there by the same rule.
+// result; a voice from words alone, as HeyGen Voice 1 Turbo's free id takes
+// only text (2 December 2026). The OpenRouter adapter sends the run there by
+// the same rule.
 func FreeRoute(of catalog.Offer, req Request) (catalog.Route, bool) {
-	if of.Kind != catalog.Image || req.Video != nil || len(req.Clips) > 0 || req.Sounds > 0 {
-		return catalog.Route{}, false
-	}
 	now := req.Now
 	if now.IsZero() {
 		now = time.Now()
+	}
+	if of.Kind == catalog.Speech {
+		if req.Video != nil || len(req.Clips) > 0 {
+			return catalog.Route{}, false
+		}
+		for _, r := range of.Routes {
+			if r.Free.Live(now) && (req.Sounds == 0 || slices.Contains(r.Free.Inputs, "audio")) && (len(req.Images) == 0 || slices.Contains(r.Free.Inputs, "image")) {
+				return r, true
+			}
+		}
+		return catalog.Route{}, false
+	}
+	if of.Kind != catalog.Image || req.Video != nil || len(req.Clips) > 0 || req.Sounds > 0 {
+		return catalog.Route{}, false
 	}
 	c := &calc{of: of, req: req}
 	if c.frames() > 1 {
@@ -190,6 +203,11 @@ type calc struct {
 	kind           Kind
 	unknown        []string
 	lines          []Line
+	// length is what the length of a voice makes of the line being added
+	// (speechSeconds): About when it is read from the text, a guess that
+	// errs long rather than a bound, and UpTo when it is the most the
+	// model makes.
+	length Kind
 }
 
 func route(m catalog.Model, of catalog.Offer, r catalog.Route, req Request) Estimate {
@@ -199,6 +217,11 @@ func route(m catalog.Model, of catalog.Offer, r catalog.Route, req Request) Esti
 	}
 	if catalog.Discounted(r.Discount) {
 		c.discount = r.Discount
+	}
+	if of.Kind == catalog.Speech && len(r.Prices) == 0 {
+		// A voice route OpenRouter lists no rate for is not free: its price
+		// is not known.
+		c.outputUnknown("the rates of the voice")
 	}
 	c.prices(withUnlisted(r.Prices, c.hints.Unlisted))
 	c.skus(r.SKUs)
@@ -247,13 +270,18 @@ func withUnlisted(rows, unlisted []catalog.Price) []catalog.Price {
 // add records a line priced at rate for a quantity between qLo and qHi, and
 // for a rate that may go up to rateHi.
 func (c *calc) add(billable, variant, unit string, rate, rateHi, qLo, qHi float64) {
+	length := c.length
+	c.length = ""
 	if qLo == 0 && qHi == 0 {
 		return
 	}
 	c.lines = append(c.lines, Line{Billable: billable, Variant: variant, Unit: unit, Quantity: qLo, RateUSD: rate, USD: rate * qLo})
 	c.lo += rate * qLo
 	c.hi += math.Max(rate, rateHi) * qHi
-	if rateHi > rate || qHi > qLo {
+	switch {
+	case length != "":
+		c.kind = worse(c.kind, length)
+	case rateHi > rate || qHi > qLo:
 		c.kind = worse(c.kind, UpTo)
 	}
 }

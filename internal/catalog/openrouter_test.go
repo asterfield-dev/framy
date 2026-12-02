@@ -16,19 +16,22 @@ import (
 	"time"
 )
 
-// The fixtures are OpenRouter's answers of 1 December 2026: the three
-// listings, /models with the image and video models only and of each just
-// the fields framy reads, the endpoints of every image model, and
-// /models/{id}/endpoints for every video model and for the free variant.
+// The fixtures are OpenRouter's answers of 1 December 2026: the image and
+// video listings, /models with the image, video and voice models only and
+// of each just the fields framy reads, the endpoints of every image model,
+// and /models/{id}/endpoints for every video model and for the free
+// variant. The speech listing (speech.json), and /models/{id}/endpoints of
+// every voice model and of the two free voice ids, are of 2 December.
 const fixtures = "testdata/openrouter"
 
 // fixtureServer serves the fixtures; override replaces a path's answer.
 func fixtureServer(t *testing.T, override map[string]http.HandlerFunc) *httptest.Server {
 	t.Helper()
 	listing := map[string]string{
-		"/api/v1/models":        "models.json",
-		"/api/v1/images/models": "images.json",
-		"/api/v1/videos/models": "videos.json",
+		"/api/v1/models":              "models.json",
+		"/api/v1/images/models":       "images.json",
+		"/api/v1/videos/models":       "videos.json",
+		"/api/v1/audio/speech/models": "speech.json",
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h, ok := override[r.URL.Path]; ok {
@@ -108,8 +111,8 @@ func TestFetchReadsEveryCatalog(t *testing.T) {
 	for _, of := range up.Offers {
 		kinds[of.Kind]++
 	}
-	if kinds[Image] != 66 || kinds[Video] != 30 {
-		t.Fatalf("offers by kind = %v, want 66 images and 30 videos", kinds)
+	if kinds[Image] != 66 || kinds[Video] != 30 || kinds[Speech] != 39 {
+		t.Fatalf("offers by kind = %v, want 66 images, 30 videos and 39 voices", kinds)
 	}
 
 	// Two upstreams since November 2026, and only AI Studio takes
@@ -269,8 +272,8 @@ func TestFetchKeepsAModelWhoseEntryDoesNotDecode(t *testing.T) {
 					t.Fatal("an offer that did not decode was passed on")
 				}
 			}
-			if len(up.Offers) != 95 {
-				t.Errorf("%d offers, want the other 95", len(up.Offers))
+			if len(up.Offers) != 134 {
+				t.Errorf("%d offers, want the other 134", len(up.Offers))
 			}
 		})
 	}
@@ -396,23 +399,26 @@ func TestFetchReadsDiscounts(t *testing.T) {
 	if d := offerByID(t, up.Offers, "openrouter:alibaba/wan-3.0").Routes[0].Discount; d != 0 {
 		t.Fatalf("wan 3.0 discount = %v from an answer of 1.5, want none", d)
 	}
-	// The fixtures have /models/{id}/endpoints only for the video models:
-	// every image offer but the one answered here is named as unread, and
-	// keeps its listed price, as is Veo 3.1 Fast, whose read failed.
+	// The fixtures have /models/{id}/endpoints only for the video and voice
+	// models: every image offer but the one answered here is named as
+	// unread, and keeps its listed price, as is Veo 3.1 Fast, whose read
+	// failed. A voice is never unread: one whose read fails is kept as it
+	// was (TestFetchKeepsAVoiceWhoseRatesAreNotRead).
 	read := 0
 	for _, of := range up.Offers {
-		if of.Kind == Video || of.ID == "openrouter:google/gemini-3.1-flash-image" {
+		answered := of.Kind == Video || of.Kind == Speech || of.ID == "openrouter:google/gemini-3.1-flash-image"
+		if answered {
 			read++
 		}
-		if slices.Contains(up.NoDiscount, of.ID) == (of.Kind == Video || of.ID == "openrouter:google/gemini-3.1-flash-image") &&
-			of.ID != "openrouter:google/veo-3.1-fast" {
+		if slices.Contains(up.NoDiscount, of.ID) == answered && of.ID != "openrouter:google/veo-3.1-fast" {
 			t.Errorf("%s: read is %v", of.ID, !slices.Contains(up.NoDiscount, of.ID))
 		}
 	}
 	if len(up.NoDiscount) != len(up.Offers)-read+1 {
 		t.Fatalf("%d offers unread, want %d", len(up.NoDiscount), len(up.Offers)-read+1)
 	}
-	// Discounts of 1 December 2026: HeyGen 50%, Wan 3.0 Prime 30%.
+	// Discounts of 1 December 2026: HeyGen 50%, Wan 3.0 Prime 30%. A
+	// voice's rate has its discount in it already (TestFetchReadsTheVoices).
 	discounted := map[string]bool{"openrouter:heygen/heygen-video-1": true, "openrouter:google/gemini-3.1-flash-image": true, "openrouter:alibaba/wan-3.0-prime": true}
 	for _, of := range up.Offers {
 		for _, r := range of.Routes {
@@ -440,7 +446,8 @@ func withFreeVariant(t *testing.T) map[string]http.HandlerFunc {
 
 // An image model OpenRouter also lists as "<id>:free" at no price gets the
 // variant on the route of the upstream that serves it, until the day
-// OpenRouter gives. Nothing else gets one.
+// OpenRouter gives. Nothing else gets one but HeyGen Voice 1 Turbo, whose
+// free id OpenRouter lists on 2 December (TestFetchReadsTheVoices).
 func TestFetchFindsTheFreeVariant(t *testing.T) {
 	src := source(fixtureServer(t, withFreeVariant(t)))
 	src.Now = func() time.Time { return time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC) }
@@ -458,7 +465,7 @@ func TestFetchFindsTheFreeVariant(t *testing.T) {
 	}
 	for _, o := range up.Offers {
 		for _, r := range o.Routes {
-			if r.Free != nil && o.ID != of.ID {
+			if r.Free != nil && o.ID != of.ID && o.ID != "openrouter:heygen/heygen-voice-1-turbo" {
 				t.Errorf("%s has a free variant: %+v", o.ID, r.Free)
 			}
 		}

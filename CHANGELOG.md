@@ -36,6 +36,31 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   the most SpaceXSI makes from references, on OpenRouter too.
 - The bot's profile and the About card name SpaceXSI beside OpenRouter,
   OpenAI and Google, in all sixteen languages.
+- **Voices in the catalog.** The hourly sync reads OpenRouter's
+  text-to-speech models (`/api/v1/audio/speech/models`) and each one's
+  rates, as a new kind of model, `speech`, with the owner's lineup of
+  2 December in the overlay: families, outdated and deprecated models with
+  their successors, hidden models (MiniMax Speech 2.8 and Fish's free
+  S2.1 Pro by name, should OpenRouter ever list them), the voices of every
+  Seed-TTS named after actors and singers left out, what each model speaks
+  and how it takes the language. Gemini TTS offers Ukrainian, which
+  Google's own table leaves out. A failed or empty speech list keeps the
+  voices as they were and still refreshes the images and the videos.
+  Kokoro is kept to DeepInfra by the provider, so a renamed region keeps
+  its route.
+- **The price of a voice.** The estimate reads a voice's price per
+  character, per character with a Chinese character as two (Qwen and
+  Seed-TTS), per UTF-8 byte (Fish Audio, so Cyrillic costs twice a letter),
+  in tokens (Gemini) and per second. A length read from the text is taken
+  at a slow pace, 9 letters or 3 syllables a second, and the price "about"
+  is that figure, so it is not shown low; Seed Audio, whose prompt
+  describes a scene and whose length the model picks, is "up to" its
+  longest, 120 s. Nothing runs a voice yet: the adapters come next, the bot
+  and the chats never offer one, and the site and the CLI leave voices out
+  until their own pickers.
+- A job can hold a voice: its text, voice, language and format, in a River
+  queue of its own (`openrouter_speech`), and its result is kept in R2 as a
+  sound of the type its bytes say, with no thumbnail.
 
 ### Migrations
 
@@ -45,6 +70,13 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   SpaceXSI's by.
 - `041_xai_valid.sql`: validates the two checks of migration 040 (`VALIDATE
   CONSTRAINT` lets writes through).
+- `042_speech.sql`: catalog models and jobs may be of the kind `speech`.
+  The widened checks go in `NOT VALID`; a release before it writes only
+  images and videos, which they allow, and only production syncs the
+  catalog, so no voice is in it before production runs a release that
+  reads one.
+- `043_speech_valid.sql`: validates the two checks, which does not block
+  writes.
 
 ## v0.1.0-alpha.14 - 2026-12-02
 

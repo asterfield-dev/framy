@@ -189,6 +189,10 @@ type connList struct {
 func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *connList) (prepared, *apiError, error) {
 	ctx := r.Context()
 	m, offer, err := a.cfg.Store.Offer(ctx, req.Offer)
+	if err == nil && offer.Kind == catalog.Speech {
+		// The site runs no voice yet (#116).
+		err = db.ErrNoOffer
+	}
 	if errors.Is(err, db.ErrNoOffer) {
 		return prepared{}, newError(http.StatusUnprocessableEntity, codeUnknownOffer, "no such offer, or it is not offered now"), nil
 	}

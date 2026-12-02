@@ -2,7 +2,8 @@
 
 // Package catalogtest builds the catalog for tests of the packages that read
 // it: OpenRouter's answers of 1 December 2026 (internal/catalog/testdata),
-// the /models/{id}/endpoints of every video model among them, and the
+// with its voice models of 2 December, the /models/{id}/endpoints of every
+// video and voice model among them, and the
 // embedded catalog files, as the sync builds it. Runs lists the runs of an offer that a test
 // pushes through a step of a job, one per value of every field and per role.
 package catalogtest
@@ -78,7 +79,7 @@ func Build(t testing.TB, prior []catalog.Model, fail ...string) catalog.Snapshot
 func server(fail []string) *httptest.Server {
 	_, here, _, _ := runtime.Caller(0)
 	fixtures := filepath.Join(filepath.Dir(here), "..", "testdata", "openrouter")
-	listing := map[string]string{"/api/v1/models": "models.json", "/api/v1/images/models": "images.json", "/api/v1/videos/models": "videos.json"}
+	listing := map[string]string{"/api/v1/models": "models.json", "/api/v1/images/models": "images.json", "/api/v1/videos/models": "videos.json", "/api/v1/audio/speech/models": "speech.json"}
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if slices.Contains(fail, r.URL.Path) {
 			http.Error(w, "down", http.StatusServiceUnavailable)
@@ -89,8 +90,9 @@ func server(fail []string) *httptest.Server {
 			return
 		}
 		if rest, ok := strings.CutPrefix(r.URL.Path, "/api/v1/models/"); ok {
-			// /models/{id}/endpoints: the video models' and the free
-			// variant's. An image model has none, so no discount is read.
+			// /models/{id}/endpoints: the video and voice models' and the
+			// free variants'. An image model has none, so no discount is
+			// read.
 			id, ok := strings.CutSuffix(rest, "/endpoints")
 			name := filepath.Join(fixtures, "model-endpoints", strings.NewReplacer("/", "_", ":", "_").Replace(id)+".json")
 			if _, err := os.Stat(name); !ok || err != nil {

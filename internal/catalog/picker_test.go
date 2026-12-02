@@ -234,10 +234,13 @@ func TestEveryNoteNamesAModel(t *testing.T) {
 // list of the current variants and under the composer's card. So every
 // current variant of a row has one, and an outdated variant, which shows what
 // replaced it, a model alone in its family and a hidden one have none: that
-// would be a line in 16 languages nobody reads.
+// would be a line in 16 languages nobody reads. The site shows no voice
+// yet, so the voices' notes come with their picker (#116).
 func TestEveryVariantInARowHasANote(t *testing.T) {
 	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
-	inRow := func(m Model) bool { return m.Traits.Family != nil && shown(m) && m.Traits.FastOf == "" }
+	inRow := func(m Model) bool {
+		return m.Traits.Family != nil && shown(m) && m.Traits.FastOf == "" && m.Kind != Speech
+	}
 	size := map[string]int{}
 	for _, m := range snap.Models {
 		if inRow(m) {

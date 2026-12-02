@@ -837,3 +837,30 @@ func TestAGIFTooLargeIsRefused(t *testing.T) {
 		t.Errorf("9 frames of 960x960 are refused: %v", r)
 	}
 }
+
+// The site runs no voice yet (#116): its catalog lists none, and a run of a
+// voice's offer is one of no such offer.
+func TestTheSiteRunsNoVoiceYet(t *testing.T) {
+	r := jobRig(t)
+	const voice = "openrouter:google/gemini-3.8-flash-tts"
+	r.store.offers[voice] = catalog.Model{ID: "google/gemini-3.8-flash-tts", Kind: catalog.Speech, Name: "Gemini 3.8 Flash TTS", Offers: []catalog.Offer{
+		{ID: voice, ModelID: "google/gemini-3.8-flash-tts", Provider: catalog.OpenRouter, Kind: catalog.Speech},
+	}}
+	resp := r.do(0, http.MethodGet, "/api/catalog", nil)
+	out := jsonOf(t, resp)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("%d %v", resp.StatusCode, out)
+	}
+	for _, x := range out["models"].([]any) {
+		if id := x.(map[string]any)["id"]; id == "google/gemini-3.8-flash-tts" {
+			t.Errorf("the site's catalog lists the voice %v", id)
+		}
+	}
+	resp = r.post(alice, "/api/jobs", "k1", body(voice, "key"))
+	if m := jsonOf(t, resp); resp.StatusCode != http.StatusUnprocessableEntity || m["error"] != "unknown_offer" {
+		t.Errorf("%d %v", resp.StatusCode, m)
+	}
+	if r.queue.calls() != 0 {
+		t.Error("a voice was queued")
+	}
+}

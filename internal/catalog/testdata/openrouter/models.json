@@ -1024,6 +1024,401 @@
     ]
    },
    "expiration_date": null
+  },
+  {
+   "id": "bytedance-seed/seed-tts-3-0",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "qwen/qwen3-tts-1.7b",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "google/gemini-2.5-pro-tts",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "google/gemini-2.5-flash-tts",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "speechify/simba-3.5",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "assemblyai/assemblyai-tts-1",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "heygen/heygen-voice-1-turbo",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "heygen/heygen-voice-1-turbo:free",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null,
+   "pricing": {
+    "prompt": "0",
+    "completion": "0"
+   }
+  },
+  {
+   "id": "mistralai/voxtral-mini-tts-3-0",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "heygen/heygen-voice-1",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "fish-audio/drama-3",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "elevenlabs/eleven-v4",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "elevenlabs/eleven-v4-turbo",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "elevenlabs/eleven-v3",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "elevenlabs/eleven-v3-conversational",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "elevenlabs/eleven-flash-v2.5",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "elevenlabs/eleven-turbo-v2",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "elevenlabs/eleven-multilingual-v2",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "elevenlabs/eleven-turbo-v2.5",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "elevenlabs/eleven-flash-v2",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "microsoft/mai-voice-2.1-flash",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "microsoft/mai-voice-2.1",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "bytedance-seed/seed-audio-1-0",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "google/gemini-3.8-flash-lite-tts",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "google/gemini-3.8-flash-tts",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "deepgram/flux-tts",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "fish-audio/s1",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": "2026-12-31"
+  },
+  {
+   "id": "fish-audio/s2-pro",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "fish-audio/s2.1-pro-free:free",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null,
+   "pricing": {
+    "prompt": "0",
+    "completion": "0"
+   }
+  },
+  {
+   "id": "fish-audio/s2.1-pro",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "microsoft/mai-voice-2-flash",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": "2026-12-31"
+  },
+  {
+   "id": "qwen/qwen-audio-3.0-tts-flash",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "qwen/qwen-audio-3.0-tts-plus",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "deepgram/aura-2",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "minimax/speech-2.8-hd",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "minimax/speech-2.8-turbo",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "microsoft/mai-voice-2",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": "2026-12-31"
+  },
+  {
+   "id": "x-ai/grok-voice-tts-1.0",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "google/gemini-3.1-flash-tts-preview",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "canopylabs/orpheus-3b-0.1-ft",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "sesame/csm-1b",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "hexgrad/kokoro-82m",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "mistralai/voxtral-mini-tts-2603",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
   }
  ]
 }
