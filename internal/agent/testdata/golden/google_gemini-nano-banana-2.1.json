@@ -15,6 +15,7 @@
   "free": false,
   "suggested": true,
   "card_version": "9682e3ace255abb4",
+  "description": "Nano Banana 2.1 (Gemini Nano Banana 2.1) is Google's image generation and editing model on the Flash tier, succeeding Nano Banana 2 and Nano Banana Pro.",
   "pay": [
     {
       "source": "gemini",

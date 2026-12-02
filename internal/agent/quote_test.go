@@ -26,7 +26,7 @@ const (
 	veo        = "google/veo-3.1"
 	nanoBanana = "google/gemini-nano-banana-2.1"
 	wan        = "alibaba/wan-3.0"
-	mai        = "microsoft/mai-image-2.6-flash"
+	mai        = "microsoft/mai-image-2.7-flash"
 	omni       = "google/gemini-omni-1.2-flash"
 )
 
@@ -116,7 +116,7 @@ func TestAQuoteIsTheSitesJob(t *testing.T) {
 	}, {
 		name:   "the free plan",
 		req:    agentapi.RunRequest{Model: mai},
-		site:   map[string]any{"offer": "openrouter:microsoft/mai-image-2.6-flash", "pay": "free", "settings": map[string]any{}},
+		site:   map[string]any{"offer": "openrouter:microsoft/mai-image-2.7-flash", "pay": "free", "settings": map[string]any{}},
 		fields: map[string]want{"count": {1.0, agentapi.SetByDefault}},
 		unused: []string{"aspect"},
 	}} {
@@ -401,7 +401,7 @@ func TestAQuoteRefuses(t *testing.T) {
 	if e := w.refused(req(veo, map[string]any{"colour": "red"}), http.StatusUnprocessableEntity, agentapi.ErrUnsupportedField); e.Field != "colour" {
 		t.Errorf("%+v", e)
 	}
-	if e := w.refused(req(mai, map[string]any{"background": "transparent"}), http.StatusUnprocessableEntity, agentapi.ErrUnsupportedField); !slices.Contains(e.SupportedBy, gptImage) || slices.Contains(e.SupportedBy, mai) {
+	if e := w.refused(req(nanoBanana, map[string]any{"background": "transparent"}), http.StatusUnprocessableEntity, agentapi.ErrUnsupportedField); !slices.Contains(e.SupportedBy, gptImage) || !slices.Contains(e.SupportedBy, mai) || slices.Contains(e.SupportedBy, nanoBanana) {
 		t.Errorf("%+v", e)
 	}
 	if e := w.refused(req(veo, map[string]any{"background": "transparent"}), http.StatusUnprocessableEntity, agentapi.ErrUnsupportedField); len(e.SupportedBy) != 0 {
@@ -413,8 +413,10 @@ func TestAQuoteRefuses(t *testing.T) {
 			t.Errorf("%v: %+v", f, e)
 		}
 	}
-	if p := w.quote(req("seedance-2.5", map[string]any{"duration": "auto", "aspect": "21:9"})).Plan; p.Refusal != nil {
-		t.Errorf("duration auto: %+v", p.Refusal)
+	// Seedance 2.5's -1 is out of its lengths (catalog/overlay.yaml), so
+	// auto is not among its durations.
+	if e := w.refused(req("seedance-2.5", map[string]any{"duration": "auto", "aspect": "21:9"}), http.StatusUnprocessableEntity, agentapi.ErrBadValue); e.Field != "duration" {
+		t.Errorf("duration auto: %+v", e)
 	}
 	if e := w.refused(req(veo, map[string]any{"duration": 5}), http.StatusUnprocessableEntity, agentapi.ErrBadValue); e.Field != "duration" || len(e.Allowed) != 3 {
 		t.Errorf("%+v", e)

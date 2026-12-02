@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package catalogtest builds the catalog for tests of the packages that read
-// it: OpenRouter's answers of 27 October 2026 (internal/catalog/testdata),
-// the /models/{id}/endpoints of every video model and of the free variant
-// as OpenRouter gave them on 1 December 2026, and the embedded catalog
-// files, as the sync builds it. Runs lists the runs of an offer that a test
+// it: OpenRouter's answers of 1 December 2026 (internal/catalog/testdata),
+// the /models/{id}/endpoints of every video model among them, and the
+// embedded catalog files, as the sync builds it. Runs lists the runs of an offer that a test
 // pushes through a step of a job, one per value of every field and per role.
 package catalogtest
 
@@ -35,11 +34,11 @@ var (
 )
 
 // When is the day the fixtures were read, the time a build is made at.
-var When = time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC)
+var When = time.Date(2026, 12, 1, 21, 0, 0, 0, time.UTC)
 
 // Built is the catalog built from the fixtures with no catalog before, made
-// once. Seedance 2.5 lists -1 among its lengths, as OpenRouter has since
-// November: the model picks the length.
+// once. Seedance 2.5 lists -1 among its lengths, for the model to pick the
+// length, and the overlay leaves it out.
 func Built(t testing.TB) (catalog.Snapshot, catalog.Files) {
 	t.Helper()
 	once.Do(func() {
@@ -115,19 +114,6 @@ func build(srv *httptest.Server, f catalog.Files, prior []catalog.Model) (catalo
 	up, err := src.Fetch(context.Background())
 	if err != nil {
 		return catalog.Snapshot{}, err
-	}
-	for i, of := range up.Offers {
-		if of.ID == "openrouter:bytedance/seedance-2.5" {
-			params := make(map[string]catalog.Param, len(of.Params))
-			for k, p := range of.Params {
-				params[k] = p
-			}
-			d := params["duration"]
-			d.Values = append([]any{-1.0}, d.Values...)
-			params["duration"] = d
-			of.Params = params
-			up.Offers[i] = of
-		}
 	}
 	return catalog.BuildAfter(prior, up, f, When), nil
 }

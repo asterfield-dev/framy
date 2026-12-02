@@ -15,7 +15,7 @@ import (
 	"github.com/asterfield-dev/framy/internal/jobs"
 )
 
-// The catalog's own fixtures: OpenRouter's listings of 27 October 2026.
+// The catalog's own fixtures: OpenRouter's listings of 1 December 2026.
 const catalogFixtures = "../../catalog/testdata/openrouter"
 
 // fixtureOffers builds the catalog from the fixtures, the way the sync does.

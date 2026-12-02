@@ -326,7 +326,7 @@ func TestBrowserNotesInPageLanguage(t *testing.T) {
 	ready(t, ctx)
 	s := js[map[string]any](t, ctx, `return { lang: document.documentElement.lang, note: document.querySelector("#how .mnote.info")?.textContent || "",
 		titles: [...document.querySelectorAll('#how [data-seg="var"] [title]')].map((b) => b.title).join(" | ") };`)
-	if s["lang"] != "ru" || s["note"] != "Быстрее и дешевле, чем MAI-Image 2.6, качество близко" || !strings.Contains(s["titles"].(string), "2.6: Точнее, чем 2.6 Flash, для дизайна") {
+	if s["lang"] != "ru" || s["note"] != "Быстрее и дешевле, чем MAI-Image 2.7, качество близко" || !strings.Contains(s["titles"].(string), "2.7: Точнее, чем 2.7 Flash, для дизайна") {
 		t.Errorf("notes of a Russian page: %v", s)
 	}
 	noErrors(t, ctx)

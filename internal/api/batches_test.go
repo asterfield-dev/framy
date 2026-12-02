@@ -16,7 +16,7 @@ import (
 
 const (
 	otherOffer = "openrouter:test/other"
-	freeImage  = "openrouter:microsoft/mai-image-2.6-flash"
+	freeImage  = "openrouter:microsoft/mai-image-2.7-flash"
 )
 
 func TestFramesOfOneRunSplitByWhatTheOfferMakesAtOnce(t *testing.T) {

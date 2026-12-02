@@ -13,6 +13,12 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ### Added
 
+- MAI-Image 2.7 and 2.7 Flash from Microsoft, through OpenRouter: cheaper
+  than 2.6 ($34 and $10 a million output tokens against $38 and $19) and
+  with a background setting, opaque or transparent. They outdate 2.6 and
+  2.6 Flash, which move among the older variants.
+- Seedance 2.5 Flash, the faster and cheaper tier of 2.5: 480p and 720p, 4
+  to 30 s, up to 10 reference images, 5 clips and 5 sounds.
 - **The agent API describes every model in one vocabulary of fields.**
   `catalog/fields.yaml` names 20 fields and 4 input roles, each with one
   meaning, and maps every parameter of a shown offer to exactly one of them:
@@ -22,9 +28,9 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   sync logs a parameter the vocabulary does not map (`catalog field not
   mapped`), so a new one shows up before an agent needs it, and one an offer
   cannot send yet (`catalog field cannot be sent`): a video's own setting on
-  OpenRouter, such as Kling's `negative_prompt`, while OpenRouter names no
-  one upstream it goes under. A read of that upstream that fails keeps the
-  one the catalog had, so one bad answer changes no card.
+  OpenRouter while OpenRouter names no one upstream it goes under. A read of
+  that upstream that fails keeps the one the catalog had, so one bad answer
+  changes no card.
 - One function turns an agent's run into the job of an offer, in the
   composer's order (`catalog.Resolve`): the fast mode, the files by role,
   the fields, the free plan's locks, the frames and the length the files
@@ -306,6 +312,28 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ### Changed
 
+- **The free image model is MAI-Image 2.7 Flash** (owner, 1 December), in
+  place of 2.6 Flash. It costs about $0.0102 an image against $0.0195, so
+  the free tier's $1 a day pays about 100 images instead of 50. It is also
+  the first image the picker suggests. The 5 images a day are counted as
+  before: runs made on 2.6 Flash in the last 24 hours still count. A free
+  draft made on 2.6 Flash before the change is refused at Generate with a
+  message that names 2.7 Flash as the free model now, in the chat and on the
+  site, and the chat closes its preview. A default model set to 2.6 Flash in
+  the site's settings counts as none, so the site and the chat open on the
+  free model as before, not on a paid run of 2.6 Flash; nothing in the
+  database changes.
+- Wan 3.0 takes Kling 3.0 Pro's place among the suggested video models.
+- GPT Image 2.5 Sunburst and Flare are outdated by 2.6 (owner, 1 December):
+  they stay in the catalog among the older variants.
+- GPT Image 2 is marked deprecated: OpenAI shuts it down on 10 February 2027
+  and names 2.6 Sunburst as its successor. OpenRouter's date already hid its
+  own offer 14 days before; the direct OpenAI offer has no date, so it was
+  never hidden, and the picker named no successor. Both are hidden from 28
+  January 2027, and the picker offers 2.6 Sunburst in its place.
+- H3 Image Highspeed is priced by its own token counts from MiniMax's
+  examples (4,643, 4,766 and 17,106 at 1K, 2K and 4K), not the standard
+  model's; its estimate was 6 to 29% high.
 - **The image is about 33 MB larger** (14 MB compressed): the five builds of
   the CLI. They build in a stage of their own beside the server's, from only
   the CLI's packages, with Go's build cache kept between builds on the same
@@ -313,12 +341,32 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ### Fixed
 
-- A video whose length the model picks (Seedance 2.5's `duration` -1) is
-  priced from the shortest length the model lists to the longest. The
-  estimate read -1 as a length and priced from below zero.
+- Seedance 2.5 no longer offers a length of -1. OpenRouter lists it since
+  11 November to let the model pick the length; framy showed it as a length
+  and priced it from below zero. A length a model picks is now priced from
+  the shortest length the model lists to the longest, should one offer it
+  again.
 - A deleted account's jobs lose their dedupe keys when framy forgets whose
   they were. The site's keys and the agent API's hold the person's id, so a
   forgotten job still said whose it had been.
+
+### Removed
+
+- Kling 3.0 Pro, 3.0 Standard and O1, Wan 2.6 and 2.7, and MAI-Image 2.5 and
+  2.5 Pro are gone from the overlay. OpenRouter stopped serving them in
+  November (Wan on 21, Kling on 24, MAI on 27 November) and the catalog
+  disabled them, but the leftover entries made every hourly sync log
+  `catalog overlay mismatch`.
+- HeyGen Avatar 6 and 6 Turbo, new on OpenRouter, are hidden: they make a
+  talking head from a photo and a voice, and the composer takes no voice
+  yet.
+
+### Known Limitations
+
+- Images from words are not free for now: Recraft's free variant
+  (`recraft-v4.1-flash-v2:free`) left OpenRouter on 28 November, so they go
+  to MAI-Image 2.7 Flash and count against the 5 a day. Nothing needs to
+  change if the variant comes back: the plan opens again by itself.
 
 ### Migrations
 

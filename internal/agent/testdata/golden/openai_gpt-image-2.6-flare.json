@@ -14,7 +14,7 @@
   },
   "free": false,
   "suggested": true,
-  "card_version": "379e8863dedbadc6",
+  "card_version": "296410e7234d8ac7",
   "description": "GPT Image 2.6 Flare is OpenAI's image generation and editing model optimized for speed: fast iteration and interactive text-to-image and image-to-image workflows, generating about 50% faster than GPT Image 2.5.",
   "pay": [
     {
@@ -54,7 +54,13 @@
         "9:16",
         "4:3",
         "3:4",
-        "21:9"
+        "21:9",
+        "4:5",
+        "5:4",
+        "2:1",
+        "1:2",
+        "3:1",
+        "1:3"
       ],
       "default": "1:1",
       "default_from": "input",
@@ -80,12 +86,36 @@
           "label": "about $0.044",
           "offer": "openai:gpt-image-2.6-flare"
         },
+        "1:2": {
+          "kind": "about",
+          "usd": 0.02276,
+          "max_usd": 0.02276,
+          "shown": 0.02276,
+          "label": "about $0.023",
+          "offer": "openrouter:openai/gpt-image-2.6-flare"
+        },
+        "1:3": {
+          "kind": "about",
+          "usd": 0.01334,
+          "max_usd": 0.01334,
+          "shown": 0.01334,
+          "label": "about $0.014",
+          "offer": "openrouter:openai/gpt-image-2.6-flare"
+        },
         "21:9": {
           "kind": "about",
           "usd": 0.01799,
           "max_usd": 0.01799,
           "shown": 0.01799,
           "label": "about $0.018",
+          "offer": "openrouter:openai/gpt-image-2.6-flare"
+        },
+        "2:1": {
+          "kind": "about",
+          "usd": 0.02276,
+          "max_usd": 0.02276,
+          "shown": 0.02276,
+          "label": "about $0.023",
           "offer": "openrouter:openai/gpt-image-2.6-flare"
         },
         "2:3": {
@@ -99,6 +129,14 @@
           "at": {
             "res": "1.5K"
           }
+        },
+        "3:1": {
+          "kind": "about",
+          "usd": 0.01334,
+          "max_usd": 0.01334,
+          "shown": 0.01334,
+          "label": "about $0.014",
+          "offer": "openrouter:openai/gpt-image-2.6-flare"
         },
         "3:2": {
           "kind": "about",
@@ -126,6 +164,22 @@
           "max_usd": 0.04046,
           "shown": 0.04046,
           "label": "about $0.041",
+          "offer": "openrouter:openai/gpt-image-2.6-flare"
+        },
+        "4:5": {
+          "kind": "about",
+          "usd": 0.04403,
+          "max_usd": 0.04403,
+          "shown": 0.04403,
+          "label": "about $0.045",
+          "offer": "openrouter:openai/gpt-image-2.6-flare"
+        },
+        "5:4": {
+          "kind": "about",
+          "usd": 0.04403,
+          "max_usd": 0.04403,
+          "shown": 0.04403,
+          "label": "about $0.045",
           "offer": "openrouter:openai/gpt-image-2.6-flare"
         },
         "9:16": {

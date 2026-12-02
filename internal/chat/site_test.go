@@ -30,7 +30,7 @@ func siteResult(t *testing.T, h *harness, kind string, results ...storage.Asset)
 		t.Fatal(err)
 	}
 	h.store.jobs[siteJob] = &fakeJob{n: jobs.New{UserID: 7, Surface: jobs.Site, Prompt: "a fox", Offer: offer, Free: true}, status: jobs.Done}
-	h.store.site = append(h.store.site, db.SiteResult{JobID: siteJob, UserID: 7, Prompt: "a fox", Kind: kind, Model: "MAI-Image-2.6 Flash", Deliver: true})
+	h.store.site = append(h.store.site, db.SiteResult{JobID: siteJob, UserID: 7, Prompt: "a fox", Kind: kind, Model: "MAI-Image-2.7 Flash", Deliver: true})
 	h.store.userLang[7] = "en"
 	h.files.results[siteJob] = results
 	if h.files.assets == nil {
@@ -62,7 +62,7 @@ func TestASiteImageArrivesInTheDM(t *testing.T) {
 	if len(sent) != 1 || sent[0].chatID != 7 || sent[0].messageID != 0 || sent[0].file != "upload:framy.png" {
 		t.Fatalf("sent = %+v", sent)
 	}
-	if !strings.Contains(sent[0].text, "a fox") || !strings.Contains(sent[0].text, "MAI-Image-2.6 Flash") {
+	if !strings.Contains(sent[0].text, "a fox") || !strings.Contains(sent[0].text, "MAI-Image-2.7 Flash") {
 		t.Errorf("caption = %q", sent[0].text)
 	}
 	if kb := sent[0].markup; kb == nil || !reflect.DeepEqual(kb.InlineKeyboard[0][0].CallbackData, callback(siteJob, actAnimate)) {

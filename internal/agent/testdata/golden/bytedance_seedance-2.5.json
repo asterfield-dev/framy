@@ -14,8 +14,8 @@
   },
   "free": false,
   "suggested": true,
-  "card_version": "ab6b45ab94e6ed23",
-  "description": "Seedance 2.5 is a video generation model from ByteDance.",
+  "card_version": "5a45609113a206fb",
+  "description": "Seedance 2.5 is a video generation model from ByteDance. It is suited for long-form storytelling, multimodal reference-based generation, video editing, and video extension.",
   "pay": [
     {
       "source": "openrouter",
@@ -134,12 +134,21 @@
       "type": "enum",
       "values": [
         "480p",
-        "720p"
+        "720p",
+        "1080p"
       ],
       "default": "720p",
       "default_from": "default",
       "pricing": true,
       "prices": {
+        "1080p": {
+          "kind": "about",
+          "usd": 2.8667925,
+          "max_usd": 2.8667925,
+          "shown": 2.8667925,
+          "label": "about $2.87",
+          "offer": "openrouter:bytedance/seedance-2.5"
+        },
         "480p": {
           "kind": "exact",
           "usd": 0.5182759,
@@ -162,7 +171,6 @@
       "name": "duration",
       "type": "enum",
       "values": [
-        "auto",
         4,
         5,
         6,
@@ -410,14 +418,6 @@
           "shown": 2.08971,
           "label": "$2.09",
           "offer": "openrouter:bytedance/seedance-2.5"
-        },
-        "auto": {
-          "kind": "up_to",
-          "usd": 0.93411,
-          "max_usd": 6.94323,
-          "shown": 6.94323,
-          "label": "up to $6.95",
-          "offer": "openrouter:bytedance/seedance-2.5"
         }
       }
     },
@@ -470,7 +470,6 @@
     "--start and --end do not go with --ref.",
     "--end needs --start.",
     "Without --aspect, aspect follows the shape of the first input.",
-    "--duration auto lets the model pick the length; the price is up to its longest.",
     "Each result of --count is a job of its own, charged on its own."
   ],
   "example": "framy video \"a red fox trots through fresh snow at dawn, the camera follows\" --model seedance-2.5"

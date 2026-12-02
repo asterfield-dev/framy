@@ -493,7 +493,7 @@ type Family struct {
 }
 
 // PlainTier is the tier of a variant with no tier in its name, as GPT Image 2
-// or Wan 2.7: any newer generation outdates it.
+// or MAI-Image 2.7: any newer generation outdates it.
 const PlainTier = "std"
 
 // Situations the picker suggests models for, in the overlay's recommend.

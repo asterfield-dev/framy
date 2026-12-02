@@ -173,8 +173,9 @@ export function initModels() {
   for (const k of ["image", "video"]) S.model[k] = autoModel(k);
 }
 // The person's default models, where they are still in the catalog; one that
-// left it gives way to framy's choice.
-export const ownDefault = (k) => { const id = S.me?.default_models?.[k]; return id && C.byId[id] && C.famOf[id] ? id : ""; };
+// left it gives way to framy's choice, and so does a model the free allowance
+// ran before (MAI-Image 2.6 Flash), which was the free one when it was set.
+export const ownDefault = (k) => { const id = S.me?.default_models?.[k]; return id && C.byId[id] && C.famOf[id] && !C.free?.former?.includes(id) ? id : ""; };
 export function useDefaults() {
   for (const k of ["image", "video"]) { const id = ownDefault(k); if (id) S.model[k] = id; }
 }

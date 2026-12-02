@@ -329,7 +329,7 @@ func (a *API) quoteOne(r *http.Request, user int64, rd quoteReads, it quoteItem)
 	case it.Pay == payKey:
 		out.refusal = checkConnection(rd.conns, offer.Provider)
 	case !isFree:
-		out.refusal = a.refusal(&free.NotFreeError{Reason: offer.ID + " is not a model of the free allowance"})
+		out.refusal = a.notFree(ctx, m, offer.ID)
 	case a.cfg.Allowance != nil:
 		err := a.cfg.Allowance.Check(ctx, jobs.Admission{
 			UserID: user, Offer: offer.ID, Kind: offer.Kind, Settings: settings, Inputs: files,

@@ -385,7 +385,7 @@ func TestThePersonsCard(t *testing.T) {
 	// No image slot left and no key for MAI: not payable now. A video slot
 	// is left for HeyGen: free.
 	var mai, heygen agentapi.Card
-	h.decode("models/microsoft/mai-image-2.6-flash", true, &mai)
+	h.decode("models/microsoft/mai-image-2.7-flash", true, &mai)
 	h.decode("models/heygen/heygen-video-1", true, &heygen)
 	if mai.Payable == nil || *mai.Payable || heygen.Payable == nil || !*heygen.Payable || heygen.Price.Label != "free" {
 		t.Fatalf("mai payable %v; heygen payable %v at %+v", mai.Payable, heygen.Payable, heygen.Price)

@@ -2,8 +2,10 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/asterfield-dev/tg"
@@ -217,13 +219,20 @@ func (f *Flow) generate(ctx context.Context, cq *tg.CallbackQuery, run db.ChatRu
 	}
 	err := f.cfg.Queue.Generate(ctx, run.JobID)
 	var (
-		limit  *free.LimitError
-		closed *free.ClosedError
+		limit   *free.LimitError
+		closed  *free.ClosedError
+		notFree *free.NotFreeError
 	)
 	switch {
 	case errors.Is(err, jobs.ErrNotDraft):
 		// Ten minutes passed, or the job was cancelled: the preview goes.
 		_ = f.cfg.Telegram.AnswerCallbackQueryAlert(ctx, cq.ID, expiredText(run))
+		f.close(ctx, run, db.StagePreview)
+		return nil
+	case errors.As(err, &notFree) && notFree.Now != "":
+		// A free draft made on the free model before it changed: the
+		// allowance runs another now, and the draft cannot go (#64).
+		_ = f.cfg.Telegram.AnswerCallbackQueryAlert(ctx, cq.ID, f.noLongerFreeText(ctx, run, notFree))
 		f.close(ctx, run, db.StagePreview)
 		return nil
 	case errors.As(err, &limit):
@@ -248,19 +257,36 @@ func (f *Flow) generate(ctx context.Context, cq *tg.CallbackQuery, run db.ChatRu
 // gone, in the words of the way the run began: a direct chat takes a plain
 // message, a chat framy is not in a mention, and a group the command, /edit
 // for a clip and /img for the rest.
-func expiredText(run db.ChatRun) string {
+func expiredText(run db.ChatRun) string { return againText(run, "run.expired") }
+
+// noLongerFreeText says that the draft's model is no longer the free one,
+// names the one in its place, and how to start again, as expiredText does.
+func (f *Flow) noLongerFreeText(ctx context.Context, run db.ChatRun, e *free.NotFreeError) string {
+	name := e.Now
+	if models, err := f.cfg.Store.Catalog(ctx); err == nil {
+		if i := slices.IndexFunc(models, func(m catalog.Model) bool { return m.ID == e.Now }); i >= 0 {
+			name = models[i].Name
+		}
+	}
+	return againText(run, "run.no_longer_free", "was", cmp.Or(run.Model, e.Was), "now", name)
+}
+
+// againText is the text of key in the words of the way the run began: key
+// for a command in a group, key_dm for a direct chat, key_guest for a guest
+// run.
+func againText(run db.ChatRun, key string, args ...string) string {
 	switch {
 	case guest(run):
-		return t(run.Lang, "run.expired_guest")
+		return t(run.Lang, key+"_guest", args...)
 	case run.ChatID == run.UserID:
 		// A direct chat's id is the person's.
-		return t(run.Lang, "run.expired_dm")
+		return t(run.Lang, key+"_dm", args...)
 	}
 	command := CommandImage
 	if run.ClipFileID != "" {
 		command = CommandVideo
 	}
-	return t(run.Lang, "run.expired", "command", "/"+command)
+	return t(run.Lang, key, append(args, "command", "/"+command)...)
 }
 
 // showLoop turns the preview into the generating loop. The chat sees the

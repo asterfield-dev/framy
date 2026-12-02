@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	maiOffer   = "openrouter:microsoft/mai-image-2.6-flash"
+	maiOffer   = "openrouter:microsoft/mai-image-2.7-flash"
 	heygenOff  = "openrouter:heygen/heygen-video-1"
 	refsOffer  = "openrouter:test/refs"
 	discounted = "openrouter:test/discounted"
@@ -305,6 +305,9 @@ func TestTheCatalogIsForAnyone(t *testing.T) {
 	if fr["images"].(map[string]any)["limit"] != 5.0 || fr["videos"].(map[string]any)["window_seconds"] != float64(7*24*3600) {
 		t.Errorf("free = %v", fr)
 	}
+	if f, ok := fr["former"].([]any); !ok || len(f) != 1 || f[0] != "microsoft/mai-image-2.6-flash" {
+		t.Errorf("former = %v", fr["former"])
+	}
 	plans := fr["plans"].([]any)
 	// The catalog here lists no free variant, so the unmetered plan is left
 	// out and the site goes on the metered ones.
@@ -488,6 +491,15 @@ func TestAQuoteSaysWhatWouldStopTheRun(t *testing.T) {
 	it := items(t, m)
 	if it[0]["refusal"].(map[string]any)["error"] != codeNotFree || it[1]["refusal"].(map[string]any)["error"] != codeUnknownInput {
 		t.Errorf("%v", it)
+	}
+	// The free model before 1 December 2026 is named with the one in its
+	// place, as POST /api/jobs names them.
+	const was = "openrouter:microsoft/mai-image-2.6-flash"
+	before := quoteRig(t)
+	before.store.offers[was] = image(was, catalog.OpenRouter)
+	_, m = quoteOf(t, before, alice, `{"items":[{"offer":"`+was+`","pay":"free"}]}`)
+	if ref := items(t, m)[0]["refusal"].(map[string]any); ref["error"] != codeNotFree || ref["model"] != "microsoft/mai-image-2.6-flash" || ref["now"] != "microsoft/mai-image-2.7-flash" || ref["model_name"] != "Test" {
+		t.Errorf("2.6 Flash = %v", ref)
 	}
 	// Her own file counts in the price.
 	_, m = quoteOf(t, r, alice, `{"items":[{"offer":"`+refsOffer+`","pay":"key","inputs":[50]}]}`)

@@ -56,8 +56,8 @@ func panelCatalog() []catalog.Model {
 		{ID: "black-forest-labs/flux-3-image-klein", Kind: catalog.Image, Name: "FLUX 3 Image Klein", Maker: "Black Forest Labs", Free: true, Offers: []catalog.Offer{
 			offerOf(catalog.OpenRouter, "black-forest-labs/flux-3-image-klein", refs(10)),
 		}},
-		{ID: "microsoft/mai-image-2.6-flash", Kind: catalog.Image, Name: "MAI-Image-2.6 Flash", Maker: "Microsoft AI", Free: true, Offers: []catalog.Offer{
-			offerOf(catalog.OpenRouter, "microsoft/mai-image-2.6-flash", refs(5)),
+		{ID: "microsoft/mai-image-2.7-flash", Kind: catalog.Image, Name: "MAI-Image-2.7 Flash", Maker: "Microsoft AI", Free: true, Offers: []catalog.Offer{
+			offerOf(catalog.OpenRouter, "microsoft/mai-image-2.7-flash", refs(5)),
 		}},
 	}
 }
@@ -134,7 +134,7 @@ func TestThePreviewHasModelAndSettingsWhenThereAreAny(t *testing.T) {
 	}) || p.markup.InlineKeyboard[1][0].CallbackData != "j:1:v" {
 		t.Fatalf("keyboard = %v", got)
 	}
-	if !strings.Contains(p.text, "<details><summary>Model: <b>MAI-Image-2.6 Flash</b></summary>") || strings.Contains(p.text, "Settings") {
+	if !strings.Contains(p.text, "<details><summary>Model: <b>MAI-Image-2.7 Flash</b></summary>") || strings.Contains(p.text, "Settings") {
 		t.Fatalf("preview = %s", p.text)
 	}
 
@@ -190,7 +190,7 @@ func TestModelOpensAPanelOnlyTheRequesterSees(t *testing.T) {
 	// marked; a model the photo does not suit and the video are left out;
 	// OpenAI's needs a key, so it folds into the last row.
 	got := labels(p.markup)
-	want := [][]string{{"FLUX 3 Image Klein · free"}, {"✓ MAI-Image-2.6 Flash · free"}, {"Nano Banana Pro"},
+	want := [][]string{{"FLUX 3 Image Klein · free"}, {"✓ MAI-Image-2.7 Flash · free"}, {"Nano Banana Pro"},
 		{i18n.T("en", "panel.more_key", "n", "1")}, {i18n.T("en", "btn.back")}}
 	if len(got) != len(want) {
 		t.Fatalf("list = %v", got)
@@ -850,7 +850,7 @@ func TestAnEditWithNoAnswerIsDrawnAgainFromTheDraftPutBack(t *testing.T) {
 		t.Fatalf("draft = %+v, was %+v", got, before)
 	}
 	edits := h.tg.methods("editMessageRich")
-	if len(edits) != 1 || !strings.Contains(edits[0].text, "Model: <b>MAI-Image-2.6 Flash</b>") {
+	if len(edits) != 1 || !strings.Contains(edits[0].text, "Model: <b>MAI-Image-2.7 Flash</b>") {
 		t.Fatalf("calls = %+v", h.tg.calls)
 	}
 	if got := h.tg.answers; len(got) != 1 || got[0] != "alert:"+i18n.T("en", "run.not_redrawn") {

@@ -2,6 +2,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -205,7 +206,7 @@ func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *con
 	if isFree {
 		plan, ok := free.PlanOf(offer.ID)
 		if !ok {
-			return prepared{}, a.refusal(&free.NotFreeError{Reason: offer.ID + " is not a model of the free allowance"}), nil
+			return prepared{}, a.notFree(ctx, m, offer.ID), nil
 		}
 		// The allowance's settings are not the client's to know: a run that
 		// leaves one out gets it, and one that sets it to something else is
@@ -314,11 +315,42 @@ func (a *API) refusal(err error) *apiError {
 		}
 		return e
 	case errors.As(err, &notFr):
-		return newError(http.StatusUnprocessableEntity, codeNotFree, notFr.Error()).with("reason", notFr.Reason)
+		e := newError(http.StatusUnprocessableEntity, codeNotFree, notFr.Error()).with("reason", notFr.Reason)
+		if notFr.Now != "" {
+			e.with("model", notFr.Was).with("now", notFr.Now)
+		}
+		return e
 	case errors.Is(err, jobs.ErrNoInput):
 		return newError(http.StatusUnprocessableEntity, codeUnknownInput, "an input is not one of your files")
 	}
 	return nil
+}
+
+// notFree is the refusal of a free run on an offer the allowance does not
+// run. When the offer's model was on it before, as a page opened before the
+// change asks, it names that model and the one in its place, so the site
+// says the model is no longer free rather than that the run is not (#64).
+// The names come with it, since such a page has no entry for the new model.
+func (a *API) notFree(ctx context.Context, m catalog.Model, offer string) *apiError {
+	nf := free.NotOnAllowance(offer)
+	e := a.refusal(nf)
+	if nf.Now == "" {
+		return e
+	}
+	e.with("model_name", siteName(m))
+	if now, _, err := a.cfg.Store.Offer(ctx, catalog.OfferID(catalog.OpenRouter, nf.Now)); err == nil {
+		e.with("now_name", siteName(now))
+	}
+	return e
+}
+
+// siteName is a model's name as the site writes it in a sentence: the
+// family's name and the variant's label, or the model's own.
+func siteName(m catalog.Model) string {
+	if fam := m.Traits.Family; fam != nil && fam.Name != "" && fam.Label != "" {
+		return fam.Name + " " + fam.Label
+	}
+	return m.Name
 }
 
 // fillFree puts the allowance's settings for a run that takes the given

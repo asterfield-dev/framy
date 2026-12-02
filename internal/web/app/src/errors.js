@@ -136,7 +136,11 @@ export function refusal(err, ctx = {}) {
     case "price_changed": return R(t("ref.price_l"), t("ref.price", { p: priceText(b.estimate), was: ctx.shown || "" }), ["takeprice", "drop"], { estimate: b.estimate });
     case "free_limit": return R(t("ref.free_out_l"), b.frees_at ? t(vid ? "ref.free_taken_video" : "ref.free_taken", { at: fmtAt(Date.parse(b.frees_at)) }) : t("err.free_out"), ["bykey"]);
     case "free_closed": return R(t("ref.free_closed_l"), t("ref.free_closed", { time: fmtTime(Date.parse(b.until) || Date.now()) }), ["bykey"], { until: Date.parse(b.until) || 0 });
-    case "not_free": return R(t("ref.not_free_l"), t("err.not_free"));
+    case "not_free": {
+      // A page opened before the free model changed: say which one is free now.
+      const nm = (id, n) => (C.byId[id] ? vname(C.byId[id]) : n || id);
+      return b.now ? R(t("ref.not_free_l"), t("err.no_longer_free", { was: nm(b.model, b.model_name), now: nm(b.now, b.now_name) })) : R(t("ref.not_free_l"), t("err.not_free"));
+    }
     case "no_connection": case "connection_invalid": {
       const p = b.provider || ctx.pay || "";
       return R(t("ref.key_l"), t("err.no_key", { provider: PNAME[p] || p }), p && p !== "free" ? ["key"] : [], { provider: p });

@@ -74,6 +74,10 @@ func (e *ClosedError) Error() string {
 // (docs/design.md, Free tier).
 type NotFreeError struct {
 	Reason string
+	// Was is set when the run's model was on the allowance before and is no
+	// more, as a draft made before the change: Now is the model in its
+	// place. Both are OpenRouter ids.
+	Was, Now string
 }
 
 func (e *NotFreeError) Error() string { return "not part of the free allowance: " + e.Reason }

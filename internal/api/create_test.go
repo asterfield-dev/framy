@@ -33,7 +33,7 @@ func jobRig(t *testing.T, opts ...func(*rigOptions)) *rig {
 	t.Helper()
 	r := newRig(t, opts...)
 	r.store.offers[testOffer] = image(testOffer, catalog.OpenRouter)
-	r.store.offers["openrouter:microsoft/mai-image-2.6-flash"] = image("openrouter:microsoft/mai-image-2.6-flash", catalog.OpenRouter)
+	r.store.offers["openrouter:microsoft/mai-image-2.7-flash"] = image("openrouter:microsoft/mai-image-2.7-flash", catalog.OpenRouter)
 	r.conns.list = []keys.Connection{{Provider: catalog.OpenRouter, Status: keys.Valid}}
 	r.data.addAsset(alice, InputAsset{ID: 50, ContentType: "image/jpeg", Width: 1024, Height: 1024})
 	r.data.addAsset(bob, InputAsset{ID: 51, ContentType: "image/jpeg", Width: 1024, Height: 1024})
@@ -197,7 +197,7 @@ func TestAPaidRunNeedsTheProvidersConnection(t *testing.T) {
 	}
 	// A free run needs none.
 	r.conns.list, r.conns.err = nil, keys.ErrDisabled
-	resp := r.post(alice, "/api/jobs", nextKey(), body("openrouter:microsoft/mai-image-2.6-flash", "free"))
+	resp := r.post(alice, "/api/jobs", nextKey(), body("openrouter:microsoft/mai-image-2.7-flash", "free"))
 	if resp.StatusCode != http.StatusAccepted {
 		t.Errorf("free without a connection: %d", resp.StatusCode)
 	}
@@ -205,7 +205,7 @@ func TestAPaidRunNeedsTheProvidersConnection(t *testing.T) {
 
 func TestAFreeRunGetsTheAllowancesSettings(t *testing.T) {
 	r := jobRig(t)
-	const mai = "openrouter:microsoft/mai-image-2.6-flash"
+	const mai = "openrouter:microsoft/mai-image-2.7-flash"
 	resp := r.post(alice, "/api/jobs", "k1", body(mai, "free"))
 	if resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("%d", resp.StatusCode)
@@ -231,6 +231,24 @@ func TestAFreeRunGetsTheAllowancesSettings(t *testing.T) {
 	if resp.StatusCode != http.StatusUnprocessableEntity || m["error"] != "not_free" || r.queue.calls() != before {
 		t.Errorf("%d %v", resp.StatusCode, m)
 	}
+	if m["model"] != nil || m["now"] != nil {
+		t.Errorf("a model never free is named as a former one: %v", m)
+	}
+	// A page opened before 1 December 2026 asks for a free run on MAI-Image
+	// 2.6 Flash: the answer names it and the model in its place (#64).
+	const old = "openrouter:microsoft/mai-image-2.6-flash"
+	was, now := image(old, catalog.OpenRouter), image(mai, catalog.OpenRouter)
+	was.Traits.Family = &catalog.Family{ID: "mai", Name: "MAI-Image", Label: "2.6 Flash"}
+	now.Traits.Family = &catalog.Family{ID: "mai", Name: "MAI-Image", Label: "2.7 Flash"}
+	r.store.offers[old], r.store.offers[mai] = was, now
+	resp = r.post(alice, "/api/jobs", "k5", body(old, "free"))
+	m = jsonOf(t, resp)
+	if resp.StatusCode != http.StatusUnprocessableEntity || m["error"] != "not_free" || r.queue.calls() != before ||
+		m["model"] != "microsoft/mai-image-2.6-flash" || m["model_name"] != "MAI-Image 2.6 Flash" ||
+		m["now"] != "microsoft/mai-image-2.7-flash" || m["now_name"] != "MAI-Image 2.7 Flash" {
+		t.Errorf("2.6 Flash: %d %v", resp.StatusCode, m)
+	}
+	r.store.offers[mai] = image(mai, catalog.OpenRouter)
 	// The person's own key is not touched by a free run, and a paid run does
 	// not get the allowance's settings.
 	r.post(alice, "/api/jobs", "k4", body(mai, "key"))
@@ -529,10 +547,10 @@ func TestAHigherPriceThanShownStopsTheRun(t *testing.T) {
 		t.Errorf("unpriced: priced as %s", k)
 	}
 	// A free run costs the person nothing: what was shown is not checked, and none is needed.
-	if resp := r.post(alice, "/api/jobs", nextKey(), body("openrouter:microsoft/mai-image-2.6-flash", "free", `"shown_usd":0`)); resp.StatusCode != http.StatusAccepted {
+	if resp := r.post(alice, "/api/jobs", nextKey(), body("openrouter:microsoft/mai-image-2.7-flash", "free", `"shown_usd":0`)); resp.StatusCode != http.StatusAccepted {
 		t.Errorf("free: %d", resp.StatusCode)
 	}
-	if resp := r.post(alice, "/api/jobs", nextKey(), body("openrouter:microsoft/mai-image-2.6-flash", "free")); resp.StatusCode != http.StatusAccepted {
+	if resp := r.post(alice, "/api/jobs", nextKey(), body("openrouter:microsoft/mai-image-2.7-flash", "free")); resp.StatusCode != http.StatusAccepted {
 		t.Errorf("free without a price: %d", resp.StatusCode)
 	}
 	if resp := r.post(alice, "/api/jobs", nextKey(), body(testOffer, "key", `"shown_usd":-1`)); resp.StatusCode != http.StatusBadRequest {
@@ -753,7 +771,7 @@ func TestARunOnAKeyGoesWithTheDefaults(t *testing.T) {
 		t.Errorf("from a 4:3 photo: %v", got)
 	}
 	// A free run goes with its plan's settings and nothing else.
-	const mai = "openrouter:microsoft/mai-image-2.6-flash"
+	const mai = "openrouter:microsoft/mai-image-2.7-flash"
 	r.store.offers[mai] = withParams(r.store.offers[mai])
 	r.post(alice, "/api/jobs", nextKey(), body(mai, "free"))
 	if got := r.queue.last().Settings; fmt.Sprint(got) != "map[n:1]" {

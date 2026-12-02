@@ -24,7 +24,7 @@ func TestImagesGoToMAIUntilMoreThanFivePhotosComeIn(t *testing.T) {
 	if _, err := ForImages(11); !errors.As(err, &notFree) {
 		t.Errorf("11 photos = %v; more than Klein takes needs the person's own key", err)
 	}
-	if ImageMAI.Offer != "openrouter:microsoft/mai-image-2.6-flash" || ImageKlein.Offer != "openrouter:black-forest-labs/flux-3-image-klein" {
+	if ImageMAI.Offer != "openrouter:microsoft/mai-image-2.7-flash" || ImageKlein.Offer != "openrouter:black-forest-labs/flux-3-image-klein" {
 		t.Errorf("offers = %s, %s", ImageMAI.Offer, ImageKlein.Offer)
 	}
 }
@@ -161,6 +161,44 @@ func TestTheOverlayFlagsTheModelsOfTheAllowance(t *testing.T) {
 	slices.Sort(planned)
 	if !slices.Equal(flagged, planned) {
 		t.Fatalf("free in the overlay: %v\nplanned in free: %v", flagged, planned)
+	}
+}
+
+// MAI-Image 2.6 Flash was the free image model until 1 December 2026. A
+// draft made on it before is refused with both models named, and the
+// catalog says what is a former model; one never on the allowance is
+// refused plainly (#64).
+func TestAFormerFreeModelIsNamedWithTheOneInItsPlace(t *testing.T) {
+	files, err := catalog.LoadFiles(catalogfiles.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, was := range FormerModels() {
+		now, ok := Former(was)
+		if !ok || slices.Contains(Models(), was) || !slices.Contains(Models(), now) {
+			t.Errorf("%s: in its place %q (%v); still planned %v", was, now, ok, slices.Contains(Models(), was))
+		}
+		if m, listed := files.Overlay.Models[was]; listed && m.Free {
+			t.Errorf("%s is still free in the overlay", was)
+		}
+	}
+	if got := FormerModels(); !slices.Equal(got, []string{"microsoft/mai-image-2.6-flash"}) {
+		t.Fatalf("former = %v", got)
+	}
+	e := NotOnAllowance("openrouter:microsoft/mai-image-2.6-flash")
+	if e.Was != "microsoft/mai-image-2.6-flash" || e.Now != "microsoft/mai-image-2.7-flash" {
+		t.Fatalf("2.6 Flash: %+v", e)
+	}
+	if e := NotOnAllowance("openrouter:openai/gpt-image-2.6-flare"); e.Was != "" || e.Now != "" || !strings.Contains(e.Reason, "is not a model") {
+		t.Fatalf("2.6 Flare: %+v", e)
+	}
+	if _, ok := Former(ImageMAI.Model); ok {
+		t.Fatal("the free model is a former one")
+	}
+	a := &Allowance{}
+	var nf *NotFreeError
+	if err := a.decide(t.Context(), nil, jobs.Admission{Offer: "openrouter:microsoft/mai-image-2.6-flash", Kind: catalog.Image}, false); !errors.As(err, &nf) || nf.Now != ImageMAI.Model {
+		t.Fatalf("decide = %v", err)
 	}
 }
 

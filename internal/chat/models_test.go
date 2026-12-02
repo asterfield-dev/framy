@@ -45,8 +45,8 @@ func familyCatalog() []catalog.Model {
 		{ID: "black-forest-labs/flux-3-image-klein", Kind: catalog.Image, Name: "FLUX 3 Image Klein", Maker: "Black Forest Labs", Free: true, Offers: []catalog.Offer{
 			offerOf(catalog.OpenRouter, "black-forest-labs/flux-3-image-klein", refs(10)),
 		}},
-		{ID: "microsoft/mai-image-2.6-flash", Kind: catalog.Image, Name: "MAI-Image-2.6 Flash", Maker: "Microsoft AI", Free: true, Offers: []catalog.Offer{
-			offerOf(catalog.OpenRouter, "microsoft/mai-image-2.6-flash", refs(5)),
+		{ID: "microsoft/mai-image-2.7-flash", Kind: catalog.Image, Name: "MAI-Image-2.7 Flash", Maker: "Microsoft AI", Free: true, Offers: []catalog.Offer{
+			offerOf(catalog.OpenRouter, "microsoft/mai-image-2.7-flash", refs(5)),
 		}},
 	}
 }
@@ -87,7 +87,7 @@ func TestTheListGroupsFamiliesAndFoldsWhatNeedsAKey(t *testing.T) {
 	nano, gpt := famHash("nano-banana"), "openai/gpt-image-2.5"
 	if got, want := list(actModel), [][]string{
 		{"FLUX 3 Image Klein" + free, "j:1:" + pick("black-forest-labs/flux-3-image-klein")},
-		{"✓ MAI-Image-2.6 Flash" + free, "j:1:" + pick("microsoft/mai-image-2.6-flash")},
+		{"✓ MAI-Image-2.7 Flash" + free, "j:1:" + pick("microsoft/mai-image-2.7-flash")},
 		{"Nano Banana · " + i18n.T("en", "run.from", "price", "$0.04"), "j:1:" + actFamily + nano},
 		{"Hy Image 3.5 Preview · $0.03", "j:1:" + pick("tencent/hy-image-3.5-preview")},
 		{i18n.T("en", "panel.more_key", "n", "1"), "j:1:" + actLocked},
@@ -124,7 +124,7 @@ func TestTheListGroupsFamiliesAndFoldsWhatNeedsAKey(t *testing.T) {
 	if r := run(t, h); r.Model != "Nano Banana 2.1" {
 		t.Fatalf("run = %+v", r)
 	}
-	if got := list(actModel); got[0][0] != "FLUX 3 Image Klein"+free || got[1][0] != "MAI-Image-2.6 Flash"+free ||
+	if got := list(actModel); got[0][0] != "FLUX 3 Image Klein"+free || got[1][0] != "MAI-Image-2.7 Flash"+free ||
 		got[2][0] != "✓ Nano Banana · "+i18n.T("en", "run.from", "price", "$0.04") {
 		t.Fatalf("list = %v", got)
 	}

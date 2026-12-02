@@ -1034,8 +1034,8 @@ func TestBrowserPrefsDefaults(t *testing.T) {
 	return { oa: rowText("openai").sub, ge: rowText("gemini").sub, image: defRow("image"), video: defRow("video"), composer: name(),
 	  tg: note("p-tg"), on: tog.getAttribute("aria-checked"), lang: sheet().querySelector("select.pick").value };`)
 	if s["oa"] != "Key …ab12 · worksThrough framy: $0.42 in all, $0.10 in 30 days" || s["ge"] != "Key …cd34 · accepted" ||
-		fmt.Sprint(s["image"]) != "map[btns:[Change] sub:MAI-Image 2.6 Flash, framy’s choice title:Images]" ||
-		fmt.Sprint(s["video"]) != "map[btns:[Change] sub:HeyGen Video, framy’s choice title:Videos]" || s["composer"] != "MAI-Image 2.6 Flash" ||
+		fmt.Sprint(s["image"]) != "map[btns:[Change] sub:MAI-Image 2.7 Flash, framy’s choice title:Images]" ||
+		fmt.Sprint(s["video"]) != "map[btns:[Change] sub:HeyGen Video, framy’s choice title:Videos]" || s["composer"] != "MAI-Image 2.7 Flash" ||
 		s["tg"] != "Send results to the chatWhat you make on the site also comes to your chat with framy" || s["on"] != "true" || s["lang"] != "" {
 		t.Errorf("rows: %v", s)
 	}
@@ -1073,7 +1073,7 @@ func TestBrowserPrefsDefaults(t *testing.T) {
 		if len(f.patches) == 1 {
 			picked, _ = f.patches[0]["default_models"].(map[string]any)["image"].(string)
 		}
-		if picked == "" || picked == "microsoft/mai-image-2.6-flash" || f.defaults["image"] != picked {
+		if picked == "" || picked == "microsoft/mai-image-2.7-flash" || f.defaults["image"] != picked {
 			t.Errorf("default sent: %v, kept %v", f.patches, f.defaults)
 		}
 	})
@@ -1111,7 +1111,7 @@ func TestBrowserPrefsDefaults(t *testing.T) {
 	return { title, letters, marked, back, image: defRow("image").sub, tg: note("p-tg") };`)
 	if s["title"] != "Default model for videos" || fmt.Sprint(s["back"]) != "map[picker:true scrim:false video:HeyGen Video, framy’s choice]" ||
 		fmt.Sprint(s["letters"]) != "[]" || fmt.Sprint(s["marked"]) != "[HeyGen TBC]" ||
-		s["image"] != "MAI-Image 2.6 Flash, framy’s choice" || s["tg"] != "Send results to the chatWhat you make on the site stays on the site" {
+		s["image"] != "MAI-Image 2.7 Flash, framy’s choice" || s["tg"] != "Send results to the chatWhat you make on the site stays on the site" {
 		t.Errorf("back, reset, switch: %v", s)
 	}
 	f.with(func() {
@@ -1121,8 +1121,10 @@ func TestBrowserPrefsDefaults(t *testing.T) {
 		}
 	})
 
-	// The next visit opens on the person's models.
-	f.with(func() { f.defaults["video"] = "google/veo-3.1" })
+	// The next visit opens on the person's models. A default on MAI-Image
+	// 2.6 Flash, the free model when it was set, gives way to the free one
+	// now, though the catalog still lists 2.6 Flash (#64).
+	f.with(func() { f.defaults["video"], f.defaults["image"] = "google/veo-3.1", "microsoft/mai-image-2.6-flash" })
 	prefs(t, ctx, leave+`setTimeout(() => location.reload(), 50); return {};`)
 	reloaded(t, ctx)
 	s = prefs(t, ctx, name+`
@@ -1130,7 +1132,7 @@ func TestBrowserPrefsDefaults(t *testing.T) {
 	document.querySelectorAll("#kind > button")[1].click();
 	await wait(700);
 	return { image, video: name() };`)
-	if s["image"] != "MAI-Image 2.6 Flash" || s["video"] != "Veo 3.1" {
+	if s["image"] != "MAI-Image 2.7 Flash" || s["video"] != "Veo 3.1" {
 		t.Errorf("opens on: %v", s)
 	}
 	noErrors(t, ctx)

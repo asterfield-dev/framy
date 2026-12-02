@@ -59,8 +59,8 @@ func richCatalog() []catalog.Model {
 		{ID: "heygen/heygen-video-1", Kind: catalog.Video, Name: "HeyGen Video", Maker: "HeyGen", Offers: []catalog.Offer{
 			offerOf(catalog.OpenRouter, "heygen/heygen-video-1", nil),
 		}},
-		{ID: "microsoft/mai-image-2.6-flash", Kind: catalog.Image, Name: "MAI-Image-2.6 Flash", Maker: "Microsoft AI", Free: true, Offers: []catalog.Offer{
-			offerOf(catalog.OpenRouter, "microsoft/mai-image-2.6-flash", refs(5)),
+		{ID: "microsoft/mai-image-2.7-flash", Kind: catalog.Image, Name: "MAI-Image-2.7 Flash", Maker: "Microsoft AI", Free: true, Offers: []catalog.Offer{
+			offerOf(catalog.OpenRouter, "microsoft/mai-image-2.7-flash", refs(5)),
 		}},
 		{ID: "recraft/v4.1", Kind: catalog.Image, Name: "Recraft V4.1", Maker: "Recraft", Offers: []catalog.Offer{
 			offerOf(catalog.OpenRouter, "recraft/v4.1", nil),
@@ -109,7 +109,7 @@ func TestTheListIsTheSitesPicker(t *testing.T) {
 		"FLUX 3 Image Klein · " + free,
 		"SeedEdit 4",
 		"Nano Banana Pro · $0.14", "Nano Banana 2 · $0.034",
-		"*MAI-Image-2.6 Flash · " + free,
+		"*MAI-Image-2.7 Flash · " + free,
 		"-GPT Image 2.5 · " + key,
 		"-Recraft V4.1 · " + i18n.T("en", "web.misfit.no_photos"),
 	}
@@ -124,7 +124,7 @@ func TestTheListIsTheSitesPicker(t *testing.T) {
 	if !reflect.DeepEqual(makers, []string{"Black Forest Labs", "bytedance", "Google", "Microsoft AI", "OpenAI", "Recraft"}) {
 		t.Fatalf("makers = %q", makers)
 	}
-	if !strings.HasPrefix(body, `<img src="tg://photo?id=card"/><blockquote>make it night</blockquote><details><summary>Model: <b>MAI-Image-2.6 Flash</b></summary>`) {
+	if !strings.HasPrefix(body, `<img src="tg://photo?id=card"/><blockquote>make it night</blockquote><details><summary>Model: <b>MAI-Image-2.7 Flash</b></summary>`) {
 		t.Fatalf("preview = %s", body)
 	}
 	// A model's button picks it by the hash of its id.

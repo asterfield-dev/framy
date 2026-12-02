@@ -317,6 +317,10 @@ func (f *fakeRuns) create(w http.ResponseWriter, r *http.Request) {
 			body["frees_at"] = time.Now().Add(50 * time.Hour).UTC()
 		case "key_in_prompt":
 			body["provider"] = "openrouter"
+		case "not_free":
+			// A free run on the free model before 1 December 2026.
+			body["model"], body["model_name"] = "microsoft/mai-image-2.6-flash", "MAI-Image 2.6 Flash"
+			body["now"], body["now_name"] = "microsoft/mai-image-2.7-flash", "MAI-Image 2.7 Flash"
 		}
 		writeTestJSON(w, status, body)
 		return
@@ -806,6 +810,12 @@ func TestBrowserRuns(t *testing.T) {
 	s = js[map[string]any](t, ctx, pageHelpers+runHelpers+`return await press("refuse:free_limit", (s) => s.failed);`)
 	if !regexp.MustCompile(`^The free images are used up\. The next free one: [A-Z][a-z]+ \d{1,2}\D+\d{1,2}:\d\d`).MatchString(fmt.Sprint(s["why"])) {
 		t.Errorf("refusal free_limit: %v", s)
+	}
+	// A page opened before the free model changed asks for a free run on the
+	// one before: the refusal says which model is free now (#64).
+	s = js[map[string]any](t, ctx, pageHelpers+runHelpers+`return await press("refuse:not_free", (s) => s.failed);`)
+	if s["label"] != "Not free" || s["why"] != "MAI-Image 2.6 Flash is no longer free: the free model is now MAI-Image 2.7 Flash. Pick it or use a key." {
+		t.Errorf("refusal not_free: %v", s)
 	}
 
 	// Polling instead of the stream still brings the result, and says it
@@ -1712,7 +1722,7 @@ func TestBrowserRunSmooth(t *testing.T) {
 // the picker and in the composer: a sentence with the stop of its language,
 // which the code once added as "." in Chinese and Japanese too.
 func TestBrowserDeprecation(t *testing.T) {
-	ts := fakeAPI(t)
+	ts := fakeSiteWith(t, nil, closeVeo)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	read := `
 	document.querySelectorAll("#kind > button")[1].click();
@@ -1731,8 +1741,8 @@ func TestBrowserDeprecation(t *testing.T) {
 	await wait(900);
 	return { picker, composer: document.querySelector("#how .mvars .mnote")?.textContent };`
 	s := js[map[string]any](t, ctx, pageHelpers+read)
-	if s["picker"] != "Google is closing this model. Gemini Omni 1.1 Flash replaces it." ||
-		s["composer"] != "Google is closing this model. Switch to Gemini Omni 1.1 Flash" {
+	if s["picker"] != "Google is closing this model. Gemini Omni 1.2 Flash replaces it." ||
+		s["composer"] != "Google is closing this model. Switch to Gemini Omni 1.2 Flash" {
 		t.Errorf("English: %v", s)
 	}
 	js[map[string]any](t, ctx, `localStorage.setItem("framy.language", "zh"); setTimeout(() => location.reload(), 50); return {};`)

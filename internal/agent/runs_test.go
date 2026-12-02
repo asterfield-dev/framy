@@ -90,7 +90,7 @@ func TestARunIsTheSitesJobs(t *testing.T) {
 	}, {
 		name:   "free",
 		req:    agentapi.RunRequest{Model: mai, Fields: map[string]any{"count": 2}},
-		site:   map[string]any{"offer": "openrouter:microsoft/mai-image-2.6-flash", "pay": "free", "settings": map[string]any{}},
+		site:   map[string]any{"offer": "openrouter:microsoft/mai-image-2.7-flash", "pay": "free", "settings": map[string]any{}},
 		frames: 2,
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -310,7 +310,7 @@ func TestARunNeedsWhatWasShown(t *testing.T) {
 	other.Last4 = "zzzz"
 	refused("k3", other, agentapi.ErrPayerChanged)
 	other = shownOf(plan)
-	other.Source, other.Offer = agentapi.PayFree, "openrouter:microsoft/mai-image-2.6-flash"
+	other.Source, other.Offer = agentapi.PayFree, "openrouter:microsoft/mai-image-2.7-flash"
 	refused("k4", other, agentapi.ErrPayerChanged)
 	if len(w.queue.batches) != 0 {
 		t.Fatalf("a refused run started %d batches", len(w.queue.batches))

@@ -14,6 +14,7 @@
   },
   "free": false,
   "card_version": "ab330eab4213e68c",
+  "description": "Google's state-of-the-art video generation model, built for maximum visual fidelity in final production cuts.",
   "pay": [
     {
       "source": "openrouter",

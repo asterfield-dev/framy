@@ -81,7 +81,10 @@ func TestEveryRunOfACardIsSent(t *testing.T) {
 	if runs < 300 {
 		t.Fatalf("only %d runs", runs)
 	}
-	if toFree < 10 || options < 30 || !upstreams["google-vertex"] {
+	// Recraft's free variant left OpenRouter on 28 November 2026, so no job
+	// goes to one in the fixtures of 1 December; free_test.go builds its
+	// requests on a variant of its own.
+	if options < 30 || !upstreams["google-vertex"] {
 		t.Fatalf("%d jobs went to a free variant and %d sent a video's own settings, under %v", toFree, options, upstreams)
 	}
 	t.Logf("%d runs: %d jobs to a free variant, %d with a video's own settings under %v", runs, toFree, options, upstreams)
