@@ -489,7 +489,7 @@ func TestASidecarSaysHowAResultWasMade(t *testing.T) {
 	if info, err := os.Stat(side); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf("a sidecar holds the prompt and is private: %v %v", info, err)
 	}
-	if entries, _ := os.ReadDir(out); len(entries) != 2 {
+	if entries, _ := os.ReadDir(out); len(entries) != 3 {
 		t.Errorf("folder %v", entries)
 	}
 

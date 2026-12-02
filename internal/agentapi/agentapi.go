@@ -1381,6 +1381,29 @@ type Sheet struct {
 	Cells []SheetCell `json:"cells"`
 }
 
+// SheetResult is the data of framy sheet: the sheet's path in --out, and
+// what it shows. File has no link: the sheet is in Sheet.
+type SheetResult struct {
+	Sheet string `json:"sheet"`
+	File  File   `json:"file"`
+	// Cells say what each cell shows; a cell of a run's sheet names its
+	// result.
+	Cells []SheetCell `json:"cells"`
+}
+
+// OpenResult is the data of framy open: the page or the file, and whether
+// the system's opener was launched on this machine; what it then shows is
+// its own. Opened is false over SSH, without a display, with --no-browser,
+// or when the system could not launch it (Why). File is the path as it was
+// opened: resolved and absolute.
+type OpenResult struct {
+	Run    int64  `json:"run,omitempty"`
+	URL    string `json:"url,omitempty"`
+	File   string `json:"file,omitempty"`
+	Opened bool   `json:"opened"`
+	Why    string `json:"why,omitempty"`
+}
+
 // Meter is one free window.
 type Meter struct {
 	Used          int        `json:"used"`

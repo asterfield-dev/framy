@@ -472,6 +472,10 @@ func writeRunText(w io.Writer, rr agentapi.RunResult) {
 	if r.Error != nil {
 		fmt.Fprintf(w, "error: %s (%s)\n", r.Error.Message, r.Error.Code)
 	}
+	// The sheet comes first: it is what to look at first.
+	if rr.Sheet != "" {
+		fmt.Fprintf(w, "sheet: %s\n", rr.Sheet)
+	}
 	for _, f := range rr.Files {
 		fmt.Fprintf(w, "  %s\n", f)
 	}

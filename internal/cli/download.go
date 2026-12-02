@@ -68,6 +68,16 @@ func joinedName(run int64, ct string) string {
 	return strconv.FormatInt(run, 10) + "-joined" + extOf(ct)
 }
 
+// resultNumber is the number a run's i-th result has in a file's name: its
+// own, or its place when the server left it at 0. Whatever names a result
+// (the files, the sidecars, framy sheet 812-2) takes it from here.
+func resultNumber(i int, f agentapi.File) int {
+	if f.N > 0 {
+		return f.N
+	}
+	return i + 1
+}
+
 // fetchRun downloads a run's results and its joined clip into dir and
 // gives their paths, those it got even when one failed.
 func (x *Exec) fetchRun(ctx context.Context, c *client.Client, r agentapi.Run, dir string) (files []string, joined string, err error) {
@@ -80,10 +90,7 @@ func (x *Exec) fetchRun(ctx context.Context, c *client.Client, r agentapi.Run, d
 	}
 	var all []want
 	for i, f := range r.Results {
-		n := f.N
-		if n <= 0 {
-			n = i + 1
-		}
+		n := resultNumber(i, f)
 		side := sidecarOf(r, f, n)
 		all = append(all, want{f, filepath.Join(dir, resultName(r.ID, n, f.ContentType)), &side})
 	}
@@ -173,6 +180,11 @@ func (x *Exec) saveFile(ctx context.Context, c *client.Client, f agentapi.File, 
 	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && f.Bytes > 0 && info.Size() == f.Bytes {
 		return nil
 	}
+	return x.download(ctx, c, f, path)
+}
+
+// download fetches f to path, replacing what is there.
+func (x *Exec) download(ctx context.Context, c *client.Client, f agentapi.File, path string) error {
 	if f.URL == "" {
 		return errNoLink
 	}
