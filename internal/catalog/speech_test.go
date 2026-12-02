@@ -182,12 +182,7 @@ func TestFetchRefreshesTheRestWhenTheVoicesAreNotListed(t *testing.T) {
 					t.Errorf("warning: %s", w)
 				}
 			}
-			// A voice of a maker's own API (Gemini's, hand-written) is read
-			// from a file, whatever OpenRouter's list did; it is no voice
-			// the list was to give.
-			if slices.ContainsFunc(snap.Models, func(m Model) bool {
-				return m.Kind == Speech && slices.ContainsFunc(m.Offers, func(of Offer) bool { return of.Provider == OpenRouter })
-			}) {
+			if slices.ContainsFunc(snap.Models, func(m Model) bool { return m.Kind == Speech }) {
 				t.Error("the snapshot has a voice it did not read")
 			}
 		})
