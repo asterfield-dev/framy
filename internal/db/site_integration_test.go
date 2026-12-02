@@ -38,6 +38,11 @@ func TestASiteResultIsSentOnce(t *testing.T) {
 	siteJobOf(t, store, 4401, "site", time.Minute, true)      // deleted
 	siteJobOf(t, store, 4401, "mini_app", time.Minute, false) // in Telegram already
 	siteJobOf(t, store, 4401, "dm", time.Minute, false)
+	// A voice: the bot and the chats send none.
+	voice := siteJobOf(t, store, 4401, "site", time.Minute, false)
+	if _, err := store.pool.Exec(ctx, `UPDATE job SET kind = 'speech' WHERE id = $1`, voice); err != nil {
+		t.Fatal(err)
+	}
 
 	since := time.Now().Add(-time.Hour)
 	listed := func() []SiteResult {

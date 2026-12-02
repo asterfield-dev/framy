@@ -357,3 +357,33 @@ func TestDeletingTheAccountDeletesTheVoices(t *testing.T) {
 		t.Fatalf("%d, voices deleted for %v", resp.StatusCode, v.all)
 	}
 }
+
+// A picture or a clip sent with a voice run is the voice: a voice of the
+// model's beside it is refused before the queue, as a provider would refuse
+// the pair after the person paid for nothing (Seed Audio).
+func TestAReferenceTakesNoVoiceOfTheModels(t *testing.T) {
+	r := voiceRig(t, nil)
+	const seed = "openrouter:bytedance/seed-audio"
+	m := voiceModel(seed, catalog.OpenRouter, false)
+	m.Offers[0].InputModalities = []string{"text", "image"}
+	m.Traits.References = &catalog.References{Image: 1}
+	r.store.offers[seed] = m
+	r.data.addAsset(alice, InputAsset{ID: 81, ContentType: "image/png", Bytes: 1 << 16, Width: 512, Height: 512})
+	calls := r.queue.calls()
+	word := `"voice_consent":"` + voices.ConsentVersion + `"`
+	for name, b := range map[string]string{
+		"a picture": body(seed, "key", `"inputs":[81]`, `"settings":{"voice":"nadine"}`),
+		"a clip":    body(clonerOffer, "key", `"inputs":[80]`, `"settings":{"voice":"nadine"}`, word),
+	} {
+		resp := r.post(alice, "/api/jobs", nextKey(), b)
+		if m := jsonOf(t, resp); resp.StatusCode != http.StatusBadRequest || m["field"] != "settings.voice" {
+			t.Errorf("%s: %d %v", name, resp.StatusCode, m)
+		}
+	}
+	if r.queue.calls() != calls {
+		t.Error("a run with two voices reached the queue")
+	}
+	if resp := r.post(alice, "/api/jobs", nextKey(), body(seed, "key", `"inputs":[81]`)); resp.StatusCode != http.StatusAccepted {
+		t.Errorf("a voice from a picture alone: %d %v", resp.StatusCode, jsonOf(t, resp))
+	}
+}

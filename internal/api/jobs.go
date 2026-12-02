@@ -26,6 +26,7 @@ import (
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/price"
+	"github.com/asterfield-dev/framy/internal/providers/gemini"
 	"github.com/asterfield-dev/framy/internal/voices"
 	"github.com/asterfield-dev/framy/internal/web"
 )
@@ -656,6 +657,13 @@ func checkGIF(offer catalog.Offer, settings map[string]any) *apiError {
 func checkSpeech(m catalog.Model, offer catalog.Offer, prompt string, settings map[string]any, ownVoice bool) *apiError {
 	if limit := catalog.TextLimit(m, offer); limit > 0 && utf8.RuneCountInString(prompt) > limit {
 		return badRequest("prompt", fmt.Sprintf("%s takes a text of up to %d characters", offer.ID, limit)).with("limit", limit)
+	}
+	if _, takes := offer.Params[catalog.SecondVoiceParam]; takes {
+		if v, set := settings[catalog.SecondVoiceParam]; set && v != nil && v != "" {
+			if err := gemini.Dialogue(prompt); err != nil {
+				return badRequest("prompt", "with a second voice the text is a dialogue of two speakers: "+err.Error())
+			}
+		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(offer.Params)) {
 		if !offer.Params[name].Required || (ownVoice && name == "voice") {
