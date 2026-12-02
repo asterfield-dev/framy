@@ -280,6 +280,12 @@ func (a *API) PrepareRun(r *http.Request, user int64, specs []RunSpec) ([]Prepar
 		if err != nil || aerr != nil {
 			return nil, aerr, err
 		}
+		if p.offer.Kind == catalog.Speech && !a.cfg.VoiceRuns {
+			// The agent API runs no voice until the CLI shows them (#117,
+			// Config.VoiceRuns): until then a voice's offer is one it does
+			// not offer. The site runs them (#116).
+			return nil, newError(http.StatusUnprocessableEntity, codeUnknownOffer, "no such offer, or it is not offered now"), nil
+		}
 		out[i] = Prepared{p}
 	}
 	return out, nil, nil

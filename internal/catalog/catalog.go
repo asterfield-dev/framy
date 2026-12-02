@@ -118,6 +118,11 @@ type Param struct {
 	// its enum). A value matches whatever its case and the spaces around it
 	// (RefusedText).
 	Refused []any `json:"refused,omitempty" yaml:"-"`
+	// Required, where a hand-written descriptor says so, is a setting a run
+	// cannot go without and that has no default to fall back on: Gemini's
+	// voice, since Gemini has no voice of its own to speak with. A run that
+	// leaves it out is refused when it is created, never in the worker.
+	Required bool `json:"required,omitempty" yaml:"required,omitempty"`
 }
 
 // Parameter types. Text exists only for pass-through settings such as a
@@ -130,6 +135,9 @@ const (
 )
 
 func (p Param) validate(name string, allowText bool) error {
+	if p.Required && p.Default != nil {
+		return fmt.Errorf("parameter %s: a required setting has no default", name)
+	}
 	switch p.Type {
 	case Enum:
 		if len(p.Values) == 0 {
@@ -672,6 +680,28 @@ type Speaking struct {
 	// text, as Seed Audio's prompt describes a scene, so a voice billed by
 	// its length is priced "up to" MaxSeconds, which it then needs.
 	ModelPicksLength bool `json:"model_picks_length,omitempty" yaml:"model_picks_length"`
+}
+
+// SpeechTextCap is the longest text a voice run takes on any model: its
+// answer has to come within the request's 10 minutes (docs/design.md, Voice,
+// Length of a text), and 10,000 characters is HeyGen's own cap, below the
+// 40,000 ElevenLabs Flash takes. It is to follow the times seen.
+const SpeechTextCap = 10000
+
+// TextLimit is the longest text, in Unicode characters, one run of the offer
+// takes: SpeechTextCap, or the model's own limit where the overlay knows a
+// lower one. 0 for an offer that is no voice. It is per offer, since two
+// offers of one model can differ (SpaceXSI's own takes 60,000 characters,
+// OpenRouter's 15,000); both are above the cap today.
+func TextLimit(m Model, of Offer) int {
+	if of.Kind != Speech && m.Kind != Speech {
+		return 0
+	}
+	limit := SpeechTextCap
+	if sp := m.Traits.Speaking; sp != nil && sp.MaxChars > 0 {
+		limit = min(limit, sp.MaxChars)
+	}
+	return limit
 }
 
 // How a voice model takes the language of its text.

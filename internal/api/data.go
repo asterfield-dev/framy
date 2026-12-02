@@ -101,7 +101,7 @@ func (s State) Ended() bool {
 
 // Filter is a page of the history.
 type Filter struct {
-	// Kind is image or video, empty for both.
+	// Kind is image, video or speech, empty for all.
 	Kind catalog.Kind
 	// Query is a part of the prompt, any case; empty for every job.
 	Query string

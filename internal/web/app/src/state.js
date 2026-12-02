@@ -1,7 +1,7 @@
 // What the composer holds and the rules that follow from it: which model and
 // payment, the settings a run goes with, which files go, and what the one
 // button does now.
-import { C, freePlan, pays, offerOf, settings as settingsOf, photoLimit, needsImage, needsVideo, takesVideo, takesAudio, framesOf, refsOf, refClipsOf, soundsOf, PNAME } from "./catalog.js";
+import { C, freePlan, pays, offerOf, settings as settingsOf, photoLimit, needsImage, needsVideo, takesVideo, takesAudio, framesOf, refsOf, refClipsOf, soundsOf, PNAME, textLimit } from "./catalog.js";
 import { t, fmtTime, fmtAt, fmtNum, fmtSecs } from "./i18n.js";
 import { known, need, priced, knownTotal } from "./price.js";
 
@@ -16,13 +16,16 @@ export const S = {
   // meV counts the person's changes to the account on this page, a sign-out
   // among them: a read of /api/me begun before one is older than what the page holds.
   meV: 0,
-  kind: "image", model: { image: "", video: "" }, pay: {}, wanted: {}, files: [],
+  kind: "image", model: { image: "", video: "", speech: "" }, pay: {}, wanted: {}, files: [],
+  // said is the text of a voice as the price was last asked for: the price of a
+  // voice follows its text, and is asked for once the typing pauses (SAID_MS).
+  said: "",
   // cut is the part of the first clip a run takes ({start, seconds}); cont the
   // finished video a run goes on from ({job, model, pay, secs, url, poster}).
   cut: null, cont: null,
   more: false, allRatios: false,
   sort: "maker", info: null, hover: null, detVar: {}, lastVar: {},
-  run: null, showJob: false, busy: false, closed: { image: 0, video: 0 }, closedWords: 0, pickedImage: false,
+  run: null, showJob: false, busy: false, closed: { image: 0, video: 0, speech: 0 }, closedWords: 0, pickedImage: false,
   // The view the page shows: "create" (the composer) or "library".
   view: "create",
 };
@@ -33,9 +36,12 @@ export const S = {
    the composer changes now, null for all of them. */
 let frameSeq = 0;
 export const newFrame = (own) => ({ id: ++frameSeq, own: own ? structuredClone(own) : { wanted: {} } });
-S.frames = { image: [newFrame()], video: [newFrame()] };
-S.scope = { image: null, video: null };
-export const MAXFR = { image: 6, video: 4 };
+S.frames = { image: [newFrame()], video: [newFrame()], speech: [newFrame()] };
+S.scope = { image: null, video: null, speech: null };
+// A voice is one run: its text is the run, and frames of it would only read it again.
+export const MAXFR = { image: 6, video: 4, speech: 1 };
+// The kinds, in the order of the switch.
+export const KINDS = ["image", "video", "speech"];
 export const FR = () => S.frames[S.kind];
 export const scopeFr = () => FR().find((f) => f.id === S.scope[S.kind]) || null;
 export const common = () => C.byId[S.model[S.kind]];
@@ -157,7 +163,9 @@ export function autoModel(k) {
 }
 function recModel(k) {
   const rec = (C.recommend[k] || []).find((id) => C.byId[id] && C.famOf[id]);
-  return rec || C.models.find((m) => m.kind === k && C.famOf[m.id])?.id || "";
+  // A voice opens on a current model its maker is not closing, else on any.
+  const cur = (m) => m.kind === k && C.famOf[m.id] && !m.deprecated && !C.varOf[m.id]?.by;
+  return rec || C.models.find(cur)?.id || C.models.find((m) => m.kind === k && C.famOf[m.id])?.id || "";
 }
 // The image model the page chose follows the photos: the free model from
 // words goes to framy's choice when a photo comes, and back when the last
@@ -170,7 +178,7 @@ function followPhotos() {
   else if (!images().length && cur === recModel("image")) S.model.image = w;
 }
 export function initModels() {
-  for (const k of ["image", "video"]) S.model[k] = autoModel(k);
+  for (const k of KINDS) S.model[k] = autoModel(k);
 }
 // The person's default models, where they are still in the catalog; one that
 // left it gives way to framy's choice, and so does a model the free allowance
@@ -402,6 +410,9 @@ export const contFits = (m, pay) => !!S.cont && m.kind === "video" && m.id === S
 // cut, by what the browser read of it.
 export function runItem(m0 = M(), pay = payOf(m0), set0 = settings(m0, pay)) {
   const { m, set } = fastOf(m0, pay, set0), files = [], inputs = [];
+  // A voice is priced by its text: the one typed, or before there is one, a
+  // thousand characters, which the bar and the picker say.
+  if (m.kind === "speech") return { offer: offerOf(m, pay).id, pay: S.signed ? "key" : "", settings: set, files, prompt: S.said || SAMPLE };
   for (const f of going(m, pay)) {
     const cut = f === clip() && S.cut;
     if (f.upload && !cut) inputs.push(f.upload);
@@ -414,6 +425,14 @@ export function runItem(m0 = M(), pay = payOf(m0), set0 = settings(m0, pay)) {
 }
 // The same model and payment with other settings, for the prices beside a choice.
 export const altItem = (m, pay, set) => ({ ...runItem(m, pay, set), pay: "" });
+
+// The text a voice is priced by before there is one: a thousand characters of English.
+export const SAMPLE = "The quick brown fox jumps over the lazy dog. ".repeat(23).slice(0, 1000);
+// How long the typing pauses before a voice's price is asked for its text.
+export const SAID_MS = 350;
+// The longest text the voice of a model and payment takes.
+export const limitOf = (m, pay = payOf(m)) => textLimit(offerOf(m, pay));
+export const textLen = (s) => [...s].length;
 
 // A model that cannot take what is attached says why, quietly.
 export function misfit(m) {
@@ -481,7 +500,7 @@ export function renewRefused() {
 /* What the one button does now: it always names the next step, for every frame of the press. */
 export function next(prompt) {
   if (!M()) return { label: t("go.create"), on: false };
-  const items = plan(), cont = items.some((it) => contFits(it.m, it.pay)), empty = !prompt.trim() && !S.files.length && !cont;
+  const voice = S.kind === "speech", items = plan(), cont = items.some((it) => contFits(it.m, it.pay)), empty = !prompt.trim() && (voice || !S.files.length) && !cont;
   if (!S.signed && S.mini && S.expired) return { label: t("go.close"), act: "close", on: true, why: reopenText() };
   if (!S.signed && S.unsure) return { label: t("go.offline"), on: false };
   // Signing in needs no prompt: the button goes at once, and what is typed meanwhile waits for the return.
@@ -498,8 +517,14 @@ export function next(prompt) {
     if (needsVideo(it.m) && !contFits(it.m, it.pay) && !S.files.some((f, i) => f.kind === "video" && r[i]?.go)) return { label: t("go.need_clip"), on: false };
     if (!images().length && needsImage(it.m)) return { label: t("go.add_photo"), on: false };
   }
-  const cut = cutNeeded();
+  const cut = voice ? 0 : cutNeeded();
   if (cut) return { label: t("go.pick_part", { n: fmtNum(cut) }), icon: "film", act: "cut", on: true };
+  if (voice) {
+    const lim = limitOf(M()), n = textLen(prompt.trim());
+    if (lim && n > lim) return { label: t("go.text_long"), on: false, why: t("bar.text_long", { n: fmtNum(lim) }) };
+    // The price on the bar is of the text as it was when the typing paused: Create waits for it.
+    if (prompt.trim() !== S.said) return { label: t("go.create"), icon: "spark", act: "create", on: false };
+  }
   for (const it of items) {
     const q = known(runItem(it.m, it.pay, it.set));
     if (q?.refusal?.error === "no_connection" || q?.refusal?.error === "connection_invalid") return keyStep(offerOf(it.m, it.pay).provider, it.m);

@@ -1,0 +1,386 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//go:build browser
+
+package web
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/emulation"
+	"github.com/chromedp/cdproto/page"
+	"github.com/chromedp/chromedp"
+)
+
+// voiceModel is the voice the checks make: Gemini's, which needs a voice and
+// takes a second one for a dialogue.
+const voiceModel = "google/gemini-3.8-flash-tts"
+
+// voiceResult is a voice framy made, as GET /api/jobs gives it.
+func voiceResult(id int) map[string]any {
+	return map[string]any{"id": id, "content_type": "audio/wav", "bytes": 8044, "seconds": 2, "url": "/test/voice.wav",
+		"download": "/test/voice.wav?download=1"}
+}
+
+// withVoices turns two of the done runs (58 and 57) into voices.
+func (f *fakeLibrary) withVoices() *fakeLibrary {
+	for _, id := range []int64{58, 57} {
+		_, j := f.find(id)
+		j["kind"], j["offer"], j["model"] = "speech", "gemini:gemini-3.8-flash-tts", voiceModel
+		j["settings"] = map[string]any{"voice": "Kore"}
+		j["prompt"] = fmt.Sprintf("Hello from framy, run %d.", id)
+		j["results"] = []any{voiceResult(1000 + int(id))}
+	}
+	return f
+}
+
+// silence is half a second of a WAV file: something a browser can read the
+// length of, with no sound to play.
+func silence() []byte {
+	const rate, n = 8000, 4000
+	var b bytes.Buffer
+	b.WriteString("RIFF")
+	_ = binary.Write(&b, binary.LittleEndian, uint32(36+2*n))
+	b.WriteString("WAVEfmt ")
+	_ = binary.Write(&b, binary.LittleEndian, []any{uint32(16), uint16(1), uint16(1), uint32(rate), uint32(2 * rate), uint16(2), uint16(16)})
+	b.WriteString("data")
+	_ = binary.Write(&b, binary.LittleEndian, uint32(2*n))
+	b.Write(make([]byte, 2*n))
+	return b.Bytes()
+}
+
+// voiceSite is the signed-in person of fakeLibrary with two voices among the
+// runs, the samples of the first three voices of every model, and Gemini's
+// voice as the one the composer opens on.
+func voiceSite(t *testing.T) (*fakeLibrary, *httptest.Server) {
+	t.Helper()
+	f := newFakeLibrary().withVoices()
+	ts := fakeSiteWith(t, func(srv *Server) {
+		f.mount(srv)
+		srv.HandleFunc("GET /api/voice-samples", func(w http.ResponseWriter, r *http.Request) {
+			model := r.URL.Query().Get("model")
+			var out []map[string]any
+			for _, v := range []string{"Zephyr", "Puck", "Charon"} {
+				out = append(out, map[string]any{"voice": v, "content_type": "audio/wav", "size_bytes": 8044, "origin": "maker",
+					"url": "/test/voice.wav?sample=" + v})
+			}
+			writeTestJSON(w, http.StatusOK, map[string]any{"model": model, "samples": out})
+		})
+		wav := silence()
+		srv.HandleFunc("GET /test/voice.wav", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "audio/wav")
+			_, _ = w.Write(wav)
+		})
+	}, func(cat map[string]any) {
+		cat["recommend"].(map[string]any)["speech"] = []any{voiceModel}
+	})
+	return f, ts
+}
+
+// quietPlay stands in for the sound card: play() and pause() say what they
+// did, as a browser does, with nothing to hear and no gesture asked for.
+const quietPlay = `
+(() => {
+  const P = HTMLMediaElement.prototype;
+  Object.defineProperty(P, "paused", { configurable: true, get() { return !this.__on; } });
+  P.play = function () { if (!this.__on) { this.__on = true; this.dispatchEvent(new Event("play")); } return Promise.resolve(); };
+  P.pause = function () { if (this.__on) { this.__on = false; this.dispatchEvent(new Event("pause")); } };
+})();
+`
+
+// voiceHelpers open the composer's voices and its sheet of voices.
+const voiceHelpers = libHelpers + `
+const phone = () => !!document.querySelector("#tchip") && getComputedStyle(document.querySelector("#tchip")).display !== "none" && !!document.querySelector("#tchip").getClientRects().length;
+// On a phone the kind is the system's list (#kindsel), on a desktop the buttons.
+const toVoice = async () => {
+  const sel = document.querySelector("#kindsel"), k = document.querySelector("#kind > button[data-v=speech]");
+  if (vis(document.querySelector("#kindpick"))) { sel.value = "speech"; sel.dispatchEvent(new Event("change", { bubbles: true })); }
+  else if (k && vis(k)) k.click();
+  else return false;
+  await wait(700);
+  return document.querySelector("#kind > button[data-v=speech]")?.getAttribute("aria-checked") === "true";
+};
+const voiceField = async () => {
+  if (phone() && !document.querySelector("#tune:not([hidden]) .vfield")) { document.querySelector("#tchip").click(); await wait(700); }
+  return document.querySelector("#how .vfield");
+};
+const type = async (v) => { const p = document.querySelector("#prompt"); p.value = v; p.dispatchEvent(new Event("input", { bubbles: true })); await wait(900); };
+const wide = () => document.documentElement.scrollWidth <= innerWidth + 1;
+`
+
+// TestBrowserVoice walks a voice through the site at a phone's width and a
+// desktop's: the kind, the count of the text against the model's limit, the
+// voice the model needs, its sheet with the samples, one playing at a time,
+// the price of the text, Create, and the voice in the library and the
+// viewer, with its player, its text and the download.
+func TestBrowserVoice(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		w, h  int64
+		phone bool
+	}{{"phone", 390, 844, true}, {"desktop", 1440, 900, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, ts := voiceSite(t)
+			ctx := browserInit(t, ts.URL, tc.w, tc.h, tc.phone, quietPlay)
+			got := js[map[string]any](t, ctx, voiceHelpers+`
+	const out = {};
+	out.pick = vis(document.querySelector("#kindpick")) === (innerWidth < 960);
+	out.kind = await toVoice();
+	out.pickIcon = !vis(document.querySelector("#kindpick")) || !!document.querySelector("#kindic .ic.speech, #kindic svg.speech");
+	out.model = document.querySelector("#how .mhead, #dtools .chipbtn")?.textContent || "";
+	out.files = !!document.querySelector("#files") && vis(document.querySelector("#files"));
+	out.count = document.querySelector("#pcount")?.textContent || "";
+	out.placeholder = document.querySelector("#prompt").placeholder;
+	await type("x".repeat(10001));
+	out.long = [document.querySelector("#go").disabled, document.querySelector("#go").textContent, document.querySelector("#pcount")?.className || ""];
+	await type("Hello there, this is framy.");
+	out.short = [document.querySelector("#go").disabled, document.querySelector("#pcount")?.textContent || ""];
+	const field = await voiceField();
+	out.field = !!field;
+	if (!field) return out;
+	field.querySelector(".vchoose").click();
+	await wait(900);
+	const sheet = document.querySelector("#voices");
+	out.sheet = !sheet.hidden;
+	out.rows = sheet.querySelectorAll(".vrow").length;
+	const plays = [...sheet.querySelectorAll(".vrow .vplay:not(.none)")];
+	out.samples = plays.length;
+	if (plays.length >= 2) {
+	  plays[0].click(); await wait(200);
+	  const one = plays.map((b) => b.getAttribute("aria-pressed"));
+	  plays[1].click(); await wait(200);
+	  const two = plays.map((b) => b.getAttribute("aria-pressed"));
+	  plays[1].click(); await wait(200);
+	  const none = plays.map((b) => b.getAttribute("aria-pressed"));
+	  out.playing = [one.slice(0, 2), two.slice(0, 2), none.slice(0, 2)];
+	}
+	out.sheetWide = wide();
+	const kore = [...sheet.querySelectorAll(".vrow .vpick")].find((b) => b.textContent.includes("Kore"));
+	kore.click();
+	await wait(900);
+	out.closed = sheet.hidden;
+	out.chosen = (await voiceField())?.querySelector(".vn")?.textContent || "";
+	out.second = !!document.querySelector("#how .vfield + .vfield, #how [data-k] .vfield ~ .vfield") || document.querySelectorAll("#how .vfield").length;
+	if (phone()) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(700); }
+	out.price = document.querySelector("#bar")?.textContent || "";
+	out.ready = !document.querySelector("#go").disabled;
+	document.querySelector("#go").click();
+	await wait(1500);
+	out.stage = !!document.querySelector("#stage .vplayer");
+	out.stageWide = wide();
+	document.querySelector("#top .tab[data-v=library]").click();
+	await settled();
+	document.querySelector("#library [data-seg=lib] [data-v=speech]").click();
+	await wait(1200);
+	await settled();
+	out.covers = tiles().map((e) => !!e.querySelector(".cover.voice"));
+	out.libWide = wide();
+	tiles()[0].click();
+	await wait(1200);
+	const v = document.querySelector("#viewer");
+	out.viewer = !!v && !v.hidden;
+	out.player = !!v?.querySelector(".vplayer audio[src]");
+	out.text = v?.textContent.includes("Hello") || false;
+	out.download = !!v?.querySelector("a[href*='voice.wav?download']");
+	out.time = await until(() => v?.querySelector(".vplayer .ptime")?.textContent.includes("/") && v.querySelector(".vplayer .ptime").textContent, 4000) || "";
+	v?.querySelector(".vplayer .pp")?.click();
+	await wait(300);
+	out.on = !!v?.querySelector(".vplayer.on");
+	out.viewerWide = wide();
+	return out;`)
+			for k, want := range map[string]any{"pick": true, "pickIcon": true, "kind": true, "files": false, "field": true, "sheet": true, "closed": true, "ready": true,
+				"stage": true, "viewer": true, "player": true, "text": true, "download": true, "on": true,
+				"sheetWide": true, "stageWide": true, "libWide": true, "viewerWide": true} {
+				if got[k] != want {
+					t.Errorf("%s is %v, want %v (all: %v)", k, got[k], want, got)
+				}
+			}
+			if c, _ := got["count"].(string); !strings.Contains(c, "10,000") && !strings.Contains(c, "10000") {
+				t.Errorf("the count does not show the limit: %q", c)
+			}
+			if l, _ := got["long"].([]any); len(l) != 3 || l[0] != true || !strings.Contains(fmt.Sprint(l[1]), "Text too long") || !strings.Contains(fmt.Sprint(l[2]), "over") {
+				t.Errorf("a text over the limit: %v", got["long"])
+			}
+			if s, _ := got["short"].([]any); len(s) != 2 || s[0] != false {
+				t.Errorf("a short text: %v", got["short"])
+			}
+			if got["samples"] != float64(3) || fmt.Sprint(got["playing"]) != "[[true false] [false true] [false false]]" {
+				t.Errorf("the samples: %v, playing %v", got["samples"], got["playing"])
+			}
+			if got["chosen"] != "Kore" {
+				t.Errorf("the voice chosen reads %q", got["chosen"])
+			}
+			if c, _ := got["covers"].([]any); len(c) < 2 || c[0] != true || c[1] != true {
+				t.Errorf("the voices in the library: %v", got["covers"])
+			}
+			if tm, _ := got["time"].(string); !strings.Contains(tm, "/") {
+				t.Errorf("the player knows no length: %q", tm)
+			}
+			_, created, _ := f.state()
+			if len(created) != 1 {
+				t.Fatalf("created %d runs: %v", len(created), created)
+			}
+			c := created[0]
+			set, _ := c["settings"].(map[string]any)
+			if !strings.HasSuffix(fmt.Sprint(c["offer"]), "gemini-3.8-flash-tts") || set["voice"] != "Kore" || c["prompt"] != "Hello there, this is framy." || c["pay"] == "free" {
+				t.Errorf("the run sent: %v", c)
+			}
+			if _, ok := set["second_voice"]; ok {
+				t.Errorf("a second voice no one chose was sent: %v", set)
+			}
+			noErrors(t, ctx)
+		})
+	}
+}
+
+// TestBrowserVoiceReducedMotion walks the voices with "reduce motion" asked:
+// the kind, the sheet of voices, a sample, the library's voices and the
+// viewer's player playing. Nothing may move on the way.
+func TestBrowserVoiceReducedMotion(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		w, h  int64
+		phone bool
+	}{{"phone", 390, 844, true}, {"desktop", 1440, 900, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, ts := voiceSite(t)
+			ctx := browserInit(t, ts.URL, tc.w, tc.h, tc.phone, quietPlay)
+			err := chromedp.Do(ctx, chromedp.Func(func(ctx context.Context, tg *chromedp.Target) error {
+				if _, err := cdp.Call(ctx, tg, emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{Features: []*emulation.MediaFeature{{Name: "prefers-reduced-motion", Value: "reduce"}}}); err != nil {
+					return err
+				}
+				_, err := cdp.Call(ctx, tg, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{Source: moves})
+				return err
+			}), chromedp.Reload())
+			if err != nil {
+				t.Fatal(err)
+			}
+			ready(t, ctx)
+			got := js[map[string]any](t, ctx, voiceHelpers+`
+	const seen = {};
+	const step = async (name, fn, ms = 700) => {
+	  const n = __moves.length;
+	  try { await fn(); } catch (e) { seen[name] = ["failed: " + e.message]; }
+	  await wait(ms);
+	  if (__moves.length > n) seen[name] = [...new Set(__moves.slice(n))];
+	};
+	const esc = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+	await wait(600);
+	await step("voice", toVoice);
+	await step("text", () => type("Hello there."));
+	await step("settings", voiceField);
+	await step("voices", () => document.querySelector("#how .vfield .vchoose").click(), 900);
+	await step("sample", () => document.querySelector("#voices .vrow .vplay:not(.none)").click());
+	await step("sample stopped", () => document.querySelector("#voices .vrow .vplay.on").click());
+	await step("voices closed", esc);
+	if (phone()) await step("settings closed", esc);
+	await step("library", () => document.querySelector("#top .tab[data-v=library]").click(), 1200);
+	await settled();
+	await step("library voices", () => document.querySelector("#library [data-seg=lib] [data-v=speech]").click(), 1200);
+	await settled();
+	await step("viewer", () => tiles()[0].click(), 1000);
+	await step("play", () => document.querySelector("#viewer .vplayer .pp").click());
+	await step("pause", () => document.querySelector("#viewer .vplayer .pp").click());
+	await step("viewer closed", esc, 900);
+	return { reduced: matchMedia("(prefers-reduced-motion: reduce)").matches, seen };`)
+			if got["reduced"] != true {
+				t.Fatalf("the walk did not go as planned: %v", got)
+			}
+			if seen, _ := got["seen"].(map[string]any); len(seen) > 0 {
+				t.Errorf("moves with less motion asked: %v", seen)
+			}
+			noErrors(t, ctx)
+		})
+	}
+}
+
+// TestBrowserVoiceSmooth walks the voices as TestBrowserSmooth walks the
+// composer, on the same slowed CPU: the kind, the settings on a phone, the
+// sheet of voices with its 30 rows and their samples, the library's voices
+// and the viewer's player. The walk runs twice, each time on the page loaded
+// afresh, so a first, cold opening counts; each step counts its better run.
+func TestBrowserVoiceSmooth(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		w, h  int64
+		phone bool
+	}{{"phone", 390, 844, true}, {"desktop", 1440, 900, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, ts := voiceSite(t)
+			ctx := browserInit(t, ts.URL, tc.w, tc.h, tc.phone, quietPlay)
+			scale := slowCPU(t, ctx)
+			var runs []map[string]float64
+			for n := range 2 {
+				if n > 0 {
+					if _, err := chromedp.Run(ctx, chromedp.Reload()); err != nil {
+						t.Fatal(err)
+					}
+					ready(t, ctx)
+				}
+				js[any](t, ctx, pageHelpers+`await wait(2500); return 1;`)
+				before := pace(t, ctx)
+				run := js[map[string]float64](t, ctx, voiceHelpers+`
+	let marks = [];
+	const step = async (name, fn, ms = 900) => {
+	  marks.push([name, performance.now()]);
+	  await new Promise((r) => setTimeout(r));
+	  fn();
+	  await wait(ms);
+	};
+	const esc = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+	window.__long = [];
+	await step("voice", () => toVoice());
+	if (phone()) await step("settings", () => document.querySelector("#tchip").click());
+	await step("voices", () => document.querySelector("#how .vfield .vchoose").click(), 1200);
+	await step("sample", () => document.querySelector("#voices .vrow .vplay:not(.none)").click());
+	await step("search", () => { const q = document.querySelector("#vsearch"); q.value = "ch"; q.dispatchEvent(new Event("input", { bubbles: true })); });
+	await step("voice chosen", () => document.querySelector("#voices .vrow .vpick").click());
+	if (phone()) await step("settings closed", esc);
+	await step("image", () => { const sel = document.querySelector("#kindsel"); if (vis(document.querySelector("#kindpick"))) { sel.value = "image"; sel.dispatchEvent(new Event("change", { bubbles: true })); } else document.querySelector("#kind > button[data-v=image]").click(); });
+	await step("library", () => document.querySelector("#top .tab[data-v=library]").click(), 1500);
+	await step("library voices", () => document.querySelector("#library [data-seg=lib] [data-v=speech]").click(), 1200);
+	await step("viewer", () => tiles()[0].click(), 1000);
+	await step("play", () => document.querySelector("#viewer .vplayer .pp").click());
+	await step("viewer closed", esc, 1000);
+	await step("create", () => document.querySelector("#top .tab[data-v=create]").click(), 1200);
+	marks.push(["end", performance.now()]);
+	const run = {};
+	for (const [name] of marks.slice(0, -1)) run[name] = 0;
+	for (const [at, ms] of window.__long) {
+	  const m = marks.filter((x) => x[1] <= at).pop();
+	  if (m && m[0] !== "end") run[m[0]] = Math.max(run[m[0]], ms);
+	}
+	return run;`)
+				runs = append(runs, paced(run, before, pace(t, ctx)))
+			}
+			if slow := js[float64](t, ctx, cpuWork); slow*scale < 2*cpuRef {
+				t.Fatalf("the page loaded again is not slowed: %.1f ms", slow)
+			}
+			worst := map[string]float64{}
+			for name, ms := range runs[0] {
+				best := ms
+				if v, ok := runs[1][name]; ok {
+					best = min(best, v)
+				}
+				if best > 0 {
+					worst[name] = best
+				}
+			}
+			for name, ms := range worst {
+				if ms > 50 {
+					t.Errorf("%s held the main thread %.0f ms on the laptop's slow CPU (all: %v, each run: %v)", name, ms, worst, runs)
+				}
+			}
+			t.Logf("long tasks, laptop ms: %v", worst)
+			noErrors(t, ctx)
+		})
+	}
+}

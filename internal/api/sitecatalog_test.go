@@ -71,7 +71,6 @@ func TestTheSiteCatalogHasTheFreeAllowance(t *testing.T) {
 // fixtureCatalog builds the catalog from the OpenRouter fixture and the
 // overlay, and keeps what the store's Catalog returns: models and offers
 // that are on and not hidden, featured first, then by kind, name and id.
-// The voices are left out, as the site's catalog leaves them (#116).
 func fixtureCatalog(t *testing.T) []catalog.Model {
 	t.Helper()
 	files, err := catalog.LoadFiles(catalogfiles.FS)
@@ -84,7 +83,7 @@ func fixtureCatalog(t *testing.T) []catalog.Model {
 		t.Fatal(err)
 	}
 	var out []catalog.Model
-	for _, m := range catalog.OfKinds(catalog.Build(up, files, fixtureDay).Models, catalog.Image, catalog.Video) {
+	for _, m := range catalog.Build(up, files, fixtureDay).Models {
 		if m.Hidden != "" {
 			continue
 		}

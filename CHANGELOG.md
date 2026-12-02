@@ -13,6 +13,24 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ### Added
 
+- **Voices on the site and in the Mini App (#116).** The composer has a
+  third kind, Voice. The text is counted against the offer's limit as it
+  is typed: the model's own, never above 10,000 characters, so the answer
+  comes within the request's 10 minutes; a run or a quote over it is
+  refused with 400 and the limit. The voice opens a sheet with a search, a
+  language filter where the voices speak their own, and each voice's
+  sample, one playing at a time; Fish's own voices are shown apart from
+  the community's. Language, format, speed and delivery show where the
+  offer takes them, and Gemini takes a second voice for a two-voice
+  script. The price follows the text, with the server's "about" and "up
+  to". A voice plays on the stage, in the library (a Voices filter) and in
+  the viewer, with its text, its length and the download. A setting can
+  now be required: a Gemini run with no voice is refused at creation with
+  400, not in the worker. The free allowance makes no voice. The agent API
+  still refuses one until the CLI's voices (#117): `api.Config.VoiceRuns`
+  now opens voices there only, and the site runs them either way. The bot
+  and the chats stay without voices. Kept and cloned voices (#114) are not
+  on the site yet. No migration.
 - **Dated prices in the hand-written catalog (#128).** A rate of
   `catalog/openai.yaml`, `gemini.yaml` or `xai.yaml` can list the rates the
   provider has announced, each from its day (`dated: [{from: 2027-01-01,

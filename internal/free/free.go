@@ -156,6 +156,11 @@ type conn interface {
 }
 
 func (a *Allowance) decide(ctx context.Context, c conn, adm jobs.Admission, lock bool) error {
+	// The owner's allowance is of images and videos: a voice is never free,
+	// whatever offer it names.
+	if adm.Kind == catalog.Speech {
+		return &NotFreeError{Reason: adm.Offer + " is a voice, and the free allowance makes no voice"}
+	}
 	plan, ok := planOf(adm.Offer)
 	if !ok {
 		return NotOnAllowance(adm.Offer)

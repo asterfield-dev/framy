@@ -216,6 +216,9 @@ func (f *fakeLibrary) mount(srv *Server) {
 			"free": in["pay"] == "free", "prompt": in["prompt"], "settings": in["settings"], "surface": "site", "inputs": []any{}, "created_at": time.Now().UTC(),
 			"cost":    map[string]any{"usd": 0.04, "amount": 0.04, "currency": "USD", "label": "$0.040"},
 			"results": []any{map[string]any{"id": 2000 + len(f.created), "content_type": "image/png", "width": 1024, "height": 1024, "url": "/test/result.png", "download": "/test/result.png?download=1"}}}
+		if set, _ := in["settings"].(map[string]any); set["voice"] != nil {
+			j["kind"], j["results"] = "speech", []any{voiceResult(2000 + len(f.created))}
+		}
 		f.jobs = append([]map[string]any{j}, f.jobs...)
 		writeTestJSON(w, http.StatusAccepted, j)
 	})

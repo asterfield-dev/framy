@@ -201,10 +201,6 @@ type connList struct {
 func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *connList) (prepared, *apiError, error) {
 	ctx := r.Context()
 	m, offer, err := a.cfg.Store.Offer(ctx, req.Offer)
-	if err == nil && offer.Kind == catalog.Speech && !a.cfg.VoiceRuns {
-		// The site runs no voice yet (#116).
-		err = db.ErrNoOffer
-	}
 	if errors.Is(err, db.ErrNoOffer) {
 		return prepared{}, newError(http.StatusUnprocessableEntity, codeUnknownOffer, "no such offer, or it is not offered now"), nil
 	}
@@ -273,6 +269,9 @@ func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *con
 		fillDefaults(settings, offer, shapeOf(assetSizes(inputs)...))
 	}
 	if aerr := checkGIF(offer, settings); aerr != nil {
+		return prepared{}, aerr, nil
+	}
+	if aerr := checkSpeech(m, offer, req.Prompt, settings); aerr != nil {
 		return prepared{}, aerr, nil
 	}
 	p := prepared{m: m, offer: offer, inputs: inputs, source: source}
@@ -643,6 +642,27 @@ func checkSettings(m catalog.Model, offer catalog.Offer, settings map[string]any
 func checkGIF(offer catalog.Offer, settings map[string]any) *apiError {
 	if err := catalog.CheckGIF(offer, settings); err != nil {
 		return newError(http.StatusUnprocessableEntity, codeUnknownSetting, err.Error()).with("setting", "size")
+	}
+	return nil
+}
+
+// checkSpeech refuses a voice run before it is queued: a text longer than
+// the offer takes (catalog.TextLimit), whose answer could not come within
+// the request's time, and a setting the offer cannot go without that the run
+// leaves out (catalog.Param.Required: Gemini's voice), which the worker
+// would otherwise refuse after the job was made. A required setting is
+// checked on any kind, though only voices have one.
+func checkSpeech(m catalog.Model, offer catalog.Offer, prompt string, settings map[string]any) *apiError {
+	if limit := catalog.TextLimit(m, offer); limit > 0 && utf8.RuneCountInString(prompt) > limit {
+		return badRequest("prompt", fmt.Sprintf("%s takes a text of up to %d characters", offer.ID, limit)).with("limit", limit)
+	}
+	for _, name := range slices.Sorted(maps.Keys(offer.Params)) {
+		if !offer.Params[name].Required {
+			continue
+		}
+		if v, set := settings[name]; !set || v == nil || v == "" {
+			return badRequest("settings."+name, fmt.Sprintf("%s needs %s: the model has none of its own", offer.ID, name)).with("setting", name)
+		}
 	}
 	return nil
 }

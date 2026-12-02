@@ -5,10 +5,11 @@ import { $, $$, h, ic, isPhone, inFlow, MAC, keepFocus } from "./dom.js";
 import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll, follow, EASE, SPRING, OUT, motion, DUR } from "./motion.js";
 import { t, fmtNum, fmtIn, fmtSecs, fmtList, spaced } from "./i18n.js";
 import { C, PNAME, vname, famLogo, lg, provMark, freePlan, pays, offerOf, facts, factEl, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
-  label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, OPEN, SEED_MAX, GIF, applies, stillOf, gifSizes, frameK } from "./catalog.js";
+  label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, OPEN, SEED_MAX, GIF, applies, stillOf, gifSizes, frameK, VOICES, OPTIONAL } from "./catalog.js";
 import { S, M, images, clip, payOf, usable, keyOk, connection, freeLeft, freeLimit, freesAt, freePer, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
   maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths,
-  FR, MAXFR, scopeFr, newFrame, common, wanted, setModelHere, setPayHere, setWantedHere, tidy, ownBits, hasOwn, plan, paidItems, cutLimits, cutNeeded, renewFiles, renewRefused } from "./state.js";
+  FR, MAXFR, scopeFr, newFrame, common, wanted, setModelHere, setPayHere, setWantedHere, tidy, ownBits, hasOwn, plan, paidItems, cutLimits, cutNeeded, renewFiles, renewRefused,
+  KINDS, SAID_MS, limitOf, textLen } from "./state.js";
 import { priceEl, priceText, known, need, priced, onPrices, usd, needTotal, knownTotal } from "./price.js";
 import { renderStage, stageFrom, refit, runOver, ratioOf, syncStrip } from "./stage.js";
 import { openPicker } from "./picker.js";
@@ -17,6 +18,7 @@ import { addFiles, removeFile, fitModel, looksLikePhoto } from "./files.js";
 import { generate, signIn, closeMini, keepPrompt } from "./run.js";
 import { openCut, thumbMedia, frameEl, looksLikeClip, fmtPart } from "./clips.js";
 import { openPrefs } from "./prefs.js";
+import { needSamples, voicesOf, nameOf, sampleBtn, openVoices } from "./voice.js";
 
 const FORM = { rel: true, dur: DUR.m, after: 90,
   enter: (el, i, wait) => anim(el, [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: DUR.s, delay: 110 + wait + i * 30, fill: "backwards" }),
@@ -31,6 +33,8 @@ const PICS = "image/png,image/jpeg,image/webp,image/gif,image/avif,image/heic,im
 const CLIPS = "video/mp4,video/quicktime,video/webm,video/x-matroska,.mkv,.mov,.m4v";
 const SOUNDS = "audio/mpeg,audio/wav,audio/ogg,audio/flac,audio/aac,audio/mp4,audio/x-m4a,.mp3,.wav,.ogg,.oga,.opus,.flac,.aac,.m4a";
 
+// The longest prompt of a picture or a video; a voice's text has its offer's own (limitOf).
+const PROMPT_MAX = 4000;
 let ACTING = 0;
 // Every change of the composer: the form's blocks glide, new ones rise, gone ones fade; the frame on the stage refits.
 export function act(fn) {
@@ -49,11 +53,16 @@ export function mountComposer() {
   // On a phone the kind and the tools share the row over the prompt, the kind first, as Tab goes.
   return h("section", { class: "composer", id: "composer", "aria-label": t("composer.label") },
     h("div", { class: "seg kind", role: "radiogroup", "aria-label": t("kind.label"), id: "kind", "data-seg": "kind", "data-dur": DUR.l }),
+    // Three kinds do not fit the phone's square beside the model: there the kind is the system's own list, over the icon of the one chosen.
+    h("label", { class: "kindpick", id: "kindpick", hidden: true }, h("span", { class: "kic", id: "kindic" }), ic("chevd"),
+      h("select", { id: "kindsel", "aria-label": t("kind.label"), onchange: (e) => setKind(e.target.value) })),
     h("div", { class: "dtools", id: "dtools" }),
     h("div", { id: "pwrap" },
       h("label", { class: "sr", for: "prompt" }, t("prompt.label")),
-      h("textarea", { id: "prompt", rows: 3, maxlength: 4000 }),
-      h("div", { class: "ptools", id: "ptools" })),
+      h("textarea", { id: "prompt", rows: 3, maxlength: PROMPT_MAX }),
+      h("div", { class: "ptools", id: "ptools" }),
+      // A voice's text has a limit of its offer: the count says how much of it is used.
+      h("span", { class: "pcount", id: "pcount", hidden: true, "aria-live": "off" })),
     h("div", { class: "files", id: "files" }),
     h("input", { type: "file", id: "file", multiple: true, accept: PICS + "," + CLIPS + "," + SOUNDS, hidden: true }),
     h("input", { type: "file", id: "slotfile", hidden: true }),
@@ -76,7 +85,7 @@ export function wireComposer() {
     localStorage.removeItem("framy.kept");
     if (!p.value && k?.text && Date.now() - k.at < 864e5) p.value = k.text;
   } catch {}
-  p.addEventListener("input", () => { fitPrompt(); renderBar(); try { sessionStorage.setItem("framy.draft", p.value); } catch {} if (S.expired) keepPrompt(); });
+  p.addEventListener("input", () => { fitPrompt(); countText(); renderBar(); sayLater(); try { sessionStorage.setItem("framy.draft", p.value); } catch {} if (S.expired) keepPrompt(); });
   p.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
     e.preventDefault();
@@ -92,7 +101,8 @@ export function wireComposer() {
   const comp = $("#composer");
   comp.dataset.drop = t("files.drop");
   const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
-  const inSight = () => S.view === "create" && !sheetOpen() && $("#full").hidden && $("#ask").hidden;
+  // A voice takes no file: a drop or a paste there is the browser's to refuse.
+  const inSight = () => S.view === "create" && S.kind !== "speech" && !sheetOpen() && $("#full").hidden && $("#ask").hidden;
   let depth = 0;
   document.addEventListener("dragenter", (e) => { if (!hasFiles(e) || !inSight()) return; depth++; comp.classList.add("drag"); });
   document.addEventListener("dragleave", () => { if (depth && --depth <= 0) { depth = 0; comp.classList.remove("drag"); } });
@@ -147,6 +157,27 @@ function watchFlow() {
   screen.orientation?.addEventListener?.("change", check);
   document.addEventListener("focusout", () => setTimeout(check, 300));
 }
+/* A voice's price follows its text: it is asked for once the typing pauses,
+   and Create waits for it (next), so a run never starts at a price of fewer words. */
+let sayT = 0;
+function sayLater() {
+  if (S.kind !== "speech") return;
+  clearTimeout(sayT);
+  sayT = setTimeout(() => { const v = $("#prompt").value.trim(); if (v === S.said) return; S.said = v; renderBar(); quoteNow(); }, SAID_MS);
+}
+// How much of its limit a voice's text takes, and the limit it may not pass.
+function countText() {
+  const el = $("#pcount"), p = $("#prompt"), m = M();
+  const voice = S.kind === "speech" && m?.kind === "speech", lim = voice ? limitOf(m) : 0;
+  p.maxLength = lim || PROMPT_MAX;
+  el.hidden = !lim;
+  if (!lim) return;
+  const n = textLen(p.value.trim());
+  el.textContent = fmtNum(n) + " / " + fmtNum(lim);
+  el.classList.toggle("over", n > lim);
+  el.classList.toggle("near", n <= lim && n > lim * 0.9);
+}
+
 // A dock is always in sight; in a low window the composer is brought into view for the next words.
 export function toComposer() {
   if (inFlow()) $("#composer").scrollIntoView({ block: "start", behavior: motion() ? "smooth" : "auto" });
@@ -161,9 +192,18 @@ function draw() {
   const m = M(), pay = payOf(m);
   // A part picked for a model that takes more than the next one does is picked again.
   if (S.cut && (!clip() || S.cut.seconds > cutLimits().max + 0.005)) S.cut = null;
-  $("#kind").replaceChildren(...[["image", t("kind.image")], ["video", t("kind.video")]].map(([k, l]) =>
+  const kinds = KINDS.filter((k) => k !== "speech" || C.byId[S.model.speech]);
+  $("#kind").replaceChildren(...kinds.map((k) => [k, t("kind." + k)]).map(([k, l]) =>
     opt({ key: "kind", v: k, on: S.kind === k, title: l, pick: () => setKind(k) }, ic(k), h("span", { class: "t" }, l))));
-  $("#prompt").placeholder = contFits(m, pay) ? t("prompt.cont") : needsVideo(m) ? t("prompt.clip") : m.kind === "video" ? t("prompt.video") : images().length ? t("prompt.photo") : t("prompt.image");
+  $("#kindpick").hidden = kinds.length < 3;
+  if ($("#kindsel").options.length !== kinds.length) $("#kindsel").replaceChildren(...kinds.map((k) => h("option", { value: k }, t("kind." + k))));
+  $("#kindsel").value = S.kind;
+  $("#kindic").replaceChildren(ic(S.kind));
+  const voice = m.kind === "speech";
+  // The text of a voice is the run: what was typed is the price's as soon as the composer is drawn.
+  if (voice) { S.said = $("#prompt").value.trim(); needSamples(m.id, () => { if (M()?.id === m.id) render(); }); }
+  $("#prompt").placeholder = voice ? t(settings(m, pay).second_voice ? "prompt.script" : "prompt.speech") : contFits(m, pay) ? t("prompt.cont") : needsVideo(m) ? t("prompt.clip") : m.kind === "video" ? t("prompt.video") : images().length ? t("prompt.photo") : t("prompt.image");
+  countText();
   renderTools(m, pay);
   renderFiles(m, pay);
   if (howShown()) { renderHow(m, pay); howStale = false; } else howStale = true;
@@ -176,9 +216,9 @@ function draw() {
   quoteNow();
 }
 
-// Image and video: the form slides over in the direction of the switch.
+// Image, video and voice: the form slides over in the direction of the switch.
 function setKind(k) {
-  const dir = k === "video" ? 1 : -1;
+  const dir = KINDS.indexOf(k) >= KINDS.indexOf(S.kind) ? 1 : -1;
   act(() => { S.kind = k; placeFiles(); fitModel(); render(); });
   anim($("#how"), [{ opacity: 0, transform: `translateX(${dir * 36}px)` }, { opacity: 1, transform: "none" }], { duration: DUR.l, easing: EASE });
 }
@@ -249,6 +289,16 @@ export function tuneClosed() { const how = $("#how"); if (how.parentElement !== 
 function renderFiles(m, pay) {
   const box = $("#files"), R = route(m, pay), c = clip(), tiles = h("div", { class: "ftiles" });
   box.replaceChildren();
+  // A voice is read from its text alone: no file goes with it, and the composer offers none.
+  if (S.kind === "speech") {
+    box.classList.add("nofiles");
+    box.hidden = true;
+    $("#pwrap").classList.remove("tools");
+    $("#ptools").replaceChildren();
+    fitPrompt();
+    return;
+  }
+  box.hidden = false;
   const thumb = (f, r) => h("div", { class: "thumb" + (r.go ? "" : " off") + (f.kind === "video" ? " clip" : ""), title: f.name + (r.why ? ": " + r.why : ""), "data-k": "f" + f.id },
     thumbMedia(f),
     f.kind !== "image" ? h("span", { class: "tag" }, ic(f.kind === "audio" ? "audio" : "film"), r.go && r.tag ? r.tag : f.secs ? fmtSecs(f.secs) : "") : f.frameOf ? h("span", { class: "tag" }, ic("next")) : null,
@@ -355,7 +405,7 @@ function renderHow(m, pay) {
     ic("chev"));
   // The card speaks for itself; a line over it comes only to say the model is this frame's own.
   const lab = fr?.own.model ? h("span", { class: "lab" }, ic("spark"), h("span", { class: "lt" }, t("fr.model")), h("span", { class: "labr" }, ownMark(fr, () => { delete fr.own.model; delete fr.own.pay; }))) : null;
-  const lead = isPhone() ? framesSec() : null;
+  const lead = isPhone() && MAXFR[S.kind] > 1 ? framesSec() : null;
   $("#how").replaceChildren(...[lead, h("div", { class: "sec", "data-k": "h-model" }, lab, h("div", { class: "mcard" }, head, variantBlock(m))), paySec(m, pay), settingsBlock(m, pay)].filter(Boolean));
 }
 
@@ -515,7 +565,9 @@ function settingsBlock(m, pay) {
     return box;
   }
   // A setting that goes only with another shows while it does: a GIF's frames, a picture's background.
-  const names = open ? fieldsOf(o).filter((x) => open.includes(x)) : [...fieldsOf(o).filter((x) => applies(o, x, s)), ...("fast" in s ? ["fast"] : [])];
+  const names = (open ? fieldsOf(o).filter((x) => open.includes(x)) : [...fieldsOf(o).filter((x) => applies(o, x, s)), ...("fast" in s ? ["fast"] : [])])
+    // A voice's one format is no choice (HeyGen makes raw PCM alone, which framy keeps as WAV).
+    .filter((x) => x !== "response_format" || (o.params[x].values || []).length > 1);
   const prim = names.filter((x) => !SECONDARY.has(x)), sec = names.filter((x) => SECONDARY.has(x));
   // A model that picks the length itself (Omni) says so where the length would be.
   let picks = m.kind === "video" && !o.params.duration ? m.traits?.picks_length : null;
@@ -540,6 +592,7 @@ function toggleMore() {
 }
 const setWanted = setWantedHere;
 function settingField(m, pay, o, s, name) {
+  if (VOICES.has(name)) return voiceField(m, o, s, name);
   if (name === "size") return sizeFields(m, pay, o, s);
   if (name === "output_format") return formatField(m, pay, o, s);
   if (name === "frame_count") return framesField(o, s);
@@ -558,6 +611,7 @@ function settingField(m, pay, o, s, name) {
   const src = sourceRatio();
   let control;
   if (name === "aspect_ratio") control = ratioControl(name, p, v, set, src);
+  else if (name === "language" && p.type === "enum" && p.values.length > 5) control = selectControl(name, p, v, set);
   else if (p.type === "enum" && (name === "quality" || name === "thinking_level" || name === "resolution") && p.values.length >= 3)
     control = stepSlider(name, ordered(p.values), v, (x) => setWanted(name, x), priceWith);
   else if (p.type === "boolean" && name !== "generate_audio") control = toggle(name, !!v, set, priceWith(!v));
@@ -572,14 +626,41 @@ function settingField(m, pay, o, s, name) {
     return [sec, h("p", { class: "snote", "data-k": "h-snote" }, t("set.search_note"))];
   return sec;
 }
+/* A voice: its name, its sample to hear, and the sheet of every voice to pick
+   another after hearing it. A second voice can be none; a voice that is free
+   text (Fish's library) can be the model's own. */
+function voiceField(m, o, s, name) {
+  const v = s[name], p = o.params[name], optional = OPTIONAL.has(name);
+  const cur = v == null ? null : voicesOf(m, o, name).find((x) => x.id === String(v)) || { id: String(v), name: nameOf(m, v) };
+  const pick = (id) => act(() => { setWanted(name, id); render(); });
+  // On a phone the sheet of voices opens over the settings' and goes back to them.
+  const back = isPhone() ? ((id) => () => openTune(id))(S.scope[S.kind]) : null;
+  const choose = () => openVoices({ m, o, name, cur: v ?? null, pick, none: optional ? "voice.none" : p.type === "text" ? "voice.default" : null, back });
+  const control = h("div", { class: "vfield" },
+    h("button", { type: "button", class: "vchoose", "aria-haspopup": "dialog", "aria-label": `${label(name)}: ${cur ? cur.name : t(optional ? "voice.none" : "voice.default")}`, onclick: choose },
+      h("span", { class: "vn" }, h("bdi", {}, cur ? cur.name : t(optional ? "voice.none" : "voice.default"))), cur && cur.name !== cur.id ? h("small", {}, h("bdi", {}, cur.id)) : null, ic("chev")),
+    cur ? sampleBtn(m, cur) : null);
+  const out = [fieldSec(name, label(name), SICON[name], fieldBits(name, v, null), control)];
+  // With two voices the text is a script, its lines named by who speaks.
+  if (name === "second_voice" && v != null) out.push(h("p", { class: "snote", "data-k": "h-script" }, t("voice.script_hint")));
+  return out;
+}
+// A long list of values (the languages of SpaceXSI's voice) is the system's own list to pick from.
+function selectControl(name, p, v, set) {
+  const first = p.values.filter((x) => x === "auto"), rest = p.values.filter((x) => x !== "auto").sort((a, b) => show(name, a).localeCompare(show(name, b)));
+  const sel = h("select", { "aria-label": label(name), onchange: (e) => set([...first, ...rest].find((x) => String(x) === e.target.value)) },
+    [...first, ...rest].map((x) => h("option", { value: String(x) }, show(name, x))));
+  sel.value = String(v);
+  return h("div", { class: "sfield" }, sel, ic("chevd"));
+}
 // A seed or what to leave out: typed, kept as it is typed, and the page drawn again only when
 // the field is left, so the field keeps the caret. Neither changes the price.
 let openN = 0;
 function openField(name, v) {
-  const seed = name === "seed", hint = "ohint" + ++openN;
+  const seed = name === "seed", hint = "ohint" + ++openN, said = name === "instructions";
   const el = seed
     ? h("input", { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 10, value: v ?? "", placeholder: t("set.seed_any"), "aria-label": label(name), "aria-describedby": hint })
-    : h("textarea", { rows: 2, maxlength: 330, value: v ?? "", placeholder: t("set.leave_out_hint"), "aria-label": label(name), spellcheck: "true" });
+    : h("textarea", { rows: 2, maxlength: said ? 500 : 330, value: v ?? "", placeholder: t(said ? "set.instructions_hint" : "set.leave_out_hint"), "aria-label": label(name), spellcheck: "true" });
   if (!seed) el.value = v ?? "";
   el.addEventListener("input", () => {
     if (seed) { const d = el.value.replace(/\D+/g, ""); if (d !== el.value) el.value = d; }
@@ -813,6 +894,8 @@ export function renderBar() {
   if (nx.why) parts = [nx.why];
   else if (free && P.every((it) => it.pay !== "free" || freePlan(it.m).unmetered)) parts = [t("bar.free_unmetered")];
   else if (free) parts = [S.signed ? t("bar.free_left", { left: freeLeft(kind), limit: freeLimit(kind) }) : freePer(kind)];
+  // Before a voice has its text, the bar's price is of a thousand characters, and says so.
+  else if (kind === "speech" && !S.said) parts = [t("bar.per_1k")];
   else if (unknown && ready) parts = [t("bar.unknown")];
   else if (e && e.discount && e.list_label) parts = [h("s", { class: "was" }, priceText({ ...e, label: e.list_label })), " ", h("b", { class: "off" }, "−" + fmtNum(Math.round(e.discount * 100)) + "%")];
   else parts = [""];
