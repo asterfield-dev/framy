@@ -10,6 +10,8 @@
 | [telegram.md](telegram.md) | Bot API 10.3 и Mini Apps под сценарии framy: альбомы, поток `/f`, ephemeral, guest mode, вход на сайт |
 | [build.md](build.md) | сборка: лимиты Cloudflare и Tunnel, SSE, кэш, R2, HEIC и ffmpeg, видео для Telegram, модерация, очередь River, вход OIDC, шифрование ключей, вебхуки OpenRouter, CSP, бэкапы |
 | [makers.md](makers.md) | срез 28 октября, по-английски: что модели умеют в API своих производителей и чего нет через OpenRouter, с датами, зачем это framy и какие платные проверки это решат |
+| [voice.md](voice.md) | голос (text to speech), 2 декабря 2026: механика `/audio/speech` OpenRouter, Gemini TTS в AI Studio, голос SpaceXSI, по блоку на производителя, согласованный состав, клонирование, образцы, что не проверено |
+| [voice/](voice/) | 15 отчётов с источниками, по одному на компанию или платформу (SpaceXSI, OpenRouter, Google, ElevenLabs, Microsoft, Fish Audio, Mistral, HeyGen, ByteDance, Deepgram, Alibaba, Speechify, AssemblyAI, MiniMax, открытые веса), и две таблицы голосов в `voice/data/` |
 | [openai_image_tokens.py](openai_image_tokens.py) | формула числа токенов картинки OpenAI из официального калькулятора |
 
 Модели и цены меняются каждый месяц. Перед любым решением по модели перепроверять каталог.
