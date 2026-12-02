@@ -11,6 +11,33 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.14 - 2026-12-02
+
+### Fixed
+
+- The place `framy pick` keeps for the cheapest model on a key goes to a
+  current model. In alpha.13 an outdated one, Recraft V4.1 Flash, took it
+  ahead of the current models; outdated and deprecated models stay at the
+  end again.
+
+## v0.1.0-alpha.13 - 2026-12-02
+
+### Fixed
+
+- **`framy pick` no longer promises a free run it cannot give.** A model of
+  the free allowance runs free only with the fields its plan leaves open:
+  FLUX 3 Image Klein was listed as free, and `--aspect 16:9` sent the run
+  to the person's key. The model list now carries `free_fields`, the fields
+  a free run may set; the reason says what keeps the run free ("on the free
+  allowance if no field is set"), and `--can` with a field the allowance
+  does not set prices the model as a key's and drops it from `--free`.
+  The dry run's payer names the field that sent the run to a key.
+- **The cheapest model a key pays for keeps a place in `framy pick`.**
+  Suggestions and free models filled all five places, so the cheapest video
+  model on a key, TBC Mischief 1 at $0.05, showed only in `framy models`.
+  It now takes the last place when it would fall outside `--limit`, with
+  the reason "cheapest that fits on a key".
+
 ## v0.1.0-alpha.12 - 2026-12-02
 
 ### Added

@@ -3,6 +3,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -285,5 +286,63 @@ func TestPick(t *testing.T) {
 	}
 	if r := h.run("pick", "--can", "source"); !strings.Contains(r.stdout, "No model fits the need") {
 		t.Errorf("empty text %q", r.stdout)
+	}
+}
+
+// The cheapest model a key pays for keeps a place among the picks, the
+// last one, even behind more suggestions and free models than --limit
+// shows; a model of the free allowance says what keeps a run on it.
+func TestPickKeepsTheCheapestOnAKey(t *testing.T) {
+	yes := true
+	line := func(id string, usd float64, free, suggested bool, fields, freeFields []string) agentapi.ModelSummary {
+		e := &agentapi.Estimate{Kind: agentapi.EstimateExact, USD: usd, MaxUSD: usd, Shown: usd, Label: fmt.Sprintf("$%.2f", usd)}
+		if free {
+			e = &agentapi.Estimate{Kind: agentapi.EstimateExact, Label: "free"}
+		}
+		return agentapi.ModelSummary{
+			ModelInfo: agentapi.ModelInfo{ID: "m/" + id, ShortID: id, Kind: "video", Price: e, Free: free, Payable: &yes, Suggested: suggested},
+			Roles:     []string{"start"}, FieldNames: fields, FreeFields: freeFields,
+		}
+	}
+	models := []agentapi.ModelSummary{
+		line("a", 0.30, false, true, nil, nil),
+		line("b", 0.39, false, true, nil, nil),
+		line("free", 0, true, false, []string{"aspect", "res"}, nil),
+		line("open", 0, true, false, []string{"aspect", "res", "seed"}, []string{"aspect"}),
+		line("all", 0, true, false, []string{"aspect"}, []string{"aspect"}),
+		line("cheap", 0.05, false, false, nil, nil),
+	}
+	p := pick(models, false, 5)
+	if len(p.Picks) != 5 || p.Fit != 6 || p.Picks[4].ShortID != "cheap" {
+		t.Fatalf("picks %+v", p.Picks)
+	}
+	if p.Picks[4].Reason != "cheapest that fits on a key; payable now" {
+		t.Errorf("cheap: %q", p.Picks[4].Reason)
+	}
+	reasons := map[string]string{}
+	for _, l := range pick(models, false, 6).Picks {
+		reasons[l.ShortID] = l.Reason
+	}
+	for id, want := range map[string]string{
+		"free": "on the free allowance if no field is set",
+		"open": "on the free allowance unless --res or --seed is set",
+		"all":  "on the free allowance; payable now",
+	} {
+		if !strings.Contains(reasons[id], want) {
+			t.Errorf("%s: %q lacks %q", id, reasons[id], want)
+		}
+	}
+	// An outdated model, cheaper still, does not take the place.
+	old := line("old", 0.01, false, false, nil, nil)
+	old.Outdated = "m/cheap"
+	if p := pick(append(slices.Clone(models), old), false, 5); p.Picks[4].ShortID != "cheap" {
+		t.Errorf("outdated: %+v", p.Picks)
+	}
+	// Shown anyway, it keeps its place; with --limit 1 the first stays.
+	if p := pick(models, false, 6); p.Picks[5].ShortID != "cheap" {
+		t.Errorf("all shown: %+v", p.Picks)
+	}
+	if p := pick(models, false, 1); len(p.Picks) != 1 || p.Picks[0].ShortID != "a" {
+		t.Errorf("limit 1: %+v", p.Picks)
 	}
 }

@@ -677,6 +677,9 @@ func freeNot(cd *candidate) string {
 	case codeFreeClosed:
 		return "the free allowance is closed for now"
 	}
+	if cd.refusal.body.Code == catalog.CodeNotFree && cd.refusal.body.Message != "" {
+		return "the free allowance does not take this run: " + cd.refusal.body.Message
+	}
 	return "the free allowance does not take this run as asked"
 }
 

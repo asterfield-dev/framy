@@ -985,6 +985,12 @@ type ModelSummary struct {
 	// card has them in full under inputs and fields.
 	Roles      []string `json:"roles"`
 	FieldNames []string `json:"field_names"`
+	// FreeFields, on a model of the free allowance, are the fields a run
+	// on it may set; setting any other of FieldNames sends the run to a
+	// key. Absent when a free run sets none. A list asked for a field the
+	// free allowance does not set (can) prices the model as a key's and
+	// marks it not free.
+	FreeFields []string `json:"free_fields,omitempty"`
 }
 
 // Models is GET models.

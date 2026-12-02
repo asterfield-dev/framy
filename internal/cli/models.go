@@ -210,19 +210,31 @@ func pick(models []agentapi.ModelSummary, fast bool, limit int) pickOut {
 		)
 	})
 
-	// The cheapest and the fastest of all that fit, when they can be told.
-	cheapest, fastest := math.Inf(1), math.Inf(1)
-	for _, m := range ranked {
+	// The cheapest and the fastest of all that fit, when they can be told,
+	// and the cheapest current model a key pays for: the free allowance
+	// runs out, and that model must not hide behind the suggestions. An
+	// outdated or deprecated one keeps its place at the end.
+	cheapest, fastest, cheapestKey := math.Inf(1), math.Inf(1), math.Inf(1)
+	keyAt := -1
+	for i, m := range ranked {
 		if p, ok := knownPrice(m.Price); ok {
 			cheapest = min(cheapest, p)
+			if onKey(m) && staleness(m.ModelInfo) == 0 && p < cheapestKey {
+				cheapestKey, keyAt = p, i
+			}
 		}
 		if m.TypicalSeconds > 0 {
 			fastest = min(fastest, float64(m.TypicalSeconds))
 		}
 	}
 	several := len(ranked) > 1
+	shown := ranked[:min(limit, len(ranked))]
+	if keyAt >= len(shown) && len(shown) > 1 {
+		// It takes the last place.
+		shown = append(slices.Clone(shown[:len(shown)-1]), ranked[keyAt])
+	}
 	out := pickOut{Picks: []agentapi.Pick{}, Fit: len(ranked)}
-	for _, m := range ranked[:min(limit, len(ranked))] {
+	for _, m := range shown {
 		var why []string
 		isFastest := several && m.TypicalSeconds > 0 && float64(m.TypicalSeconds) == fastest
 		if fast {
@@ -241,12 +253,18 @@ func pick(models []agentapi.ModelSummary, fast bool, limit int) pickOut {
 		}
 		if p, ok := knownPrice(m.Price); ok && several && p == cheapest {
 			why = append(why, "cheapest that fits")
+		} else if ok && several && onKey(m) && staleness(m.ModelInfo) == 0 && p == cheapestKey {
+			why = append(why, "cheapest that fits on a key")
 		}
 		if !fast && isFastest {
 			why = append(why, "fastest that fits")
 		}
 		for _, mark := range modelMarks(m.ModelInfo) {
-			if mark != "suggested" {
+			switch mark {
+			case "suggested":
+			case freeMark:
+				why = append(why, freeReason(m))
+			default:
 				why = append(why, mark)
 			}
 		}
@@ -274,6 +292,31 @@ func (p pickOut) writeText(w io.Writer) {
 		fmt.Fprintf(w, "\n%d more fit; --limit %d shows them all.\n", more, p.Fit)
 	}
 	fmt.Fprintf(w, "\nnext: %s\n", p.Next)
+}
+
+// onKey reports whether a model of the list is priced as a key pays for
+// it, not as the free allowance: a model of the allowance with no slot
+// left is a key's too.
+func onKey(m agentapi.ModelSummary) bool {
+	return m.Price != nil && m.Price.Label != "free"
+}
+
+// freeReason is the mark of a model on the free allowance, with what keeps
+// a run on it: the fields it does not let a run set send the run to a key.
+func freeReason(m agentapi.ModelSummary) string {
+	var fixed []string
+	for _, f := range m.FieldNames {
+		if !slices.Contains(m.FreeFields, f) {
+			fixed = append(fixed, "--"+f)
+		}
+	}
+	switch {
+	case len(fixed) == 0:
+		return freeMark
+	case len(m.FreeFields) == 0:
+		return freeMark + " if no field is set"
+	}
+	return freeMark + " unless " + orList(fixed) + " is set"
 }
 
 // staleness puts current models first, then outdated ones, then the

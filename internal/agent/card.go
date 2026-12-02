@@ -33,6 +33,10 @@ type view struct {
 	// when it is suggested nowhere.
 	suggest int
 	plan    *free.Plan
+	// freeOpen are the fields a run on the free allowance may set, by
+	// their names; a run that sets any other field of the card goes to a
+	// key.
+	freeOpen []string
 }
 
 // offerView is one offer of the model, with its fields and its price at
@@ -140,7 +144,7 @@ func (b builder) view(m catalog.Model) *view {
 	}
 	slices.Sort(c.Unmapped)
 	c.Unmapped = slices.Compact(c.Unmapped)
-	c.Pay, vw.plan = b.pay(m, vw.offers, &c.Rules)
+	c.Pay, vw.plan, vw.freeOpen = b.pay(m, vw.offers, &c.Rules)
 	c.Example = example(m, c.Inputs)
 	c.CardVersion = versionOf(c)
 	vw.card = c
@@ -682,11 +686,12 @@ func (b builder) named(id string) string {
 }
 
 // pay is the sources a card lists: the free allowance where the model has a
-// plan, and each provider of an offer. Who is connected is the person's,
-// filled in later.
-func (b builder) pay(m catalog.Model, offers []offerView, rules *[]string) ([]agentapi.PaySource, *free.Plan) {
+// plan, and each provider of an offer, and the fields a free run may set.
+// Who is connected is the person's, filled in later.
+func (b builder) pay(m catalog.Model, offers []offerView, rules *[]string) ([]agentapi.PaySource, *free.Plan, []string) {
 	out := []agentapi.PaySource{}
 	var plan *free.Plan
+	var openNames []string
 	for _, o := range offers {
 		p, ok := free.PlanOf(o.of.ID)
 		if !ok {
@@ -699,6 +704,7 @@ func (b builder) pay(m catalog.Model, offers []offerView, rules *[]string) ([]ag
 			if f.Param != "" && p.Open(f.Param) {
 				delete(locks, f.Name)
 				open = append(open, flagOf(f.Name))
+				openNames = append(openNames, f.Name)
 			}
 		}
 		out = append(out, agentapi.PaySource{Source: agentapi.PayFree, Offer: o.of.ID, Locks: locks})
@@ -719,7 +725,7 @@ func (b builder) pay(m catalog.Model, offers []offerView, rules *[]string) ([]ag
 		}
 		out = append(out, s)
 	}
-	return out, plan
+	return out, plan, openNames
 }
 
 // freeRules say what a free run takes.
@@ -816,9 +822,14 @@ func (vw *view) cardFor(p payer, typical map[string]int) agentapi.Card {
 }
 
 // infoFor is the model's info as the person sees it.
-func (vw *view) infoFor(p payer, typical map[string]int) agentapi.ModelInfo {
+func (vw *view) infoFor(p payer, typical map[string]int, sets ...string) agentapi.ModelInfo {
 	info := vw.card.ModelInfo
 	freeSlot := vw.freeSlot(p)
+	if vw.plan != nil && !vw.freeTakes(sets) {
+		// The need sets a field the free allowance does not: priced, and
+		// filtered, as a key's.
+		info.Free, freeSlot = false, false
+	}
 	var payable []offerView
 	for _, o := range vw.offers {
 		if c, ok := p.conns[o.source]; ok && c.Status != keys.Invalid {
@@ -856,6 +867,17 @@ func (vw *view) infoFor(p payer, typical map[string]int) agentapi.ModelInfo {
 		}
 	}
 	return info
+}
+
+// freeTakes reports whether a free run can set every one of names that is
+// a field of the card; roles and fields the model lacks are not its to say.
+func (vw *view) freeTakes(names []string) bool {
+	for _, n := range names {
+		if slices.ContainsFunc(vw.card.Fields, func(f agentapi.CardField) bool { return f.Name == n }) && !slices.Contains(vw.freeOpen, n) {
+			return false
+		}
+	}
+	return true
 }
 
 // freeSlot reports whether the person can run the model on the free
