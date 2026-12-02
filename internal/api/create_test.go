@@ -6,7 +6,6 @@ import (
 	"maps"
 	"math"
 	"net/http"
-	"net/http/httptest"
 	"net/netip"
 	"strings"
 	"sync/atomic"
@@ -908,23 +907,5 @@ func TestTheSiteRunsVoices(t *testing.T) {
 	}
 	if got := r.queue.calls(); got != calls {
 		t.Errorf("%d runs queued, want %d", got, calls)
-	}
-}
-
-// The agent API runs no voice until the CLI's voices (#117): a run of a
-// voice's offer is one of no such offer there, while the site runs it.
-func TestTheAgentAPIRunsNoVoiceYet(t *testing.T) {
-	r := jobRig(t)
-	const voice = "openrouter:elevenlabs/eleven-v3"
-	r.store.offers[voice] = catalog.Model{ID: "elevenlabs/eleven-v3", Kind: catalog.Speech, Name: "Eleven v3",
-		Offers: []catalog.Offer{{ID: voice, ModelID: "elevenlabs/eleven-v3", Provider: catalog.OpenRouter, Kind: catalog.Speech,
-			Params: map[string]catalog.Param{"voice": {Type: catalog.Enum, Values: []any{"rachel"}}}}}}
-	req := httptest.NewRequest(http.MethodPost, "/api/agent/v1/runs", nil)
-	_, refusal, err := r.api.PrepareRun(req, alice, []RunSpec{{Offer: voice, Prompt: "Hello there.", Settings: map[string]any{"voice": "rachel"}}})
-	if err != nil || refusal == nil || refusal.code != codeUnknownOffer {
-		t.Errorf("a voice through the agent API: %v, %v", refusal, err)
-	}
-	if _, refusal, err := r.api.PrepareRun(req, alice, []RunSpec{{Offer: testOffer, Prompt: "a fox"}}); err != nil || refusal != nil {
-		t.Errorf("an image through the agent API: %v, %v", refusal, err)
 	}
 }

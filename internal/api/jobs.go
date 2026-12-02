@@ -271,7 +271,7 @@ func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *con
 	if aerr := checkGIF(offer, settings); aerr != nil {
 		return prepared{}, aerr, nil
 	}
-	if aerr := checkSpeech(m, offer, req.Prompt, settings); aerr != nil {
+	if aerr := checkSpeech(m, offer, req.Prompt, settings, req.CustomVoice != 0); aerr != nil {
 		return prepared{}, aerr, nil
 	}
 	p := prepared{m: m, offer: offer, inputs: inputs, source: source}
@@ -651,13 +651,14 @@ func checkGIF(offer catalog.Offer, settings map[string]any) *apiError {
 // the request's time, and a setting the offer cannot go without that the run
 // leaves out (catalog.Param.Required: Gemini's voice), which the worker
 // would otherwise refuse after the job was made. A required setting is
-// checked on any kind, though only voices have one.
-func checkSpeech(m catalog.Model, offer catalog.Offer, prompt string, settings map[string]any) *apiError {
+// checked on any kind, though only voices have one. A run that speaks with a
+// voice the person keeps (ownVoice) needs none of the model's.
+func checkSpeech(m catalog.Model, offer catalog.Offer, prompt string, settings map[string]any, ownVoice bool) *apiError {
 	if limit := catalog.TextLimit(m, offer); limit > 0 && utf8.RuneCountInString(prompt) > limit {
 		return badRequest("prompt", fmt.Sprintf("%s takes a text of up to %d characters", offer.ID, limit)).with("limit", limit)
 	}
 	for _, name := range slices.Sorted(maps.Keys(offer.Params)) {
-		if !offer.Params[name].Required {
+		if !offer.Params[name].Required || (ownVoice && name == "voice") {
 			continue
 		}
 		if v, set := settings[name]; !set || v == nil || v == "" {
@@ -672,6 +673,9 @@ func knownSetting(m catalog.Model, offer catalog.Offer, name string) bool {
 		return true
 	}
 	if m.Kind == catalog.Video && name == framesSetting {
+		return true
+	}
+	if name == catalog.LanguageParam && catalog.TakesLanguage(m, offer) {
 		return true
 	}
 	for _, r := range offer.Routes {

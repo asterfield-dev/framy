@@ -344,6 +344,14 @@ func (f *fake) planOf(req agentapi.RunRequest, model string) (agentapi.Plan, *ag
 		Payer:    agentapi.Payer{Source: "openrouter", Offer: "openrouter:" + card.ID, Last4: "x7Qk", Why: "the cheapest of your keys with every field this run asks for"},
 		Estimate: *card.Price, Fields: []agentapi.ResolvedField{},
 	}
+	if kind == agentapi.KindSpeech && (req.CustomVoice != 0 || slices.ContainsFunc(req.Inputs, func(in agentapi.Input) bool {
+		if in.Meta != nil {
+			return strings.HasPrefix(in.Meta.ContentType, "audio/")
+		}
+		return strings.HasPrefix(f.runs.files[in.File].contentType, "audio/")
+	})) {
+		p.Consent = &agentapi.ConsentWording{ConsentVersion: consentVersion, ConsentText: consentText}
+	}
 	for _, cf := range card.Fields {
 		v, ok := req.Fields[cf.Name]
 		switch {

@@ -58,7 +58,7 @@ func (s RunSpec) item() quoteItem {
 	if s.Free {
 		pay = payFree
 	}
-	return quoteItem{Offer: s.Offer, Pay: pay, Prompt: s.Prompt, Settings: s.Settings, Inputs: s.Inputs, Files: s.Files, Continues: s.Continues}
+	return quoteItem{Offer: s.Offer, Pay: pay, Prompt: s.Prompt, Settings: s.Settings, Inputs: s.Inputs, Files: s.Files, Continues: s.Continues, CustomVoice: s.CustomVoice}
 }
 
 // FileMeta is what a client read of a file before uploading it.
@@ -236,6 +236,25 @@ func (a *API) Press(ctx context.Context, user, id int64) ([]State, error) {
 	return a.data.Batch(ctx, user, id)
 }
 
+// KeptVoice is the provider of a voice the person keeps, which a run names
+// as custom_voice, or the refusal of one that is not theirs or has expired,
+// as GET /api/voices no longer lists it.
+func (a *API) KeptVoice(ctx context.Context, user, id int64) (string, *Refusal, error) {
+	if a.cfg.Voices == nil {
+		return "", voicesOff(), nil
+	}
+	list, err := a.cfg.Voices.List(ctx, user)
+	if err != nil {
+		return "", nil, err
+	}
+	for _, v := range list {
+		if v.ID == id {
+			return v.Provider, nil, nil
+		}
+	}
+	return "", newError(http.StatusNotFound, codeVoiceNotFound, "no such voice of yours, or it expired"), nil
+}
+
 // ContinuationOf is a job of the person's as a run that goes on from it
 // sees it: ErrNotFound for anyone else's.
 func (a *API) ContinuationOf(ctx context.Context, user, id int64) (Continuation, error) {
@@ -279,12 +298,6 @@ func (a *API) PrepareRun(r *http.Request, user int64, specs []RunSpec) ([]Prepar
 		p, aerr, err := a.prepare(r, user, req, conns)
 		if err != nil || aerr != nil {
 			return nil, aerr, err
-		}
-		if p.offer.Kind == catalog.Speech && !a.cfg.VoiceRuns {
-			// The agent API runs no voice until the CLI shows them (#117,
-			// Config.VoiceRuns): until then a voice's offer is one it does
-			// not offer. The site runs them (#116).
-			return nil, newError(http.StatusUnprocessableEntity, codeUnknownOffer, "no such offer, or it is not offered now"), nil
 		}
 		out[i] = Prepared{p}
 	}

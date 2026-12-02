@@ -185,6 +185,9 @@ func sample(f OfferField) []any {
 	case Range, Integer:
 		return []any{*f.Min, *f.Max}
 	case Text:
+		if f.Name == LanguageParam {
+			return []any{"en"}
+		}
 		return []any{"blurry hands"}
 	}
 	return nil
@@ -211,6 +214,12 @@ func TestFieldsGoToSettingsAndBack(t *testing.T) {
 			}
 			for _, w := range sample(f) {
 				fields := map[string]any{f.Name: w}
+				// A run needs every required field, whichever it tries.
+				for _, g := range om.Fields {
+					if g.Required && g.Name != f.Name {
+						fields[g.Name] = sample(g)[0]
+					}
+				}
 				if len(f.Only) > 0 {
 					for other, values := range f.Only {
 						fields[other] = values[0]
@@ -222,7 +231,7 @@ func TestFieldsGoToSettingsAndBack(t *testing.T) {
 					continue
 				}
 				for name := range s {
-					if _, ok := offerParams(of)[name]; !ok {
+					if _, ok := offerParams(of)[name]; !ok && !(name == LanguageParam && TakesLanguage(m, of)) {
 						t.Errorf("%s: %s=%v sets %s, which the offer does not have", of.ID, f.Name, w, name)
 					}
 				}

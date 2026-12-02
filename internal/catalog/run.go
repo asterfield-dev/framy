@@ -131,6 +131,9 @@ type Run struct {
 	// Free is the plan of the offer when the free allowance pays, nil when
 	// a key does.
 	Free FreePlan
+	// OwnVoice: a voice run speaks with a voice the person keeps
+	// (RunFiles.OwnVoice).
+	OwnVoice bool
 }
 
 // ResolvedField is one field of a resolved run, with where its value came
@@ -227,7 +230,7 @@ func (v Vocabulary) Resolve(models []Model, m Model, of Offer, run Run) (Resolve
 	if err != nil {
 		return Resolved{}, err
 	}
-	settings, err := v.Settings(m, of, fields, RunFiles{Roles: roles, Shape: out.Shape})
+	settings, err := v.Settings(m, of, fields, RunFiles{Roles: roles, Shape: out.Shape, OwnVoice: run.OwnVoice})
 	if err != nil {
 		return Resolved{}, err
 	}

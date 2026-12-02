@@ -70,23 +70,44 @@ var kokoro = map[byte]string{'a': "en", 'b': "en", 'e': "es", 'f': "fr", 'h': "h
 // locale is the start of a Microsoft MAI voice id: de-DE-Klaus:MAI-Voice-2.1.
 var locale = regexp.MustCompile(`^([a-z]{2,3})-[A-Z]{2}-`)
 
-// LanguageOf is the language a voice speaks, where its id says so: a MAI
-// voice's locale, a Kokoro voice's first letter. Every other voice reads
+// voxtral names the language of a Voxtral preset by the start of its id
+// (en_paul_happy, gb_oliver_sad, fr_marie_neutral); the voice_N ids say none.
+var voxtral = map[string]string{"en": "en", "gb": "en", "fr": "fr"}
+
+// VoiceLanguage is the language a voice speaks, where its id says so: a MAI
+// voice's locale, a Kokoro voice's first letter, the end of a Deepgram id
+// (aura-2-thalia-en), the start of a Voxtral preset's; "" for every other
+// voice.
+func VoiceLanguage(model, voice string) string {
+	switch {
+	case strings.HasPrefix(model, "microsoft/"):
+		if m := locale.FindStringSubmatch(voice); m != nil {
+			return m[1]
+		}
+	case model == "hexgrad/kokoro-82m":
+		if len(voice) >= 3 && voice[2:3] == "_" {
+			return kokoro[voice[0]]
+		}
+	case strings.HasPrefix(model, "deepgram/"):
+		if i := strings.LastIndexByte(voice, '-'); i >= 0 && len(voice)-i == 3 {
+			if _, ok := Lines[voice[i+1:]]; ok {
+				return voice[i+1:]
+			}
+		}
+	case strings.HasPrefix(model, "mistralai/"):
+		prefix, _, _ := strings.Cut(voice, "_")
+		return voxtral[prefix]
+	}
+	return ""
+}
+
+// LanguageOf is the language of the line a voice's sample reads: the voice's
+// own where its id says it (VoiceLanguage) and framy has a line in it, else
 // English, the language every model has a voice for; a model whose voices
 // each speak their own language and whose ids do not say which would be read
 // by an English line, which is the plan's one guess (docs/design.md).
 func LanguageOf(model, voice string) string {
-	lang := "en"
-	switch {
-	case strings.HasPrefix(model, "microsoft/"):
-		if m := locale.FindStringSubmatch(voice); m != nil {
-			lang = m[1]
-		}
-	case model == "hexgrad/kokoro-82m":
-		if len(voice) >= 3 && voice[2:3] == "_" {
-			lang = kokoro[voice[0]]
-		}
-	}
+	lang := VoiceLanguage(model, voice)
 	if _, ok := Lines[lang]; !ok {
 		return "en"
 	}

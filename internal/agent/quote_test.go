@@ -788,11 +788,9 @@ func TestCardPriceIsQuotePrice(t *testing.T) {
 	}
 	compared := 0
 	for _, vw := range c.views {
-		prompt := imagePrompt
-		if vw.m.Kind == catalog.Video {
-			prompt = videoPrompt
-		}
+		prompt := samplePrompt(vw.m.Kind)
 		quote := func(o offerView, fields map[string]any, extra ...catalog.RunFile) agentapi.Estimate {
+			fields = withRequired(o.om, fields, nil)
 			req := agentapi.RunRequest{Model: vw.m.ID, Prompt: prompt, Pay: o.source, Fields: fields}
 			for _, f := range append(catalog.Needed(vw.m, o.of), extra...) {
 				req.Inputs = append(req.Inputs, agentapi.Input{Role: f.Role, Meta: meta(f)})

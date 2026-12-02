@@ -146,6 +146,18 @@ func speechFor(j jobs.Job) (speechPlan, error) {
 	return p, nil
 }
 
+// Dialogue says whether text reads as the script of two speakers, as a run
+// with a second voice takes it: what the adapter would refuse, said before a
+// price is given.
+func Dialogue(text string) error {
+	_, err := script(text, "")
+	var je *jobs.Error
+	if errors.As(err, &je) {
+		return je.Err
+	}
+	return err
+}
+
 // script reads a two-speaker text into turns. Each line that starts with
 // "Name:" begins a turn; a line without a name goes on with the turn before
 // it. The first speaker to talk is the one of voice, the second of

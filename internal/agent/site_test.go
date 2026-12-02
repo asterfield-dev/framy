@@ -26,6 +26,7 @@ import (
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/storage"
+	"github.com/asterfield-dev/framy/internal/voices"
 	"github.com/asterfield-dev/framy/internal/web"
 )
 
@@ -387,6 +388,14 @@ func (a *siteAllowance) Check(_ context.Context, adm jobs.Admission) error {
 	return nil
 }
 
+// siteVoices are the voices the person keeps.
+type siteVoices struct {
+	api.Voices
+	list []voices.Voice
+}
+
+func (v *siteVoices) List(context.Context, int64) ([]voices.Voice, error) { return v.list, nil }
+
 // world is the agent API and the site's API on one server, for person 7.
 type world struct {
 	t     *testing.T
@@ -397,6 +406,7 @@ type world struct {
 	data  *siteData
 	keys  *siteKeys
 	allow *siteAllowance
+	kept  *siteVoices
 	store *siteStore
 	// links counts the reads of presigned links.
 	links *atomic.Int64
@@ -414,9 +424,10 @@ func newWorld(t *testing.T) *world {
 		Videos: free.Meter{Limit: free.VideosPerWindow, Window: free.VideoWindow},
 	}}
 	w.queue = &siteQueue{data: w.data}
+	w.kept = &siteVoices{}
 	cfg := api.WithData(api.Config{
 		Queue: w.queue, Store: w.store, Keys: w.keys, Allowance: w.allow, Person: person, Links: siteLinks{calls: w.links},
-		Revoke: func(context.Context, int64) error { return nil },
+		Revoke: func(context.Context, int64) error { return nil }, Voices: w.kept,
 	}, w.data)
 	var err error
 	if w.jobs, err = api.New(cfg); err != nil {

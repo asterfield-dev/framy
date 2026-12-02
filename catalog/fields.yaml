@@ -109,11 +109,11 @@ fields:
 
   - name: format
     flag: --format
-    kinds: [image]
+    kinds: [image, speech]
     type: enum
-    values: [png, jpeg, webp, svg, gif]
-    meaning: The file type of the result.
-    params: [output_format]
+    values: [png, jpeg, webp, svg, gif, mp3, wav]
+    meaning: The file type of the result. A voice comes as mp3 or wav, as the model makes it.
+    params: [output_format, response_format]
 
   - name: compression
     flag: --compression
@@ -210,6 +210,47 @@ fields:
     type: boolean
     fast_mode: true
     meaning: Run the model's faster mode, at its own price, where it has one.
+
+  # Voices (docs/design.md, Voice). The text of a voice run is its prompt.
+  # A model whose voices are listed takes one of them; Fish takes a voice's
+  # id as text.
+  - name: voice
+    flag: --voice
+    kinds: [speech]
+    type: text
+    meaning: Whose voice reads the text. framy voices lists a model's voices and fetches a sample of one.
+    params: [voice]
+
+  - name: second_voice
+    flag: --second-voice
+    kinds: [speech]
+    type: text
+    meaning: The voice of a second speaker. It makes the run a dialogue, whose text is a script with a line Name, a colon and the words for each turn.
+    params: [second_voice]
+
+  # Not a parameter of every offer that takes it: a model that takes the
+  # language from a setting of the request gets one (TakesLanguage).
+  - name: language
+    flag: --language
+    kinds: [speech]
+    type: text
+    meaning: The language the voice reads in, as a BCP 47 tag such as en, uk or pt-BR. A model without the field hears the language in the words or the voice.
+    params: [language]
+
+  - name: speed
+    flag: --speed
+    kinds: [speech]
+    type: range
+    unit: times
+    meaning: How fast the voice speaks, where 1 is its own pace.
+    params: [speed]
+
+  - name: direction
+    flag: --direction
+    kinds: [speech]
+    type: text
+    meaning: How to say the text, in words, such as whispered urgently.
+    params: [instructions]
 
 roles:
   - name: ref

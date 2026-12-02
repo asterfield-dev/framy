@@ -88,6 +88,12 @@ const (
 	FieldUpscale     = "upscale"
 	FieldCreativity  = "creativity"
 	FieldFast        = "fast"
+	// Fields of a voice run. The text it reads is the run's prompt.
+	FieldVoice       = "voice"
+	FieldSecondVoice = "second_voice"
+	FieldLanguage    = "language"
+	FieldSpeed       = "speed"
+	FieldDirection   = "direction"
 )
 
 // Roles of the inputs of a run, each a flag of the CLI that takes a file.
@@ -137,6 +143,8 @@ const (
 const (
 	KindImage = "image"
 	KindVideo = "video"
+	// KindSpeech is a voice read from a text. It takes no files.
+	KindSpeech = "speech"
 )
 
 // Kinds of an estimate, as the site's quote has them.
@@ -417,7 +425,7 @@ var exitCodes = map[string]int{
 	"unsupported_type":     ExitRefused,
 	"video_too_long":       ExitRefused,
 	ErrWrongInputs:         ExitRefused,
-	"voice_consent":        ExitPerson,
+	ErrVoiceConsent:        ExitPerson,
 	"voice_in_use":         ExitRefused,
 	"voice_limit":          ExitRefused,
 	"voice_not_found":      ExitUsage,
@@ -1053,6 +1061,26 @@ type Card struct {
 	// map yet, by the provider's name; a run cannot set them.
 	Unmapped []string `json:"unmapped,omitempty"`
 	Example  string   `json:"example"`
+	// Speaking, on a voice model, is what it speaks and how much text one
+	// run takes.
+	Speaking *CardSpeaking `json:"speaking,omitempty"`
+}
+
+// CardSpeaking is what a voice model's card says beside its fields.
+type CardSpeaking struct {
+	// LibraryVoices: the voice field takes an id of the maker's library
+	// that framy offers, those framy voices lists, and no other.
+	LibraryVoices bool `json:"library_voices,omitempty"`
+	// MaxChars is the longest text one run takes, in characters (Unicode
+	// code points); a longer one is bad_value on prompt.
+	MaxChars int `json:"max_chars"`
+	// Languages are those the model speaks, as BCP 47 primary language
+	// subtags, where the maker publishes a list.
+	Languages []string `json:"languages,omitempty"`
+	// LanguageFrom is how the model takes the language: text (it hears it
+	// in the words), voice (each voice speaks its own) or setting (the
+	// field language names it).
+	LanguageFrom string `json:"language_from,omitempty"`
 }
 
 // PaySource is one way to pay for a model.
@@ -1111,6 +1139,9 @@ type CardField struct {
 	Only map[string][]any `json:"only,omitempty"`
 	// Sources lists the payers whose offer has the field, when not all do.
 	Sources []string `json:"sources,omitempty"`
+	// Required says every offer that has the field refuses a run without
+	// it, as a voice model's voice.
+	Required bool `json:"required,omitempty"`
 }
 
 // Input is one file of a run in a role: a file id of the person's (an
@@ -1190,7 +1221,7 @@ type RunRequest struct {
 	VoiceConsent string `json:"voice_consent,omitempty"`
 }
 
-// Voices (docs/agents.md, Voices): the voices a person keeps at a provider,
+// Voices (docs/agents.md, Kept voices): the voices a person keeps at a provider,
 // which a voice run names as custom_voice, and the word a person gives that
 // a voice is theirs or that they may use it.
 
@@ -1327,6 +1358,24 @@ type Plan struct {
 	Refusal *Error `json:"refusal,omitempty"`
 	// CardVersion is the model's card version this plan was made against.
 	CardVersion string `json:"card_version"`
+	// Consent is there when the run speaks with a voice that is not the
+	// model's own, cloned from a sound among its inputs or kept by the
+	// person (custom_voice): POST runs then needs voice_consent, sent once
+	// the person confirmed this wording.
+	Consent *ConsentWording `json:"consent,omitempty"`
+}
+
+// ErrVoiceConsent: a voice run that speaks with a voice that is not the
+// model's own came without the person's word, or with the word for an older
+// wording; consent_version and consent_text say what to show and send.
+const ErrVoiceConsent = "voice_consent"
+
+// ConsentWording is what a person confirms before a voice that is not a
+// model's own is used: the wording in English, and the version a run sends
+// as voice_consent once they did.
+type ConsentWording struct {
+	ConsentVersion string `json:"consent_version"`
+	ConsentText    string `json:"consent_text"`
 }
 
 // Quote is the answer of POST quote.

@@ -146,6 +146,14 @@ func writeCardText(w io.Writer, c *agentapi.Card) {
 	}
 	writeTable(w, rows)
 
+	if s := c.Speaking; s != nil {
+		fmt.Fprintln(w, "\nspeaking")
+		fmt.Fprintf(w, "  a run reads at most %d characters\n", s.MaxChars)
+		if len(s.Languages) > 0 {
+			fmt.Fprintf(w, "  languages: %s\n", strings.Join(s.Languages, ", "))
+		}
+	}
+
 	fmt.Fprintln(w, "\nfields")
 	if len(c.Fields) == 0 {
 		fmt.Fprintln(w, "  none")
@@ -196,7 +204,11 @@ func writeCardField(w io.Writer, f agentapi.CardField) {
 	}
 	fmt.Fprintf(w, "  %s  %s\n", flagOf(f.Name), values)
 	var notes []string
-	notes = append(notes, defaultText(f))
+	if f.Required {
+		notes = append(notes, "required")
+	} else {
+		notes = append(notes, defaultText(f))
+	}
 	if f.Pricing {
 		notes = append(notes, "changes the price")
 	}

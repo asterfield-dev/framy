@@ -10,6 +10,7 @@ package catalogtest
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -147,7 +148,8 @@ func Runs(v catalog.Vocabulary, m catalog.Model, of catalog.Offer) []Case {
 	om := v.Map(m, of)
 	base := catalog.Needed(m, of)
 	with := func(name string, fields map[string]any, extra ...catalog.RunFile) Case {
-		return Case{Name: name, Run: catalog.Run{Fields: fields, Files: append(slices.Clone(base), extra...)}}
+		files := append(slices.Clone(base), extra...)
+		return Case{Name: name, Run: catalog.Run{Fields: required(om, fields, files), Files: files}}
 	}
 	out := []Case{with("defaults", nil)}
 	for _, f := range om.Fields {
@@ -220,11 +222,31 @@ func Pairs(v catalog.Vocabulary, m catalog.Model, of catalog.Offer) []Case {
 					fields := map[string]any{f.Name: x, g.Name: y}
 					out = append(out, Case{
 						Name: f.Name + "=" + text(x) + " " + g.Name + "=" + text(y),
-						Run:  catalog.Run{Fields: fields, Files: slices.Clone(base)},
+						Run:  catalog.Run{Fields: required(om, fields, base), Files: slices.Clone(base)},
 					})
 				}
 			}
 		}
+	}
+	return out
+}
+
+// required is fields with the first value of each field a run of the offer
+// must set (a voice's voice) and this one leaves. A run with a ref needs
+// none: a voice's recording or picture stands for its voice.
+func required(om catalog.OfferFields, fields map[string]any, files []catalog.RunFile) map[string]any {
+	out := maps.Clone(fields)
+	if slices.ContainsFunc(files, func(f catalog.RunFile) bool { return f.Role == catalog.RoleRef }) {
+		return out
+	}
+	for _, f := range om.Fields {
+		if !f.Required || out[f.Name] != nil {
+			continue
+		}
+		if out == nil {
+			out = map[string]any{}
+		}
+		out[f.Name] = valuesOf(f)[0]
 	}
 	return out
 }
@@ -238,6 +260,9 @@ func valuesOf(f catalog.OfferField) []any {
 	case catalog.Range, catalog.Integer:
 		return []any{*f.Min, *f.Max}
 	case catalog.Text:
+		if f.Name == catalog.LanguageParam {
+			return []any{"en"}
+		}
 		return []any{"blurry, low quality"}
 	}
 	return nil
@@ -275,6 +300,10 @@ func Job(r catalog.Resolved, run catalog.Run, i int) jobs.Job {
 	prompt := "a red fox in fresh snow at dawn"
 	if r.Model.Kind == catalog.Video {
 		prompt = "a red fox trots through fresh snow at dawn, the camera follows"
+	}
+	if run.Fields[catalog.SecondVoiceParam] != nil {
+		// A second voice reads a dialogue.
+		prompt = "Ann: a red fox in fresh snow\nBen: at dawn"
 	}
 	j := jobs.Job{
 		ID: 1, UserID: 7, OfferID: r.Offer.ID, ModelID: r.Model.ID, Provider: r.Offer.Provider, Kind: r.Model.Kind,
