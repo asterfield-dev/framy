@@ -245,6 +245,12 @@ func (a *API) voiceOf(r *http.Request, user int64, req createRequest, offer cata
 		}
 		return nil
 	}
+	if len(inputs) > 0 && n.Settings["voice"] != nil {
+		// A clip or a picture sent with a voice run is the voice (HeyGen,
+		// Fish, Qwen, Seed Audio), and those refuse one of their own beside
+		// it (catalog.Vocabulary.Settings refuses the same for the agent API).
+		return badRequest("settings.voice", "a run that speaks from a reference names no voice of the model's")
+	}
 	clones := false
 	for _, in := range inputs {
 		if strings.HasPrefix(in.ContentType, "audio/") {

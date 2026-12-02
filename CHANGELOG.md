@@ -26,9 +26,11 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   to". A voice plays on the stage, in the library (a Voices filter) and in
   the viewer, with its text, its length and the download. A setting can
   now be required: a Gemini run with no voice is refused at creation with
-  400, not in the worker. The free allowance makes no voice. The bot
-  and the chats stay without voices. Kept and cloned voices (#114) are not
-  on the site yet. No migration.
+  400, not in the worker, and so are a Gemini script that is no dialogue
+  and a voice of the model's beside a picture or a clip that is the
+  voice. The free allowance makes no voice. The bot and the chats stay
+  without voices, and a voice made on the site is not sent to the DM.
+  Kept and cloned voices (#114) are not on the site yet. No migration.
 
 - **Voices in the CLI and the agent API (#117).** `framy speech "<text>"
   --model <id> --voice <voice>` reads a text aloud: the price and the payer

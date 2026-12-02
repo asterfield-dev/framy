@@ -852,7 +852,8 @@ func TestTheSiteRunsVoices(t *testing.T) {
 	const gemini = "gemini:gemini-3.8-flash-tts"
 	r.store.offers[gemini] = catalog.Model{ID: "google/gemini-3.8-flash-tts", Kind: catalog.Speech, Name: "Gemini 3.8 Flash TTS",
 		Offers: []catalog.Offer{{ID: gemini, ModelID: "google/gemini-3.8-flash-tts", Provider: catalog.Gemini, Kind: catalog.Speech,
-			Params: map[string]catalog.Param{"voice": {Type: catalog.Enum, Values: []any{"Kore", "Puck"}, Required: true}}}}}
+			Params: map[string]catalog.Param{"voice": {Type: catalog.Enum, Values: []any{"Kore", "Puck"}, Required: true},
+				"second_voice": {Type: catalog.Enum, Values: []any{"Kore", "Puck"}}}}}}
 	r.conns.list = append(r.conns.list, keys.Connection{Provider: catalog.Gemini, Status: keys.Valid})
 
 	resp := r.do(0, http.MethodGet, "/api/catalog", nil)
@@ -900,6 +901,13 @@ func TestTheSiteRunsVoices(t *testing.T) {
 	}
 	if resp, m := run(gemini, "key", "Hello there.", `{"voice":"Kore"}`); resp.StatusCode != http.StatusAccepted {
 		t.Errorf("Gemini with a voice: %d %v", resp.StatusCode, m)
+	}
+	calls++
+	if resp, m := run(gemini, "key", "Hello there.", `{"voice":"Kore","second_voice":"Puck"}`); resp.StatusCode != http.StatusBadRequest || m["field"] != "prompt" {
+		t.Errorf("two voices on a text that is no dialogue: %d %v", resp.StatusCode, m)
+	}
+	if resp, m := run(gemini, "key", "Joe: Hello there.\nJane: Hi.", `{"voice":"Kore","second_voice":"Puck"}`); resp.StatusCode != http.StatusAccepted {
+		t.Errorf("a dialogue: %d %v", resp.StatusCode, m)
 	}
 	calls++
 	if resp, m := run(voice, "free", "Hello there.", `{"voice":"rachel"}`); resp.StatusCode != http.StatusUnprocessableEntity || m["error"] != "not_free" {
