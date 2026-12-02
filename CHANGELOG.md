@@ -78,6 +78,22 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - A job can hold a voice: its text, voice, language and format, in a River
   queue of its own (`openrouter_speech`), and its result is kept in R2 as a
   sound of the type its bytes say, with no thumbnail.
+- **Gemini 3.8 TTS at AI Studio (#112).** Flash and Flash-Lite are offered
+  on a person's own Gemini key, beside OpenRouter's offer of the same model,
+  through the Interactions API. One voice of Google's 30, or a dialogue of
+  two (`second_voice`, the text a script with a line `Name: words` for each
+  turn, and `Name (how to say it): words` or `Name [how to say it]: words`
+  for the style of one turn; a colon not followed by a space, as in a time or
+  a link, and a start of more than three words are words, not a speaker; a
+  name in another case is the same speaker), and a style in words
+  (`instructions`). The sound is kept as a WAV, and raw PCM
+  is given a header. The cost after the run is the tokens Google reports,
+  text in and audio out, at the catalog's rates; with no usage the job
+  keeps its estimate. A key's trouble reads as it does for pictures: no
+  billing, a spent balance, a wrong key. Google doubles every 3.8 price on
+  1 January 2027, and the catalog's rates are today's: they are to be
+  changed by hand on that day (#128; a test fails from then on while they
+  stand). Nothing offers a voice to a person yet.
 
 ### Migrations
 

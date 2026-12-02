@@ -107,6 +107,10 @@ const (
 	// Google documents no such code; framy names a finished video run that
 	// holds only words so.
 	ReasonNoVideo = "NO_VIDEO"
+	// ReasonNoAudio: the model answered in text instead of speaking. Google
+	// documents no such code either; framy names a finished voice run that
+	// holds only words so.
+	ReasonNoAudio = "NO_AUDIO"
 
 	// maxText bounds the model's words kept in a refusal: a job row holds
 	// 2,000 characters of error.
@@ -165,7 +169,7 @@ var declined = map[string]bool{
 	"SPII": true, "BLOCKLIST": true, "IMAGE_SAFETY": true, "IMAGE_PROHIBITED_CONTENT": true,
 	"IMAGE_RECITATION": true, "IMAGE_OTHER": true, "CONTENT_BLOCKED": true,
 	"VIDEO_SAFETY": true, "VIDEO_PROHIBITED_CONTENT": true, "VIDEO_RECITATION": true, "VIDEO_OTHER": true,
-	ReasonNoImage: true, ReasonNoVideo: true, "OTHER": true,
+	ReasonNoImage: true, ReasonNoVideo: true, ReasonNoAudio: true, "OTHER": true,
 }
 
 // errorBody is the error object of an answer. The Interactions API writes
@@ -367,10 +371,15 @@ func (e *APIError) keyError(class jobs.Class, status string) *jobs.Error {
 	return &jobs.Error{Class: class, Err: &KeyError{Status: status, HTTPStatus: e.Status, Code: e.Code, Message: e.Message}}
 }
 
+// isNone: the reason is the model's words in place of the result.
+func isNone(reason string) bool {
+	return reason == ReasonNoImage || reason == ReasonNoVideo || reason == ReasonNoAudio
+}
+
 // stageFor says where a refusal code stops a run: the image and video codes
 // are the output's, the rest do not say.
 func stageFor(reason string) string {
-	if strings.HasPrefix(reason, "IMAGE_") || strings.HasPrefix(reason, "VIDEO_") || reason == ReasonNoImage || reason == ReasonNoVideo {
+	if strings.HasPrefix(reason, "IMAGE_") || strings.HasPrefix(reason, "VIDEO_") || isNone(reason) {
 		return stageResult
 	}
 	return ""

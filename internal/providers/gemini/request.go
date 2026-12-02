@@ -346,6 +346,9 @@ func accepts(p catalog.Param, v any) bool {
 	case catalog.Boolean:
 		_, ok := v.(bool)
 		return ok
+	case catalog.Text:
+		_, ok := v.(string)
+		return ok
 	}
 	return false
 }
