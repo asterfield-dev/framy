@@ -22,8 +22,9 @@ import (
 )
 
 // fake is a framy server with the routes of the contract the CLI uses:
-// meta, the device flow, logout and status, and the discovery routes of
-// fake_agent_test.go (fields, models, a card, quote).
+// meta, the device flow, logout and status, the discovery routes of
+// fake_agent_test.go (fields, models, a card, quote), and the runs and
+// uploads of fake_runs_test.go.
 type fake struct {
 	t   *testing.T
 	srv *httptest.Server
@@ -41,6 +42,7 @@ type fake struct {
 	logoutStatus int
 	status       agentapi.Status
 	cat          *fakeCatalog
+	runs         *fakeRuns
 	// noStatus answers GET status with the mux's 404.
 	noStatus bool
 
@@ -69,6 +71,7 @@ func newFake(t *testing.T) *fake {
 		tokens:  map[string]bool{},
 		arrived: make(chan struct{}, 8),
 		cat:     newFakeCatalog(),
+		runs:    newFakeRuns(),
 		status: agentapi.Status{
 			UserID: 42, Name: "Ada", Pay: "auto",
 			FreeImages: agentapi.Meter{Used: 2, Limit: 5, Left: 3, WindowSeconds: 86400},
@@ -124,6 +127,7 @@ func newFake(t *testing.T) *fake {
 	mux.HandleFunc("GET /api/agent/v1/models", f.handleModels)
 	mux.HandleFunc("GET /api/agent/v1/models/{id...}", f.handleCard)
 	mux.HandleFunc("POST /api/agent/v1/quote", f.handleQuote)
+	f.routeRuns(mux)
 	// The gate of the server: a token outside agentapi.CLIRoutes is 403
 	// not_for_agents, and in a test the CLI's bug.
 	gate := http.NewServeMux()

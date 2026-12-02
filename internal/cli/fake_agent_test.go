@@ -297,38 +297,7 @@ func (f *fake) handleQuote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.cat.quotes = append(f.cat.quotes, req)
-	plan := func(model string) (agentapi.Plan, *agentapi.Error) {
-		card := f.cat.lookup(model)
-		if card == nil {
-			return agentapi.Plan{}, &agentapi.Error{Code: agentapi.ErrUnknownModel, Message: "no model " + model}
-		}
-		kind := req.Kind
-		if kind == "" {
-			kind = card.Kind
-		}
-		p := agentapi.Plan{
-			Model: card.ID, Kind: kind, Inputs: req.Inputs, Count: 1, Jobs: 1, CardVersion: card.CardVersion,
-			Payer:    agentapi.Payer{Source: "openrouter", Offer: "openrouter:" + card.ID, Last4: "x7Qk", Why: "the cheapest of your keys with every field this run asks for"},
-			Estimate: *card.Price, Fields: []agentapi.ResolvedField{},
-		}
-		for _, cf := range card.Fields {
-			v, ok := req.Fields[cf.Name]
-			switch {
-			case ok:
-				p.Fields = append(p.Fields, agentapi.ResolvedField{Name: cf.Name, Value: v, SetBy: "you"})
-			case cf.DefaultFrom == "provider":
-				p.Unused = append(p.Unused, cf.Name)
-			default:
-				p.Fields = append(p.Fields, agentapi.ResolvedField{Name: cf.Name, Value: cf.Default, SetBy: cf.DefaultFrom})
-			}
-		}
-		for name := range req.Fields {
-			if !c.lenient && !slices.ContainsFunc(card.Fields, func(cf agentapi.CardField) bool { return cf.Name == name }) {
-				return p, &agentapi.Error{Code: agentapi.ErrUnsupportedField, Field: name, Message: card.ID + " has no field " + name}
-			}
-		}
-		return p, nil
-	}
+	plan := func(model string) (agentapi.Plan, *agentapi.Error) { return f.planOf(req.RunRequest, model) }
 	main, refusal := plan(req.Model)
 	if refusal != nil {
 		status := http.StatusBadRequest
@@ -353,4 +322,46 @@ func (f *fake) handleQuote(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	reply(w, http.StatusOK, out)
+}
+
+// planOf is the plan of req on model, as the quote and POST runs make
+// it: each field given as set by the agent, the rest from the card, the
+// payer openrouter, and the price from the card; fakeRuns.adjust changes
+// the payer and the price where a test asks. The fake's lock is held.
+func (f *fake) planOf(req agentapi.RunRequest, model string) (agentapi.Plan, *agentapi.Error) {
+	c := f.cat
+	card := c.lookup(model)
+	if card == nil {
+		return agentapi.Plan{}, &agentapi.Error{Code: agentapi.ErrUnknownModel, Message: "no model " + model}
+	}
+	kind := req.Kind
+	if kind == "" {
+		kind = card.Kind
+	}
+	p := agentapi.Plan{
+		Model: card.ID, Kind: kind, Inputs: req.Inputs, Count: 1, Jobs: 1, CardVersion: card.CardVersion,
+		Payer:    agentapi.Payer{Source: "openrouter", Offer: "openrouter:" + card.ID, Last4: "x7Qk", Why: "the cheapest of your keys with every field this run asks for"},
+		Estimate: *card.Price, Fields: []agentapi.ResolvedField{},
+	}
+	for _, cf := range card.Fields {
+		v, ok := req.Fields[cf.Name]
+		switch {
+		case ok:
+			p.Fields = append(p.Fields, agentapi.ResolvedField{Name: cf.Name, Value: v, SetBy: "you"})
+		case cf.DefaultFrom == "provider":
+			p.Unused = append(p.Unused, cf.Name)
+		default:
+			p.Fields = append(p.Fields, agentapi.ResolvedField{Name: cf.Name, Value: cf.Default, SetBy: cf.DefaultFrom})
+		}
+	}
+	for name := range req.Fields {
+		if !c.lenient && !slices.ContainsFunc(card.Fields, func(cf agentapi.CardField) bool { return cf.Name == name }) {
+			return p, &agentapi.Error{Code: agentapi.ErrUnsupportedField, Field: name, Message: card.ID + " has no field " + name}
+		}
+	}
+	if n, ok := req.Fields[agentapi.FieldCount].(float64); ok && n >= 1 {
+		p.Count = int(n)
+	}
+	f.runs.adjust(&p, req)
+	return p, nil
 }

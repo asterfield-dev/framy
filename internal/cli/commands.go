@@ -25,6 +25,8 @@ func init() {
 		modelCmd,
 		pickCmd,
 		quoteCmd,
+		imageCmd,
+		videoCmd,
 		skillCmd,
 		updateCmd,
 		doctorCmd,
