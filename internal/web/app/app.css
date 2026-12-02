@@ -480,6 +480,7 @@ input.search::placeholder {color: var(--muted);}
 .chipbtn .nm > .out {position: absolute; inset-inline-start: 0; top: 0; width: 100%;}
 .chipbtn.set {flex: none;}
 .chipbtn > .lg.o {width: 28px; height: 28px; font-size: 13px;}
+.kindpick {display: none;}
 @media (max-width: 959px) {
   .stage {align-content: center;}
   .composer {position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; grid-template-columns: 84px minmax(0, 1fr); gap: 8px;
@@ -490,6 +491,13 @@ input.search::placeholder {color: var(--muted);}
   .composer > .dtools {grid-column: 2; grid-row: 1; display: flex; gap: var(--gap); min-width: 0;}
   .composer > .seg.kind > button {min-height: 46px; padding: 0;}
   .composer > .seg.kind .t {display: none;}
+  /* Three kinds (Voice beside Image and Video) do not fit the square beside the model as three buttons a
+     finger can press: there the kind is a list of the system's, over the icon of the one chosen. */
+  .composer > .seg.kind:has(> button:nth-child(3)) {display: none;}
+  .composer > .kindpick:not([hidden]) {grid-column: 1; grid-row: 1; position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; background: var(--ink); color: var(--field);}
+  .kindpick .kic {display: flex;}
+  .kindpick > select {position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px;}
+  .kindpick:has(> select:focus-visible) {outline: 2px solid var(--ink); outline-offset: 2px;}
   .composer > .how {display: none;}
   .composer textarea#prompt {min-height: 54px; max-height: 30vh; overflow: auto; padding: 12px 14px; font-size: 18px;}
   /* The tiles scroll sideways in a row of their own; the line about them stands beside the row while
@@ -851,6 +859,8 @@ main.library {display: grid; gap: 18px; padding: 6px 0 calc(48px + env(safe-area
   /* A width of 0 so the field adds nothing to the least the row needs; it grows into the room that is left. */
   .lfind .lsearch {flex: 1 1 0; width: 0; min-width: 120px;}
 }
+/* Four kinds of runs do not fit a phone's row with their words: two rows of two. */
+@media (max-width: 479px) { .libhead .seg {display: grid; grid-template-columns: 1fr 1fr;} }
 .lday {display: grid; gap: 12px;}
 .lday + .lday {margin-top: 10px;}
 .lday > h2 {margin: 0; font-size: 17px; font-weight: 700;}

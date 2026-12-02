@@ -53,6 +53,9 @@ export function mountComposer() {
   // On a phone the kind and the tools share the row over the prompt, the kind first, as Tab goes.
   return h("section", { class: "composer", id: "composer", "aria-label": t("composer.label") },
     h("div", { class: "seg kind", role: "radiogroup", "aria-label": t("kind.label"), id: "kind", "data-seg": "kind", "data-dur": DUR.l }),
+    // Three kinds do not fit the phone's square beside the model: there the kind is the system's own list, over the icon of the one chosen.
+    h("label", { class: "kindpick", id: "kindpick", hidden: true }, h("span", { class: "kic", id: "kindic" }), ic("chevd"),
+      h("select", { id: "kindsel", "aria-label": t("kind.label"), onchange: (e) => setKind(e.target.value) })),
     h("div", { class: "dtools", id: "dtools" }),
     h("div", { id: "pwrap" },
       h("label", { class: "sr", for: "prompt" }, t("prompt.label")),
@@ -189,8 +192,13 @@ function draw() {
   const m = M(), pay = payOf(m);
   // A part picked for a model that takes more than the next one does is picked again.
   if (S.cut && (!clip() || S.cut.seconds > cutLimits().max + 0.005)) S.cut = null;
-  $("#kind").replaceChildren(...KINDS.filter((k) => k !== "speech" || C.byId[S.model.speech]).map((k) => [k, t("kind." + k)]).map(([k, l]) =>
+  const kinds = KINDS.filter((k) => k !== "speech" || C.byId[S.model.speech]);
+  $("#kind").replaceChildren(...kinds.map((k) => [k, t("kind." + k)]).map(([k, l]) =>
     opt({ key: "kind", v: k, on: S.kind === k, title: l, pick: () => setKind(k) }, ic(k), h("span", { class: "t" }, l))));
+  $("#kindpick").hidden = kinds.length < 3;
+  if ($("#kindsel").options.length !== kinds.length) $("#kindsel").replaceChildren(...kinds.map((k) => h("option", { value: k }, t("kind." + k))));
+  $("#kindsel").value = S.kind;
+  $("#kindic").replaceChildren(ic(S.kind));
   const voice = m.kind === "speech";
   // The text of a voice is the run: what was typed is the price's as soon as the composer is drawn.
   if (voice) { S.said = $("#prompt").value.trim(); needSamples(m.id, () => { if (M()?.id === m.id) render(); }); }

@@ -99,12 +99,14 @@ const quietPlay = `
 // voiceHelpers open the composer's voices and its sheet of voices.
 const voiceHelpers = libHelpers + `
 const phone = () => !!document.querySelector("#tchip") && getComputedStyle(document.querySelector("#tchip")).display !== "none" && !!document.querySelector("#tchip").getClientRects().length;
+// On a phone the kind is the system's list (#kindsel), on a desktop the buttons.
 const toVoice = async () => {
-  const k = [...document.querySelectorAll("#kind > button")].find((b) => b.dataset.v === "speech");
-  if (!k) return false;
-  k.click();
+  const sel = document.querySelector("#kindsel"), k = document.querySelector("#kind > button[data-v=speech]");
+  if (vis(document.querySelector("#kindpick"))) { sel.value = "speech"; sel.dispatchEvent(new Event("change", { bubbles: true })); }
+  else if (k && vis(k)) k.click();
+  else return false;
   await wait(700);
-  return true;
+  return document.querySelector("#kind > button[data-v=speech]")?.getAttribute("aria-checked") === "true";
 };
 const voiceField = async () => {
   if (phone() && !document.querySelector("#tune:not([hidden]) .vfield")) { document.querySelector("#tchip").click(); await wait(700); }
@@ -130,7 +132,9 @@ func TestBrowserVoice(t *testing.T) {
 			ctx := browserInit(t, ts.URL, tc.w, tc.h, tc.phone, quietPlay)
 			got := js[map[string]any](t, ctx, voiceHelpers+`
 	const out = {};
+	out.pick = vis(document.querySelector("#kindpick")) === (innerWidth < 960);
 	out.kind = await toVoice();
+	out.pickIcon = !vis(document.querySelector("#kindpick")) || !!document.querySelector("#kindic .ic.speech, #kindic svg.speech");
 	out.model = document.querySelector("#how .mhead, #dtools .chipbtn")?.textContent || "";
 	out.files = !!document.querySelector("#files") && vis(document.querySelector("#files"));
 	out.count = document.querySelector("#pcount")?.textContent || "";
@@ -192,7 +196,7 @@ func TestBrowserVoice(t *testing.T) {
 	out.on = !!v?.querySelector(".vplayer.on");
 	out.viewerWide = wide();
 	return out;`)
-			for k, want := range map[string]any{"kind": true, "files": false, "field": true, "sheet": true, "closed": true, "ready": true,
+			for k, want := range map[string]any{"pick": true, "pickIcon": true, "kind": true, "files": false, "field": true, "sheet": true, "closed": true, "ready": true,
 				"stage": true, "viewer": true, "player": true, "text": true, "download": true, "on": true,
 				"sheetWide": true, "stageWide": true, "libWide": true, "viewerWide": true} {
 				if got[k] != want {
@@ -333,14 +337,14 @@ func TestBrowserVoiceSmooth(t *testing.T) {
 	};
 	const esc = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 	window.__long = [];
-	await step("voice", () => document.querySelector("#kind > button[data-v=speech]").click());
+	await step("voice", () => toVoice());
 	if (phone()) await step("settings", () => document.querySelector("#tchip").click());
 	await step("voices", () => document.querySelector("#how .vfield .vchoose").click(), 1200);
 	await step("sample", () => document.querySelector("#voices .vrow .vplay:not(.none)").click());
 	await step("search", () => { const q = document.querySelector("#vsearch"); q.value = "ch"; q.dispatchEvent(new Event("input", { bubbles: true })); });
 	await step("voice chosen", () => document.querySelector("#voices .vrow .vpick").click());
 	if (phone()) await step("settings closed", esc);
-	await step("image", () => document.querySelector("#kind > button[data-v=image]").click());
+	await step("image", () => { const sel = document.querySelector("#kindsel"); if (vis(document.querySelector("#kindpick"))) { sel.value = "image"; sel.dispatchEvent(new Event("change", { bubbles: true })); } else document.querySelector("#kind > button[data-v=image]").click(); });
 	await step("library", () => document.querySelector("#top .tab[data-v=library]").click(), 1500);
 	await step("library voices", () => document.querySelector("#library [data-seg=lib] [data-v=speech]").click(), 1200);
 	await step("viewer", () => tiles()[0].click(), 1000);

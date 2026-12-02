@@ -228,7 +228,6 @@ function pruneTiles() {
   for (const j of L.jobs) { live.add(j.id); if (j.batch) live.add("b:" + j.batch); }
   for (const k of TILES.keys()) if (!live.has(k)) TILES.delete(k);
 }
-// The bars of a voice's tile, the same for the same run.
 function kinds() {
   return h("div", { class: "seg", role: "radiogroup", "aria-label": t("lib.show"), "data-seg": "lib" },
     [["all", "grid", t("lib.all")], ["image", "image", t("lib.images")], ["video", "video", t("lib.videos")], ["speech", "speech", t("lib.voices")]].map(([k, i, label]) =>
