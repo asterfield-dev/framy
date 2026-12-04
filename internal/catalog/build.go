@@ -38,7 +38,9 @@ func BuildAfter(prior []Model, up Upstream, files Files, now time.Time) Snapshot
 
 	expiringBefore := day(now).AddDate(0, 0, o.HideExpiringWithinDays)
 	byModel := map[string][]Offer{}
-	for _, offer := range append(slices.Clone(up.Offers), files.Offers...) {
+	freeOnly, waits := takeFreeOnly(up, o, warn)
+	snap.Keep = append(snap.Keep, waits...)
+	for _, offer := range slices.Concat(up.Offers, freeOnly, files.Offers) {
 		if _, unread := up.Unread[offer.Kind]; unread {
 			// A kind whose listing was not read keeps the rows it had, a
 			// hand-written offer's too: a voice shown with SpaceXSI's offer
@@ -62,7 +64,7 @@ func BuildAfter(prior []Model, up Upstream, files Files, now time.Time) Snapshot
 	}
 	// An offer the store keeps belongs to a model that must not look gone.
 	kept := map[string]bool{}
-	for _, id := range up.Partial {
+	for _, id := range snap.Keep {
 		provider, model, _ := strings.Cut(id, ":")
 		kept[o.modelOf(Offer{ID: id, Provider: provider, ProviderModelID: model})] = true
 	}
@@ -136,10 +138,146 @@ func BuildAfter(prior []Model, up Upstream, files Files, now time.Time) Snapshot
 		if _, ok := byModel[id]; !ok && !kept[id] {
 			warn("overlay: model %s is in no source", id)
 		}
+		// Once OpenRouter lists a free-only model itself, its own settings
+		// are read and the overlay's source of them only waits to mislead.
+		if o.Models[id].ParamsFrom != "" && slices.ContainsFunc(byModel[id], func(of Offer) bool {
+			return of.Provider == OpenRouter && !slices.ContainsFunc(freeOnly, func(f Offer) bool { return f.ID == of.ID })
+		}) {
+			warn("model %s: params_from is set, but OpenRouter lists the model's own settings; remove it", id)
+		}
 	}
 	arrange(snap.Models, o, warn)
 	shortIDs(snap.Models, o.Models, holders(prior), warn)
+	snap.Untaken = untaken(up, snap.Models, snap.Keep, o)
+	snap.Undescribed = undescribed(snap.Models, o)
 	return snap
+}
+
+// takeFreeOnly gives each free-only model whose overlay names a params_from
+// (Upstream.FreeOnly) the settings and inputs of that model's OpenRouter
+// offer, route by route by the upstream's tag, and lets its free variant
+// take every input the offer does: OpenRouter's /models lists text alone
+// for Fish's S3 Pro, which a run of 4 December 2026 showed to clone a voice
+// from a clip as S2.1 Pro does. A free-only model the overlay does not
+// describe is left out (untaken names it). waits are the free-only offers
+// whose source the store keeps as it was this time: they are kept too.
+func takeFreeOnly(up Upstream, o Overlay, warn func(string, ...any)) (out []Offer, waits []string) {
+	listed := map[string]Offer{}
+	for _, of := range up.Offers {
+		if of.Provider == OpenRouter {
+			listed[of.ProviderModelID] = of
+		}
+	}
+	for _, of := range up.FreeOnly {
+		if _, unread := up.Unread[of.Kind]; unread {
+			continue
+		}
+		id := o.modelOf(of)
+		from := o.Models[id].ParamsFrom
+		if from == "" {
+			continue
+		}
+		src, ok := listed[from]
+		switch {
+		case !ok && slices.Contains(up.Partial, OfferID(OpenRouter, from)):
+			waits = append(waits, of.ID)
+			continue
+		case !ok:
+			warn("model %s: params_from %s, which OpenRouter does not list; left out", id, from)
+			continue
+		case src.Kind != of.Kind:
+			warn("model %s: params_from %s is a %s model, and it is a %s one; left out", id, from, src.Kind, of.Kind)
+			continue
+		}
+		of.Params = maps.Clone(src.Params)
+		of.InputModalities = union(of.InputModalities, src.InputModalities)
+		inputs := slices.DeleteFunc(slices.Clone(of.InputModalities), func(k string) bool { return k == "text" })
+		routes := slices.Clone(of.Routes)
+		for i, r := range routes {
+			params, passthrough := src.Params, []string(nil)
+			if k := slices.IndexFunc(src.Routes, func(s Route) bool { return s.Provider == r.Provider }); k >= 0 {
+				params, passthrough = src.Routes[k].Params, src.Routes[k].Passthrough
+			}
+			r.Params, r.Passthrough = maps.Clone(params), slices.Clone(passthrough)
+			if r.Free != nil {
+				v := *r.Free
+				v.Inputs = union(v.Inputs, inputs)
+				r.Free = &v
+			}
+			routes[i] = r
+		}
+		of.Routes = routes
+		out = append(out, of)
+	}
+	return out, waits
+}
+
+// union is a with each value of b it lacks, in order.
+func union(a, b []string) []string {
+	out := slices.Clone(a)
+	for _, v := range b {
+		if !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// untaken says what /models lists as an image, a video or a voice that the
+// snapshot took for no model, one line per id: neither an offer nor a free
+// variant of one, nor kept as it was, nor hidden by the overlay. A kind
+// whose listing was not read says nothing.
+func untaken(up Upstream, models []Model, keep []string, o Overlay) []string {
+	taken := map[string]bool{}
+	for _, m := range models {
+		for _, of := range m.Offers {
+			if of.Provider != OpenRouter {
+				continue
+			}
+			taken[of.ProviderModelID] = true
+			for _, r := range of.Routes {
+				if r.Free != nil {
+					taken[r.Free.Model] = true
+				}
+			}
+		}
+	}
+	for _, id := range keep {
+		if provider, model, _ := strings.Cut(id, ":"); provider == OpenRouter {
+			taken[model] = true
+		}
+	}
+	var out []string
+	for _, id := range slices.Sorted(maps.Keys(up.Listed)) {
+		kind := up.Listed[id]
+		model, free := strings.CutSuffix(id, freeSuffix)
+		if _, unread := up.Unread[kind]; unread || kind == "" || taken[id] || taken[model] {
+			continue
+		}
+		owner := o.modelOf(Offer{ID: OfferID(OpenRouter, model), Provider: OpenRouter, ProviderModelID: model})
+		if hiddenBy(id, o) != "" || hiddenBy(owner, o) != "" {
+			continue
+		}
+		why := "OpenRouter's listing of its kind does not carry it; hide it in the overlay if it is to stay out"
+		if free {
+			why = "OpenRouter lists it only as this free id; name the model whose settings it takes in the overlay (params_from), or hide it"
+		}
+		out = append(out, fmt.Sprintf("openrouter: %s, a %s model on /models, is taken for no model: %s", id, kind, why))
+	}
+	return out
+}
+
+// undescribed are the models taken from OpenRouter that the overlay has no
+// entry for and does not hide, by id.
+func undescribed(models []Model, o Overlay) []string {
+	var out []string
+	for _, m := range models {
+		if _, ok := o.Models[m.ID]; ok || m.Hidden != "" || !slices.ContainsFunc(m.Offers, func(of Offer) bool { return of.Provider == OpenRouter }) {
+			continue
+		}
+		out = append(out, m.ID)
+	}
+	return out
 }
 
 // carryUpstreams gives each video offer whose upstream was not read this
@@ -687,9 +825,14 @@ func checkSpeech(model string, kind Kind, ov ModelOverlay, offers []Offer, warn 
 			})
 		})
 	}
+	// A model OpenRouter serves only free bills nothing yet; its units are
+	// written for the day its paid id runs.
+	free := !slices.ContainsFunc(offers, func(of Offer) bool {
+		return slices.ContainsFunc(of.Routes, func(r Route) bool { return r.Free == nil || len(r.Prices) > 0 })
+	})
 	if h != nil {
 		for _, billable := range slices.Sorted(maps.Keys(h.Units)) {
-			if !bills(billable, "") {
+			if !bills(billable, "") && !free {
 				warn("model %s: price.units.%s, but no offer bills it", model, billable)
 			}
 		}

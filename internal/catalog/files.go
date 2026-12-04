@@ -154,6 +154,11 @@ type ModelOverlay struct {
 	// (deepinfra keeps deepinfra/us): Kokoro runs on DeepInfra, where
 	// Together asks four times as much. A run then goes only there.
 	Upstreams []string `yaml:"upstreams"`
+	// ParamsFrom names the OpenRouter model whose settings and inputs a
+	// free-only model takes (Upstream.FreeOnly): OpenRouter publishes none
+	// for it. Without it the sync takes no free-only model. It does nothing
+	// once OpenRouter lists the model itself, and Build warns so.
+	ParamsFrom string `yaml:"params_from"`
 }
 
 // descriptorFile is catalog/<provider>.yaml.
@@ -519,6 +524,16 @@ func (f Files) validate() error {
 		}
 		if err := m.Speaking.validate(); err != nil {
 			return fmt.Errorf("overlay: model %s: %w", id, err)
+		}
+		if from := m.ParamsFrom; from != "" {
+			switch {
+			case from == id:
+				return fmt.Errorf("overlay: model %s takes its settings from itself", id)
+			case strings.ContainsAny(from, ": "):
+				return fmt.Errorf("overlay: model %s: params_from %q is an OpenRouter model id, with no colon or space", id, from)
+			case o.Models[from].ParamsFrom != "":
+				return fmt.Errorf("overlay: model %s: params_from %s, which takes its own from another", id, from)
+			}
 		}
 		seen := map[string]bool{}
 		for _, tag := range m.Upstreams {

@@ -7,15 +7,15 @@ Doc base: `https://www.alibabacloud.com/help/en/model-studio/` (append `.md` for
 
 | Model id (maker / OpenRouter) | Verdict | Price | Voices | Cloning | Samples |
 |---|---|---|---|---|---|
-| `qwen-audio-3.1-tts-plus` / not on OR | **current** (newest Plus) | $0.30 / 10k chars (Singapore/International) [OK] | 4 system | yes (stored voice) + voice design | yes, public WAV URLs on a doc page only |
-| `qwen-audio-3.1-tts-flash` / not on OR | **current** (newest Flash) | $0.23 / M input tokens + $1.87 / M output tokens (Singapore) [OK]; token-billed, not per char | ~153 system voices incl. 60+ per-language voices (Russian, Ukrainian, Belarusian included) | yes + voice design | yes, WAV URLs on a doc page only |
+| `qwen-audio-3.1-tts-plus` / OR since 2 December 2026 | **current** (newest Plus) | $0.30 / 10k chars (Singapore/International) [OK] | 4 system | yes (stored voice) + voice design | yes, public WAV URLs on a doc page only |
+| `qwen-audio-3.1-tts-flash` / OR since 2 December 2026 | **current** (newest Flash) | $0.23 / M input tokens + $1.87 / M output tokens (Singapore) [OK]; token-billed, not per char | ~153 system voices incl. 60+ per-language voices (Russian, Ukrainian, Belarusian included) | yes + voice design | yes, WAV URLs on a doc page only |
 | `qwen-audio-3.0-tts-plus` / `qwen/qwen-audio-3.0-tts-plus` | **outdated-but-live**: superseded by 3.1-plus; no shutdown date found | $0.20 / 10k chars (International). OR: $0.00002/char = $0.20/10k, same [CURL] | 2 system (+500 "base voices" via xlsx) | cloning yes at Alibaba, **no via OR**; voice design **no** | yes (doc page) |
 | `qwen-audio-3.0-tts-flash` / `qwen/qwen-audio-3.0-tts-flash` | **outdated-but-live**: superseded by 3.1-flash; no shutdown date found | $0.15 / 10k chars (International). OR: $0.000015/char = $0.15/10k, same [CURL] | 11 system (+500 base voices) | cloning yes at Alibaba, **no via OR**; voice design **no** | yes (doc page) |
 | `qwen3-tts-flash` (+ `-realtime`) / not on OR | older generation, still listed; **not recommended** | $0.10 / 10k chars (Intl.) [OK] | 17 | no | doc page |
 | open weights `Qwen3-TTS-12Hz-1.7B-*` / `qwen/qwen3-tts-1.7b` (Together) | current open model (Jan 2026 weights) | $20 / 1M chars = $0.20 / 10k [OK Together docs, CURL OR] | 9 preset | OR flags `supports_voice_cloning: true` (1 clip), unverified at Together | no |
 
 Headline points:
-- OpenRouter's two Qwen-Audio models are **3.0**. Alibaba already ships **3.1** (Plus and Flash) with a much bigger voice set, voice design for both, and Russian/Ukrainian voices. 3.1 is not on OpenRouter.
+- On 2 December OpenRouter's two Qwen-Audio models were **3.0**. Alibaba ships **3.1** (Plus and Flash) with a much bigger voice set, voice design for both, and Russian/Ukrainian voices. As of 4 December 2026 3.1 Plus (4 voices) and Flash (153 voices) are on OpenRouter, listed since 2 December 2026 (16:19 UTC); 3.0 remains, and Alibaba's model list shows no closing notice for it.
 - OR's "only 2 voices" is not a truncation of an API list: it is a hand-picked subset. At Alibaba, 3.0-plus officially has exactly those 2 system voices (`longanlingxin`, `longanlufeng`). 3.0-flash has 11 system voices, OR exposes 2 (`loongjohn`, `longanhuan_v3.6`). Plus >500 undocumented-in-API "base voices" at Alibaba.
 - Via OpenRouter, Alibaba endpoints have `supports_voice_cloning: false` for both Qwen-Audio models [CURL]. Cloning needs Alibaba direct.
 - Alibaba direct needs a **workspace ID** in the hostname (new domain scheme) and a region-bound API key. A framy direct provider would need that config field.

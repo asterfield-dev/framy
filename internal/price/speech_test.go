@@ -62,8 +62,17 @@ func TestVoiceEstimates(t *testing.T) {
 		{"Seed Audio 1.5 up to its longest", "openrouter:bytedance-seed/seed-audio-1-5", english, nil, 0.9, 0.9, UpTo, catalog.UnitSecond, 360},
 		// DeepInfra only, at $0.99 a million.
 		{"Kokoro", "openrouter:hexgrad/kokoro-82m", "Hello", nil, 5 * 0.00000099, 5 * 0.00000099, Exact, catalog.UnitCharacter, 5},
-		// $11.25 a million is OpenRouter's rate with its 25% off already.
+		// $11.25 a million is OpenRouter's rate with its 25% off already
+		// (the fixture of 2 December 2026; $15 with none on 4 December).
 		{"Simba", "openrouter:speechify/simba-3.5", "Hello", nil, 5 * 0.00001125, 5 * 0.00001125, Exact, catalog.UnitCharacter, 5},
+		// MiniMax, $100 and $60 a million characters (4 December 2026), a
+		// Han character counted twice.
+		{"MiniMax HD, a Han character twice", "openrouter:minimax/speech-2.8-hd", chinese, nil, 9 * 0.0001, 9 * 0.0001, Exact, catalog.UnitCharacterCJK2, 9},
+		{"MiniMax Turbo", "openrouter:minimax/speech-2.8-turbo", english, nil, 19 * 0.00006, 19 * 0.00006, Exact, catalog.UnitCharacterCJK2, 19},
+		{"AssemblyAI", "openrouter:assemblyai/assemblyai-tts-1", english, nil, 19 * 0.000015, 19 * 0.000015, Exact, catalog.UnitCharacter, 19},
+		// Orpheus on DeepInfra only, at $7 a million (Together's $15 is left out).
+		{"Orpheus", "openrouter:canopylabs/orpheus-3b-0.1-ft", "Hello", nil, 5 * 0.000007, 5 * 0.000007, Exact, catalog.UnitCharacter, 5},
+		{"CSM", "openrouter:sesame/csm-1b", "Hello", nil, 5 * 0.000007, 5 * 0.000007, Exact, catalog.UnitCharacter, 5},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m, of := offer(t, c.offer)
@@ -150,6 +159,19 @@ func TestAVoiceOnItsFreeVariant(t *testing.T) {
 	// A cloned voice takes a sound, which the free id does not.
 	if e := Of(m, of, Request{Prompt: "Hello", Settings: catalog.Defaults(of, 0), Sounds: 1, Now: time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)}); e.Free {
 		t.Fatalf("a voice from a sound is free: %+v", e)
+	}
+}
+
+// Fish's S3 Pro is on OpenRouter only as its free id (4 December 2026):
+// every run of it is free, a voice cloned from a clip too, as the free run
+// of that day showed.
+func TestAFreeOnlyVoiceIsFree(t *testing.T) {
+	m, of := offer(t, "openrouter:fish-audio/s3-pro")
+	for _, sounds := range []int{0, 1} {
+		e := Of(m, of, Request{Prompt: "Привет", Settings: catalog.Defaults(of, 0), Sounds: sounds, Now: time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)})
+		if !e.Free || e.USD != 0 || e.MaxUSD != 0 || e.Kind != Exact || e.Route != "fish-audio" {
+			t.Errorf("%d sounds: estimate = %+v", sounds, e)
+		}
 	}
 }
 

@@ -1,5 +1,7 @@
 # AssemblyAI text-to-speech (read 2026-12-02)
 
+Owner decision of 4 December 2026: framy supports every model OpenRouter carries, so `assemblyai-tts-1` is no longer hidden. The recommendation to skip it below is the 2 December research view. On 4 December 2026 both endpoints (`assemblyai`, `assemblyai/eu-north-1`) were live at $0.000015 a character [CURL].
+
 | Model id (maker / OpenRouter) | Verdict | Price | Voices | Cloning | Samples |
 |---|---|---|---|---|---|
 | `assemblyai-tts-1` / `assemblyai/assemblyai-tts-1` (slug `assemblyai-tts-1-20261028`) | current, the only model; no successor, no deprecation notice found | $15 per 1M input characters at both | maker: "thousands" in a dashboard catalog (34 documented); OpenRouter enum: 20 | maker: yes (dashboard only, no create API); OpenRouter: no (`supports_voice_cloning:false`, `{"id":...}` voice refused) | web only (dashboard catalog); no URL in any API |

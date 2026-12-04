@@ -373,6 +373,54 @@ func TestAFreeVoiceGoesToItsFreeID(t *testing.T) {
 	}
 }
 
+// Fish's S3 Pro is on OpenRouter only as its free id (4 December 2026): its
+// one route is the free variant, with S2.1 Pro's settings and no price. A
+// run, a cloned voice too, goes to the free id on Fish alone.
+func TestAFreeOnlyVoiceGoesToItsFreeID(t *testing.T) {
+	params := map[string]catalog.Param{
+		"voice":           {Type: catalog.Text},
+		"instructions":    {Type: catalog.Text},
+		"response_format": {Type: catalog.Enum, Values: []any{"mp3", "pcm"}},
+		"speed":           {Type: catalog.Range, Min: ptr(0.5), Max: ptr(2.0)},
+	}
+	of := catalog.Offer{
+		ID: "openrouter:fish-audio/s3-pro", ModelID: "fish-audio/s3-pro", Provider: catalog.OpenRouter,
+		ProviderModelID: "fish-audio/s3-pro", Kind: catalog.Speech, Params: params, InputModalities: []string{"text", "audio"},
+		Routes: []catalog.Route{{Provider: "fish-audio", Params: params, Free: &catalog.FreeVariant{Model: "fish-audio/s3-pro:free", Inputs: []string{"audio"}}}},
+	}
+	for _, c := range []struct {
+		name     string
+		settings map[string]any
+		inputs   []jobs.Input
+	}{
+		{"words", map[string]any{"speed": 1.5, "instructions": "calm"}, nil},
+		{"a clone", map[string]any{"response_format": "mp3"}, []jobs.Input{clip("me")}},
+	} {
+		f := &speechFake{speech: sound("audio/mpeg", mp3), generation: []func(http.ResponseWriter){record(`"total_cost":0`)}}
+		j := voiceJob(of, c.settings)
+		if len(c.inputs) > 0 {
+			j = consented(j)
+		}
+		j.Inputs, j.EstimateFree, j.EstimateUSD = c.inputs, true, ptr(0)
+		sub, err := serveSpeech(t, f).Submit(context.Background(), j)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if f.body["model"] != "fish-audio/s3-pro:free" {
+			t.Errorf("%s: model %v, want the free id", c.name, f.body["model"])
+		}
+		if only := f.body["provider"].(map[string]any)["only"].([]any); len(only) != 1 || only[0] != "fish-audio" {
+			t.Errorf("%s: only %v, want Fish", c.name, only)
+		}
+		if _, cloned := f.body["input_references"]; cloned != (len(c.inputs) > 0) {
+			t.Errorf("%s: input_references %v", c.name, f.body["input_references"])
+		}
+		if cost := sub.Outcome.CostUSD; cost == nil || *cost != 0 {
+			t.Errorf("%s: cost %v, want 0", c.name, cost)
+		}
+	}
+}
+
 // What framy can tell would fail, or would leave a file no browser plays,
 // is refused before anything is paid.
 func TestAVoiceFramyCannotKeepIsRefusedBeforeTheRun(t *testing.T) {

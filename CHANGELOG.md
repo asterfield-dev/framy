@@ -11,6 +11,67 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.18 - 2026-12-04
+
+### Added
+
+- **Fish Audio S3 Pro, free.** Fish's newest voice is in the picker beside
+  S2.1 Pro, in the same family. It runs on the person's OpenRouter key and
+  costs nothing, a voice cloned from a clip too: OpenRouter carries it only
+  as the free id `fish-audio/s3-pro:free` (since 2 December 2026), so its
+  runs count toward OpenRouter's limits on free models for that account,
+  20 a minute, and 50 a day on an account that bought less than $10 of
+  credit, 1,000 after. It speaks 68 languages, Russian and Ukrainian among them,
+  Belarusian not. S2.1 Pro stays the one the row opens on: it speaks 83
+  and has no daily limit. No migration.
+- **Models OpenRouter serves only free.** The catalog takes a model that
+  OpenRouter lists only as `<id>:free`, with no settings published, once
+  the overlay names the model whose settings it takes (`params_from`).
+  Such a model costs nothing, leaves when OpenRouter drops the id, and
+  becomes an ordinary model with a free variant once OpenRouter serves it
+  paid.
+- **The sync says what it left out.** Each hour it logs, once per id, a
+  model OpenRouter lists that it took for no model and the overlay does
+  not hide (`catalog model not taken`), and a model it took that has no
+  entry in the overlay (`catalog model not in the overlay`), so a new
+  model no longer shows up without a family unnoticed.
+- **FLUX 3.1 Image.** Black Forest Labs' FLUX 3.1 Image, on OpenRouter
+  since 3 December 2026, opens the FLUX row in place of FLUX 3 Image, which
+  stays as the older generation. It has two modes, fast and quality,
+  offered as Effort (low and high), and starts on fast, the cheaper. Up to
+  10 reference photos and sizes from 1K to 4K. As of 4 December 2026
+  OpenRouter bills BFL's launch price, half the list price until
+  17 December and 25% off until 31 December: $0.0075 fast and $0.015
+  quality at 1K, $0.055 and $0.14 at 4K. The catalog follows OpenRouter's
+  price every hour.
+- **Recraft V2**, Recraft's model of February 2024, listed by OpenRouter
+  on 3 December 2026: in the Recraft row as an older generation, words
+  only, $0.022 a picture.
+- **More voices.** framy offers every voice model OpenRouter carries
+  (owner, 4 December 2026), so five that were hidden are in the voice
+  picker: MiniMax Speech 2.8 HD and Turbo (a live endpoint since
+  4 December, $100 and $60 a million characters, OpenRouter's 45 English
+  voices), AssemblyAI TTS 1 (six languages, $15 a million characters),
+  and two English-only open models on DeepInfra, Orpheus 3B and Sesame
+  CSM 1B ($7 a million characters each); CSM has no voice of its own, so
+  its voice can change from run to run. Orpheus runs on DeepInfra only,
+  as Kokoro does: Together's route costs $15 and takes no speed.
+
+### Changed
+
+- Deepgram Flux speaks 10 languages through OpenRouter as of 4 December
+  2026, Russian among them (9 voices), and the voice sheet filters its
+  149 voices by language. It was tagged English only.
+- Voxtral TTS 26.03 retires on 30 April 2027 (Mistral, read 4 December
+  2026), and hides itself 14 days before, with Voxtral TTS 3 in its
+  place.
+- The dated notes of the catalog are rechecked as of 4 December 2026:
+  Gemini Omni 1.1's prices on OpenRouter are now 1.2's, HeyGen Video 1's
+  50% off on OpenRouter has ended (5 s at 768p costs $0.175), Kling, Wan
+  2.6 and 2.7 and MAI-Image 2.5 have pages but no endpoint, and
+  HY-World 2.1 Panorama stays hidden: OpenRouter prices its output
+  tokens, but nobody says how many a panorama takes. No migration.
+
 ## v0.1.0-alpha.17 - 2026-12-02
 
 ### Added

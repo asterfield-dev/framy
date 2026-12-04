@@ -6680,6 +6680,326 @@
      ]
     }
    ]
+  },
+  {
+   "id": "minimax/speech-2.8-hd",
+   "name": "MiniMax: Speech 2.8 HD",
+   "description": "MiniMax Speech 2.8 HD is a text-to-speech model from MiniMax. It is suited for applications that generate spoken audio from text and accepts arbitrary MiniMax voice IDs.",
+   "created": 1784164001,
+   "input_modalities": [
+    {
+     "type": "text"
+    }
+   ],
+   "output_modalities": [
+    {
+     "type": "speech",
+     "supported_parameters": {
+      "voice": {
+       "type": "enum",
+       "values": [
+        "English_expressive_narrator",
+        "English_radiant_girl",
+        "English_magnetic_voiced_man",
+        "English_compelling_lady1",
+        "English_Aussie_Bloke",
+        "English_captivating_female1",
+        "English_Upbeat_Woman",
+        "English_Trustworth_Man",
+        "English_CalmWoman",
+        "English_UpsetGirl",
+        "English_Gentle-voiced_man",
+        "English_Whispering_girl",
+        "English_Diligent_Man",
+        "English_Graceful_Lady",
+        "English_ReservedYoungMan",
+        "English_PlayfulGirl",
+        "English_ManWithDeepVoice",
+        "English_MaturePartner",
+        "English_FriendlyPerson",
+        "English_MatureBoss",
+        "English_Debator",
+        "English_LovelyGirl",
+        "English_Steadymentor",
+        "English_Deep-VoicedGentleman",
+        "English_Wiselady",
+        "English_CaptivatingStoryteller",
+        "English_DecentYoungMan",
+        "English_SentimentalLady",
+        "English_ImposingManner",
+        "English_SadTeen",
+        "English_PassionateWarrior",
+        "English_WiseScholar",
+        "English_Soft-spokenGirl",
+        "English_SereneWoman",
+        "English_ConfidentWoman",
+        "English_PatientMan",
+        "English_Comedian",
+        "English_BossyLeader",
+        "English_Strong-WilledBoy",
+        "English_StressedLady",
+        "English_AssertiveQueen",
+        "English_AnimeCharacter",
+        "English_Jovialman",
+        "English_WhimsicalGirl",
+        "English_Kind-heartedGirl"
+       ]
+      },
+      "response_format": {
+       "type": "enum",
+       "values": [
+        "mp3",
+        "pcm"
+       ]
+      },
+      "speed": {
+       "type": "range",
+       "min": 0.5,
+       "max": 2
+      }
+     }
+    }
+   ],
+   "endpoints": [
+    {
+     "provider_name": "MiniMax",
+     "provider_slug": "minimax",
+     "input_modalities": [
+      {
+       "type": "text"
+      }
+     ],
+     "output_modalities": [
+      {
+       "type": "speech",
+       "supported_parameters": {
+        "voice": {
+         "type": "enum",
+         "values": [
+          "English_expressive_narrator",
+          "English_radiant_girl",
+          "English_magnetic_voiced_man",
+          "English_compelling_lady1",
+          "English_Aussie_Bloke",
+          "English_captivating_female1",
+          "English_Upbeat_Woman",
+          "English_Trustworth_Man",
+          "English_CalmWoman",
+          "English_UpsetGirl",
+          "English_Gentle-voiced_man",
+          "English_Whispering_girl",
+          "English_Diligent_Man",
+          "English_Graceful_Lady",
+          "English_ReservedYoungMan",
+          "English_PlayfulGirl",
+          "English_ManWithDeepVoice",
+          "English_MaturePartner",
+          "English_FriendlyPerson",
+          "English_MatureBoss",
+          "English_Debator",
+          "English_LovelyGirl",
+          "English_Steadymentor",
+          "English_Deep-VoicedGentleman",
+          "English_Wiselady",
+          "English_CaptivatingStoryteller",
+          "English_DecentYoungMan",
+          "English_SentimentalLady",
+          "English_ImposingManner",
+          "English_SadTeen",
+          "English_PassionateWarrior",
+          "English_WiseScholar",
+          "English_Soft-spokenGirl",
+          "English_SereneWoman",
+          "English_ConfidentWoman",
+          "English_PatientMan",
+          "English_Comedian",
+          "English_BossyLeader",
+          "English_Strong-WilledBoy",
+          "English_StressedLady",
+          "English_AssertiveQueen",
+          "English_AnimeCharacter",
+          "English_Jovialman",
+          "English_WhimsicalGirl",
+          "English_Kind-heartedGirl"
+         ]
+        },
+        "response_format": {
+         "type": "enum",
+         "values": [
+          "mp3",
+          "pcm"
+         ]
+        },
+        "speed": {
+         "type": "range",
+         "min": 0.5,
+         "max": 2
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "minimax/speech-2.8-turbo",
+   "name": "MiniMax: Speech 2.8 Turbo",
+   "description": "MiniMax Speech 2.8 Turbo is a text-to-speech model from MiniMax. It is suited for applications that generate spoken audio from text and accepts arbitrary MiniMax voice IDs.",
+   "created": 1784164000,
+   "input_modalities": [
+    {
+     "type": "text"
+    }
+   ],
+   "output_modalities": [
+    {
+     "type": "speech",
+     "supported_parameters": {
+      "voice": {
+       "type": "enum",
+       "values": [
+        "English_expressive_narrator",
+        "English_radiant_girl",
+        "English_magnetic_voiced_man",
+        "English_compelling_lady1",
+        "English_Aussie_Bloke",
+        "English_captivating_female1",
+        "English_Upbeat_Woman",
+        "English_Trustworth_Man",
+        "English_CalmWoman",
+        "English_UpsetGirl",
+        "English_Gentle-voiced_man",
+        "English_Whispering_girl",
+        "English_Diligent_Man",
+        "English_Graceful_Lady",
+        "English_ReservedYoungMan",
+        "English_PlayfulGirl",
+        "English_ManWithDeepVoice",
+        "English_MaturePartner",
+        "English_FriendlyPerson",
+        "English_MatureBoss",
+        "English_Debator",
+        "English_LovelyGirl",
+        "English_Steadymentor",
+        "English_Deep-VoicedGentleman",
+        "English_Wiselady",
+        "English_CaptivatingStoryteller",
+        "English_DecentYoungMan",
+        "English_SentimentalLady",
+        "English_ImposingManner",
+        "English_SadTeen",
+        "English_PassionateWarrior",
+        "English_WiseScholar",
+        "English_Soft-spokenGirl",
+        "English_SereneWoman",
+        "English_ConfidentWoman",
+        "English_PatientMan",
+        "English_Comedian",
+        "English_BossyLeader",
+        "English_Strong-WilledBoy",
+        "English_StressedLady",
+        "English_AssertiveQueen",
+        "English_AnimeCharacter",
+        "English_Jovialman",
+        "English_WhimsicalGirl",
+        "English_Kind-heartedGirl"
+       ]
+      },
+      "response_format": {
+       "type": "enum",
+       "values": [
+        "mp3",
+        "pcm"
+       ]
+      },
+      "speed": {
+       "type": "range",
+       "min": 0.5,
+       "max": 2
+      }
+     }
+    }
+   ],
+   "endpoints": [
+    {
+     "provider_name": "MiniMax",
+     "provider_slug": "minimax",
+     "input_modalities": [
+      {
+       "type": "text"
+      }
+     ],
+     "output_modalities": [
+      {
+       "type": "speech",
+       "supported_parameters": {
+        "voice": {
+         "type": "enum",
+         "values": [
+          "English_expressive_narrator",
+          "English_radiant_girl",
+          "English_magnetic_voiced_man",
+          "English_compelling_lady1",
+          "English_Aussie_Bloke",
+          "English_captivating_female1",
+          "English_Upbeat_Woman",
+          "English_Trustworth_Man",
+          "English_CalmWoman",
+          "English_UpsetGirl",
+          "English_Gentle-voiced_man",
+          "English_Whispering_girl",
+          "English_Diligent_Man",
+          "English_Graceful_Lady",
+          "English_ReservedYoungMan",
+          "English_PlayfulGirl",
+          "English_ManWithDeepVoice",
+          "English_MaturePartner",
+          "English_FriendlyPerson",
+          "English_MatureBoss",
+          "English_Debator",
+          "English_LovelyGirl",
+          "English_Steadymentor",
+          "English_Deep-VoicedGentleman",
+          "English_Wiselady",
+          "English_CaptivatingStoryteller",
+          "English_DecentYoungMan",
+          "English_SentimentalLady",
+          "English_ImposingManner",
+          "English_SadTeen",
+          "English_PassionateWarrior",
+          "English_WiseScholar",
+          "English_Soft-spokenGirl",
+          "English_SereneWoman",
+          "English_ConfidentWoman",
+          "English_PatientMan",
+          "English_Comedian",
+          "English_BossyLeader",
+          "English_Strong-WilledBoy",
+          "English_StressedLady",
+          "English_AssertiveQueen",
+          "English_AnimeCharacter",
+          "English_Jovialman",
+          "English_WhimsicalGirl",
+          "English_Kind-heartedGirl"
+         ]
+        },
+        "response_format": {
+         "type": "enum",
+         "values": [
+          "mp3",
+          "pcm"
+         ]
+        },
+        "speed": {
+         "type": "range",
+         "min": 0.5,
+         "max": 2
+        }
+       }
+      }
+     ]
+    }
+   ]
   }
  ]
 }

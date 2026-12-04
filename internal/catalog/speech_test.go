@@ -93,9 +93,10 @@ func TestFetchReadsTheVoices(t *testing.T) {
 	if p := offerByID(t, up.Offers, "openrouter:fish-audio/drama-3").Params["voice"]; p.Type != Text {
 		t.Errorf("Drama 3's voice is a %s", p.Type)
 	}
-	// OpenRouter lists Simba 3.5 at $11.25 a million characters with a
-	// discount of 25%: Speechify's $15 with the discount taken off. It is
-	// not taken off twice.
+	// The fixture of 2 December 2026 lists Simba 3.5 at $11.25 a million
+	// characters with a discount of 25%: Speechify's $15 with the discount
+	// taken off. It is not taken off twice. (On 4 December OpenRouter listed
+	// $15 and no discount.)
 	if r := routeOf(t, offerByID(t, up.Offers, "openrouter:speechify/simba-3.5"), "speechify"); r.Discount != 0 || pricesOf(r)[InputText].CostUSD != 0.00001125 {
 		t.Errorf("Simba 3.5: discount %v, rate %v", r.Discount, pricesOf(r)[InputText].CostUSD)
 	}
@@ -108,10 +109,18 @@ func TestFetchReadsTheVoices(t *testing.T) {
 	if turbo.Free == nil || turbo.Free.Model != "heygen/heygen-voice-1-turbo:free" || len(turbo.Free.Inputs) != 0 {
 		t.Errorf("HeyGen Voice 1 Turbo's free variant: %+v", turbo.Free)
 	}
-	// What /models lists and the speech list does not is no voice: MiniMax
-	// Speech 2.8 with no endpoint, and Fish's own free id, which is not a
-	// free variant of a listed model.
-	for _, id := range []string{"minimax/speech-2.8-hd", "minimax/speech-2.8-turbo", "fish-audio/s2.1-pro-free:free", "fish-audio/s2.1-pro-free"} {
+	// MiniMax Speech 2.8 has had a live endpoint since 4 December 2026, at
+	// $100 and $60 a million characters, with its 45 English voices.
+	for id, rate := range map[string]float64{"minimax/speech-2.8-hd": 0.0001, "minimax/speech-2.8-turbo": 0.00006} {
+		of := offerByID(t, up.Offers, "openrouter:"+id)
+		if r := routeOf(t, of, "minimax"); pricesOf(r)[InputText].CostUSD != rate || len(of.Params["voice"].Values) != 45 {
+			t.Errorf("%s: rate %v, %d voices", id, pricesOf(r)[InputText].CostUSD, len(of.Params["voice"].Values))
+		}
+	}
+	// What /models lists and the speech list does not is no voice: Fish's
+	// own free id, which is not a free variant of a listed model (it is a free-only
+	// one: TestFetchReadsAFreeOnlyModel).
+	for _, id := range []string{"fish-audio/s2.1-pro-free:free", "fish-audio/s2.1-pro-free"} {
 		if slices.ContainsFunc(up.Offers, func(of Offer) bool { return of.ProviderModelID == id }) {
 			t.Errorf("%s is offered", id)
 		}
@@ -191,8 +200,9 @@ func TestFetchRefreshesTheRestWhenTheVoicesAreNotListed(t *testing.T) {
 
 // The overlay's voice lineup (docs/design.md, Voice): the newest model of a
 // family is current, an older one outdated, one its maker deprecated gives
-// way to its successor, three are hidden, and the overlay's units, upstreams
-// and left-out voices apply.
+// way to its successor, none is hidden (owner, 4 December 2026: every
+// voice OpenRouter carries), and the overlay's units, upstreams and
+// left-out voices apply.
 func TestTheVoiceLineup(t *testing.T) {
 	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
 	for id, by := range map[string]string{
@@ -210,8 +220,9 @@ func TestTheVoiceLineup(t *testing.T) {
 		"google/gemini-2.5-pro-tts":           "google/gemini-3.8-flash-tts",
 		"microsoft/mai-voice-2.1":             "",
 		"microsoft/mai-voice-2-flash":         "microsoft/mai-voice-2.1-flash",
-		"fish-audio/s2.1-pro":                 "",
-		"fish-audio/s2-pro":                   "fish-audio/s2.1-pro",
+		"fish-audio/s3-pro":                   "",
+		"fish-audio/s2.1-pro":                 "", // kept: S3 Pro is free only, in fewer languages
+		"fish-audio/s2-pro":                   "fish-audio/s3-pro",
 		"fish-audio/s1":                       "fish-audio/s2.1-pro",
 		"mistralai/voxtral-mini-tts-2603":     "mistralai/voxtral-mini-tts-3-0",
 		"deepgram/flux-tts":                   "",
@@ -223,6 +234,8 @@ func TestTheVoiceLineup(t *testing.T) {
 		"heygen/heygen-voice-1-turbo":         "",
 		"bytedance-seed/seed-audio-1-5":       "",
 		"bytedance-seed/seed-audio-1-0":       "bytedance-seed/seed-audio-1-5",
+		"minimax/speech-2.8-hd":               "",
+		"minimax/speech-2.8-turbo":            "",
 	} {
 		m := modelByID(t, snap, id)
 		if m.Kind != Speech || m.Traits.Family == nil {
@@ -244,16 +257,34 @@ func TestTheVoiceLineup(t *testing.T) {
 		"microsoft/mai-voice-2":               "2026-12-31",
 		"fish-audio/s1":                       "2026-12-31",
 		"elevenlabs/eleven-turbo-v2":          "",
-		"mistralai/voxtral-mini-tts-2603":     "",
+		"mistralai/voxtral-mini-tts-2603":     "2027-04-30",
 	} {
 		if d := modelByID(t, snap, id).Traits.Deprecated; d == nil || d.ShutsDown != shuts {
 			t.Errorf("%s: deprecated %+v, want shutting down on %q", id, d, shuts)
 		}
 	}
-	for _, id := range []string{"assemblyai/assemblyai-tts-1", "canopylabs/orpheus-3b-0.1-ft", "sesame/csm-1b"} {
-		if m := modelByID(t, snap, id); m.Hidden == "" {
-			t.Errorf("%s is shown", id)
+	// Shown since 4 December 2026, each with what it speaks; the open
+	// models wear Hugging Face's mark.
+	for id, want := range map[string]struct {
+		langs []string
+		from  string
+		mark  string
+	}{
+		"minimax/speech-2.8-hd":        {[]string{"en"}, LanguageVoice, ""},
+		"minimax/speech-2.8-turbo":     {[]string{"en"}, LanguageVoice, ""},
+		"assemblyai/assemblyai-tts-1":  {[]string{"de", "en", "es", "fr", "it", "pt"}, LanguageSetting, ""},
+		"canopylabs/orpheus-3b-0.1-ft": {[]string{"en"}, LanguageText, "huggingface"},
+		"sesame/csm-1b":                {[]string{"en"}, LanguageText, "huggingface"},
+	} {
+		m := modelByID(t, snap, id)
+		if sp := m.Traits.Speaking; m.Hidden != "" || sp == nil || !slices.Equal(sp.Languages, want.langs) || sp.LanguageFrom != want.from || m.Traits.Mark != want.mark {
+			t.Errorf("%s: hidden %q, speaking %+v, mark %q", id, m.Hidden, m.Traits.Speaking, m.Traits.Mark)
 		}
+	}
+	// Deepgram Flux speaks ten languages through OpenRouter (4 December
+	// 2026), each voice its own.
+	if sp := modelByID(t, snap, "deepgram/flux-tts").Traits.Speaking; sp == nil || len(sp.Languages) != 10 || !slices.Contains(sp.Languages, "ru") || sp.LanguageFrom != LanguageVoice {
+		t.Errorf("Deepgram Flux speaks %+v", sp)
 	}
 
 	// Fish bills UTF-8 bytes.
@@ -379,17 +410,17 @@ func TestSeedAudioRefusesTheCelebrityVoices(t *testing.T) {
 	}
 }
 
-// MiniMax Speech 2.8 and Fish's own free S2.1 Pro are hidden by name, so
-// they stay hidden if OpenRouter's speech list ever carries them (owner,
-// 2 December 2026).
+// Fish's own free S2.1 Pro is hidden by name, so it stays hidden if
+// OpenRouter's speech list ever carries it (owner, 2 December 2026).
+// MiniMax Speech 2.8, hidden so too until 4 December 2026, is not.
 func TestTheOwnersLeftOutVoicesAreHidden(t *testing.T) {
 	o := embeddedFiles(t).Overlay
-	for _, id := range []string{"minimax/speech-2.8-hd", "minimax/speech-2.8-turbo", "fish-audio/s2.1-pro-free", "fish-audio/s2.1-pro-free:free"} {
+	for _, id := range []string{"fish-audio/s2.1-pro-free", "fish-audio/s2.1-pro-free:free"} {
 		if why := hiddenBy(id, o); why == "" {
 			t.Errorf("%s is not hidden", id)
 		}
 	}
-	for _, id := range []string{"fish-audio/s2.1-pro", "minimax/hailuo-3"} {
+	for _, id := range []string{"fish-audio/s2.1-pro", "minimax/hailuo-3", "minimax/speech-2.8-hd", "minimax/speech-2.8-turbo"} {
 		if why := hiddenBy(id, o); why != "" {
 			t.Errorf("%s is hidden: %s", id, why)
 		}
