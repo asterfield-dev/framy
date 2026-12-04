@@ -296,6 +296,20 @@ screen, a command or a table, check how the siblings do it.
   exception, kept in Russian as they were written. The interface is in the
   family's sixteen languages.
 
+## Claims About The Outside World
+
+- Every claim about the outside world carries the date it was checked and its
+  source: a model is or is not on OpenRouter, a price, a discount, a shutdown
+  date, "the newest is X". Write "as of 4 December 2026, OpenRouter's
+  `/models` lists …", not "OpenRouter does not carry …".
+- A claim older than a week is checked again before it is copied into a new
+  doc, an overlay comment or a decision. The date on the old claim is a reason
+  to look, not a proof.
+- A snapshot of an API is one moment, not a fact. On 2 December 2026 the voice
+  research read OpenRouter once, at 11:43 UTC; Fish S3 Pro appeared after it,
+  and "not on OpenRouter" was copied into docs and overlay comments for two
+  days.
+
 ## Working In This Checkout
 
 - Other agents may work in the same checkout. Stage files by name; never

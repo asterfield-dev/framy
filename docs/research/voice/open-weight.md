@@ -1,5 +1,7 @@
 # Open-weight small TTS on OpenRouter (Kokoro, Orpheus, CSM): research for framy
 
+Owner decision of 4 December 2026: framy supports every model OpenRouter carries, so Orpheus 3B 0.1 and Sesame CSM 1B are no longer hidden; the "hide" recommendations below are the 2 December research view, and Orpheus is marked outdated. On 4 December 2026 all three still have live endpoints at DeepInfra (and Together for Orpheus) [CURL].
+
 Read 2026-12-02. Tags: [OK] page read today, [CURL] public endpoint queried today, [НЕ ПРОВЕРЕНО] inference or third-party only.
 
 | Model id (maker / OpenRouter) | Verdict | Price (OpenRouter headline = cheapest host) | Voices | Cloning | Samples |

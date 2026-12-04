@@ -8,7 +8,7 @@ Main doc root: https://docs.speechify.ai/build/ (append `.md` for Markdown; inde
 
 | Model id (maker / OpenRouter) | Verdict | Price | Voices | Cloning | Samples |
 |---|---|---|---|---|---|
-| `simba-3.5` / `speechify/simba-3.5` | CURRENT, recommended since 18 Oct 2026, launched 21 Oct | Maker list $15 / $12 / $10 per 1M chars (Starter/Pro/Scale); OpenRouter $11.25 per 1M chars (`0.00001125`/char, endpoint `discount: 0.25`) | Maker: whole catalog (count not published; every voice speaks all 48 languages). OpenRouter: 20 | Maker yes (stored voice, paid plan, verified consent). OpenRouter: NO (`supports_voice_cloning:false`) | Maker: `preview_audio` URL field in `GET /v1/voices` (key needed). OpenRouter: no |
+| `simba-3.5` / `speechify/simba-3.5` | CURRENT, recommended since 18 Oct 2026, launched 21 Oct | Maker list $15 / $12 / $10 per 1M chars (Starter/Pro/Scale); OpenRouter $15 per 1M chars on 4 December 2026 (`0.000015`/char, `discount: 0`); on 2 December $11.25 (`0.00001125`, `discount: 0.25`) | Maker: whole catalog (count not published; every voice speaks all 48 languages). OpenRouter: 20 | Maker yes (stored voice, paid plan, verified consent). OpenRouter: NO (`supports_voice_cloning:false`) | Maker: `preview_audio` URL field in `GET /v1/voices` (key needed). OpenRouter: no |
 | `simba-3.2` / not on OpenRouter | CURRENT, English only, not deprecated; not replaced (3.5 recommended) | $10 / $8 / $6 per 1M | all English voices | yes (same stored voices) | same |
 | `simba-3.0` / not on OpenRouter | CURRENT, API default when `model` omitted, not deprecated; 6 languages/7 locales | $10 / $8 / $6 per 1M | whole catalog | yes | same |
 | `simba-english`, `simba-multilingual` (Simba 1.6) / not on OpenRouter | OUTDATED. Retired at API version 2026-09-21 (new workspaces get `400 model_retired`); since 2026-11-21 both ids are served and billed as `simba-3.5` | billed as simba-3.5 | n/a | n/a | n/a |
@@ -67,7 +67,7 @@ Auth `Authorization: Bearer <key>`. Not ElevenLabs/OpenAI-shaped: `input`, `mode
 - Endpoint flags: `supports_voice_cloning:false`, `supports_multiple_audio_references:false`, `supports_image_reference:false`, `supports_diarization:false` [CURL]. So no cloning/ref audio via OpenRouter.
 - Input string only for single voice; list-of-turns input ignores `instructions` and requires dialogue model (not available, see above).
 - Not reachable via OpenRouter: simba-3.2/3.0 (cheaper English), stored voices and cloning, `pronunciations`, `output_format`, wav/ogg/aac, streaming endpoints/WebSocket, speech marks, loudness normalization, dialogue.
-- Real cost after a run: OpenRouter bills prompt rate per input char ($11.25/M); exact usage field in the response not checked (no POST) [НЕ ПРОВЕРЕНО]. At the maker the response carries `billable_characters_count` (exact billed chars).
+- Real cost after a run: OpenRouter bills prompt rate per input char ($15/M on 4 December 2026; $11.25 on 2 December); exact usage field in the response not checked (no POST) [НЕ ПРОВЕРЕНО]. At the maker the response carries `billable_characters_count` (exact billed chars).
 
 ## 3. Voices
 
@@ -108,7 +108,7 @@ Auth `Authorization: Bearer <key>`. Not ElevenLabs/OpenAI-shaped: `input`, `mode
 
 ## 5. Pricing
 - Maker (https://speechify.ai/pricing, changelog 2026/11/9 [OK]): simba-3.5 list $15 (Free/Starter) / $12 (Pro) / $10 (Scale) per 1M characters; simba-3.0 and 3.2 $10 / $8 / $6. Launch offer (3.5 at 3.0 rates) ended 21 Nov 2026; new rates from 22 Nov. Plans: Free $0 (500K chars/month, i.e. 333K of simba-3.5, pauses at end), Starter $10/month (balance of $10 usage = 2M chars of 3.0/3.2 or 1.3M of 3.5, top-up allowed). Pro and Scale fees not captured (page truncated in my read) [НЕ ПРОВЕРЕНО]. Spend limits per key (402 `spend_cap_exceeded`). Billed unit = spoken characters (SSML tags excluded, `<sub>` counts its alias; one code point = one char).
-- OpenRouter: $11.25 per 1M chars, 25% below the maker's $15 Starter list price [CURL: `pricing.prompt 0.00001125`, `discount 0.25`]. It is cheaper than Pro plan list price too ($12). Cheaper maker route exists only with 3.2/3.0 for English ($6-$10).
+- OpenRouter, 4 December 2026: $15 per 1M chars, equal to the maker's Starter list price [CURL: `pricing.prompt 0.000015`, `discount 0`]. On 2 December it was $11.25 with a 25% discount; the discount is gone. Pro ($12) and Scale ($10) at the maker are cheaper. Cheaper maker route exists only with 3.2/3.0 for English ($6-$10).
 - Known after a run: maker returns `billable_characters_count`; workspace usage/balance endpoints exist (`/v1/workspaces/current/usage`, `/balance`). OpenRouter: via its generation/usage accounting [НЕ ПРОВЕРЕНО].
 - No minimum charge found.
 
@@ -120,7 +120,7 @@ Auth `Authorization: Bearer <key>`. Not ElevenLabs/OpenAI-shaped: `input`, `mode
 - Python/TS SDKs; GitHub org Speechify-AI.
 
 ## 7. Recommendations for framy (for the orchestrator to weigh)
-1. Via OpenRouter only `speechify/simba-3.5` exists; ship it as: text, voice (20 ids), `provider.options.speechify.language`, `speed` 0.5-2, `response_format` mp3/pcm, price $11.25/1M chars, no cloning, no dialogue, no samples.
+1. Via OpenRouter only `speechify/simba-3.5` exists; ship it as: text, voice (20 ids), `provider.options.speechify.language`, `speed` 0.5-2, `response_format` mp3/pcm, price $15/1M chars (4 December 2026), no cloning, no dialogue, no samples.
 2. Direct Speechify is not one of the three framy providers, so cloning for this maker would require adding a fourth provider. Not recommended unless cloning with Speechify is wanted.
 3. Do not list dialogue for OpenRouter-Speechify.
 

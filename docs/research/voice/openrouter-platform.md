@@ -3,14 +3,16 @@
 Tags: [OK] = official page read today (URL given); [CURL] = public key-free endpoint queried today; [НЕ ПРОВЕРЕНО] = inference or not verifiable without a key.
 Raw JSON and pages are not kept; the endpoints are named in the text.
 
+Rechecked 4 December 2026 (15:49-16:05 UTC). Counts that moved: `/audio/speech/models` 44 models (39 on 2 December), `/models?output_modalities=speech` 47 (43), the three `:free` ids being `heygen-voice-1-turbo:free`, `fish-audio/s2.1-pro-free:free`, `fish-audio/s3-pro:free`. MiniMax now has live endpoints, Deepgram Flux lists 149 voices in 10 languages, Speechify Simba 3.5 costs $15 per million characters (discount gone), Qwen-Audio 3.1 and Seed Audio 1.5 are listed. Rows below say "2 December" where they were not rewritten.
+
 ## Summary table (the platform's own behaviour)
 
 | Item | Verdict |
 |---|---|
 | Real cost of a speech run | Not in the response (raw audio, headers `Content-Type` + `X-Generation-Id` only). Only route: `GET /api/v1/generation?id=gen-tts-...` (needs key). The reference lists `api_type: tts` and `total_cost`/`usage`, but has no character or second field. Availability delay not documented. [OK] [НЕ ПРОВЕРЕНО live] |
 | Cloning flags | `supports_voice_cloning` / `supports_multiple_audio_references` / `supports_image_reference` exist per endpoint, in `/models/{id}/endpoints`. [CURL] |
-| `languages` field | Documented, but ABSENT from the live `/audio/speech/models` (0 occurrences, all 39 models). Only the guide's prose table has languages. [CURL] |
-| minimax (2) | In `/models?output_modalities=speech` but have `endpoints: []`: no live provider, so dropped from the speech list. [CURL] |
+| `languages` field | Documented, but ABSENT from the live `/audio/speech/models` (0 occurrences, all 39 models on 2 December; 44 on 4 December 2026). Only the guide's prose table has languages. [CURL] |
+| minimax (2) | 2 December: in `/models?output_modalities=speech` but `endpoints: []`, dropped from the speech list. 4 December 2026: live endpoint, in `/audio/speech/models`, route returns 200. [CURL] |
 | `:free` variants (2) | Have live endpoints, but are variants, not in `/audio/speech/models` and `/audio/speech/models/{id}` returns 404 for them. Reason is inference. [CURL] / [НЕ ПРОВЕРЕНО] |
 | Free caps | 20 req/min, 50 req/day if < $10 credits bought ever; 1000/day if >= $10. Generic `:free` rule, nothing speech-specific. [OK] |
 | Batch for speech | Contradiction in docs; do not use (see 5). |
@@ -56,9 +58,9 @@ Everything below combines the endpoints API (flags, price, uptime) with `/audio/
 | elevenlabs v4 / v4-turbo / v3 / flash / turbo / multilingual (9) | elevenlabs | no | no | no | no | no | v3 and older 0.7-1.2; v4 none | mp3, pcm | 21 each | 0.00004-0.00008 /char | 94.6-100 |
 | microsoft/mai-voice-2.1, -2.1-flash, -2, -2-flash | azure | no | no | no | no | no | 0.5-2 | mp3, pcm | 97 / 97 / 4 / 4 | 0.000022 / 0.000015 /char | 100 |
 | x-ai/grok-voice-tts-1.0 | xai | no | no | no | no | no | 0.7-1.5 | mp3, pcm | 5 | 0.000015 /char | 100 |
-| speechify/simba-3.5 | speechify | no | no | no | no (live list shows no turns; guide mentions "Speechify dialogue models") | no | 0.5-2 | mp3, pcm | 20 | 0.00001125 /char | 100 |
+| speechify/simba-3.5 | speechify | no | no | no | no (live list shows no turns; guide mentions "Speechify dialogue models") | no | 0.5-2 | mp3, pcm | 20 | 0.000015 /char (0.00001125 with discount 0.25 on 2 December; 4 December 2026: discount 0) | 100 |
 | assemblyai/assemblyai-tts-1 | assemblyai (+eu-north-1) | no | no | no | no | no | no | mp3, pcm | 20 | 0.000015 /char | 100 |
-| deepgram/aura-2 / flux-tts | deepgram | no | no | no | no | no | 0.7-1.5 / 0.5-1.5 | mp3, pcm | 90 / 36 | 0.00003 / 0.000045 /char | 100 |
+| deepgram/aura-2 / flux-tts | deepgram | no | no | no | no | no | 0.7-1.5 / 0.5-1.5 | mp3, pcm | 90 / 36 on 2 December, 149 in 10 languages on 4 December 2026 | 0.00003 / 0.000045 /char | 100 |
 | sesame/csm-1b, canopylabs/orpheus, hexgrad/kokoro | deepinfra, together | no | no | no | no | no | 0.25-4 | mp3, pcm | 7 / 8 / 54 | 0.00000099-0.000015 /char | 100 |
 | minimax/speech-2.8-hd / turbo | none | n/a | n/a | n/a | n/a | n/a | n/a | n/a | 45 voices listed in catalog | 0.0001 / 0.00006 /char | no endpoints |
 
@@ -72,7 +74,7 @@ Status/uptime: all `status: 0`; 1d uptime 94.6% (eleven-v3-conversational) to 10
 
 ## 3. Why some models are in /models but not /audio/speech/models
 
-- `minimax/speech-2.8-hd`, `-turbo`: `GET /models/minimax/speech-2.8-hd/endpoints` returns `"endpoints": []` [CURL]. They are catalogued (created 2026-07-16, 45 voices listed, price 0.0001/0.00006 per char) but have no serving provider right now, so the speech list (which merges endpoints) has nothing to show; `/audio/speech/models/minimax/speech-2.8-hd` = 404 "No text-to-speech model found". The guide still describes MiniMax behaviour (pcm only after full synthesis, >2.5 min pcm returns 502), so it exists in code, but it is not routable today. [CURL] + [OK guide line on response_format]. Do not offer it.
+- `minimax/speech-2.8-hd`, `-turbo` (state of 2 December; on 4 December 2026 both have a live endpoint and the route returns 200): `GET /models/minimax/speech-2.8-hd/endpoints` returned `"endpoints": []` [CURL]. They are catalogued (created 2026-07-16, 45 voices listed, price 0.0001/0.00006 per char) but have no serving provider right now, so the speech list (which merges endpoints) has nothing to show; `/audio/speech/models/minimax/speech-2.8-hd` = 404 "No text-to-speech model found". The guide still describes MiniMax behaviour (pcm only after full synthesis, >2.5 min pcm returns 502), so it exists in code, but it is not routable today. [CURL] + [OK guide line on response_format]. Do not offer it.
 - `heygen/heygen-voice-1-turbo:free` and `fish-audio/s2.1-pro-free:free`: both have live endpoints with price 0 [CURL] but `/audio/speech/models/{id}` returns 404 and the list has 39 entries vs 43 in the catalog (39 = 43 - 2 minimax - 2 free) [CURL]. The OR free-variant page says a `:free` variant is its own catalog entry with its own pricing and endpoints [OK https://openrouter.ai/docs/guides/routing/model-variants/free.md]. Reason for absence from the speech list (variants are filtered out, or the list dedupes by base model) is inference [НЕ ПРОВЕРЕНО]. Practical rule for framy: take params from the base model (`heygen/heygen-voice-1-turbo`, `fish-audio/s2.1-pro`) and treat `:free` as the same schema; the catalog lists `:free` ids only in `/models`.
 - Free variant limits: Fish description says "no-cost variant ... intended for testing, prototyping, low-volume ... without production latency or availability guarantees" (text truncated in the API) [CURL description]. Caps are the generic free-model caps, applying to any ID ending `:free`: 20 requests/minute; per day 50 requests (under $10 credits ever bought) or 1000 (at least $10) [OK https://openrouter.ai/docs/api_reference/limits.md]. Counter visible via `GET /api/v1/key` -> `free_model_daily_requests {used,limit,remaining}`; a 429 carries `X-RateLimit-Limit/Remaining/Reset`. Negative credit balance gives 402 even for free models. A `models` fallback array can silently fall back to a paid model when the free one is rate-limited, so billing happens (guide). No speech-specific character caps stated for free variants.
 

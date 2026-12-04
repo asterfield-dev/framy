@@ -1,5 +1,7 @@
 # MiniMax speech (TTS) research, read 2 December 2026
 
+Rechecked 4 December 2026 (15:49-16:05 UTC): both models have a live OpenRouter endpoint now (section 1 and the first bullet below are corrected with the date). Owner decision of 4 December: framy offers every model OpenRouter carries, so MiniMax Speech 2.8 is no longer hidden.
+
 Marks: [OK] = page read today (URL given); [CURL] = public key-free endpoint queried today; [НЕ ПРОВЕРЕНО] = inference or not confirmed.
 
 ## Summary table
@@ -12,7 +14,7 @@ Marks: [OK] = page read today (URL given); [CURL] = public key-free endpoint que
 | `speech-02-hd`, `speech-02-turbo`, `speech-01-hd`, `speech-01-turbo` / none | **outdated** (02 released Apr 2025; 01 older; both still in the API enum, 02 listed as legacy at same prices; 01 not priced on the page) | $100 / $60 for 02 | same | same | same |
 
 Biggest facts:
-- **OpenRouter has zero live endpoints for both MiniMax speech models today**, so they cannot be called through OpenRouter at all right now (details below).
+- **On 2 December OpenRouter had zero live endpoints for both MiniMax speech models; on 4 December 2026 both have one** (Minimax, status 0, price $0.0001 and $0.00006 a character, in `/audio/speech/models` with 45 English voices, `/audio/speech/models/minimax/...` returns 200) [CURL]. The details below describe 2 December. How OpenRouter forwards language, emotion and arbitrary voice ids is not checked.
 - Direct MiniMax is the only working path. No voice list with audio preview URLs exists; sample audio is only on the minimax.io web app (not checked, behind a login).
 - Voice cloning at MiniMax needs account identity verification (individual or business).
 
@@ -24,7 +26,7 @@ Biggest facts:
 - [CURL] `GET /api/v1/audio/speech/models` returns 39. The difference is exactly 4 ids: `heygen/heygen-voice-1-turbo:free`, `fish-audio/s2.1-pro-free:free`, `minimax/speech-2.8-hd`, `minimax/speech-2.8-turbo`.
 - [CURL] `GET /api/v1/audio/speech/models/minimax/speech-2.8-hd` and `.../speech-2.8-turbo` return `404 {"message":"No text-to-speech model found for ...", "code":404}`.
 - [CURL] `GET /api/v1/models/minimax/speech-2.8-hd/endpoints` (also with the dated slug) returns `"endpoints": []`. Same for turbo. The two `:free` variants have 1 endpoint each (they are absent from the speech list for another reason: `:free` variant ids are probably folded into the base id; НЕ ПРОВЕРЕНО).
-- Conclusion (inference, consistent with every observation): the speech models list only includes models that have at least one live provider endpoint. The MiniMax models exist in the catalog (created 16 July 2026) but have no endpoint attached, so they are listed with pricing but not routable. [CURL] `/api/v1/providers` does list a provider "Minimax" (slug `minimax`, datacenters US), so the provider exists; it just has no TTS endpoint. A request to `/audio/speech` with these models would most likely fail with "no endpoints" (not tested: POST forbidden).
+- State of 2 December (superseded on 4 December 2026, see the first bullet of the table notes). Conclusion (inference, consistent with every observation then): the speech models list only includes models that have at least one live provider endpoint. The MiniMax models exist in the catalog (created 16 July 2026) but have no endpoint attached, so they are listed with pricing but not routable. [CURL] `/api/v1/providers` does list a provider "Minimax" (slug `minimax`, datacenters US), so the provider exists; it just has no TTS endpoint. A request to `/audio/speech` with these models would most likely fail with "no endpoints" (not tested: POST forbidden).
 - The OpenRouter TTS guide still documents MiniMax behaviour (`pcm` returned only after the whole clip; `pcm` over about 2.5 min returns 502; `mp3` streams) [OK] https://openrouter.ai/docs/guides/overview/multimodal/tts (OR TTS guide). That text is true of an earlier or planned adapter; today the endpoints list is empty, so the guide and the live state disagree. Re-check before shipping; the endpoint may return.
 - Voice list on OpenRouter (`supported_voices` in the catalog): 45 English voice ids only (the same 45 as the maker's English block, in the same order). The description says it "accepts arbitrary MiniMax voice IDs", so Chinese, Russian etc. ids and cloned ids would presumably pass through [НЕ ПРОВЕРЕНО].
 - OpenRouter provider options: the guide's `provider.options` schema has a `minimax` key with `additionalProperties: {}` (free-form) [OK OR create-speech reference], but the guide documents no MiniMax-specific option. Nothing is documented about how emotion, pitch, volume, language_boost, etc. would be passed. Through OpenRouter only these are known to map: `voice`, `speed` (probably to voice_setting.speed, НЕ ПРОВЕРЕНО), `response_format` (`mp3`/`pcm`; `wav` only Gemini), `output_delivery`. `input_references` (cloning): `supports_voice_cloning` flag absent, endpoints empty, and MiniMax cloning is stored-voice based, so stateless cloning is not reachable [НЕ ПРОВЕРЕНО but follows from empty endpoints].

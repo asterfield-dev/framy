@@ -2,6 +2,8 @@
 
 Дата сбора данных: 2026-10-26. Всё ниже получено сегодня из живых источников, знания из памяти не использовались, кроме пунктов с пометкой [?].
 
+**Перепроверка 4 декабря 2026.** Снимок ниже старше на 39 дней. За это время изменилось: 3 декабря вышла FLUX 3.1 Image (`black-forest-labs/flux-3-1-image`), 3 декабря в OpenRouter появилась Recraft V2 (`recraft/recraft-v2`), `meta/muse-image` получила endpoint Meta ($0,01 за картинку), у FLUX 3 появились passthrough `grounding` и `version`, у FLUX 3.1 ещё `mask` и `bounding_boxes`. Исправленные строки помечены датой «4.12.2026». Всё про Muse, FLUX и Recraft в этом файле без такой даты верно на 26 октября.
+
 ## 0. Как читать пометки достоверности
 
 | Пометка | Значение |
@@ -18,7 +20,7 @@
 3. Gemini API: рекомендуемый интерфейс теперь Interactions API (`POST /v1beta/interactions`, `response_format.aspect_ratio` / `image_size`, `generation_config.thinking_level`). `generateContent` назван легаси, но "остаётся полностью поддерживаемым"; Batch API пока только у `generateContent` [О].
 4. Gemini API: free tier для всех картиночных моделей "Not available" [О, pricing]. Ключ Google AI Studio пользователя должен быть на проекте с включённым биллингом.
 5. OpenRouter получил отдельный Images API: `POST /api/v1/images`, каталог `GET /api/v1/images/models` (61 модель) и записи по эндпоинтам с ценой и точными допустимыми значениями параметров [OR]. Старый путь `POST /chat/completions` с `modalities: ["image","text"]` и `image_config` тоже остаётся. Бесплатных (нулевая цена) картиночных моделей в списке нет [OR].
-6. Картиночных моделей на OpenRouter много: FLUX.3 и FLUX.2, Seedream 5.0, Qwen Image 3, Krea 2 и K3 Edit, Recraft V4.1, Riverflow V2.5, Grok Imagine, MAI-Image-2.6, Tencent Hy Image 3.5 (это Hunyuan), Meta Muse Image.
+6. Картиночных моделей на OpenRouter много: FLUX.3 и FLUX.2 (с 3.12.2026 ещё FLUX 3.1 Image: 10 референсов, 9 с маской), Seedream 5.0, Qwen Image 3, Krea 2 и K3 Edit, Recraft V4.1, Riverflow V2.5, Grok Imagine, MAI-Image-2.6, Tencent Hy Image 3.5 (это Hunyuan), Meta Muse Image.
 
 ## 2. Как устроены три провайдера (механика API)
 
@@ -81,11 +83,11 @@ Images API [OR]: `POST https://openrouter.ai/api/v1/images`. Поля: `model`, 
 
 Допустимые значения для каждой модели в `supported_parameters` с типами `enum`, `range`, `boolean`. Ответ: `data[].b64_json`, `media_type`, `usage.cost` в USD.
 
-Чего в Images API нет: маски, negative prompt, `thinking_level` для Gemini. Специфика передаётся через `provider.options.<provider_slug>` с ключами из `allowed_passthrough_parameters` (например FLUX.2: `safety_tolerance`, а у Flex ещё `steps` и `guidance`).
+Чего в Images API нет (на 26.10.2026; на 4.12.2026 у FLUX 3.1 в passthrough есть `mask` и `bounding_boxes`, форма запроса в OpenRouter не описана): маски, negative prompt, `thinking_level` для Gemini. Специфика передаётся через `provider.options.<provider_slug>` с ключами из `allowed_passthrough_parameters` (например FLUX.2: `safety_tolerance`, а у Flex ещё `steps` и `guidance`).
 
 Биллинг [OR]: "всё или ничего", неудавшаяся генерация даёт 502 и не списывается. Цены равны прейскуранту провайдера без наценки; 5,5% комиссии берётся при покупке кредитов (Standard) [OR, /pricing]. Лимит тела запроса: 413 при превышении, число не указано; у Sourceful жёсткие 4,5 МБ, лучше передавать URL, а не base64.
 
-Через chat: `POST /chat/completions` с `modalities: ["image","text"]` и `image_config` (ключи зависят от модели). `meta/muse-image` доступна только так.
+Через chat: `POST /chat/completions` с `modalities: ["image","text"]` и `image_config` (ключи зависят от модели). `meta/muse-image` на 26.10.2026 была доступна только так; на 4.12.2026 она есть и в Images API (endpoint Meta, $0,01 за картинку, n 1–10, 10 референсов, passthrough `reasoning_strength` и `tool_enablement`), первый slug `muse-image-1.0-eval-20260824` endpoint'а не имел.
 
 ## 3. Модели OpenAI
 
@@ -197,7 +199,8 @@ refs это диапазон `input_references` (0 = можно только т�
 
 | ID (OpenRouter) | refs | n | resolution | aspect_ratio | другие параметры | passthrough (`provider.options.<slug>`) |
 |---|---|---|---|---|---|---|
-| `black-forest-labs/flux-3-image` | 0..10 | 1 | 768,1K,1.5K,2K,4K | F16 | - | safety_tolerance |
+| `black-forest-labs/flux-3-image` | 0..10 | 1 | 768,1K,1.5K,2K,4K | F16 | - | safety_tolerance (на 4.12.2026 ещё grounding, version) |
+| `black-forest-labs/flux-3-1-image` (4.12.2026) | 0..10 | 1 | 1K,1.5K,2K,2.5K,3.5K,4K | F16 | quality=low,high; output_format=png,jpeg | safety_tolerance, grounding, version, bounding_boxes, mask |
 | `black-forest-labs/flux-3-image-klein` | 0..10 | 1 | 768,1K,1.5K,2K,4K | F16 | - | safety_tolerance |
 | `black-forest-labs/flux.2-flex` | 0..8 | 1 | - | A9 | output_format=png,jpeg; seed | guidance, safety_tolerance, steps |
 | `black-forest-labs/flux.2-klein-4b` | 0..4 | 1 | - | A9 | output_format=png,jpeg; seed | guidance, safety_tolerance, steps |
@@ -218,6 +221,7 @@ refs это диапазон `input_references` (0 = можно только т�
 | `recraft/recraft-v3`, `recraft-v4`, `recraft-v4-pro`, `recraft-v4.1`, `recraft-v4.1-pro`, `recraft-v4.1-utility`, `recraft-v4.1-utility-pro` | 0..1 | 1..6 | - | R6 | - | controls, style, text_layout |
 | `recraft/recraft-v4-vector`, `recraft-v4-pro-vector`, `recraft-v4.1-vector`, `recraft-v4.1-pro-vector` | 0..1 | 1..6 | - | R6 | output_format=svg | controls, style, text_layout |
 | `recraft/recraft-v4.1-flash` | 0 (только T2I) | 1..6 | - | R6 | - | controls |
+| `recraft/recraft-v2` (по OpenRouter на 4.12.2026) | 0 (только T2I) | 1..6 | - | 11 пропорций и auto | - | style, controls |
 | `recraft/recraft-v4-styles`, `-styles-pro` | 1..10 | 1..6 | - | RS12 | - | controls, random_seed, style_id, style_match |
 | `recraft/recraft-v4-styles-vector`, `-styles-pro-vector` | 1..10 | 1..6 | - | RS12 | output_format=svg | controls, random_seed, style_id, style_match |
 | `sourceful/riverflow-v2-fast` | 0..4 | 1 | 1K,2K (OpenRouter перечисляет и 4K, модель его не делает) | A9 | - | font_inputs |
@@ -229,7 +233,7 @@ refs это диапазон `input_references` (0 = можно только т�
 | `microsoft/mai-image-2.5`, `-2.5-pro` | 0..1 | 1 | - | A8 | - | - |
 | `microsoft/mai-image-2.6`, `-2.6-flash` | 0..5 | 1 | - | A8 | - | web_grounding |
 | `tencent/hy-image-v3.5-preview` | 0..20 | 1 | 1K,1.5K,2K,4K | Q13 | seed, size | - |
-| `meta/muse-image` | в Images API не представлена (только chat/completions) | | | | | |
+| `meta/muse-image` | на 26.10.2026 в Images API не представлена (только chat/completions); на 4.12.2026 есть, endpoint Meta | 1..10 | | | | reasoning_strength, tool_enablement |
 | `google/gemini-3-pro-image` | 0..14 | 1 | 1K,2K,4K | G10 | - | cachedContent |
 | `google/gemini-3.1-flash-image` | 0..14 | 1 | 512,1K,2K,4K | G14 | - | cachedContent |
 | `google/gemini-3.1-flash-lite-image` | 0..14 | 1 | 1K | G14 | - | cachedContent |
@@ -247,7 +251,8 @@ refs это диапазон `input_references` (0 = можно только т�
 
 | Модель | Цена выхода | Плата за входные картинки | Примечание |
 |---|---|---|---|
-| `black-forest-labs/flux-3-image` | 768: 0,041; 1K: 0,048; 1,5K: 0,070; 2K: 0,100; 4K: 0,607 | не указана | 4K около 16 Мпикс; T2I и edit одной цены [О, BFL docs: тиры; цены в BFL docs скрыты, цены из OR] |
+| `black-forest-labs/flux-3-image` | 768: 0,041; 1K: 0,048; 1,5K: 0,070; 2K: 0,100; 4K: 0,607 | не указана | 4K около 16 Мпикс; T2I и edit одной цены [О, BFL docs: тиры; на 26.10.2026 цены в BFL docs были скрыты, цены из OR; на bfl.ai/pricing цены есть (проверено 4.12.2026) и равны ценам OR] |
+| `black-forest-labs/flux-3-1-image` (4.12.2026) | quality=low / high: 1K 0,0075 / 0,015; 1,5K 0,012 / 0,021; 2K 0,020 / 0,030; 2,5K 0,033 / 0,065; 3,5K 0,0445 / 0,1015; 4K 0,055 / 0,140 | не указана | акция BFL: −50% с 3 по 17.12.2026, −25% с 17 по 31.12.2026, потом прайс-лист (вдвое выше акционного для первых двух недель); OpenRouter сейчас отдаёт акционную цену; T2I и edit одной цены [CURL, bfl.ai/pricing, 4.12.2026] |
 | `black-forest-labs/flux-3-image-klein` | 768: 0,008; 1K: 0,009; 1,5K: 0,011; 2K: 0,014; 4K: 0,036 | не указана | открытые веса, 5,6 млрд параметров |
 | `black-forest-labs/flux.2-pro` | 1-й Мпикс 0,03, каждый следующий 0,015 (1 Мп 0,03; 2 Мп 0,045; 4 Мп 0,075) | 0,015 за Мпикс | до 4 Мп; округление Мпикс не нашёл [?] |
 | `black-forest-labs/flux.2-max` | 1-й Мп 0,07, следующие 0,03 (1 Мп 0,07; 4 Мп 0,16) | 0,03 за Мпикс | |
@@ -283,7 +288,7 @@ refs это диапазон `input_references` (0 = можно только т�
 | `microsoft/mai-image-2.6` | выход $38/М, вход текста $5/М, вход картинки $8/М | | около 0,0389 за 1024x1024 [В] |
 | `microsoft/mai-image-2.5` / `-pro` | выход $47/М и $108/М | | около 0,048 и 0,108 [В] |
 | `tencent/hy-image-v3.5-preview` | токены, $1,6/М | входные картинки не тарифицируются (новости [В]) | AA: $0,024 за 1024x1024 [В]; другая новость: $0,024 за 2K [В]; токены на 1K/2K/4K не нашёл [?] |
-| `meta/muse-image` | около 0,01 (страница OR и AA) | | slug содержит `eval`, в Images API нет, только chat; модерируется |
+| `meta/muse-image` | около 0,01 (страница OR и AA); на 4.12.2026 $0,01 за картинку в Images API у Meta | | на 26.10.2026 slug содержал `eval`, в Images API не было, только chat; модерируется |
 | `google/*`, `openai/*` | как в разделах 3 и 4, без наценки | | у `gemini-3.1-flash-image` есть Vertex-эндпоинт по $66/М вместо $60/М; OR выбирает по цене |
 
 Примечания:
@@ -304,6 +309,7 @@ T2I = текст→картинка; Edit = редактирование по к
 | `gemini-3.1-flash-lite-image` | да | да, локальные правки | 14 | нет | [?] | - |
 | `gemini-3-pro-image` | да | да | 14 (6/5/3) | нет | [?] | "лучший рендер текста, длинные и многоязычные" [OR] |
 | `flux-3-image` | да | да | 10 | нет | нет | - |
+| `flux-3-1-image` (4.12.2026) | да | да | 10 (9 с маской) | нет | нет | текст: сильнее в режиме quality (заявление BFL, не проверено) |
 | `flux-3-image-klein` | да | да | 10 | нет | нет | текст заявлен [OR] |
 | `flux.2-*` | да | да | pro/max/flex 8, klein 4 | нет | нет | flex: "сложный текст и типографика" [OR] |
 | `seedream-5-0-*`, `seedream-4.5` | да | да | 14 | нет | нет | 4.5: "мелкий текст" [OR] |
@@ -315,7 +321,8 @@ T2I = текст→картинка; Edit = редактирование по к
 | `mai-image-2.5`, `-pro` | да | 1 ref | 1 | нет | нет | - |
 | `krea-2-*` | да | 1 ref | 1 | нет | нет | - |
 | `krea/k3-edit` | нет (ref обязателен) | да | 1..8 | нет | нет | - |
-| `recraft-v4*`, `v3` | да | 1 ref | 1 | нет | нет (есть цвет фона `background_rgb_color`) | V4: "читаемый встроенный текст"; `text_layout` по документации Recraft только у V3, хотя OpenRouter пропускает его и для V4.x |
+| `recraft/recraft-v2` (4.12.2026) | да | нет (только T2I) | 0 | нет | нет | Recraft: V2 не рисует текст надёжно |
+| `recraft-v4*`, `v3` | да | 1 ref | 1 | нет | нет (есть цвет фона `background_rgb_color`) | V4: "читаемый встроенный текст"; `text_layout` по документации Recraft только у V3, хотя OpenRouter пропускает его и для V4.x (сверка 28.10.2026, повторно 4.12.2026: у V2 `text_layout`, `artistic_level` и `no_text` нет, `style` и `negative_prompt` есть) |
 | `recraft-v4-styles*` | по стилю | 1..10 референсов стиля | 10 | нет | нет | - |
 | `recraft-*-vector` | да | 1 ref | 1 | нет | SVG | - |
 | `riverflow-v2-*` | да | да | fast 4 / pro 10 | нет | нет | pro: "идеальный текст", `font_inputs` [OR] |
@@ -349,9 +356,10 @@ T2I = текст→картинка; Edit = редактирование по к
 | OpenAI | `mask`, `moderation=auto|low`, `output_compression`, `partial_images`/`stream`, произвольный `size` WxH, `input_fidelity` только для не-2.x, `action` и `previous_response_id` в Responses API |
 | Gemini | `thinking_level`, `tools: google_search` + `search_types: image_search`, `response_format` с текстом и картинкой, `previous_interaction_id` |
 | FLUX.2 | passthrough `safety_tolerance`; `steps` и `guidance` только у Flex (пример OR: `steps: 40`, `guidance: 3`), в схеме BFL у Max, Pro и Klein 4B их нет (сверка 28.10.2026) |
-| FLUX.3 | passthrough `safety_tolerance` |
+| FLUX.3 | passthrough `safety_tolerance`; на 4.12.2026 ещё `grounding`, `version`; FLUX 3.1 также `mask`, `bounding_boxes` (OpenRouter, 4.12.2026) |
 | Krea 2 | passthrough `styles`, `image_style_references`, `moodboards`, `creativity`, `intensity`, `complexity`, `movement`, `strength` |
 | Krea K3 Edit | passthrough `preserve_references`, `skip_prompt_expansion`, `thinking_mode` (значения не нашёл [?]) |
+| Recraft V2 (4.12.2026) | passthrough `style`, `controls`; по документации Recraft ещё `negative_prompt`, `style_id`, до 10 `style_reference_urls`, `random_seed` |
 | Recraft V3/V4/V4.1 | passthrough `style`, `controls`, `text_layout` (у Flash только `controls`); по документации Recraft `style`, `text_layout`, `negative_prompt`, `artistic_level` и `no_text` работают только у V3, а V4 и V4.1 берут из `controls` лишь цвета и фон (сверка 28.10.2026); по описанию ещё `strength`, `rgb_colors`, `background_rgb_color` как `image_config` (в Images API не отражены [?]) |
 | Recraft V4 Styles | `style_id`, `style_match`, `controls`, `random_seed` |
 | Riverflow V2 | `font_inputs` (до 2, $0,03/шрифт), `super_resolution_references` ($0,20/ref, до 4) |
@@ -389,7 +397,7 @@ Elo: Artificial Analysis (AA-Image-T2I v2.1 и AA-Image-Editing v2.1), цена 
 | `seedream-5-0-flash` | 0,018 | около 2,70 $ | нет данных | 14 | 1K и 2K по одной цене |
 | `qwen-image-2.1-turbo` | 0,0184 | около 2,76 $ | нет сопоставления | 4 | n до 6 |
 | `gemini-nano-banana-2.1` (1K) | 0,0336 | около 5,04 $ | 1176 / 1151 | 14 | лучшая цена/качество, но в 2,5-5 раз дороже верхних строк |
-| `meta/muse-image` | около 0,01 | около 1,50 $ | 1127 / 1129 | ? | в Images API нет, slug `eval`: рано |
+| `meta/muse-image` | около 0,01 | около 1,50 $ | 1127 / 1129 | ? | на 26.10.2026 в Images API не было, slug `eval`: рано; на 4.12.2026 есть в Images API |
 
 Месячная цена это максимум при полном использовании лимита.
 
@@ -411,13 +419,13 @@ Elo: Artificial Analysis (AA-Image-T2I v2.1 и AA-Image-Editing v2.1), цена 
 | Лучшая цена/качество | `gemini-nano-banana-2.1` | Elo 1176/1151 за $0,0336-0,113; 4K; 14 референсов; поиск-граундинг; thinking |
 | Премиум-тексты и макеты | `gemini-3-pro-image` | 4K за $0,24, 3 стилевых референса, 5 персонажей; по Elo (1118/1108) ниже 2.1 |
 | Баланс | `microsoft/mai-image-2.6` | Elo 1166/1151 за около $0,039; 5 референсов |
-| Фотореализм в большом разрешении | `black-forest-labs/flux-3-image` | Elo 1117/1122; 2K за $0,10; 4K $0,607 (дорого) |
+| Фотореализм в большом разрешении | `black-forest-labs/flux-3-image` (на 4.12.2026 это место у `flux-3-1-image`: 2K $0,03 в режиме quality, 4K $0,14 по акционной цене до 17.12; прайс-лист $0,06 и $0,28) | Elo 1117/1122 принадлежит FLUX 3; 2K за $0,10; 4K $0,607 (дорого); для 3.1 Elo в наших источниках нет (BFL заявляет +14 мест, не проверено) |
 | Много референсов | `tencent/hy-image-v3.5-preview` (20), `bytedance-seed/seedream-5-0-pro` (14) | |
 | Векторы | `recraft/recraft-v4.1-vector` ($0,08), `recraft-v4.1-pro-vector` ($0,30) | единственные SVG |
 | Стили по образцу | `recraft/recraft-v4-styles*` | стиль по 1-10 референсам |
 | Контроль текста и шрифтов | `sourceful/riverflow-v2.5-pro` | `font_inputs`, `scoring_prompt`, `reasoning`, прозрачность; цена динамическая |
 
-Не включать: `openai/gpt-image-1*`, `gpt-image-1.5`, `chatgpt-image-latest` (закрываются), `google/gemini-2.5-flash-image` (легаси), `*-preview` дубли Gemini, `openai/gpt-5*-image*` (чат-обёртки с токенами основной модели, дороже и непрозрачнее), `meta/muse-image` (eval), `openrouter/auto*`.
+Не включать: `openai/gpt-image-1*`, `gpt-image-1.5`, `chatgpt-image-latest` (закрываются), `google/gemini-2.5-flash-image` (легаси), `*-preview` дубли Gemini, `openai/gpt-5*-image*` (чат-обёртки с токенами основной модели, дороже и непрозрачнее), `meta/muse-image` (eval; на 4.12.2026 есть в Images API, в рекомендации не входит), `openrouter/auto*`.
 
 ### 10.3 Единый интерфейс
 

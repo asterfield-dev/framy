@@ -4,14 +4,14 @@ A snapshot of 28 October 2026, with HeyGen, GPT Image and FLUX 3 Video checked a
 
 Each item says whether OpenRouter passes it: **no** (no field, no pass-through), **unverified** (OpenRouter lists the input or the name but documents nothing, so only a paid run settles it) or **partly**. Facts are marked as the audit found them: *confirmed* by the maker's own page, *likely* from strong indirect evidence, *unverified* otherwise. Nothing here was run for money, except the check of Seedance's reference clip under ByteDance.
 
-**1 December 2026.** OpenRouter stopped serving Atlas Cloud's videos: Wan 2.6 and 2.7 left on 21 November, Kling 3.0 Pro, 3.0 Std and O1 on 24 November, and no Kling is on OpenRouter now. MAI-Image 2.5 and 2.5 Pro left on 27 November. Their rows below stay as what the makers offer. Through OpenRouter Seedance 2.5 now makes 1080p and Grok Imagine Video 1.5 takes a first and a last frame; Black Forest Labs' upscale prices came down to OpenRouter's.
+**1 December 2026, rechecked 4 December 2026.** OpenRouter stopped serving Atlas Cloud's videos: Wan 2.6 and 2.7 left on 21 November, Kling 3.0 Pro, 3.0 Std and O1 on 24 November. As of 4 December 2026 no Kling model has a live endpoint on OpenRouter: `kwaivgi/kling-v4.0`, `kling-v3.0-pro`, `kling-v3.0-std` and `kling-video-o1` have pages with no provider and are not in `/videos/models`; Wan 2.6 and 2.7 likewise. MAI-Image 2.5 and 2.5 Pro left on 27 November and also have pages with no endpoint. A page can come back when a provider is added. The rows below that say "not offered" or "not listed" mean "no live endpoint on 4 December 2026". Their rows below stay as what the makers offer. Through OpenRouter Seedance 2.5 now makes 1080p and Grok Imagine Video 1.5 takes a first and a last frame; Black Forest Labs' upscale prices came down to OpenRouter's.
 
 The catalog follows one rule meanwhile: a count of reference images, videos or sounds is set in `catalog/overlay.yaml` only where OpenRouter lists that kind of input for the model and the maker publishes the number. Everything else waits for a run.
 
 ## What would pay off first
 
 1. **ByteDance (BytePlus ModelArk) for Seedance.** Editing and extending a video need `ratio: adaptive` and, for an edit, `duration: -1`, which OpenRouter does not publish (it has listed `-1` for 2.5 since 11 November, and framy leaves it out of the lengths it offers); Seedance 2.5 makes 4K only at the maker; `return_last_frame` gives the frame to chain the next clip from. These are the features that make "Edit" and "Continue" work on the cheapest video models with reference video and sound.
-2. **Kling.** No Kling is on OpenRouter since 24 November 2026; before, OpenRouter ran it through AtlasCloud's narrower schema: no reference images, no reference video, no multi-shot, no Elements, no 1080p or 4K. Kling 4.0 came out in October 2026 and is not on OpenRouter.
+2. **Kling.** As of 4 December 2026 no Kling model has a live endpoint on OpenRouter (the pages of Kling 4.0, 3.0 Pro, 3.0 Std and O1 exist without a provider; the last endpoint stopped on 24 November 2026); before, OpenRouter ran it through AtlasCloud's narrower schema: no reference images, no reference video, no multi-shot, no Elements, no 1080p or 4K. Kling 4.0 came out in autumn 2026 (this file says 28 October; third-party sources say early access 28 September and general availability 15 October, unverified) and has no endpoint on OpenRouter.
 3. **xAI.** Grok Imagine Video 1.5 takes 14 reference images, a last frame, 4 keyframes and 3 preset voices at xAI, and a first and a last frame through OpenRouter (only a first frame before November). Video 1.0 edits and extends one uploaded clip at xAI.
 4. **OpenAI and Gemini, the ports framy has.** They send what OpenRouter does not: GPT Image's sizes up to 3840 px and its format; Gemini's thinking level, Search and Image Search grounding, input detail, JPEG output, video input and Omni. Left: GPT Image's mask (stage 3) and Omni's reference clips.
 5. **MiniMax.** Hailuo 3 runs at 768P for $0.08 a second against $0.13 at 2K, the only resolution OpenRouter offers. HeyGen's 16 to 30 s and 1080p, once only at HeyGen, came to OpenRouter by 5 November 2026.
@@ -38,8 +38,9 @@ Wan 3.0 is "preview" at Alibaba, which means 14 days' notice before it retires. 
 
 | Capability | At the maker | Through OpenRouter | Why framy wants it |
 |:--|:--|:--|:--|
-| FLUX 3 Image exact width and height, `match_input` | yes | no: aspect ratio and resolution only | an edit at the photo's own size |
-| FLUX 3 Image grounding switch | on by default | no, so search is always on | |
+| FLUX 3 Image exact width and height, `match_input` | yes | no: aspect ratio and resolution only (4 December 2026) | an edit at the photo's own size |
+| FLUX 3 Image grounding switch | on by default | pass-through `grounding` (a boolean at BFL), listed by OpenRouter on 4 December 2026; framy does not send it, so search stays on. FLUX 3.1 Image: off by default at BFL (`off`, `auto`, `force`), pass-through listed the same day | |
+| FLUX 3.1 Image `mask` and `bounding_boxes` (1 to 32) | yes (3 December 2026) | pass-through names listed on 4 December 2026, shape not documented on OpenRouter; `match_first_image` and exact width and height: no | edits of a painted area |
 | FLUX 3 Image Klein `seed`, `steps`, `output_format` | yes | no | repeatable results |
 | FLUX.2 `disable_pup`, webp, free size | yes | no | |
 | FLUX.2 Flex `steps` (1 to 50), `guidance` (1.5 to 10) | Flex only (confirmed); Max, Pro and Klein 4B have neither | pass-through under `provider.options['black-forest-labs/us-3']` | the only FLUX.2 with them; offer them on Flex alone |
@@ -93,24 +94,24 @@ Dates: Veo 3.1 preview ids closed on the Gemini API on 22 October 2026, with Omn
 
 | Capability | At the maker | Through OpenRouter | Why framy wants it |
 |:--|:--|:--|:--|
-| HeyGen Video 16 to 30 s | since October 2026 | yes by 5 November 2026: 5 to 30 s, with `long_duration_seconds` rates beside the usual ones ($0.075 a second at 768p against $0.036) and no word on which seconds they bill (unverified: the cost of the first run over 15 s tells) | longer clips |
+| HeyGen Video 16 to 30 s | since October 2026 | yes by 5 November 2026: 5 to 30 s, with `long_duration_seconds` rates beside the usual ones ($0.075 a second at 768p against $0.036 on 5 November; on 4 December 2026 the endpoint's rates are 480p $0.02, 768p $0.035, 1080p and 2K $0.075 and the `long_*` rates equal the usual ones) and no word on which seconds they bill (unverified: the cost of the first run over 15 s tells) | longer clips |
 | `auto` length | yes | no | |
-| 1080p | yes, at 3 times the 768p rate | yes by 5 November 2026, at $0.10 a second, as 2K | |
+| 1080p | yes, at 3 times the 768p rate | yes by 5 November 2026, at $0.10 a second, as 2K; $0.075 on 4 December 2026 | |
 | `aspect_ratio: adaptive` | default for reference to video | no | |
 | reference videos and sounds | 3 videos sharing 15 s, 32 MB, mp4 or webm; 3 sounds; 15 files in all (confirmed) | a reference video works and is billed: job 33 of the shared schema, a run of the test bot, a 14.948 s clip and 5 s of 480p, cost (5 + 14.949) × the reference rate $0.07, less 50% (30 October 2026); sounds unverified | they guide motion and style; set in the overlay, a run confirms |
 | Avatar IV audio, 4:5, 5:4, webm | yes | audio unverified, the rest no | the talking head stays hidden until the composer takes a voice |
 
-At 2K, text to video and reference to video take only 16:9 and 9:16. The first two reference images are free on OpenRouter's page ("after first 2"); framy's estimate counts them free (`price.free_images` in the overlay), unverified by a run. OpenRouter's 50% off mirrors HeyGen's launch price, which HeyGen said would last to the end of October; on 5 November OpenRouter still took it off (`discount` 0.5 on the endpoint). When it ends, the free allowance's 5 s at 768p costs $0.18 instead of $0.09.
+At 2K, text to video and reference to video take only 16:9 and 9:16. The first two reference images are free on OpenRouter's page ("after first 2"); framy's estimate counts them free (`price.free_images` in the overlay), unverified by a run. OpenRouter's 50% off mirrors HeyGen's launch price, which HeyGen said would last to the end of October; on 5 November OpenRouter still took it off (`discount` 0.5 on the endpoint). The 50% off had ended by 4 December 2026 (endpoint `discount` 0; the 768p rate is $0.035 a second, not $0.036); 5 s at 768p costs $0.175. The free plan's daily $1 budget is computed from the catalog estimate, so it now fits fewer free videos.
 
 ## Kling (Kuaishou)
 
-Not on OpenRouter since 24 November 2026: all three Kling models ran on Atlas Cloud, whose videos OpenRouter no longer lists. The rows below are of 28 October.
+As of 4 December 2026 no Kling model has a live endpoint on OpenRouter: `kwaivgi/kling-v4.0`, `kling-v3.0-pro`, `kling-v3.0-std` and `kling-video-o1` have pages with no provider and are not in `/videos/models` (all ran on Atlas Cloud; the last stopped on 24 November). The rows below are of 28 October.
 
 | Capability | At the maker | Through OpenRouter | Why framy wants it |
 |:--|:--|:--|:--|
-| Kling 4.0 | since 28 October 2026, Flagship plan | not listed | the newest Kling |
+| Kling 4.0 | since autumn 2026, Flagship plan (date disputed, see above) | page without a provider (4 December 2026) | the newest Kling |
 | Kling 3.0 Omni | since 25 February 2026: 7 reference images, 1 reference video (3 to 15.5 s, 200 MB), 4K | no id | references and editing |
-| Kling 3.0 Turbo | since 17 June 2026, cheaper | not listed | |
+| Kling 3.0 Turbo | since 17 June 2026, cheaper | not listed (4 December 2026) | |
 | multi-shot (`multi_prompt`, up to 6 shots) and Elements (3) | yes | no | |
 | 1080p and 4K on 3.0 | Pro makes 1080P | only "720p" listed for Pro (unverified what comes back) | |
 | O1 reference images, Elements, video editing | yes | no: text and image to video only | O1 is hidden: same price as 3.0 Pro, less through OpenRouter |
@@ -130,7 +131,7 @@ OpenRouter forwards `negative_prompt` and `cfg_scale` to Kling 3.0, which neithe
 
 ## Meta
 
-Muse Image (`muse-image-1.0`) is public on Meta's Model API since 25 August 2026 at $0.01 an image: up to 10 reference images, size, n up to 10, `reasoning_strength`, `tool_enablement`, output and response format. OpenRouter lists it on the Images API with no endpoint, as `meta/muse-image-1.0-eval-20260824`; only chat completions run it. A direct port would make it the cheapest image model framy has. Muse Video is in early preview at Meta, on no API.
+Muse Image (`muse-image-1.0`) is public on Meta's Model API since 25 August 2026 at $0.01 an image: up to 10 reference images, size, n up to 10, `reasoning_strength`, `tool_enablement`, output and response format. OpenRouter lists it as `meta/muse-image` on the Images API with a Meta endpoint at $0.01 an image (4 December 2026); the first slug, `muse-image-1.0-eval-20260824`, had no endpoint. A direct port would make it the cheapest image model framy has. Muse Video is in early preview at Meta, on no API.
 
 ## Microsoft (MAI)
 
@@ -190,12 +191,12 @@ Both ports take 16 references, n up to 10 and every quality; GPT Image 2.6 Sunbu
 
 | Capability | At the maker | Through OpenRouter | Why framy wants it |
 |:--|:--|:--|:--|
-| curated `style`, `text_layout`, `artistic_level`, `no_text`, `negative_prompt` | V3 only (confirmed) | the pass-through list offers `style` and `text_layout` on V4 and V4.1 too, where they do nothing | if framy offers Recraft styles or text layout, only on V3, which must then not hide behind V4.1 |
+| curated `style` and `negative_prompt` | V2 and V3 (Recraft docs, 4 December 2026); `text_layout`, `artistic_level`, `no_text` only V3 | the pass-through list offers `style` and `text_layout` on V4 and V4.1 too, where they do nothing; V2 (listed 3 December 2026, text only) takes `style` and `controls` | if framy offers Recraft styles or text layout, `style` only on V2 and V3, `text_layout` only on V3, which must then not hide behind V4.1 |
 | style references on V4 and V4.1 (up to 10), `style_id`, `style_match`, `random_seed` | yes | only on the V4 Styles models | |
 | `strength` of image to image | required at Recraft | OpenRouter's default is not published | |
-| 14 aspect ratios, exact size, `image_format`, `response_format` | yes | 5 ratios (11 on Styles) | |
+| 14 aspect ratios, exact size, `image_format`, `response_format` | yes (14 not rechecked on 4 December 2026) | 11 ratios plus `auto` on every current Recraft model, V2 included (4 December 2026); 5 ratios on 28 October | |
 | inpaint, outpaint, background endpoints | yes | no | |
-| `recraftv3_vector`, utility vector models | yes | not offered | more SVG |
+| `recraftv2_vector` ($0.044), `recraftv3_vector`, utility vector models | yes | not offered; OpenRouter lists only the raster `recraft/recraft-v2` (4 December 2026) | more SVG |
 
 V4 Styles bills $0.005 for creating the style on every request through OpenRouter; at Recraft a saved `style_id` costs generation only.
 
