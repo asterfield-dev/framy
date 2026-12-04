@@ -37,7 +37,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 	}
 
 	if got, want := row("flux"), []string{
-		"black-forest-labs/flux-3-image", "black-forest-labs/flux-3-image-klein", "black-forest-labs/flux.2-max",
+		"black-forest-labs/flux-3-1-image", "black-forest-labs/flux-3-image", "black-forest-labs/flux-3-image-klein", "black-forest-labs/flux.2-max",
 		"black-forest-labs/flux.2-pro", "black-forest-labs/flux.2-flex", "black-forest-labs/flux.2-klein-4b",
 	}; !slices.Equal(got, want) {
 		t.Errorf("FLUX row = %v", got)
@@ -45,6 +45,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 	for id, by := range map[string]string{
 		// The same tier of a newer generation.
 		"black-forest-labs/flux.2-klein-4b": "black-forest-labs/flux-3-image-klein",
+		"black-forest-labs/flux-3-image":    "black-forest-labs/flux-3-1-image",
 		"google/gemini-3.1-flash-image":     "google/gemini-nano-banana-2.1",
 		"recraft/recraft-v4-pro-vector":     "recraft/recraft-v4.1-pro-vector",
 		"recraft/recraft-v4.1-flash":        "recraft/recraft-v4.1-flash-v2",
@@ -58,6 +59,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		// both).
 		"openai/gpt-image-2": "openai/gpt-image-2.6-sunburst",
 		"recraft/recraft-v3": "recraft/recraft-v4.1",
+		"recraft/recraft-v2": "recraft/recraft-v4.1",
 		"minimax/hailuo-2.3": "minimax/hailuo-3",
 	} {
 		if got := family(id).OutdatedBy; got != by {
@@ -84,7 +86,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		}
 	}
 	for fam, want := range map[string]string{
-		"flux": "black-forest-labs/flux-3-image", "recraft": "recraft/recraft-v4.1", "mai": "microsoft/mai-image-2.7",
+		"flux": "black-forest-labs/flux-3-1-image", "recraft": "recraft/recraft-v4.1", "mai": "microsoft/mai-image-2.7",
 		"wan": "alibaba/wan-3.0", "seedance": "bytedance/seedance-2.5", "krea-2": "krea/krea-2-medium",
 		"grok-image": "x-ai/grok-imagine-image-2.0",
 		// The row opens on 2.6 (owner, 6 November).
