@@ -19,6 +19,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   the site but Belarusian, which opens on Gemini. S3 Pro is also the one
   Fish's row opens on; S2.1 Pro stays in the row as the paid one with no
   daily limit. ElevenLabs v4 and v4 Turbo now list their 91 languages.
+- Fish's row is named Fish Audio, so its voices read Fish Audio S3 Pro and
+  Fish Audio S2.1 Pro, not Fish Audio S S3 Pro.
 
 ### Added
 
@@ -34,6 +36,10 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - **Voices by language for agents.** `framy pick` and `framy models` take
   `--language uk` (the agent API's `language`), keeping the voices that
   speak it and those whose maker lists no languages.
+- **Marks for AssemblyAI, Sesame and Canopy Labs.** AssemblyAI's mark is
+  lobe-icons'; Sesame's and Canopy Labs' come from the makers' own sites,
+  as lobe-icons has none. Their models no longer show the Hugging Face
+  mark, and their groups in the picker no longer show a monogram.
 
 ## v0.1.0-alpha.18 - 2026-12-04
 

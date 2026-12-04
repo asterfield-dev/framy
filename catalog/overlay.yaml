@@ -53,7 +53,7 @@ families:
   eleven: {name: Eleven}
   gemini-tts: {name: Gemini TTS}
   mai-voice: {name: MAI-Voice}
-  fish-s: {name: Fish Audio S, default: fish-audio/s3-pro}
+  fish-s: {name: Fish Audio, default: fish-audio/s3-pro}
   voxtral-tts: {name: Voxtral TTS}
   heygen-voice: {name: HeyGen Voice}
   deepgram-tts: {name: Deepgram}
@@ -1444,7 +1444,6 @@ models:
   # meet on no route, and the price is DeepInfra's. zoe, which DeepInfra
   # does not have, is left out.
   canopylabs/orpheus-3b-0.1-ft:
-    mark: huggingface
     upstreams: [deepinfra]
     exclude: {voice: [zoe]}
     speaking: {languages: [en], language_from: text}
@@ -1457,5 +1456,4 @@ models:
   # OpenRouter raises it is not known (4 December 2026), so a long text may
   # come back cut.
   sesame/csm-1b:
-    mark: huggingface
     speaking: {languages: [en], language_from: text}

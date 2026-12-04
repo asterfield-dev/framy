@@ -518,7 +518,7 @@ func TestBrowserVoiceDefaults(t *testing.T) {
 		if got["timeout"] == true || got["label"] != "Free requests spent" ||
 			!strings.Contains(fmt.Sprint(got["why"]), "free requests on your OpenRouter key are spent for today") ||
 			!strings.Contains(fmt.Sprint(got["why"]), "S2.1 Pro has the same voices and settings for $0.010") ||
-			!strings.HasPrefix(fmt.Sprint(got["acts"]), "[Switch to Fish Audio S S2.1 Pro") {
+			!strings.HasPrefix(fmt.Sprint(got["acts"]), "[Switch to Fish Audio S2.1 Pro") {
 			t.Errorf("the free day: %v", got)
 		}
 		if a, _ := got["after"].(string); !strings.Contains(a, "S2.1 Pro") || got["prompt"] != "fail:free_daily" {
