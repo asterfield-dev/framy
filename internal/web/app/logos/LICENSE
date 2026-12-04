@@ -2,7 +2,7 @@ The marks in this folder come from lobe-icons (https://github.com/lobehub/lobe-i
 drawn as one-colour SVG. They are the trademarks of their owners and name the
 maker or the provider of a model; framy is not affiliated with any of them.
 
-Five marks lobe-icons does not have were taken from the makers' own sites,
+Some marks lobe-icons does not have were taken from the makers' own sites,
 their paths unchanged but scaled into the same 24 x 24 box and filled with
 one colour. They are not covered by the MIT License below:
 
@@ -22,7 +22,14 @@ one colour. They are not covered by the MIT License below:
   site's own favicon (2 December 2026), without its gradient square. Deepgram
   has no public brand kit page that we found.
 
-ElevenLabs, Fish Audio, Mistral, Meta and Hugging Face are lobe-icons marks.
+- sesame.svg: the glyph of the icon at https://www.sesame.com/favicon.svg, the
+  site's own favicon (4 December 2026), without its white rounded square.
+  Sesame has no public brand kit page that we found.
+- canopylabs.svg: https://canopylabs.ai/logo.svg, the site's own logo and
+  favicon (4 December 2026). Canopy Labs has no public brand kit page that we
+  found.
+
+AssemblyAI, ElevenLabs, Fish Audio, Mistral, Meta and Hugging Face are lobe-icons marks.
 muse.svg is lobe-icons' Muse mark (added to lobe-icons on 25 October 2026 as
 the Muse series icon, in Meta blue); we did not find Meta publishing a Muse
 mark of its own to take instead. Meta's models named Muse (meta/muse-image)

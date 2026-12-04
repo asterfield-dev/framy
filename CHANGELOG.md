@@ -11,6 +11,13 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Added
+
+- **Marks for AssemblyAI, Sesame and Canopy Labs.** AssemblyAI's mark is
+  lobe-icons'; Sesame's and Canopy Labs' come from the makers' own sites,
+  as lobe-icons has none. Their models no longer show the Hugging Face
+  mark, and their groups in the picker no longer show a monogram.
+
 ## v0.1.0-alpha.18 - 2026-12-04
 
 ### Added

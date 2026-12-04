@@ -273,8 +273,8 @@ func TestTheVoiceLineup(t *testing.T) {
 		"minimax/speech-2.8-hd":        {[]string{"en"}, LanguageVoice, ""},
 		"minimax/speech-2.8-turbo":     {[]string{"en"}, LanguageVoice, ""},
 		"assemblyai/assemblyai-tts-1":  {[]string{"de", "en", "es", "fr", "it", "pt"}, LanguageSetting, ""},
-		"canopylabs/orpheus-3b-0.1-ft": {[]string{"en"}, LanguageText, "huggingface"},
-		"sesame/csm-1b":                {[]string{"en"}, LanguageText, "huggingface"},
+		"canopylabs/orpheus-3b-0.1-ft": {[]string{"en"}, LanguageText, ""},
+		"sesame/csm-1b":                {[]string{"en"}, LanguageText, ""},
 	} {
 		m := modelByID(t, snap, id)
 		if sp := m.Traits.Speaking; m.Hidden != "" || sp == nil || !slices.Equal(sp.Languages, want.langs) || sp.LanguageFrom != want.from || m.Traits.Mark != want.mark {
