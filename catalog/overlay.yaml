@@ -59,6 +59,7 @@ families:
   deepgram-tts: {name: Deepgram}
   qwen-audio-tts: {name: Qwen-Audio TTS}
   seed-audio: {name: Seed Audio}
+  minimax-speech: {name: MiniMax Speech}
 
 # The tiers of a family's variants, least first.
 tiers: [mini, lite, turbo, klein, fast, flash, flare, medium, std, plus, flex, large, quality, sunburst, pro, max]
@@ -69,13 +70,18 @@ recommend:
   # GPT Image 2.6 Flare replaced 2.5 Flare (owner, 6 November), and MAI 2.7
   # Flash replaced 2.6 Flash (owner, 1 December).
   image: [microsoft/mai-image-2.7-flash, google/gemini-nano-banana-2.1, openai/gpt-image-2.6-flare]
+  # FLUX 3 Klein stays first: FLUX 3.1's fast mode is cheaper at 1K
+  # ($0.0075 against $0.009) only while BFL's launch discount lasts, to 17
+  # December 2026 (4 December 2026).
   many_photos: [black-forest-labs/flux-3-image-klein, google/gemini-nano-banana-2.1, openai/gpt-image-2.6-flare]
   # Seedance 2.0 Mini replaced Veo 3.1 Fast (owner, 28 October), when Google
   # seemed to be closing it. It is not: Vertex keeps it to May 2027 at least.
-  # Kling 3.0 Pro left OpenRouter on 24 November 2026 (all its models ran
-  # on Atlas Cloud, none of whose videos is listed any more); Wan 3.0 takes
-  # its place (owner, 1 December): text, first and last frame, references,
-  # sound, 2 to 30 s, 40% off on OpenRouter.
+  # Kling 3.0 Pro has had no live endpoint on OpenRouter since 24 November
+  # 2026 (all its models ran on Atlas Cloud): as of 4 December 2026 the
+  # pages of Kling 4.0, 3.0 Pro, 3.0 Std and Video O1 remain, with no
+  # provider, and none is in the video list. Wan 3.0 takes its place
+  # (owner, 1 December): text, first and last frame, references, sound, 2
+  # to 30 s, 40% off on OpenRouter (as of 4 December 2026).
   video: [heygen/heygen-video-1, bytedance/seedance-2.0-mini, alibaba/wan-3.0]
   video_edit: [black-forest-labs/flux-video-edit, runway/aleph-2, bytedance/seedance-2.5]
 
@@ -90,16 +96,13 @@ hide:
   - match: openai/gpt-5*-image*
     why: a chat model wrapped around GPT Image; the image models are listed themselves
   - match: openai/gpt-image-1*
-    why: OpenAI shut gpt-image-1 down on 23 October 2026 and closes gpt-image-1-mini and gpt-image-1.5 on 1 December 2026
+    why: OpenAI shut gpt-image-1 down on 23 October 2026 and gpt-image-1-mini and gpt-image-1.5 on 1 December 2026 (OpenAI's deprecations page, read 4 December 2026; OpenRouter lists none of them in its Images API on that day)
   - match: openrouter/auto*
     why: a router, not a model
   - match: tencent/hy-world-2.1-panorama
-    why: bills output tokens and nobody publishes how many a panorama takes, so it has no price before the run (16 November 2026); the site is to list it once it has one
-  # Neither is in OpenRouter's speech list today, so the sync does not take
-  # them; they are hidden by name so that they stay so if it ever lists them
-  # (owner, 2 December 2026).
-  - match: minimax/speech-2.8*
-    why: MiniMax Speech 2.8 has no live endpoint on OpenRouter (2 December 2026); left out by the owner's decision of that day
+    why: OpenRouter prices it at $1.60 a million output tokens, but no source says how many tokens a panorama takes, so its price is known only after the run (as of 4 December 2026); the site is to list it once Tencent or a run gives the count
+  # Hidden by name so that it stays so if OpenRouter's speech list ever
+  # carries it (owner, 2 December 2026).
   - match: fish-audio/s2.1-pro-free*
     why: routed by Fish to S3 Pro free since 30 November 2026; a duplicate id
 
@@ -321,12 +324,16 @@ models:
   # image takes about 1,050 tokens a megapixel: 250 at 512x512, 1,100 at
   # 1024x1024 and 2,470 at 2048x1152, measured on 2.6 Flash on 27 October
   # 2026. 1,100 keeps the estimate from coming out low.
-  # MAI-Image-2.5 and 2.5 Pro left OpenRouter on 27 November 2026, by
-  # their expiration_date; their entries are gone from here.
+  # MAI-Image-2.5 and 2.5 Pro have had no live endpoint on OpenRouter
+  # since 27 November 2026, their expiration_date: as of 4 December 2026
+  # their pages remain, with no provider, and neither is in the image list.
+  # Their entries are gone from here.
 
   # 2.7 and 2.7 Flash (public preview, 17 November 2026; OpenRouter's
   # Azure route): cheaper than 2.6 at $34 and $10 a million output tokens
-  # against $38 and $19, and a background setting (opaque or transparent).
+  # against $38 and $19 (OpenRouter's rates as of 4 December 2026; it
+  # listed none for 2.7 on 1 December), and a background setting (opaque or
+  # transparent).
   # Output up to 4,194,304 px per Microsoft's model card. Same 5 references.
   # They outdate 2.6 and 2.6 Flash.
   microsoft/mai-image-2.7:
@@ -410,9 +417,28 @@ models:
     price:
       from: the price grows with reasoning, resolution and the image's complexity
 
+  # FLUX 3.1 Image, out on 3 December 2026 at Black Forest Labs and the
+  # same day on OpenRouter (docs.bfl.ai release notes and openrouter.ai,
+  # read 4 December 2026). One endpoint with two modes, which OpenRouter
+  # calls quality: low is BFL's fast mode, high its quality mode and BFL's
+  # own default; framy starts on low, the cheaper. BFL has no other 3.1
+  # tier (no Pro, Flex, Klein or Edit). Cheaper than FLUX 3 Image at every
+  # size: as of 4 December 2026 OpenRouter bills BFL's launch price, half
+  # of the list price until 17 December 2026 and 25% off until 31
+  # December, the list price after (1K $0.015 fast and $0.030 quality, 4K
+  # $0.110 and $0.280); the hourly sync follows OpenRouter's price, so
+  # nothing here is hardcoded. Masks and bounding boxes are pass-throughs
+  # framy does not send yet.
+  black-forest-labs/flux-3-1-image:
+    family: {id: flux, gen: "3.1", tier: std, label: "3.1"}
+    featured: true
+    effort: {parameter: quality, values: [low, high]}
+
+  # Outdated since 3 December 2026 by FLUX 3.1 Image, which is cheaper at
+  # every size; BFL has announced no end for it (as of 4 December 2026), so
+  # it stays offered.
   black-forest-labs/flux-3-image:
     family: {id: flux, gen: "3", tier: std, label: "3"}
-    featured: true
 
   # ByteDance takes 10 references on 5.0 Pro and Flash; OpenRouter lists 14.
   # OpenRouter bills Pro's high_resolution line above 2,360,000 output
@@ -477,7 +503,7 @@ models:
   black-forest-labs/flux.2-klein-4b:
     family: {id: flux, gen: "2", tier: klein, label: 2 Klein 4B}
   recraft/recraft-v4.1:
-    family: {id: recraft, gen: "4.1", tier: std, label: V4.1, line: base, format: raster, keep: "the full model; V4.1 Flash V2 is an update of its fast tier only"}
+    family: {id: recraft, gen: "4.1", tier: std, label: V4.1, line: base, format: raster, keep: "the full model; V4.1 Flash V2 is an update of its fast tier only (4 December 2026)"}
   recraft/recraft-v4.1-pro:
     family: {id: recraft, gen: "4.1", tier: pro, label: V4.1 Pro, line: base, format: raster}
   recraft/recraft-v4.1-flash:
@@ -485,11 +511,13 @@ models:
   # An image from words on the free tier (owner, 16 November 2026): its
   # ":free" variant at OpenRouter costs nothing and takes no slot of the
   # person's (free.ImageWords). The variant left OpenRouter on 28 November
-  # 2026 (its expiration_date) and has not come back by 1 December; while it is
-  # gone the catalog has no free route, so the plan is not listed and words go
-  # to MAI as before. free: true stays so the plan wakes up by itself if
-  # OpenRouter lists a ":free" again. Paid price: $0.007 (Recraft, 1 December
-  # 2026). Words alone: neither variant takes a photo.
+  # 2026 (its expiration_date) and has not come back by 4 December 2026:
+  # no ":free" id is in the image list, and the ":free" ids of V4.1 Flash,
+  # V4.1 Flash V2 and V2 are pages with no endpoint. While it is gone the
+  # catalog has no free route, so the plan is not listed and words go to
+  # MAI as before. free: true stays so the plan wakes up by itself if
+  # OpenRouter lists a ":free" again. Paid price: $0.007 (OpenRouter and
+  # Recraft, 4 December 2026). Words alone: neither variant takes a photo.
   recraft/recraft-v4.1-flash-v2:
     # 4.1.1: an update of V4.1 Flash, which it outdates.
     family: {id: recraft, gen: "4.1.1", tier: flash, label: V4.1 Flash V2, line: base, format: raster}
@@ -518,6 +546,14 @@ models:
     family: {id: recraft, gen: "4", tier: pro, label: V4 Pro Vector, line: base, format: vector}
   recraft/recraft-v3:
     family: {id: recraft, gen: "3", tier: std, label: V3, line: base, format: raster}
+  # Recraft's first generation of the line (February 2024, Recraft's docs
+  # read 4 December 2026), listed by OpenRouter on 3 December 2026: raster
+  # only, words only (no image input), 1 to 6 pictures at $0.022 each, and
+  # style and controls as pass-throughs framy does not send. Its vector
+  # twin recraftv2_vector ($0.044) is not on OpenRouter (4 December 2026).
+  # Outdated by V4.1, as V3 is; no keep.
+  recraft/recraft-v2:
+    family: {id: recraft, gen: "2", tier: std, label: V2, line: base, format: raster}
   # 12 November 2026: 1K, 1.5K and 2K, up to 10 references at $0.008 each,
   # a transparent background. Its high_resolution line is taken as 5.0
   # Pro's, above 2,360,000 output pixels, which only 2K passes.
@@ -753,7 +789,10 @@ models:
     free: true
     # OpenRouter's page: "Reference Image Input (after first 2)", and the
     # long_* SKUs are "Video Output (over 15 s)", marked as left out of the
-    # discount.
+    # discount. As of 4 December 2026 OpenRouter's 50% off has ended (the
+    # endpoint's discount is 0; 768p is $0.035 a second, 5 s $0.175) and
+    # the long_* SKUs equal the others, so undiscounted changes nothing
+    # today; it stays for the next discount.
     price:
       free_images: 2
       long: {after_seconds: 15, undiscounted: true}
@@ -794,15 +833,18 @@ models:
     # No recognizable people, and no minors in the EEA, Switzerland and the UK.
     faces: adults
 
-  # From 3 December 2026 Google runs 1.1's requests on 1.2, at 1.2's rates
-  # (changelog of 5 November and the deprecations page, read on 1 December
+  # Since 3 December 2026 Google serves 1.1's requests as 1.2, at 1.2's
+  # rates (Gemini API changelog and deprecations page, read 4 December
   # 2026). The model is hidden since 19 November by the shutdown day. Keep
   # this entry until OpenRouter drops google/gemini-omni-1.1-flash from its
-  # video list: without it the OpenRouter id would show again, with no
-  # deprecation. Then delete the entry and the 1.1 model in gemini.yaml
-  # together. OpenRouter's own SKUs for 1.1 on 1 December: 360p 0.0337925,
-  # 720p 0.10136, 1080p 0.15204, 4K 0.30408 a second, which are 1,931, 5,792,
-  # 8,688 and 17,376 tokens at $17.50 a million.
+  # video list, where it still is as of 4 December 2026: without it the
+  # OpenRouter id would show again, with no deprecation. Then delete the
+  # entry and the 1.1 model in gemini.yaml together. OpenRouter's SKUs for
+  # 1.1 were 1.1's own on 1 December (360p 0.0337925, 720p 0.10136, 1080p
+  # 0.15204, 4K 0.30408 a second: 1,931, 5,792, 8,688 and 17,376 tokens at
+  # $17.50 a million); as of 4 December 2026 they equal 1.2's (360p
+  # 0.023172, 720p 0.069504, 1080p 0.104256, 4K 0.208512 a second, the same
+  # tokens at $12 a million).
   google/gemini-omni-1.1-flash:
     name: Gemini Omni 1.1 Flash
     maker: Google
@@ -856,9 +898,9 @@ models:
   # continuation and documents no field for the clip (its model page of
   # 1 December 2026 still shows none), and its rates run backwards, 41
   # cents a second at 720p against 31 at 2K. BFL's own v2v list
-  # (bfl.ai/pricing, 1 December 2026) is 21, 27, 31 and 45 cents for HD, FHD,
-  # QHD and UHD: OpenRouter's 2K and 4K match it, its 720p and 1080p are
-  # about twice as high. Not fixed on 1 December (docs/research/makers.md).
+  # (bfl.ai/pricing) is 21, 27, 31 and 45 cents for HD, FHD, QHD and UHD:
+  # OpenRouter's 2K and 4K match it, its 720p and 1080p are about twice as
+  # high. Both still so as of 4 December 2026 (docs/research/makers.md).
   black-forest-labs/flux-3-video: {}
 
   # A source up to 20 s, 50 MB and 2560x1440.
@@ -968,7 +1010,8 @@ models:
   # previous generations, and v4 Turbo is the successor of v3
   # Conversational, the real-time variant, so it sits on the turbo tier.
   # max_chars is OpenRouter's limit: ElevenLabs raised v4's to 100,000 on
-  # 1 December 2026, OpenRouter's pages still say 10,000. The language is
+  # 1 December 2026, OpenRouter's pages still say 10,000 (both as of
+  # 4 December 2026). The language is
   # provider.options.elevenlabs.language_code, else read from the text;
   # ElevenLabs gives only a count for every model but the English ones
   # (v4 90+, v3 70+, Flash v2.5 32, Multilingual v2 29).
@@ -1032,7 +1075,8 @@ models:
       language_from: text
       max_seconds: 655
   # Google shuts the older TTS models down on 18 December 2026 and names
-  # 3.8 in their place (Gemini API deprecations page, 2 December 2026).
+  # 3.8 in their place (Gemini API deprecations page, read again on
+  # 4 December 2026; OpenRouter gives them no expiration_date that day).
   # They publish 24 locales and 60 in preview, not as a list.
   google/gemini-3.1-flash-tts-preview:
     family: {id: gemini-tts, gen: "3.1", tier: flash, label: 3.1 Flash Preview}
@@ -1054,8 +1098,9 @@ models:
   # speaks in each of 23 languages (learn.microsoft.com mai-voices, updated
   # 1 October 2026; the 97 voice ids OpenRouter lists agree). MAI-Voice-2
   # shuts down on 31 December 2026 by OpenRouter's expiration_date; Microsoft
-  # has announced nothing, and 2.1 replaced it on 1 October (owner,
-  # 2 December 2026). OpenRouter serves four voices of it.
+  # has announced nothing (both as of 4 December 2026), and 2.1 replaced it
+  # on 1 October (owner, 2 December 2026). OpenRouter serves four voices of
+  # it.
   microsoft/mai-voice-2.1:
     family: {id: mai-voice, gen: "2.1", tier: std, label: "2.1"}
     speaking:
@@ -1141,8 +1186,9 @@ models:
   # Mistral: the language is the voice's. Through OpenRouter only the preset
   # voices are reachable: 36 of Voxtral 3 in 21 languages, and the 30 of
   # Voxtral TTS 26.03 (en, fr), which 3.0 still takes. 26.03 has been
-  # deprecated since 31 October 2026 with no retirement day
-  # (docs.mistral.ai, read 2 December 2026).
+  # deprecated since 31 October 2026 and retires on 30 April 2027, with
+  # Voxtral TTS 3 in its place (docs.mistral.ai/models, read 4 December
+  # 2026); it hides itself 14 days before.
   mistralai/voxtral-mini-tts-3-0:
     family: {id: voxtral-tts, gen: "3", tier: std, label: "3"}
     speaking:
@@ -1150,11 +1196,12 @@ models:
       language_from: voice
   mistralai/voxtral-mini-tts-2603:
     family: {id: voxtral-tts, gen: "2", tier: std, label: "26.03"}
-    deprecated: {successor: mistralai/voxtral-mini-tts-3-0}
+    deprecated: {shuts_down: "2027-04-30", successor: mistralai/voxtral-mini-tts-3-0}
     speaking: {languages: [en, fr], language_from: voice}
 
   # HeyGen: 39 languages, by provider.options.heygen.language or from the
-  # text (developers.heygen.com, read 2 December 2026). Turbo's limit is
+  # text (developers.heygen.com, read 2 December 2026; OpenRouter's page
+  # says the same on 4 December 2026). Turbo's limit is
   # OpenRouter's page; HeyGen and OpenRouter's guide say 10,000. Turbo's
   # :free variant is a free route of the same offer.
   #
@@ -1236,11 +1283,15 @@ models:
 
   # Deepgram numbers neither line: Flux TTS is its latest generation and
   # Aura-2 the previous one, still served with no end (developers.deepgram.com,
-  # read 2 December 2026). The gens order them only. OpenRouter carries
-  # Flux's 36 English voices of Deepgram's 230.
+  # read 4 December 2026). The gens order them only. As of 4 December 2026
+  # OpenRouter carries 149 of Flux's voices in 10 languages (en 36, es 19,
+  # pt 18, hi 14, nl 13, de 13, fr 12, it 11, ru 9, ja 4), each voice's
+  # language the end of its id (flux-*-ru); Deepgram has 230 in 42
+  # languages, Ukrainian (2 voices, early access) among them, not on
+  # OpenRouter. Until 2 December OpenRouter carried the 36 English ones.
   deepgram/flux-tts:
     family: {id: deepgram-tts, gen: "3", tier: std, label: Flux}
-    speaking: {languages: [en], language_from: voice}
+    speaking: {languages: [de, en, es, fr, hi, it, ja, nl, pt, ru], language_from: voice}
   deepgram/aura-2:
     family: {id: deepgram-tts, gen: "2", tier: std, label: Aura-2}
     speaking: {languages: [de, en, es, fr, it, ja, nl], language_from: voice}
@@ -1298,7 +1349,9 @@ models:
   # Speechify: 48 languages by provider.options.speechify.language, else the
   # voice's own; every voice keeps its accent. The list has the 47 codes the
   # research found. 2,000 characters a request on Speechify's
-  # /v1/audio/speech; OpenRouter names no limit.
+  # /v1/audio/speech; OpenRouter names no limit. OpenRouter bills $15 a
+  # million characters with no discount (as of 4 December 2026; on
+  # 2 December it was $11.25, 25% off).
   speechify/simba-3.5:
     speaking:
       languages: [ar, be, bn, bs, ca, cs, da, de, el, en, es, fa, fi, fil, fr, gu, he, hi, hr, hu, id, it, ja, ka, ko, la, mr, ms, my, nb, nl, pl, pt, ro, ru, sk, sl, sr, sv, ta, te, th, tr, uk, ur, vi, zh]
@@ -1318,8 +1371,30 @@ models:
       languages: [ar, bn, de, en, es, fr, hi, id, it, ja, ko, pt, ru, tr, vi, zh]
       language_from: setting
 
+  # MiniMax Speech 2.8 (23 January 2026, MiniMax's newest voice as of
+  # 4 December 2026). OpenRouter listed both models with no endpoint on
+  # 2 December 2026; as of 4 December 2026 each has a live one (Minimax),
+  # at MiniMax's own $100 (HD) and $60 (Turbo) a million characters.
+  # MiniMax says a Chinese character counts as two in its async guide and
+  # does not define the sync one's "billable characters", so the estimate
+  # counts it so (character_cjk2), which errs on the dear side. MiniMax
+  # takes a text of fewer than 10,000 characters. Its 332 system voices
+  # each have a language (40 languages by its language_boost), but
+  # OpenRouter lists only its 45 English ones, and documents no MiniMax
+  # option for the language, so through framy it speaks English. No
+  # cloning through OpenRouter (supports_voice_cloning false).
+  minimax/speech-2.8-hd:
+    family: {id: minimax-speech, gen: "2.8", tier: std, label: 2.8 HD}
+    price: {units: {input_text: character_cjk2}}
+    speaking: {languages: [en], language_from: voice, max_chars: 9999}
+  minimax/speech-2.8-turbo:
+    family: {id: minimax-speech, gen: "2.8", tier: turbo, label: 2.8 Turbo}
+    price: {units: {input_text: character_cjk2}}
+    speaking: {languages: [en], language_from: voice, max_chars: 9999}
+
   # Kokoro runs on DeepInfra at $0.99 a million characters and on Together
-  # at $4 with no speed setting; a run goes to DeepInfra only. upstreams
+  # at $4 with no speed setting (as of 4 December 2026); a run goes to
+  # DeepInfra only. upstreams
   # names the provider, the part of a tag before the slash, so DeepInfra
   # moving Kokoro from deepinfra/us to another region keeps it. The first
   # letter of a voice is its language. Its maker, hexgrad, has no mark.
@@ -1328,12 +1403,43 @@ models:
     upstreams: [deepinfra]
     speaking: {languages: [en, es, fr, hi, it, ja, pt, zh], language_from: voice}
 
+  # AssemblyAI's one voice model (assemblyai.com docs, read 4 December
+  # 2026): six languages, by provider.options.assemblyai.language, else the
+  # voice's own, else English. Every voice speaks all six, best its own.
+  # $15 a million characters at AssemblyAI and on both of OpenRouter's
+  # routes (assemblyai, assemblyai/eu-north-1), 5,000 characters a
+  # request, a fixed speed, no cloning through OpenRouter; 20 of its
+  # voices are listed. Until 4 December 2026 it was hidden for adding
+  # nothing the other voices lack; framy now offers every model OpenRouter
+  # carries (owner, 4 December 2026).
   assemblyai/assemblyai-tts-1:
-    hide: six languages and nothing the other voices lack
-  # Orpheus 0.1 is frozen since May 2025, outdated by Canopy Labs' own
-  # Orpheus v1, which OpenRouter does not carry; CSM 1B is a base model with
-  # no voice of its own. Both speak English only.
+    speaking: {languages: [de, en, es, fr, it, pt], language_from: setting, max_chars: 5000}
+  # Open models with no mark of their own, so Hugging Face's, as Kokoro's.
+  # English only (OpenRouter's speech guide, 4 December 2026). Hidden until
+  # 4 December 2026; framy now offers every model OpenRouter carries
+  # (owner, that day).
+  #
+  # Orpheus 3B 0.1: open weights frozen since May 2025; Canopy Labs' own
+  # successor, Orpheus v1 (proprietary, 11 languages), is not on
+  # OpenRouter (as of 4 December 2026), so this one stays without a
+  # family. DeepInfra runs it at $7 a million characters with 7 voices and
+  # a speed setting, Together at $15 with 8 (zoe too) and no speed; as
+  # Kokoro, a run goes to DeepInfra only, so a voice and a speed never
+  # meet on no route, and the price is DeepInfra's. zoe, which DeepInfra
+  # does not have, is left out.
   canopylabs/orpheus-3b-0.1-ft:
-    hide: an English-only open model its maker has replaced with one OpenRouter does not carry
+    mark: huggingface
+    upstreams: [deepinfra]
+    exclude: {voice: [zoe]}
+    speaking: {languages: [en], language_from: text}
+  # CSM 1B is a base model with no voice of its own: Sesame trained it to
+  # speak in the voice of a conversation's earlier turns, which OpenRouter
+  # does not send. Its voices (conversational_a and _b, read_speech_a to
+  # _d) are presets of the host, and "none" leaves the voice to chance, so
+  # it can change from run to run. DeepInfra only, $7 a million
+  # characters. DeepInfra caps a run at 10 s of sound by default; whether
+  # OpenRouter raises it is not known (4 December 2026), so a long text may
+  # come back cut.
   sesame/csm-1b:
-    hide: an English-only base model with no voice of its own, whose voices drift without context
+    mark: huggingface
+    speaking: {languages: [en], language_from: text}

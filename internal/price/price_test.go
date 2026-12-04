@@ -213,6 +213,11 @@ func TestEstimates(t *testing.T) {
 
 		{"flux 3 at 1K", "openrouter:black-forest-labs/flux-3-image", Request{Settings: set{"resolution": "1K"}}, 0.048, 0, Exact},
 		{"flux 3 at 4K", "openrouter:black-forest-labs/flux-3-image", Request{Settings: set{"resolution": "4K"}}, 0.607, 0, Exact},
+		// FLUX 3.1's quality is BFL's mode, priced by its SKUs low_1k to
+		// high_4k (BFL's launch price on OpenRouter, 4 December 2026).
+		{"flux 3.1 fast at 1K", "openrouter:black-forest-labs/flux-3-1-image", Request{Settings: set{"resolution": "1K", "quality": "low"}}, 0.0075, 0, Exact},
+		{"flux 3.1 quality at 4K", "openrouter:black-forest-labs/flux-3-1-image", Request{Settings: set{"resolution": "4K", "quality": "high"}}, 0.14, 0, Exact},
+		{"recraft v2", "openrouter:recraft/recraft-v2", Request{Settings: set{"n": 2}}, 2 * 0.022, 0, Exact},
 		{"flux 2 pro by the megapixel", "openrouter:black-forest-labs/flux.2-pro", Request{Settings: set{"aspect_ratio": "1:1"}}, 0.03 * 1.048576, 0, About},
 		// OpenRouter lists only the output of FLUX.2 Pro and Max; their pages
 		// give the references' rate (price.unlisted).

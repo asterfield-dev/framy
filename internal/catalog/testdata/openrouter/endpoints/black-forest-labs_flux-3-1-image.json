@@ -1,0 +1,225 @@
+{
+ "id": "black-forest-labs/flux-3-1-image",
+ "endpoints": [
+  {
+   "provider_name": "Black Forest Labs",
+   "provider_slug": "black-forest-labs",
+   "provider_tag": "black-forest-labs",
+   "supported_parameters": {
+    "resolution": {
+     "type": "enum",
+     "values": [
+      "1K",
+      "1.5K",
+      "2K",
+      "2.5K",
+      "3.5K",
+      "4K"
+     ]
+    },
+    "aspect_ratio": {
+     "type": "enum",
+     "values": [
+      "21:9",
+      "2:1",
+      "16:9",
+      "3:2",
+      "7:5",
+      "4:3",
+      "5:4",
+      "1:1",
+      "4:5",
+      "3:4",
+      "5:7",
+      "2:3",
+      "9:16",
+      "1:2",
+      "9:21",
+      "auto"
+     ]
+    },
+    "output_format": {
+     "type": "enum",
+     "values": [
+      "jpeg",
+      "png"
+     ]
+    },
+    "quality": {
+     "type": "enum",
+     "values": [
+      "low",
+      "high"
+     ]
+    },
+    "n": {
+     "type": "range",
+     "min": 1,
+     "max": 1
+    },
+    "input_references": {
+     "type": "range",
+     "min": 0,
+     "max": 10
+    }
+   },
+   "input_image_role": "edit",
+   "allowed_passthrough_parameters": [
+    "safety_tolerance",
+    "grounding",
+    "version",
+    "bounding_boxes",
+    "mask"
+   ],
+   "supports_streaming": false,
+   "pricing": [
+    {
+     "billable": "output_image",
+     "unit": "image",
+     "cost_usd": 0.0075,
+     "variant": "low_1k"
+    },
+    {
+     "billable": "output_image",
+     "unit": "image",
+     "cost_usd": 0.012,
+     "variant": "low_1.5k"
+    },
+    {
+     "billable": "output_image",
+     "unit": "image",
+     "cost_usd": 0.02,
+     "variant": "low_2k"
+    },
+    {
+     "billable": "output_image",
+     "unit": "image",
+     "cost_usd": 0.033,
+     "variant": "low_2.5k"
+    },
+    {
+     "billable": "output_image",
+     "unit": "image",
+     "cost_usd": 0.0445,
+     "variant": "low_3.5k"
+    },
+    {
+     "billable": "output_image",
+     "unit": "image",
+     "cost_usd": 0.055,
+     "variant": "low_4k"
+    },
+    {
+     "billable": "output_image",
+     "unit": "image",
+     "cost_usd": 0.015,
+     "variant": "high_1k"
+    },
+    {
+     "billable": "output_image",
+     "unit": "image",
+     "cost_usd": 0.021,
+     "variant": "high_1.5k"
+    },
+    {
+     "billable": "output_image",
+     "unit": "image",
+     "cost_usd": 0.03,
+     "variant": "high_2k"
+    },
+    {
+     "billable": "output_image",
+     "unit": "image",
+     "cost_usd": 0.065,
+     "variant": "high_2.5k"
+    },
+    {
+     "billable": "output_image",
+     "unit": "image",
+     "cost_usd": 0.1015,
+     "variant": "high_3.5k"
+    },
+    {
+     "billable": "output_image",
+     "unit": "image",
+     "cost_usd": 0.14,
+     "variant": "high_4k"
+    }
+   ],
+   "input_modalities": [
+    {
+     "type": "text"
+    },
+    {
+     "type": "image",
+     "supported_inputs": {
+      "references": {
+       "type": "integer",
+       "min": 0,
+       "max": 10
+      }
+     }
+    }
+   ],
+   "output_modalities": [
+    {
+     "type": "image",
+     "supported_parameters": {
+      "resolution": {
+       "type": "enum",
+       "values": [
+        "1K",
+        "1.5K",
+        "2K",
+        "2.5K",
+        "3.5K",
+        "4K"
+       ]
+      },
+      "aspect_ratio": {
+       "type": "enum",
+       "values": [
+        "21:9",
+        "2:1",
+        "16:9",
+        "3:2",
+        "7:5",
+        "4:3",
+        "5:4",
+        "1:1",
+        "4:5",
+        "3:4",
+        "5:7",
+        "2:3",
+        "9:16",
+        "1:2",
+        "9:21",
+        "auto"
+       ]
+      },
+      "output_format": {
+       "type": "enum",
+       "values": [
+        "jpeg",
+        "png"
+       ]
+      },
+      "quality": {
+       "type": "enum",
+       "values": [
+        "low",
+        "high"
+       ]
+      },
+      "n": {
+       "type": "integer",
+       "min": 1,
+       "max": 1
+      }
+     },
+     "streaming": false
+    }
+   ]
+  }
+ ]
+}

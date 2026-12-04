@@ -1,6 +1,25 @@
 {
  "data": [
   {
+   "id": "recraft/recraft-v2",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "black-forest-labs/flux-3-1-image",
+   "architecture": {
+    "input_modalities": [
+     "text",
+     "image"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
    "id": "heygen/heygen-avatar-6-turbo",
    "architecture": {
     "input_modalities": [
