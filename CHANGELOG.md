@@ -11,6 +11,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.19 - 2026-12-04
+
 ### Changed
 
 - **A voice opens on S3 Pro.** The site and the Mini App suggest three
