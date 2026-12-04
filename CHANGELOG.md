@@ -11,6 +11,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.18 - 2026-12-04
+
 ### Added
 
 - **Fish Audio S3 Pro, free.** Fish's newest voice is in the picker beside
