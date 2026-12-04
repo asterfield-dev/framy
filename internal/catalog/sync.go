@@ -133,6 +133,12 @@ func (s *Syncer) SyncOnce(ctx context.Context) error {
 	for _, w := range up.Unreadable {
 		s.Log.Warn("catalog entry not understood; skipped", "detail", w)
 	}
+	for _, w := range snap.Untaken {
+		s.Log.Warn("catalog model not taken; nobody can pick it", "detail", w)
+	}
+	for _, id := range snap.Undescribed {
+		s.Log.Warn("catalog model not in the overlay; it has no family, languages or mark until it is", "model", id)
+	}
 	if len(up.NoDiscount) > 0 {
 		s.Log.Warn("catalog discounts not read; those offers show their listed price until the next sync",
 			"offers", len(up.NoDiscount), "first", up.NoDiscount[0])
@@ -173,7 +179,7 @@ func (s *Syncer) SyncOnce(ctx context.Context) error {
 	s.Log.Info("catalog synced",
 		"models", saved.Models, "offers", saved.Offers,
 		"added", saved.Added, "restored", saved.Restored, "disabled", saved.Disabled,
-		"kept", len(snap.Keep), "kept_kinds", len(snap.KeepKinds), "warnings", len(snap.Warnings), "unpriced", len(unpriced), "unmapped", len(unmapped), "unsendable", len(unsendable), "discounted", discounted,
+		"kept", len(snap.Keep), "kept_kinds", len(snap.KeepKinds), "warnings", len(snap.Warnings), "untaken", len(snap.Untaken), "undescribed", len(snap.Undescribed), "unpriced", len(unpriced), "unmapped", len(unmapped), "unsendable", len(unsendable), "discounted", discounted,
 		"took", s.now().Sub(started).Round(time.Millisecond).String())
 	return nil
 }

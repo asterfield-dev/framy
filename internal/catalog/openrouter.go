@@ -33,7 +33,8 @@ const maxBody = 8 << 20
 //   - /models, the only one that carries expiration_date;
 //   - /models/{id}/endpoints for every model, the only one that carries a
 //     discount off the listed price (pricing.discount, per upstream), and
-//     a voice model's rates per upstream.
+//     a voice model's rates per upstream; and of a free variant or a
+//     free-only model's free id, whose upstreams serve it.
 type OpenRouterSource struct {
 	Base      string
 	HTTP      *http.Client
@@ -61,6 +62,16 @@ type Upstream struct {
 	// saved with none, so their price errs on the dear side until the next
 	// sync.
 	NoDiscount []string
+	// FreeOnly are the models OpenRouter lists only as a free id
+	// (freeOnly): each an offer under the id without ":free", whose every
+	// route is the free id at no price, with no settings of its own. Build
+	// takes one only where the overlay names the model whose settings it
+	// takes (ModelOverlay.ParamsFrom).
+	FreeOnly []Offer
+	// Listed is every model /models lists, by id, with the kind it makes,
+	// "" for none of framy's: Build names one the sync took for no model
+	// and the overlay does not hide (Snapshot.Untaken).
+	Listed map[string]Kind
 	// NoUpstream lists the video offers whose one upstream could not be
 	// read, as their discount could not. A build carries the upstream over
 	// from the catalog before (BuildAfter), so one failed read does not take
@@ -252,14 +263,35 @@ type orRange struct {
 }
 
 type orModel struct {
-	ID           string `json:"id"`
+	ID string `json:"id"`
+	// Name, Description and Created are read only for a free-only model
+	// (freeOnly), which no other listing describes.
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	Created      int64  `json:"created"`
 	Architecture struct {
-		InputModalities []string `json:"input_modalities"`
+		InputModalities  []string `json:"input_modalities"`
+		OutputModalities []string `json:"output_modalities"`
 	} `json:"architecture"`
 	ExpirationDate *string `json:"expiration_date"`
 	// Pricing is what /models lists, as decimal strings; read only for a
 	// ":free" id, whose price must be zero.
 	Pricing map[string]string `json:"pricing"`
+}
+
+// kind is what the model makes, by its output modalities; "" for none of
+// framy's kinds.
+func (m orModel) kind() Kind {
+	out := m.Architecture.OutputModalities
+	switch {
+	case slices.Contains(out, "video"):
+		return Video
+	case slices.Contains(out, "speech"):
+		return Speech
+	case slices.Contains(out, "image"):
+		return Image
+	}
+	return ""
 }
 
 // freeSuffix ends the id of a model's free variant at OpenRouter.
@@ -292,8 +324,10 @@ func (s *OpenRouterSource) Fetch(ctx context.Context) (Upstream, error) {
 		return Upstream{}, err
 	}
 	meta := make(map[string]orModel, len(models))
+	up.Listed = make(map[string]Kind, len(models))
 	for _, m := range models {
 		meta[m.ID] = m
+		up.Listed[m.ID] = m.kind()
 	}
 	images, badImages, err := listOf[orImageModel](ctx, s, "/images/models", &up)
 	if err != nil {
@@ -328,10 +362,22 @@ func (s *OpenRouterSource) Fetch(ctx context.Context) (Upstream, error) {
 		}
 		up.Why[id] = why.Error()
 	}
+	// A model a listing names, read or not, is no free-only model.
+	inListing := map[string]bool{}
 	for _, bad := range []map[string]error{badImages, badVideos, badVoices} {
 		for _, model := range slices.Sorted(maps.Keys(bad)) {
 			keep(model, bad[model])
+			inListing[model] = true
 		}
+	}
+	for _, m := range images {
+		inListing[m.ID] = true
+	}
+	for _, m := range videos {
+		inListing[m.ID] = true
+	}
+	for _, m := range voices {
+		inListing[m.ID] = true
 	}
 	images = slices.DeleteFunc(images, func(m orImageModel) bool {
 		if err, bad := badMeta[m.ID]; bad {
@@ -382,6 +428,12 @@ func (s *OpenRouterSource) Fetch(ctx context.Context) (Upstream, error) {
 	}
 	frees := s.freeVariants(ctx, imageIDs(images), meta, now())
 	freeVoices := s.freeVariants(ctx, voiceIDs(voices), meta, now())
+	var unreadFree map[string]error
+	up.FreeOnly, unreadFree = s.freeOnly(ctx, meta, inListing, up.Unread, now())
+	for _, model := range slices.Sorted(maps.Keys(unreadFree)) {
+		// Its upstream is not known this time: the store keeps what it had.
+		keep(model, unreadFree[model])
+	}
 
 	for _, m := range images {
 		id := OfferID(OpenRouter, m.ID)
@@ -769,8 +821,7 @@ func (f freeAt) apply(routes []Route) []Route {
 // /models/<id>:free/endpoints names the upstream. One whose price is not
 // zero, that has left by now, or whose endpoints cannot be read is left
 // out: a run then goes to the paid route, at the price the estimate showed.
-// A free id of another name, as Fish's s2.1-pro-free:free, is no variant of
-// a listed model and is not read.
+// A free id of no listed model, as Fish's s3-pro:free, is read by freeOnly.
 func (s *OpenRouterSource) freeVariants(ctx context.Context, ids []string, meta map[string]orModel, now time.Time) map[string]freeAt {
 	out := map[string]freeAt{}
 	for _, id := range ids {
@@ -800,6 +851,70 @@ func (s *OpenRouterSource) freeVariants(ctx context.Context, ids []string, meta 
 		}
 	}
 	return out
+}
+
+// freeOnly reads the models OpenRouter lists only as a free id: "<id>:free"
+// on /models at no price, while no listing names <id>, as Fish's S3 Pro
+// since 2 December 2026, which the speech list does not carry and whose
+// paid id has no endpoint. Each becomes an offer of <id> whose routes are
+// the upstreams of /models/<id>:free/endpoints, each with the free id as its
+// variant and no price: a run goes to the free id and costs nothing. No API
+// gives its settings; Build takes them from the model the overlay names
+// (ModelOverlay.ParamsFrom). Only an image or a voice: a video has no free
+// route. A free id whose kind's listing was not read is left out, since its
+// paid model may be on that listing; one whose endpoints cannot be read is
+// named in unread, so the store keeps what it had.
+func (s *OpenRouterSource) freeOnly(ctx context.Context, meta map[string]orModel, listed map[string]bool, skip map[Kind]string, now time.Time) ([]Offer, map[string]error) {
+	var out []Offer
+	unread := map[string]error{}
+	for _, id := range slices.Sorted(maps.Keys(meta)) {
+		model, ok := strings.CutSuffix(id, freeSuffix)
+		fm := meta[id]
+		if !ok || model == "" || listed[model] || !fm.zeroPriced() {
+			continue
+		}
+		kind := fm.kind()
+		if _, unreadKind := skip[kind]; unreadKind || (kind != Image && kind != Speech) {
+			continue
+		}
+		v := FreeVariant{Model: id, Inputs: slices.DeleteFunc(slices.Clone(fm.Architecture.InputModalities), func(k string) bool { return k == "text" })}
+		if until := expiration(fm.ExpirationDate); until != nil {
+			v.Until = until.Format(time.DateOnly)
+		}
+		if !v.Live(now) {
+			continue
+		}
+		var e orModelEndpoints
+		if err := s.get(ctx, "/models/"+escapeID(id)+"/endpoints", &e); err != nil {
+			unread[model] = err
+			continue
+		}
+		var routes []Route
+		for _, ep := range e.Data.Endpoints {
+			if ep.Tag == "" || slices.ContainsFunc(routes, func(r Route) bool { return r.Provider == ep.Tag }) {
+				continue
+			}
+			variant := v
+			routes = append(routes, Route{Provider: ep.Tag, Free: &variant})
+		}
+		if len(routes) == 0 {
+			continue
+		}
+		out = append(out, Offer{
+			ID:              OfferID(OpenRouter, model),
+			Provider:        OpenRouter,
+			ProviderModelID: model,
+			Kind:            kind,
+			// "Fish Audio: S3 Pro (free)": the price says it is free.
+			Name:            strings.TrimSuffix(fm.Name, " (free)"),
+			Description:     fm.Description,
+			InputModalities: fm.Architecture.InputModalities,
+			Routes:          routes,
+			ExpiresOn:       expiration(fm.ExpirationDate),
+			Created:         unixTime(fm.Created),
+		})
+	}
+	return out, unread
 }
 
 // escapeID escapes each segment of "author/slug" and keeps the slash, which

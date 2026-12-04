@@ -11,6 +11,29 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Added
+
+- **Fish Audio S3 Pro, free.** Fish's newest voice is in the picker beside
+  S2.1 Pro, in the same family. It runs on the person's OpenRouter key and
+  costs nothing, a voice cloned from a clip too: OpenRouter carries it only
+  as the free id `fish-audio/s3-pro:free` (since 2 December 2026), so its
+  runs count toward OpenRouter's limits on free models for that account,
+  20 a minute, and 50 a day on an account that bought less than $10 of
+  credit, 1,000 after. It speaks 68 languages, Russian and Ukrainian among them,
+  Belarusian not. S2.1 Pro stays the one the row opens on: it speaks 83
+  and has no daily limit. No migration.
+- **Models OpenRouter serves only free.** The catalog takes a model that
+  OpenRouter lists only as `<id>:free`, with no settings published, once
+  the overlay names the model whose settings it takes (`params_from`).
+  Such a model costs nothing, leaves when OpenRouter drops the id, and
+  becomes an ordinary model with a free variant once OpenRouter serves it
+  paid.
+- **The sync says what it left out.** Each hour it logs, once per id, a
+  model OpenRouter lists that it took for no model and the overlay does
+  not hide (`catalog model not taken`), and a model it took that has no
+  entry in the overlay (`catalog model not in the overlay`), so a new
+  model no longer shows up without a family unnoticed.
+
 ## v0.1.0-alpha.17 - 2026-12-02
 
 ### Added

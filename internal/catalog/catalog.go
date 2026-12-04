@@ -280,11 +280,13 @@ type Route struct {
 	Free *FreeVariant `json:"free,omitempty"`
 }
 
-// FreeVariant is an image model's ":free" id at OpenRouter: the same model,
-// served by the same upstream, at a price of zero and under OpenRouter's
-// limits on free models, counted per account (docs/design.md, Free tier).
-// It is not on the Images API, so it runs through chat completions, and it
-// takes one image a request.
+// FreeVariant is an image or a voice model's ":free" id at OpenRouter: the
+// same model, served by the same upstream, at a price of zero and under
+// OpenRouter's limits on free models, counted per account (docs/design.md,
+// Free tier). An image's is not on the Images API, so it runs through chat
+// completions, and it takes one image a request. A model OpenRouter lists
+// only as its free id has a variant on every route and no price
+// (Upstream.FreeOnly).
 type FreeVariant struct {
 	// Model is the id to send, such as "recraft/recraft-v4.1-flash-v2:free".
 	Model string `json:"model"`
@@ -814,6 +816,15 @@ type Snapshot struct {
 	// Warnings are mismatches between the overlay and the sources, such as a
 	// featured model that left OpenRouter. They do not stop a sync.
 	Warnings []string
+	// Untaken says, one line per id, what OpenRouter's /models lists as an
+	// image, a video or a voice that the sync took for no model and the
+	// overlay does not hide: a model nobody can pick, such as a free-only
+	// one the overlay does not describe. Undescribed are the models taken
+	// from OpenRouter that have no entry in the overlay and are not hidden:
+	// a new model comes without a family, languages or a mark. Neither stops
+	// a sync; it logs each.
+	Untaken     []string
+	Undescribed []string
 	// FilesSHA256 is the Files.SHA256 of the files it was built from; the
 	// store keeps it beside the time of the sync.
 	FilesSHA256 string

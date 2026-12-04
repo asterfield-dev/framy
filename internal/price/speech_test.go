@@ -153,6 +153,19 @@ func TestAVoiceOnItsFreeVariant(t *testing.T) {
 	}
 }
 
+// Fish's S3 Pro is on OpenRouter only as its free id (4 December 2026):
+// every run of it is free, a voice cloned from a clip too, as the free run
+// of that day showed.
+func TestAFreeOnlyVoiceIsFree(t *testing.T) {
+	m, of := offer(t, "openrouter:fish-audio/s3-pro")
+	for _, sounds := range []int{0, 1} {
+		e := Of(m, of, Request{Prompt: "Привет", Settings: catalog.Defaults(of, 0), Sounds: sounds, Now: time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)})
+		if !e.Free || e.USD != 0 || e.MaxUSD != 0 || e.Kind != Exact || e.Route != "fish-audio" {
+			t.Errorf("%d sounds: estimate = %+v", sounds, e)
+		}
+	}
+}
+
 // A voice whose rates are not known is not free: its price is unknown, as
 // is one billed in audio tokens with no count of them a second.
 func TestAVoiceWithNoRateIsUnknown(t *testing.T) {

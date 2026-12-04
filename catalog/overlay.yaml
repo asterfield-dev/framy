@@ -53,7 +53,7 @@ families:
   eleven: {name: Eleven}
   gemini-tts: {name: Gemini TTS}
   mai-voice: {name: MAI-Voice}
-  fish-s: {name: Fish Audio S}
+  fish-s: {name: Fish Audio S, default: fish-audio/s2.1-pro}
   voxtral-tts: {name: Voxtral TTS}
   heygen-voice: {name: HeyGen Voice}
   deepgram-tts: {name: Deepgram}
@@ -101,7 +101,7 @@ hide:
   - match: minimax/speech-2.8*
     why: MiniMax Speech 2.8 has no live endpoint on OpenRouter (2 December 2026); left out by the owner's decision of that day
   - match: fish-audio/s2.1-pro-free*
-    why: Fish turned its free S2.1 Pro off on 30 November 2026; left out by the owner's decision of 2 December
+    why: routed by Fish to S3 Pro free since 30 November 2026; a duplicate id
 
 # Values left out of every model whose id matches, so a new version comes
 # without them too.
@@ -1078,20 +1078,49 @@ models:
   # Fish Audio bills UTF-8 bytes of the text, bracketed directions included
   # (docs.fish.audio pricing, read 2 December 2026; OpenRouter's pages say
   # "per M UTF-8 bytes"): a Cyrillic letter costs two. Drama 3 is a sibling
-  # of S3 Pro (which OpenRouter does not carry) for directed performances,
-  # not a step of the S line: $10 a million bytes until 14 December 2026,
-  # then $50. Fish lists no languages for S2.1 Pro (83), S2 Pro (80+) or
-  # Drama 3 (80+). S1 retires on 31 December 2026, after which Fish serves
-  # and bills its requests as S2.1 Pro. Fish's own free id,
-  # fish-audio/s2.1-pro-free:free (turned off on 30 November), is not a free
-  # variant of a listed model, so the sync takes it for none.
+  # of S3 Pro for directed performances, not a step of the S line: $10 a
+  # million bytes until 14 December 2026, then $50. Fish names no languages
+  # for S2.1 Pro (83), S2 Pro (80+) or Drama 3 (80+), only how many (as of
+  # 4 December 2026). S1
+  # retires on 31 December 2026, after which Fish serves and bills its
+  # requests as S3 Pro (Fish's changelog of 2 December 2026; it said S2.1
+  # Pro before).
   #
-  # S2.1 Pro and Drama 3 clone a voice from one clip sent with the run
-  # (input_references, #114); S2 Pro and S1 do not through OpenRouter. Fish
-  # asks for 10 to 30 s and publishes no limit; OpenRouter fetches up to
-  # 15 MiB.
+  # S3 Pro is on OpenRouter only as the free id fish-audio/s3-pro:free since
+  # 2 December 2026 (its page says released 30 November); the paid
+  # fish-audio/s3-pro has no endpoint and the speech list does not carry it,
+  # so no API gives its settings (as of 4 December 2026). A free run of that
+  # day took S2.1 Pro's request whole: a voice, instructions, speed 1.5, MP3
+  # and PCM (not WAV), a list of turns of two voices, a clip to clone and
+  # provider.options.fish-audio.language; params_from takes S2.1 Pro's
+  # settings. It costs nothing on any OpenRouter key, within OpenRouter's
+  # limits on free models: 20 requests a minute, and 50 a day on an account
+  # that bought less than $10 of credit, 1,000 after (OpenRouter's limits
+  # page, read 4 December 2026). S2.1 Pro stays the one the row opens on:
+  # S3 Pro has those limits, Fish gives its free tier no latency guarantee
+  # (docs.fish.audio s3-pro, read 4 December 2026), and S3 Pro speaks 68
+  # languages to S2.1 Pro's 83.
+  # Once OpenRouter serves a paid S3 Pro, the sync takes it as any model,
+  # with the free id as its free variant; params_from then warns until it
+  # is removed.
+  #
+  # S2.1 Pro, S3 Pro and Drama 3 clone a voice from one clip sent with the
+  # run (input_references, #114); S2 Pro and S1 do not through OpenRouter.
+  # Fish asks for 10 to 30 s and publishes no limit; OpenRouter fetches up
+  # to 15 MiB.
+  fish-audio/s3-pro:
+    family: {id: fish-s, gen: "3", tier: pro, label: S3 Pro}
+    params_from: fish-audio/s2.1-pro
+    price: {units: {input_text: byte}}
+    references: {audio: 1, audio_clip: {max_mb: 15}}
+    # Fish's 68 in four tiers (docs.fish.audio s3-pro, read 4 December
+    # 2026): ru in tier 1, uk in tier 3, be in none. Serbo-Croatian is
+    # written as bs, hr and sr.
+    speaking:
+      languages: [am, ar, as, az, bg, bn, bs, ca, cs, cy, da, de, el, en, es, et, eu, fa, fi, fil, fr, gl, gu, he, hi, hr, hu, hy, id, it, ja, jv, km, kn, ko, la, lt, lv, mi, mk, ml, mr, ms, my, nb, ne, nl, or, pa, pl, pt, ro, ru, si, sk, sl, sq, sr, sv, ta, te, th, tr, ug, uk, ur, uz, vi, yue, zh]
+      language_from: text
   fish-audio/s2.1-pro:
-    family: {id: fish-s, gen: "2.1", tier: pro, label: S2.1 Pro}
+    family: {id: fish-s, gen: "2.1", tier: pro, label: S2.1 Pro, keep: "S3 Pro is on OpenRouter only as a free id with a daily limit (4 December 2026), and speaks 68 languages to its 83"}
     price: {units: {input_text: byte}}
     references: {audio: 1, audio_clip: {max_mb: 15}}
     speaking: {language_from: text}

@@ -110,7 +110,8 @@ func TestFetchReadsTheVoices(t *testing.T) {
 	}
 	// What /models lists and the speech list does not is no voice: MiniMax
 	// Speech 2.8 with no endpoint, and Fish's own free id, which is not a
-	// free variant of a listed model.
+	// free variant of a listed model (it is a free-only one:
+	// TestFetchReadsAFreeOnlyModel).
 	for _, id := range []string{"minimax/speech-2.8-hd", "minimax/speech-2.8-turbo", "fish-audio/s2.1-pro-free:free", "fish-audio/s2.1-pro-free"} {
 		if slices.ContainsFunc(up.Offers, func(of Offer) bool { return of.ProviderModelID == id }) {
 			t.Errorf("%s is offered", id)
@@ -210,8 +211,9 @@ func TestTheVoiceLineup(t *testing.T) {
 		"google/gemini-2.5-pro-tts":           "google/gemini-3.8-flash-tts",
 		"microsoft/mai-voice-2.1":             "",
 		"microsoft/mai-voice-2-flash":         "microsoft/mai-voice-2.1-flash",
-		"fish-audio/s2.1-pro":                 "",
-		"fish-audio/s2-pro":                   "fish-audio/s2.1-pro",
+		"fish-audio/s3-pro":                   "",
+		"fish-audio/s2.1-pro":                 "", // kept: S3 Pro is free only, in fewer languages
+		"fish-audio/s2-pro":                   "fish-audio/s3-pro",
 		"fish-audio/s1":                       "fish-audio/s2.1-pro",
 		"mistralai/voxtral-mini-tts-2603":     "mistralai/voxtral-mini-tts-3-0",
 		"deepgram/flux-tts":                   "",

@@ -86,7 +86,9 @@ func fixtureCatalog(t *testing.T) catalog.Snapshot {
 	return snap
 }
 
-// speechIDs adds the ids of the voice models of the fixture to ids.
+// speechIDs adds the ids of the voice models of the fixture to ids: those
+// of the speech list, and those /models lists only as a free id, as Fish's
+// S3 Pro, without ":free".
 func speechIDs(ids map[string]bool) error {
 	b, err := os.ReadFile(filepath.Join(fixtures, "speech.json"))
 	if err != nil {
@@ -94,7 +96,10 @@ func speechIDs(ids map[string]bool) error {
 	}
 	var list struct {
 		Data []struct {
-			ID string `json:"id"`
+			ID           string `json:"id"`
+			Architecture struct {
+				OutputModalities []string `json:"output_modalities"`
+			} `json:"architecture"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(b, &list); err != nil {
@@ -102,6 +107,18 @@ func speechIDs(ids map[string]bool) error {
 	}
 	for _, m := range list.Data {
 		ids[m.ID] = true
+	}
+	if b, err = os.ReadFile(filepath.Join(fixtures, "models.json")); err != nil {
+		return err
+	}
+	list.Data = nil
+	if err := json.Unmarshal(b, &list); err != nil {
+		return err
+	}
+	for _, m := range list.Data {
+		if id, free := strings.CutSuffix(m.ID, ":free"); free && slices.Contains(m.Architecture.OutputModalities, "speech") {
+			ids[id] = true
+		}
 	}
 	return nil
 }
