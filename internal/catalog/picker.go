@@ -13,7 +13,7 @@ import (
 // order, the variant it opens on and the outdated ones, the fast modes, and
 // the places of the suggestions. Only shown models count, so a hidden one
 // neither outdates another nor takes a place.
-func arrange(models []Model, o Overlay, warn func(string, ...any)) {
+func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, ...any)) {
 	index := make(map[string]int, len(models))
 	for i, m := range models {
 		index[m.ID] = i
@@ -98,17 +98,18 @@ func arrange(models []Model, o Overlay, warn func(string, ...any)) {
 			}
 		}
 		current := func(i int) bool { return fam(i).OutdatedBy == "" && models[i].Traits.Deprecated == nil }
-		kept := func(i int) bool { return fam(i).OutdatedBy == "" }
+		stays := func(i int) bool { return fam(i).OutdatedBy == "" }
 		def := -1
 		if want := o.Families[id].Default; want != "" {
 			if i, ok := index[want]; ok && slices.Contains(list, i) && current(i) {
 				def = i
-			} else {
+			} else if !kept[want] {
+				// A model the store keeps as it was is not in this build.
 				warn("overlay: family %s opens on %s, which is not shown or is outdated", id, want)
 			}
 		}
 		// A family whose every variant is going away still opens on one.
-		for _, pick := range []func(int) bool{func(i int) bool { return current(i) && models[i].Featured }, current, kept} {
+		for _, pick := range []func(int) bool{func(i int) bool { return current(i) && models[i].Featured }, current, stays} {
 			if def >= 0 {
 				break
 			}
@@ -156,6 +157,9 @@ func arrange(models []Model, o Overlay, warn func(string, ...any)) {
 		for _, id := range o.Recommend[sit] {
 			i, ok := index[id]
 			switch {
+			case !ok && kept[id]:
+				// The store keeps its row, and its place, as they were.
+				place++
 			case !ok:
 				warn("overlay: recommend %s names %s, which is in no source", sit, id)
 			case models[i].Kind != situations[sit]:

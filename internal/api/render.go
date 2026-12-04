@@ -5,11 +5,13 @@ import (
 	"context"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/fx"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/price"
@@ -106,6 +108,16 @@ type errorJSON struct {
 	Message string `json:"message,omitempty"`
 	// FromProvider: Message is the provider's own words, not framy's line.
 	FromProvider bool `json:"from_provider,omitempty"`
+	// Instead comes with free_daily: the paid model of the same voices and
+	// settings, with the price of the same run on it. Absent when the
+	// catalog shows no such model.
+	Instead *insteadJSON `json:"instead,omitempty"`
+}
+
+type insteadJSON struct {
+	Model    string        `json:"model"`
+	Offer    string        `json:"offer"`
+	Estimate *estimateJSON `json:"estimate"`
 }
 
 type resultJSON struct {
@@ -182,10 +194,64 @@ func (a *API) renderAll(ctx context.Context, userID int64, states []State, lang 
 		}
 	}
 	out := make([]jobJSON, len(states))
+	var models []catalog.Model
 	for i, s := range states {
 		out[i] = a.renderOne(s, lang, links)
+		if s.ErrorClass != jobs.FreeDaily || out[i].Error == nil {
+			continue
+		}
+		if models == nil {
+			var err error
+			if models, _, _, err = a.catalog.get(ctx, a.cfg.Store, a.now()); err != nil {
+				a.log.Warn("catalog not read for a paid model instead", "job", s.ID, "error", err)
+				models = []catalog.Model{}
+			}
+		}
+		if in, ok := InsteadOf(models, s); ok {
+			code, perUSD := fx.USD, 1.0
+			if s.Currency != "" && s.PerUSD > 0 {
+				code, perUSD = s.Currency, s.PerUSD
+			}
+			out[i].Error.Instead = &insteadJSON{Model: in.Model.ID, Offer: in.Offer.ID, Estimate: estimateJSONOf(in.Estimate.USD, &in.Estimate, code, perUSD, lang)}
+		}
 	}
 	return out
+}
+
+// Instead is the paid model a job that ended free_daily runs on now: the
+// job's model's paid twin (catalog.Traits.PaidTwin), on the offer of the
+// job's provider, with the price of the same text, settings and sounds.
+type Instead struct {
+	Model    catalog.Model
+	Offer    catalog.Offer
+	Estimate price.Estimate
+}
+
+// InsteadOf is the paid model a job that ended free_daily runs on now,
+// among the shown models; ok is false when there is none.
+func InsteadOf(models []catalog.Model, s State) (in Instead, ok bool) {
+	i := slices.IndexFunc(models, func(m catalog.Model) bool { return m.ID == s.Model })
+	if i < 0 || models[i].Traits.PaidTwin == "" {
+		return Instead{}, false
+	}
+	twin := models[i].Traits.PaidTwin
+	j := slices.IndexFunc(models, func(m catalog.Model) bool { return m.ID == twin && m.Shown() })
+	if j < 0 {
+		return Instead{}, false
+	}
+	provider, _, _ := strings.Cut(s.Offer, ":")
+	m := models[j]
+	k := slices.IndexFunc(m.Offers, func(of catalog.Offer) bool { return of.Provider == provider && of.Hidden == "" })
+	if k < 0 {
+		return Instead{}, false
+	}
+	req := price.Request{Prompt: s.Prompt, Settings: s.Settings}
+	for _, f := range s.Inputs {
+		if strings.HasPrefix(f.ContentType, "audio/") {
+			req.Sounds++
+		}
+	}
+	return Instead{Model: m, Offer: m.Offers[k], Estimate: price.Of(m, m.Offers[k], req)}, true
 }
 
 // filesJSON lists files with their links; a download link only where
@@ -320,7 +386,7 @@ func estimateJSONOf(usd float64, est *price.Estimate, code string, perUSD float6
 // from an internal failure) says nothing to a person and may name a table or
 // a path, so only its class goes out.
 var showable = map[jobs.Class]bool{
-	jobs.RateLimited: true, jobs.Unavailable: true, jobs.Money: true, jobs.Moderation: true,
+	jobs.RateLimited: true, jobs.FreeDaily: true, jobs.Unavailable: true, jobs.Money: true, jobs.Moderation: true,
 	jobs.Refused: true, jobs.Faces: true, jobs.Sound: true, jobs.Region: true, jobs.Invalid: true, jobs.Key: true, jobs.Timeout: true, jobs.Interrupted: true,
 	jobs.Storage: true, jobs.NoAdapter: true, jobs.ProviderFailed: true,
 }

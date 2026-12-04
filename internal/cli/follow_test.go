@@ -474,6 +474,31 @@ func TestDownloads(t *testing.T) {
 	}
 }
 
+// A free voice whose day's free requests are spent ends with exit 4 and, as
+// the next command, the same text on the paid model named instead as a dry
+// run, so the person sees its price first; after framy wait, its card.
+func TestAFreeVoiceOverTheDailyLimitHintsAtItsPaidTwin(t *testing.T) {
+	failed := agentapi.Run{ID: 90, Status: agentapi.StatusFailed, Jobs: []agentapi.Job{{ID: 90, Status: "failed", Error: &agentapi.Error{
+		Code: agentapi.ErrFreeDaily, Message: "S3 Pro's free requests on your OpenRouter key are spent for today",
+		Instead: &agentapi.Instead{Model: "fish-audio/s2.1-pro", Estimate: &agentapi.Estimate{Kind: agentapi.EstimateExact, Shown: 0.003, Label: "$0.003"}},
+	}}}}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"speech", "The fox is back.", "--model", "s3-pro", "--voice", "anna"}, `framy speech 'The fox is back.' --voice anna --model fish-audio/s2.1-pro --dry-run`},
+		{[]string{"speech", "--model=s3-pro", "--voice", "anna", "--", "-a fox"}, `framy speech --voice anna --model fish-audio/s2.1-pro --dry-run -- '-a fox'`},
+		{[]string{"speech", "--dry-run", "--model", "s3-pro", "hi"}, `framy speech --dry-run hi --model fish-audio/s2.1-pro`},
+		{[]string{"wait", "90"}, "framy model fish-audio/s2.1-pro"},
+	} {
+		x := &Exec{Env: &Env{Args: c.args, GOOS: "linux", Getenv: func(string) string { return "" }}, Cmd: &Command{Name: c.args[0], Repeat: true}}
+		f := x.runFailure(failed)
+		if f.Code != agentapi.ErrFreeDaily || f.Exit != agentapi.ExitMoney || f.Hint != c.want || f.CLIError.Instead == nil {
+			t.Errorf("%q: %s exit %d hint %q, want %q", c.args, f.Code, f.Exit, f.Hint, c.want)
+		}
+	}
+}
+
 func TestAFailedRunEndsWithItsJobsCode(t *testing.T) {
 	h := newHarness(t)
 	h.signIn()

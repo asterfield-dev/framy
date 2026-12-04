@@ -509,7 +509,13 @@ func (p *Provider) submitSpeech(ctx context.Context, j jobs.Job) (jobs.Submissio
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		return jobs.Submission{}, statusError(resp.StatusCode, resp.Header, data)
+		pe := statusError(resp.StatusCode, resp.Header, data)
+		if call.free {
+			// The person's key has spent the day's free requests: the run
+			// ends now, with the paid model to run instead.
+			pe = freeDaily(pe, time.Now())
+		}
+		return jobs.Submission{}, pe
 	}
 
 	sub := jobs.Submission{}

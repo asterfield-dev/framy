@@ -11,6 +11,30 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Changed
+
+- **A voice opens on S3 Pro.** The site and the Mini App suggest three
+  voices, Fish S3 Pro, Gemini 3.8 Flash TTS and ElevenLabs v4, and open on
+  the first that speaks the person's language: S3 Pro in every language of
+  the site but Belarusian, which opens on Gemini. S3 Pro is also the one
+  Fish's row opens on; S2.1 Pro stays in the row as the paid one with no
+  daily limit. ElevenLabs v4 and v4 Turbo now list their 91 languages.
+
+### Added
+
+- **A free voice past its day offers the paid one.** Once the day's free
+  requests on the person's OpenRouter key are spent, an S3 Pro run ends at
+  once instead of waiting, with nothing charged, and says so: "S3 Pro's
+  free requests on your OpenRouter key are spent for today. S2.1 Pro has
+  the same voices and settings for $X". The site and the Mini App offer
+  Switch to S2.1 Pro, which puts the text back in the composer on it;
+  the CLI exits 4 with `free_daily` and hints at the same command on
+  `fish-audio/s2.1-pro` as a dry run. The minute's limit still waits and
+  goes again.
+- **Voices by language for agents.** `framy pick` and `framy models` take
+  `--language uk` (the agent API's `language`), keeping the voices that
+  speak it and those whose maker lists no languages.
+
 ## v0.1.0-alpha.18 - 2026-12-04
 
 ### Added

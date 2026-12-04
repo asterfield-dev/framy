@@ -661,6 +661,22 @@ type Traits struct {
 	Mark string `json:"mark,omitempty"`
 	// Speaking is what the overlay knows of a voice model.
 	Speaking *Speaking `json:"speaking,omitempty"`
+	// PaidTwin is, for a model OpenRouter serves only free (Upstream.FreeOnly),
+	// the paid model whose voices and settings it takes (the overlay's
+	// params_from): the one to run once OpenRouter's daily limit on free
+	// models is spent on the person's key (jobs.FreeDaily). Build fills it.
+	PaidTwin string `json:"paid_twin,omitempty"`
+}
+
+// Speaks reports whether the voice model speaks the language, a BCP 47
+// primary subtag such as en or be: known is false where the overlay has no
+// list of the maker's (Speaking.Languages), which says nothing either way.
+func Speaks(m Model, lang string) (yes, known bool) {
+	sp := m.Traits.Speaking
+	if sp == nil || len(sp.Languages) == 0 {
+		return false, false
+	}
+	return slices.Contains(sp.Languages, lang), true
 }
 
 // Speaking is what the overlay knows of a text-to-speech model and no API
@@ -764,10 +780,17 @@ const (
 	ForVideo      = "video"
 	// ForVideoEdit: a video made from an attached one.
 	ForVideoEdit = "video_edit"
+	// ForSpeech: a voice. The first suggestion that speaks the person's
+	// language is the one the composer opens a voice on (docs/design.md, Voice).
+	ForSpeech = "speech"
 )
 
+// Situations are the situations the picker suggests models for, in the
+// order the site lists them.
+var Situations = []string{ForImage, ForManyPhotos, ForVideo, ForVideoEdit, ForSpeech}
+
 // situations are the kinds of model each situation suggests.
-var situations = map[string]Kind{ForImage: Image, ForManyPhotos: Image, ForVideo: Video, ForVideoEdit: Video}
+var situations = map[string]Kind{ForImage: Image, ForManyPhotos: Image, ForVideo: Video, ForVideoEdit: Video, ForSpeech: Speech}
 
 // Model is what a person picks: one model, offered by one or more providers.
 type Model struct {

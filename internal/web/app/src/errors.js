@@ -99,6 +99,13 @@ export function failure(j) {
     // The model refused the sound it made (copyright); nothing was charged.
     case "sound": return { cls, label: t("fail.sound_l"), text: t("fail.sound"), ...none, acts: m && hasAudio(m) ? ["quiet", "edit"] : again };
     case "rate_limited": case "unavailable": return { cls, label: t("fail.no_answer_l"), text: "", ...none, note: (free ? back + " " : "") + t("fail.later"), acts: again };
+    // A free voice (S3 Pro) whose day's free requests on the person's key are spent:
+    // nothing ran, and its paid twin speaks with the same voices now (error.instead).
+    case "free_daily": {
+      const tw = C.byId[j.error?.instead?.model], e = j.error?.instead?.estimate;
+      const text = [t("fail.free_day", { model: m ? vname(m) : j.model }), tw ? t("fail.free_day_paid", { other: vname(tw), p: e ? priceText(e) : "" }) : ""].filter(Boolean).join(" ");
+      return { cls, label: t("fail.free_day_l"), text, ...none, acts: tw ? ["instead"] : ["model"], instead: tw?.id || "" };
+    }
     case "timeout": return { cls, label: t("stage.expired"), text: "", note: may, acts: again };
     case "provider": return { cls, label: t("fail.provider_l"), text: "", note: may, said, acts: again };
     case "interrupted": return { cls, label: t("fail.interrupted_l"), text: t("fail.interrupted"), note: may, acts: again };

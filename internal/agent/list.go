@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"math"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,6 +31,10 @@ type filter struct {
 	// maxUSD bounds the most a run at the defaults can cost; NaN for none.
 	maxUSD float64
 	sort   string
+	// lang is the primary subtag of a language the voice must speak: a
+	// voice whose maker lists its languages and leaves it out is left out,
+	// and so is every model that is not a voice. Empty for any.
+	lang string
 }
 
 // parseFilter reads the query of GET models, or the refusal of a filter it
@@ -62,6 +67,13 @@ func parseFilter(r *http.Request, v catalog.Vocabulary) (filter, *agentapi.Error
 			return f, e
 		}
 		f.maxUSD = x
+	}
+	if s := q.Get("language"); s != "" {
+		primary, _, _ := strings.Cut(strings.ToLower(s), "-")
+		if !languageSubtag.MatchString(primary) {
+			return f, bad("language", "language is a language tag, such as en, uk or pt-BR")
+		}
+		f.lang = primary
 	}
 	var names []any
 	for _, fd := range v.Fields {
@@ -110,7 +122,7 @@ func list(c *catalogView, p payer, f filter) agentapi.Models {
 		for _, fd := range vw.card.Fields {
 			s.FieldNames = append(s.FieldNames, fd.Name)
 		}
-		if f.keeps(s) {
+		if f.keeps(s) && f.speaks(vw.m) {
 			lines = append(lines, line{s, vw})
 		}
 	}
@@ -120,6 +132,19 @@ func list(c *catalogView, p payer, f filter) agentapi.Models {
 		out.Models = append(out.Models, l.ModelSummary)
 	}
 	return out
+}
+
+// languageSubtag is the primary subtag of a language tag.
+var languageSubtag = regexp.MustCompile(`^[a-z]{2,3}$`)
+
+// speaks: with a language asked for, the model is a voice that speaks it,
+// or one whose maker lists no languages (catalog.Speaks), which may.
+func (f filter) speaks(m catalog.Model) bool {
+	if f.lang == "" {
+		return true
+	}
+	yes, known := catalog.Speaks(m, f.lang)
+	return m.Kind == catalog.Speech && (yes || !known)
 }
 
 func (f filter) keeps(s agentapi.ModelSummary) bool {

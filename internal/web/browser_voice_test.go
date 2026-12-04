@@ -64,7 +64,15 @@ func silence() []byte {
 func voiceSite(t *testing.T) (*fakeLibrary, *httptest.Server) {
 	t.Helper()
 	f := newFakeLibrary().withVoices()
-	ts := fakeSiteWith(t, func(srv *Server) {
+	return f, voiceSiteOf(t, f, func(cat map[string]any) {
+		cat["recommend"].(map[string]any)["speech"] = []any{voiceModel}
+	})
+}
+
+// voiceSiteOf is voiceSite for the person f, with the catalog edit makes.
+func voiceSiteOf(t *testing.T, f *fakeLibrary, edit func(cat map[string]any)) *httptest.Server {
+	t.Helper()
+	return fakeSiteWith(t, func(srv *Server) {
 		f.mount(srv)
 		srv.HandleFunc("GET /api/voice-samples", func(w http.ResponseWriter, r *http.Request) {
 			model := r.URL.Query().Get("model")
@@ -80,10 +88,7 @@ func voiceSite(t *testing.T) (*fakeLibrary, *httptest.Server) {
 			w.Header().Set("Content-Type", "audio/wav")
 			_, _ = w.Write(wav)
 		})
-	}, func(cat map[string]any) {
-		cat["recommend"].(map[string]any)["speech"] = []any{voiceModel}
-	})
-	return f, ts
+	}, edit)
 }
 
 // quietPlay stands in for the sound card: play() and pause() say what they
@@ -467,4 +472,61 @@ func TestBrowserVoiceNamesAndLanguages(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestBrowserVoiceDefaults opens the voices on the catalog's suggestions:
+// S3 Pro first, and Gemini 3.8 Flash TTS for a person writing Belarusian,
+// which S3 Pro does not speak. A run of S3 Pro over the day's free limit
+// names its paid twin, and the button switches the composer to it with the
+// same text, sending nothing.
+func TestBrowserVoiceDefaults(t *testing.T) {
+	const head = `(document.querySelector("#how .mhead, #dtools .chipbtn")?.textContent || "")`
+	t.Run("belarusian", func(t *testing.T) {
+		f := newFakeLibrary().withVoices()
+		f.lang = "be"
+		ctx := browserInit(t, voiceSiteOf(t, f, nil).URL, 1440, 900, false, quietPlay)
+		got := js[string](t, ctx, voiceHelpers+`await toVoice(); return `+head+`;`)
+		if !strings.Contains(got, "Gemini") || strings.Contains(got, "S3") {
+			t.Errorf("a Belarusian voice opens on %q, want Gemini 3.8 Flash TTS", got)
+		}
+		noErrors(t, ctx)
+	})
+	t.Run("free day", func(t *testing.T) {
+		f := newFakeLibrary().withVoices()
+		ctx := browserInit(t, voiceSiteOf(t, f, nil).URL, 1440, 900, false, quietPlay)
+		got := js[map[string]any](t, ctx, voiceHelpers+runHelpers+`
+	const out = {};
+	await toVoice();
+	out.model = `+head+`;
+	await type("fail:free_daily");
+	if (document.querySelector("#go").disabled) {
+	  (await voiceField())?.querySelector(".vchoose")?.click();
+	  await wait(900);
+	  document.querySelector("#voices .vrow .vpick")?.click();
+	  await wait(900);
+	}
+	const s = await press("fail:free_daily", (s) => s.failed);
+	out.label = s.label; out.why = s.why; out.acts = s.acts; out.timeout = !!s.timeout;
+	[...document.querySelectorAll("#stage .jacts button")].find((b) => b.textContent.trim().startsWith("Switch to"))?.click();
+	await wait(900);
+	out.after = `+head+`;
+	out.prompt = document.querySelector("#prompt").value;
+	return out;`)
+		if m, _ := got["model"].(string); !strings.Contains(m, "S3 Pro") {
+			t.Errorf("an English voice opens on %q, want S3 Pro", m)
+		}
+		if got["timeout"] == true || got["label"] != "Free requests spent" ||
+			!strings.Contains(fmt.Sprint(got["why"]), "free requests on your OpenRouter key are spent for today") ||
+			!strings.Contains(fmt.Sprint(got["why"]), "S2.1 Pro has the same voices and settings for $0.010") ||
+			!strings.HasPrefix(fmt.Sprint(got["acts"]), "[Switch to Fish Audio S S2.1 Pro") {
+			t.Errorf("the free day: %v", got)
+		}
+		if a, _ := got["after"].(string); !strings.Contains(a, "S2.1 Pro") || got["prompt"] != "fail:free_daily" {
+			t.Errorf("after the switch the composer is on %q with %q", a, got["prompt"])
+		}
+		if _, created, _ := f.state(); len(created) != 1 {
+			t.Errorf("the switch sent a run: %d created", len(created))
+		}
+		noErrors(t, ctx)
+	})
 }

@@ -685,7 +685,53 @@ func (x *Exec) runFailure(r agentapi.Run) *Failure {
 	if f.Hint == x.commandLine() {
 		f.Hint, f.noHint = "", true
 	}
+	if e.Code == agentapi.ErrFreeDaily && e.Instead != nil && e.Instead.Model != "" {
+		f.Hint, f.noHint = x.insteadHint(e.Instead.Model), false
+	}
 	return f
+}
+
+// insteadHint is the next command after a free voice whose day's free
+// requests are spent: the same command on the paid model named instead, as
+// a dry run, since it costs money where the run that failed did not, and
+// the person sees the price first. After another command, such as framy
+// wait, it is the model's card. framy speech is named for its kind.
+func (x *Exec) insteadHint(model string) string {
+	if x.Cmd == nil || x.Cmd.Name != agentapi.KindSpeech {
+		return "framy model " + model
+	}
+	return "framy " + shellarg.Join(x.Env.GOOS, onModel(replayArgs(x.Env.Args, x.stdinPrompt), model))
+}
+
+// onModel is a command line with --model set to model and --dry-run added,
+// both before a "--" that ends the flags.
+func onModel(args []string, model string) []string {
+	out := make([]string, 0, len(args)+3)
+	dry := false
+	end := len(args)
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			end = i
+			break
+		}
+		name, _, inline := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-"), "=")
+		switch {
+		case strings.HasPrefix(a, "-") && name == "model":
+			if !inline {
+				i++
+			}
+			continue
+		case strings.HasPrefix(a, "-") && name == "dry-run":
+			dry = true
+		}
+		out = append(out, a)
+	}
+	out = append(out, "--model", model)
+	if !dry {
+		out = append(out, "--dry-run")
+	}
+	return append(out, args[end:]...)
 }
 
 // waitHint is framy wait on ids, with --timeout as this command had it,

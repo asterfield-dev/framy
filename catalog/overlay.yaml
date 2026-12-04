@@ -53,7 +53,7 @@ families:
   eleven: {name: Eleven}
   gemini-tts: {name: Gemini TTS}
   mai-voice: {name: MAI-Voice}
-  fish-s: {name: Fish Audio S, default: fish-audio/s2.1-pro}
+  fish-s: {name: Fish Audio S, default: fish-audio/s3-pro}
   voxtral-tts: {name: Voxtral TTS}
   heygen-voice: {name: HeyGen Voice}
   deepgram-tts: {name: Deepgram}
@@ -65,7 +65,7 @@ families:
 tiers: [mini, lite, turbo, klein, fast, flash, flare, medium, std, plus, flex, large, quality, sunburst, pro, max]
 
 # What the picker suggests first, best first: an image, an image from more
-# than five photos, a video, and a video made from an attached one.
+# than five photos, a video, a video made from an attached one, and a voice.
 recommend:
   # GPT Image 2.6 Flare replaced 2.5 Flare (owner, 6 November), and MAI 2.7
   # Flash replaced 2.6 Flash (owner, 1 December).
@@ -84,6 +84,11 @@ recommend:
   # to 30 s, 40% off on OpenRouter (as of 4 December 2026).
   video: [heygen/heygen-video-1, bytedance/seedance-2.0-mini, alibaba/wan-3.0]
   video_edit: [black-forest-labs/flux-video-edit, runway/aleph-2, bytedance/seedance-2.5]
+  # S3 Pro first, then Gemini 3.8 Flash (not Flash-Lite) and ElevenLabs v4
+  # (owner, 4 December 2026). A voice opens on the first of them that
+  # speaks the person's language: S3 Pro speaks no Belarusian, Gemini 3.8
+  # Flash does (docs/design.md, Voice).
+  speech: [fish-audio/s3-pro, google/gemini-3.8-flash-tts, elevenlabs/eleven-v4]
 
 # A pattern is for a reason true of every id it can match, as a chat model
 # wrapped around GPT Image. A reason about particular models names them, so
@@ -1012,15 +1017,24 @@ models:
   # max_chars is OpenRouter's limit: ElevenLabs raised v4's to 100,000 on
   # 1 December 2026, OpenRouter's pages still say 10,000 (both as of
   # 4 December 2026). The language is
-  # provider.options.elevenlabs.language_code, else read from the text;
-  # ElevenLabs gives only a count for every model but the English ones
-  # (v4 90+, v3 70+, Flash v2.5 32, Multilingual v2 29).
+  # provider.options.elevenlabs.language_code, else read from the text.
+  # For the v4 family ElevenLabs lists 91 languages under "90+ languages,
+  # including" (elevenlabs.io/docs/overview/models, read 4 December 2026;
+  # Norwegian written nb): the list a voice is suggested by. For the
+  # others it gives only a count (v3 70+, Flash v2.5 32, Multilingual v2
+  # 29), but for the English ones.
   elevenlabs/eleven-v4:
     family: {id: eleven, gen: "4", tier: std, label: v4}
-    speaking: {language_from: setting, max_chars: 10000}
+    speaking:
+      languages: [af, am, ar, as, ast, az, be, bg, bn, bs, ca, ceb, ckb, cs, cy, da, de, el, en, es, et, fa, ff, fi, fil, fr, gl, gu, ha, he, hi, hr, hu, hy, id, is, it, ja, jv, ka, kam, kk, kn, ko, ky, lb, lg, ln, lo, lt, lv, mi, mk, ml, mn, mr, ms, mt, my, nb, ne, nl, oc, or, pa, pl, ps, pt, ro, ru, sd, sk, sl, sn, so, sr, sv, sw, ta, te, tg, th, tr, uk, ur, uz, vi, wo, yue, zh, zu]
+      language_from: setting
+      max_chars: 10000
   elevenlabs/eleven-v4-turbo:
     family: {id: eleven, gen: "4", tier: turbo, label: v4 Turbo}
-    speaking: {language_from: setting, max_chars: 10000}
+    speaking:
+      languages: [af, am, ar, as, ast, az, be, bg, bn, bs, ca, ceb, ckb, cs, cy, da, de, el, en, es, et, fa, ff, fi, fil, fr, gl, gu, ha, he, hi, hr, hu, hy, id, is, it, ja, jv, ka, kam, kk, kn, ko, ky, lb, lg, ln, lo, lt, lv, mi, mk, ml, mn, mr, ms, mt, my, nb, ne, nl, oc, or, pa, pl, ps, pt, ro, ru, sd, sk, sl, sn, so, sr, sv, sw, ta, te, tg, th, tr, uk, ur, uz, vi, wo, yue, zh, zu]
+      language_from: setting
+      max_chars: 10000
   elevenlabs/eleven-flash-v2.5:
     family: {id: eleven, gen: "2.5", tier: flash, label: Flash v2.5}
     speaking: {language_from: setting, max_chars: 40000}
@@ -1141,10 +1155,12 @@ models:
   # settings. It costs nothing on any OpenRouter key, within OpenRouter's
   # limits on free models: 20 requests a minute, and 50 a day on an account
   # that bought less than $10 of credit, 1,000 after (OpenRouter's limits
-  # page, read 4 December 2026). S2.1 Pro stays the one the row opens on:
-  # S3 Pro has those limits, Fish gives its free tier no latency guarantee
-  # (docs.fish.audio s3-pro, read 4 December 2026), and S3 Pro speaks 68
-  # languages to S2.1 Pro's 83.
+  # page, read 4 December 2026). S3 Pro is the one the row opens on and the
+  # first voice suggested (owner, 4 December 2026), though Fish gives its
+  # free tier no latency guarantee (docs.fish.audio s3-pro, read 4 December
+  # 2026). Once the day's free requests are spent, OpenRouter answers 429
+  # and the run ends as free_daily with S2.1 Pro offered in its place
+  # (params_from: the same voices and settings, paid).
   # Once OpenRouter serves a paid S3 Pro, the sync takes it as any model,
   # with the free id as its free variant; params_from then warns until it
   # is removed.
@@ -1165,7 +1181,7 @@ models:
       languages: [am, ar, as, az, bg, bn, bs, ca, cs, cy, da, de, el, en, es, et, eu, fa, fi, fil, fr, gl, gu, he, hi, hr, hu, hy, id, it, ja, jv, km, kn, ko, la, lt, lv, mi, mk, ml, mr, ms, my, nb, ne, nl, or, pa, pl, pt, ro, ru, si, sk, sl, sq, sr, sv, ta, te, th, tr, ug, uk, ur, uz, vi, yue, zh]
       language_from: text
   fish-audio/s2.1-pro:
-    family: {id: fish-s, gen: "2.1", tier: pro, label: S2.1 Pro, keep: "S3 Pro is on OpenRouter only as a free id with a daily limit (4 December 2026), and speaks 68 languages to its 83"}
+    family: {id: fish-s, gen: "2.1", tier: pro, label: S2.1 Pro, keep: "the paid one, with no daily limit, where S3 Pro is on OpenRouter only as a free id (4 December 2026); it speaks 83 languages to S3 Pro's 68"}
     price: {units: {input_text: byte}}
     references: {audio: 1, audio_clip: {max_mb: 15}}
     speaking: {language_from: text}

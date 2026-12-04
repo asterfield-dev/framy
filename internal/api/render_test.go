@@ -2,13 +2,16 @@
 package api
 
 import (
+	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/jobs"
+	"github.com/asterfield-dev/framy/internal/price"
 )
 
 func TestAnErrorIsShownWhenItWasWrittenForPeople(t *testing.T) {
@@ -60,6 +63,52 @@ func TestAJobShowsItsErrorAndItsRetry(t *testing.T) {
 	m = jsonOf(t, r.do(alice, "GET", "/api/jobs/8", nil))
 	if e := m["error"].(map[string]any); e["class"] != "internal" || e["message"] != nil {
 		t.Errorf("%v", e)
+	}
+}
+
+// S3 Pro's free requests spent for the day: the job says so and names S2.1
+// Pro, the paid model of the same voices and settings, with the price of
+// the same text on it, per UTF-8 byte (a Cyrillic letter is two).
+func TestAFreeVoiceOverTheDailyLimitNamesItsPaidTwin(t *testing.T) {
+	r := newRig(t)
+	r.store.offers = map[string]catalog.Model{}
+	for _, m := range fixtureCatalog(t) {
+		r.store.offers[m.Offers[0].ID] = m
+	}
+	text := "Привет, мир"
+	st := State{ID: 9, Status: jobs.Failed, Kind: catalog.Speech, Offer: "openrouter:fish-audio/s3-pro", Model: "fish-audio/s3-pro",
+		Prompt: text, Settings: map[string]any{"voice": "e58b0d7efca34eb38d5c4985e378abcb"}, ErrorClass: jobs.FreeDaily,
+		Error: "Rate limit exceeded: free-models-per-day.", Said: true}
+	r.data.set(alice, st)
+	m := jsonOf(t, r.do(alice, "GET", "/api/jobs/9", nil))
+	e := m["error"].(map[string]any)
+	in, _ := e["instead"].(map[string]any)
+	if e["class"] != "free_daily" || e["from_provider"] != true || in == nil || in["model"] != "fish-audio/s2.1-pro" || in["offer"] != "openrouter:fish-audio/s2.1-pro" {
+		t.Fatalf("%v", e)
+	}
+	est := in["estimate"].(map[string]any)
+	models, _ := r.store.Catalog(context.Background())
+	twin, _ := InsteadOf(models, st)
+	if want := price.Of(twin.Model, twin.Offer, price.Request{Prompt: text, Settings: st.Settings}); est["usd"] != want.USD || want.USD <= 0 || est["label"] == "" {
+		t.Errorf("estimate %v, want %v", est, want.USD)
+	}
+
+	// A model with no paid twin, and a twin the catalog does not show, name none.
+	for _, model := range []string{"fish-audio/s2.1-pro", "google/gemini-3.8-flash-tts"} {
+		other := st
+		other.Model, other.Offer = model, "openrouter:"+model
+		if _, ok := InsteadOf(models, other); ok {
+			t.Errorf("%s has a paid twin", model)
+		}
+	}
+	hidden := slices.Clone(models)
+	for i := range hidden {
+		if hidden[i].ID == "fish-audio/s2.1-pro" {
+			hidden[i].Hidden = "gone"
+		}
+	}
+	if _, ok := InsteadOf(hidden, st); ok {
+		t.Error("a hidden twin is offered")
 	}
 }
 

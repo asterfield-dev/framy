@@ -344,8 +344,25 @@ func TestTheList(t *testing.T) {
 		t.Fatal("sort=name is not by name")
 	}
 
+	// A language keeps the voices that speak it, the suggested ones first:
+	// S3 Pro for Ukrainian, Gemini 3.8 Flash for Belarusian, which S3 Pro
+	// does not speak; a voice whose maker lists no languages stays.
+	for lang, first := range map[string]string{"uk": "fish-audio/s3-pro", "be": "google/gemini-3.8-flash-tts", "pt-BR": "fish-audio/s3-pro"} {
+		got := check("language="+lang, func(s agentapi.ModelSummary) bool { return s.Kind == agentapi.KindSpeech })
+		if got[0].ID != first || !got[0].Suggested {
+			t.Errorf("language=%s opens on %s", lang, got[0].ID)
+		}
+		has := func(id string) bool {
+			return slices.ContainsFunc(got, func(s agentapi.ModelSummary) bool { return s.ID == id })
+		}
+		if !has("fish-audio/s2.1-pro") || has("elevenlabs/eleven-flash-v2") || (lang == "be") == has("fish-audio/s3-pro") {
+			t.Errorf("language=%s keeps S2.1 Pro %v, Flash v2 (English only) %v, S3 Pro %v", lang, has("fish-audio/s2.1-pro"), has("elevenlabs/eleven-flash-v2"), has("fish-audio/s3-pro"))
+		}
+	}
+
 	for query, field := range map[string]string{
 		"kind=audio": "kind", "sort=cheapest": "sort", "free=maybe": "free", "max_usd=-1": "max_usd", "can=start,wings": "can",
+		"language=Ukrainian": "language",
 	} {
 		code, body := h.get("models?"+query, false)
 		var e agentapi.Error

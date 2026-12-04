@@ -223,6 +223,16 @@ func (f *fakeLibrary) mount(srv *Server) {
 		if in["custom_voice"] != nil {
 			j["custom_voice"] = in["custom_voice"]
 		}
+		// A prompt "fail:<class>" fails with that class; a free voice over the
+		// day's limit names its paid twin, as the API does.
+		if cls, ok := strings.CutPrefix(fmt.Sprint(in["prompt"]), "fail:"); ok {
+			e := map[string]any{"class": cls, "message": "429 free-models-per-day", "from_provider": true}
+			if cls == "free_daily" {
+				e["instead"] = map[string]any{"model": "fish-audio/s2.1-pro", "offer": "openrouter:fish-audio/s2.1-pro",
+					"estimate": map[string]any{"kind": "exact", "usd": 0.01, "max_usd": 0.01, "currency": "USD", "label": "$0.010"}}
+			}
+			j["status"], j["error"], j["results"], j["cost"] = "failed", e, []any{}, nil
+		}
 		f.jobs = append([]map[string]any{j}, f.jobs...)
 		writeTestJSON(w, http.StatusAccepted, j)
 	})
