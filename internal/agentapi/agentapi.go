@@ -250,6 +250,7 @@ const (
 	ErrJobActive          = "job_active"          // POST sheets: the run has a job still going
 	ErrStorageUnavailable = "storage_unavailable" // the bucket refused or failed a file; the CLI gives it to a failed download or PUT
 	ErrWrongInputs        = "wrong_inputs"        // the inputs do not fit the model; Field names the role
+	ErrFreeDaily          = "free_daily"          // a job of a free voice: the day's free requests on the OpenRouter key are spent; Instead
 )
 
 // Keys of CLIError.Extra for the CLI's own codes (docs/agents.md, Output).
@@ -452,6 +453,7 @@ var exitCodes = map[string]int{
 	"no_adapter":      ExitRefused,
 	"provider":        ExitFailed,
 	"draft_expired":   ExitFailed,
+	ErrFreeDaily:      ExitMoney,
 	// rate_limited, unavailable and internal are above.
 }
 
@@ -501,8 +503,20 @@ type Error struct {
 	FreesAt *time.Time `json:"frees_at,omitempty"`
 	// Interval comes with slow_down: the new polling interval in seconds.
 	Interval int `json:"interval,omitempty"`
+	// Instead comes with free_daily: the paid model of the same voices and
+	// settings, and the price of the same run on it.
+	Instead *Instead `json:"instead,omitempty"`
 	// Extra holds the keys of the body that Error does not name.
 	Extra map[string]json.RawMessage `json:"-"`
+}
+
+// Instead is the model to run a job on in place of one that cannot run
+// now: the paid twin of a free voice whose day's free requests are spent.
+// Estimate is an estimate of the same text and fields on it, on the same
+// key.
+type Instead struct {
+	Model    string    `json:"model"`
+	Estimate *Estimate `json:"estimate,omitempty"`
 }
 
 // KeyState is a key of the person's that a run passed over.
@@ -597,7 +611,7 @@ func (e Error) ForCLI(hint string) CLIError {
 		Code: e.Code, Message: e.Message, Hint: hint,
 		Field: e.Field, Allowed: e.Allowed, Min: e.Min, Max: e.Max,
 		SupportedBy: e.SupportedBy, Sources: e.Sources, Plan: e.Plan,
-		FreesAt: e.FreesAt, Extra: e.Extra,
+		FreesAt: e.FreesAt, Instead: e.Instead, Extra: e.Extra,
 	}
 }
 
@@ -636,6 +650,8 @@ type CLIError struct {
 	Sources     []string   `json:"sources,omitempty"`
 	Plan        *Plan      `json:"plan,omitempty"`
 	FreesAt     *time.Time `json:"frees_at,omitempty"`
+	// Instead comes with free_daily: the model to run instead, and its price.
+	Instead *Instead `json:"instead,omitempty"`
 	// Card comes with inspect_first: the whole card the agent must read.
 	// It comes with local_error too when the CLI showed the card but could
 	// not record that it did (its cache folder cannot be written), so that

@@ -421,6 +421,63 @@ func TestAFreeOnlyVoiceGoesToItsFreeID(t *testing.T) {
 	}
 }
 
+// A free voice whose key has spent the day's free requests ends as
+// free_daily at once, with no wait to go again: OpenRouter names the limit
+// (limit_source or its words), or it renews past a minute's. The limit of a
+// minute, and a 429 of a paid route, stay rate_limited and go again.
+func TestAFreeVoiceOverTheDailyLimitEndsAtOnce(t *testing.T) {
+	params := map[string]catalog.Param{"voice": {Type: catalog.Text}, "response_format": {Type: catalog.Enum, Values: []any{"mp3"}}}
+	free := catalog.Offer{
+		ID: "openrouter:fish-audio/s3-pro", ModelID: "fish-audio/s3-pro", Provider: catalog.OpenRouter,
+		ProviderModelID: "fish-audio/s3-pro", Kind: catalog.Speech, Params: params, InputModalities: []string{"text"},
+		Routes: []catalog.Route{{Provider: "fish-audio", Params: params, Free: &catalog.FreeVariant{Model: "fish-audio/s3-pro:free"}}},
+	}
+	resetIn := func(d time.Duration) string { return strconv.FormatInt(time.Now().Add(d).UnixMilli(), 10) }
+	limited := func(body string, headers map[string]string) func(http.ResponseWriter) {
+		return func(w http.ResponseWriter) {
+			for k, v := range headers {
+				w.Header().Set(k, v)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, body)
+		}
+	}
+	day := `{"error":{"code":429,"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day","metadata":{"limit_source":"openrouter_free_tier_daily"}}}`
+	minute := `{"error":{"code":429,"message":"Rate limit exceeded: free-models-per-min.","metadata":{"limit_source":"openrouter_free_tier_per_minute","headers":{"X-RateLimit-Limit":"20","X-RateLimit-Remaining":"0","X-RateLimit-Reset":"` + resetIn(40*time.Second) + `"}}}}`
+	bare := `{"error":{"code":429,"message":"Rate limit exceeded","metadata":{"error_type":"rate_limit_exceeded"}}}`
+	for _, c := range []struct {
+		name    string
+		paid    bool
+		answer  func(http.ResponseWriter)
+		want    jobs.Class
+		waitMax time.Duration
+	}{
+		{"the day's, named", false, limited(day, nil), jobs.FreeDaily, 0},
+		{"the day's, by its words only", false, limited(strings.Replace(day, `"limit_source":"openrouter_free_tier_daily"`, `"x":1`, 1), nil), jobs.FreeDaily, 0},
+		{"a reset hours away", false, limited(bare, map[string]string{"X-RateLimit-Reset": resetIn(7 * time.Hour)}), jobs.FreeDaily, 0},
+		{"a reset hours away in the body", false, limited(`{"error":{"code":429,"message":"Rate limit exceeded","metadata":{"headers":{"X-RateLimit-Reset":"`+resetIn(7*time.Hour)+`"}}}}`, nil), jobs.FreeDaily, 0},
+		{"the minute's", false, limited(minute, map[string]string{"Retry-After": "40"}), jobs.RateLimited, time.Minute},
+		{"no word of which", false, limited(bare, nil), jobs.RateLimited, 0},
+		{"a paid route", true, limited(day, nil), jobs.RateLimited, 0},
+	} {
+		f := &speechFake{speech: c.answer}
+		j := voiceJob(free, nil)
+		j.EstimateFree, j.EstimateUSD = true, ptr(0)
+		if c.paid {
+			j = voiceJob(heygenOffer(), nil)
+		}
+		_, err := serveSpeech(t, f).Submit(context.Background(), j)
+		pe := classOf(t, err)
+		if pe.Class != c.want || pe.RetryAfter > c.waitMax {
+			t.Errorf("%s: class %s, retry after %s; want %s", c.name, pe.Class, pe.RetryAfter, c.want)
+		}
+		if c.want == jobs.FreeDaily && !strings.Contains(pe.Said(), "Rate limit exceeded") {
+			t.Errorf("%s: said %q", c.name, pe.Said())
+		}
+	}
+}
+
 // What framy can tell would fail, or would leave a file no browser plays,
 // is refused before anything is paid.
 func TestAVoiceFramyCannotKeepIsRefusedBeforeTheRun(t *testing.T) {

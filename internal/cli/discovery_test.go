@@ -67,6 +67,11 @@ func TestModels(t *testing.T) {
 	if len(ms.Models) != 1 || !ms.Models[0].Free {
 		t.Errorf("free %+v", ms.Models)
 	}
+	// The language goes to the server as it is given; the server reads it.
+	h.run("pick", "--kind", "video", "--language", "pt-BR").data(t, &pickOut{})
+	if last := h.f.cat.modelQueries[len(h.f.cat.modelQueries)-1]; last != "kind=video&language=pt-BR" {
+		t.Errorf("query %q", last)
+	}
 	h.run("models", "--can", "start,format").data(t, &ms)
 	if len(ms.Models) != 0 {
 		t.Errorf("no model has both: %+v", ms.Models)

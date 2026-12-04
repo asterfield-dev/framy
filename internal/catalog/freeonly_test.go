@@ -63,8 +63,9 @@ func TestFetchReadsAFreeOnlyModel(t *testing.T) {
 
 // The overlay gives S3 Pro S2.1 Pro's settings, inputs and per-upstream
 // settings, and its free variant takes a clip as S2.1 Pro does: every run
-// goes to the free id and costs nothing. S2.1 Pro stays the one the row
-// opens on.
+// goes to the free id and costs nothing. S3 Pro is the one the row opens
+// on and the first voice suggested (owner, 4 December 2026), with S2.1 Pro
+// as its paid twin, for a day whose free requests are spent.
 func TestS3ProIsAFreeVoiceWithS21ProsSettings(t *testing.T) {
 	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
 	s3, s21 := modelByID(t, snap, "fish-audio/s3-pro"), modelByID(t, snap, "fish-audio/s2.1-pro")
@@ -90,11 +91,17 @@ func TestS3ProIsAFreeVoiceWithS21ProsSettings(t *testing.T) {
 	if sp == nil || len(sp.Languages) != 70 || !slices.Contains(sp.Languages, "ru") || !slices.Contains(sp.Languages, "uk") || slices.Contains(sp.Languages, "be") {
 		t.Errorf("S3 Pro speaks %+v", sp)
 	}
-	if f := s3.Traits.Family; f == nil || f.ID != "fish-s" || f.Default || f.OutdatedBy != "" {
+	if f := s3.Traits.Family; f == nil || f.ID != "fish-s" || !f.Default || f.OutdatedBy != "" {
 		t.Errorf("S3 Pro's family: %+v", f)
 	}
-	if f := s21.Traits.Family; !f.Default || f.OutdatedBy != "" {
+	if f := s21.Traits.Family; f.Default || f.OutdatedBy != "" {
 		t.Errorf("S2.1 Pro's family: %+v", f)
+	}
+	if s3.Traits.PaidTwin != "fish-audio/s2.1-pro" || s21.Traits.PaidTwin != "" {
+		t.Errorf("paid twins: S3 Pro %q, S2.1 Pro %q", s3.Traits.PaidTwin, s21.Traits.PaidTwin)
+	}
+	if s3.Traits.Recommend[ForSpeech] != 1 {
+		t.Errorf("S3 Pro is suggested at %v", s3.Traits.Recommend)
 	}
 	if namesFish(snap.Untaken) {
 		t.Errorf("untaken: %q", snap.Untaken)

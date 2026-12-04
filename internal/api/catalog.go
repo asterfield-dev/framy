@@ -91,7 +91,7 @@ type catalogJSON struct {
 	SyncedAt *time.Time         `json:"synced_at,omitempty"`
 	Models   []catalogModelJSON `json:"models"`
 	// Recommend lists by situation the models the picker suggests first,
-	// best first: image, many_photos, video and video_edit.
+	// best first: image, many_photos, video, video_edit and speech.
 	Recommend map[string][]string `json:"recommend"`
 	Free      freeJSON            `json:"free"`
 	// GIFSheet are the limits of the sheet a GIF of GPT Image 2.6 is drawn
@@ -303,7 +303,7 @@ func recommendJSON(models []catalog.Model) map[string][]string {
 		}
 	}
 	out := map[string][]string{}
-	for _, sit := range []string{catalog.ForImage, catalog.ForManyPhotos, catalog.ForVideo, catalog.ForVideoEdit} {
+	for _, sit := range catalog.Situations {
 		list := picks[sit]
 		slices.SortFunc(list, func(a, b pick) int { return cmp.Compare(a.place, b.place) })
 		out[sit] = make([]string, len(list))

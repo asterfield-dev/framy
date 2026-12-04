@@ -97,6 +97,9 @@ func BuildAfter(prior []Model, up Upstream, files Files, now time.Time) Snapshot
 		})
 		m := describe(id, kind, offers, o.Models[id], o.Makers)
 		m.Hidden = hiddenBy(id, o)
+		if slices.ContainsFunc(freeOnly, func(f Offer) bool { return o.modelOf(f) == id }) {
+			m.Traits.PaidTwin = o.Models[id].ParamsFrom
+		}
 		// The maker's own shutdown day hides a model as OpenRouter's does an
 		// offer: nobody should start relying on it.
 		if d := m.Traits.Deprecated; m.Hidden == "" && d != nil && d.ShutsDown != "" {
@@ -146,7 +149,7 @@ func BuildAfter(prior []Model, up Upstream, files Files, now time.Time) Snapshot
 			warn("model %s: params_from is set, but OpenRouter lists the model's own settings; remove it", id)
 		}
 	}
-	arrange(snap.Models, o, warn)
+	arrange(snap.Models, o, kept, warn)
 	shortIDs(snap.Models, o.Models, holders(prior), warn)
 	snap.Untaken = untaken(up, snap.Models, snap.Keep, o)
 	snap.Undescribed = undescribed(snap.Models, o)

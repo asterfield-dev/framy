@@ -318,6 +318,12 @@ const (
 	// The only errors that are retried.
 	RateLimited Class = "rate_limited"
 	Unavailable Class = "unavailable"
+	// FreeDaily: OpenRouter's daily limit on free models is spent on the
+	// key that ran a free voice, as S3 Pro's free id. Nothing ran and
+	// nothing was billed; the limit renews at 00:00 UTC, so it is not
+	// retried, and the paid model of the same voices runs now
+	// (catalog.Traits.PaidTwin).
+	FreeDaily Class = "free_daily"
 	// Money: no credit or over the key's limit.
 	Money      Class = "money"
 	Moderation Class = "moderation"

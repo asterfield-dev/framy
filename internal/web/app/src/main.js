@@ -6,7 +6,7 @@ import { anim, placeSegs, DUR } from "./motion.js";
 import { setTexts, t, lang, warmFormats } from "./i18n.js";
 import { session, setToken, endSession, api, isFinal } from "./api.js";
 import { loadCatalog, PNAME } from "./catalog.js";
-import { S, initModels, useDefaults, reopenText } from "./state.js";
+import { S, initModels, useDefaults, autoModel, followLanguage, reopenText } from "./state.js";
 import { mountComposer, wireComposer, wireTuneSwipe, render, renderBar, tuneClosed } from "./composer.js";
 import { mountPicker, prefetchPicker } from "./picker.js";
 import { mountVoices } from "./voice.js";
@@ -230,7 +230,9 @@ async function main() {
   // The person's own language, where it is another than the one guessed for the first paint.
   const want = S.me?.language;
   if (want && want !== B.lang && B.langs[want]) {
+    const voice = autoModel("speech");
     try { setTexts(want, await fetch(B.langs[want]).then((r) => r.json())); } catch {}
+    followLanguage(voice);
   }
   // Kept for the first paint of the next load: the account's language only, never a guess.
   if (S.me) try { localStorage.setItem("framy.language", lang); } catch {}

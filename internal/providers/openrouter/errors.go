@@ -3,6 +3,7 @@ package openrouter
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -43,9 +44,12 @@ type APIError struct {
 	// InputFlagged: the moderation flagged the prompt or a reference, not
 	// the result.
 	InputFlagged bool
-	// LimitSource says which limit a 402 or a 403 hit, such as
-	// openrouter_key_limit.
+	// LimitSource says which limit a 402, a 403 or a 429 hit, such as
+	// openrouter_key_limit or openrouter_free_tier_daily.
 	LimitSource string
+	// Reset is when the limit a 429 hit renews, from X-RateLimit-Reset;
+	// zero when the answer did not say.
+	Reset time.Time
 	// noBody: the answer had no words of OpenRouter's, and Message is
 	// framy's: the status's name, such as Cloudflare's page for a 524, or
 	// that a failed video came with no reason.
@@ -197,7 +201,11 @@ func statusError(status int, h http.Header, data []byte) *jobs.Error {
 		e.Message, e.noBody = http.StatusText(status), true
 	}
 	pe := &jobs.Error{Class: e.class(), Err: e}
-	wait := retryAfter(h, time.Now())
+	now := time.Now()
+	wait := retryAfter(h, now)
+	if status == http.StatusTooManyRequests {
+		e.Reset = rateLimitReset(h, env.Error, now)
+	}
 	switch {
 	case pe.Class == jobs.RateLimited || pe.Class == jobs.Unavailable:
 		pe.RetryAfter = wait
@@ -320,6 +328,67 @@ func strs(v any) []string {
 		}
 	}
 	return out
+}
+
+// rateLimitReset reads X-RateLimit-Reset, the time a limit of OpenRouter's
+// renews, in milliseconds since the Unix epoch (OpenRouter's guide to rate
+// limits, read 4 December 2026): from the answer's headers, else from
+// metadata.headers of its body, where OpenRouter repeats them. Zero when
+// neither says, or the time is past.
+func rateLimitReset(h http.Header, b *errorBody, now time.Time) time.Time {
+	v := strings.TrimSpace(h.Get("X-RateLimit-Reset"))
+	if v == "" && b != nil {
+		if hs, ok := b.Metadata["headers"].(map[string]any); ok {
+			for k, x := range hs {
+				if strings.EqualFold(k, "X-RateLimit-Reset") {
+					v = strings.TrimSpace(fmt.Sprint(x))
+				}
+			}
+		}
+	}
+	ms, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || ms <= 0 {
+		return time.Time{}
+	}
+	t := time.UnixMilli(ms)
+	if !t.After(now) {
+		return time.Time{}
+	}
+	return t
+}
+
+// freeDayWait is the longest wait of a 429 on a free route that is still
+// the limit of a minute (20 requests): past it, the limit is the day's.
+const freeDayWait = 2 * time.Minute
+
+// freeDaySource and freeDayWords are how OpenRouter names its daily limit
+// on free models in a 429: metadata.limit_source, and the words of its
+// message, "free-models-per-day" (OpenRouter's guide to rate limits, read
+// 4 December 2026, which names openrouter_free_tier_per_minute and
+// "free-models-per-min" for the limit of a minute).
+const (
+	freeDaySource = "openrouter_free_tier_daily"
+	freeDayWords  = "free-models-per-day"
+)
+
+// freeDaily turns a 429 of a run on a free route into FreeDaily when the
+// limit it hit is the day's: OpenRouter says so, or the limit renews later
+// than a minute's would. That limit renews at 00:00 UTC, so going again
+// only keeps the run waiting; a 429 of the minute's limit stays
+// RateLimited and goes again after its wait.
+func freeDaily(pe *jobs.Error, now time.Time) *jobs.Error {
+	var e *APIError
+	if pe == nil || pe.Class != jobs.RateLimited || !errors.As(pe.Err, &e) || e.Status != http.StatusTooManyRequests {
+		return pe
+	}
+	wait := pe.RetryAfter
+	if !e.Reset.IsZero() {
+		wait = max(wait, e.Reset.Sub(now))
+	}
+	if e.LimitSource != freeDaySource && !strings.Contains(strings.ToLower(e.Message), freeDayWords) && wait <= freeDayWait {
+		return pe
+	}
+	return &jobs.Error{Class: jobs.FreeDaily, Err: e}
 }
 
 // retryAfter reads Retry-After as seconds or as a date.

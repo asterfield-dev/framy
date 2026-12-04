@@ -2,6 +2,7 @@
 package catalog
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"reflect"
@@ -138,6 +139,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		ForManyPhotos: {"black-forest-labs/flux-3-image-klein", "google/gemini-nano-banana-2.1", "openai/gpt-image-2.6-flare"},
 		ForVideo:      {"heygen/heygen-video-1", "bytedance/seedance-2.0-mini", "alibaba/wan-3.0"},
 		ForVideoEdit:  {"black-forest-labs/flux-video-edit", "runway/aleph-2", "bytedance/seedance-2.5"},
+		ForSpeech:     {"fish-audio/s3-pro", "google/gemini-3.8-flash-tts", "elevenlabs/eleven-v4"},
 	}
 	if !reflect.DeepEqual(picks, want) {
 		t.Errorf("suggestions = %v", picks)
@@ -162,7 +164,7 @@ func TestThePickerCountsShownModelsOnly(t *testing.T) {
 		Recommend: map[string][]string{ForImage: {"a/x-2", "a/x-3-pro"}},
 	}
 	var warnings []string
-	arrange(models, o, func(format string, args ...any) { warnings = append(warnings, format) })
+	arrange(models, o, nil, func(format string, args ...any) { warnings = append(warnings, format) })
 	if by := models[0].Traits.Family.OutdatedBy; by != "a/x-3-pro" {
 		t.Errorf("x 1 outdated by %q", by)
 	}
@@ -203,7 +205,7 @@ func TestThePickerFollowsDeprecations(t *testing.T) {
 		Recommend: map[string][]string{ForVideo: {"a/y-1", "a/y-1-fast"}},
 	}
 	var warnings []string
-	arrange(models, o, func(format string, args ...any) { warnings = append(warnings, fmt.Sprintf(format, args...)) })
+	arrange(models, o, nil, func(format string, args ...any) { warnings = append(warnings, fmt.Sprintf(format, args...)) })
 	for i, want := range []string{"a/x-2-mini", "", "", "", "", ""} {
 		if got := models[i].Traits.Family.OutdatedBy; got != want {
 			t.Errorf("%s outdated by %q, want %q", models[i].ID, got, want)
@@ -267,6 +269,44 @@ func TestVersionsCompareByPart(t *testing.T) {
 	}{{"2.10", "2.9", 1}, {"3", "2.5", 1}, {"2", "2.0", 0}, {"1.5", "2", -1}} {
 		if got := compareVersions(tc.a, tc.b); got != tc.want {
 			t.Errorf("compare(%s, %s) = %d", tc.a, tc.b, got)
+		}
+	}
+}
+
+// A voice opens on the first suggested voice that speaks the person's
+// language (docs/design.md, Voice): each of the interface's languages has
+// one, and only Belarusian, which S3 Pro does not speak, skips S3 Pro.
+func TestEveryLanguageHasASuggestedVoice(t *testing.T) {
+	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
+	var suggested []Model
+	for _, m := range snap.Models {
+		if m.Traits.Recommend[ForSpeech] > 0 {
+			if m.Kind != Speech || !shown(m) {
+				t.Errorf("%s is suggested for a voice: a %s model, hidden %q", m.ID, m.Kind, m.Hidden)
+			}
+			suggested = append(suggested, m)
+		}
+	}
+	slices.SortFunc(suggested, func(a, b Model) int {
+		return cmp.Compare(a.Traits.Recommend[ForSpeech], b.Traits.Recommend[ForSpeech])
+	})
+	if len(suggested) != 3 {
+		t.Fatalf("%d voices suggested", len(suggested))
+	}
+	for _, m := range suggested {
+		if _, known := Speaks(m, "en"); !known {
+			t.Errorf("%s is suggested and its languages are not listed: no language can open on it", m.ID)
+		}
+	}
+	for _, lang := range i18n.Codes() {
+		first := slices.IndexFunc(suggested, func(m Model) bool { yes, _ := Speaks(m, lang); return yes })
+		switch {
+		case first < 0:
+			t.Errorf("no suggested voice speaks %s", lang)
+		case lang == "be" && suggested[first].ID != "google/gemini-3.8-flash-tts":
+			t.Errorf("Belarusian opens on %s", suggested[first].ID)
+		case lang != "be" && first != 0:
+			t.Errorf("%s opens on %s, not on the first suggestion", lang, suggested[first].ID)
 		}
 	}
 }

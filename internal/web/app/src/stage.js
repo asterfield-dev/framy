@@ -17,7 +17,7 @@ import { player, fmtClock } from "./player.js";
 import { isGif, gifView, gifButton } from "./gif.js";
 import { voicePlayer, voiceWait, nameOf } from "./voice.js";
 import { openPrefs } from "./prefs.js";
-import { again, quiet, editPrompt, otherModel, cancel, byKey, keyFor, takePrice, drop, pickPart, copyPrompt, continueFrom, fromLastFrame, changePicture, animate, canShare, share, jobsOf, frameRun } from "./run.js";
+import { again, quiet, instead, editPrompt, otherModel, cancel, byKey, keyFor, takePrice, drop, pickPart, copyPrompt, continueFrom, fromLastFrame, changePicture, animate, canShare, share, jobsOf, frameRun } from "./run.js";
 
 // The shape of a run: its ratio, or the photo's for "auto", else square.
 // A voice has no picture: its frame is a wide strip for the player.
@@ -355,7 +355,7 @@ function caption(box) {
 // A price of 0 in the person's currency, from a label of the run's own price.
 const zeroOf = (label) => (label || "$0").replace(/\d[\d.,]*/, "0");
 // The figure of each reason a run gave nothing; the rest show a cross.
-const FAILFIG = { moderation: "ban", refused: "ban", faces: "ban", sound: "ban", region: "ban", money: "coin", key: "key", timeout: "clock", draft_expired: "clock", rate_limited: "hush", unavailable: "hush", interrupted: "link", cancelled: "line" };
+const FAILFIG = { moderation: "ban", refused: "ban", faces: "ban", sound: "ban", region: "ban", money: "coin", key: "key", timeout: "clock", draft_expired: "clock", free_daily: "clock", rate_limited: "hush", unavailable: "hush", interrupted: "link", cancelled: "line" };
 const REFFIG = { price_changed: "coin", not_free: "coin", free_limit: "clock", free_closed: "clock", no_connection: "key", connection_invalid: "key", key_in_prompt: "key", sign_in: "key",
   init_data_expired: "clock", init_data_invalid: "key",
   network: "link", shutting_down: "link", http_429: "hush", busy: "hush", wrong_inputs: "bang", unknown_input: "bang", unknown_offer: "bang", cannot_continue: "bang",
@@ -405,6 +405,7 @@ function failActs(run, f, o = {}) {
     else if (a === "rekey") out.push(keyFix(f.provider, out.length ? "" : "primary"));
     else if (a === "model") out.push(B("grid", t("act.other_model"), () => otherModel(run), out.length ? "" : "primary"));
     else if (a === "quiet") out.push(B("mute", t("act.no_sound"), () => quiet(run), out.length ? "" : "primary"));
+    else if (a === "instead" && C.byId[f.instead]) out.push(B("speech", t("act.instead", { model: vname(C.byId[f.instead]) }), () => instead(run, f.instead), out.length ? "" : "primary"));
   }
   if (!f.acts.includes("edit")) out.push(B("edit", t("act.edit"), () => editPrompt(run)));
   return out;

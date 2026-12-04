@@ -2,7 +2,7 @@
 // payment, the settings a run goes with, which files go, and what the one
 // button does now.
 import { C, freePlan, pays, offerOf, settings as settingsOf, photoLimit, needsImage, needsVideo, takesVideo, takesAudio, framesOf, refsOf, refClipsOf, soundsOf, PNAME, textLimit, OPTIONAL } from "./catalog.js";
-import { t, fmtTime, fmtAt, fmtNum, fmtSecs } from "./i18n.js";
+import { t, lang, fmtTime, fmtAt, fmtNum, fmtSecs } from "./i18n.js";
 import { known, need, priced, knownTotal } from "./price.js";
 
 export const S = {
@@ -168,10 +168,29 @@ export function autoModel(k) {
   return recModel(k);
 }
 function recModel(k) {
-  const rec = (C.recommend[k] || []).find((id) => C.byId[id] && C.famOf[id]);
-  // A voice opens on a current model its maker is not closing, else on any.
+  const recs = (C.recommend[k] || []).filter((id) => C.byId[id] && C.famOf[id]);
+  // Without a suggestion, a current model its maker is not closing, else any.
   const cur = (m) => m.kind === k && C.famOf[m.id] && !m.deprecated && !C.varOf[m.id]?.by;
-  return rec || C.models.find(cur)?.id || C.models.find((m) => m.kind === k && C.famOf[m.id])?.id || "";
+  if (k === "speech") {
+    // A voice opens on the first suggestion that speaks the person's language
+    // (or names no languages), else on any current voice that lists it, else on
+    // the first suggestion.
+    const l = voiceLang(), langs = (m) => m?.traits?.speaking?.languages, speaks = (m) => !!langs(m)?.includes(l);
+    const id = recs.find((x) => !langs(C.byId[x])?.length || speaks(C.byId[x])) || C.models.find((m) => cur(m) && speaks(m))?.id;
+    if (id) return id;
+  }
+  return recs[0] || C.models.find(cur)?.id || C.models.find((m) => m.kind === k && C.famOf[m.id])?.id || "";
+}
+// The language a voice is for: the one chosen in the composer, else the page's,
+// as a primary subtag (pt-BR is pt).
+export const voiceLang = () => {
+  const w = S.wanted.language;
+  return String(typeof w === "string" && w && w !== "auto" ? w : lang).split("-")[0].toLowerCase();
+};
+// After the page's language changed, a voice framy chose follows it; one the
+// person picked stays. was is framy's choice before the change.
+export function followLanguage(was) {
+  if (S.model.speech === was) S.model.speech = recModel("speech");
 }
 // The image model the page chose follows the photos: the free model from
 // words goes to framy's choice when a photo comes, and back when the last

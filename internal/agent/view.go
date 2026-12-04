@@ -78,6 +78,9 @@ func (a *API) viewOf(c *catalogView, p payer, run api.Run, links map[int64]strin
 			out.Joined = &j
 		}
 		if e := jobError(st); e != nil {
+			if st.ErrorClass == jobs.FreeDaily && st.Status == jobs.Failed {
+				freeDaily(c, st, e)
+			}
 			job.Error = e
 		}
 		if ch := chargeOf(st); ch != nil {
@@ -162,6 +165,24 @@ func jobError(st api.State) *agentapi.Error {
 		return &agentapi.Error{Code: code, Message: msg}
 	}
 	return nil
+}
+
+// freeDaily says of a free voice whose key spent the day's free requests
+// what to run instead: the model's paid twin, its price for the same run,
+// and framy's words in place of OpenRouter's, which name no model.
+func freeDaily(c *catalogView, st api.State, e *agentapi.Error) {
+	name := st.Model
+	if vw := c.byID[st.Model]; vw != nil {
+		name = vw.m.Name
+	}
+	e.Message = name + "'s free requests on your OpenRouter key are spent for today (OpenRouter's daily limit on free models, renewed at 00:00 UTC)"
+	in, ok := api.InsteadOf(c.models, st)
+	if !ok {
+		return
+	}
+	est := estimateOf(in.Estimate)
+	e.Instead = &agentapi.Instead{Model: in.Model.ID, Estimate: &est}
+	e.Message += "; " + in.Model.Name + " has the same voices and settings for " + est.Label + " (an estimate) on the same key"
 }
 
 // runError is why a run that ended made nothing: its first job's error, or

@@ -617,7 +617,7 @@ func TestTheCatalogTellsThePickerWhereEachModelGoes(t *testing.T) {
 		t.Errorf("defaults = %s", d)
 	}
 	rec := out["recommend"].(map[string]any)
-	if fmt.Sprint(rec) != fmt.Sprintf("map[image:[test/image %s] many_photos:[test/image] video:[] video_edit:[]]", noted) {
+	if fmt.Sprint(rec) != fmt.Sprintf("map[image:[test/image %s] many_photos:[test/image] speech:[] video:[] video_edit:[]]", noted) {
 		t.Errorf("recommend = %v", rec)
 	}
 }

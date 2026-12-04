@@ -522,6 +522,18 @@ export function byKey(run = S.run) {
   else act(() => { restore(run, p); S.showJob = false; render(); });
   $("#go").focus({ preventScroll: true });
 }
+// A free voice whose day's free requests are spent (free_daily): the same run
+// back in the composer on its paid twin, with the same text, voice and
+// settings. It is not started: it costs money where the free one did not, so
+// its price shows on the bar first, and Create starts it.
+export function instead(run = S.run, id = "") {
+  run = pressOfRun(run);
+  if (!C.byId[id]) return;
+  leave(run);
+  const was = run.model, on = (fm) => (fm.model === was ? { ...fm, model: id } : fm);
+  act(() => { restore({ ...run, model: id, frames: run.frames?.map(on) }); S.showJob = false; render(); });
+  $("#go").focus({ preventScroll: true });
+}
 export function drop() { S.showJob = false; renderStage(); renderBar(); }
 // The clip was longer than framy takes whole: its part is picked in the editor.
 export function pickPart(run = S.run) { editPrompt(pressOfRun(run)); setTimeout(openCut, 120); }

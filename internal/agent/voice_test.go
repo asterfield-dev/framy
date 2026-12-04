@@ -9,7 +9,9 @@ import (
 	"testing"
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
+	"github.com/asterfield-dev/framy/internal/api"
 	"github.com/asterfield-dev/framy/internal/catalog"
+	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/voices"
 )
@@ -255,5 +257,41 @@ func TestAKeptVoiceSpeaksAtItsProvider(t *testing.T) {
 	job := w.queue.batches[len(w.queue.batches)-1][0]
 	if job.Voice != 4 || job.Consent == nil {
 		t.Fatalf("job %d %+v", job.Voice, job.Consent)
+	}
+}
+
+// S3 Pro's free requests spent for the day: the run fails as free_daily
+// (exit 4: the agent shows the person the price and asks) and names S2.1
+// Pro, the paid model of the same voices and settings, with its price for
+// the same text.
+func TestAFreeVoiceOverTheDailyLimitNamesItsPaidTwin(t *testing.T) {
+	w := newWorld(t)
+	w.connect(catalog.OpenRouter, keys.Valid)
+	req := agentapi.RunRequest{Model: "fish-audio/s3-pro", Prompt: text, Fields: map[string]any{"voice": "e58b0d7efca34eb38d5c4985e378abcb"}}
+	plan := w.quote(agentapi.QuoteRequest{RunRequest: req}).Plan
+	if plan.Refusal != nil || plan.Payer.Source != agentapi.PayOpenRouter || plan.Estimate.Shown != 0 {
+		t.Fatalf("plan %+v", plan)
+	}
+	req.Shown = shownOf(plan)
+	run := w.started("s3-1", req)
+	id := run.Jobs[0].ID
+	w.data.set(id, func(s *api.State) {
+		s.Status, s.ErrorClass, s.Error, s.Said = jobs.Failed, jobs.FreeDaily, "Rate limit exceeded: free-models-per-day.", true
+	})
+	_, got := w.getRun(id)
+	e := got.Jobs[0].Error
+	if e == nil || e.Code != agentapi.ErrFreeDaily || e.Instead == nil || e.Instead.Model != "fish-audio/s2.1-pro" ||
+		e.Instead.Estimate == nil || e.Instead.Estimate.Shown <= 0 || !strings.Contains(e.Message, "S2.1 Pro has the same voices") {
+		t.Fatalf("error %+v", e)
+	}
+	if agentapi.ExitCode(e.Code) != agentapi.ExitMoney {
+		t.Errorf("exit %d", agentapi.ExitCode(e.Code))
+	}
+	twin := w.quote(agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{Model: "fish-audio/s2.1-pro", Prompt: text, Fields: req.Fields}}).Plan
+	if twin.Estimate.Label != e.Instead.Estimate.Label {
+		t.Errorf("the price named %q, a quote of S2.1 Pro %q", e.Instead.Estimate.Label, twin.Estimate.Label)
+	}
+	if got.Error == nil || got.Error.Instead == nil {
+		t.Errorf("the run's error %+v", got.Error)
 	}
 }

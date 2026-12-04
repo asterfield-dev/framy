@@ -246,7 +246,7 @@ func TestTheVoiceLineup(t *testing.T) {
 			t.Errorf("%s is outdated by %q, want %q", id, got, by)
 		}
 	}
-	for _, id := range []string{"elevenlabs/eleven-v4", "google/gemini-3.8-flash-tts", "microsoft/mai-voice-2.1", "fish-audio/s2.1-pro", "mistralai/voxtral-mini-tts-3-0", "heygen/heygen-voice-1", "deepgram/flux-tts", "qwen/qwen-audio-3.1-tts-plus", "bytedance-seed/seed-audio-1-5"} {
+	for _, id := range []string{"elevenlabs/eleven-v4", "google/gemini-3.8-flash-tts", "microsoft/mai-voice-2.1", "fish-audio/s3-pro", "mistralai/voxtral-mini-tts-3-0", "heygen/heygen-voice-1", "deepgram/flux-tts", "qwen/qwen-audio-3.1-tts-plus", "bytedance-seed/seed-audio-1-5"} {
 		if f := modelByID(t, snap, id).Traits.Family; !f.Default {
 			t.Errorf("the row %s does not open on %s", f.ID, id)
 		}
@@ -273,8 +273,8 @@ func TestTheVoiceLineup(t *testing.T) {
 		"minimax/speech-2.8-hd":        {[]string{"en"}, LanguageVoice, ""},
 		"minimax/speech-2.8-turbo":     {[]string{"en"}, LanguageVoice, ""},
 		"assemblyai/assemblyai-tts-1":  {[]string{"de", "en", "es", "fr", "it", "pt"}, LanguageSetting, ""},
-		"canopylabs/orpheus-3b-0.1-ft": {[]string{"en"}, LanguageText, "huggingface"},
-		"sesame/csm-1b":                {[]string{"en"}, LanguageText, "huggingface"},
+		"canopylabs/orpheus-3b-0.1-ft": {[]string{"en"}, LanguageText, ""},
+		"sesame/csm-1b":                {[]string{"en"}, LanguageText, ""},
 	} {
 		m := modelByID(t, snap, id)
 		if sp := m.Traits.Speaking; m.Hidden != "" || sp == nil || !slices.Equal(sp.Languages, want.langs) || sp.LanguageFrom != want.from || m.Traits.Mark != want.mark {
