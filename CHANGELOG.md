@@ -11,6 +11,14 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.21 - 2026-12-05
+
+### Changed
+
+- **Alibaba models grouped under Qwen.** Mapped maker `Alibaba` to `Qwen` in
+  `catalog/overlay.yaml` so Wan Image, Wan Video, HappyHorse, Qwen Image and
+  Qwen-Audio appear together under Qwen in the picker.
+
 ## v0.1.0-alpha.20 - 2026-12-05
 
 ### Added
