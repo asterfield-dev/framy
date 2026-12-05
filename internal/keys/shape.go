@@ -29,8 +29,8 @@ func LooksLikeKey(texts ...string) bool {
 
 // KeyIn finds the first thing in texts shaped like a provider key, as
 // LooksLikeKey does, and names the provider whose settings it belongs in:
-// OpenRouter for sk-or-…, Gemini for AIza…, SpaceXSI for xai-…, OpenAI for
-// any other sk-…. A key
+// OpenRouter for sk-or-…, Alibaba Token Plan for sk-sp-…, Gemini for AIza…,
+// SpaceXSI for xai-…, OpenAI for any other sk-…. A key
 // of a provider framy takes no key of, Anthropic's sk-ant-…, has none, and
 // the settings open at the top.
 func KeyIn(texts ...string) (provider string, ok bool) {
@@ -54,6 +54,8 @@ func KeyIn(texts ...string) (provider string, ok bool) {
 				return catalog.Gemini, true
 			case strings.HasPrefix(body, "or-"):
 				return catalog.OpenRouter, true
+			case strings.HasPrefix(body, "sp-"):
+				return catalog.Alibaba, true
 			case strings.HasPrefix(body, "ant-"):
 				return "", true
 			}

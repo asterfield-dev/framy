@@ -11,7 +11,9 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 )
@@ -46,7 +48,32 @@ const (
 	DefaultGeminiBase     = "https://generativelanguage.googleapis.com"
 	DefaultOpenRouterBase = "https://openrouter.ai/api/v1"
 	DefaultXAIBase        = "https://api.x.ai"
+	// DefaultAlibabaRegion is Singapore (International), the default Token
+	// Plan region when none was stored yet.
+	DefaultAlibabaRegion = "ap-southeast-1"
 )
+
+// AlibabaTokenPlanRegions are the Alibaba Cloud Model Studio Token Plan
+// regional servers (https://token-plan.<region>.maas.aliyuncs.com), checked
+// when a key is saved so a Token Plan key from any server works without
+// asking the person to pick one.
+var AlibabaTokenPlanRegions = []string{
+	"ap-southeast-1",
+	"us-east-1",
+	"eu-central-1",
+	"ap-northeast-1",
+	"cn-beijing",
+	"cn-shanghai",
+}
+
+// AlibabaTokenPlanBase returns the HTTPS API root for a Token Plan region in
+// the allowlist, or "" for any unknown name.
+func AlibabaTokenPlanBase(region string) string {
+	if !slices.Contains(AlibabaTokenPlanRegions, region) {
+		return ""
+	}
+	return "https://token-plan." + region + ".maas.aliyuncs.com"
+}
 
 // maxCheckBody bounds what is read of an answer. A Gemini error is parsed, and
 // it is a few hundred bytes. OpenAI's list of models is read too and is a few
@@ -58,6 +85,8 @@ type checker struct {
 	http      *http.Client
 	userAgent string
 	bases     map[string]string
+	// alibabaRegions overrides the Token Plan regional bases in tests.
+	alibabaRegions map[string]string
 	// listed hears the models a provider's list named when a check passed:
 	// OpenAI's, with the day each one is shut down. Nil hears nothing.
 	listed func(provider string, models []catalog.Listed)
@@ -65,9 +94,19 @@ type checker struct {
 
 // check asks the provider whether it accepts the key, with a call that costs
 // nothing: the list of models, or for OpenRouter and SpaceXSI the key's own
-// record. The key
-// goes in a header, never in the URL, which a log would carry.
+// record. The key goes in a header, never in the URL, which a log would carry.
 func (c *checker) check(ctx context.Context, provider, key string) error {
+	_, err := c.checkRegion(ctx, provider, key, "")
+	return err
+}
+
+// checkRegion is check, also returning the detected region for regional
+// providers (Alibaba Token Plan). preferredRegion, when non-empty, is checked
+// first on re-checks before probing the remaining regions.
+func (c *checker) checkRegion(ctx context.Context, provider, key, preferredRegion string) (string, error) {
+	if provider == catalog.Alibaba {
+		return c.checkAlibaba(ctx, key, preferredRegion)
+	}
 	var target, header string
 	switch provider {
 	case catalog.OpenAI:
@@ -80,8 +119,142 @@ func (c *checker) check(ctx context.Context, provider, key string) error {
 		// The key's own record, with whether it or its team is blocked.
 		target, header = c.bases[provider]+"/v1/api-key", "Authorization"
 	default:
-		return ErrUnsupportedProvider
+		return "", ErrUnsupportedProvider
 	}
+	return "", c.checkOne(ctx, provider, target, header, key)
+}
+
+// checkAlibaba finds which Token Plan server accepts the key. When a single
+// override base is configured (tests), only that endpoint is queried.
+// Otherwise, if preferredRegion is set (re-check), that region is checked
+// first. On a miss or initial save, international Token Plan servers are
+// probed in parallel first, and China mainland servers (cn-*) are queried only
+// if none of the international servers accepted the key.
+func (c *checker) checkAlibaba(ctx context.Context, key, preferredRegion string) (string, error) {
+	if base := c.bases[catalog.Alibaba]; base != "" {
+		reg := preferredRegion
+		if reg == "" {
+			reg = DefaultAlibabaRegion
+		}
+		err := c.checkOne(ctx, catalog.Alibaba, base+"/compatible-mode/v1/models", "Authorization", key)
+		if err != nil {
+			return "", err
+		}
+		return reg, nil
+	}
+	baseOf := func(region string) string {
+		if len(c.alibabaRegions) > 0 {
+			return strings.TrimRight(c.alibabaRegions[region], "/")
+		}
+		return AlibabaTokenPlanBase(region)
+	}
+	var intl, china []string
+	for _, r := range AlibabaTokenPlanRegions {
+		if baseOf(r) == "" {
+			continue
+		}
+		if strings.HasPrefix(r, "cn-") {
+			china = append(china, r)
+		} else {
+			intl = append(intl, r)
+		}
+	}
+	if preferredRegion != "" && baseOf(preferredRegion) != "" {
+		err := c.checkOne(ctx, catalog.Alibaba, baseOf(preferredRegion)+"/compatible-mode/v1/models", "Authorization", key)
+		if err == nil {
+			return preferredRegion, nil
+		}
+		if !errors.Is(err, ErrRejected) {
+			return "", err
+		}
+		intl = slices.DeleteFunc(intl, func(r string) bool { return r == preferredRegion })
+		china = slices.DeleteFunc(china, func(r string) bool { return r == preferredRegion })
+	}
+
+	probeGroup := func(regions []string) (won string, errUnavailable, errForbidden, errRejected error) {
+		if len(regions) == 0 {
+			return "", nil, nil, nil
+		}
+		probeCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		type res struct {
+			region string
+			err    error
+		}
+		ch := make(chan res, len(regions))
+		var wg sync.WaitGroup
+		for _, region := range regions {
+			target := baseOf(region) + "/compatible-mode/v1/models"
+			wg.Add(1)
+			go func(reg, u string) {
+				defer wg.Done()
+				err := c.checkOne(probeCtx, catalog.Alibaba, u, "Authorization", key)
+				if err == nil {
+					cancel()
+				}
+				ch <- res{region: reg, err: err}
+			}(region, target)
+		}
+		go func() {
+			wg.Wait()
+			close(ch)
+		}()
+		for r := range ch {
+			if r.err == nil && won == "" {
+				won = r.region
+				continue
+			}
+			switch {
+			case errors.Is(r.err, ErrUnavailable):
+				if errUnavailable == nil {
+					errUnavailable = r.err
+				}
+			case errors.Is(r.err, ErrForbidden):
+				if errForbidden == nil {
+					errForbidden = r.err
+				}
+			case errors.Is(r.err, ErrRejected):
+				if errRejected == nil {
+					errRejected = r.err
+				}
+			}
+		}
+		return won, errUnavailable, errForbidden, errRejected
+	}
+
+	var errUnavailable, errForbidden, errRejected error
+	for _, group := range [][]string{intl, china} {
+		won, u, f, r := probeGroup(group)
+		if won != "" {
+			return won, nil
+		}
+		if errUnavailable == nil {
+			errUnavailable = u
+		}
+		if errForbidden == nil {
+			errForbidden = f
+		}
+		if errRejected == nil {
+			errRejected = r
+		}
+	}
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	// ErrUnavailable wins over ErrForbidden so a 5xx on the home region is
+	// never masked by a 403 from another region.
+	switch {
+	case errUnavailable != nil:
+		return "", errUnavailable
+	case errForbidden != nil:
+		return "", errForbidden
+	case errRejected != nil:
+		return "", errRejected
+	}
+	return "", ErrRejected
+}
+
+func (c *checker) checkOne(ctx context.Context, provider, target, header, key string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return fmt.Errorf("%w: build the request", ErrUnavailable)

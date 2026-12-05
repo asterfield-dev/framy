@@ -453,16 +453,31 @@ func TestDefaultsAreTheComposers(t *testing.T) {
 func TestFastIsTheFastModel(t *testing.T) {
 	snap, v := fixtureSnapshot(t)
 	wan := modelByID(t, snap, "alibaba/wan-3.0")
-	om := v.Map(wan, wan.Offers[0])
+	var orOffer, alibabaOffer Offer
+	for _, of := range wan.Offers {
+		switch of.Provider {
+		case OpenRouter:
+			orOffer = of
+		case Alibaba:
+			alibabaOffer = of
+		}
+	}
+	if orOffer.ID == "" || alibabaOffer.ID == "" {
+		t.Fatalf("wan offers = %+v", wan.Offers)
+	}
+	om := v.Map(wan, orOffer)
 	if f, ok := om.Field("fast"); !ok || f.Default != false {
 		t.Fatalf("fast = %+v", f)
 	}
-	if _, err := v.Settings(wan, wan.Offers[0], map[string]any{"fast": true}, RunFiles{}); err == nil {
+	if _, err := v.Settings(wan, orOffer, map[string]any{"fast": true}, RunFiles{}); err == nil {
 		t.Fatal("fast went without the fast model")
 	}
-	fm, fo, ok := FastOffer(snap.Models, wan, wan.Offers[0])
+	fm, fo, ok := FastOffer(snap.Models, wan, orOffer)
 	if !ok || fm.ID != "alibaba/wan-3.0-prime" || fo.ID != "openrouter:alibaba/wan-3.0-prime" {
 		t.Fatalf("fast offer = %s, %s", fm.ID, fo.ID)
+	}
+	if _, _, ok := FastOffer(snap.Models, wan, alibabaOffer); ok {
+		t.Fatal("alibaba has no fast offer for wan-3.0")
 	}
 	if s, err := v.Settings(fm, fo, map[string]any{"fast": true, "duration": 10.0}, RunFiles{}); err != nil || s["duration"] != 10.0 {
 		t.Fatalf("prime settings = %v, %v", s, err)

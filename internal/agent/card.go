@@ -51,8 +51,10 @@ type offerView struct {
 }
 
 // sourceOrder is the order a card lists the sources in: the makers' own
-// APIs, then OpenRouter, as auto prefers at an equal price.
-var sourceOrder = []string{agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayOpenRouter}
+// USD-billed APIs, then OpenRouter, then Alibaba Token Plan (whose USD
+// figures are reference equivalents of subscription credits, so OpenRouter's
+// real USD bills appear on shared model cards and win ties in auto).
+var sourceOrder = []string{agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayOpenRouter, agentapi.PayAlibaba}
 
 func sourceRank(s string) int {
 	if i := slices.Index(sourceOrder, s); i >= 0 {
@@ -120,7 +122,13 @@ func (b builder) view(m catalog.Model) *view {
 		if of.Hidden != "" {
 			continue
 		}
-		vw.offers = append(vw.offers, offerView{of: of, source: of.Provider, om: b.v.Map(m, of)})
+		om := b.v.Map(m, of)
+		if m.Traits.Fast != "" {
+			if _, _, ok := catalog.FastOffer(b.models, m, of); !ok {
+				om.Fields = slices.DeleteFunc(om.Fields, func(f catalog.OfferField) bool { return f.Name == agentapi.FieldFast })
+			}
+		}
+		vw.offers = append(vw.offers, offerView{of: of, source: of.Provider, om: om})
 	}
 	slices.SortStableFunc(vw.offers, func(x, y offerView) int { return cmp.Compare(sourceRank(x.source), sourceRank(y.source)) })
 	defaults := cardDefaults(b.v.Fields, vw.offers)

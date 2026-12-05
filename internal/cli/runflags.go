@@ -26,7 +26,7 @@ import (
 //	framy <command> "<prompt>" --model <id> [--<field> <value>]...
 //	    [--field <name>=<value>]... [--ref <file>]... [--start <file>]
 //	    [--end <file>] [--source <file>] [--continue <run>[-<n>]]
-//	    [--pay auto|free|openrouter|openai|gemini|xai] [--prompt-file <path|->]
+//	    [--pay auto|free|openrouter|openai|gemini|xai|alibaba] [--prompt-file <path|->]
 //
 // A command declares the flags in its Setup with addRunFlags, ends its
 // Usage with runUsage, and its runner reads them with (*runFlags).prompt
@@ -111,7 +111,7 @@ var runFieldNames = []string{
 var runRoles = []string{agentapi.RoleRef, agentapi.RoleStart, agentapi.RoleEnd, agentapi.RoleSource}
 
 // payers are the values of --pay.
-var payers = []string{agentapi.PayAuto, agentapi.PayFree, agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI}
+var payers = []string{agentapi.PayAuto, agentapi.PayFree, agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayAlibaba}
 
 // runFlags are a run's flags as parsed.
 type runFlags struct {
@@ -183,7 +183,7 @@ func addRunFlags(fs *flag.FlagSet) *runFlags {
 		fs.Var(&roleFlag{role: role, r: r, many: role == agentapi.RoleRef}, flagName(role), usage)
 	}
 	fs.Var(&r.cont, "continue", "go on from a video of yours: a `run` (812), or one result of it (812-2)")
-	fs.Var(&r.pay, "pay", "who pays, a `source`: auto, free, openrouter, openai, gemini or xai (default: framy config's pay, auto)")
+	fs.Var(&r.pay, "pay", "who pays, a `source`: auto, free, openrouter, openai, gemini, xai or alibaba (default: framy config's pay, auto)")
 	fs.Var(&r.promptFile, "prompt-file", "read the prompt from a file, or from stdin with -, instead of the argument (`path`)")
 	return r
 }

@@ -15,13 +15,24 @@
   },
   "free": false,
   "suggested": true,
-  "card_version": "2cace17b857c88b4",
+  "card_version": "4a5067bede5718cd",
   "description": "Wan 3.0 is a video generation model from Alibaba for text-to-video, image-to-video, and reference-guided video generation. It produces 480p, 720p, or 1080p video with durations from 2 to 30 seconds.",
   "pay": [
     {
       "source": "openrouter",
       "offer": "openrouter:alibaba/wan-3.0",
-      "connected": false
+      "connected": false,
+      "only": [
+        "fast"
+      ]
+    },
+    {
+      "source": "alibaba",
+      "offer": "alibaba:wan3.0-video",
+      "connected": false,
+      "only": [
+        "avoid"
+      ]
     }
   ],
   "inputs": [
@@ -74,10 +85,82 @@
         "1:1",
         "3:4",
         "9:16",
-        "21:9"
+        "21:9",
+        "auto"
       ],
       "default": "16:9",
-      "default_from": "input"
+      "default_from": "input",
+      "pricing": true,
+      "prices": {
+        "16:9": {
+          "kind": "exact",
+          "usd": 0.3,
+          "max_usd": 0.3,
+          "shown": 0.3,
+          "label": "$0.30",
+          "offer": "openrouter:alibaba/wan-3.0",
+          "discount": 0.4,
+          "list_usd": 0.5
+        },
+        "1:1": {
+          "kind": "exact",
+          "usd": 0.3,
+          "max_usd": 0.3,
+          "shown": 0.3,
+          "label": "$0.30",
+          "offer": "openrouter:alibaba/wan-3.0",
+          "discount": 0.4,
+          "list_usd": 0.5
+        },
+        "21:9": {
+          "kind": "exact",
+          "usd": 0.3,
+          "max_usd": 0.3,
+          "shown": 0.3,
+          "label": "$0.30",
+          "offer": "openrouter:alibaba/wan-3.0",
+          "discount": 0.4,
+          "list_usd": 0.5
+        },
+        "3:4": {
+          "kind": "exact",
+          "usd": 0.3,
+          "max_usd": 0.3,
+          "shown": 0.3,
+          "label": "$0.30",
+          "offer": "openrouter:alibaba/wan-3.0",
+          "discount": 0.4,
+          "list_usd": 0.5
+        },
+        "4:3": {
+          "kind": "exact",
+          "usd": 0.3,
+          "max_usd": 0.3,
+          "shown": 0.3,
+          "label": "$0.30",
+          "offer": "openrouter:alibaba/wan-3.0",
+          "discount": 0.4,
+          "list_usd": 0.5
+        },
+        "9:16": {
+          "kind": "exact",
+          "usd": 0.3,
+          "max_usd": 0.3,
+          "shown": 0.3,
+          "label": "$0.30",
+          "offer": "openrouter:alibaba/wan-3.0",
+          "discount": 0.4,
+          "list_usd": 0.5
+        },
+        "auto": {
+          "kind": "exact",
+          "usd": 0.5,
+          "max_usd": 0.5,
+          "shown": 0.5,
+          "label": "$0.50",
+          "offer": "alibaba:wan3.0-video"
+        }
+      }
     },
     {
       "name": "res",
@@ -502,6 +585,14 @@
       "default_from": "provider"
     },
     {
+      "name": "avoid",
+      "type": "text",
+      "default_from": "provider",
+      "sources": [
+        "alibaba"
+      ]
+    },
+    {
       "name": "fast",
       "type": "boolean",
       "values": [
@@ -532,12 +623,16 @@
           "discount": 0.3,
           "list_usd": 0.7
         }
-      }
+      },
+      "sources": [
+        "openrouter"
+      ]
     }
   ],
   "rules": [
     "--start and --end do not go with --ref.",
     "--end needs --start.",
+    "With --pay openrouter, --aspect is 16:9, 4:3, 1:1, 3:4, 9:16 or 21:9.",
     "Without --aspect, aspect follows the shape of the first input.",
     "Each result of --count is a job of its own, charged on its own.",
     "--fast runs Wan 3.0 Prime (alibaba/wan-3.0-prime), the model's faster mode, at its price."

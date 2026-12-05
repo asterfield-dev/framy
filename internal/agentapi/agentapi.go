@@ -137,6 +137,8 @@ const (
 	// the contract, the catalog and the logs call it xai; people see
 	// "SpaceXSI" (catalog.ProviderName).
 	PayXAI = "xai"
+	// PayAlibaba is Alibaba Cloud Model Studio's Token Plan.
+	PayAlibaba = "alibaba"
 )
 
 // Kinds of a run and of a model.
@@ -1101,7 +1103,7 @@ type CardSpeaking struct {
 
 // PaySource is one way to pay for a model.
 type PaySource struct {
-	Source string `json:"source"` // free, openrouter, openai, gemini, xai
+	Source string `json:"source"` // free, openrouter, openai, gemini, xai, alibaba
 	Offer  string `json:"offer,omitempty"`
 	// Connected: the person has a key at the provider; for free, someone is
 	// signed in, since the allowance is everyone's.

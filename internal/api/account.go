@@ -48,14 +48,14 @@ func decodeSmall(r *http.Request, v any) *apiError {
 // ---- connections ----
 
 // providers are the providers a person can keep a key of.
-var providers = []string{catalog.OpenAI, catalog.Gemini, catalog.XAI, catalog.OpenRouter}
+var providers = []string{catalog.OpenAI, catalog.Gemini, catalog.XAI, catalog.Alibaba, catalog.OpenRouter}
 
 // pathProvider reads the provider of a /api/connections/{provider} route,
 // or answers 404 unknown_provider.
 func pathProvider(w http.ResponseWriter, r *http.Request) (string, bool) {
 	p := r.PathValue("provider")
 	if !slices.Contains(providers, p) {
-		newError(http.StatusNotFound, codeUnknownProvider, "framy keeps keys of openai, gemini, xai and openrouter").write(w)
+		newError(http.StatusNotFound, codeUnknownProvider, "framy keeps keys of openai, gemini, xai, alibaba and openrouter").write(w)
 		return "", false
 	}
 	return p, true
@@ -69,7 +69,7 @@ func (a *API) keyError(w http.ResponseWriter, r *http.Request, provider string, 
 	case errors.Is(err, keys.ErrDisabled):
 		e = newError(http.StatusServiceUnavailable, codeKeysOff, "framy keeps no keys on this server")
 	case errors.Is(err, keys.ErrUnsupportedProvider):
-		e = newError(http.StatusNotFound, codeUnknownProvider, "framy keeps keys of openai, gemini, xai and openrouter")
+		e = newError(http.StatusNotFound, codeUnknownProvider, "framy keeps keys of openai, gemini, xai, alibaba and openrouter")
 	case errors.Is(err, keys.ErrBadKey):
 		e = newError(http.StatusUnprocessableEntity, codeBadKey, "this is not a key: paste it whole, without spaces")
 	case errors.Is(err, keys.ErrRejected):

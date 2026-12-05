@@ -16,10 +16,19 @@ import { keepDraft } from "./draft.js";
 import { openAgent } from "./agent.js";
 import { LANGS, CURRENCIES } from "assets:lists";
 
-const PROVIDERS = ["openrouter", "openai", "gemini", "xai"];
+const PROVIDERS = ["openrouter", "openai", "gemini", "xai", "alibaba"];
 // Where each provider makes and revokes keys.
-const KEYS_AT = { openrouter: "https://openrouter.ai/settings/keys", openai: "https://platform.openai.com/api-keys", gemini: "https://aistudio.google.com/apikey", xai: "https://console.x.ai" };
-const LOOK = { openrouter: "sk-or-v1-…", openai: "sk-…", gemini: "AIza…", xai: "xai-…" };
+const KEYS_AT = {
+  openrouter: "https://openrouter.ai/settings/keys",
+  openai: "https://platform.openai.com/api-keys",
+  gemini: "https://aistudio.google.com/apikey",
+  xai: "https://console.x.ai",
+  alibaba: "https://modelstudio.console.alibabacloud.com/ap-southeast-1/subscription/token-plan/personal",
+};
+const keysURL = (p, c) => (p === "alibaba" && c?.region
+  ? (c.region.startsWith("cn-") ? "https://bailian.console.aliyun.com" : `https://modelstudio.console.alibabacloud.com/${c.region}/subscription/token-plan/personal`)
+  : KEYS_AT[p]);
+const LOOK = { openrouter: "sk-or-v1-…", openai: "sk-…", gemini: "AIza…", xai: "xai-…", alibaba: "sk-sp-…" };
 export const OAUTH_START = "/oauth/openrouter/start";
 const OAUTH_TICKET = "/oauth/openrouter/ticket";
 // How a connect through OpenRouter ended (internal/oauth, Result).
@@ -253,8 +262,9 @@ function keyRows(p) {
   let r;
   if (c) {
     const bad = c.status === "invalid" || k.err === "key_unreadable", problem = PROBLEM.has(c.status) ? t("key." + c.status, { provider: P }) : "";
+    const baseSub = t(c.status === "verified" ? "key.works" : "key.accepted", { last4: c.last4 });
     const sub = k.edit ? t("key.last4", { last4: c.last4 }) : k.err ? warn(keyErr(p, k.err)) : problem ? warn(problem)
-      : t(c.status === "verified" ? "key.works" : "key.accepted", { last4: c.last4 });
+      : c.region ? baseSub + " · " + c.region : baseSub;
     // What framy's runs on the key cost by the provider's bill, since it was saved.
     const spent = !k.edit && c.spent?.usd > 0 ? h("small", { class: "spent" }, t("key.spent", { all: c.spent.label, month: c.spent_30d?.label || "" })) : null;
     r = row(spent ? [sub, spent] : sub,
@@ -287,10 +297,10 @@ function keyRows(p) {
     out.push(h("form", { class: "kform", "data-k": "pk-" + p, onsubmit: (e) => { e.preventDefault(); save(p, input.value); } }, input,
       waitBtn(p, t("key.check"), { class: "primary", type: "submit" }),
       h("button", { type: "button", class: "sq", "aria-label": t("cancel"), title: t("cancel"), onclick: () => update(() => { Object.assign(k, { edit: false, err: null, draft: "" }); }) }, ic("close")),
-      h("p", { class: k.err ? "kerr" : "khint" }, k.err ? [ic("warn"), h("span", {}, keyErr(p, k.err, true))] : withLink("key.hint", {}, outLink(KEYS_AT[p])))));
+      h("p", { class: k.err ? "kerr" : "khint" }, k.err ? [ic("warn"), h("span", {}, keyErr(p, k.err, true))] : withLink("key.hint", {}, outLink(keysURL(p, c))))));
   }
   if (k.said && !k.edit && !c) out.push(h("p", { class: "note said", "data-k": "ps-" + p }, ic("warn"), h("span", {}, k.said)));
-  if (k.revoked && !c) out.push(h("p", { class: "note", "data-k": "pr-" + p }, withLink("key.revoked", { provider: P }, outLink(KEYS_AT[p]))));
+  if (k.revoked && !c) out.push(h("p", { class: "note", "data-k": "pr-" + p }, withLink("key.revoked", { provider: P }, outLink(keysURL(p, c)))));
   return out;
 }
 

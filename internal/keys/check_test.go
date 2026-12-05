@@ -43,7 +43,7 @@ func (p *provider) checker() checker {
 		HTTP:       p.Client(),
 		UserAgent:  "framy-test",
 		OpenAIBase: p.URL, GeminiBase: p.URL, OpenRouterBase: p.URL + "/api/v1",
-		XAIBase: p.URL,
+		XAIBase: p.URL, AlibabaBase: p.URL,
 	})
 }
 
@@ -268,5 +268,105 @@ func TestCheckHandsOnTheListedModels(t *testing.T) {
 		if len(heard) != 0 {
 			t.Errorf("%s: heard %+v", name, heard)
 		}
+	}
+}
+
+func TestCheckAlibabaDetectsRegion(t *testing.T) {
+	sg := newProvider(t, 401, `{"error":{"code":"invalid_api_key"}}`)
+	eu := newProvider(t, 200, `{"object":"list","data":[{"id":"wan3.0-video"}]}`)
+	var cnHits atomic.Int32
+	bj := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cnHits.Add(1)
+		w.WriteHeader(401)
+	}))
+	defer bj.Close()
+	c := newChecker(Config{
+		HTTP: sg.Client(),
+		AlibabaRegions: map[string]string{
+			"ap-southeast-1": sg.URL,
+			"eu-central-1":   eu.URL,
+			"cn-beijing":     bj.URL,
+		},
+	})
+	region, err := c.checkRegion(context.Background(), catalog.Alibaba, checkedKey, "")
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if region != "eu-central-1" {
+		t.Fatalf("region = %q, want eu-central-1", region)
+	}
+	if cnHits.Load() != 0 {
+		t.Errorf("cn-beijing was probed %d times even though an international region accepted the key", cnHits.Load())
+	}
+	if got := eu.last.Load().URL.Path; got != "/compatible-mode/v1/models" {
+		t.Errorf("path = %q", got)
+	}
+	if got := eu.last.Load().Header.Get("Authorization"); got != "Bearer "+checkedKey {
+		t.Errorf("auth header = %q", got)
+	}
+
+	// ErrUnavailable takes priority over ErrForbidden from another region.
+	forb := newProvider(t, 403, `{}`)
+	down := newProvider(t, 502, `bad gateway`)
+	cPrio := newChecker(Config{
+		HTTP: forb.Client(),
+		AlibabaRegions: map[string]string{
+			"ap-southeast-1": down.URL,
+			"eu-central-1":   forb.URL,
+		},
+	})
+	if _, err := cPrio.checkRegion(context.Background(), catalog.Alibaba, checkedKey, ""); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("502 + 403: err = %v, want ErrUnavailable", err)
+	}
+}
+
+func TestCheckAlibabaPreferredRegionAndErrors(t *testing.T) {
+	var hits atomic.Int32
+	sg := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(401)
+	}))
+	defer sg.Close()
+	eu := newProvider(t, 200, `{"data":[]}`)
+	c := newChecker(Config{
+		HTTP: eu.Client(),
+		AlibabaRegions: map[string]string{
+			"ap-southeast-1": sg.URL,
+			"eu-central-1":   eu.URL,
+		},
+	})
+	region, err := c.checkRegion(context.Background(), catalog.Alibaba, checkedKey, "eu-central-1")
+	if err != nil || region != "eu-central-1" {
+		t.Fatalf("preferred: region=%q err=%v", region, err)
+	}
+	if hits.Load() != 0 {
+		t.Errorf("preferred region succeeded but other region was queried %d times", hits.Load())
+	}
+
+	// All regions 401 -> ErrRejected.
+	bad1 := newProvider(t, 401, `{}`)
+	bad2 := newProvider(t, 401, `{}`)
+	cBad := newChecker(Config{
+		HTTP: bad1.Client(),
+		AlibabaRegions: map[string]string{
+			"ap-southeast-1": bad1.URL,
+			"eu-central-1":   bad2.URL,
+		},
+	})
+	if _, err := cBad.checkRegion(context.Background(), catalog.Alibaba, checkedKey, ""); !errors.Is(err, ErrRejected) {
+		t.Errorf("all 401: err = %v, want ErrRejected", err)
+	}
+
+	// One 502 + one 401 -> ErrUnavailable (do not falsely reject when a region is down).
+	down := newProvider(t, 502, `bad gateway`)
+	cDown := newChecker(Config{
+		HTTP: bad1.Client(),
+		AlibabaRegions: map[string]string{
+			"ap-southeast-1": bad1.URL,
+			"eu-central-1":   down.URL,
+		},
+	})
+	if _, err := cDown.checkRegion(context.Background(), catalog.Alibaba, checkedKey, ""); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("401 + 502: err = %v, want ErrUnavailable", err)
 	}
 }

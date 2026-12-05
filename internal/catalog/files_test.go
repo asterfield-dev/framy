@@ -16,7 +16,7 @@ func TestEmbeddedFilesLoad(t *testing.T) {
 			t.Errorf("offer %s routes = %+v", of.ID, of.Routes)
 		}
 	}
-	if providers[OpenAI] == 0 || providers[Gemini] == 0 || providers[XAI] == 0 {
+	if providers[OpenAI] == 0 || providers[Gemini] == 0 || providers[XAI] == 0 || providers[Alibaba] == 0 {
 		t.Fatalf("offers by provider = %v", providers)
 	}
 	if f.Overlay.HideExpiringWithinDays != 14 {

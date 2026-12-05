@@ -14,23 +14,25 @@ func TestLooksLikeKey(t *testing.T) {
 	xai := "xai-" + strings.Repeat("Kq7vT2mW", 10)
 	// 80 letters and digits, as a real key is, made up for this test.
 	xai80 := "xai-" + "Hj3nQ8vLw2ZpT6yRb9XcK4dFg7MsA1eUo5iN0hVxJ3kBq8WtY2uP6zCrE9lD4fGm7aS1nHbT5vKj0oXw2QeR8yLi"
+	alibaba := "sk-sp-" + strings.Repeat("a1B2c3D4e5", 6)
 	for name, text := range map[string]string{
-		"a SpaceXSI key":          xai,
-		"a SpaceXSI key in prose": "here: " + xai + ", thanks",
-		"a SpaceXSI key of 80":    xai80,
-		"a SpaceXSI key env line": "XAI_API_KEY=" + xai80,
-		"an OpenAI project key":   openAI,
-		"an old OpenAI key":       openAIOld,
-		"an OpenRouter key":       openRouter,
-		"a Gemini key":            gemini,
-		"in a sentence":           "my key is " + openAI + " ok",
-		"after a colon":           "key:" + gemini,
-		"in quotes":               `"` + openRouter + `"`,
-		"in a code fence":         "```\n" + openAI + "\n```",
-		"a service account key":   "sk-svcacct-" + strings.Repeat("Ab1_", 10),
-		"with a trailing period":  openRouter + ".",
-		"after a newline":         "hello\n" + gemini,
-		"as an env line":          "OPENAI_API_KEY=" + openAI,
+		"an Alibaba Token Plan key": alibaba,
+		"a SpaceXSI key":            xai,
+		"a SpaceXSI key in prose":   "here: " + xai + ", thanks",
+		"a SpaceXSI key of 80":      xai80,
+		"a SpaceXSI key env line":   "XAI_API_KEY=" + xai80,
+		"an OpenAI project key":     openAI,
+		"an old OpenAI key":         openAIOld,
+		"an OpenRouter key":         openRouter,
+		"a Gemini key":              gemini,
+		"in a sentence":             "my key is " + openAI + " ok",
+		"after a colon":             "key:" + gemini,
+		"in quotes":                 `"` + openRouter + `"`,
+		"in a code fence":           "```\n" + openAI + "\n```",
+		"a service account key":     "sk-svcacct-" + strings.Repeat("Ab1_", 10),
+		"with a trailing period":    openRouter + ".",
+		"after a newline":           "hello\n" + gemini,
+		"as an env line":            "OPENAI_API_KEY=" + openAI,
 	} {
 		if !LooksLikeKey(text) {
 			t.Errorf("%s: not taken for a key", name)
@@ -74,6 +76,7 @@ func TestKeyInNamesItsProvider(t *testing.T) {
 		"/img sk-or-v1-" + strings.Repeat("0123456789abcdef", 4): "openrouter",
 		"key:AIza" + strings.Repeat("Xy7_-Qw", 5):                "gemini",
 		"XAI_API_KEY=xai-" + strings.Repeat("Kq7vT2mW", 10):      "xai",
+		"DASHSCOPE_API_KEY=sk-sp-" + strings.Repeat("a1B2c3", 6): "alibaba",
 		"sk-ant-api03-" + strings.Repeat("Ab1_", 10):             "",
 		// The first key found names it.
 		"use sk-learn-pipeline-example, then AIza" + strings.Repeat("Xy7_-Qw", 5): "gemini",

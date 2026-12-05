@@ -42,6 +42,7 @@ families:
   grok-image: {name: Grok Imagine Image}
   krea-2: {name: Krea 2, default: krea/krea-2-medium}
   qwen-image: {name: Qwen Image}
+  wan-image: {name: Wan Image}
   gemini-omni: {name: Gemini Omni}
   veo: {name: Veo}
   grok-video: {name: Grok Imagine Video}
@@ -587,6 +588,7 @@ models:
     offers: [xai:grok-imagine-image]
   qwen/qwen-image-3-pro:
     family: {id: qwen-image, gen: "3", tier: pro, label: 3 Pro}
+    offers: [alibaba:qwen-image-3.0-pro]
   qwen/qwen-image-3:
     family: {id: qwen-image, gen: "3", tier: std, label: "3"}
   qwen/qwen-image-2.1-turbo:
@@ -619,6 +621,18 @@ models:
 
   qwen/qwen-image-2.1-pro:
     family: {id: qwen-image, gen: "2.1", tier: pro, label: 2.1 Pro, keep: "came out after Qwen Image 3, and Alibaba sells both lines"}
+
+  # Wan 2.7 Image (1 April 2026): Tongyi Lab's image line, on Alibaba Token
+  # Plan only (not on OpenRouter as of 5 December 2026). Kept non-featured so
+  # it does not crowd the main picks.
+  alibaba/wan-2.7-image:
+    name: Wan 2.7 Image
+    family: {id: wan-image, gen: "2.7", tier: std, label: "2.7"}
+    offers: [alibaba:wan2.7-image]
+  alibaba/wan-2.7-image-pro:
+    name: Wan 2.7 Image Pro
+    family: {id: wan-image, gen: "2.7", tier: pro, label: 2.7 Pro}
+    offers: [alibaba:wan2.7-image-pro]
 
   # Video. Reference counts, continuation and the face policy are filled in
   # only where a source says so (docs/research/video.md, sections 5.4 and 6;
@@ -756,6 +770,7 @@ models:
 
   alibaba/wan-3.0:
     family: {id: wan, gen: "3", tier: std, label: "3.0"}
+    offers: [alibaba:wan3.0-video]
     featured: true
     references:
       image: 10
@@ -1345,6 +1360,7 @@ models:
     speaking: {languages: [de, en, es, fr, it, ja, ko, pt, ru, zh], language_from: text}
   qwen/qwen-audio-3.0-tts-plus:
     family: {id: qwen-audio-tts, gen: "3", tier: plus, label: 3.0 Plus}
+    offers: [alibaba:qwen-audio-3.0-tts-plus]
     price: {units: {input_text: character_cjk2}}
     speaking: {languages: [en, zh], language_from: voice}
   qwen/qwen-audio-3.0-tts-flash:

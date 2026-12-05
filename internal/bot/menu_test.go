@@ -236,8 +236,8 @@ func TestLanguageGridMarksTheCurrentOne(t *testing.T) {
 func TestAboutCardIsExactly(t *testing.T) {
 	text, m := view{lang: "en", owner: 1, sc: scopePrivate}.about("v0.1.0-alpha.1")
 	want := "<b>framy</b> · <i>v0.1.0-alpha.1</i>\n" +
-		"<i>Images and videos from OpenRouter, OpenAI, Google and SpaceXSI models.</i>\n\n" +
-		"<blockquote>Models · OpenRouter · OpenAI · Google · SpaceXSI\n" +
+		"<i>Images and videos from OpenRouter, OpenAI, Google, SpaceXSI and Alibaba models.</i>\n\n" +
+		"<blockquote>Models · OpenRouter · OpenAI · Google · SpaceXSI · Alibaba\n" +
 		"Source · <a href=\"https://github.com/asterfield-dev/framy\">asterfield-dev/framy</a> · Apache-2.0\n" +
 		"Admin · <a href=\"https://t.me/amtiyo\">@amtiyo</a></blockquote>"
 	if text != want {

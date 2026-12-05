@@ -1,6 +1,6 @@
 <h1 align="center">framy</h1>
 
-<p align="center"><strong>Images and videos from OpenRouter, OpenAI, Google and SpaceXSI models, at the provider's price.</strong><br/>A website, a Telegram bot and a Mini App, built as one Go service.<br/><a href="https://framy.ws04.cc">framy.ws04.cc</a></p>
+<p align="center"><strong>Images and videos from OpenRouter, OpenAI, Google, SpaceXSI and Alibaba models, at the provider's price.</strong><br/>A website, a Telegram bot and a Mini App, built as one Go service.<br/><a href="https://framy.ws04.cc">framy.ws04.cc</a></p>
 
 <p align="center">
   <a href="https://github.com/asterfield-dev/framy/releases"><img src="https://img.shields.io/github/v/release/asterfield-dev/framy?include_prereleases&sort=semver&label=release&color=00606E&style=for-the-badge&labelColor=0f172a" alt="release"></a>
@@ -52,7 +52,7 @@ version yet.
 
 What it does today:
 
-- images and videos on the models of OpenRouter, OpenAI, Google and SpaceXSI, with the
+- images and videos on the models of OpenRouter, OpenAI, Google, SpaceXSI and Alibaba, with the
   price before each run and the cost the provider reported after it;
 - on the site and in the Mini App, several results from one press, each with
   its own model, clips that go on with Continue, a library of everything made,
@@ -61,7 +61,7 @@ What it does today:
   message in the DM, past results in any chat by `@framyin_bot` (inline mode),
   and `@framyin_bot` in reply to a photo where the bot is not a member (guest
   mode);
-- the free allowance, and OpenRouter, OpenAI, Gemini and SpaceXSI on your own keys.
+- the free allowance, and OpenRouter, OpenAI, Gemini, SpaceXSI and Alibaba Token Plan on your own keys.
 
 Still to come: the editor of a result, a mask for OpenAI edits and public links
 to results. Work is tracked on the
@@ -91,7 +91,7 @@ after that does the message turn into a progress loop and then into the result.
   that still edit well, paid by framy. The video can instead be an edit of a
   clip up to 5 seconds.
 - **Your keys:** connect OpenRouter with one button, or paste a key from
-  OpenAI, Google AI Studio or SpaceXSI. Every run then goes to the provider at its own
+  OpenAI, Google AI Studio, SpaceXSI or Alibaba Token Plan. Every run then goes to the provider at its own
   price, and framy adds nothing.
 - Keys are encrypted at rest and never shown again past their last four
   characters.
@@ -109,7 +109,7 @@ API server.
 ```text
 http server -> site and Mini App, API, progress over SSE, OAuth, webhooks
 bot         -> /img and /edit in groups and DMs, album cache, delivery
-workers     -> jobs in Postgres, OpenRouter / OpenAI / Gemini / SpaceXSI adapters
+workers     -> jobs in Postgres, OpenRouter / OpenAI / Gemini / SpaceXSI / Alibaba adapters
 catalog     -> hourly OpenRouter sync, descriptors, daily currency rates
 ```
 
