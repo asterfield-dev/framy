@@ -22,6 +22,7 @@ makers:
   xAI: SpaceXSI
   SpaceXAI: SpaceXSI
   ByteDance Seed: ByteDance
+  Alibaba: Qwen
 
 # The model picker shows one row per family, its variants inside. A model
 # says its family, generation, tier and label under models; a model of no

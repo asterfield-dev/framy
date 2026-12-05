@@ -3,7 +3,7 @@
   "short_id": "wan-3.0",
   "kind": "video",
   "name": "Wan 3.0",
-  "maker": "Alibaba",
+  "maker": "Qwen",
   "price": {
     "kind": "exact",
     "usd": 0.3,
