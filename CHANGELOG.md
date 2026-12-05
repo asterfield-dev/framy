@@ -11,6 +11,25 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Added
+
+- **Alibaba Token Plan as a fifth provider (`alibaba`).** Connect a Token
+  Plan API key (`sk-sp-…`) from any regional server (`ap-southeast-1`,
+  `us-east-1`, `eu-central-1`, `ap-northeast-1`, `cn-beijing`, `cn-shanghai`);
+  framy probes international servers first, falls back to mainland China if
+  needed, and stores the detected region in `connection.region`. Runs images
+  (`qwen-image-3.0-pro`, `wan2.7-image`, `wan2.7-image-pro`), video
+  (`wan3.0-video` with async task polling, frames, references, `negative_prompt`
+  and `adaptive` aspect ratio) and speech (`qwen-audio-3.0-tts-plus` via
+  DashScope `SpeechSynthesizer`). Because Token Plan deducts subscription
+  credits and reports DashScope usage units rather than dollars, estimates and
+  post-run USD figures are reference equivalents at Alibaba International's
+  published list rates, and shared model cards keep OpenRouter's billed USD
+  prices first. Available on the site, Mini App, bot, CLI (`--pay alibaba`)
+  and agent API. Migrations `049_alibaba.sql` and `050_alibaba_valid.sql`
+  widen the provider checks on `catalog_offer` and `connection` and add
+  `connection.region`.
+
 ## v0.1.0-alpha.19 - 2026-12-04
 
 ### Changed

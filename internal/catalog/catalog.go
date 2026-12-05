@@ -2,7 +2,7 @@
 
 // Package catalog keeps the models framy can run and the offers they come in.
 // Three sources feed it: what OpenRouter publishes, what catalog/openai.yaml,
-// catalog/gemini.yaml and catalog/xai.yaml describe by hand in the same form,
+// catalog/gemini.yaml, catalog/xai.yaml and catalog/alibaba.yaml describe by hand in the same form,
 // and what catalog/overlay.yaml adds on top, which no API says. Build turns them into
 // one Snapshot; the store saves it and disables what left.
 package catalog
@@ -49,6 +49,9 @@ const (
 	// XAI is SpaceXSI's API (api.x.ai), xAI before its renames; the code
 	// and the logs keep the API's old name.
 	XAI = "xai"
+	// Alibaba is Alibaba Cloud Model Studio's Token Plan
+	// (token-plan.<region>.maas.aliyuncs.com).
+	Alibaba = "alibaba"
 )
 
 // ProviderName is how people see a provider: on the site, in the bot and in
@@ -65,13 +68,15 @@ func ProviderName(provider string) string {
 		return "AI Studio"
 	case XAI:
 		return "SpaceXSI"
+	case Alibaba:
+		return "Alibaba Token Plan"
 	}
 	return provider
 }
 
 // makers names the company behind a direct provider's models, for a model
 // OpenRouter does not carry and the overlay does not name.
-var makers = map[string]string{OpenAI: "OpenAI", Gemini: "Google", XAI: "SpaceXSI"}
+var makers = map[string]string{OpenAI: "OpenAI", Gemini: "Google", XAI: "SpaceXSI", Alibaba: "Alibaba"}
 
 // OfferID is the offer's key in the catalog and in jobs.
 func OfferID(provider, providerModelID string) string {

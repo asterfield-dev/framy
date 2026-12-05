@@ -1566,3 +1566,45 @@ func TestACallThatRunsNothingWritesTheKeysStatus(t *testing.T) {
 		t.Error("a refused key was used again")
 	}
 }
+
+func TestAlibabaConnectionStoresAndReturnsRegion(t *testing.T) {
+	pool := testPool(t)
+	sg := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer sg.Close()
+	eu := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"object":"list","data":[]}`))
+	}))
+	defer eu.Close()
+	svc, err := New(Config{
+		Pool: pool,
+		KEK:  testKEK(t, 1),
+		HTTP: eu.Client(),
+		AlibabaRegions: map[string]string{
+			"ap-southeast-1": sg.URL,
+			"eu-central-1":   eu.URL,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	key := "sk-sp-" + strings.Repeat("a1B2c3D4", 6)
+	c, err := svc.Save(ctx, ann, catalog.Alibaba, key)
+	if err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if c.Region != "eu-central-1" {
+		t.Fatalf("Save region = %q, want eu-central-1", c.Region)
+	}
+	gotKey, gotRegion, err := svc.JobKeyAndRegion(ctx, jobs.Job{UserID: ann, Provider: catalog.Alibaba})
+	if err != nil || gotKey != key || gotRegion != "eu-central-1" {
+		t.Fatalf("JobKeyAndRegion = (%q, %q, %v)", gotKey, gotRegion, err)
+	}
+	rc, err := svc.Recheck(ctx, ann, catalog.Alibaba)
+	if err != nil || rc.Region != "eu-central-1" || rc.Status != Valid {
+		t.Fatalf("Recheck = (%+v, %v)", rc, err)
+	}
+}

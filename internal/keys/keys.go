@@ -66,8 +66,11 @@ type Connection struct {
 	ID       string `json:"id"`
 	UserID   int64  `json:"-"`
 	Provider string `json:"provider"`
-	Last4    string `json:"last4"`
-	Status   Status `json:"status"`
+	// Region is the server region of a regional provider (Alibaba Token Plan),
+	// empty for providers with one global endpoint.
+	Region string `json:"region,omitempty"`
+	Last4  string `json:"last4"`
+	Status Status `json:"status"`
 	// LastSuccessAt is the last run that succeeded on the key.
 	LastSuccessAt *time.Time `json:"last_success_at,omitempty"`
 	// LastErrorClass is the class (internal/jobs) of the last run that
@@ -87,9 +90,11 @@ type Config struct {
 	HTTP      *http.Client
 	UserAgent string
 	// The providers' roots, their defaults when empty. Tests point them at a
-	// local server.
-	OpenAIBase, GeminiBase, OpenRouterBase, XAIBase string
-	Log                                             *slog.Logger
+	// local server. AlibabaBase overrides every Token Plan region with one
+	// server; AlibabaRegions overrides individual regions in tests.
+	OpenAIBase, GeminiBase, OpenRouterBase, XAIBase, AlibabaBase string
+	AlibabaRegions                                               map[string]string
+	Log                                                          *slog.Logger
 	// Listed hears the models OpenAI's list named each time a key of OpenAI
 	// passed its check, with the day each is shut down where OpenAI gave one.
 	// It runs on the caller's goroutine, so it must not wait. Nil hears
@@ -126,14 +131,16 @@ func newChecker(cfg Config) checker {
 	}
 	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return checker{
-		http:      hc,
-		userAgent: cfg.UserAgent,
-		listed:    cfg.Listed,
+		http:           hc,
+		userAgent:      cfg.UserAgent,
+		listed:         cfg.Listed,
+		alibabaRegions: cfg.AlibabaRegions,
 		bases: map[string]string{
 			catalog.OpenAI:     strings.TrimRight(orDefault(cfg.OpenAIBase, DefaultOpenAIBase), "/"),
 			catalog.Gemini:     strings.TrimRight(orDefault(cfg.GeminiBase, DefaultGeminiBase), "/"),
 			catalog.OpenRouter: strings.TrimRight(orDefault(cfg.OpenRouterBase, DefaultOpenRouterBase), "/"),
 			catalog.XAI:        strings.TrimRight(orDefault(cfg.XAIBase, DefaultXAIBase), "/"),
+			catalog.Alibaba:    strings.TrimRight(cfg.AlibabaBase, "/"),
 		},
 	}
 }
@@ -167,11 +174,11 @@ func normalizeKey(raw string) (string, error) {
 
 // columns are what a settings page may read of a row; the key's columns are
 // not among them.
-const columns = `id::text, user_id, provider, last4, status, last_success_at, COALESCE(last_error_class, ''), created_at, updated_at`
+const columns = `id::text, user_id, provider, COALESCE(region, ''), last4, status, last_success_at, COALESCE(last_error_class, ''), created_at, updated_at`
 
 func scanConnection(row pgx.Row) (Connection, error) {
 	var c Connection
-	err := row.Scan(&c.ID, &c.UserID, &c.Provider, &c.Last4, &c.Status, &c.LastSuccessAt, &c.LastErrorClass, &c.CreatedAt, &c.UpdatedAt)
+	err := row.Scan(&c.ID, &c.UserID, &c.Provider, &c.Region, &c.Last4, &c.Status, &c.LastSuccessAt, &c.LastErrorClass, &c.CreatedAt, &c.UpdatedAt)
 	return c, err
 }
 
@@ -196,7 +203,8 @@ func (s *Service) Save(ctx context.Context, userID int64, provider, key string) 
 	if err != nil {
 		return Connection{}, err
 	}
-	if err := s.check.check(ctx, provider, key); err != nil {
+	region, err := s.check.checkRegion(ctx, provider, key, "")
+	if err != nil {
 		return Connection{}, err
 	}
 	id, err := newID()
@@ -210,14 +218,14 @@ func (s *Service) Save(ctx context.Context, userID int64, provider, key string) 
 	// A replaced key is a new connection: a run on the old key that reports
 	// afterwards finds no row to change.
 	c, err := scanConnection(s.pool.QueryRow(ctx, `
-		INSERT INTO connection (id, user_id, provider, ciphertext, wrapped_dek, kek_version, last4, status)
-		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, 'valid')
+		INSERT INTO connection (id, user_id, provider, region, ciphertext, wrapped_dek, kek_version, last4, status)
+		VALUES ($1::uuid, $2, $3, NULLIF($4, ''), $5, $6, $7, $8, 'valid')
 		ON CONFLICT (user_id, provider) DO UPDATE SET
-		  id = EXCLUDED.id, ciphertext = EXCLUDED.ciphertext, wrapped_dek = EXCLUDED.wrapped_dek,
+		  id = EXCLUDED.id, region = EXCLUDED.region, ciphertext = EXCLUDED.ciphertext, wrapped_dek = EXCLUDED.wrapped_dek,
 		  kek_version = EXCLUDED.kek_version, last4 = EXCLUDED.last4, status = 'valid',
 		  last_success_at = NULL, last_error_class = NULL, created_at = now(), updated_at = now()
 		RETURNING `+columns,
-		id, userID, provider, env.ciphertext, env.wrappedDEK, env.kekVersion, key[len(key)-4:]))
+		id, userID, provider, region, env.ciphertext, env.wrappedDEK, env.kekVersion, key[len(key)-4:]))
 	if err != nil {
 		return Connection{}, fmt.Errorf("save the connection: %w", err)
 	}
@@ -291,6 +299,7 @@ type row struct {
 	id       string
 	userID   int64
 	provider string
+	region   string
 	status   Status
 	env      envelope
 }
@@ -302,9 +311,9 @@ func (r row) binding() binding {
 func (s *Service) load(ctx context.Context, userID int64, provider string) (row, error) {
 	r := row{userID: userID, provider: provider}
 	err := s.pool.QueryRow(ctx, `
-		SELECT id::text, status, ciphertext, wrapped_dek, kek_version
+		SELECT id::text, COALESCE(region, ''), status, ciphertext, wrapped_dek, kek_version
 		FROM connection WHERE user_id = $1 AND provider = $2`, userID, provider,
-	).Scan(&r.id, &r.status, &r.env.ciphertext, &r.env.wrappedDEK, &r.env.kekVersion)
+	).Scan(&r.id, &r.region, &r.status, &r.env.ciphertext, &r.env.wrappedDEK, &r.env.kekVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return row{}, ErrNotFound
 	}
@@ -351,11 +360,16 @@ func (s *Service) Recheck(ctx context.Context, userID int64, provider string) (C
 	}
 	defer clear(key)
 	var status Status
-	switch err := s.check.check(ctx, provider, string(key)); {
+	region := r.region
+	detected, err := s.check.checkRegion(ctx, provider, string(key), r.region)
+	switch {
 	case err == nil:
 		status = Valid
 		if r.status == Verified {
 			status = Verified
+		}
+		if detected != "" {
+			region = detected
 		}
 	case errors.Is(err, ErrRejected):
 		status = Invalid
@@ -365,9 +379,10 @@ func (s *Service) Recheck(ctx context.Context, userID int64, provider string) (C
 	// Tied to the id read above: a key replaced meanwhile is not touched.
 	c, err := scanConnection(s.pool.QueryRow(ctx, `
 		UPDATE connection SET status = $2,
+		  region = COALESCE(NULLIF($3, ''), region),
 		  last_error_class = CASE WHEN $2 = 'valid' THEN NULL ELSE last_error_class END,
 		  updated_at = now()
-		WHERE id = $1::uuid RETURNING `+columns, r.id, string(status)))
+		WHERE id = $1::uuid RETURNING `+columns, r.id, string(status), region))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Connection{}, ErrNotFound
 	}
@@ -394,31 +409,38 @@ func (s *Service) Recheck(ctx context.Context, userID int64, provider string) (C
 // person's key must not pay for what is shown as free. The messages hold no
 // key.
 func (s *Service) JobKey(ctx context.Context, j jobs.Job) (string, error) {
+	key, _, err := s.JobKeyAndRegion(ctx, j)
+	return key, err
+}
+
+// JobKeyAndRegion is JobKey, also returning the stored server region for
+// regional providers (Alibaba Token Plan).
+func (s *Service) JobKeyAndRegion(ctx context.Context, j jobs.Job) (string, string, error) {
 	if s == nil {
-		return "", keyError("people's keys are not available: no KEK file is configured")
+		return "", "", keyError("people's keys are not available: no KEK file is configured")
 	}
 	name := providerName(j.Provider)
 	if j.Free {
-		return "", keyError("a free run uses no key of the person's")
+		return "", "", keyError("a free run uses no key of the person's")
 	}
 	r, err := s.load(ctx, j.UserID, j.Provider)
 	switch {
 	case errors.Is(err, ErrNotFound):
-		return "", keyError("the person has no " + name + " key")
+		return "", "", keyError("the person has no " + name + " key")
 	case err != nil:
-		return "", fmt.Errorf("%w: %w", jobs.ErrKeyLookup, err)
+		return "", "", fmt.Errorf("%w: %w", jobs.ErrKeyLookup, err)
 	case r.status == Invalid && j.ProviderJobID == "":
-		return "", keyError("the " + name + " key was refused by the provider; the person has to replace it")
+		return "", "", keyError("the " + name + " key was refused by the provider; the person has to replace it")
 	}
 	key, err := s.open(r)
 	if err != nil {
-		return "", keyError("the stored " + name + " key cannot be read; the person has to enter it again")
+		return "", "", keyError("the stored " + name + " key cannot be read; the person has to enter it again")
 	}
 	// The decrypted bytes go now; the string is a copy that lives until the
 	// garbage collector reuses its memory.
 	defer clear(key)
 	noteUse(ctx, r.id)
-	return string(key), nil
+	return string(key), r.region, nil
 }
 
 // ReadKey is the person's key at provider for a call that runs nothing

@@ -389,6 +389,44 @@ func TestSpaceXSIIsASource(t *testing.T) {
 	}
 }
 
+// Alibaba Token Plan is a source as the other direct providers are: named by
+// its code, refused without its key, and priced at its own offer.
+func TestAlibabaIsASource(t *testing.T) {
+	const model = "qwen/qwen-image-3-pro"
+	w := newWorld(t)
+	run := func(pay string) agentapi.QuoteRequest {
+		return agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{Model: model, Prompt: "a fox", Pay: pay}}
+	}
+	if p := w.quote(run(agentapi.PayAlibaba)).Plan; p.Payer.Source != agentapi.PayAlibaba || p.Refusal == nil || p.Refusal.Code != "no_connection" {
+		t.Errorf("without a key: %+v", p)
+	}
+	w.connect(catalog.Alibaba, keys.Invalid)
+	if p := w.quote(run(agentapi.PayAlibaba)).Plan; p.Refusal == nil || p.Refusal.Code != "connection_invalid" {
+		t.Errorf("an invalid key: %+v", p.Refusal)
+	}
+	w.keys.list = nil
+	w.connect(catalog.Alibaba, keys.Valid)
+	p := w.quote(run(agentapi.PayAlibaba)).Plan
+	if p.Payer.Source != agentapi.PayAlibaba || p.Refusal != nil || p.Payer.Last4 == "" {
+		t.Errorf("a key: %+v %+v", p, p.Refusal)
+	}
+	if p := w.quote(run("")).Plan; p.Payer.Source != agentapi.PayAlibaba || p.Refusal != nil {
+		t.Errorf("auto with only that key: %+v", p.Refusal)
+	}
+	var card agentapi.Card
+	code, body := w.do("GET", "/api/agent/v1/models/"+model, nil)
+	if code != http.StatusOK || json.Unmarshal(body, &card) != nil {
+		t.Fatalf("card: %d %s", code, body)
+	}
+	var seen []string
+	for _, s := range card.Pay {
+		seen = append(seen, s.Source)
+	}
+	if !slices.Contains(seen, agentapi.PayAlibaba) {
+		t.Errorf("the card's sources %v lack %s", seen, agentapi.PayAlibaba)
+	}
+}
+
 // A run that goes on from a video is paid by the provider that made it, on
 // the person's key, never free.
 func TestAContinuationPaysWhereTheVideoWasMade(t *testing.T) {
@@ -775,7 +813,7 @@ func TestAFreeRunTheAllowanceDoesNotTake(t *testing.T) {
 // offer's defaults and at every price per value a card lists.
 func TestCardPriceIsQuotePrice(t *testing.T) {
 	w := newWorld(t)
-	for _, p := range []string{catalog.OpenRouter, catalog.OpenAI, catalog.Gemini, catalog.XAI} {
+	for _, p := range []string{catalog.OpenRouter, catalog.OpenAI, catalog.Gemini, catalog.XAI, catalog.Alibaba} {
 		w.connect(p, keys.Valid)
 	}
 	c, err := w.agent.cache.get(t.Context(), w.agent.cfg.Store, w.agent.cfg.Vocabulary, time.Now())

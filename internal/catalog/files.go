@@ -197,7 +197,7 @@ type datedRate struct {
 
 // Direct are the providers whose offers catalog/<provider>.yaml describes
 // by hand: none of them publishes a catalog to sync.
-var Direct = []string{OpenAI, Gemini, XAI}
+var Direct = []string{OpenAI, Gemini, XAI, Alibaba}
 
 // IsDirect reports whether catalog/ describes the provider's offers.
 func IsDirect(provider string) bool { return slices.Contains(Direct, provider) }
@@ -296,8 +296,9 @@ func (d descriptorFile) offers(file string) ([]Offer, error) {
 			return nil, fmt.Errorf("%s: model %s has no name", file, m.ID)
 		}
 		for name, p := range m.SupportedParameters {
-			// A voice takes its direction as words (instructions).
-			if err := p.validate(name, m.Kind == Speech); err != nil {
+			// A voice takes its direction as words (instructions), and a
+			// video can take a negative prompt (negative_prompt).
+			if err := p.validate(name, m.Kind == Speech || (m.Kind == Video && name == "negative_prompt")); err != nil {
 				return nil, fmt.Errorf("%s: model %s: %w", file, m.ID, err)
 			}
 			if err := checkOnly(name, p, m.SupportedParameters); err != nil {

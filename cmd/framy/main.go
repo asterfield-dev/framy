@@ -36,6 +36,7 @@ import (
 	"github.com/asterfield-dev/framy/internal/metrics"
 	"github.com/asterfield-dev/framy/internal/oauth"
 	"github.com/asterfield-dev/framy/internal/price"
+	"github.com/asterfield-dev/framy/internal/providers/alibaba"
 	"github.com/asterfield-dev/framy/internal/providers/gemini"
 	"github.com/asterfield-dev/framy/internal/providers/openai"
 	"github.com/asterfield-dev/framy/internal/providers/openrouter"
@@ -189,6 +190,10 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		UserAgent: userAgent,
 		Key:       people.JobKey,
 	})
+	alibabaAPI := alibaba.New(alibaba.Config{
+		UserAgent: userAgent,
+		Key:       people.JobKeyAndRegion,
+	})
 	jobsCfg := jobs.Config{
 		Stack: cfg.Stack,
 		Providers: map[string]jobs.Provider{
@@ -210,14 +215,15 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 				},
 				Log: log,
 			})),
-			// Only a person's own key pays at OpenAI, Gemini and
-			// SpaceXSI, never framy's: JobKey refuses a free run.
+			// Only a person's own key pays at OpenAI, Gemini, SpaceXSI and
+			// Alibaba Token Plan, never framy's: JobKey refuses a free run.
 			catalog.OpenAI: people.Track(openai.New(openai.Config{
 				UserAgent: userAgent,
 				Key:       people.JobKey,
 			})),
-			catalog.Gemini: people.Track(geminiAPI),
-			catalog.XAI:    people.Track(xaiAPI),
+			catalog.Gemini:  people.Track(geminiAPI),
+			catalog.XAI:     people.Track(xaiAPI),
+			catalog.Alibaba: people.Track(alibabaAPI),
 		},
 		Log:       log.With("component", "jobs"),
 		StopGrace: cfg.JobsStopGrace,
