@@ -11,6 +11,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.20 - 2026-12-05
+
 ### Added
 
 - **Alibaba Token Plan as a fifth provider (`alibaba`).** Connect a Token
