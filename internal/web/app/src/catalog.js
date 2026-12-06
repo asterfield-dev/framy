@@ -394,7 +394,19 @@ export function facts(list, max = 4) {
   const ms = [].concat(list), offers = ms.flatMap((m) => m.offers), f = [];
   if (ms.some(freePlan)) f.push(["ticket", t("fact.free"), "hi"]);
   if (ms[0].kind === "speech") {
-    if (ms.every((m) => textless(m, m.offers[0].provider))) f.push(["audio", t("fact.on_sound")]);
+    const tool = ms.every((m) => textless(m, m.offers[0].provider));
+    if (tool) {
+      const dub = offers.some((o) => o.inputs?.videos);
+      const changer = offers.some((o) => o.params.voice);
+      f.push(["audio", t(dub ? "fact.dub_media" : changer ? "fact.voice_change" : "fact.voice_isolate")]);
+      const langs = Math.max(0, ...ms.map((m) => m.traits?.speaking?.languages?.length || 0));
+      if (langs > 1) f.push(["globe", t("fact.langs", { n: fmtNum(langs) })]);
+      else {
+        const secs = Math.max(0, ...offers.map((o) => o.inputs?.audio?.secs?.max || o.inputs?.videos?.secs?.max || 0));
+        if (secs) f.push(["clock", t("fact.up_to", { v: t("unit.s", { n: secs }) })]);
+      }
+      return f.slice(0, max);
+    }
     const voices = Math.max(0, ...offers.map((o) => o.params.voice?.values?.length || 0)), langs = Math.max(0, ...ms.map((m) => m.traits?.speaking?.languages?.length || 0));
     if (voices > 1) f.push(["speech", t("fact.voices", { n: fmtNum(voices) })]);
     if (langs > 1) f.push(["globe", t("fact.langs", { n: fmtNum(langs) })]);

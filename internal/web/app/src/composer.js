@@ -6,7 +6,7 @@ import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll
 import { t, fmtNum, fmtIn, fmtSecs, fmtList, spaced } from "./i18n.js";
 import { C, PNAME, vname, famLogo, lg, provMark, freePlan, pays, offerOf, facts, factEl, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
   label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, OPEN, SEED_MAX, GIF, applies, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf } from "./catalog.js";
-import { S, M, images, clip, payOf, usable, keyOk, connection, freeLeft, freeLimit, freesAt, freePer, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
+import { S, M, images, clip, going, payOf, usable, keyOk, connection, freeLeft, freeLimit, freesAt, freePer, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
   maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths,
   FR, MAXFR, scopeFr, newFrame, common, wanted, setModelHere, setPayHere, setWantedHere, tidy, ownBits, hasOwn, plan, paidItems, cutLimits, cutNeeded, renewFiles, renewRefused,
   KINDS, SAID_MS, limitOf, textLen, keeps, mineOf, customOf, cloning, sourceSound, ownVoice, frt, picksVoice, textCap } from "./state.js";
@@ -949,7 +949,9 @@ export function renderBar() {
   if (nx.why) parts = [nx.why];
   else if (free && P.every((it) => it.pay !== "free" || freePlan(it.m).unmetered)) parts = [t("bar.free_unmetered")];
   else if (free) parts = [S.signed ? t("bar.free_left", { left: freeLeft(kind), limit: freeLimit(kind) }) : freePer(kind)];
-  // Before a voice has its text, the bar's price is of a thousand characters, and says so.
+  // Before a voice has its text, the bar's price is of a thousand characters, and says so;
+  // an audio tool without a file is priced per minute.
+  else if (kind === "speech" && textless(m, payOf(m)) && !going(m, payOf(m)).length) parts = [t("bar.per_min")];
   else if (kind === "speech" && !S.said && !textless(m, payOf(m))) parts = [t("bar.per_1k")];
   else if (unknown && ready) parts = [t("bar.unknown")];
   else if (e && e.discount && e.list_label) parts = [h("s", { class: "was" }, priceText({ ...e, label: e.list_label })), " ", h("b", { class: "off" }, "−" + fmtNum(Math.round(e.discount * 100)) + "%")];

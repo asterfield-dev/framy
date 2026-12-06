@@ -5,7 +5,7 @@ import { $, $$, h, ic, isWide, keepFocus } from "./dom.js";
 import { anim, rise, morph, opt, placeSegs, placeSeg, fly, ticker, EASE, OUT, SPRING, DUR } from "./motion.js";
 import { t, fmtNum, fmtList, byName, lang, spaced } from "./i18n.js";
 import { C, PNAME, vname, famText, famLogo, makerLogo, lg, provMark, freePlan, facts, refsOf, framesOf, needsImage, needsVideo, resRangeOf, durRangeOf, union, hasAudio, deprecation, fieldsOf, label, langName, textLimit, textless, needsSound } from "./catalog.js";
-import { S, M, images, payOf, keyOk, settings, altItem, misfit, famMisfit, freeTerms, refuses } from "./state.js";
+import { S, M, images, payOf, keyOk, settings, altItem, misfit, famMisfit, freeTerms, refuses, going } from "./state.js";
 import { minEl, lowest, need } from "./price.js";
 import { openSheet, closeSheets } from "./ui.js";
 import { act, render, setModel } from "./composer.js";
@@ -129,8 +129,16 @@ function renderPicker(o = {}) {
   placeSegs($("#picker"));
 }
 
-// A voice is priced by its text: the one typed, or a thousand characters before there is one.
-const perWord = (f) => t(f.kind === "image" ? "pick.per_image" : f.kind === "speech" ? (S.said ? "pick.per_text" : "pick.per_1k") : "pick.per_video");
+// A voice is priced by its text (or a thousand characters before there is one),
+// and an audio tool by its recording (or a minute before one is attached).
+function perWord(f) {
+  if (f.kind === "image") return t("pick.per_image");
+  if (f.kind !== "speech") return t("pick.per_video");
+  if (f.cur.every((v) => textless(v.m, v.m.offers[0].provider))) {
+    return t(going(f.def.m, payOf(f.def.m)).length ? "pick.per_clip" : "pick.per_min");
+  }
+  return t(S.said ? "pick.per_text" : "pick.per_1k");
+}
 function famPrice(f, id) {
   const free = shown(f).some((v) => freePlan(v.m)), items = shown(f).flatMap((v) => bestItems(v.m));
   if (free) return h("span", { class: "fprice", id }, h("b", {}, t("pay.free")), h("small", {}, minEl(items, { text: (e) => (e.kind === "unknown" ? "" : t("pick.or", { p: priceTextShort(e) })) })));

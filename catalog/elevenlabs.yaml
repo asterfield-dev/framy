@@ -200,7 +200,7 @@ models:
   # ElevenLabs pricing (checked 6 December 2026): ~$0.12/min ($0.002/s).
   - id: eleven_multilingual_sts_v2
     kind: speech
-    name: Eleven Voice Changer
+    name: Voice Changer
     description: Transform speech in an audio clip into another voice while keeping emotion, timing and pacing across 29 languages.
     input_modalities: [audio]
     supported_parameters:
@@ -217,7 +217,7 @@ models:
 
   - id: eleven_english_sts_v2
     kind: speech
-    name: Eleven Voice Changer English
+    name: Voice Changer English
     description: English speech-to-speech voice changer preserving timing and delivery.
     input_modalities: [audio]
     supported_parameters:
@@ -237,7 +237,7 @@ models:
   # 6 December 2026): ~$0.12/min ($0.002/s).
   - id: audio-isolation
     kind: speech
-    name: Eleven Voice Isolator
+    name: Voice Isolator
     description: Remove background noise, music and ambience from an audio clip to isolate clean speech.
     input_modalities: [audio]
     supported_parameters: {}
@@ -250,7 +250,7 @@ models:
   # ~$2.20/min ($0.0367/s) on v2 automated dubbing.
   - id: dubbing_v2
     kind: speech
-    name: Eleven Dubbing v2
+    name: Dubbing v2
     description: Translate and dub an audio or video clip into another language while preserving speakers' voices and background audio. Outputs dubbed audio (FLAC), even when given a video clip.
     input_modalities: [audio, video]
     supported_parameters:

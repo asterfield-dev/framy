@@ -11,6 +11,17 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.23 - 2026-12-06
+
+### Fixed
+
+- **ElevenLabs audio tools in the speech picker.** Voice Changer, Voice Isolator
+  and Dubbing v2 now show their per-minute price (`$0.12` or `$2.20` per minute)
+  before a file is attached instead of `$?`, drop the misleading 10,000-character
+  limit from textless tools, show a concise purpose fact for each tool, and sit
+  below the main Eleven TTS family (`v4`, `v4 Turbo`, `Flash v2.5`, `Flash v2`)
+  without repeating "Eleven" on every row.
+
 ## v0.1.0-alpha.22 - 2026-12-06
 
 ### Added
