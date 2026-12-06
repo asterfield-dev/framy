@@ -54,7 +54,7 @@ families:
   happyhorse: {name: HappyHorse}
   # Voices.
   eleven: {name: Eleven}
-  eleven-sts: {name: Eleven Voice Changer}
+  eleven-sts: {name: Voice Changer}
   gemini-tts: {name: Gemini TTS}
   mai-voice: {name: MAI-Voice}
   fish-s: {name: Fish Audio, default: fish-audio/s3-pro}
@@ -1052,6 +1052,7 @@ models:
   elevenlabs/eleven-v4:
     family: {id: eleven, gen: "4", tier: std, label: v4}
     offers: [elevenlabs:eleven_v4]
+    featured: true
     speaking:
       languages: [af, am, ar, as, ast, az, be, bg, bn, bs, ca, ceb, ckb, cs, cy, da, de, el, en, es, et, fa, ff, fi, fil, fr, gl, gu, ha, he, hi, hr, hu, hy, id, is, it, ja, jv, ka, kam, kk, kn, ko, ky, lb, lg, ln, lo, lt, lv, mi, mk, ml, mn, mr, ms, mt, my, nb, ne, nl, oc, or, pa, pl, ps, pt, ro, ru, sd, sk, sl, sn, so, sr, sv, sw, ta, te, tg, th, tr, uk, ur, uz, vi, wo, yue, zh, zu]
       language_from: setting
@@ -1088,11 +1089,10 @@ models:
   # live under speech alongside text-to-speech. max_seconds is capped at 60 s
   # to match the server's media.DefaultMaxSeconds limit.
   elevenlabs/voice-changer:
-    name: Eleven Voice Changer
+    name: Voice Changer
     maker: ElevenLabs
     family: {id: eleven-sts, gen: "2", tier: std, label: Multilingual v2}
     offers: [elevenlabs:eleven_multilingual_sts_v2]
-    featured: true
     references:
       audio: 1
       audio_required: true
@@ -1100,7 +1100,7 @@ models:
       audio_clip: {max_seconds: 60, max_mb: 50}
 
   elevenlabs/voice-changer-en:
-    name: Eleven Voice Changer English
+    name: Voice Changer English
     maker: ElevenLabs
     family: {id: eleven-sts, gen: "2", tier: en, label: English v2, keep: "English-only speech-to-speech"}
     offers: [elevenlabs:eleven_english_sts_v2]
@@ -1112,10 +1112,9 @@ models:
     speaking: {languages: [en]}
 
   elevenlabs/voice-isolator:
-    name: Eleven Voice Isolator
+    name: Voice Isolator
     maker: ElevenLabs
     offers: [elevenlabs:audio-isolation]
-    featured: true
     references:
       audio: 1
       audio_required: true
@@ -1125,10 +1124,9 @@ models:
   # Dubbing v2 translates an audio or video clip across 90+ languages and
   # always outputs dubbed audio (FLAC), even when given a video clip.
   elevenlabs/dubbing:
-    name: Eleven Dubbing v2
+    name: Dubbing v2
     maker: ElevenLabs
     offers: [elevenlabs:dubbing_v2]
-    featured: true
     source_video: {max_seconds: 60, max_mib: 200}
     references:
       audio: 1

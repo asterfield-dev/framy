@@ -467,7 +467,13 @@ export function runItem(m0 = M(), pay = payOf(m0), set0 = settings(m0, pay)) {
   if (inputs.length) it.inputs = inputs;
   if (contFits(m, pay)) it.continues = S.cont.job;
   // A voice's clip, the voice of the person's to clone, goes into its quote as any reference does.
-  if (voice) { it.pay = S.signed ? "key" : ""; it.prompt = textless(m, pay) ? "" : S.said || SAMPLE; }
+  // A textless audio tool (Voice Changer, Isolator, Dubbing) is priced per minute before a file is attached.
+  if (voice) {
+    const tool = textless(m, pay);
+    it.pay = S.signed ? "key" : "";
+    it.prompt = tool ? "" : S.said || SAMPLE;
+    if (tool && !files.length && !inputs.length) files.push(SAMPLE_AUDIO);
+  }
   return it;
 }
 // The same model and payment with other settings, for the prices beside a choice.
@@ -495,6 +501,8 @@ export const ownVoice = (m, pay) => m?.kind === "speech" && (!!customOf(offerOf(
 
 // The text a voice is priced by before there is one: a thousand characters of English.
 export const SAMPLE = "The quick brown fox jumps over the lazy dog. ".repeat(23).slice(0, 1000);
+// The recording length an audio tool is priced by before one is attached: one minute.
+export const SAMPLE_AUDIO = { content_type: "audio/mpeg", seconds: 60 };
 // How long the typing pauses before a voice's price is asked for its text.
 export const SAID_MS = 350;
 // The longest text the voice of a model and payment takes.
