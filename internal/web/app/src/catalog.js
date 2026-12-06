@@ -2,17 +2,37 @@
 // families, the free plans by offer, what each model takes, and the settings
 // a person can change. Prices are not here: they come from POST /api/quote.
 import { h, ic } from "./dom.js";
-import { t, has, fmtNum, fmtIsoDay } from "./i18n.js";
+import { t, has, fmtNum, fmtIsoDay, lang } from "./i18n.js";
 import LOGOS from "assets:logos";
 
-export const C = { models: [], byId: {}, FAM: [], famOf: {}, varOf: {}, plans: {}, free: {}, recommend: {} };
+export const C = { models: [], byId: {}, FAM: [], famOf: {}, varOf: {}, plans: {}, free: {}, recommend: {}, src: null, flows: false };
 
 // The providers as people see them, the same names the bot and the chat use
 // (catalog.ProviderName): Google's is AI Studio, where its key is made.
-export const PNAME = { openrouter: "OpenRouter", openai: "OpenAI", gemini: "AI Studio", xai: "SpaceXSI", alibaba: "Alibaba Token Plan" };
+export const PNAME = { openrouter: "OpenRouter", openai: "OpenAI", gemini: "AI Studio", xai: "SpaceXSI", alibaba: "Alibaba Token Plan", elevenlabs: "ElevenLabs" };
+
+/* ElevenLabs makes pictures and videos through its Flows API, which a Pro plan
+   or above opens, with the Image & Video permission on the key (the connection's
+   capabilities.image_video). Until the person has such a key, those offers are
+   not offered: a model whose only offers they are (Creatify Aurora) is not in
+   the catalog the page shows at all. gateFlows tells the page the key is there
+   or gone and builds the catalog again. */
+const flowGated = (m, o) => o.provider === "elevenlabs" && (m.kind === "image" || m.kind === "video");
+function gated(m, open) {
+  if (open || !m.offers.some((o) => flowGated(m, o))) return m;
+  const offers = m.offers.filter((o) => !flowGated(m, o));
+  return offers.length ? { ...m, offers } : null;
+}
+export function gateFlows(open) {
+  if (open === C.flows) return false;
+  C.flows = open;
+  if (C.src) loadCatalog(C.src);
+  return true;
+}
 
 export function loadCatalog(cat) {
-  const models = cat.models || [];
+  C.src = cat;
+  const models = (cat.models || []).map((m) => gated(m, C.flows)).filter(Boolean);
   Object.assign(C, { models, byId: {}, FAM: [], famOf: {}, varOf: {}, plans: {}, free: cat.free || {}, recommend: cat.recommend || {}, gifSheet: cat.gif_sheet || null });
   for (const m of models) C.byId[m.id] = m;
   for (const p of cat.free?.plans || []) C.plans[p.offer] = p;
@@ -53,7 +73,7 @@ const MAKER_LOGO = { "Alibaba": "alibaba", "AssemblyAI": "assemblyai", "Black Fo
   "Google": "google", "HeyGen": "heygen", "Kling": "kling", "Krea": "krea", "Meta": "meta", "Microsoft AI": "microsoft", "MiniMax": "minimax", "Mistral": "mistral", "OpenAI": "openai",
   "Qwen": "qwen", "Recraft": "recraft", "Runway": "runway", "Sesame": "sesame", "Sourceful": "sourceful", "Speechify": "speechify", "TBC": "tbc", "Tencent": "tencent", "SpaceXSI": "xai" };
 const FAMILY_LOGO = { "nano-banana": "nanobanana", "flux": "flux", "grok-image": "grok", "grok-video": "grok", "hailuo": "hailuo", "happyhorse": "happyhorse", "qwen-image": "qwen", "gemini-omni": "gemini", "seedream": "doubao", "seedance": "jimeng" };
-const PROVIDER_LOGO = { openrouter: "openrouter", openai: "openai", gemini: "aistudio", xai: "xai", alibaba: "alibaba" };
+const PROVIDER_LOGO = { openrouter: "openrouter", openai: "openai", gemini: "aistudio", xai: "xai", alibaba: "alibaba", elevenlabs: "elevenlabs" };
 export function famLogo(f) {
   const id = f.vars[0].id;
   // The overlay's mark of the model comes first: Muse's own, or Hugging Face's for an open-weight model whose maker has none.
@@ -86,6 +106,15 @@ export const takesAudio = (m) => anyIn(m, (i) => !!i.audio);
 export const refVideo = (m) => anyIn(m, (i) => i.videos?.role === "reference");
 export const needsVideo = (m) => m.offers.every((o) => (o.inputs?.videos?.min || 0) >= 1);
 export const needsImage = (m) => m.offers.every((o) => (o.inputs?.images?.min || 0) >= 1);
+export const needsSound = (m) => m.offers.every((o) => (o.inputs?.audio?.min || 0) >= 1);
+// A tool of sound that works on a file and takes no words: Voice Changer, Voice Isolator, Dubbing,
+// and the lip-sync video that moves a photo to a sound. Its offer does not list text among what it takes.
+export const textless = (m, pay) => {
+  const i = offerOf(m, pay)?.input_modalities;
+  return !!i?.length && !i.includes("text");
+};
+// A voice tool that is given a sound, or a clip, to work on: no voice to read the words with.
+export const takesSource = (m, pay) => m?.kind === "speech" && ["audio", "videos"].some((k) => offerOf(m, pay)?.inputs?.[k]);
 const maxOf = (m, f) => Math.max(0, ...m.offers.map(f));
 export const refsOf = (m) => maxOf(m, (o) => o.inputs?.images?.refs || 0);
 export const framesOf = (m) => maxOf(m, (o) => o.inputs?.images?.frames || 0);
@@ -106,13 +135,22 @@ export function photoLimit(m, pay) {
 export const SHOWN = ["output_format", "frame_count", "frame_duration_ms", "aspect_ratio", "size", "resolution", "quality", "duration", "generate_audio", "thinking_level", "thinking_mode", "complexity", "background", "google_search", "image_search", "creativity", "upscale_factor",
   "negative_prompt", "negativePrompt", "seed",
   // A voice's (docs/design.md, Voice): who reads, a second reader for a script, the language, the format, the pace and the direction in words.
-  "voice", "second_voice", "language", "response_format", "speed", "instructions"];
+  "voice", "second_voice", "language", "response_format", "speed", "instructions",
+  // ElevenLabs' voice: how steady, how close to the voice, how much style, the text's numbers and the sound around the voice.
+  "stability", "similarity_boost", "style", "use_speaker_boost", "apply_text_normalization", "audio_filter", "audio_space", "audio_reverb", "audio_bg", "audio_distance", "audio_pan",
+  // Voice Changer's noise, Dubbing's source language, how close the voices stay, and the names it should get right.
+  "remove_background_noise", "source_language", "cloning_strength", "keyterms",
+  // Creatify Aurora's: a richer prompt and how closely the face follows the photo and the sound.
+  "enhance_prompt", "guidance_scale", "audio_guidance_scale"];
 export const SECONDARY = new Set(["background", "thinking_level", "thinking_mode", "complexity", "google_search", "image_search", "creativity", "negative_prompt", "negativePrompt", "seed",
-  "response_format", "speed", "instructions"]);
+  "response_format", "speed", "instructions",
+  "stability", "similarity_boost", "style", "use_speaker_boost", "apply_text_normalization", "audio_filter", "audio_space", "audio_reverb", "audio_bg", "audio_distance", "audio_pan",
+  "remove_background_noise", "source_language", "cloning_strength", "keyterms", "enhance_prompt", "guidance_scale", "audio_guidance_scale"]);
 // Set by the person or not at all, with nothing to choose from: what a video should leave out, in
 // words (Veo calls it negativePrompt, Kling and Wan negative_prompt), and a seed, a whole number.
-// Left empty they are not sent, and the model goes as it would.
-export const OPEN = new Set(["negative_prompt", "negativePrompt", "seed", "instructions"]);
+// Left empty they are not sent, and the model goes as it would. Dubbing's source language (a code,
+// else the model listens for it) and its key terms are such words too.
+export const OPEN = new Set(["negative_prompt", "negativePrompt", "seed", "instructions", "source_language", "keyterms"]);
 // A voice's settings that go only when chosen: a second voice makes the text a script of two.
 export const OPTIONAL = new Set(["second_voice"]);
 // The voices are picked in a sheet of their own, after hearing them.
@@ -124,7 +162,16 @@ export const SEARCH = ["google_search", "image_search"];
 export const SICON = { output_format: "loop", frame_count: "frames", frame_duration_ms: "clock", aspect_ratio: "ratio", size: "ratio", resolution: "res", quality: "bars", thinking_level: "bars", thinking_mode: "bars", background: "checker", duration: "clock",
   generate_audio: "audio", fast: "bolt", google_search: "search", image_search: "image", upscale_factor: "res", creativity: "spark", complexity: "layers",
   negative_prompt: "without", negativePrompt: "without", seed: "dice",
-  voice: "speech", second_voice: "speech", language: "globe", response_format: "audio", speed: "bolt", instructions: "edit" };
+  voice: "speech", second_voice: "speech", language: "globe", response_format: "audio", speed: "bolt", instructions: "edit",
+  stability: "bars", similarity_boost: "layers", style: "spark", use_speaker_boost: "bolt", apply_text_normalization: "edit",
+  audio_filter: "sliders", audio_space: "expand", audio_reverb: "loop", audio_bg: "grid", audio_distance: "shrink", audio_pan: "frames",
+  remove_background_noise: "mute", source_language: "globe", cloning_strength: "speech", keyterms: "search",
+  enhance_prompt: "spark", guidance_scale: "bars", audio_guidance_scale: "audio" };
+// How far a slider moves at a step: a share from 0 to 1 by a twentieth, a pan by a tenth, a guidance by a half,
+// how close the dubbed voices stay by a whole number. Elsewhere by span: a half over three, else a tenth.
+const STEPS = { stability: 0.05, similarity_boost: 0.05, style: 0.05, audio_distance: 0.05, audio_reverb: 0.05, audio_pan: 0.1, guidance_scale: 0.5, audio_guidance_scale: 0.5, cloning_strength: 1 };
+const SHARES = new Set(["stability", "similarity_boost", "style", "audio_distance", "audio_reverb"]);
+export const stepOf = (name, p) => STEPS[name] ?? (p.type === "range" ? (p.max - p.min > 3 ? 0.5 : 0.1) : 1);
 // The fields of an offer in the form's order. "size" is a choice only where
 // it is the one way to set the shape and the resolution, as on GPT Image: a
 // video model lists it beside its own aspect_ratio and resolution, and a
@@ -211,8 +258,15 @@ export function show(name, v, set) {
   if (VOICES.has(name)) return voiceName(null, v);
   if (name === "instructions") { const x = String(v).trim().replace(/\s+/g, " "); return t("val.direction", { text: x.length > 40 ? x.slice(0, 39).trimEnd() + "…" : x }); }
   if (name === "language") return v === "auto" ? t("val.auto") : langName(String(v));
+  if (name === "source_language") return langName(String(v).trim());
+  if (name === "keyterms") { const x = String(v).trim().replace(/\s+/g, " "); return x.length > 40 ? x.slice(0, 39).trimEnd() + "…" : x; }
   if (name === "response_format") return String(v).toUpperCase();
   if (name === "speed") return "×" + fmtNum(+v);
+  // A share from 0 to 1 reads as a percentage; a pan as the side and how far from the middle.
+  if (SHARES.has(name)) return fmtNum(Math.round(+v * 100)) + "%";
+  if (name === "audio_pan") { const n = Math.round(Math.abs(+v) * 100); return n ? (+v < 0 ? "L " : "R ") + fmtNum(n) + "%" : "0"; }
+  if (name in STEPS) return fmtNum(+v, { maximumFractionDigits: 2 });
+  if (name === "use_speaker_boost" || name === "remove_background_noise" || name === "enhance_prompt") return t(v ? "val.on" : "val.off");
   // What to leave out, as far as a line of the summary holds it.
   if (OPEN.has(name)) { const x = String(v).trim().replace(/\s+/g, " "); return t("val.leave_out", { text: x.length > 40 ? x.slice(0, 39).trimEnd() + "…" : x }); }
   if (name === "duration") return t("unit.s", { n: fmtNum(+v) });
@@ -243,6 +297,11 @@ function nearestSize(values, r, def) {
   for (const v of values) { const x = Math.abs(Math.log(ratioNum(v) / r)) + 0.15 * Math.abs(Math.log(area(v) / area(def || v))); if (x < d) { d = x; best = v; } }
   return best;
 }
+// The language of the page among a list of language tags: the same tag, else the same primary tag, else English, else the first.
+function tongueOf(values) {
+  const tag = (x) => String(x).toLowerCase(), pri = (x) => tag(x).split("-")[0], want = tag(lang);
+  return values.find((x) => tag(x) === want) ?? values.find((x) => pri(x) === pri(want)) ?? values.find((x) => pri(x) === "en") ?? values[0];
+}
 // The default of a field, the photo's shape where the field is a shape.
 export function defOf(o, name, src) {
   const p = o.params[name], d = o.defaults?.[name];
@@ -251,6 +310,8 @@ export function defOf(o, name, src) {
   if (d !== undefined) return d;
   if (p.type === "enum" && p.default !== undefined && p.values.some((x) => String(x) === String(p.default))) return p.values.find((x) => String(x) === String(p.default));
   if (p.type === "enum" && name === "response_format") return soundOf(p);
+  // A language the catalog does not default (Dubbing's) is the page's, else English: never the first of an alphabetical list. A list that opens on "auto" keeps it.
+  if (p.type === "enum" && name === "language" && p.values[0] !== "auto") return tongueOf(p.values);
   if (p.type === "enum") return p.values[0];
   if (p.type === "boolean") return false;
   // A voice reads at its own pace unless told otherwise.
@@ -300,7 +361,8 @@ export function settings(m, pay, wanted, src) {
     if (OPEN.has(name)) { const v = openVal(name, wanted[name]); if (v !== undefined) out[name] = v; continue; }
     if (OPTIONAL.has(name)) { const v = pickVal(o.params[name], wanted[name]); if (v !== undefined) out[name] = v; continue; }
     // A voice that is free text (Fish's library) goes as chosen, and without a choice the model reads with its own.
-    if (o.params[name].type === "text") { if (typeof wanted[name] === "string" && wanted[name]) out[name] = wanted[name]; continue; }
+    // The language of a voice that reads any is its own to hear unless the person names one.
+    if (o.params[name].type === "text") { if (typeof wanted[name] === "string" && wanted[name] && !(name === "language" && wanted[name] === "auto")) out[name] = wanted[name]; continue; }
     const w = pickVal(o.params[name], wanted[name]);
     out[name] = w !== undefined ? w : defOf(o, name, src);
   }
@@ -332,6 +394,7 @@ export function facts(list, max = 4) {
   const ms = [].concat(list), offers = ms.flatMap((m) => m.offers), f = [];
   if (ms.some(freePlan)) f.push(["ticket", t("fact.free"), "hi"]);
   if (ms[0].kind === "speech") {
+    if (ms.every((m) => textless(m, m.offers[0].provider))) f.push(["audio", t("fact.on_sound")]);
     const voices = Math.max(0, ...offers.map((o) => o.params.voice?.values?.length || 0)), langs = Math.max(0, ...ms.map((m) => m.traits?.speaking?.languages?.length || 0));
     if (voices > 1) f.push(["speech", t("fact.voices", { n: fmtNum(voices) })]);
     if (langs > 1) f.push(["globe", t("fact.langs", { n: fmtNum(langs) })]);
@@ -356,6 +419,7 @@ export function facts(list, max = 4) {
     if (ms.every(needsVideo)) f.push(["film", t("fact.edits_clip")]);
     else if (ms.some(refVideo)) f.push(["film", t(ms.some(takesAudio) ? "fact.clips_sound" : "fact.clips")]);
     else if (ms.some(takesVideo)) f.push(["film", t("fact.own_clip")]);
+    else if (ms.every(needsSound) && ms.every(needsImage)) f.push(["audio", t("fact.photo_sound")]);
     else if (refs) f.push(["photos", refs > 1 ? t("fact.photos", { n: refs }) : t("fact.photo_one")]);
     const d = durRangeOf(ms);
     if (d) f.push(["clock", d[0] === d[1] ? t("unit.s", { n: d[0] }) : t("fact.len", { a: d[0], b: d[1] })]);

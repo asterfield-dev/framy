@@ -5,7 +5,7 @@ import { $ } from "./dom.js";
 import { t } from "./i18n.js";
 import { api, watchJob, isFinal, outsOf } from "./api.js";
 import { S, M, reopenText, payOf, settings, fastOf, going, clip, contFits, keyOk, runItem, plan, paidItems, newFrame, next, renewFiles, holdFiles, freeLinks, customOf, ownVoice, frt } from "./state.js";
-import { C, offerOf, PNAME, framesOf, photoLimit } from "./catalog.js";
+import { C, offerOf, PNAME, framesOf, photoLimit, textless } from "./catalog.js";
 import { priced, knownTotal, priceText, clearPrices } from "./price.js";
 import { act, render, renderBar, toComposer } from "./composer.js";
 import { renderStage, runChanged, showStage } from "./stage.js";
@@ -143,7 +143,8 @@ function fromComposer() {
   const files = going(m, pay), c = clip(), own = ownVoice(m, pay), custom = customOf(offerOf(m, pay))?.id || 0;
   // A voice of the person's speaks alone: no voice of the model's goes beside it. The word is for this run only.
   const sent = own ? spoken(set) : set;
-  return { kind: m.kind, model: m.id, pay, offer: offerOf(m, pay).id, prompt: $("#prompt").value.trim(), settings: sent, files,
+  // A tool that works on a file takes no words: whatever was typed before it was chosen is not sent.
+  return { kind: m.kind, model: m.id, pay, offer: offerOf(m, pay).id, prompt: textless(m, pay) ? "" : $("#prompt").value.trim(), settings: sent, files,
     clip: files.includes(c) ? c : null, cut: files.includes(c) && S.cut ? { ...S.cut } : null, cont: contFits(m, pay) ? S.cont : null,
     shown: pay === "free" ? null : shownOf(e), shownLabel: e ? priceText(e) : "", priceLabel: e?.label || "",
     ...(own ? { custom, word: S.mine?.version || "" } : {}) };
@@ -162,7 +163,7 @@ function pressOf() {
   });
   const word = frames.some((fm) => ownVoice(C.byId[fm.model], fm.pay)) ? S.mine?.version || "" : "";
   const paid = paidItems(P), e = paid.length ? knownTotal(paid)?.total : null, files = S.files.filter((f) => frames.some((fm) => fm.files.includes(f)));
-  return { multi: true, kind: S.kind, prompt: $("#prompt").value.trim(), frames, files, ...frames[0], clip: files.includes(c) ? c : null,
+  return { multi: true, kind: S.kind, prompt: P.every((it) => textless(it.m, it.pay)) ? "" : $("#prompt").value.trim(), frames, files, ...frames[0], clip: files.includes(c) ? c : null,
     cut: files.includes(c) && S.cut ? { ...S.cut } : null, cont: frames.find((fm) => fm.cont)?.cont || null,
     shown: paid.length ? shownOf(e) : null, shownLabel: e ? priceText(e) : "", priceLabel: e?.label || "", custom: frames[0].custom, word };
 }
@@ -439,8 +440,12 @@ function restore(run, pay = run.pay) {
   delete S.wanted.frame_images;
   S.cut = run.cut ? { ...run.cut } : null;
   S.cont = run.cont;
-  $("#prompt").value = run.prompt;
-  try { sessionStorage.setItem("framy.draft", run.prompt); } catch {}
+  // A run of a tool that takes no words had none: what the person was typing stays.
+  const wordless = (m, p) => !!m && textless(m, p), tool = run.multi ? run.frames.length > 0 && run.frames.every((fm) => wordless(C.byId[fm.model], fm.pay)) : wordless(C.byId[run.model], pay);
+  if (run.prompt || !tool) {
+    $("#prompt").value = run.prompt;
+    try { sessionStorage.setItem("framy.draft", run.prompt); } catch {}
+  }
 }
 // The frames of a press back as they were: the first is the common setup, the
 // others keep what they had (the composer drops what equals the common).

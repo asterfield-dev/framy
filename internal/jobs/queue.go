@@ -30,6 +30,7 @@ const (
 	QueueGemini          = "gemini"
 	QueueXAI             = "xai"
 	QueueAlibaba         = "alibaba"
+	QueueElevenLabs      = "elevenlabs"
 	QueueOpenRouterImage = "openrouter_image"
 	QueueOpenRouterVideo = "openrouter_video"
 	// QueueOpenRouterSpeech holds the voices, which OpenRouter answers in
@@ -62,6 +63,8 @@ func QueueFor(provider string, kind catalog.Kind) string {
 		return QueueXAI
 	case provider == "alibaba":
 		return QueueAlibaba
+	case provider == "elevenlabs":
+		return QueueElevenLabs
 	}
 	return QueueOpenAI
 }
@@ -73,6 +76,7 @@ var DefaultWorkers = map[string]int{
 	QueueGemini:           4,
 	QueueXAI:              4,
 	QueueAlibaba:          4,
+	QueueElevenLabs:       4,
 	QueueOpenRouterImage:  8,
 	QueueOpenRouterVideo:  4,
 	QueueOpenRouterSpeech: 4,

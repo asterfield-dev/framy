@@ -808,7 +808,7 @@ func (f *Flow) hasKey(ctx context.Context, user int64, provider string) (bool, e
 		return false, err
 	}
 	for _, c := range conns {
-		if c.Provider == provider && c.Status != keys.Invalid {
+		if c.Provider == provider && c.Status != keys.Invalid && c.Allows(catalog.Image) {
 			return true, nil
 		}
 	}

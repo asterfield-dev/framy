@@ -29,6 +29,7 @@ export const BILLING = {
   gemini: "https://console.cloud.google.com/billing",
   xai: "https://console.x.ai",
   alibaba: "https://modelstudio.console.alibabacloud.com/ap-southeast-1/subscription/token-plan/personal",
+  elevenlabs: "https://elevenlabs.io/app/subscription",
 };
 
 export const providerOf = (j) => (j.free ? "openrouter" : String(j.offer || "").split(":")[0]);
@@ -42,7 +43,7 @@ export const launchGone = (e) => ({ init_data_expired: "auth.mini_expired", init
 // HTTP 400: {json}" reads as the message inside the JSON, without its request id.
 export function ownWords(s) {
   let m = String(s || "").replace(/<link>/g, "").trim()
-    .replace(/^(?:refused|moderation|provider):\s*/i, "").replace(/^(?:openrouter|openai|gemini|spacexsi|alibaba)\s+\d{3}:\s*/i, "").replace(/^HTTP \d{3}:\s*/i, "");
+    .replace(/^(?:refused|moderation|provider):\s*/i, "").replace(/^(?:openrouter|openai|gemini|spacexsi|alibaba|elevenlabs)\s+\d{3}:\s*/i, "").replace(/^HTTP \d{3}:\s*/i, "");
   if (m.startsWith("{")) {
     try { const e = JSON.parse(m), x = e.error || e; m = String(x.message || x.code || m); } catch { /* not JSON after all */ }
   }
@@ -97,6 +98,8 @@ export function failure(j) {
     case "refused": return { cls, label: t("fail.refused_l"), text: t("fail.refused", { provider: P }), ...none, said, acts: ["edit"] };
     // The provider does not serve the country of framy's server: nothing ran, and another provider may.
     case "region": return { cls, label: t("fail.region_l"), text: t("fail.region", { provider: P }), ...none, acts: ["model"] };
+    // The plan does not open the model (ElevenLabs' images and videos need Pro): nothing ran, and the key is checked again after an upgrade.
+    case "paid_plan_required": return { cls, label: t("fail.plan_l"), text: t("fail.plan", { provider: P }), ...none, acts: ["upgrade", "check", "model"], provider: p };
     // The model refused the sound it made (copyright); nothing was charged.
     case "sound": return { cls, label: t("fail.sound_l"), text: t("fail.sound"), ...none, acts: m && hasAudio(m) ? ["quiet", "edit"] : again };
     case "rate_limited": case "unavailable": return { cls, label: t("fail.no_answer_l"), text: "", ...none, note: (free ? back + " " : "") + t("fail.later"), acts: again };
@@ -171,10 +174,17 @@ export function refusal(err, ctx = {}) {
     case "voice_consent": return R(t("ref.word_l"), t("ref.word"), ["edit"]);
     // The kept voice expired or was deleted: another is picked in the composer.
     case "voice_not_found": return R(t("ref.voice_gone_l"), t("ref.voice_gone"), ["edit"]);
+    // The key's plan does not open this model: the key is looked at again in the settings once the plan is changed.
+    case "paid_plan_required": { const p = b.provider || ctx.pay || "elevenlabs"; return R(t("ref.plan_l"), t("ref.plan", { provider: PNAME[p] || p }), ["upgrade", "check"], { provider: p }); }
     case "unknown_offer": return R(t("ref.model_l"), t("err.unknown_offer"));
     case "unknown_setting": return R(t("fail.invalid_l"), t("fail.invalid"));
     case "cannot_continue": return R(t("ref.cont_l"), t("ref.cannot_continue"), ctx.lastFrame ? ["lastframe"] : []);
-    case "video_too_long": { const max = clock(b.max_seconds || CLIP_MAX_S); return R(t("ref.too_long_l", { max }), t("ref.too_long", { len: clock(b.seconds), max }), ["cut"], { seconds: b.seconds }); }
+    // A voice tool's clip has no part to pick: it goes whole, up to the server's minute.
+    case "video_too_long": {
+      if (ctx.kind === "speech") return R(t(ctx.clip ? "ref.clip_bad_l" : "ref.sound_bad_l"), t("files.voice_long", { n: b.max_seconds || CLIP_MAX_S }));
+      const max = clock(b.max_seconds || CLIP_MAX_S);
+      return R(t("ref.too_long_l", { max }), t("ref.too_long", { len: clock(b.seconds), max }), ["cut"], { seconds: b.seconds });
+    }
     case "not_a_video": return R(t("ref.not_clip_l"), t("ref.not_a_video"));
     case "unsupported_type": return ctx.clip ? R(t("ref.clip_bad_l"), t("files.clip_type")) : R(t("ref.file_bad_l"), t("ref.not_a_picture", { name: ctx.name || "" }));
     case "unreadable": return ctx.clip ? R(t("ref.clip_bad_l"), t("ref.clip_unreadable")) : R(t("ref.file_bad_l"), t("err.unreadable"));

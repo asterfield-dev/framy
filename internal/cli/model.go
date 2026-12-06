@@ -146,9 +146,11 @@ func writeCardText(w io.Writer, c *agentapi.Card) {
 	}
 	writeTable(w, rows)
 
-	if s := c.Speaking; s != nil {
+	if s := c.Speaking; s != nil && (s.MaxChars > 0 || len(s.Languages) > 0) {
 		fmt.Fprintln(w, "\nspeaking")
-		fmt.Fprintf(w, "  a run reads at most %d characters\n", s.MaxChars)
+		if s.MaxChars > 0 {
+			fmt.Fprintf(w, "  a run reads at most %d characters\n", s.MaxChars)
+		}
 		if len(s.Languages) > 0 {
 			fmt.Fprintf(w, "  languages: %s\n", strings.Join(s.Languages, ", "))
 		}

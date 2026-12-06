@@ -100,8 +100,8 @@ func (a *API) createVoice(w http.ResponseWriter, r *http.Request) {
 		e.write(w)
 		return
 	}
-	if req.Provider != catalog.Gemini && req.Provider != catalog.XAI {
-		badRequest("provider", "voices are made at gemini or brought from xai").write(w)
+	if req.Provider != catalog.Gemini && req.Provider != catalog.XAI && req.Provider != catalog.ElevenLabs {
+		badRequest("provider", "voices are made at gemini or elevenlabs, or brought from xai or elevenlabs").write(w)
 		return
 	}
 	if !voices.Confirmed(req.Consent) {
@@ -157,8 +157,13 @@ func (a *API) deleteVoice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if d.LeftAt != "" {
+		key := "voice.left_at_google"
+		if d.LeftAt == catalog.ElevenLabs {
+			key = "voice.left_at_elevenlabs"
+		}
+		msg := i18n.T(a.language(r.Context(), r, user), key)
 		writeJSON(w, http.StatusOK, agentapi.VoiceDeleted{
-			Deleted: true, LeftAt: d.LeftAt, Message: i18n.T(a.language(r.Context(), r, user), "voice.left_at_google"),
+			Deleted: true, LeftAt: d.LeftAt, Message: msg,
 		})
 		return
 	}
@@ -205,6 +210,8 @@ func (a *API) voiceError(w http.ResponseWriter, r *http.Request, user int64, err
 		paidTier().write(w)
 	case errors.Is(err, voices.ErrUnknownVoice):
 		newError(http.StatusNotFound, codeVoiceUnknown, voices.ErrUnknownVoice.Error()).with("provider", catalog.XAI).write(w)
+	case errors.Is(err, voices.ErrElevenLabsUnknownVoice):
+		newError(http.StatusNotFound, codeVoiceUnknown, voices.ErrElevenLabsUnknownVoice.Error()).with("provider", catalog.ElevenLabs).write(w)
 	case errors.Is(err, voices.ErrUnsupported):
 		badRequest("provider", voices.ErrUnsupported.Error()).write(w)
 	case errors.Is(err, voices.ErrOff):
@@ -235,11 +242,18 @@ func (a *API) voiceError(w http.ResponseWriter, r *http.Request, user int64, err
 // voiceSettings are the settings that name a voice of the model's.
 var voiceSettings = []string{"voice", "second_voice"}
 
+// isAudioSource reports whether a speech model takes an audio or video clip
+// as its source input (Voice Changer, Voice Isolator, Dubbing) rather than a
+// voice sample to clone.
+func isAudioSource(m catalog.Model) bool {
+	return m.Traits.References != nil && m.Traits.References.AudioSource
+}
+
 // ownVoice reports whether a voice run speaks with a voice that is not one
 // of the model's: one the person keeps (custom_voice), or one made from its
 // inputs, a sound cloned or a picture (Seed Audio's voice design).
-func ownVoice(offer catalog.Offer, req createRequest, inputs []InputAsset) bool {
-	return offer.Kind == catalog.Speech && (req.CustomVoice != 0 || len(inputs) > 0)
+func ownVoice(m catalog.Model, offer catalog.Offer, req createRequest, inputs []InputAsset) bool {
+	return offer.Kind == catalog.Speech && (req.CustomVoice != 0 || (len(inputs) > 0 && !isAudioSource(m)))
 }
 
 // voiceOf checks the voice of a voice run as POST /api/jobs takes it: the
@@ -247,7 +261,7 @@ func ownVoice(offer catalog.Offer, req createRequest, inputs []InputAsset) bool 
 // they keep needs, and a kept voice only on a voice run of a model at the
 // voice's provider (which the queue checks again, with the voice's day,
 // when it makes the job). It fills the job's voice and word.
-func (a *API) voiceOf(r *http.Request, user int64, req createRequest, offer catalog.Offer, inputs []InputAsset, n *jobs.New) *apiError {
+func (a *API) voiceOf(r *http.Request, user int64, req createRequest, m catalog.Model, offer catalog.Offer, inputs []InputAsset, n *jobs.New) *apiError {
 	if offer.Kind != catalog.Speech {
 		// A video's sound is no voice cloned (HeyGen's lip sync).
 		if req.CustomVoice != 0 {
@@ -255,30 +269,37 @@ func (a *API) voiceOf(r *http.Request, user int64, req createRequest, offer cata
 		}
 		return nil
 	}
-	if len(inputs) > 0 && n.Settings["voice"] != nil {
+	sourceAudio := isAudioSource(m)
+	if len(inputs) > 0 && !sourceAudio && n.Settings["voice"] != nil {
 		// A clip or a picture sent with a voice run is the voice (HeyGen,
 		// Fish, Qwen, Seed Audio), and those refuse one of their own beside
 		// it (catalog.Vocabulary.Settings refuses the same for the agent API).
 		return badRequest("settings.voice", "a run that speaks from a reference names no voice of the model's")
 	}
+	// A clip or a video among the files is a voice the run clones, as the
+	// queue reads it (jobs.Clones): a voice model's reference, and a source
+	// that a changer, an isolator or a dubbing works on, whose speakers' voices
+	// the provider hears (a dubbing clones them from a video's soundtrack too).
+	// Either way it goes with the person's word.
 	clones := false
 	for _, in := range inputs {
-		if strings.HasPrefix(in.ContentType, "audio/") {
+		if strings.HasPrefix(in.ContentType, "audio/") || strings.HasPrefix(in.ContentType, "video/") {
 			clones = true
 		}
 	}
 	switch {
-	case req.CustomVoice != 0 && offer.Provider != catalog.Gemini && offer.Provider != catalog.XAI:
-		return badRequest("custom_voice", "a voice you keep speaks on a model of its provider, gemini or xai")
-	case req.CustomVoice != 0 && clones:
+	case req.CustomVoice != 0 && offer.Provider != catalog.Gemini && offer.Provider != catalog.XAI && offer.Provider != catalog.ElevenLabs:
+		return badRequest("custom_voice", "a voice you keep speaks on a model of its provider, gemini, xai or elevenlabs")
+	case req.CustomVoice != 0 && clones && !sourceAudio:
 		return badRequest("custom_voice", "a run speaks with a voice you keep or clones one from a clip, not both")
 	case req.CustomVoice < 0:
 		return badRequest("custom_voice", "no such voice")
 	case req.CustomVoice == 0 && !clones:
 		return nil
-	case n.Settings["voice"] != nil:
+	case n.Settings["voice"] != nil && (!sourceAudio || req.CustomVoice != 0):
 		// The clip or the kept voice is the voice: HeyGen, Seed Audio and
-		// Qwen refuse a voice of their own beside a reference.
+		// Qwen refuse a voice of their own beside a reference. A changer's
+		// voice is the one the clip is turned into, so it names one.
 		return badRequest("settings.voice", "a run that clones a voice or speaks with yours names no voice of the model's")
 	case n.Settings["second_voice"] != nil:
 		return badRequest("settings.second_voice", "a voice of yours speaks alone, not in a dialogue")

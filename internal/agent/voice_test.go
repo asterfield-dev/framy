@@ -295,3 +295,71 @@ func TestAFreeVoiceOverTheDailyLimitNamesItsPaidTwin(t *testing.T) {
 		t.Errorf("the run's error %+v", got.Error)
 	}
 }
+
+// ElevenLabs voice tools take --source audio with no text prompt, and Voice
+// Changer accepts a kept ElevenLabs IVC voice alongside --source audio.
+func TestElevenLabsVoiceToolsAndKeptVoice(t *testing.T) {
+	w := newWorld(t)
+	w.connect(catalog.ElevenLabs, keys.Valid)
+	w.kept.list = []voices.Voice{{ID: 11, Provider: catalog.ElevenLabs}}
+	audio := agentapi.Input{Role: agentapi.RoleSource, Meta: &agentapi.FileMeta{ContentType: "audio/mpeg", Bytes: 300_000, Seconds: 30}}
+
+	// Voice Isolator: prompt-less, --source audio, priced by its length. The
+	// provider hears the speakers, so every run on a recording or a clip goes
+	// with the person's word (voice_consent).
+	var card agentapi.Card
+	_, body := w.do(http.MethodGet, agentapi.PathPrefix+"models/elevenlabs/voice-isolator", nil)
+	mustDecode(t, body, &card)
+	if card.Speaking == nil || card.Speaking.MaxChars != 0 || !strings.Contains(card.Example, "--source ") {
+		t.Fatalf("voice-isolator card: speaking %+v, example %q", card.Speaking, card.Example)
+	}
+	isoPlan := w.quote(agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{
+		Model: "elevenlabs/voice-isolator", Inputs: []agentapi.Input{audio},
+	}}).Plan
+	if isoPlan.Refusal != nil || isoPlan.Payer.Source != agentapi.PayElevenLabs || isoPlan.Estimate.USD <= 0 || isoPlan.Consent == nil {
+		t.Fatalf("voice-isolator plan: %+v", isoPlan)
+	}
+
+	// Voice Changer with stock voice: prompt-less, and the word still asked for
+	// the recording it turns into that voice.
+	vcPlan := w.quote(agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{
+		Model: "elevenlabs/voice-changer", Inputs: []agentapi.Input{audio},
+		Fields: map[string]any{"voice": "adam", "remove_noise": true},
+	}}).Plan
+	if vcPlan.Refusal != nil || vcPlan.Payer.Source != agentapi.PayElevenLabs || vcPlan.Estimate.USD <= 0 || vcPlan.Consent == nil {
+		t.Fatalf("voice-changer plan: %+v", vcPlan)
+	}
+
+	// Voice Changer with kept ElevenLabs IVC voice alongside --source audio:
+	// allowed, routes to ElevenLabs, and requires voice consent.
+	vcKept := w.quote(agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{
+		Model: "elevenlabs/voice-changer", Inputs: []agentapi.Input{audio}, CustomVoice: 11,
+	}}).Plan
+	if vcKept.Refusal != nil || vcKept.Payer.Source != agentapi.PayElevenLabs || vcKept.Consent == nil {
+		t.Fatalf("voice-changer with kept voice: %+v", vcKept)
+	}
+
+	// Eleven v4 with kept ElevenLabs IVC voice.
+	v4Kept := w.quote(agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{
+		Model: "elevenlabs/eleven-v4", Prompt: text, CustomVoice: 11,
+	}}).Plan
+	if v4Kept.Refusal != nil || v4Kept.Payer.Source != agentapi.PayElevenLabs || v4Kept.Consent == nil {
+		t.Fatalf("eleven-v4 with kept voice: %+v", v4Kept)
+	}
+
+	// Dubbing v2: prompt-less, --source audio + target language.
+	dubPlan := w.quote(agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{
+		Model: "elevenlabs/dubbing", Inputs: []agentapi.Input{audio},
+		Fields: map[string]any{"language": "es", "source_language": "en"},
+	}}).Plan
+	if dubPlan.Refusal != nil || dubPlan.Payer.Source != agentapi.PayElevenLabs || dubPlan.Estimate.USD <= 0 || dubPlan.Consent == nil {
+		t.Fatalf("dubbing plan: %+v", dubPlan)
+	}
+	// A prompt is refused, not dropped, on a model that reads no text.
+	e := w.refused(agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{
+		Model: "elevenlabs/voice-isolator", Prompt: "clean it up", Inputs: []agentapi.Input{audio},
+	}}, http.StatusUnprocessableEntity, agentapi.ErrBadValue)
+	if e.Field != "prompt" || !strings.Contains(e.Message, "takes no text") {
+		t.Errorf("voice-isolator with a prompt: %+v", e)
+	}
+}

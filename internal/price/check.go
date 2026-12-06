@@ -74,6 +74,17 @@ func unpriced(m catalog.Model, of catalog.Offer) []string {
 		req.Frames = 1
 		req.Settings["frame_images"] = []string{"first_frame"}
 	}
+	if of.Kind == catalog.Speech && !slices.Contains(of.InputModalities, "text") && slices.Contains(of.InputModalities, "audio") {
+		// A voice changer, an isolator or a dubbing of sound has no price
+		// before a sound is attached: the check prices one of 5 s.
+		req.Sounds, req.AudioSecs = 1, []float64{5}
+	}
+	if r := m.Traits.References; of.Kind == catalog.Video && r != nil && r.AudioSource {
+		// A video driven by its sound (Creatify Aurora) is as long as the
+		// sound, so it has no price before one is attached: the check prices
+		// one of 5 s.
+		req.Sounds, req.AudioSecs = 1, []float64{5}
+	}
 	var out []string
 	if e := Of(m, of, req); e.Kind == Unknown {
 		out = append(out, fmt.Sprintf("price: %s has no price before the run at its default settings: %s", of.ID, strings.Join(e.Unknown, ", ")))

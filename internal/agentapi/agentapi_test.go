@@ -18,6 +18,11 @@ func TestNamesAreUnique(t *testing.T) {
 		FieldCount, FieldFormat, FieldCompression, FieldBackground, FieldGIFFrames,
 		FieldGIFFrameMS, FieldSound, FieldSeed, FieldAvoid, FieldSearch, FieldImageSearch,
 		FieldUpscale, FieldCreativity, FieldFast,
+		FieldVoice, FieldSecondVoice, FieldLanguage, FieldSpeed, FieldDirection,
+		FieldStability, FieldSimilarity, FieldStyle, FieldSpeakerBoost, FieldTextNorm,
+		FieldAudioFilter, FieldAudioSpace, FieldAudioBG, FieldAudioDistance, FieldAudioReverb,
+		FieldAudioPan, FieldRemoveNoise, FieldSourceLanguage, FieldCloneStrength, FieldKeyterms,
+		FieldEnhancePrompt, FieldVisualGuidance, FieldAudioGuidance,
 		RoleRef, RoleStart, RoleEnd, RoleSource,
 	}
 	seen := map[string]bool{}

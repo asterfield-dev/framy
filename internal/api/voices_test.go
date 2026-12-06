@@ -472,3 +472,147 @@ func TestTakesOfAVoiceGoAsOnePress(t *testing.T) {
 		t.Error("a refused press reached the queue")
 	}
 }
+
+func TestElevenLabsVoicesPromptlessAudioToolsAndGating(t *testing.T) {
+	v := &fakeVoices{}
+	r := voiceRig(t, v)
+	r.conns.list = append(r.conns.list, keys.Connection{
+		Provider:     catalog.ElevenLabs,
+		Status:       keys.Valid,
+		Capabilities: &keys.Capabilities{Tier: "starter", ImageVideo: false},
+	})
+	const (
+		elTTS      = "elevenlabs:eleven_v4"
+		elChanger  = "elevenlabs:eleven_multilingual_sts_v2"
+		elIsolator = "elevenlabs:audio-isolation"
+		elDubbing  = "elevenlabs:dubbing_v2"
+		elImg      = "elevenlabs:gpt-image-2"
+	)
+	r.store.offers[elTTS] = catalog.Model{
+		ID: "elevenlabs/eleven-v4", Kind: catalog.Speech, Name: "Eleven v4",
+		Traits: catalog.Traits{Speaking: &catalog.Speaking{MaxChars: 10000}},
+		Offers: []catalog.Offer{{
+			ID: elTTS, ModelID: "elevenlabs/eleven-v4", Provider: catalog.ElevenLabs,
+			ProviderModelID: "eleven_v4", Kind: catalog.Speech,
+			InputModalities: []string{"text"},
+			Params:          map[string]catalog.Param{"voice": {Type: catalog.Text}},
+			Routes:          []catalog.Route{{Prices: []catalog.Price{{Billable: catalog.InputText, Unit: catalog.UnitCharacter, CostUSD: 0.00008}}}},
+		}},
+	}
+	r.store.offers[elChanger] = catalog.Model{
+		ID: "elevenlabs/voice-changer", Kind: catalog.Speech, Name: "Eleven Voice Changer",
+		Traits: catalog.Traits{References: &catalog.References{Audio: 1, AudioRequired: true, AudioSource: true}},
+		Offers: []catalog.Offer{{
+			ID: elChanger, ModelID: "elevenlabs/voice-changer", Provider: catalog.ElevenLabs,
+			ProviderModelID: "eleven_multilingual_sts_v2", Kind: catalog.Speech,
+			InputModalities: []string{"audio"},
+			Params:          map[string]catalog.Param{"voice": {Type: catalog.Text}},
+			Routes:          []catalog.Route{{Prices: []catalog.Price{{Billable: catalog.InputAudio, Unit: catalog.UnitSecond, CostUSD: 0.002}}}},
+		}},
+	}
+	r.store.offers[elIsolator] = catalog.Model{
+		ID: "elevenlabs/voice-isolator", Kind: catalog.Speech, Name: "Eleven Voice Isolator",
+		Traits: catalog.Traits{References: &catalog.References{Audio: 1, AudioRequired: true, AudioSource: true}},
+		Offers: []catalog.Offer{{
+			ID: elIsolator, ModelID: "elevenlabs/voice-isolator", Provider: catalog.ElevenLabs,
+			ProviderModelID: "audio-isolation", Kind: catalog.Speech,
+			InputModalities: []string{"audio"},
+			Routes:          []catalog.Route{{Prices: []catalog.Price{{Billable: catalog.InputAudio, Unit: catalog.UnitSecond, CostUSD: 0.002}}}},
+		}},
+	}
+	r.store.offers[elDubbing] = catalog.Model{
+		ID: "elevenlabs/dubbing", Kind: catalog.Speech, Name: "Eleven Dubbing v2",
+		Traits: catalog.Traits{References: &catalog.References{Audio: 1, AudioSource: true, Video: 1, Files: 1, FilesMin: 1}},
+		Offers: []catalog.Offer{{
+			ID: elDubbing, ModelID: "elevenlabs/dubbing", Provider: catalog.ElevenLabs,
+			ProviderModelID: "dubbing_v2", Kind: catalog.Speech,
+			InputModalities: []string{"audio", "video"},
+			Params:          map[string]catalog.Param{"language": {Type: catalog.Enum, Values: []any{"es", "fr"}, Default: "es"}},
+			Routes:          []catalog.Route{{Prices: []catalog.Price{{Billable: catalog.InputAudio, Unit: catalog.UnitSecond, CostUSD: 0.0367}, {Billable: catalog.InputVideo, Unit: catalog.UnitSecond, CostUSD: 0.0367}}}},
+		}},
+	}
+	r.store.offers[elImg] = image(elImg, catalog.ElevenLabs)
+	r.data.addAsset(alice, InputAsset{ID: 82, ContentType: "video/mp4", Bytes: 2 << 20, Width: 1280, Height: 720, Seconds: 10})
+
+	// Create kept voice at ElevenLabs (IVC and bring by voice_id).
+	word := `"consent":"` + voices.ConsentVersion + `"`
+	resp := r.post(alice, "/api/voices", "", `{"provider":"elevenlabs","name":"Studio","source":80,`+word+`}`)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("elevenlabs ivc create = %d %v", resp.StatusCode, jsonOf(t, resp))
+	}
+	resp = r.post(alice, "/api/voices", "", `{"provider":"elevenlabs","voice_id":"JBFqnCBsd6RMkjVDRZzb",`+word+`}`)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("elevenlabs bring create = %d %v", resp.StatusCode, jsonOf(t, resp))
+	}
+	v.err = voices.ErrElevenLabsUnknownVoice
+	if resp := r.post(alice, "/api/voices", "", `{"provider":"elevenlabs","voice_id":"bad",`+word+`}`); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknown elevenlabs voice = %d", resp.StatusCode)
+	}
+	v.err = nil
+
+	// Custom voice works on ElevenLabs TTS.
+	runWord := `"voice_consent":"` + voices.ConsentVersion + `"`
+	resp = r.post(alice, "/api/jobs", nextKey(), body(elTTS, "key", `"custom_voice":9`, runWord))
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("elevenlabs custom_voice job = %d %v", resp.StatusCode, jsonOf(t, resp))
+	}
+
+	// The tools work on a clip, or a video, whose speakers' voices the provider
+	// hears, so each goes with the person's word, as the queue and the adapter
+	// ask: without it, a refusal that names the wording.
+	for _, tc := range []struct {
+		name, offer, input, shown string
+	}{{"voice changer", elChanger, "80", "0.024"}, {"voice isolator", elIsolator, "80", "0.024"}, {"dubbing of a video", elDubbing, "82", "0.367"}} {
+		settings := ""
+		if tc.offer == elChanger {
+			settings = `,"settings":{"voice":"JBFqnCBsd6RMkjVDRZzb"}`
+		}
+		resp = r.post(alice, "/api/jobs", nextKey(), `{"offer":"`+tc.offer+`","pay":"key","prompt":"","inputs":[`+tc.input+`]`+settings+`,"shown_usd":`+tc.shown+`}`)
+		if m := jsonOf(t, resp); resp.StatusCode != http.StatusUnprocessableEntity || m["error"] != "voice_consent" {
+			t.Fatalf("%s without the word = %d %v", tc.name, resp.StatusCode, m)
+		}
+		resp = r.post(alice, "/api/jobs", nextKey(), `{"offer":"`+tc.offer+`","pay":"key","prompt":"","inputs":[`+tc.input+`]`+settings+`,`+runWord+`,"shown_usd":`+tc.shown+`}`)
+		if resp.StatusCode != http.StatusAccepted {
+			t.Fatalf("%s = %d %v", tc.name, resp.StatusCode, jsonOf(t, resp))
+		}
+		if n := r.queue.last(); n.Consent == nil || n.Consent.Version != voices.ConsentVersion || n.Consent.By != alice || n.Voice != 0 {
+			t.Errorf("%s job = consent=%+v voice=%d", tc.name, n.Consent, n.Voice)
+		}
+	}
+	if n := r.queue.last(); n.Estimate == nil {
+		t.Errorf("the dubbing job has no estimate")
+	}
+
+	// Voice Changer with kept custom_voice works with voice_consent.
+	resp = r.post(alice, "/api/jobs", nextKey(), `{"offer":"`+elChanger+`","pay":"key","prompt":"","inputs":[80],"custom_voice":9,`+runWord+`,"shown_usd":0.024}`)
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("voice changer custom_voice = %d %v", resp.StatusCode, jsonOf(t, resp))
+	}
+	if n := r.queue.last(); n.Voice != 9 || n.Consent == nil {
+		t.Errorf("voice changer custom_voice job = voice=%d consent=%+v", n.Voice, n.Consent)
+	}
+
+	// A tool reads no text: a prompt would be dropped without a word, so it
+	// is refused.
+	for _, offer := range []string{elChanger, elIsolator, elDubbing} {
+		resp = r.post(alice, "/api/jobs", nextKey(), `{"offer":"`+offer+`","pay":"key","prompt":"make it warmer","inputs":[80],`+runWord+`,"shown_usd":0.024}`)
+		if m := jsonOf(t, resp); resp.StatusCode != http.StatusUnprocessableEntity || m["field"] != "prompt" {
+			t.Errorf("%s with a prompt = %d %v", offer, resp.StatusCode, m)
+		}
+	}
+
+	// ElevenLabs Flows image offer refused with 422 paid_plan_required without ImageVideo capability.
+	resp = r.post(alice, "/api/jobs", nextKey(), body(elImg, "key"))
+	if m := jsonOf(t, resp); resp.StatusCode != http.StatusUnprocessableEntity || m["error"] != "paid_plan_required" {
+		t.Fatalf("elevenlabs image without cap = %d %v", resp.StatusCode, m)
+	}
+
+	// Delete voice LeftAt elevenlabs returns 200 with message.
+	v.left = catalog.ElevenLabs
+	resp = r.do(alice, http.MethodDelete, "/api/voices/9", nil)
+	if m := jsonOf(t, resp); resp.StatusCode != http.StatusOK || m["left_at"] != catalog.ElevenLabs || !strings.Contains(fmt.Sprint(m["message"]), "ElevenLabs") {
+		t.Fatalf("delete left_at elevenlabs = %d %v", resp.StatusCode, m)
+	} else if m["message"] != i18n.T("en", "voice.left_at_elevenlabs") {
+		t.Errorf("the message is %q, not the translated line", m["message"])
+	}
+}

@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1606,5 +1607,65 @@ func TestAlibabaConnectionStoresAndReturnsRegion(t *testing.T) {
 	rc, err := svc.Recheck(ctx, ann, catalog.Alibaba)
 	if err != nil || rc.Region != "eu-central-1" || rc.Status != Valid {
 		t.Fatalf("Recheck = (%+v, %v)", rc, err)
+	}
+}
+
+// A recheck whose Flows probe settles nothing (a 5xx, a 429, a 404) keeps
+// what the last check found, so a passing trouble never closes a Pro
+// person's flows; a 402 closes them, and a Flows error that says the plan
+// has none closes them without touching the status.
+func TestElevenLabsRecheckKeepsImageVideoWhenTheProbeIsUnsure(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	var flows atomic.Int32
+	flows.Store(200)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/user/subscription":
+			_, _ = w.Write([]byte(`{"tier":"pro","character_count":1,"character_limit":600000,"can_use_instant_voice_cloning":true}`))
+		case "/v1/flows/image":
+			w.WriteHeader(int(flows.Load()))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	svc, err := New(Config{Pool: pool, KEK: testKEK(t, 1), HTTP: srv.Client(), ElevenLabsBase: srv.URL, UserAgent: "framy-test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := "xi-" + strings.Repeat("Ann7vT2m", 6)
+	c, err := svc.Save(ctx, ann, catalog.ElevenLabs, key)
+	if err != nil || c.Capabilities == nil || !c.Capabilities.ImageVideo {
+		t.Fatalf("saved = %+v, %v", c, err)
+	}
+	for _, status := range []int32{503, 429, 404} {
+		flows.Store(status)
+		c, err = svc.Recheck(ctx, ann, catalog.ElevenLabs)
+		if err != nil || c.Capabilities == nil || !c.Capabilities.ImageVideo || c.Capabilities.Tier != "pro" {
+			t.Errorf("flows %d: %+v, %v", status, c.Capabilities, err)
+		}
+	}
+	flows.Store(402)
+	if c, err = svc.Recheck(ctx, ann, catalog.ElevenLabs); err != nil || c.Capabilities == nil || c.Capabilities.ImageVideo {
+		t.Errorf("flows 402: %+v, %v", c.Capabilities, err)
+	}
+	// Unsure again with nothing open before: it stays closed.
+	flows.Store(503)
+	if c, err = svc.Recheck(ctx, ann, catalog.ElevenLabs); err != nil || c.Capabilities == nil || c.Capabilities.ImageVideo {
+		t.Errorf("flows 503 after 402: %+v, %v", c.Capabilities, err)
+	}
+
+	// The plan says it has no flows: the capability closes, the status stays.
+	flows.Store(200)
+	if c, err = svc.Recheck(ctx, ann, catalog.ElevenLabs); err != nil || !c.Capabilities.ImageVideo {
+		t.Fatalf("open again: %+v, %v", c.Capabilities, err)
+	}
+	if err := svc.clearImageVideo(ctx, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	conns, err := svc.List(ctx, ann)
+	if err != nil || len(conns) != 1 || conns[0].Capabilities.ImageVideo || conns[0].Capabilities.Tier != "pro" || conns[0].Status != c.Status {
+		t.Errorf("cleared = %+v, %v", conns, err)
 	}
 }

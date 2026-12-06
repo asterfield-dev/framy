@@ -98,7 +98,9 @@ func (f *Flow) workingKeys(ctx context.Context, user int64) (map[string]bool, er
 		switch c.Status {
 		case keys.Invalid, keys.NoCredits, keys.NeedsBilling, keys.NeedsVerification:
 		default:
-			have[c.Provider] = true
+			if c.Allows(catalog.Image) {
+				have[c.Provider] = true
+			}
 		}
 	}
 	return have, nil

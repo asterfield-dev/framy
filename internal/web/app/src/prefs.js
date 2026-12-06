@@ -16,7 +16,7 @@ import { keepDraft } from "./draft.js";
 import { openAgent } from "./agent.js";
 import { LANGS, CURRENCIES } from "assets:lists";
 
-const PROVIDERS = ["openrouter", "openai", "gemini", "xai", "alibaba"];
+const PROVIDERS = ["openrouter", "openai", "gemini", "xai", "alibaba", "elevenlabs"];
 // Where each provider makes and revokes keys.
 const KEYS_AT = {
   openrouter: "https://openrouter.ai/settings/keys",
@@ -24,11 +24,28 @@ const KEYS_AT = {
   gemini: "https://aistudio.google.com/apikey",
   xai: "https://console.x.ai",
   alibaba: "https://modelstudio.console.alibabacloud.com/ap-southeast-1/subscription/token-plan/personal",
+  elevenlabs: "https://elevenlabs.io/app/settings/api-keys",
 };
 const keysURL = (p, c) => (p === "alibaba" && c?.region
   ? (c.region.startsWith("cn-") ? "https://bailian.console.aliyun.com" : `https://modelstudio.console.alibabacloud.com/${c.region}/subscription/token-plan/personal`)
   : KEYS_AT[p]);
-const LOOK = { openrouter: "sk-or-v1-…", openai: "sk-…", gemini: "AIza…", xai: "xai-…", alibaba: "sk-sp-…" };
+const LOOK = { openrouter: "sk-or-v1-…", openai: "sk-…", gemini: "AIza…", xai: "xai-…", alibaba: "sk-sp-…", elevenlabs: "sk_…" };
+// What the key of ElevenLabs says of its plan (the connection's capabilities): the plan, the credits used of those it has,
+// and whether Image & Video is open, which a Pro plan and the permission on the key do.
+function planLine(c) {
+  const cp = c.capabilities;
+  // A key that was refused says nothing true about its plan.
+  if (c.provider !== "elevenlabs" || !cp || c.status === "invalid") return "";
+  const bits = [], tier = String(cp.tier || "").replace(/_/g, " ").trim();
+  if (tier) bits.push(t("key.el_plan", { plan: tier[0].toLocaleUpperCase(lang) + tier.slice(1) }));
+  if (cp.credits_limit > 0) bits.push(t("key.el_credits", { used: fmtNum(cp.credits_used || 0), limit: fmtNum(cp.credits_limit) }));
+  // A plan that has Image & Video but a key that does not: the permission is what is missing, not the plan.
+  const pro = PRO_PLUS.has(String(cp.tier || "").toLowerCase().replace(/\s+/g, "_"));
+  bits.push(t(cp.image_video ? "key.el_flows_on" : pro ? "key.el_flows_perm" : "key.el_flows_off"));
+  return bits.join(" · ");
+}
+// The ElevenLabs plans that open Image & Video (Pro and above).
+const PRO_PLUS = new Set(["pro", "scale", "business", "enterprise", "growing_business"]);
 export const OAUTH_START = "/oauth/openrouter/start";
 const OAUTH_TICKET = "/oauth/openrouter/ticket";
 // How a connect through OpenRouter ended (internal/oauth, Result).
@@ -267,7 +284,8 @@ function keyRows(p) {
       : c.region ? baseSub + " · " + c.region : baseSub;
     // What framy's runs on the key cost by the provider's bill, since it was saved.
     const spent = !k.edit && c.spent?.usd > 0 ? h("small", { class: "spent" }, t("key.spent", { all: c.spent.label, month: c.spent_30d?.label || "" })) : null;
-    r = row(spent ? [sub, spent] : sub,
+    const plan = !k.edit && planLine(c) ? h("small", { class: "spent", "data-k": "p-plan-" + p }, planLine(c)) : null, more = [spent, plan].filter(Boolean);
+    r = row(more.length ? [sub, ...more] : sub,
       bad ? (k.edit ? null : h("button", { type: "button", class: "primary", onclick: () => edit(p) }, t("key.repaste"))) : waitBtn(p, t("key.check"), { onclick: () => recheck(p) }),
       h("button", { type: "button", disabled: !!k.busy, onclick: () => disconnect(p) }, t("key.disconnect")));
     if (problem || (k.err && !k.edit)) r.classList.add("bad");
@@ -297,7 +315,7 @@ function keyRows(p) {
     out.push(h("form", { class: "kform", "data-k": "pk-" + p, onsubmit: (e) => { e.preventDefault(); save(p, input.value); } }, input,
       waitBtn(p, t("key.check"), { class: "primary", type: "submit" }),
       h("button", { type: "button", class: "sq", "aria-label": t("cancel"), title: t("cancel"), onclick: () => update(() => { Object.assign(k, { edit: false, err: null, draft: "" }); }) }, ic("close")),
-      h("p", { class: k.err ? "kerr" : "khint" }, k.err ? [ic("warn"), h("span", {}, keyErr(p, k.err, true))] : withLink("key.hint", {}, outLink(keysURL(p, c))))));
+      h("p", { class: k.err ? "kerr" : "khint" }, k.err ? [ic("warn"), h("span", {}, keyErr(p, k.err, true))] : withLink(p === "elevenlabs" ? "key.hint_elevenlabs" : "key.hint", {}, outLink(keysURL(p, c))))));
   }
   if (k.said && !k.edit && !c) out.push(h("p", { class: "note said", "data-k": "ps-" + p }, ic("warn"), h("span", {}, k.said)));
   if (k.revoked && !c) out.push(h("p", { class: "note", "data-k": "pr-" + p }, withLink("key.revoked", { provider: P }, outLink(keysURL(p, c)))));

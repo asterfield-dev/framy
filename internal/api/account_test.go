@@ -329,3 +329,11 @@ func TestAnAccountWhoseFilesWouldNotGoIsKept(t *testing.T) {
 		t.Fatalf("forgot %v, revoked %v: a second try has to be possible", r.data.forgot, r.revoked)
 	}
 }
+
+func TestElevenLabsKeyIsAccepted(t *testing.T) {
+	r := newRig(t)
+	status, c := r.send(alice, http.MethodPut, "/api/connections/elevenlabs", `{"key":"`+aKey+`"}`)
+	if status != http.StatusOK || c["provider"] != catalog.ElevenLabs || c["last4"] != "WXYZ" {
+		t.Fatalf("%d %v", status, c)
+	}
+}

@@ -435,7 +435,7 @@ func newWorld(t *testing.T) *world {
 	}
 	t.Cleanup(w.jobs.Close)
 	w.data.wake = w.jobs.Changed
-	wide := web.ClassLimit{IP: web.Bucket{Rate: 1000, Burst: 1000}, Person: web.Bucket{Rate: 1000, Burst: 1000}}
+	wide := web.ClassLimit{IP: web.Bucket{Rate: 10000, Burst: 10000}, Person: web.Bucket{Rate: 10000, Burst: 10000}}
 	if w.site, err = web.New(web.Config{Limits: web.Limits{web.ClassDefault: wide, web.ClassJob: wide, web.ClassUpload: wide}}); err != nil {
 		t.Fatal(err)
 	}
@@ -451,6 +451,14 @@ func newWorld(t *testing.T) *world {
 // connect gives person 7 a key at the provider.
 func (w *world) connect(provider string, status keys.Status) {
 	w.keys.list = append(w.keys.list, keys.Connection{Provider: provider, Last4: "x" + provider[:3], Status: status})
+}
+
+// connectWith gives person 7 a connection with custom region or capabilities.
+func (w *world) connectWith(c keys.Connection) {
+	if c.Last4 == "" && len(c.Provider) >= 3 {
+		c.Last4 = "x" + c.Provider[:3]
+	}
+	w.keys.list = append(w.keys.list, c)
 }
 
 // file keeps a file of person 7's.

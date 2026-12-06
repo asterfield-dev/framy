@@ -174,7 +174,7 @@ function mineRows(mine, ql) {
         onclick: (e) => { e.stopPropagation(); mine.drop(v, () => keepFocus(drawVoices)); } }, ic("trash"))));
   }
   if (!ql) out.push(h("button", { type: "button", class: "morebtn vadd", "data-k": "vm-add", onclick: () => { stopSample(); mine.add(); } },
-    ic("plus"), t(mine.provider === "gemini" ? "mine.add_gemini" : "mine.add_xai")));
+    ic("plus"), t(mine.provider === "gemini" ? "mine.add_gemini" : mine.provider === "elevenlabs" ? "mine.add_elevenlabs" : "mine.add_xai")));
   out.push(h("div", { class: "ghead", "data-k": "vg-model" }, ic("spark"), t("mine.model_voices")));
   return out;
 }

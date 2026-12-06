@@ -15,6 +15,8 @@ import (
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/jobs"
+	"github.com/asterfield-dev/framy/internal/keys"
+	"github.com/asterfield-dev/framy/internal/providers/elevenlabs"
 	"github.com/asterfield-dev/framy/internal/providers/gemini"
 	"github.com/asterfield-dev/framy/internal/providers/xai"
 	"github.com/asterfield-dev/framy/internal/storage"
@@ -25,6 +27,12 @@ import (
 // connection's status, as it does for a run: *keys.Service.
 type Keys interface {
 	Call(ctx context.Context, userID int64, provider string, call func(ctx context.Context, key string) error) error
+}
+
+// KeysRegion is an optional extension of Keys that also passes the stored
+// server region of a regional provider (ElevenLabs isolated data residency).
+type KeysRegion interface {
+	CallRegion(ctx context.Context, userID int64, provider string, call func(ctx context.Context, key, region string) error) error
 }
 
 // Sounds reads a sound of the person's: *storage.Store.
@@ -43,16 +51,33 @@ type XAI interface {
 	CustomVoice(ctx context.Context, key, id string) (xai.CustomVoice, error)
 }
 
-// Config is what the service works with. Sounds, Gemini and XAI may be nil:
-// a voice that needs one is then ErrOff.
+// ElevenLabsVoice is a voice created at or read from ElevenLabs.
+type ElevenLabsVoice struct {
+	ID   string
+	Name string
+	// RequiresVerification: ElevenLabs made the voice but will not let it
+	// speak until its owner verifies it.
+	RequiresVerification bool
+}
+
+// ElevenLabs makes, verifies and deletes stored voices at ElevenLabs.
+type ElevenLabs interface {
+	CreateVoice(ctx context.Context, key, region, name string, audio []byte, contentType string, removeNoise bool) (ElevenLabsVoice, error)
+	GetVoice(ctx context.Context, key, region, voiceID string) (ElevenLabsVoice, error)
+	DeleteVoice(ctx context.Context, key, region, voiceID string) error
+}
+
+// Config is what the service works with. Sounds, Gemini, XAI and ElevenLabs
+// may be nil: a voice that needs one is then ErrOff.
 type Config struct {
-	Pool   *pgxpool.Pool
-	Keys   Keys
-	Sounds Sounds
-	Gemini Gemini
-	XAI    XAI
-	Log    *slog.Logger
-	Now    func() time.Time
+	Pool       *pgxpool.Pool
+	Keys       Keys
+	Sounds     Sounds
+	Gemini     Gemini
+	XAI        XAI
+	ElevenLabs ElevenLabs
+	Log        *slog.Logger
+	Now        func() time.Time
 }
 
 // Service keeps people's voices.
@@ -97,8 +122,11 @@ var (
 	// ErrUnknownVoice: SpaceXSI knows no custom voice of that id in the
 	// key's team.
 	ErrUnknownVoice = errors.New("SpaceXSI knows no custom voice of that id in your team")
+	// ErrElevenLabsUnknownVoice: ElevenLabs knows no voice of that id on
+	// the key's account.
+	ErrElevenLabsUnknownVoice = errors.New("ElevenLabs knows no voice of that id on your account")
 	// ErrUnsupported: framy keeps no voices of that provider.
-	ErrUnsupported = errors.New("framy keeps voices of gemini and xai only")
+	ErrUnsupported = errors.New("framy keeps voices of gemini, xai and elevenlabs only")
 	// ErrOff: framy cannot make that voice now (no storage, or the
 	// provider is not set up).
 	ErrOff = errors.New("framy cannot make voices of this provider just now")
@@ -142,8 +170,9 @@ func (e *KeyError) Unwrap() error { return e.Err }
 
 // Create is a voice to make or bring.
 type Create struct {
-	// Provider is gemini (made at AI Studio from two recordings) or xai (a
-	// custom voice made in SpaceXSI's console, by its id).
+	// Provider is gemini (made at AI Studio from two recordings), xai (a
+	// custom voice made in SpaceXSI's console, by its id) or elevenlabs (made
+	// from a recording, or brought by its id).
 	Provider string
 	Name     string
 	// Source and ConsentRecording are files of the person's (sounds), for
@@ -161,8 +190,10 @@ func (s *Service) List(ctx context.Context, user int64) ([]Voice, error) {
 	return s.store.list(ctx, user)
 }
 
-// Create makes or brings a voice of the person's and keeps it. Nothing is
-// asked of the provider without the person's word. The recordings stay the
+// Create makes or brings a voice of the person's and keeps it: a Gemini voice
+// is made from two recordings, an ElevenLabs one cloned from a recording or
+// brought by its id, and a SpaceXSI one brought by its id. Nothing is asked of
+// the provider without the person's word. The recordings stay the
 // person's uploads, which go within the hour unless a run takes them
 // (storage.SweepUploads): framy keeps the voice, not the clips.
 func (s *Service) Create(ctx context.Context, user int64, c Create) (Voice, error) {
@@ -170,10 +201,11 @@ func (s *Service) Create(ctx context.Context, user int64, c Create) (Voice, erro
 		return Voice{}, ErrNoConsent
 	}
 	consent := jobs.Consent{By: user, At: s.cfg.Now(), Version: ConsentVersion}
-	// A custom voice of SpaceXSI's may come without a name: it has one
-	// there.
+	// A custom voice brought by ID from SpaceXSI or ElevenLabs may come
+	// without a name: it has one there.
 	name := strings.TrimSpace(c.Name)
-	if (name == "" && c.Provider != catalog.XAI) || utf8.RuneCountInString(name) > maxName {
+	needsName := c.Provider != catalog.XAI && !(c.Provider == catalog.ElevenLabs && c.Source == 0 && strings.TrimSpace(c.VoiceID) != "")
+	if (name == "" && needsName) || utf8.RuneCountInString(name) > maxName {
 		return Voice{}, &RequestError{Field: "name", Message: fmt.Sprintf("name the voice in 1 to %d characters", maxName)}
 	}
 	switch c.Provider {
@@ -181,6 +213,8 @@ func (s *Service) Create(ctx context.Context, user int64, c Create) (Voice, erro
 		return s.createGemini(ctx, user, name, c, consent)
 	case catalog.XAI:
 		return s.bringXAI(ctx, user, name, c, consent)
+	case catalog.ElevenLabs:
+		return s.createElevenLabs(ctx, user, name, c, consent)
 	}
 	return Voice{}, ErrUnsupported
 }
@@ -300,6 +334,185 @@ func (s *Service) bringXAI(ctx context.Context, user int64, name string, c Creat
 	return kept, nil
 }
 
+// elevenLabsIVCModel marks voices created by framy via ElevenLabs Instant
+// Voice Cloning so Delete removes them from ElevenLabs while voices brought by
+// voice_id stay in the person's ElevenLabs account.
+const elevenLabsIVCModel = "ivc"
+
+func (s *Service) createElevenLabs(ctx context.Context, user int64, name string, c Create, consent jobs.Consent) (Voice, error) {
+	if s.cfg.ElevenLabs == nil {
+		return Voice{}, ErrOff
+	}
+	voiceID := strings.TrimSpace(c.VoiceID)
+	switch {
+	case c.Source > 0 && voiceID != "":
+		return Voice{}, &RequestError{Field: "source", Message: "send source to clone a voice or voice_id to bring an existing one, not both"}
+	case c.Source == 0 && voiceID == "":
+		return Voice{}, &RequestError{Field: "source", Message: "send source, a clip of the voice, or voice_id, the id of an existing voice"}
+	case c.Source > 0:
+		return s.createElevenLabsIVC(ctx, user, name, c.Source, consent)
+	default:
+		return s.bringElevenLabs(ctx, user, name, voiceID, consent)
+	}
+}
+
+func (s *Service) createElevenLabsIVC(ctx context.Context, user int64, name string, sourceID int64, consent jobs.Consent) (Voice, error) {
+	if s.cfg.Sounds == nil {
+		return Voice{}, ErrOff
+	}
+	a, data, err := s.cfg.Sounds.Sound(ctx, user, sourceID, 16<<20)
+	switch {
+	case errors.Is(err, storage.ErrNotFound):
+		return Voice{}, &RequestError{Field: "source", Message: "not one of your files"}
+	case errors.Is(err, storage.ErrNotSound):
+		return Voice{}, &RequestError{Field: "source", Message: "not a sound"}
+	case errors.Is(err, storage.ErrTooBig):
+		return Voice{}, &RequestError{Field: "source", Message: "larger than 16 MiB"}
+	case err != nil:
+		return Voice{}, err
+	case a.Seconds <= 0:
+		return Voice{}, &RequestError{Field: "source", Message: "its length could not be read; send it again as WAV or MP3"}
+	}
+	var key, region string
+	var made ElevenLabsVoice
+	err = s.callRegion(ctx, user, catalog.ElevenLabs, func(ctx context.Context, k, reg string) error {
+		var err error
+		key, region = k, reg
+		made, err = s.cfg.ElevenLabs.CreateVoice(ctx, k, reg, name, data, a.ContentType, false)
+		return err
+	})
+	if err != nil {
+		return Voice{}, s.providerError(catalog.ElevenLabs, err)
+	}
+	if made.RequiresVerification {
+		// ElevenLabs made the voice but will not let it speak until it is
+		// verified: a voice that cannot run is not kept, and it is deleted
+		// from the person's account so it does not stay there unused.
+		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		if derr := s.cfg.ElevenLabs.DeleteVoice(bg, key, region, made.ID); derr != nil && !isNotFound(derr) {
+			s.log.Error("an unverified voice made at elevenlabs was kept nowhere", "provider", catalog.ElevenLabs, "error", derr)
+		}
+		return Voice{}, &ProviderError{
+			Provider: catalog.ElevenLabs,
+			Said:     "ElevenLabs requires voice verification for this recording before the voice can be used, so framy did not keep it. Use a recording of your own voice that ElevenLabs can verify, or verify the voice in ElevenLabs and bring it by its id.",
+			Err:      errors.New("elevenlabs requires voice verification"),
+		}
+	}
+	v := Voice{Provider: catalog.ElevenLabs, ProviderVoiceID: made.ID, Name: name, Model: elevenLabsIVCModel}
+	kept, err := s.store.keep(ctx, user, v, consent)
+	if err != nil {
+		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		if derr := s.cfg.ElevenLabs.DeleteVoice(bg, key, region, made.ID); derr != nil && !isNotFound(derr) {
+			s.log.Error("a voice made at elevenlabs was kept nowhere", "provider", catalog.ElevenLabs, "error", derr)
+		}
+		return Voice{}, err
+	}
+	s.log.Info("voice made", "provider", catalog.ElevenLabs, "voice", kept.ID)
+	return kept, nil
+}
+
+func (s *Service) bringElevenLabs(ctx context.Context, user int64, name, id string, consent jobs.Consent) (Voice, error) {
+	if !elevenlabs.IsVoiceID(id) {
+		return Voice{}, &RequestError{Field: "voice_id", Message: "paste the id of an ElevenLabs voice"}
+	}
+	var found ElevenLabsVoice
+	err := s.callRegion(ctx, user, catalog.ElevenLabs, func(ctx context.Context, key, region string) error {
+		var err error
+		found, err = s.cfg.ElevenLabs.GetVoice(ctx, key, region, id)
+		return err
+	})
+	switch {
+	case isNotFound(err):
+		return Voice{}, ErrElevenLabsUnknownVoice
+	case err != nil:
+		return Voice{}, s.providerError(catalog.ElevenLabs, err)
+	}
+	if name == "" {
+		name = strings.TrimSpace(found.Name)
+		if r := []rune(name); len(r) > maxName {
+			name = string(r[:maxName])
+		}
+	}
+	voiceID := found.ID
+	if voiceID == "" {
+		voiceID = id
+	}
+	if name == "" {
+		name = voiceID
+	}
+	kept, err := s.store.keep(ctx, user, Voice{Provider: catalog.ElevenLabs, ProviderVoiceID: voiceID, Name: name}, consent)
+	if err != nil {
+		return Voice{}, err
+	}
+	s.log.Info("voice brought", "provider", catalog.ElevenLabs, "voice", kept.ID)
+	return kept, nil
+}
+
+// callRegion runs call on the person's key and region at provider. It keeps
+// Keys backwards-compatible while supporting KeysRegion or keys.Service.List
+// for regional endpoints.
+func (s *Service) callRegion(ctx context.Context, user int64, provider string, call func(ctx context.Context, key, region string) error) error {
+	if s.cfg.Keys == nil {
+		return &KeyError{Provider: provider, Err: errors.New("framy keeps no keys")}
+	}
+	if kr, ok := s.cfg.Keys.(KeysRegion); ok {
+		called := false
+		err := kr.CallRegion(ctx, user, provider, func(ctx context.Context, key, region string) error {
+			called = true
+			return call(ctx, key, region)
+		})
+		var je *jobs.Error
+		if !called && errors.As(err, &je) && je.Class == jobs.Key {
+			return &KeyError{Provider: provider, Err: je.Err}
+		}
+		return err
+	}
+	var region string
+	if kl, ok := s.cfg.Keys.(interface {
+		List(ctx context.Context, userID int64) ([]keys.Connection, error)
+	}); ok {
+		if conns, err := kl.List(ctx, user); err == nil {
+			for _, c := range conns {
+				if c.Provider == provider {
+					region = c.Region
+					break
+				}
+			}
+		}
+	}
+	return s.call(ctx, user, provider, func(ctx context.Context, key string) error {
+		return call(ctx, key, region)
+	})
+}
+
+func isNotFound(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrUnknownVoice) || errors.Is(err, ErrElevenLabsUnknownVoice) {
+		return true
+	}
+	var sc interface{ StatusCode() int }
+	if errors.As(err, &sc) && sc.StatusCode() == http.StatusNotFound {
+		return true
+	}
+	var hs interface{ HTTPStatus() int }
+	if errors.As(err, &hs) && hs.HTTPStatus() == http.StatusNotFound {
+		return true
+	}
+	var nf interface{ NotFound() bool }
+	if errors.As(err, &nf) && nf.NotFound() {
+		return true
+	}
+	var inf interface{ IsNotFound() bool }
+	if errors.As(err, &inf) && inf.IsNotFound() {
+		return true
+	}
+	return false
+}
+
 // call runs call on the person's key at provider (Keys.Call). A key framy
 // may not use, or none, is a *KeyError, and call is not run.
 func (s *Service) call(ctx context.Context, user int64, provider string, call func(ctx context.Context, key string) error) error {
@@ -414,19 +627,35 @@ func keyGone(err error) bool {
 
 // drop deletes a voice at its provider, where framy made it.
 func (s *Service) drop(ctx context.Context, user int64, v Voice) error {
-	if v.Provider != catalog.Gemini {
+	switch v.Provider {
+	case catalog.Gemini:
+		if s.cfg.Gemini == nil {
+			return ErrOff
+		}
+		err := s.call(ctx, user, catalog.Gemini, func(ctx context.Context, key string) error {
+			return s.cfg.Gemini.DeleteVoice(ctx, key, v.ProviderVoiceID)
+		})
+		if err == nil || errors.Is(err, gemini.ErrNoSuchVoice) {
+			return nil
+		}
+		return s.providerError(catalog.Gemini, err)
+	case catalog.ElevenLabs:
+		if v.Model != elevenLabsIVCModel {
+			return nil
+		}
+		if s.cfg.ElevenLabs == nil {
+			return ErrOff
+		}
+		err := s.callRegion(ctx, user, catalog.ElevenLabs, func(ctx context.Context, key, region string) error {
+			return s.cfg.ElevenLabs.DeleteVoice(ctx, key, region, v.ProviderVoiceID)
+		})
+		if err == nil || isNotFound(err) {
+			return nil
+		}
+		return s.providerError(catalog.ElevenLabs, err)
+	default:
 		return nil
 	}
-	if s.cfg.Gemini == nil {
-		return ErrOff
-	}
-	err := s.call(ctx, user, catalog.Gemini, func(ctx context.Context, key string) error {
-		return s.cfg.Gemini.DeleteVoice(ctx, key, v.ProviderVoiceID)
-	})
-	if err == nil || errors.Is(err, gemini.ErrNoSuchVoice) {
-		return nil
-	}
-	return s.providerError(catalog.Gemini, err)
 }
 
 // DeleteAll deletes the voices of an account that is being deleted, at

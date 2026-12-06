@@ -26,7 +26,7 @@ import (
 //	framy <command> "<prompt>" --model <id> [--<field> <value>]...
 //	    [--field <name>=<value>]... [--ref <file>]... [--start <file>]
 //	    [--end <file>] [--source <file>] [--continue <run>[-<n>]]
-//	    [--pay auto|free|openrouter|openai|gemini|xai|alibaba] [--prompt-file <path|->]
+//	    [--pay auto|free|openrouter|openai|gemini|xai|alibaba|elevenlabs] [--prompt-file <path|->]
 //
 // A command declares the flags in its Setup with addRunFlags, ends its
 // Usage with runUsage, and its runner reads them with (*runFlags).prompt
@@ -68,7 +68,8 @@ import (
 //     whether the model takes the value is the server's to say (bad_value).
 //   - Only fields given are sent: a field left alone gets the composer's
 //     default, never a value the CLI made up.
-//   - A field that is true or false (sound, search, image_search, fast) has
+//   - A field that is true or false (sound, search, image_search, fast,
+//     speaker_boost, remove_noise, enhance_prompt) has
 //     three states: not given, --sound for true, --sound=false for false.
 //     "--sound false" is a usage error that says to write --sound=false
 //     (Main checks it for every flag that is true or false).
@@ -93,7 +94,10 @@ const maxPromptBytes = 4 * 32000
 // boolFields are the fields that are true or false, whose flag stands alone
 // for true. The flag package needs to know before it parses; GET fields
 // says the type all the same.
-var boolFields = []string{agentapi.FieldSound, agentapi.FieldSearch, agentapi.FieldImageSearch, agentapi.FieldFast}
+var boolFields = []string{
+	agentapi.FieldSound, agentapi.FieldSearch, agentapi.FieldImageSearch, agentapi.FieldFast,
+	agentapi.FieldSpeakerBoost, agentapi.FieldRemoveNoise, agentapi.FieldEnhancePrompt,
+}
 
 // runFieldNames are the fields a run has a flag for, in the order of the
 // vocabulary.
@@ -105,13 +109,21 @@ var runFieldNames = []string{
 	agentapi.FieldImageSearch, agentapi.FieldUpscale, agentapi.FieldCreativity, agentapi.FieldFast,
 	agentapi.FieldVoice, agentapi.FieldSecondVoice, agentapi.FieldLanguage, agentapi.FieldSpeed,
 	agentapi.FieldDirection,
+	agentapi.FieldStability, agentapi.FieldSimilarity, agentapi.FieldStyle, agentapi.FieldSpeakerBoost,
+	agentapi.FieldTextNorm, agentapi.FieldAudioFilter, agentapi.FieldAudioSpace, agentapi.FieldAudioBG,
+	agentapi.FieldAudioDistance, agentapi.FieldAudioReverb, agentapi.FieldAudioPan, agentapi.FieldRemoveNoise,
+	agentapi.FieldSourceLanguage, agentapi.FieldCloneStrength, agentapi.FieldKeyterms,
+	agentapi.FieldEnhancePrompt, agentapi.FieldVisualGuidance, agentapi.FieldAudioGuidance,
 }
 
 // runRoles are the roles of the inputs, in the order of the vocabulary.
 var runRoles = []string{agentapi.RoleRef, agentapi.RoleStart, agentapi.RoleEnd, agentapi.RoleSource}
 
 // payers are the values of --pay.
-var payers = []string{agentapi.PayAuto, agentapi.PayFree, agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayAlibaba}
+var payers = []string{
+	agentapi.PayAuto, agentapi.PayFree, agentapi.PayOpenRouter, agentapi.PayOpenAI,
+	agentapi.PayGemini, agentapi.PayXAI, agentapi.PayAlibaba, agentapi.PayElevenLabs,
+}
 
 // runFlags are a run's flags as parsed.
 type runFlags struct {
@@ -183,7 +195,7 @@ func addRunFlags(fs *flag.FlagSet) *runFlags {
 		fs.Var(&roleFlag{role: role, r: r, many: role == agentapi.RoleRef}, flagName(role), usage)
 	}
 	fs.Var(&r.cont, "continue", "go on from a video of yours: a `run` (812), or one result of it (812-2)")
-	fs.Var(&r.pay, "pay", "who pays, a `source`: auto, free, openrouter, openai, gemini, xai or alibaba (default: framy config's pay, auto)")
+	fs.Var(&r.pay, "pay", "who pays, a `source`: auto, free, openrouter, openai, gemini, xai, alibaba or elevenlabs (default: framy config's pay, auto)")
 	fs.Var(&r.promptFile, "prompt-file", "read the prompt from a file, or from stdin with -, instead of the argument (`path`)")
 	return r
 }

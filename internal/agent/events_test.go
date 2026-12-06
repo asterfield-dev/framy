@@ -636,3 +636,36 @@ func TestAFailedReadLosesNoRun(t *testing.T) {
 		t.Errorf("%v %v", ok, got)
 	}
 }
+
+// GET status surfaces ElevenLabs tier, capabilities and credit counts, plus
+// region when a provider connection carries one.
+func TestStatusShowsElevenLabsCapabilities(t *testing.T) {
+	w := newWorld(t)
+	w.connectWith(keys.Connection{
+		Provider: catalog.ElevenLabs,
+		Last4:    "el99",
+		Status:   keys.Valid,
+		Capabilities: &keys.Capabilities{
+			Tier: "pro", ImageVideo: true, IVC: boolp(true), CreditsUsed: 12000, CreditsLimit: 500000,
+		},
+	})
+	w.connectWith(keys.Connection{
+		Provider: catalog.Alibaba,
+		Last4:    "al88",
+		Status:   keys.Valid,
+		Region:   "intl",
+	})
+	st := status(t, w)
+	if len(st.Connections) != 2 {
+		t.Fatalf("%+v", st.Connections)
+	}
+	el := st.Connections[0]
+	if el.Provider != agentapi.PayElevenLabs || el.Capabilities == nil ||
+		el.Capabilities.Tier != "pro" || !el.Capabilities.ImageVideo || el.Capabilities.IVC == nil || !*el.Capabilities.IVC ||
+		el.Capabilities.CreditsUsed != 12000 || el.Capabilities.CreditsLimit != 500000 {
+		t.Errorf("elevenlabs connection: %+v", el)
+	}
+	if al := st.Connections[1]; al.Provider != agentapi.PayAlibaba || al.Region != "intl" || al.Capabilities != nil {
+		t.Errorf("alibaba connection: %+v", al)
+	}
+}

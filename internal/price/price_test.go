@@ -720,6 +720,12 @@ func TestEveryOfferHasAnEstimate(t *testing.T) {
 			if s := m.Traits.SourceVideo; s != nil && s.Required {
 				req.Video = &Video{Seconds: 5, Width: 1280, Height: 720}
 			}
+			if of.Kind == catalog.Speech && !slices.Contains(of.InputModalities, "text") && slices.Contains(of.InputModalities, "audio") {
+				req.Sounds, req.AudioSecs = 1, []float64{5}
+			}
+			if r := m.Traits.References; of.Kind == catalog.Video && r != nil && r.AudioSource {
+				req.Sounds, req.AudioSecs = 1, []float64{5}
+			}
 			e := Of(m, of, req)
 			if math.IsNaN(e.USD) || e.USD < 0 || e.MaxUSD < e.USD {
 				t.Errorf("%s: %+v", of.ID, e)
@@ -939,5 +945,106 @@ func TestAutoDurationIsUpToTheLongest(t *testing.T) {
 	auto, shortest, longest := at(-1), at(4), at(30)
 	if auto.Kind != UpTo || !near(auto.USD, shortest.USD) || !near(auto.MaxUSD, longest.MaxUSD) || auto.USD <= 0 {
 		t.Fatalf("auto = %+v; 4 s %v, 30 s %v", auto, shortest.USD, longest.USD)
+	}
+}
+
+// A reference sound of a video that is not driven by it (Seedance, Wan) is no
+// reason to price the clip by the sound's length: the length stays the
+// model's, and the sound is still one that cannot be priced.
+func TestAReferenceSoundDoesNotSetTheLength(t *testing.T) {
+	for _, id := range []string{"openrouter:bytedance/seedance-2.5", "openrouter:bytedance/seedance-2.0-mini", "alibaba:wan3.0-video"} {
+		m, of := offer(t, id)
+		s := catalog.Defaults(of, 0)
+		delete(s, "duration")
+		plain := Of(m, of, Request{Settings: s, Prompt: "a fox in the snow"})
+		with := Of(m, of, Request{Settings: s, Prompt: "a fox in the snow", Sounds: 1, AudioSecs: []float64{3}})
+		if with.Kind != UpTo || plain.Kind != UpTo {
+			t.Errorf("%s: kind is %s with a sound and %s without, want up_to", id, with.Kind, plain.Kind)
+		}
+		if !near(with.USD, plain.USD) || !near(with.MaxUSD, plain.MaxUSD) {
+			t.Errorf("%s: a 3 s sound moved the price from $%.4f..$%.4f to $%.4f..$%.4f", id, plain.USD, plain.MaxUSD, with.USD, with.MaxUSD)
+		}
+		if len(with.Unknown) == 0 {
+			t.Errorf("%s: the sound the run cannot price went unsaid", id)
+		}
+	}
+}
+
+// An audio-driven video (Creatify Aurora) is priced by the length of its
+// sound, and only "about": the output is taken to match it.
+func TestAuroraIsPricedBySoundAndIsAbout(t *testing.T) {
+	m, of := offer(t, "elevenlabs:creatify-aurora")
+	s := catalog.Defaults(of, 0)
+	delete(s, "duration")
+	e := Of(m, of, Request{Settings: s, Sounds: 1, AudioSecs: []float64{3.2}, Images: images(1)})
+	if e.Kind != About || len(e.Unknown) != 0 {
+		t.Errorf("Aurora with a sound: %s, unknown %v, $%.4f", e.Kind, e.Unknown, e.USD)
+	}
+	if e.Note != "reference USD equivalent; ElevenLabs bills credits" {
+		t.Errorf("note %q", e.Note)
+	}
+	if len(e.Lines) != 1 || e.Lines[0].Quantity != 4 {
+		t.Errorf("a 3.2 s sound is 4 billed seconds: lines %+v", e.Lines)
+	}
+}
+
+// Flows bill credits: a figure in dollars is a reference, never exact.
+func TestElevenLabsFlowsAreNeverExact(t *testing.T) {
+	n := 0
+	for _, m := range fixtureCatalog(t).Models {
+		for _, of := range m.Offers {
+			if of.Provider != catalog.ElevenLabs || (of.Kind != catalog.Image && of.Kind != catalog.Video) {
+				continue
+			}
+			n++
+			e := Of(m, of, Request{Settings: catalog.Defaults(of, 0), Prompt: "a fox"})
+			if e.Kind == Exact && !e.Free {
+				t.Errorf("%s is exact", of.ID)
+			}
+			if e.Kind != Unknown && e.Note == "" {
+				t.Errorf("%s has no note", of.ID)
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("no ElevenLabs flows in the catalog")
+	}
+}
+
+// A sound-in voice (Dubbing, Voice Changer, Isolator) with no file attached
+// is not free: its price is not known, and never "$0 exact". With a sound
+// the video line adds no empty row, and with a video the sound line adds none.
+func TestSoundInVoiceWithNoFileIsUnknown(t *testing.T) {
+	m, of := offer(t, "elevenlabs:eleven_multilingual_sts_v2")
+	e := Of(m, of, Request{Settings: catalog.Defaults(of, 0)})
+	if e.Kind != Unknown || !slices.Contains(e.Unknown, "the length of the sound") || e.USD != 0 {
+		t.Errorf("no file: %+v", e)
+	}
+	e = Of(m, of, Request{Settings: catalog.Defaults(of, 0), Sounds: 1})
+	if e.Kind != Unknown {
+		t.Errorf("a sound of no known length: %+v", e)
+	}
+	e = Of(m, of, Request{Settings: catalog.Defaults(of, 0), Sounds: 1, AudioSecs: []float64{10}})
+	if e.Kind != About || !near(e.USD, 10*0.002) || len(e.Lines) != 1 {
+		t.Errorf("10 s: %+v", e)
+	}
+
+	m, of = offer(t, "elevenlabs:dubbing_v2")
+	s := catalog.Defaults(of, 0)
+	e = Of(m, of, Request{Settings: s})
+	if e.Kind != Unknown {
+		t.Errorf("dubbing with no file: %+v", e)
+	}
+	e = Of(m, of, Request{Settings: s, Sounds: 1, AudioSecs: []float64{10}})
+	if e.Kind != About || len(e.Lines) != 1 || e.Lines[0].Billable != catalog.InputAudio || !near(e.USD, 10*0.0367) {
+		t.Errorf("dubbing a sound: %+v", e)
+	}
+	e = Of(m, of, Request{Settings: s, Video: &Video{Seconds: 10, Width: 1280, Height: 720}})
+	if e.Kind != About || len(e.Lines) != 1 || e.Lines[0].Billable != catalog.InputVideo || !near(e.USD, 10*0.0367) {
+		t.Errorf("dubbing a video: %+v", e)
+	}
+	e = Of(m, of, Request{Settings: s, Video: &Video{Width: 1280, Height: 720}})
+	if e.Kind != Unknown || !slices.Contains(e.Unknown, "the length of the video") {
+		t.Errorf("dubbing a video of no known length: %+v", e)
 	}
 }

@@ -566,7 +566,8 @@ func (v Vocabulary) Map(m Model, of Offer) OfferFields {
 	for i := range out.Fields {
 		if out.Fields[i].Default == nil {
 			out.Fields[i].DefaultFrom = DefaultFromProvider
-			out.Fields[i].Required = of.Kind == Speech && out.Fields[i].Param == VoiceParam && params[VoiceParam].Default == nil
+			out.Fields[i].Required = params[out.Fields[i].Param].Required ||
+				(of.Kind == Speech && out.Fields[i].Param == VoiceParam && params[VoiceParam].Default == nil)
 		}
 	}
 	// Only and Needs, in the vocabulary's words. A run cannot meet a
@@ -775,7 +776,7 @@ func (f OfferField) param(w any) any {
 func rolesOf(m Model, of Offer) []string {
 	in := InputsOf(m, of)
 	var out []string
-	if (in.Images != nil && in.Images.Refs > 0) || (in.Videos != nil && in.Videos.Role == RoleReference) || in.Audio != nil {
+	if (in.Images != nil && in.Images.Refs > 0) || (in.Videos != nil && in.Videos.Role == RoleReference) || (in.Audio != nil && in.Audio.Role == RoleReference) {
 		out = append(out, RoleRef)
 	}
 	if in.Images != nil && in.Images.Frames > 0 {
@@ -784,7 +785,7 @@ func rolesOf(m Model, of Offer) []string {
 	if in.Images != nil && in.Images.Frames > 1 {
 		out = append(out, RoleEnd)
 	}
-	if in.Videos != nil && in.Videos.Role == RoleSource {
+	if (in.Videos != nil && in.Videos.Role == RoleSource) || (in.Audio != nil && in.Audio.Role == RoleSource) {
 		out = append(out, RoleSource)
 	}
 	return out
@@ -976,11 +977,21 @@ func (v Vocabulary) Settings(m Model, of Offer, fields map[string]any, files Run
 		}
 	}
 	for _, f := range om.Fields {
-		if !f.Required || fields[f.Name] != nil || own {
+		if !f.Required || fields[f.Name] != nil || (f.Param == VoiceParam && own) {
 			continue
 		}
-		msg := fmt.Sprintf("%s needs %s: say whose voice reads the text (framy voices %s)", m.ID, flagOf(f.Name), m.ID)
-		if len(f.Values) > 0 {
+		var msg string
+		switch {
+		case f.Param == VoiceParam && (len(of.InputModalities) == 0 || slices.Contains(of.InputModalities, "text")):
+			msg = fmt.Sprintf("%s needs %s: say whose voice reads the text (framy voices %s)", m.ID, flagOf(f.Name), m.ID)
+		case f.Param == VoiceParam:
+			msg = fmt.Sprintf("%s needs %s: say which target voice to use (framy voices %s)", m.ID, flagOf(f.Name), m.ID)
+		case f.Param == LanguageParam:
+			msg = fmt.Sprintf("%s needs %s: say the target language, as a BCP 47 tag such as en or es", m.ID, flagOf(f.Name))
+		default:
+			msg = fmt.Sprintf("%s needs %s", m.ID, flagOf(f.Name))
+		}
+		if len(f.Values) > 0 && len(f.Values) <= 40 {
 			msg += "; one of " + listWords(f.Values)
 		}
 		return nil, &FieldError{Code: CodeBadValue, Field: f.Name, Allowed: f.Values, Message: msg}

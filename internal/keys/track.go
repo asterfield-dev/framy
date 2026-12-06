@@ -33,6 +33,7 @@ type recorder interface {
 	markSuccess(ctx context.Context, id string) error
 	markFailure(ctx context.Context, id string, status Status, class jobs.Class) error
 	markSent(ctx context.Context, job int64, id string) error
+	clearImageVideo(ctx context.Context, id string) error
 }
 
 type tracked struct {
@@ -85,12 +86,20 @@ func (t *tracked) Poll(ctx context.Context, j jobs.Job) (jobs.Outcome, error) {
 // run. An error of call that is no *jobs.Error, such as a voice the
 // provider does not know, says nothing of the key and is written nowhere.
 func (s *Service) Call(ctx context.Context, user int64, provider string, call func(ctx context.Context, key string) error) error {
+	return s.CallRegion(ctx, user, provider, func(ctx context.Context, key, _ string) error {
+		return call(ctx, key)
+	})
+}
+
+// CallRegion is Call, also passing the stored server region for regional
+// providers (ElevenLabs isolated data residency).
+func (s *Service) CallRegion(ctx context.Context, user int64, provider string, call func(ctx context.Context, key, region string) error) error {
 	ctx, u := withUse(ctx)
-	key, err := s.ReadKey(ctx, user, provider)
+	key, region, err := s.ReadKeyAndRegion(ctx, user, provider)
 	if err != nil {
 		return err
 	}
-	err = call(ctx, key)
+	err = call(ctx, key, region)
 	var pe *jobs.Error
 	if err == nil || errors.As(err, &pe) {
 		t := &tracked{rec: s, log: s.log}
@@ -158,6 +167,14 @@ func (t *tracked) report(ctx context.Context, u *use, j jobs.Job, err error) {
 			t.log.Warn("connection status not saved", "connection", id, "provider", j.Provider, "error", e)
 		}
 		return
+	}
+	var pr planRestrictor
+	if errors.As(err, &pr) && pr.ClearsImageVideo() {
+		// The plan has no Image & Video flows: the key is fine, so its status
+		// stays and only the capability closes.
+		if e := t.rec.clearImageVideo(ctx, id); e != nil {
+			t.log.Warn("connection capabilities not saved", "connection", id, "provider", j.Provider, "error", e)
+		}
 	}
 	status, class := statusOf(j.Provider, err)
 	if !keyRelated(class) && status == "" {

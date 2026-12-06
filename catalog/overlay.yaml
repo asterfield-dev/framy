@@ -49,10 +49,12 @@ families:
   grok-video: {name: Grok Imagine Video}
   hailuo: {name: Hailuo}
   seedance: {name: Seedance}
+  aurora: {name: Creatify Aurora}
   wan: {name: Wan}
   happyhorse: {name: HappyHorse}
   # Voices.
   eleven: {name: Eleven}
+  eleven-sts: {name: Eleven Voice Changer}
   gemini-tts: {name: Gemini TTS}
   mai-voice: {name: MAI-Voice}
   fish-s: {name: Fish Audio, default: fish-audio/s3-pro}
@@ -64,7 +66,7 @@ families:
   minimax-speech: {name: MiniMax Speech}
 
 # The tiers of a family's variants, least first.
-tiers: [mini, lite, turbo, klein, fast, flash, flare, medium, std, plus, flex, large, quality, sunburst, pro, max]
+tiers: [mini, lite, turbo, klein, fast, flash, flare, medium, en, std, plus, flex, large, quality, sunburst, pro, max]
 
 # What the picker suggests first, best first: an image, an image from more
 # than five photos, a video, a video made from an attached one, and a voice.
@@ -169,7 +171,7 @@ models:
   # shutdown day for it (deprecations page, 1 December 2026), so no deprecated.
   openai/gpt-image-2.6-sunburst:
     family: {id: gpt-image, gen: "2.6", tier: sunburst, label: 2.6 Sunburst}
-    offers: [openai:gpt-image-2.6-sunburst]
+    offers: [openai:gpt-image-2.6-sunburst, elevenlabs:gpt-image-2.6-sunburst]
     featured: true
     effort: {parameter: quality, values: [low, medium, high, xhigh, max]}
     # complexity is a pass-through of OpenAI's route on OpenRouter
@@ -185,7 +187,7 @@ models:
 
   openai/gpt-image-2.6-flare:
     family: {id: gpt-image, gen: "2.6", tier: flare, label: 2.6 Flare}
-    offers: [openai:gpt-image-2.6-flare]
+    offers: [openai:gpt-image-2.6-flare, elevenlabs:gpt-image-2.6-flare]
     featured: true
     effort: {parameter: quality, values: [low, medium, high, xhigh, max]}
     # complexity is a pass-through of OpenAI's route on OpenRouter
@@ -201,7 +203,7 @@ models:
 
   openai/gpt-image-2.5-sunburst:
     family: {id: gpt-image, gen: "2.5", tier: sunburst, label: 2.5 Sunburst}
-    offers: [openai:gpt-image-2.5-sunburst]
+    offers: [openai:gpt-image-2.5-sunburst, elevenlabs:gpt-image-2.5-sunburst]
     effort: {parameter: quality, values: [low, medium, high, xhigh, max]}
     price:
       openai_tokens: {low: 16, medium: 24, high: 48, xhigh: 64, max: 96}
@@ -209,7 +211,7 @@ models:
 
   openai/gpt-image-2.5-flare:
     family: {id: gpt-image, gen: "2.5", tier: flare, label: 2.5 Flare}
-    offers: [openai:gpt-image-2.5-flare]
+    offers: [openai:gpt-image-2.5-flare, elevenlabs:gpt-image-2.5-flare]
     effort: {parameter: quality, values: [low, medium, high, xhigh, max]}
     price:
       openai_tokens: {low: 16, medium: 24, high: 48, xhigh: 64, max: 96}
@@ -225,7 +227,7 @@ models:
   openai/gpt-image-2:
     family: {id: gpt-image, gen: "2", tier: std, label: "2"}
     deprecated: {shuts_down: "2027-02-10", successor: openai/gpt-image-2.6-sunburst}
-    offers: [openai:gpt-image-2]
+    offers: [openai:gpt-image-2, elevenlabs:gpt-image-2]
     price:
       openai_tokens: {low: 16, medium: 48, high: 96}
       openai_input_patches: 1536
@@ -269,7 +271,7 @@ models:
     name: Nano Banana 2
     family: {id: nano-banana, gen: "2", tier: flash, label: "2"}
     deprecated: {successor: google/gemini-nano-banana-2.1}
-    offers: [gemini:gemini-3.1-flash-image]
+    offers: [gemini:gemini-3.1-flash-image, elevenlabs:gemini-3.1-flash-image]
     effort: {parameter: thinking_level, values: [minimal, high]}
     # Video-to-image on the direct offer: one clip beside the prompt, sent
     # inline. Google names no length; 60 s is framy's own bound, so the
@@ -288,7 +290,7 @@ models:
   google/gemini-3.1-flash-lite-image:
     name: Nano Banana 2 Lite
     family: {id: nano-banana, gen: "2", tier: lite, label: 2 Lite}
-    offers: [gemini:gemini-3.1-flash-lite-image]
+    offers: [gemini:gemini-3.1-flash-lite-image, elevenlabs:gemini-3.1-flash-lite-image]
     effort: {parameter: thinking_level, values: [minimal, high]}
     # Video-to-image on the direct offer: one clip beside the prompt, sent
     # inline. Google names no length; 60 s is framy's own bound, so the
@@ -307,7 +309,7 @@ models:
   google/gemini-3-pro-image:
     name: Nano Banana Pro
     family: {id: nano-banana, gen: "1", tier: pro, label: Pro}
-    offers: [gemini:gemini-3-pro-image]
+    offers: [gemini:gemini-3-pro-image, elevenlabs:gemini-3-pro-image]
     featured: true
     price:
       tokens:
@@ -453,6 +455,7 @@ models:
   # megapixel at every aspect ratio and 2K about four, so 2K is that line.
   bytedance-seed/seedream-5-0-pro:
     family: {id: seedream, gen: "5", tier: pro, label: 5.0 Pro}
+    offers: [elevenlabs:bytedance-seedream-5-pro]
     featured: true
     references: {image: 10}
     price:
@@ -574,6 +577,7 @@ models:
     references: {image: 10}
   bytedance-seed/seedream-5-0-lite:
     family: {id: seedream, gen: "5", tier: lite, label: 5.0 Lite}
+    offers: [elevenlabs:bytedance-seedream-5-lite]
   bytedance-seed/seedream-4.5:
     family: {id: seedream, gen: "4.5", tier: std, label: "4.5"}
   # SpaceXSI's own offer adds 1.5K and sends every picture of the run as a
@@ -653,6 +657,7 @@ models:
 
   google/veo-3.1:
     family: {id: veo, gen: "3.1", tier: std, label: "3.1"}
+    offers: [elevenlabs:veo-3.1-generate-001]
     featured: true
     references: {image: 3, image_durations: [8]}
     faces: adults
@@ -661,6 +666,7 @@ models:
 
   google/veo-3.1-fast:
     family: {id: veo, gen: "3.1", tier: fast, label: 3.1 Fast}
+    offers: [elevenlabs:veo-3.1-fast-generate-001]
     featured: true
     references: {image: 3, image_durations: [8]}
     faces: adults
@@ -686,6 +692,7 @@ models:
   # as 3 s on 2.0 Mini (internal/price, clipFrames).
   bytedance/seedance-2.0:
     family: {id: seedance, gen: "2", tier: std, label: "2.0", keep: "makes 4K, which 2.5 does not through OpenRouter"}
+    offers: [elevenlabs:bytedance-seedance-v2]
     featured: true
     faces: rejected
     references:
@@ -703,6 +710,7 @@ models:
 
   bytedance/seedance-2.5:
     family: {id: seedance, gen: "2.5", tier: std, label: "2.5"}
+    offers: [elevenlabs:bytedance-seedance-v2.5]
     featured: true
     faces: rejected
     references:
@@ -741,6 +749,7 @@ models:
 
   bytedance/seedance-2.0-fast:
     family: {id: seedance, gen: "2", tier: fast, label: 2.0 Fast}
+    offers: [elevenlabs:bytedance-seedance-v2-fast]
     faces: rejected
     references:
       image: 9
@@ -756,6 +765,7 @@ models:
 
   bytedance/seedance-2.0-mini:
     family: {id: seedance, gen: "2", tier: mini, label: 2.0 Mini}
+    offers: [elevenlabs:bytedance-seedance-v2-mini]
     faces: rejected
     references:
       image: 9
@@ -1041,24 +1051,29 @@ models:
   # 29), but for the English ones.
   elevenlabs/eleven-v4:
     family: {id: eleven, gen: "4", tier: std, label: v4}
+    offers: [elevenlabs:eleven_v4]
     speaking:
       languages: [af, am, ar, as, ast, az, be, bg, bn, bs, ca, ceb, ckb, cs, cy, da, de, el, en, es, et, fa, ff, fi, fil, fr, gl, gu, ha, he, hi, hr, hu, hy, id, is, it, ja, jv, ka, kam, kk, kn, ko, ky, lb, lg, ln, lo, lt, lv, mi, mk, ml, mn, mr, ms, mt, my, nb, ne, nl, oc, or, pa, pl, ps, pt, ro, ru, sd, sk, sl, sn, so, sr, sv, sw, ta, te, tg, th, tr, uk, ur, uz, vi, wo, yue, zh, zu]
       language_from: setting
       max_chars: 10000
   elevenlabs/eleven-v4-turbo:
     family: {id: eleven, gen: "4", tier: turbo, label: v4 Turbo}
+    offers: [elevenlabs:eleven_v4_turbo]
     speaking:
       languages: [af, am, ar, as, ast, az, be, bg, bn, bs, ca, ceb, ckb, cs, cy, da, de, el, en, es, et, fa, ff, fi, fil, fr, gl, gu, ha, he, hi, hr, hu, hy, id, is, it, ja, jv, ka, kam, kk, kn, ko, ky, lb, lg, ln, lo, lt, lv, mi, mk, ml, mn, mr, ms, mt, my, nb, ne, nl, oc, or, pa, pl, ps, pt, ro, ru, sd, sk, sl, sn, so, sr, sv, sw, ta, te, tg, th, tr, uk, ur, uz, vi, wo, yue, zh, zu]
       language_from: setting
       max_chars: 10000
   elevenlabs/eleven-flash-v2.5:
     family: {id: eleven, gen: "2.5", tier: flash, label: Flash v2.5}
+    offers: [elevenlabs:eleven_flash_v2_5]
     speaking: {language_from: setting, max_chars: 40000}
   elevenlabs/eleven-flash-v2:
     family: {id: eleven, gen: "2", tier: flash, label: Flash v2, keep: "English only, and the one ElevenLabs model that reads phoneme tags"}
+    offers: [elevenlabs:eleven_flash_v2]
     speaking: {languages: [en], language_from: text, max_chars: 30000}
   elevenlabs/eleven-v3:
     family: {id: eleven, gen: "3", tier: std, label: v3}
+    offers: [elevenlabs:eleven_v3]
     speaking: {language_from: setting, max_chars: 5000}
   elevenlabs/eleven-v3-conversational:
     family: {id: eleven, gen: "3", tier: turbo, label: v3 Conversational}
@@ -1066,7 +1081,93 @@ models:
   # language_code is ignored by Multilingual v2.
   elevenlabs/eleven-multilingual-v2:
     family: {id: eleven, gen: "2", tier: std, label: Multilingual v2}
+    offers: [elevenlabs:eleven_multilingual_v2]
     speaking: {language_from: text, max_chars: 10000}
+
+  # ElevenLabs direct audio tools (voice changer, voice isolator, dubbing)
+  # live under speech alongside text-to-speech. max_seconds is capped at 60 s
+  # to match the server's media.DefaultMaxSeconds limit.
+  elevenlabs/voice-changer:
+    name: Eleven Voice Changer
+    maker: ElevenLabs
+    family: {id: eleven-sts, gen: "2", tier: std, label: Multilingual v2}
+    offers: [elevenlabs:eleven_multilingual_sts_v2]
+    featured: true
+    references:
+      audio: 1
+      audio_required: true
+      audio_source: true
+      audio_clip: {max_seconds: 60, max_mb: 50}
+
+  elevenlabs/voice-changer-en:
+    name: Eleven Voice Changer English
+    maker: ElevenLabs
+    family: {id: eleven-sts, gen: "2", tier: en, label: English v2, keep: "English-only speech-to-speech"}
+    offers: [elevenlabs:eleven_english_sts_v2]
+    references:
+      audio: 1
+      audio_required: true
+      audio_source: true
+      audio_clip: {max_seconds: 60, max_mb: 50}
+    speaking: {languages: [en]}
+
+  elevenlabs/voice-isolator:
+    name: Eleven Voice Isolator
+    maker: ElevenLabs
+    offers: [elevenlabs:audio-isolation]
+    featured: true
+    references:
+      audio: 1
+      audio_required: true
+      audio_source: true
+      audio_clip: {max_seconds: 60, max_mb: 50}
+
+  # Dubbing v2 translates an audio or video clip across 90+ languages and
+  # always outputs dubbed audio (FLAC), even when given a video clip.
+  elevenlabs/dubbing:
+    name: Eleven Dubbing v2
+    maker: ElevenLabs
+    offers: [elevenlabs:dubbing_v2]
+    featured: true
+    source_video: {max_seconds: 60, max_mib: 200}
+    references:
+      audio: 1
+      audio_source: true
+      audio_clip: {max_seconds: 60, max_mb: 50}
+      files_min: 1
+      files: 1
+    speaking:
+      languages: [af, ak, sq, am, ar, hy, as, az, eu, be, bn, bs, bg, my, ca, ceb, zh, hr, cs, da, nl, en, et, fil, fi, fr, gl, ka, de, el, gu, ha, he, hi, hu, is, ig, id, ga, it, ja, jv, kn, kk, km, ko, ku, ky, lo, lv, ln, lt, lb, mk, ms, ml, mt, mi, mr, mn, ne, nb, or, ps, fa, pl, pt, pa, ro, ru, sr, sd, si, sk, sl, so, es, sw, sv, ta, te, th, tr, uk, ur, uz, vi, cy, wo, xh, yo, zu]
+      language_from: setting
+
+  # Creatify Aurora lip-sync video models (ElevenLabs Pro+ Flows): output
+  # length is driven by the --source audio clip rather than model-picked.
+  creatify/aurora-2:
+    name: Creatify Aurora 2.0
+    maker: Creatify
+    family: {id: aurora, gen: "2", tier: std, label: "2.0"}
+    offers: [elevenlabs:creatify-aurora-2]
+    featured: true
+    references:
+      image: 1
+      image_required: true
+      audio: 1
+      audio_required: true
+      audio_source: true
+      audio_clip: {max_seconds: 60, max_mb: 25}
+
+  creatify/aurora:
+    name: Creatify Aurora
+    maker: Creatify
+    family: {id: aurora, gen: "1", tier: std, label: "1.0", keep: "Adjustable visual and audio guidance controls"}
+    offers: [elevenlabs:creatify-aurora]
+    references:
+      image: 1
+      image_required: true
+      audio: 1
+      audio_required: true
+      audio_source: true
+      audio_clip: {max_seconds: 60, max_mb: 25}
   # On ElevenLabs' list of deprecated models with no shutdown day; Flash is
   # "functionally equivalent" at the same price.
   elevenlabs/eleven-turbo-v2.5:

@@ -319,7 +319,8 @@ func (a *API) quoteOne(r *http.Request, user int64, rd quoteReads, it quoteItem)
 		wrong = checkGIF(offer, settings)
 	}
 	if wrong == nil {
-		wrong = checkSpeech(m, offer, it.Prompt, settings, it.CustomVoice != 0)
+		own := it.CustomVoice != 0 || ((len(inputs) > 0 || len(it.Files) > 0) && !isAudioSource(m))
+		wrong = checkSpeech(m, offer, it.Prompt, settings, own)
 	}
 	if wrong == nil {
 		wrong = checkInputs(m, offer, count)
@@ -336,7 +337,7 @@ func (a *API) quoteOne(r *http.Request, user int64, rd quoteReads, it quoteItem)
 	case missing:
 		out.refusal = newError(http.StatusUnprocessableEntity, codeUnknownInput, "an input is not one of your files")
 	case it.Pay == payKey:
-		out.refusal = checkConnection(rd.conns, offer.Provider)
+		out.refusal = checkConnectionFor(rd.conns, offer)
 	case !isFree:
 		out.refusal = a.notFree(ctx, m, offer.ID)
 	case a.cfg.Allowance != nil:
@@ -398,6 +399,7 @@ func addFiles(req *price.Request, m catalog.Model, files []fileMeta) {
 			req.Clips = append(req.Clips, f.Seconds)
 		case strings.HasPrefix(f.ContentType, "audio/"):
 			req.Sounds++
+			req.AudioSecs = append(req.AudioSecs, f.Seconds)
 		}
 	}
 }

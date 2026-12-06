@@ -2,7 +2,7 @@
 // the quote gets what the browser read of them, the upload happens on the
 // press. A clip means video: the composer turns to it and to a model that
 // takes one.
-import { S, M, clips, needsCut, inSlot, placeFiles, settleSlots, refuses, misfit, holdLinks, freeLinks } from "./state.js";
+import { S, M, clips, needsCut, UPLOAD_MAX_S, inSlot, placeFiles, settleSlots, refuses, misfit, holdLinks, freeLinks, inputsOf, payOf } from "./state.js";
 import { C, takesVideo, refVideo } from "./catalog.js";
 import { act, render, setModel } from "./composer.js";
 import { toast } from "./ui.js";
@@ -142,8 +142,8 @@ async function addNow(list, slot) {
   if (list.length > room) toast(t("files.too_many", { n: MAX_FILES }));
   const got = [];
   for (const file of list.slice(0, Math.max(0, room))) {
-    // A voice takes a sound alone, the voice to clone: a photo or a clip dropped there is refused.
-    if (S.kind === "speech" && !slot && !looksLikeSound(file)) { toast(t("files.sound_type")); continue; }
+    // A voice takes a sound alone (the voice to clone, or what a tool works on), and a clip where the model dubs one: a photo dropped there is refused.
+    if (S.kind === "speech" && !slot && !looksLikeSound(file) && !(looksLikeClip(file) && inputsOf(M(), payOf(M())).videos)) { toast(t(looksLikeClip(file) ? "files.clip_no" : "files.sound_type")); continue; }
     if (looksLikeClip(file)) {
       if (!clipTypeOk(file)) { toast(t("files.clip_type")); continue; }
       if (file.size > MAX_CLIP) { toast(t("files.clip_big", { n: 512 })); continue; }
@@ -171,7 +171,7 @@ async function addNow(list, slot) {
   if (over.length) { toast(t("files.too_many", { n: MAX_FILES })); for (const f of over) if (f.url?.startsWith("blob:")) URL.revokeObjectURL(f.url); }
   if (!got.length) return;
   const clip0 = got.find((f) => f.kind === "video"), snd0 = got.some((f) => f.kind === "audio"), kind0 = S.kind;
-  // Files put to a voice are its own: the voice to clone, and nothing of the other kinds.
+  // Files put to a voice are its own: the voice to clone or what a tool works on, and nothing of the other kinds.
   if (S.kind === "speech" && !slot) for (const f of got) f.voice = true;
   act(() => {
     if (slot) {
@@ -179,8 +179,8 @@ async function addNow(list, slot) {
       S.kind = "video";
       if (frame) for (const f of inSlot(slot)) removeFile(f, false);
       for (const f of got) f.slot = f.kind === "audio" ? "ref" : slot;
-    } else if (snd0 && !clip0 && S.kind === "speech") {
-      // A sound on a voice is the voice to clone (docs/design.md, Cloning): the voice stays.
+    } else if (S.kind === "speech") {
+      // A sound on a voice is the voice to clone (docs/design.md, Cloning), or what a tool works on, a clip what Dubbing dubs: the voice stays.
     } else if (clip0 || snd0) {
       // A sound is a video's reference.
       if (clip0) toClip();
@@ -194,6 +194,8 @@ async function addNow(list, slot) {
     render();
   });
   if (S.kind !== kind0) window.dispatchEvent(new CustomEvent("framy:kind", { detail: S.kind }));
+  // A voice tool's clip is not cut: one past the minute the server takes up is refused where it is put.
+  if (clip0 && S.kind === "speech") { if (clip0.secs > UPLOAD_MAX_S + 0.005) toast(t("files.voice_long", { n: UPLOAD_MAX_S })); return; }
   // A clip longer than the model takes: the editor opens on it.
   if (clip0 && needsCut()) setTimeout(openCut, motion() ? 420 : 0);
 }

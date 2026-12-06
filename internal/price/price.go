@@ -70,9 +70,10 @@ type Request struct {
 	// Clips are the seconds of every clip the run takes, the first one
 	// included. Empty means Video is the only one.
 	Clips []float64
-	// Sounds is how many reference sounds the run takes. No rate names
-	// them and no bill with one has been seen, so they make it "about".
-	Sounds int
+	// Sounds is how many reference sounds the run takes. AudioSecs holds the
+	// length in seconds of each attached sound, where known.
+	Sounds    int
+	AudioSecs []float64
 	// Now decides whether a free variant still runs and which of a
 	// hand-written offer's dated rates is in force; time.Now when zero.
 	Now time.Time
@@ -216,7 +217,8 @@ type calc struct {
 	// (speechSeconds): About when it is read from the text, a guess that
 	// errs long rather than a bound, and UpTo when it is the most the
 	// model makes.
-	length Kind
+	length      Kind
+	pricedAudio bool
 }
 
 func route(m catalog.Model, of catalog.Offer, r catalog.Route, req Request) Estimate {
@@ -234,12 +236,20 @@ func route(m catalog.Model, of catalog.Offer, r catalog.Route, req Request) Esti
 	}
 	c.prices(withUnlisted(r.Prices, c.hints.Unlisted))
 	c.skus(r.SKUs)
-	if req.Sounds > 0 {
+	if req.Sounds > 0 && !c.pricedAudio {
 		c.cannot("the reference sounds")
+	}
+	if of.Provider == catalog.ElevenLabs && (of.Kind == catalog.Image || of.Kind == catalog.Video) {
+		// Flows bill credits, not dollars: the figure is a USD equivalent of
+		// the credits, never an exact price.
+		c.about()
 	}
 	e := Estimate{Offer: of.ID, Route: r.Provider, Kind: c.kind, Unknown: c.unknown, Lines: c.lines}
 	if c.hints.From != "" && e.Kind != Unknown {
 		e.Kind, e.Note = From, c.hints.From
+	}
+	if of.Provider == catalog.ElevenLabs && (of.Kind == catalog.Image || of.Kind == catalog.Video) && e.Note == "" {
+		e.Note = "reference USD equivalent; ElevenLabs bills credits"
 	}
 	if len(e.Unknown) > 0 && e.Kind == Exact {
 		e.Kind = About
@@ -385,6 +395,17 @@ func (c *calc) seconds() (lo, hi float64, ok bool) {
 	}
 	if s := c.m.Traits.SourceVideo; s != nil && s.KeepsLength && v != nil {
 		return v.Seconds, v.Seconds, true
+	}
+	if r := c.m.Traits.References; c.of.Kind == catalog.Video && r != nil && r.AudioSource && len(c.req.AudioSecs) > 0 && c.req.AudioSecs[0] > 0 {
+		// An audio-driven video model (Creatify Aurora lip-sync): the output
+		// is taken to match the driving audio's length, billed per whole
+		// second. The match is an assumption, not a promise, so the price is
+		// "about". Other video models take a sound as a reference and are not
+		// priced by its length.
+		c.pricedAudio = true
+		c.about()
+		s := math.Ceil(c.req.AudioSecs[0])
+		return s, s, true
 	}
 	if l := c.m.Traits.PicksLength; l != nil {
 		hi := float64(l.Max)

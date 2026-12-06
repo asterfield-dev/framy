@@ -45,7 +45,7 @@ fields:
     flag: --res
     kinds: [image, video]
     type: enum
-    meaning: The level of detail. 512, 768, 1K, 1.5K, 2K or 4K for a picture, 360p to 4K for a video.
+    meaning: The level of detail. 512, 768, 1K, 1.5K, 2K, 3K or 4K for a picture, 360p to 4K for a video.
     params:
       - resolution
       - {param: size, part: res, unless: [aspect_ratio, resolution]}
@@ -111,8 +111,8 @@ fields:
     flag: --format
     kinds: [image, speech]
     type: enum
-    values: [png, jpeg, webp, svg, gif, mp3, wav]
-    meaning: The file type of the result. A voice comes as mp3 or wav, as the model makes it.
+    values: [png, jpeg, webp, svg, gif, mp3, wav, opus]
+    meaning: The file type of the result. A voice comes as mp3, wav or opus, as the model makes it.
     params: [output_format, response_format]
 
   - name: compression
@@ -155,7 +155,7 @@ fields:
 
   - name: seed
     flag: --seed
-    kinds: [image, video]
+    kinds: [image, video, speech]
     type: integer
     min: 0
     max: 2147483647
@@ -252,6 +252,138 @@ fields:
     meaning: How to say the text, in words, such as whispered urgently.
     params: [instructions]
 
+  - name: stability
+    flag: --stability
+    kinds: [speech]
+    type: range
+    meaning: How steady the voice stays from 0 (more expressive and varied) to 1 (more consistent and even).
+    params: [stability]
+
+  - name: similarity
+    flag: --similarity
+    kinds: [speech]
+    type: range
+    meaning: How closely the speech sticks to the original voice, from 0 to 1.
+    params: [similarity_boost]
+
+  - name: style
+    flag: --style
+    kinds: [speech]
+    type: range
+    meaning: How strongly the speaker's style is exaggerated, from 0 (off) to 1 (strong).
+    params: [style]
+
+  - name: speaker_boost
+    flag: --speaker-boost
+    kinds: [speech]
+    type: boolean
+    meaning: Boost similarity to the original speaker at a small latency cost.
+    params: [use_speaker_boost]
+
+  - name: text_norm
+    flag: --text-norm
+    kinds: [speech]
+    type: enum
+    values: [auto, on, off]
+    meaning: "Whether numbers, dates and abbreviations are spelled out as words: auto, on or off."
+    params: [apply_text_normalization]
+
+  - name: audio_filter
+    flag: --audio-filter
+    kinds: [speech]
+    type: enum
+    values: [none, old_radio, robot, cheap_microphone, phone, low_quality_phone, bright_phone]
+    meaning: Post-processing filter applied to the voice at no extra cost, such as phone or old_radio.
+    params: [audio_filter]
+
+  - name: audio_space
+    flag: --audio-space
+    kinds: [speech]
+    type: enum
+    values: [none, small_room, big_room, hall, tunnel, street, valley, forest]
+    meaning: Reverb space placed around the voice at no extra cost, such as small_room or hall.
+    params: [audio_space]
+
+  - name: audio_bg
+    flag: --audio-bg
+    kinds: [speech]
+    type: enum
+    values: [none, call_center, cafe, city, keyboard]
+    meaning: Ambient background sound mixed under the voice at no extra cost, such as cafe or city.
+    params: [audio_bg]
+
+  - name: audio_distance
+    flag: --audio-distance
+    kinds: [speech]
+    type: range
+    meaning: Perceived distance from the microphone, from 0 (close) to 1 (far).
+    params: [audio_distance]
+
+  - name: audio_reverb
+    flag: --audio-reverb
+    kinds: [speech]
+    type: range
+    meaning: How much of the voice feeds the chosen reverb space, from 0 (dry) to 1 (full).
+    params: [audio_reverb]
+
+  - name: audio_pan
+    flag: --audio-pan
+    kinds: [speech]
+    type: range
+    meaning: Stereo position of the voice from -1 (hard left) through 0 (center) to 1 (hard right).
+    params: [audio_pan]
+
+  - name: remove_noise
+    flag: --remove-noise
+    kinds: [speech]
+    type: boolean
+    meaning: Clean background noise from the input audio before changing the voice.
+    params: [remove_background_noise]
+
+  - name: source_language
+    flag: --source-language
+    kinds: [speech]
+    type: text
+    meaning: Source language of the audio or video to dub, as a BCP 47 tag. Leave empty to detect it automatically.
+    params: [source_language]
+
+  - name: clone_strength
+    flag: --clone-strength
+    kinds: [speech]
+    type: integer
+    min: 0
+    max: 10
+    meaning: How closely dubbed speakers keep the original voices, from 0 (freer delivery) to 10 (closest match).
+    params: [cloning_strength]
+
+  - name: keyterms
+    flag: --keyterms
+    kinds: [speech]
+    type: text
+    meaning: Comma-separated names, brands or terms to bias dubbing transcription and translation toward.
+    params: [keyterms]
+
+  - name: enhance_prompt
+    flag: --enhance-prompt
+    kinds: [video]
+    type: boolean
+    meaning: Let the provider expand the prompt for richer motion and detail.
+    params: [enhance_prompt]
+
+  - name: visual_guidance
+    flag: --visual-guidance
+    kinds: [video]
+    type: range
+    meaning: How closely lip-sync video follows visual conditioning, from 0 to 5.
+    params: [guidance_scale]
+
+  - name: audio_guidance
+    flag: --audio-guidance
+    kinds: [video]
+    type: range
+    meaning: How strongly lip-sync mouth movement follows the driving audio, from 0 to 5.
+    params: [audio_guidance_scale]
+
 roles:
   - name: ref
     flag: --ref
@@ -273,8 +405,8 @@ roles:
 
   - name: source
     flag: --source
-    media: [video]
-    meaning: The video the model edits or upscales.
+    media: [video, audio]
+    meaning: The video or sound the model edits, upscales, transforms, isolates, dubs or lip-syncs to.
 
 # Parameters of shown offers that are mapped to nothing on purpose: the card
 # lists them under unmapped and the sync does not log them.

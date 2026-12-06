@@ -249,6 +249,7 @@ func InsteadOf(models []catalog.Model, s State) (in Instead, ok bool) {
 	for _, f := range s.Inputs {
 		if strings.HasPrefix(f.ContentType, "audio/") {
 			req.Sounds++
+			req.AudioSecs = append(req.AudioSecs, f.Seconds)
 		}
 	}
 	return Instead{Model: m, Offer: m.Offers[k], Estimate: price.Of(m, m.Offers[k], req)}, true

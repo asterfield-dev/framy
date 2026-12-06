@@ -57,9 +57,12 @@ func (s statusOut) writeText(w io.Writer) {
 			left := "the provider does not say what is left"
 			if k.LeftUSD != nil {
 				left = usd(*k.LeftUSD) + " left"
+			} else if k.Capabilities != nil && k.Capabilities.CreditsLimit > 0 {
+				rem := max(k.Capabilities.CreditsLimit-k.Capabilities.CreditsUsed, 0)
+				left = fmt.Sprintf("%d of %d credits left", rem, k.Capabilities.CreditsLimit)
 			}
-			fmt.Fprintf(w, "%-10s ...%s  %s  spent %s, %s in 30 days, %s\n",
-				k.Provider, k.Last4, k.Status, usd(k.SpentUSD), usd(k.Spent30d), left)
+			fmt.Fprintf(w, "%-10s ...%s  %s  spent %s, %s in 30 days, %s%s\n",
+				k.Provider, k.Last4, k.Status, usd(k.SpentUSD), usd(k.Spent30d), left, connectionExtra(k))
 		}
 	}
 	files := "files not counted on this server"
@@ -67,6 +70,32 @@ func (s statusOut) writeText(w io.Writer) {
 		files = fmt.Sprintf("files %d (%s)", *s.Files, bytesText(*s.Bytes))
 	}
 	fmt.Fprintf(w, "\n%s; a run without --pay is paid by %s\n", files, orDefault(s.Pay, agentapi.PayAuto))
+}
+
+func connectionExtra(k agentapi.Connection) string {
+	var parts []string
+	if k.Region != "" {
+		parts = append(parts, k.Region)
+	}
+	if c := k.Capabilities; c != nil {
+		if c.Tier != "" {
+			parts = append(parts, "tier "+c.Tier)
+		}
+		switch {
+		case c.ImageVideo:
+			parts = append(parts, "image & video")
+		case c.Tier != "":
+			// A scoped key reads no plan, so no tier says nothing of access.
+			parts = append(parts, "speech only")
+		}
+		if c.IVC != nil && *c.IVC {
+			parts = append(parts, "IVC")
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(parts, ", ") + ")"
 }
 
 func meterText(m *agentapi.Meter) string {

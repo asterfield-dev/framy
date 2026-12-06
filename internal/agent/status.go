@@ -49,10 +49,20 @@ func (a *API) status(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, c := range acct.Connections {
 		sp := acct.Spent[c.Provider]
-		out.Connections = append(out.Connections, agentapi.Connection{
-			Provider: c.Provider, Last4: c.Last4, Status: string(c.Status),
+		conn := agentapi.Connection{
+			Provider: c.Provider, Region: c.Region, Last4: c.Last4, Status: string(c.Status),
 			SpentUSD: dollars(sp.USD), Spent30d: dollars(sp.Last30DaysUSD), LeftUSD: a.leftOn(ctx, user, c),
-		})
+		}
+		if c.Capabilities != nil {
+			conn.Capabilities = &agentapi.Capabilities{
+				Tier:         c.Capabilities.Tier,
+				ImageVideo:   c.Capabilities.ImageVideo,
+				IVC:          c.Capabilities.IVC,
+				CreditsUsed:  c.Capabilities.CreditsUsed,
+				CreditsLimit: c.Capabilities.CreditsLimit,
+			}
+		}
+		out.Connections = append(out.Connections, conn)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

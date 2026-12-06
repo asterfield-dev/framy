@@ -102,6 +102,9 @@ func TestThinkingModeAndComplexityPassThrough(t *testing.T) {
 
 	m = modelByID(t, snap, "openai/gpt-image-2.6-flare")
 	for _, of := range m.Offers {
+		if of.Provider == ElevenLabs {
+			continue
+		}
 		planning, ok := v.Map(m, of).Field("planning")
 		if !ok || planning.Param != "complexity" {
 			t.Fatalf("%s planning = %+v", of.ID, planning)

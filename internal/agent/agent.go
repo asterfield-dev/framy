@@ -221,6 +221,41 @@ type payer struct {
 	usage    *free.Usage
 }
 
+// allows reports whether the person can see and run offers of provider and
+// kind: ElevenLabs image and video offers require an ElevenLabs key with Pro+
+// Image & Video access (keys.AllowsProvider).
+func (p payer) allows(provider string, kind catalog.Kind) bool {
+	if !catalog.NeedsImageVideo(provider, kind) {
+		return true
+	}
+	if len(p.conns) == 0 {
+		return false
+	}
+	conns := make([]keys.Connection, 0, len(p.conns))
+	for _, c := range p.conns {
+		conns = append(conns, c)
+	}
+	return keys.AllowsProvider(conns, provider, kind)
+}
+
+// has reports whether the person has a connection of the provider.
+func (p payer) has(provider string) bool {
+	_, ok := p.conns[provider]
+	return ok
+}
+
+// needsPlan is the refusal of a run on an ElevenLabs image or video offer the
+// person's key does not open: no_connection when they have no ElevenLabs key,
+// paid_plan_required when they have one without Image & Video access.
+func (p payer) needsPlan() *refusal {
+	if !p.has(catalog.ElevenLabs) {
+		return newRefusal(http.StatusPaymentRequired, agentapi.ErrNoConnection,
+			"connect an ElevenLabs key (Pro plan or above with Image & Video access) first")
+	}
+	return newRefusal(http.StatusForbidden, agentapi.ErrPaidPlanRequired,
+		"ElevenLabs Image & Video requires a Pro plan or above with Image & Video permission on your key; upgrade and press Check in settings")
+}
+
 // payerOf reads the person's connections and meters, for nobody none.
 func (a *API) payerOf(ctx context.Context, userID int64) (payer, error) {
 	p := payer{signedIn: userID != 0, conns: map[string]keys.Connection{}}
@@ -276,8 +311,8 @@ func (a *API) card(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	vw := c.lookup(id)
-	if vw == nil {
+	raw := c.lookup(id)
+	if raw == nil {
 		writeJSON(w, http.StatusNotFound, &agentapi.Error{Code: agentapi.ErrUnknownModel,
 			Message: "no model has the id or short id " + id + "; framy models lists them"})
 		return
@@ -285,6 +320,12 @@ func (a *API) card(w http.ResponseWriter, r *http.Request) {
 	p, err := a.payerOf(ctx, a.person(r))
 	if err != nil {
 		a.internal(w, r, err)
+		return
+	}
+	vw := raw.forPayer(p)
+	if vw == nil {
+		writeJSON(w, http.StatusNotFound, &agentapi.Error{Code: agentapi.ErrUnknownModel,
+			Message: raw.m.ID + " requires an ElevenLabs Pro plan or above with Image & Video permission on your key"})
 		return
 	}
 	writeJSON(w, http.StatusOK, vw.cardFor(p, c.typical))

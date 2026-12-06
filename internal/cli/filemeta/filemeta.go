@@ -163,6 +163,12 @@ func sniff(head []byte, path string) string {
 		}
 		return "video/quicktime"
 	}
+	if ct == "application/ogg" {
+		if ext == ".opus" {
+			return "audio/opus"
+		}
+		return "audio/ogg"
+	}
 	if ct == "application/octet-stream" {
 		if byExt, ok := extTypes[ext]; ok {
 			return byExt
@@ -172,11 +178,13 @@ func sniff(head []byte, path string) string {
 }
 
 // extTypes name the files the sniffer cannot tell by their bytes: an MP3
-// without an ID3 tag, a FLAC, a raw AAC.
+// without an ID3 tag, a FLAC, a raw AAC, an Ogg or Opus recording.
 var extTypes = map[string]string{
 	".mp3":  "audio/mpeg",
 	".aac":  "audio/aac",
 	".flac": "audio/flac",
+	".ogg":  "audio/ogg",
+	".opus": "audio/opus",
 	".mkv":  "video/x-matroska",
 }
 

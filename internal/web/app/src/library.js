@@ -380,9 +380,10 @@ function tile(j) {
   return a;
 }
 function cover(j) {
-  const res = outsOf(j)[0], vid = j.kind === "video";
+  const res = outsOf(j)[0], movie = !!res?.content_type?.startsWith("video/"), vid = j.kind === "video" || movie;
   // A voice's tile: a still wave, its voice, and its length where framy knows it; the viewer plays it.
-  if (j.status === "done" && res && j.kind === "speech") {
+  // A voice tool that gave a video (Dubbing of a clip) is a video's tile.
+  if (j.status === "done" && res && j.kind === "speech" && !movie) {
     const m = C.byId[j.model], v = j.settings?.voice;
     return h("span", { class: "cover voice" }, h("span", { class: "vwave still", "aria-hidden": "true" }, waveBars(j.id, 24)),
       h("span", { class: "c" }, ic("speech"), v != null ? h("b", {}, m ? voiceOf(m, v) : String(v)) : null, res.url ? null : h("small", {}, t("lib.gone"))),
@@ -694,13 +695,14 @@ function nav() {
 
 function ratioOf(j) {
   const r = outsOf(j)[V.i] || outsOf(j)[0];
-  if (j.kind === "speech") return VOICE_RATIO;
+  const movie = !!r?.content_type?.startsWith("video/");
+  if (j.kind === "speech" && !movie) return VOICE_RATIO;
   if (r?.width && r?.height) return r.width / r.height;
   const s = j.settings || {};
   if (s.size && /x/.test(s.size)) return ratioNum(ratioOfSize(s.size));
   if (s.aspect_ratio && s.aspect_ratio !== "auto") return ratioNum(s.aspect_ratio);
   const f = j.inputs?.[0];
-  return f?.width && f?.height ? f.width / f.height : j.kind === "video" ? 16 / 9 : 1;
+  return f?.width && f?.height ? f.width / f.height : j.kind === "video" || movie ? 16 / 9 : 1;
 }
 // A voice on its way keeps its wave while the viewer is drawn again for it, so the wave never restarts.
 let waiting = null;

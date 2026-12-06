@@ -376,6 +376,51 @@ func TestACloneNeedsTheWordBeforeAnythingGoesUp(t *testing.T) {
 	}
 }
 
+func TestAVoiceToolRunsWithSourceAndNoPrompt(t *testing.T) {
+	v := newVoiceFake(t)
+	v.signIn()
+	v.f.cat.fields.Fields = append(v.f.cat.fields.Fields,
+		agentapi.FieldDef{Name: agentapi.FieldStability, Flag: "--stability", Kinds: []string{"speech"}, Type: "range", Meaning: "Voice consistency."},
+		agentapi.FieldDef{Name: agentapi.FieldRemoveNoise, Flag: "--remove-noise", Kinds: []string{"speech"}, Type: "boolean", Meaning: "Remove background noise."},
+	)
+	const vcModel = "elevenlabs/voice-changer"
+	v.f.cat.add(&agentapi.Card{
+		ModelInfo: agentapi.ModelInfo{ID: vcModel, ShortID: "voice-changer", Kind: "speech", Name: "Voice Changer", Maker: "ElevenLabs",
+			Price: &agentapi.Estimate{Kind: agentapi.EstimateExact, USD: 0.01, MaxUSD: 0.01, Shown: 0.01, Label: "$0.01"}, CardVersion: "vc-1"},
+		Pay:      []agentapi.PaySource{{Source: agentapi.PayElevenLabs, Offer: "elevenlabs:eleven_multilingual_sts_v2", Connected: true, Last4: "el99", Status: "valid"}},
+		Speaking: &agentapi.CardSpeaking{MaxChars: 0},
+		Inputs:   []agentapi.CardInput{{Role: agentapi.RoleSource, Media: "audio", Min: 1, Max: 1}},
+		Fields: []agentapi.CardField{
+			{Name: agentapi.FieldVoice, Type: "enum", Values: []any{"adam"}, Required: true},
+			{Name: agentapi.FieldStability, Type: "range", DefaultFrom: "provider"},
+			{Name: agentapi.FieldRemoveNoise, Type: "boolean", DefaultFrom: "provider"},
+		},
+		Example: "framy speech --model voice-changer --source sound.mp3 --voice adam",
+	}, true)
+	v.inspect("voice-changer")
+
+	wav := filepath.Join(t.TempDir(), "in.wav")
+	if err := os.WriteFile(wav, tinyWAV(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var dry agentapi.DryRun
+	v.run("speech", "--model", "voice-changer", "--source", wav, "--voice", "adam", "--stability", "0.6", "--remove-noise", "--pay", "elevenlabs", "--dry-run").data(t, &dry)
+	q := v.lastQuote(t)
+	if q.Prompt != "" || q.Pay != agentapi.PayElevenLabs || q.Fields[agentapi.FieldStability] != 0.6 || q.Fields[agentapi.FieldRemoveNoise] != true ||
+		len(q.Inputs) != 1 || q.Inputs[0].Role != agentapi.RoleSource {
+		t.Errorf("quote %+v", q)
+	}
+
+	// Text output of framy model and framy voices omits "at most 0 characters".
+	v.term = true
+	if r := v.run("model", "voice-changer"); r.code != 0 || strings.Contains(r.stdout, "at most 0 characters") {
+		t.Errorf("model text: exit %d\n%s", r.code, r.stdout)
+	}
+	if r := v.run("voices", "voice-changer"); r.code != 0 || strings.Contains(r.stdout, "at most 0 characters") {
+		t.Errorf("voices text: exit %d\n%s", r.code, r.stdout)
+	}
+}
+
 // tinyWAV is a tenth of a second of silence, 8 kHz mono.
 func tinyWAV() []byte {
 	data := make([]byte, 1600)

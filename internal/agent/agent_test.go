@@ -183,8 +183,11 @@ func TestEveryCard(t *testing.T) {
 	if len(cv.views) < 60 {
 		t.Fatalf("%d cards", len(cv.views))
 	}
-	for _, vw := range cv.views {
-		c := vw.cardFor(payer{conns: map[string]keys.Connection{}}, nil)
+	pro := payer{conns: map[string]keys.Connection{
+		catalog.ElevenLabs: {Provider: catalog.ElevenLabs, Status: keys.Valid, Capabilities: &keys.Capabilities{Tier: "pro", ImageVideo: true, IVC: boolp(true)}},
+	}}
+	checkView := func(vw *view, p payer) {
+		c := vw.cardFor(p, nil)
 		if !hexVersion.MatchString(c.CardVersion) || !strings.HasPrefix(c.Example, "framy "+c.Kind+" ") || len(c.Pay) == 0 {
 			t.Errorf("%s: version %q, example %q, pay %v", c.ID, c.CardVersion, c.Example, c.Pay)
 		}
@@ -220,6 +223,16 @@ func TestEveryCard(t *testing.T) {
 		var s agentapi.ModelSummary
 		if err := json.Unmarshal(b, &s); err != nil || s.ID != c.ID {
 			t.Errorf("%s: the card does not read as a summary: %v", c.ID, err)
+		}
+	}
+	for _, vw := range cv.views {
+		p := payer{conns: map[string]keys.Connection{}}
+		if vw.gatedOnly {
+			p = pro
+		}
+		checkView(vw, p)
+		if vw.gated != nil {
+			checkView(vw.gated, pro)
 		}
 	}
 }
@@ -507,7 +520,7 @@ func TestMetaAndFields(t *testing.T) {
 	}
 	var f agentapi.Fields
 	h.decode("fields", false, &f)
-	if len(f.Fields) != 25 || len(f.Roles) != 4 {
+	if len(f.Fields) != 43 || len(f.Roles) != 4 {
 		t.Fatalf("%d fields, %d roles", len(f.Fields), len(f.Roles))
 	}
 	for _, d := range f.Fields {
@@ -539,6 +552,10 @@ func TestTheVocabularyIsTheContracts(t *testing.T) {
 		agentapi.FieldGIFFrames, agentapi.FieldGIFFrameMS, agentapi.FieldSound, agentapi.FieldSeed, agentapi.FieldAvoid,
 		agentapi.FieldSearch, agentapi.FieldImageSearch, agentapi.FieldUpscale, agentapi.FieldCreativity, agentapi.FieldFast,
 		agentapi.FieldVoice, agentapi.FieldSecondVoice, agentapi.FieldLanguage, agentapi.FieldSpeed, agentapi.FieldDirection,
+		agentapi.FieldStability, agentapi.FieldSimilarity, agentapi.FieldStyle, agentapi.FieldSpeakerBoost, agentapi.FieldTextNorm,
+		agentapi.FieldAudioFilter, agentapi.FieldAudioSpace, agentapi.FieldAudioBG, agentapi.FieldAudioDistance,
+		agentapi.FieldAudioReverb, agentapi.FieldAudioPan, agentapi.FieldRemoveNoise, agentapi.FieldSourceLanguage,
+		agentapi.FieldCloneStrength, agentapi.FieldKeyterms, agentapi.FieldEnhancePrompt, agentapi.FieldVisualGuidance, agentapi.FieldAudioGuidance,
 	}
 	if !slices.Equal(fields, want) {
 		t.Fatalf("fields %v, the contract's %v", fields, want)
@@ -725,3 +742,85 @@ func TestAFailedEndpointsReadKeepsTheCard(t *testing.T) {
 		t.Errorf("a first sync with the read failed keeps --avoid")
 	}
 }
+
+// ElevenLabs image and video offers require a Pro+ key with Image & Video
+// permission: gated-only models (Creatify Aurora) are hidden from the list and
+// return 404 on GET models without it, and shared models (Veo 3.1) omit the
+// ElevenLabs offer until the person connects a qualifying key.
+func TestElevenLabsImageVideoGating(t *testing.T) {
+	freeEL := keys.Connection{
+		Provider:     catalog.ElevenLabs,
+		Last4:        "fr11",
+		Status:       keys.Valid,
+		Capabilities: &keys.Capabilities{Tier: "free", ImageVideo: false, IVC: boolp(false)},
+	}
+	proEL := keys.Connection{
+		Provider:     catalog.ElevenLabs,
+		Last4:        "pr11",
+		Status:       keys.Valid,
+		Capabilities: &keys.Capabilities{Tier: "pro", ImageVideo: true, IVC: boolp(true), CreditsUsed: 5000, CreditsLimit: 500000},
+	}
+	has := func(list []agentapi.ModelSummary, id string) bool {
+		return slices.ContainsFunc(list, func(s agentapi.ModelSummary) bool { return s.ID == id })
+	}
+	hasSource := func(pay []agentapi.PaySource, src string) bool {
+		return slices.ContainsFunc(pay, func(s agentapi.PaySource) bool { return s.Source == src })
+	}
+
+	for _, tc := range []struct {
+		name     string
+		conns    fakeKeys
+		signedIn bool
+		wantGate bool
+	}{
+		{"unauthenticated", nil, false, false},
+		{"free elevenlabs key", fakeKeys{freeEL}, true, false},
+		{"pro elevenlabs key", fakeKeys{proEL}, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, Config{Keys: tc.conns})
+			var all agentapi.Models
+			h.decode("models", tc.signedIn, &all)
+			// ElevenLabs speech models are always visible.
+			for _, id := range []string{"elevenlabs/eleven-v4", "elevenlabs/voice-changer", "elevenlabs/voice-isolator", "elevenlabs/dubbing"} {
+				if !has(all.Models, id) {
+					t.Errorf("list missing speech model %s", id)
+				}
+			}
+			// Gated-only video models appear only for Pro+ Image & Video.
+			for _, id := range []string{"creatify/aurora", "creatify/aurora-2"} {
+				if has(all.Models, id) != tc.wantGate {
+					t.Errorf("list has %s = %v, want %v", id, has(all.Models, id), tc.wantGate)
+				}
+			}
+			// GET models/creatify/aurora-2 returns 404 without Pro+, 200 with Pro+.
+			code, body := h.get("models/creatify/aurora-2", tc.signedIn)
+			if tc.wantGate {
+				if code != http.StatusOK {
+					t.Fatalf("GET creatify/aurora-2 = %d %s", code, body)
+				}
+				var c agentapi.Card
+				if err := json.Unmarshal(body, &c); err != nil || c.Payable == nil || !*c.Payable {
+					t.Fatalf("aurora-2 card: %v %+v", err, c.Payable)
+				}
+			} else {
+				var e agentapi.Error
+				if code != http.StatusNotFound || json.Unmarshal(body, &e) != nil || e.Code != agentapi.ErrUnknownModel || !strings.Contains(e.Message, "Pro") {
+					t.Fatalf("GET creatify/aurora-2 without Pro = %d %s", code, body)
+				}
+			}
+			// Shared model Veo 3.1 includes elevenlabs pay source only for Pro+.
+			var veo agentapi.Card
+			h.decode("models/google/veo-3.1", tc.signedIn, &veo)
+			if hasSource(veo.Pay, agentapi.PayElevenLabs) != tc.wantGate {
+				t.Errorf("veo pay sources has elevenlabs = %v, want %v: %+v", hasSource(veo.Pay, agentapi.PayElevenLabs), tc.wantGate, veo.Pay)
+			}
+			hasEnhance := slices.ContainsFunc(veo.Fields, func(f agentapi.CardField) bool { return f.Name == agentapi.FieldEnhancePrompt })
+			if hasEnhance != tc.wantGate {
+				t.Errorf("veo fields has enhance_prompt = %v, want %v", hasEnhance, tc.wantGate)
+			}
+		})
+	}
+}
+
+func boolp(b bool) *bool { return &b }

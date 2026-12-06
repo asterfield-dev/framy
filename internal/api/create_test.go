@@ -626,7 +626,7 @@ func TestTheFilesOfARunAreChecked(t *testing.T) {
 	}
 	calls := r.queue.calls()
 	for name, tc := range map[string]struct{ offer, extra, want string }{
-		"two photos to one frame":    {grok, `"inputs":[60,61]`, "at most 1 images"},
+		"two photos to one frame":    {grok, `"inputs":[60,61]`, "at most 1 image,"},
 		"ten references":             {heygenOff, `"inputs":[60,61,62,63,64,65,66,67,68,69]`, "at most 9 images"},
 		"a frame and two references": {heygenOff, `"inputs":[60,61,62],"settings":{"frame_images":["first_frame"]}`, "do not go together"},
 	} {

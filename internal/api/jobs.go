@@ -236,7 +236,7 @@ func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *con
 			}
 			conns.read = true
 		}
-		if aerr := checkConnection(conns.list, offer.Provider); aerr != nil {
+		if aerr := checkConnectionFor(conns.list, offer); aerr != nil {
 			return prepared{}, aerr, nil
 		}
 	}
@@ -270,7 +270,7 @@ func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *con
 	// one cloned from a clip) gets no voice of the model's by default: the
 	// providers refuse one beside it, and voiceOf refuses one the request
 	// named.
-	own := ownVoice(offer, req, inputs)
+	own := ownVoice(m, offer, req, inputs)
 	if !isFree {
 		named := map[string]bool{}
 		for _, name := range voiceSettings {
@@ -297,7 +297,7 @@ func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *con
 	if req.Surface == string(jobs.MiniApp) {
 		p.n.Surface = jobs.MiniApp
 	}
-	if aerr := a.voiceOf(r, user, req, offer, inputs, &p.n); aerr != nil {
+	if aerr := a.voiceOf(r, user, req, m, offer, inputs, &p.n); aerr != nil {
 		return prepared{}, aerr, nil
 	}
 	estimate := p.priceWith(settings)
@@ -500,6 +500,20 @@ func checkConnection(conns []keys.Connection, provider string) *apiError {
 	return newError(http.StatusPaymentRequired, codeNoConnection, "connect a key for this provider, or run on the free allowance").with("provider", provider)
 }
 
+// checkConnectionFor checks the connection for provider and enforces plan or
+// key capability gating for offers that require it (ElevenLabs Pro+ Image &
+// Video Flows).
+func checkConnectionFor(conns []keys.Connection, offer catalog.Offer) *apiError {
+	if e := checkConnection(conns, offer.Provider); e != nil {
+		return e
+	}
+	if catalog.NeedsImageVideo(offer.Provider, offer.Kind) && !keys.AllowsProvider(conns, offer.Provider, offer.Kind) {
+		return newError(http.StatusUnprocessableEntity, codePaidPlanRequired,
+			"ElevenLabs image and video models require a Pro plan or above with Image & Video access on your key").with("provider", offer.Provider)
+	}
+	return nil
+}
+
 // quote picks the currency of the price and the rate to show it with. The
 // person's own choice comes first, then the country Cloudflare saw, but only
 // when the request came through the trusted proxy: anyone else could send
@@ -554,6 +568,7 @@ func priceRequest(m catalog.Model, prompt string, settings map[string]any, input
 			req.Clips = append(req.Clips, in.Seconds)
 		case strings.HasPrefix(in.ContentType, "audio/"):
 			req.Sounds++
+			req.AudioSecs = append(req.AudioSecs, in.Seconds)
 		case !strings.HasPrefix(in.ContentType, "image/"):
 		case req.Frames < frames:
 			req.Frames++
@@ -670,13 +685,22 @@ func checkGIF(offer catalog.Offer, settings map[string]any) *apiError {
 // voice of the person's, one they keep or one cloned from a clip (own,
 // ownVoice), needs none of the model's.
 func checkSpeech(m catalog.Model, offer catalog.Offer, prompt string, settings map[string]any, own bool) *apiError {
-	if limit := catalog.TextLimit(m, offer); limit > 0 && utf8.RuneCountInString(prompt) > limit {
-		return badRequest("prompt", fmt.Sprintf("%s takes a text of up to %d characters", offer.ID, limit)).with("limit", limit)
+	takesText := len(offer.InputModalities) == 0 || slices.Contains(offer.InputModalities, "text")
+	if !takesText && strings.TrimSpace(prompt) != "" {
+		// A voice tool (voice changer, isolator, dubbing) works on a clip and
+		// reads no text: a prompt would be dropped without a word, and the
+		// person would think it had been used.
+		return newError(http.StatusUnprocessableEntity, codeBadRequest, offer.ID+" takes no text, only the files it works on").with("field", "prompt")
 	}
-	if _, takes := offer.Params[catalog.SecondVoiceParam]; takes {
-		if v, set := settings[catalog.SecondVoiceParam]; set && v != nil && v != "" {
-			if err := gemini.Dialogue(prompt); err != nil {
-				return badRequest("prompt", "with a second voice the text is a dialogue of two speakers: "+err.Error())
+	if takesText {
+		if limit := catalog.TextLimit(m, offer); limit > 0 && utf8.RuneCountInString(prompt) > limit {
+			return badRequest("prompt", fmt.Sprintf("%s takes a text of up to %d characters", offer.ID, limit)).with("limit", limit)
+		}
+		if _, takes := offer.Params[catalog.SecondVoiceParam]; takes {
+			if v, set := settings[catalog.SecondVoiceParam]; set && v != nil && v != "" {
+				if err := gemini.Dialogue(prompt); err != nil {
+					return badRequest("prompt", "with a second voice the text is a dialogue of two speakers: "+err.Error())
+				}
 			}
 		}
 	}

@@ -43,7 +43,9 @@ var extensions = map[string]string{
 	"audio/mp4":       ".m4a",
 	"audio/wav":       ".wav",
 	"audio/x-wav":     ".wav",
+	"audio/wave":      ".wav",
 	"audio/ogg":       ".ogg",
+	"audio/opus":      ".opus",
 	"audio/flac":      ".flac",
 	"audio/aac":       ".aac",
 }

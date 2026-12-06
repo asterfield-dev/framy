@@ -38,6 +38,8 @@ func speechLine(billable, unit string) bool {
 		catalog.InputText + "/" + catalog.UnitCharacterCJK2,
 		catalog.InputText + "/" + catalog.UnitByte,
 		catalog.InputText + "/" + catalog.UnitToken,
+		catalog.InputAudio + "/" + catalog.UnitSecond,
+		catalog.InputVideo + "/" + catalog.UnitSecond,
 		catalog.OutputAudio + "/" + catalog.UnitSecond,
 		catalog.OutputAudio + "/" + catalog.UnitToken:
 		return true
@@ -87,6 +89,47 @@ func (c *calc) speechQuantity(billable, unit string) (lo, hi float64, ok bool) {
 			c.about()
 		}
 		return t, t, true
+	case catalog.InputAudio + "/" + catalog.UnitSecond:
+		c.pricedAudio = true
+		var s float64
+		for _, sec := range c.req.AudioSecs {
+			if sec > 0 {
+				s += sec
+			}
+		}
+		if s == 0 {
+			if c.req.Video != nil || len(c.req.Clips) > 0 {
+				// A video is attached (Dubbing): the input_video line prices
+				// it, and the unused modality adds no $0 line.
+				return 0, 0, true
+			}
+			// A sound with no length yet is not free: it is not known.
+			c.outputUnknown("the length of the sound")
+			return 0, 0, false
+		}
+		c.about()
+		return math.Ceil(s), math.Ceil(s), true
+	case catalog.InputVideo + "/" + catalog.UnitSecond:
+		var s float64
+		if len(c.req.Clips) > 0 {
+			for _, sec := range c.req.Clips {
+				if sec > 0 {
+					s += sec
+				}
+			}
+		} else if c.req.Video != nil && c.req.Video.Seconds > 0 {
+			s = c.req.Video.Seconds
+		}
+		if s == 0 {
+			if c.req.Video != nil || len(c.req.Clips) > 0 {
+				c.outputUnknown("the length of the video")
+				return 0, 0, false
+			}
+			// No video: a sound run (Dubbing of audio) leaves this line out.
+			return 0, 0, true
+		}
+		c.about()
+		return math.Ceil(s), math.Ceil(s), true
 	case catalog.OutputAudio + "/" + catalog.UnitSecond:
 		s, ok := c.speechSeconds()
 		return s, s, ok

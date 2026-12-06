@@ -175,7 +175,7 @@ func Runs(v catalog.Vocabulary, m catalog.Model, of catalog.Offer) []Case {
 	for _, r := range om.Roles {
 		switch r {
 		case catalog.RoleRef:
-			if in.Images != nil && in.Images.Refs > 0 && !slices.ContainsFunc(base, func(f catalog.RunFile) bool { return f.Role == catalog.RoleStart }) {
+			if in.Images != nil && in.Images.Refs > 0 && !slices.ContainsFunc(base, func(f catalog.RunFile) bool { return f.Role == catalog.RoleStart || f.Media == "image" }) {
 				if in.Images.NeedsAudio && in.Audio != nil {
 					// HeyGen's scene goes with a sound of the voice.
 					out = append(out, with("ref image", nil, role(Sound, r), role(Picture, r)))
@@ -186,7 +186,7 @@ func Runs(v catalog.Vocabulary, m catalog.Model, of catalog.Offer) []Case {
 			if in.Videos != nil && in.Videos.Role == catalog.RoleReference && !hasFrame(base) {
 				out = append(out, with("ref video", nil, role(Clip, r)))
 			}
-			if in.Audio != nil && !hasFrame(base) {
+			if in.Audio != nil && in.Audio.Role == catalog.RoleReference && !hasFrame(base) {
 				out = append(out, with("ref audio", nil, role(Sound, r)))
 			}
 		case catalog.RoleStart:
@@ -201,7 +201,11 @@ func Runs(v catalog.Vocabulary, m catalog.Model, of catalog.Offer) []Case {
 			}
 		case catalog.RoleSource:
 			if !slices.ContainsFunc(base, func(f catalog.RunFile) bool { return f.Role == catalog.RoleSource }) {
-				out = append(out, with("source", nil, role(Clip, r)))
+				if in.Videos != nil && in.Videos.Role == catalog.RoleSource {
+					out = append(out, with("source", nil, role(Clip, r)))
+				} else if in.Audio != nil && in.Audio.Role == catalog.RoleSource {
+					out = append(out, with("source", nil, role(Sound, r)))
+				}
 			}
 		}
 	}

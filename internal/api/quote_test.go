@@ -621,3 +621,60 @@ func TestTheCatalogTellsThePickerWhereEachModelGoes(t *testing.T) {
 		t.Errorf("recommend = %v", rec)
 	}
 }
+
+func TestElevenLabsImageVideoGatingAndAudioPricing(t *testing.T) {
+	r := quoteRig(t)
+	const elImg = "elevenlabs:gpt-image-2"
+	const elChanger = "elevenlabs:eleven_multilingual_sts_v2"
+	r.store.offers[elImg] = image(elImg, catalog.ElevenLabs)
+	r.store.offers[elChanger] = catalog.Model{
+		ID: "elevenlabs/voice-changer", Kind: catalog.Speech, Name: "Eleven Voice Changer",
+		Traits: catalog.Traits{References: &catalog.References{Audio: 1, AudioRequired: true, AudioSource: true}},
+		Offers: []catalog.Offer{{
+			ID: elChanger, ModelID: "elevenlabs/voice-changer", Provider: catalog.ElevenLabs,
+			ProviderModelID: "eleven_multilingual_sts_v2", Kind: catalog.Speech,
+			InputModalities: []string{"audio"},
+			Params:          map[string]catalog.Param{"voice": {Type: catalog.Text}},
+			Routes:          []catalog.Route{{Prices: []catalog.Price{{Billable: catalog.InputAudio, Unit: catalog.UnitSecond, CostUSD: 0.002}}}},
+		}},
+	}
+	// Connected ElevenLabs key without Pro+ Image & Video Flows access.
+	r.conns.list = []keys.Connection{{Provider: catalog.ElevenLabs, Status: keys.Valid, Capabilities: &keys.Capabilities{Tier: "creator", ImageVideo: false}}}
+
+	// Quote refuses ElevenLabs image offer with 422 paid_plan_required.
+	m := jsonOf(t, r.post(alice, "/api/quote", "", `{"items":[{"offer":"`+elImg+`","pay":"key","prompt":"a fox"}]}`))
+	ref, _ := m["items"].([]any)[0].(map[string]any)["refusal"].(map[string]any)
+	if ref == nil || ref["status"] != 422.0 || ref["error"] != "paid_plan_required" {
+		t.Fatalf("quote without ImageVideo = %v", m)
+	}
+
+	// Audio file seconds in quote populate AudioSecs and compute 10 * 0.002 = $0.02.
+	m = jsonOf(t, r.post(alice, "/api/quote", "", `{"items":[{"offer":"`+elChanger+`","pay":"key","prompt":"","settings":{"voice":"JBFqnCBsd6RMkjVDRZzb"},"files":[{"content_type":"audio/mpeg","bytes":50000,"seconds":10}]}]}`))
+	it := m["items"].([]any)[0].(map[string]any)
+	if it["refusal"] != nil {
+		t.Fatalf("changer quote refusal = %v", it["refusal"])
+	}
+	est, _ := it["estimate"].(map[string]any)
+	if est == nil || est["usd"] != 0.02 {
+		t.Fatalf("changer estimate = %v, want usd=0.02", est)
+	}
+
+	// With no file yet its length is not known: the quote says so, and is not
+	// "$0 exact".
+	m = jsonOf(t, r.post(alice, "/api/quote", "", `{"items":[{"offer":"`+elChanger+`","pay":"key","prompt":"","settings":{"voice":"JBFqnCBsd6RMkjVDRZzb"}}]}`))
+	if est, _ := m["items"].([]any)[0].(map[string]any)["estimate"].(map[string]any); est == nil || est["kind"] != "unknown" {
+		t.Fatalf("changer with no file = %v, want kind unknown", est)
+	}
+
+	// With Pro+ ImageVideo capability, ElevenLabs image quote succeeds, in
+	// credits' dollar equivalent, never as an exact price.
+	r.conns.list = []keys.Connection{{Provider: catalog.ElevenLabs, Status: keys.Valid, Capabilities: &keys.Capabilities{Tier: "pro", ImageVideo: true}}}
+	m = jsonOf(t, r.post(alice, "/api/quote", "", `{"items":[{"offer":"`+elImg+`","pay":"key","prompt":"a fox"}]}`))
+	it = m["items"].([]any)[0].(map[string]any)
+	if it["refusal"] != nil {
+		t.Fatalf("quote with ImageVideo refusal = %v", it["refusal"])
+	}
+	if est, _ := it["estimate"].(map[string]any); est == nil || est["kind"] == "exact" {
+		t.Errorf("a Flows estimate is %v, never exact", est)
+	}
+}
