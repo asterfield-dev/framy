@@ -91,7 +91,40 @@ func Needed(m Model, of Offer) []RunFile {
 		}
 		clips(v, SampleClip, role)
 	}
-	clips(in.Audio, SampleSound, RoleRef)
+	if a := in.Audio; a != nil {
+		role := RoleRef
+		if a.Role == RoleSource {
+			role = RoleSource
+		}
+		clips(a, SampleSound, role)
+	}
+	// A model that needs at least one file of any kind it takes (Dubbing: an
+	// audio or a video clip) gets a sample sound when no single kind has Min > 0.
+	for len(out) < in.FilesMin {
+		if a := in.Audio; a != nil {
+			f := SampleSound
+			f.Role = RoleRef
+			if a.Role == RoleSource {
+				f.Role = RoleSource
+			}
+			if a.Secs != nil {
+				f.Seconds = within(f.Seconds, a.Secs.Min, a.Secs.Max)
+			}
+			out = append(out, f)
+		} else if v := in.Videos; v != nil {
+			f := SampleClip
+			f.Role = RoleRef
+			if v.Role == RoleSource {
+				f.Role = RoleSource
+			}
+			if v.Secs != nil {
+				f.Seconds = within(f.Seconds, v.Secs.Min, v.Secs.Max)
+			}
+			out = append(out, f)
+		} else {
+			break
+		}
+	}
 	return out
 }
 
@@ -375,9 +408,27 @@ func (v Vocabulary) files(m Model, of Offer, files []RunFile, out *Resolved) (ma
 			case "video":
 				ok = in.Videos != nil && in.Videos.Role == RoleReference
 			case "audio":
-				ok = in.Audio != nil
+				ok = in.Audio != nil && in.Audio.Role == RoleReference
 			}
 			if !ok {
+				if f.Media == "audio" && in.Audio != nil && in.Audio.Role == RoleSource {
+					return nil, wrong(f.Role, fmt.Sprintf("%s takes audio as --source, not --ref", m.ID))
+				}
+				return nil, wrong(f.Role, fmt.Sprintf("%s takes no %s as %s", m.ID, f.Media, flagOf(f.Role)))
+			}
+		}
+		if f.Role == RoleSource {
+			ok := false
+			switch f.Media {
+			case "video":
+				ok = in.Videos != nil && in.Videos.Role == RoleSource
+			case "audio":
+				ok = in.Audio != nil && in.Audio.Role == RoleSource
+			}
+			if !ok {
+				if f.Media == "audio" && in.Audio != nil && in.Audio.Role == RoleSource {
+					return nil, wrong(f.Role, fmt.Sprintf("%s takes audio as --source, not --ref", m.ID))
+				}
 				return nil, wrong(f.Role, fmt.Sprintf("%s takes no %s as %s", m.ID, f.Media, flagOf(f.Role)))
 			}
 		}

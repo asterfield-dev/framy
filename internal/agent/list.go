@@ -106,8 +106,9 @@ type line struct {
 // sorted.
 func list(c *catalogView, p payer, f filter) agentapi.Models {
 	var lines []line
-	for _, vw := range c.views {
-		if vw.m.Traits.FastOf != "" {
+	for _, raw := range c.views {
+		vw := raw.forPayer(p)
+		if vw == nil || vw.m.Traits.FastOf != "" {
 			continue
 		}
 		s := agentapi.ModelSummary{

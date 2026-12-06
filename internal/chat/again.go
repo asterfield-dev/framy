@@ -200,6 +200,7 @@ var billing = map[string]string{
 	catalog.Gemini:     "https://console.cloud.google.com/billing",
 	catalog.XAI:        "https://console.x.ai",
 	catalog.Alibaba:    "https://modelstudio.console.alibabacloud.com/ap-southeast-1/subscription/token-plan/personal",
+	catalog.ElevenLabs: "https://elevenlabs.io/app/subscription",
 }
 
 // runProvider is the provider of the run's offer: "openrouter" of

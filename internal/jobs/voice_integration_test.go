@@ -80,6 +80,19 @@ func sound(t *testing.T, pool *pgxpool.Pool, user int64) int64 {
 	return id
 }
 
+// fileOf is a file of the person's of a type, such as a video to dub.
+func fileOf(t *testing.T, pool *pgxpool.Pool, user int64, contentType string) int64 {
+	t.Helper()
+	var id int64
+	err := pool.QueryRow(context.Background(), `
+		INSERT INTO framy.asset (user_id, kind, object_key, content_type, bytes, sha256, seconds)
+		VALUES ($1, 'upload', 'u/' || $1::bigint::text || '/in/' || clock_timestamp()::text, $2, 10, 'x', 12) RETURNING id`, user, contentType).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 func storedVoice(t *testing.T, pool *pgxpool.Pool, user int64, provider string, expires string) int64 {
 	t.Helper()
 	var id int64
@@ -142,6 +155,31 @@ func TestACloneKeepsThePersonsWord(t *testing.T) {
 	id = enqueue(t, q, plain)
 	if j := get(t, q, id); j.Consent != nil {
 		t.Errorf("a word kept for a run that clones nothing: %+v", j.Consent)
+	}
+}
+
+// A dubbing clones the speakers from the soundtrack of a video as from a
+// sound: a video among a voice run's files needs the person's word too, and
+// the job keeps it.
+func TestAVideoToDubKeepsThePersonsWord(t *testing.T) {
+	p := newFake()
+	q, pool := voiceQueue(t, p)
+	ctx := context.Background()
+	n := job(alice, speechOffer)
+	n.Inputs = []int64{fileOf(t, pool, alice, "video/mp4")}
+	if _, _, err := q.Enqueue(ctx, n); !errors.Is(err, ErrNoConsent) {
+		t.Fatalf("a video with no word: %v, want ErrNoConsent", err)
+	}
+	n.Consent = word(alice)
+	id := enqueue(t, q, n)
+	if j := get(t, q, id); j.Consent == nil || j.Consent.By != alice {
+		t.Fatalf("consent %+v", j.Consent)
+	}
+	// A picture clones nothing.
+	pic := job(alice, speechOffer)
+	pic.Inputs = []int64{fileOf(t, pool, alice, "image/png")}
+	if _, _, err := q.Enqueue(ctx, pic); err != nil {
+		t.Fatalf("a picture: %v", err)
 	}
 }
 

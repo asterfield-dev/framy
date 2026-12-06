@@ -866,3 +866,28 @@ func TestAnEditWithNoAnswerIsDrawnAgainFromTheDraftPutBack(t *testing.T) {
 		t.Fatalf("calls = %+v", h.tg.calls)
 	}
 }
+
+func TestElevenLabsKeyInChatRequiresImageVideoCapability(t *testing.T) {
+	h := panelHarness(t)
+	h.flow.cfg.Keys = fakeKeys{conns: []keys.Connection{
+		{Provider: catalog.ElevenLabs, Status: keys.Valid, Capabilities: &keys.Capabilities{Tier: "creator", ImageVideo: false}},
+	}}
+	have, err := h.flow.keyProviders(context.Background(), 7)
+	if err != nil || have[catalog.ElevenLabs] {
+		t.Fatalf("without ImageVideo: have=%v err=%v", have, err)
+	}
+	if ok, err := h.flow.hasKey(context.Background(), 7, catalog.ElevenLabs); err != nil || ok {
+		t.Fatalf("hasKey without ImageVideo: ok=%v err=%v", ok, err)
+	}
+
+	h.flow.cfg.Keys = fakeKeys{conns: []keys.Connection{
+		{Provider: catalog.ElevenLabs, Status: keys.Valid, Capabilities: &keys.Capabilities{Tier: "pro", ImageVideo: true}},
+	}}
+	have, err = h.flow.keyProviders(context.Background(), 7)
+	if err != nil || !have[catalog.ElevenLabs] {
+		t.Fatalf("with ImageVideo: have=%v err=%v", have, err)
+	}
+	if ok, err := h.flow.hasKey(context.Background(), 7, catalog.ElevenLabs); err != nil || !ok {
+		t.Fatalf("hasKey with ImageVideo: ok=%v err=%v", ok, err)
+	}
+}

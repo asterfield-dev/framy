@@ -89,11 +89,29 @@ const (
 	FieldCreativity  = "creativity"
 	FieldFast        = "fast"
 	// Fields of a voice run. The text it reads is the run's prompt.
-	FieldVoice       = "voice"
-	FieldSecondVoice = "second_voice"
-	FieldLanguage    = "language"
-	FieldSpeed       = "speed"
-	FieldDirection   = "direction"
+	FieldVoice          = "voice"
+	FieldSecondVoice    = "second_voice"
+	FieldLanguage       = "language"
+	FieldSpeed          = "speed"
+	FieldDirection      = "direction"
+	FieldStability      = "stability"
+	FieldSimilarity     = "similarity"
+	FieldStyle          = "style"
+	FieldSpeakerBoost   = "speaker_boost"
+	FieldTextNorm       = "text_norm"
+	FieldAudioFilter    = "audio_filter"
+	FieldAudioSpace     = "audio_space"
+	FieldAudioBG        = "audio_bg"
+	FieldAudioDistance  = "audio_distance"
+	FieldAudioReverb    = "audio_reverb"
+	FieldAudioPan       = "audio_pan"
+	FieldRemoveNoise    = "remove_noise"
+	FieldSourceLanguage = "source_language"
+	FieldCloneStrength  = "clone_strength"
+	FieldKeyterms       = "keyterms"
+	FieldEnhancePrompt  = "enhance_prompt"
+	FieldVisualGuidance = "visual_guidance"
+	FieldAudioGuidance  = "audio_guidance"
 )
 
 // Roles of the inputs of a run, each a flag of the CLI that takes a file.
@@ -139,6 +157,9 @@ const (
 	PayXAI = "xai"
 	// PayAlibaba is Alibaba Cloud Model Studio's Token Plan.
 	PayAlibaba = "alibaba"
+	// PayElevenLabs is ElevenLabs (TTS, voice tools, and Pro+ Flows image
+	// and video).
+	PayElevenLabs = "elevenlabs"
 )
 
 // Kinds of a run and of a model.
@@ -240,6 +261,7 @@ const (
 	ErrKeyUnreadable      = "key_unreadable"      // the key cannot be decrypted
 	ErrKeyRejected        = "key_rejected"        // the provider refused the key
 	ErrKeyForbidden       = "key_forbidden"       // the key may not use the model
+	ErrPaidPlanRequired   = "paid_plan_required"  // the key's plan does not open the model
 	ErrKeyRegion          = "key_region"          // the provider refuses the key's region
 	ErrUnknownOffer       = "unknown_offer"       // no offer of the model has that provider
 	ErrUnknownSetting     = "unknown_setting"     // the offer has no such setting
@@ -411,6 +433,7 @@ var exitCodes = map[string]int{
 	ErrNotFound:            ExitUsage,
 	ErrNotFree:             ExitMoney,
 	"not_shareable":        ExitRefused,
+	ErrPaidPlanRequired:    ExitMoney,
 	"picture_too_large":    ExitRefused,
 	ErrPriceChanged:        ExitMoney,
 	ErrShuttingDown:        ExitUnavailable,
@@ -1103,7 +1126,7 @@ type CardSpeaking struct {
 
 // PaySource is one way to pay for a model.
 type PaySource struct {
-	Source string `json:"source"` // free, openrouter, openai, gemini, xai, alibaba
+	Source string `json:"source"` // free, openrouter, openai, gemini, xai, alibaba, elevenlabs
 	Offer  string `json:"offer,omitempty"`
 	// Connected: the person has a key at the provider; for free, someone is
 	// signed in, since the allowance is everyone's.
@@ -1245,8 +1268,9 @@ type RunRequest struct {
 
 // Providers a voice is kept at.
 const (
-	VoiceProviderGemini = "gemini"
-	VoiceProviderXAI    = "xai"
+	VoiceProviderGemini     = "gemini"
+	VoiceProviderXAI        = "xai"
+	VoiceProviderElevenLabs = "elevenlabs"
 )
 
 // Voice is a voice the person keeps at a provider: the answer of POST
@@ -1254,10 +1278,10 @@ const (
 type Voice struct {
 	// ID is framy's id, what a run names as its custom_voice.
 	ID int64 `json:"id"`
-	// Provider is gemini or xai.
+	// Provider is gemini, xai or elevenlabs.
 	Provider string `json:"provider"`
-	// ProviderVoiceID is the provider's id: Gemini's voice_..., or a
-	// SpaceXSI custom voice's.
+	// ProviderVoiceID is the provider's id: Gemini's voice_..., a SpaceXSI
+	// custom voice's, or an ElevenLabs voice id.
 	ProviderVoiceID string `json:"provider_voice_id"`
 	Name            string `json:"name"`
 	// Model is the model the provider made it for, "" when it did not say.
@@ -1292,15 +1316,19 @@ type Voices struct {
 // VoiceRequest is the body of POST voices: {provider gemini, name, source,
 // consent_recording, consent} makes a voice at AI Studio from two sounds of
 // the person's (uploaded as clips are); {provider xai, voice_id, name?,
-// consent} brings a custom voice made in SpaceXSI's console.
+// consent} brings a custom voice made in SpaceXSI's console; {provider
+// elevenlabs, name, source, consent} makes an instant voice clone (IVC) at
+// ElevenLabs from a sound, or {provider elevenlabs, voice_id, name?, consent}
+// brings an existing ElevenLabs voice by id.
 type VoiceRequest struct {
 	Provider string `json:"provider"`
 	Name     string `json:"name,omitempty"`
-	// Source is 10 to 30 s of the speaker, and ConsentRecording the speaker
-	// reading one of the consent phrases: file ids, for gemini.
+	// Source is a recording of the speaker (10 to 30 s for gemini; a clean
+	// audio clip for elevenlabs IVC), and ConsentRecording the speaker
+	// reading one of Google's consent phrases: file ids.
 	Source           int64 `json:"source,omitempty"`
 	ConsentRecording int64 `json:"consent_recording,omitempty"`
-	// VoiceID is a SpaceXSI custom voice's id, for xai.
+	// VoiceID is an existing custom voice's id, for xai or elevenlabs.
 	VoiceID string `json:"voice_id,omitempty"`
 	// Consent is the consent_version of GET voices the person confirmed.
 	Consent string `json:"consent"`
@@ -1585,11 +1613,27 @@ type Meter struct {
 	FreesAt       *time.Time `json:"frees_at,omitempty"`
 }
 
+// Capabilities holds provider-reported plan and feature access detected when
+// a key was checked (ElevenLabs: subscription tier, Pro+ Image & Video Flows
+// access, instant voice cloning, and current credit usage). A key that
+// cannot read its subscription (a scoped one) leaves Tier empty and IVC nil:
+// unknown, which is not the same as no.
+type Capabilities struct {
+	Tier         string `json:"tier,omitempty"`
+	ImageVideo   bool   `json:"image_video,omitempty"`
+	IVC          *bool  `json:"ivc,omitempty"`
+	CreditsUsed  int    `json:"credits_used,omitempty"`
+	CreditsLimit int    `json:"credits_limit,omitempty"`
+}
+
 // Connection is one key of the person's, with what framy's runs on it cost.
 type Connection struct {
 	Provider string `json:"provider"`
-	Last4    string `json:"last4"`
-	Status   string `json:"status"`
+	// Region is the server region of a regional provider (Alibaba Token Plan
+	// or ElevenLabs isolated data residency), absent for global endpoints.
+	Region string `json:"region,omitempty"`
+	Last4  string `json:"last4"`
+	Status string `json:"status"`
 	// SpentUSD is what framy's runs on the provider cost by the provider's
 	// bills since this key was saved, and Spent30d the part of it in the
 	// last 30 days. It is not what the provider reports for the key, which
@@ -1603,6 +1647,9 @@ type Connection struct {
 	// Absent when nothing bounds the key or OpenRouter could not be asked.
 	// It is not the account's credit (docs/agents.md, Paying).
 	LeftUSD *float64 `json:"left_usd,omitempty"`
+	// Capabilities are plan and feature flags detected on the key
+	// (ElevenLabs). Absent for providers without them.
+	Capabilities *Capabilities `json:"capabilities,omitempty"`
 }
 
 // Status is GET status. What framy does not count where it runs is absent,

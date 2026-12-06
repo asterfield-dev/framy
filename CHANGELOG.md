@@ -11,6 +11,68 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.22 - 2026-12-06
+
+### Added
+
+- **ElevenLabs as a sixth provider, the fifth direct one (`elevenlabs`).** Connect an
+  ElevenLabs API key (`sk_…`, including EU/IN/SG isolated data residency
+  detection); framy checks `/v1/user/subscription` (with `/v1/models` fallback
+  for scoped keys) and probes `/v1/flows/image?page_size=1` to detect the
+  account's plan, credit balance, instant voice cloning access and whether
+  Pro+ Image & Video Flows are open.
+  - **Voice (all plans):** direct TTS (`eleven_v4`, `eleven_v4_turbo`,
+    `eleven_flash_v2_5`, `eleven_flash_v2`, `eleven_v3`,
+    `eleven_multilingual_v2`) with multi-voice dialogue (`/v1/text-to-dialogue`),
+    all voice controls (`--stability`, `--similarity`, `--style`,
+    `--speaker-boost`, `--text-norm`, `--seed`, `opus` format), free post-run
+    audio effects (`--audio-filter`, `--audio-space`, `--audio-bg`,
+    `--audio-distance`, `--audio-reverb`, `--audio-pan`), a curated voice
+    assortment from ElevenLabs' shared library with previews, and Instant Voice
+    Cloning / custom voice import under My Voices.
+  - **Voice tools (under Speech):** **Eleven Voice Changer**
+    (`eleven_multilingual_sts_v2`, `eleven_english_sts_v2`, with
+    `--remove-noise`), **Eleven Voice Isolator** (`audio-isolation`), and
+    **Eleven Dubbing v2** (`dubbing_v2`, async audio/video dubbing across 90+
+    languages with `--source-language`, `--clone-strength` and `--keyterms`).
+  - **Image & Video Flows (Pro+ gated):** `gpt-image-2*`, `gemini-3*`,
+    `bytedance-seedream-5*`, `veo-3.1*` (with `--enhance-prompt`),
+    `bytedance-seedance-v2*`, and lip-sync video models **Creatify Aurora** and
+    **Creatify Aurora 2.0** (`image` + `audio` with `--visual-guidance` and
+    `--audio-guidance`; the result is as long as the `--source` sound). Shown on the site, Mini App, CLI (`--pay elevenlabs`)
+    and agent API only when the connected key has Pro+ Image & Video access
+    confirmed; hidden otherwise so lower-tier keys never clutter image/video
+    model pickers. Reference USD estimates come from underlying maker rates.
+  - **Dubbing needs `--language`.** It has no default, so a paid run never
+    goes out in a language nobody chose; it makes dubbed audio (FLAC), even
+    from a video clip. A sound or a clip as `--source` is at most 60 s on the
+    card, the CLI and the server alike.
+  - **A recording given as `--source` needs the person's word.** Voice
+    Changer, Voice Isolator and Dubbing hear the speakers, so a plan that
+    works on a recording or a clip carries `consent`, and the run takes
+    `--voice-consent` as a clone does.
+  - **A prompt on a model that reads no text is refused.** Voice Changer,
+    Voice Isolator, Dubbing and Creatify Aurora answer `bad_value` on
+    `prompt` instead of dropping it.
+  - **`paid_plan_required` (exit 4).** A run on an ElevenLabs image or video
+    offer, or on a gated-only model, is `402 no_connection` when the person
+    has no ElevenLabs key and `403 paid_plan_required` when the key has no
+    Pro plan or Image & Video permission (it was `403 key_forbidden`).
+  - **`status` shows `region` and `capabilities`.** A connection lists its
+    server region (Alibaba Token Plan, ElevenLabs) and, for ElevenLabs, the
+    tier, Image & Video access, instant voice cloning (`ivc`, absent when the
+    key cannot read its subscription) and credits; the CLI prints "speech
+    only" only when a tier was actually read.
+  - **Offer order.** The sources of a card, and the tie-break of `auto`, go
+    the makers' own USD-billed APIs first, then OpenRouter, then Alibaba Token
+    Plan and ElevenLabs, whose dollar figures on shared models are reference
+    equivalents of credits; OpenRouter's real bill wins a tie.
+  - **`framy vary` on voices.** It works on any model with a `seed` field,
+    ElevenLabs text to speech included.
+  - **Migrations `051_elevenlabs.sql` and `052_elevenlabs_valid.sql`** widen
+    provider CHECK constraints on `catalog_offer`, `connection` and `voice` to
+    include `'elevenlabs'` and add nullable `connection.capabilities` JSONB.
+
 ## v0.1.0-alpha.21 - 2026-12-05
 
 ### Changed

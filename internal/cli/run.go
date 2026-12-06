@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -72,8 +73,8 @@ var videoCmd = &Command{
 // one to Telegram, so the command has neither flag.
 var speechCmd = &Command{
 	Name:    "speech",
-	Summary: "Read a text aloud with a voice model: quotes first, then runs; --voice says who reads, --dry-run only plans",
-	Usage:   `framy speech "<text>" --model <id> (--voice <voice> | --clone <file> --voice-consent <version>) [--dry-run] [--no-wait] [--timeout <seconds>] [--out <folder>]` + runUsage,
+	Summary: "Read a text aloud, or change, isolate or dub a recording (--source), with a voice model: quotes first, then runs; --voice says whose voice, --dry-run only plans",
+	Usage:   `framy speech ("<text>" | --source <file>) --model <id> [--voice <voice> | --clone <file>] [--voice-consent <version>] [--dry-run] [--no-wait] [--timeout <seconds>] [--out <folder>]` + runUsage,
 	Example: `framy speech "The red fox is back." --model gemini-3.8-flash-tts --voice Kore`,
 	MaxArgs: -1,
 	Repeat:  true,
@@ -123,8 +124,9 @@ func startRun(ctx context.Context, x *Exec, rf *runFlags, o *runOpts, kind strin
 		f.Field = "model"
 		return nil, f
 	}
-	if kind == agentapi.KindSpeech && strings.TrimSpace(prompt) == "" {
-		f := usageError("a voice run needs the text to read, as the argument or with --prompt-file <path|->")
+	hasSource := slices.ContainsFunc(rf.files, func(in inputFile) bool { return in.Role == agentapi.RoleSource })
+	if kind == agentapi.KindSpeech && strings.TrimSpace(prompt) == "" && !hasSource {
+		f := usageError("a voice run needs the text to read, as the argument or with --prompt-file <path|-> (or --source for voice tools)")
 		f.Field = "prompt"
 		return nil, f
 	}
@@ -234,7 +236,7 @@ const replayedText = "the same command started this run before; nothing new star
 
 // addConsentFlag declares --voice-consent.
 func addConsentFlag(fs *flag.FlagSet, into *string) {
-	fs.StringVar(into, "voice-consent", "", "the `version` of the consent wording the person confirmed, that a voice which is not the model's own (--clone, or a voice they keep) is theirs or that they may use it; the plan shows both. Never pass it without their word")
+	fs.StringVar(into, "voice-consent", "", "the `version` of the consent wording the person confirmed, that a voice which is not the model's own (--clone, or a voice they keep), or the one in a recording or a clip given as --source, is theirs or that they may use it; the plan shows both. Never pass it without their word")
 }
 
 // consentFor is the voice_consent a run of the plan sends: none where the
@@ -250,7 +252,7 @@ func consentFor(plan agentapi.Plan, given string) (string, *Failure) {
 	if given == c.ConsentVersion {
 		return given, nil
 	}
-	f := fail(agentapi.ErrVoiceConsent, "the run speaks with a voice that is not the model's own, which needs the person's word. Show them: %q Only once they confirm it, run the command again with --voice-consent %s",
+	f := fail(agentapi.ErrVoiceConsent, "the run speaks with a voice that is not the model's own, or works on a recording or a clip of someone's voice, which needs the person's word. Show them: %q Only once they confirm it, run the command again with --voice-consent %s",
 		c.ConsentText, c.ConsentVersion).with("consent_version", c.ConsentVersion).with("consent_text", c.ConsentText)
 	f.Plan, f.noHint = &plan, true
 	return "", f

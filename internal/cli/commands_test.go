@@ -41,6 +41,36 @@ func TestStatus(t *testing.T) {
 		}
 	}
 
+	// ElevenLabs capabilities and credit counts appear in text output.
+	h.f.status.Connections = append(h.f.status.Connections,
+		agentapi.Connection{
+			Provider: agentapi.PayElevenLabs, Last4: "el99", Status: "valid",
+			Capabilities: &agentapi.Capabilities{Tier: "pro", ImageVideo: true, IVC: ptr(true), CreditsUsed: 12000, CreditsLimit: 500000},
+		},
+		agentapi.Connection{
+			Provider: agentapi.PayElevenLabs, Last4: "fr11", Status: "valid",
+			Capabilities: &agentapi.Capabilities{Tier: "free", ImageVideo: false, IVC: ptr(false), CreditsUsed: 500, CreditsLimit: 10000},
+		},
+		// A scoped key reads no subscription: no tier, no IVC, and no claim
+		// that it opens speech only.
+		agentapi.Connection{
+			Provider: agentapi.PayElevenLabs, Last4: "sc77", Status: "valid",
+			Capabilities: &agentapi.Capabilities{},
+		},
+	)
+	r = h.run("status")
+	for _, want := range []string{
+		"elevenlabs ...el99  valid  spent $0.00, $0.00 in 30 days, 488000 of 500000 credits left (tier pro, image & video, IVC)",
+		"elevenlabs ...fr11  valid  spent $0.00, $0.00 in 30 days, 9500 of 10000 credits left (tier free, speech only)",
+	} {
+		if !strings.Contains(r.stdout, want) {
+			t.Errorf("elevenlabs status lacks %q:\n%s", want, r.stdout)
+		}
+	}
+	if line, _, _ := strings.Cut(r.stdout[strings.Index(r.stdout, "...sc77"):], "\n"); strings.Contains(line, "speech only") || strings.Contains(line, "tier") {
+		t.Errorf("a scoped key's line claims a plan: %q", line)
+	}
+
 	// A server that counts no free runs or files says nothing of them.
 	h.f.status.FreeImages, h.f.status.FreeVideos, h.f.status.Files, h.f.status.Bytes = nil, nil, nil, nil
 	r = h.run("status")
@@ -252,7 +282,7 @@ func TestConfig(t *testing.T) {
 	}
 
 	e := h.run("config", "set", "pay", "paypal").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
-	if allowed, _ := e["allowed"].([]any); len(allowed) != 7 || e["field"] != "pay" {
+	if allowed, _ := e["allowed"].([]any); len(allowed) != 8 || e["field"] != "pay" {
 		t.Errorf("error %v", e)
 	}
 	e = h.run("config", "set", "sheet_frames", "40").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)

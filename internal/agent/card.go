@@ -37,6 +37,42 @@ type view struct {
 	// their names; a run that sets any other field of the card goes to a
 	// key.
 	freeOpen []string
+	// gated is the view with capability-gated offers (ElevenLabs Pro+ Image &
+	// Video) included, nil when the model has no gated offers or has only
+	// gated offers (gatedOnly).
+	gated     *view
+	gatedOnly bool
+}
+
+// forPayer returns the view of the model the person is allowed to see: with
+// capability-gated offers included only when their connections allow them, or
+// nil when every offer of the model is gated for them.
+func (vw *view) forPayer(p payer) *view {
+	if vw == nil {
+		return nil
+	}
+	if vw.gatedOnly {
+		if p.allows(catalog.ElevenLabs, vw.m.Kind) {
+			return vw
+		}
+		return nil
+	}
+	if vw.gated != nil && p.allows(catalog.ElevenLabs, vw.m.Kind) {
+		return vw.gated
+	}
+	return vw
+}
+
+// hasOffer reports whether this view or its gated counterpart has an offer
+// from source.
+func (vw *view) hasOffer(source string) bool {
+	if vw == nil {
+		return false
+	}
+	has := func(v *view) bool {
+		return slices.ContainsFunc(v.offers, func(o offerView) bool { return o.source == source })
+	}
+	return has(vw) || (vw.gated != nil && has(vw.gated))
 }
 
 // offerView is one offer of the model, with its fields and its price at
@@ -51,10 +87,11 @@ type offerView struct {
 }
 
 // sourceOrder is the order a card lists the sources in: the makers' own
-// USD-billed APIs, then OpenRouter, then Alibaba Token Plan (whose USD
-// figures are reference equivalents of subscription credits, so OpenRouter's
-// real USD bills appear on shared model cards and win ties in auto).
-var sourceOrder = []string{agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayOpenRouter, agentapi.PayAlibaba}
+// USD-billed APIs, then OpenRouter, then Alibaba Token Plan and ElevenLabs
+// (whose USD figures on shared models are reference equivalents of
+// subscription credits, so OpenRouter's real USD bills appear on shared model
+// cards and win ties in auto).
+var sourceOrder = []string{agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayOpenRouter, agentapi.PayAlibaba, agentapi.PayElevenLabs}
 
 func sourceRank(s string) int {
 	if i := slices.Index(sourceOrder, s); i >= 0 {
@@ -117,11 +154,35 @@ type builder struct {
 }
 
 func (b builder) view(m catalog.Model) *view {
-	vw := &view{m: m}
+	var all, open []catalog.Offer
 	for _, of := range m.Offers {
 		if of.Hidden != "" {
 			continue
 		}
+		all = append(all, of)
+		if !catalog.NeedsImageVideo(of.Provider, m.Kind) {
+			open = append(open, of)
+		}
+	}
+	if len(all) == 0 {
+		return &view{m: m}
+	}
+	if len(open) == len(all) {
+		return b.viewOf(m, all)
+	}
+	if len(open) == 0 {
+		vw := b.viewOf(m, all)
+		vw.gatedOnly = true
+		return vw
+	}
+	vw := b.viewOf(m, open)
+	vw.gated = b.viewOf(m, all)
+	return vw
+}
+
+func (b builder) viewOf(m catalog.Model, rawOffers []catalog.Offer) *view {
+	vw := &view{m: m}
+	for _, of := range rawOffers {
 		om := b.v.Map(m, of)
 		if m.Traits.Fast != "" {
 			if _, _, ok := catalog.FastOffer(b.models, m, of); !ok {
@@ -161,14 +222,14 @@ func (b builder) view(m catalog.Model) *view {
 	c.Example = example(m, c.Inputs)
 	if m.Kind == catalog.Speech {
 		c.Speaking = speakingOf(m)
-		c.Example = voiceExample(m, c.Fields)
-		c.Rules = append(c.Rules, speechRules(c.Speaking, c.Fields)...)
+		c.Example = voiceExample(m, c.Inputs, c.Fields)
+		c.Rules = append(c.Rules, speechRules(m, c.Speaking, c.Fields)...)
 		c.Rules = append(c.Rules, cloneRules(m)...)
 	}
 	c.CardVersion = versionOf(c)
 	vw.card = c
 	for _, r := range b.v.Roles {
-		if slices.ContainsFunc(vw.offers, func(o offerView) bool { return slices.Contains(o.om.Roles, r.Name) }) {
+		if slices.ContainsFunc(c.Inputs, func(in agentapi.CardInput) bool { return in.Role == r.Name }) {
 			vw.roles = append(vw.roles, r.Name)
 		}
 	}
@@ -200,6 +261,25 @@ func noteOf(model string) string {
 	return i18n.T("en", key)
 }
 
+// resolveOffer resolves run against of. A model that takes a sound as its
+// source (Voice Changer, Voice Isolator, Dubbing, Creatify Aurora) refuses a
+// sound given as --ref with a word of its own, where the vocabulary would only
+// say that the model takes no reference.
+func resolveOffer(v catalog.Vocabulary, models []catalog.Model, m catalog.Model, of catalog.Offer, run catalog.Run) (catalog.Resolved, error) {
+	if in := catalog.InputsOf(m, of); in.Audio != nil && in.Audio.Role == catalog.RoleSource {
+		for _, f := range run.Files {
+			if f.Media == "audio" && f.Role == catalog.RoleRef {
+				return catalog.Resolved{}, &catalog.FieldError{
+					Code:    catalog.CodeWrongInputs,
+					Field:   catalog.RoleRef,
+					Message: fmt.Sprintf("%s takes audio as --source, not --ref", m.ID),
+				}
+			}
+		}
+	}
+	return v.Resolve(models, m, of, run)
+}
+
 // estimate prices a run of the offer with the fields given and the rest at
 // the composer's defaults, as a quote would (catalog.Resolve), with the
 // fewest files the model runs with (catalog.Needed) and those of extra in a
@@ -215,7 +295,7 @@ func (b builder) estimate(m catalog.Model, of catalog.Offer, fields map[string]a
 	if m.Kind == catalog.Speech {
 		fields = withRequired(b.v.Map(m, of), fields, all)
 	}
-	r, err := b.v.Resolve(b.models, m, of, catalog.Run{Fields: fields, Files: all})
+	r, err := resolveOffer(b.v, b.models, m, of, catalog.Run{Fields: fields, Files: all})
 	if err != nil {
 		return price.Estimate{Offer: of.ID, Kind: price.Unknown}, r, all, false
 	}
@@ -258,6 +338,9 @@ func priceRequest(r catalog.Resolved, files []catalog.RunFile, prompt string) pr
 			req.Clips = append(req.Clips, f.Seconds)
 		case "audio":
 			req.Sounds++
+			if f.Seconds > 0 {
+				req.AudioSecs = append(req.AudioSecs, f.Seconds)
+			}
 		}
 	}
 	return req
@@ -303,7 +386,10 @@ func inputRows(m catalog.Model, in catalog.Inputs) []agentapi.CardInput {
 	if img := in.Images; img != nil {
 		if img.Refs > 0 {
 			r := agentapi.CardInput{Role: agentapi.RoleRef, Media: "image", Max: img.Refs}
-			if m.Kind == catalog.Image {
+			// A picture is a must for an image edit's model and for a video
+			// that needs a portrait (Creatify Aurora), not for a reference
+			// of a video that also takes frames.
+			if m.Kind == catalog.Image || (m.Traits.References != nil && m.Traits.References.ImageRequired) {
 				r.Min = img.Min
 			}
 			out = append(out, r)
@@ -337,7 +423,13 @@ func inputRows(m catalog.Model, in catalog.Inputs) []agentapi.CardInput {
 		}
 		clip(v, role, "video")
 	}
-	clip(in.Audio, agentapi.RoleRef, "audio")
+	if a := in.Audio; a != nil {
+		role := agentapi.RoleRef
+		if a.Role == catalog.RoleSource {
+			role = agentapi.RoleSource
+		}
+		clip(a, role, "audio")
+	}
 	return out
 }
 
@@ -360,10 +452,10 @@ func inputRules(m catalog.Model, in catalog.Inputs) []string {
 	}
 	// A frame goes with no other file but the end frame (Inputs.Check).
 	var others []string
-	if (img != nil && img.Refs > 0) || (in.Videos != nil && in.Videos.Role == catalog.RoleReference) || in.Audio != nil {
+	if (img != nil && img.Refs > 0) || (in.Videos != nil && in.Videos.Role == catalog.RoleReference) || (in.Audio != nil && in.Audio.Role != catalog.RoleSource) {
 		others = append(others, flagOf(agentapi.RoleRef))
 	}
-	if in.Videos != nil && in.Videos.Role == catalog.RoleSource {
+	if (in.Videos != nil && in.Videos.Role == catalog.RoleSource) || (in.Audio != nil && in.Audio.Role == catalog.RoleSource) {
 		others = append(others, flagOf(agentapi.RoleSource))
 	}
 	if m.Kind == catalog.Video && img != nil && img.Frames > 0 && len(others) > 0 {
@@ -372,10 +464,34 @@ func inputRules(m catalog.Model, in catalog.Inputs) []string {
 	if img != nil && img.Frames > 1 {
 		out = append(out, "--end needs --start.")
 	}
-	if in.Files > 0 {
-		out = append(out, fmt.Sprintf("At most %d files in all.", in.Files))
+	// A video model that follows the length of a sound it is given: the
+	// sound sets the length, so the length sets the price.
+	if m.Kind == catalog.Video && in.Audio != nil && in.Audio.Role == catalog.RoleSource {
+		out = append(out, "The result is as long as --source, so its length sets the price.")
+	}
+	switch {
+	case in.Files > 0 && in.Files == in.FilesMin:
+		if len(others) == 1 && others[0] == flagOf(agentapi.RoleSource) {
+			out = append(out, fmt.Sprintf("Exactly %d %s as --source.", in.Files, pluralFile(in.Files)))
+		} else {
+			out = append(out, fmt.Sprintf("Exactly %d %s in all.", in.Files, pluralFile(in.Files)))
+		}
+	default:
+		if in.Files > 0 {
+			out = append(out, fmt.Sprintf("At most %d %s in all.", in.Files, pluralFile(in.Files)))
+		}
+		if in.FilesMin > 0 {
+			out = append(out, fmt.Sprintf("At least %d %s in all.", in.FilesMin, pluralFile(in.FilesMin)))
+		}
 	}
 	return out
+}
+
+func pluralFile(n int) string {
+	if n == 1 {
+		return "file"
+	}
+	return "files"
 }
 
 // fields are the card's fields, from every offer: values and ranges
@@ -775,15 +891,19 @@ func freeRules(p free.Plan, open []string) []string {
 
 // example is a command that runs the model with the inputs it needs.
 func example(m catalog.Model, inputs []agentapi.CardInput) string {
-	prompt := imagePrompt
-	if m.Kind == catalog.Video {
-		prompt = videoPrompt
-	}
 	id := catalog.ShortIDOf(m)
 	if id == "" {
 		id = m.ID
 	}
-	parts := []string{"framy", string(m.Kind), strconv.Quote(prompt), "--model", id}
+	parts := []string{"framy", string(m.Kind)}
+	if takesText(m) {
+		prompt := imagePrompt
+		if m.Kind == catalog.Video {
+			prompt = videoPrompt
+		}
+		parts = append(parts, strconv.Quote(prompt))
+	}
+	parts = append(parts, "--model", id)
 	needed := map[string]bool{}
 	for _, in := range inputs {
 		if in.Min > 0 && in.Note == "" {
@@ -792,7 +912,7 @@ func example(m catalog.Model, inputs []agentapi.CardInput) string {
 	}
 	for _, need := range []struct{ key, flag string }{
 		{"ref image", "--ref photo.jpg"}, {"start image", "--start first.jpg"}, {"source video", "--source clip.mp4"},
-		{"ref video", "--ref clip.mp4"}, {"ref audio", "--ref sound.mp3"},
+		{"source audio", "--source sound.mp3"}, {"ref video", "--ref clip.mp4"}, {"ref audio", "--ref sound.mp3"},
 	} {
 		if needed[need.key] {
 			parts = append(parts, need.flag)
@@ -856,7 +976,7 @@ func (vw *view) infoFor(p payer, typical map[string]int, sets ...string) agentap
 	}
 	var payable []offerView
 	for _, o := range vw.offers {
-		if c, ok := p.conns[o.source]; ok && c.Status != keys.Invalid {
+		if c, ok := p.conns[o.source]; ok && c.Status != keys.Invalid && c.Allows(vw.m.Kind) {
 			payable = append(payable, o)
 		}
 	}

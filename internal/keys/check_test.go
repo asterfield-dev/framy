@@ -3,6 +3,7 @@ package keys
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -370,3 +371,236 @@ func TestCheckAlibabaPreferredRegionAndErrors(t *testing.T) {
 		t.Errorf("401 + 502: err = %v, want ErrUnavailable", err)
 	}
 }
+
+func TestCheckElevenLabsPlanCapabilitiesAndResidency(t *testing.T) {
+	// Free plan: subscription 200 (free, ivc=false), flows 402 -> ImageVideo=false.
+	freeSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("xi-api-key") != checkedKey {
+			w.WriteHeader(401)
+			return
+		}
+		switch r.URL.Path {
+		case "/v1/user/subscription":
+			w.WriteHeader(200)
+			_, _ = w.Write([]byte(`{"tier":"free","character_count":45,"character_limit":10000,"can_use_instant_voice_cloning":false}`))
+		case "/v1/flows/image":
+			w.WriteHeader(402)
+			_, _ = w.Write([]byte(`{"detail":{"type":"payment_required","code":"paid_plan_required","message":"Pro plan required"}}`))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer freeSrv.Close()
+
+	cFree := newChecker(Config{HTTP: freeSrv.Client(), ElevenLabsBase: freeSrv.URL})
+	res, err := cFree.checkInfo(context.Background(), catalog.ElevenLabs, checkedKey, "")
+	if err != nil {
+		t.Fatalf("free key check failed: %v", err)
+	}
+	if res.caps == nil || res.caps.Tier != "free" || res.caps.ImageVideo || res.caps.IVC == nil || *res.caps.IVC || res.caps.CreditsUsed != 45 || res.caps.CreditsLimit != 10000 {
+		t.Fatalf("free caps = %+v", res.caps)
+	}
+	connFree := Connection{Provider: catalog.ElevenLabs, Capabilities: res.caps}
+	if !connFree.Allows(catalog.Speech) || connFree.Allows(catalog.Image) || connFree.Allows(catalog.Video) {
+		t.Errorf("free Allows: speech=%v image=%v video=%v", connFree.Allows(catalog.Speech), connFree.Allows(catalog.Image), connFree.Allows(catalog.Video))
+	}
+
+	// Pro plan with Flows scope: flows 200 -> ImageVideo=true.
+	proSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("xi-api-key") != checkedKey {
+			w.WriteHeader(401)
+			return
+		}
+		switch r.URL.Path {
+		case "/v1/user/subscription":
+			w.WriteHeader(200)
+			_, _ = w.Write([]byte(`{"tier":"pro","character_count":1000,"character_limit":600000,"can_use_instant_voice_cloning":true}`))
+		case "/v1/flows/image":
+			w.WriteHeader(200)
+			_, _ = w.Write([]byte(`{"generations":[]}`))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer proSrv.Close()
+
+	cPro := newChecker(Config{HTTP: proSrv.Client(), ElevenLabsBase: proSrv.URL})
+	resPro, err := cPro.checkInfo(context.Background(), catalog.ElevenLabs, checkedKey, "")
+	if err != nil {
+		t.Fatalf("pro key check failed: %v", err)
+	}
+	if resPro.caps == nil || resPro.caps.Tier != "pro" || !resPro.caps.ImageVideo || resPro.caps.IVC == nil || !*resPro.caps.IVC {
+		t.Fatalf("pro caps = %+v", resPro.caps)
+	}
+	connPro := Connection{Provider: catalog.ElevenLabs, Capabilities: resPro.caps}
+	if !connPro.Allows(catalog.Image) || !connPro.Allows(catalog.Video) {
+		t.Errorf("pro key should allow image & video")
+	}
+
+	// Restricted key without user_read falls back to /v1/models.
+	scopedSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/user/subscription":
+			w.WriteHeader(403)
+		case "/v1/models":
+			w.WriteHeader(200)
+			_, _ = w.Write([]byte(`[]`))
+		case "/v1/flows/image":
+			w.WriteHeader(403)
+		}
+	}))
+	defer scopedSrv.Close()
+	cScoped := newChecker(Config{HTTP: scopedSrv.Client(), ElevenLabsBase: scopedSrv.URL})
+	resScoped, err := cScoped.checkInfo(context.Background(), catalog.ElevenLabs, checkedKey, "")
+	if err != nil || resScoped.caps == nil || resScoped.caps.ImageVideo || resScoped.caps.IVC != nil {
+		t.Fatalf("scoped key: res=%+v err=%v", resScoped, err)
+	}
+
+	// Residency fallback: global 401 -> eu 200.
+	global401 := newProvider(t, 401, `{}`)
+	cEU := newChecker(Config{
+		HTTP: proSrv.Client(),
+		ElevenLabsRegions: map[string]string{
+			"":   global401.URL,
+			"eu": proSrv.URL,
+			"in": global401.URL,
+			"sg": global401.URL,
+		},
+	})
+	resEU, err := cEU.checkInfo(context.Background(), catalog.ElevenLabs, checkedKey, "")
+	if err != nil || resEU.region != "eu" || resEU.caps == nil || !resEU.caps.ImageVideo {
+		t.Fatalf("eu residency: res=%+v err=%v", resEU, err)
+	}
+}
+
+// elevenLabsServer answers by path with a status and a body each; a path it
+// does not know is a 404.
+func elevenLabsServer(t *testing.T, answers map[string][2]any) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a, ok := answers[r.URL.Path]
+		if !ok {
+			w.WriteHeader(404)
+			return
+		}
+		w.WriteHeader(a[0].(int))
+		_, _ = w.Write([]byte(a[1].(string)))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+const missingPermissions = `{"detail":{"status":"missing_permissions","message":"The API key you used is missing the permission user_read to execute this operation."}}`
+
+func TestCheckElevenLabsMissingPermissionFallsBackToModels(t *testing.T) {
+	for _, status := range []int{401, 403} {
+		srv := elevenLabsServer(t, map[string][2]any{
+			"/v1/user/subscription": {status, missingPermissions},
+			"/v1/models":            {200, `[]`},
+			"/v1/flows/image":       {status, missingPermissions},
+		})
+		res, err := checkerOf(Config{HTTP: srv.Client(), ElevenLabsBase: srv.URL}).checkInfo(context.Background(), catalog.ElevenLabs, checkedKey, "")
+		if err != nil || res.caps == nil || res.caps.IVC != nil || res.caps.ImageVideo || !res.imageVideoKnown {
+			t.Errorf("%d missing_permissions: res=%+v caps=%+v err=%v", status, res, res.caps, err)
+		}
+	}
+
+	// A 401 without the word is a refused key.
+	srv := elevenLabsServer(t, map[string][2]any{"/v1/user/subscription": {401, `{"detail":{"status":"invalid_api_key"}}`}})
+	if _, err := checkerOf(Config{HTTP: srv.Client(), ElevenLabsBase: srv.URL}).checkInfo(context.Background(), catalog.ElevenLabs, checkedKey, ""); !errors.Is(err, ErrRejected) {
+		t.Errorf("a plain 401: err = %v, want ErrRejected", err)
+	}
+
+	// The list of models refused for the same reason is a key that may not
+	// read it, not a revoked key.
+	for _, status := range []int{401, 403} {
+		srv := elevenLabsServer(t, map[string][2]any{
+			"/v1/user/subscription": {status, missingPermissions},
+			"/v1/models":            {status, missingPermissions},
+		})
+		if _, err := checkerOf(Config{HTTP: srv.Client(), ElevenLabsBase: srv.URL}).checkInfo(context.Background(), catalog.ElevenLabs, checkedKey, ""); !errors.Is(err, ErrForbidden) {
+			t.Errorf("models %d missing_permissions: err = %v, want ErrForbidden", status, err)
+		}
+	}
+}
+
+// The Flows probe has three answers. A 200 opens the flows and a 401, 402 or
+// 403 closes them; a 404, a 429, a 5xx or no answer settles nothing, and a
+// recheck keeps what it found before.
+func TestCheckElevenLabsFlowsProbeIsThreeStates(t *testing.T) {
+	sub := `{"tier":"pro","character_count":1,"character_limit":600000,"can_use_instant_voice_cloning":true}`
+	for _, tc := range []struct {
+		status    int
+		wantOpen  bool
+		wantKnown bool
+	}{
+		{200, true, true},
+		{401, false, true},
+		{402, false, true},
+		{403, false, true},
+		{404, false, false},
+		{429, false, false},
+		{500, false, false},
+		{503, false, false},
+	} {
+		srv := elevenLabsServer(t, map[string][2]any{
+			"/v1/user/subscription": {200, sub},
+			"/v1/flows/image":       {tc.status, `{}`},
+		})
+		res, err := checkerOf(Config{HTTP: srv.Client(), ElevenLabsBase: srv.URL}).checkInfo(context.Background(), catalog.ElevenLabs, checkedKey, "")
+		if err != nil || res.caps == nil || res.caps.ImageVideo != tc.wantOpen || res.imageVideoKnown != tc.wantKnown {
+			t.Errorf("flows %d: open=%v known=%v err=%v, want open=%v known=%v", tc.status, res.caps != nil && res.caps.ImageVideo, res.imageVideoKnown, err, tc.wantOpen, tc.wantKnown)
+		}
+	}
+
+	// No answer at all: a connection closed on the probe.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/user/subscription" {
+			_, _ = w.Write([]byte(sub))
+			return
+		}
+		hj, _ := w.(http.Hijacker)
+		conn, _, _ := hj.Hijack()
+		_ = conn.Close()
+	}))
+	defer srv.Close()
+	res, err := checkerOf(Config{HTTP: srv.Client(), ElevenLabsBase: srv.URL}).checkInfo(context.Background(), catalog.ElevenLabs, checkedKey, "")
+	if err != nil || res.imageVideoKnown || res.caps == nil || res.caps.ImageVideo {
+		t.Errorf("a dropped probe: res=%+v err=%v", res, err)
+	}
+}
+
+func TestCapabilitiesIVCIsTriState(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		caps Capabilities
+		want string
+	}{
+		{"unknown", Capabilities{Tier: "x"}, `{"tier":"x"}`},
+		{"no", Capabilities{Tier: "x", IVC: boolPtr(false)}, `{"tier":"x","ivc":false}`},
+		{"yes", Capabilities{Tier: "x", IVC: boolPtr(true)}, `{"tier":"x","ivc":true}`},
+	} {
+		b, err := json.Marshal(tc.caps)
+		if err != nil || string(b) != tc.want {
+			t.Errorf("%s: %s, %v, want %s", tc.name, b, err, tc.want)
+		}
+	}
+}
+
+func TestAnInvalidConnectionAllowsNothing(t *testing.T) {
+	c := Connection{Provider: catalog.ElevenLabs, Status: Invalid, Capabilities: &Capabilities{ImageVideo: true}}
+	for _, k := range []catalog.Kind{catalog.Speech, catalog.Image, catalog.Video} {
+		if c.Allows(k) {
+			t.Errorf("an invalid key allows %s", k)
+		}
+	}
+	c.Status = Valid
+	if !c.Allows(catalog.Speech) || !c.Allows(catalog.Image) || !c.Allows(catalog.Video) {
+		t.Errorf("a valid Pro key: speech=%v image=%v video=%v", c.Allows(catalog.Speech), c.Allows(catalog.Image), c.Allows(catalog.Video))
+	}
+	if AllowsProvider([]Connection{{Provider: catalog.ElevenLabs, Status: Invalid, Capabilities: &Capabilities{ImageVideo: true}}}, catalog.ElevenLabs, catalog.Image) {
+		t.Error("AllowsProvider counts an invalid key")
+	}
+}
+
+func checkerOf(cfg Config) *checker { c := newChecker(cfg); return &c }

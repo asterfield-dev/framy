@@ -438,7 +438,7 @@ func Coverage(ctx context.Context, models []catalog.Model, recs Records, sources
 				return nil, nil, fmt.Errorf("%s: %w", src.Name(), err)
 			}
 			for v := range urls {
-				if len(voices) == 0 || slices.Contains(voices, v) {
+				if len(voices) == 0 || takesTextVoice(m) || slices.Contains(voices, v) {
 					named[[2]string{m.ID, v}] = true
 				}
 			}

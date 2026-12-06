@@ -134,47 +134,144 @@ func getJSON(ctx context.Context, h *http.Client, u string, into any) error {
 	return json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(into)
 }
 
-// elevenLabs reads GET /v1/voices, which answers without a key with the 21
-// default voices and their preview_url. OpenRouter's voice ids are their
-// first names in lower case ("Roger - Laid-Back, Casual" is roger).
+// elevenLabs reads GET /v1/voices (the 21 premade voices, no key) and
+// GET /v1/shared-voices (featured and top-used public library voices, no key).
+// OpenRouter's voice ids are the premade voices' first names in lower case
+// ("Roger - Laid-Back, Casual" is roger), so a text model lists a premade
+// voice by that name alone; a voice changer takes voice_id, so it lists one
+// by its id alone. The library's voices are listed by id for both, and are
+// the community's: only the premade ones are Official.
 type elevenLabs struct {
 	http *http.Client
 	base string
 
-	once  sync.Once
-	byVoc map[string]string
-	err   error
+	once     sync.Once
+	urls     map[string]string
+	urlsByID map[string]string
+	info     map[string]Info
+	infoByID map[string]Info
+	err      error
 }
 
 func (*elevenLabs) Name() string { return "elevenlabs" }
 
+func (*elevenLabs) mine(model string) bool {
+	return strings.HasPrefix(model, "elevenlabs/eleven-") ||
+		model == "elevenlabs/voice-changer" ||
+		model == "elevenlabs/voice-changer-en"
+}
+
 func (s *elevenLabs) URLs(ctx context.Context, model string, _ []string) (map[string]string, error) {
-	if !strings.HasPrefix(model, "elevenlabs/") {
+	if !s.mine(model) {
 		return nil, nil
 	}
-	s.once.Do(func() {
-		var list struct {
+	s.once.Do(func() { s.err = s.read(ctx) })
+	if s.err != nil {
+		return nil, s.err
+	}
+	if model == "elevenlabs/voice-changer" || model == "elevenlabs/voice-changer-en" {
+		return s.urlsByID, nil
+	}
+	return s.urls, nil
+}
+
+func (s *elevenLabs) Describe(model string) map[string]Info {
+	if !s.mine(model) {
+		return nil
+	}
+	if model == "elevenlabs/voice-changer" || model == "elevenlabs/voice-changer-en" {
+		return s.infoByID
+	}
+	return s.info
+}
+
+func (s *elevenLabs) read(ctx context.Context) error {
+	var list struct {
+		Voices []struct {
+			VoiceID     string `json:"voice_id"`
+			Name        string `json:"name"`
+			Description string `json:"description"`
+			PreviewURL  string `json:"preview_url"`
+		} `json:"voices"`
+	}
+	if err := getJSON(ctx, s.http, s.base+"/v1/voices", &list); err != nil {
+		return err
+	}
+	urls := map[string]string{}
+	urlsByID := map[string]string{}
+	info := map[string]Info{}
+	infoByID := map[string]Info{}
+	// The premade voices are one entry of each picker: a text model names
+	// them by first name (OpenRouter's ids) and a voice changer by id, so a
+	// voice never stands twice in one list.
+	premade := map[string]bool{}
+	for _, v := range list.Voices {
+		if v.PreviewURL == "" {
+			continue
+		}
+		inf := Info{
+			Group:       Official,
+			Name:        CleanText(v.Name, MaxName),
+			Description: CleanText(v.Description, MaxDescription),
+		}
+		first, _, _ := strings.Cut(v.Name, " - ")
+		first = strings.ToLower(strings.TrimSpace(first))
+		if first != "" {
+			urls[first] = v.PreviewURL
+			info[first] = inf
+		}
+		if v.VoiceID != "" {
+			premade[v.VoiceID] = true
+			urlsByID[v.VoiceID] = v.PreviewURL
+			infoByID[v.VoiceID] = inf
+			if first == "" {
+				// No first name to list it under: its id is all it has.
+				urls[v.VoiceID] = v.PreviewURL
+				info[v.VoiceID] = inf
+			}
+		}
+	}
+	// The library's voices are the community's, whatever the library features
+	// of them: only the premade voices are the maker's own. A custom rate
+	// (include_custom_rates=false) would bill their text above the model's
+	// rate, which the price shown does not know, so voices with one are left
+	// out. The library is a bonus: a request of it that fails leaves the
+	// premade voices, not a sync without them.
+	for _, q := range []string{
+		"/v1/shared-voices?featured=true&page_size=100&include_custom_rates=false",
+		"/v1/shared-voices?sort=usage_character_count_1y&page_size=100&include_custom_rates=false",
+	} {
+		var shared struct {
 			Voices []struct {
-				Name       string `json:"name"`
-				PreviewURL string `json:"preview_url"`
+				VoiceID     string `json:"voice_id"`
+				Name        string `json:"name"`
+				Description string `json:"description"`
+				PreviewURL  string `json:"preview_url"`
 			} `json:"voices"`
 		}
-		if s.err = getJSON(ctx, s.http, s.base+"/v1/voices", &list); s.err != nil {
-			return
+		if err := getJSON(ctx, s.http, s.base+q, &shared); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			continue
 		}
-		s.byVoc = map[string]string{}
-		for _, v := range list.Voices {
-			if v.PreviewURL == "" {
+		for _, v := range shared.Voices {
+			if v.VoiceID == "" || v.PreviewURL == "" || premade[v.VoiceID] || urlsByID[v.VoiceID] != "" {
 				continue
 			}
-			first, _, _ := strings.Cut(v.Name, " - ")
-			first = strings.ToLower(strings.TrimSpace(first))
-			if first != "" {
-				s.byVoc[first] = v.PreviewURL
+			inf := Info{
+				Group:       Community,
+				Name:        CleanText(v.Name, MaxName),
+				Description: CleanText(v.Description, MaxDescription),
 			}
+			urls[v.VoiceID] = v.PreviewURL
+			urlsByID[v.VoiceID] = v.PreviewURL
+			info[v.VoiceID] = inf
+			infoByID[v.VoiceID] = inf
 		}
-	})
-	return s.byVoc, s.err
+	}
+	s.urls, s.urlsByID, s.info, s.infoByID = urls, urlsByID, info, infoByID
+	return nil
 }
 
 // fishLibrary reads Fish's voice library, the licensed voices by score,

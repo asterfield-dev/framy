@@ -1,7 +1,7 @@
 // What the composer holds and the rules that follow from it: which model and
 // payment, the settings a run goes with, which files go, and what the one
 // button does now.
-import { C, freePlan, pays, offerOf, settings as settingsOf, photoLimit, needsImage, needsVideo, takesVideo, takesAudio, framesOf, refsOf, refClipsOf, soundsOf, PNAME, textLimit, OPTIONAL } from "./catalog.js";
+import { C, freePlan, pays, offerOf, settings as settingsOf, photoLimit, needsImage, needsSound, needsVideo, takesVideo, takesAudio, framesOf, refsOf, refClipsOf, soundsOf, PNAME, textLimit, textless, takesSource, gateFlows, OPTIONAL } from "./catalog.js";
 import { t, lang, fmtTime, fmtAt, fmtNum, fmtSecs } from "./i18n.js";
 import { known, need, priced, knownTotal } from "./price.js";
 
@@ -136,7 +136,9 @@ export function placeFiles() {
   if (S.kind !== "video") return;
   const loose = S.files.filter((f) => f.kind === "image" && !f.slot);
   if (!loose.length) return;
-  const refs = S.files.some((f) => f.slot === "ref") || clips().length > 0, free = ["start", "end"].filter((s) => !inSlot(s).length);
+  // A model with no frames (Creatify Aurora) takes a photo as a reference, never as a start frame.
+  const m = common(), noFrames = !!m && m.kind === "video" && framesOf(m) < 1 && refsOf(m) > 0;
+  const refs = noFrames || S.files.some((f) => f.slot === "ref") || clips().length > 0, free = ["start", "end"].filter((s) => !inSlot(s).length);
   if (!refs && loose.length <= free.length) { loose.forEach((f, i) => { f.slot = free[i]; }); return; }
   for (const f of S.files) if (f.kind === "image") f.slot = "ref";
 }
@@ -234,6 +236,18 @@ export function freePer(kind) {
 const BROKEN = new Set(["invalid", "needs_billing", "needs_verification", "no_credits"]);
 export const connection = (p) => S.me?.connections?.find((c) => c.provider === p);
 export const keyOk = (p) => { const c = connection(p); return !!c && !BROKEN.has(c.status); };
+// ElevenLabs' Image & Video opens with a Pro plan and the Image & Video permission on the key: the connection says so.
+export const flowsOpen = () => !!S.signed && !!connection("elevenlabs")?.capabilities?.image_video;
+// The catalog follows the keys: when Flows open or close, its models come or go, and what was chosen among them gives way.
+export function syncFlows() {
+  if (!gateFlows(flowsOpen())) return false;
+  S.lastVar = {}; S.detVar = {}; S.hover = null; S.info = null;
+  for (const k of KINDS) {
+    if (!C.byId[S.model[k]] || !C.famOf[S.model[k]]) S.model[k] = autoModel(k);
+    for (const fr of S.frames[k]) if (fr.own.model && !C.byId[fr.own.model]) { delete fr.own.model; delete fr.own.pay; }
+  }
+  return true;
+}
 
 // A free plan takes photos, or one clip for an edit; never both.
 const freeTakes = (p) => (p.start_frame ? 1 : p.max_inputs ?? 0);
@@ -304,6 +318,8 @@ export const minSecs = (m, pay) => inputsOf(m, pay).videos?.secs?.min || m.trait
 // framy checks a clip against the model's limits to the millisecond, so only
 // rounding is let through here.
 const SLACK = 0.005;
+// media.DefaultMaxSeconds: the longest clip the server takes up whole.
+export const UPLOAD_MAX_S = 60;
 const lenOf = (f) => (f === clip() && S.cut ? S.cut.seconds : f.secs);
 // The frames that take the first clip: the shortest of them sets how long its part is, the longest-minded how short.
 function clipTakers() {
@@ -376,9 +392,10 @@ export function route(m, pay) {
       if (!vi) return { why: t("why.no_clips") };
       if (plan && !needsVideo(m)) return { why: t("why.free_no_clips") };
       if (nv >= vi.max) return { why: vi.max > 1 ? t("why.max_clips", { n: vi.max }) : t("why.one_clip"), more: true };
-      const len = lenOf(f), mx = maxSecs(m, pay);
-      // The first clip can be cut to fit; the others go as they are.
-      if (f.secs && len > mx + SLACK && f !== clip()) return { why: t("why.clip_long", { n: fmtNum(mx) }) };
+      // A voice tool's clip (Dubbing's) goes whole, within the minute the server takes up: no part is picked.
+      const len = lenOf(f), mx = m.kind === "speech" ? Math.min(maxSecs(m, pay), UPLOAD_MAX_S) : maxSecs(m, pay);
+      // The first clip of a video can be cut to fit; the others go as they are.
+      if (f.secs && len > mx + SLACK && (f !== clip() || m.kind === "speech")) return { why: t("why.clip_long", { n: fmtNum(mx) }) };
       if (f.secs && vi.secs?.min && Math.min(len, mx) < vi.secs.min - SLACK) return { why: t("why.clip_short", { n: fmtNum(vi.secs.min) }) };
       if (f.secs && vi.total_secs && secs + Math.min(len, mx) > vi.total_secs + SLACK) return { why: t("why.clips_total", { n: fmtNum(vi.total_secs) }) };
       if (all >= cap) return { why: t("why.max_files", { n: cap }) };
@@ -450,7 +467,7 @@ export function runItem(m0 = M(), pay = payOf(m0), set0 = settings(m0, pay)) {
   if (inputs.length) it.inputs = inputs;
   if (contFits(m, pay)) it.continues = S.cont.job;
   // A voice's clip, the voice of the person's to clone, goes into its quote as any reference does.
-  if (voice) { it.pay = S.signed ? "key" : ""; it.prompt = S.said || SAMPLE; }
+  if (voice) { it.pay = S.signed ? "key" : ""; it.prompt = textless(m, pay) ? "" : S.said || SAMPLE; }
   return it;
 }
 // The same model and payment with other settings, for the prices beside a choice.
@@ -459,7 +476,7 @@ export const altItem = (m, pay, set) => ({ ...runItem(m, pay, set), pay: "" });
 /* A voice of the person's (mine.js): the voices kept at the offer's
    provider, the one chosen on the offer while it is still kept, and whether
    the run speaks with one, kept or cloned from a clip going with it. */
-export const KEEPS = new Set(["gemini", "xai"]);
+export const KEEPS = new Set(["gemini", "xai", "elevenlabs"]);
 export const keeps = (o) => !!o && KEEPS.has(o.provider) && !S.mine?.off;
 export const mineOf = (o) => (keeps(o) ? (S.mine?.voices || []).filter((v) => v.provider === o.provider) : []);
 export const customOf = (o) => { const id = S.myVoice[o?.id]; return id ? mineOf(o).find((v) => v.id === id) || null : null; };
@@ -471,8 +488,10 @@ export function picksVoice(o, name = "voice") {
   if (name === "voice" && keeps(o) && S.signed) return true;
   return !!p && (p.type === "text" || (p.values || []).length > (OPTIONAL.has(name) ? 0 : 1));
 }
-export const cloning = (m, pay) => m?.kind === "speech" && going(m, pay).some((f) => f.kind === "audio");
-export const ownVoice = (m, pay) => m?.kind === "speech" && (!!customOf(offerOf(m, pay)) || cloning(m, pay));
+// A sound that is the source of a tool (Voice Changer, Voice Isolator, Dubbing) is the sound to work on, not a voice to clone.
+export const sourceSound = (m, pay) => m?.kind === "speech" && (inputsOf(m, pay).audio?.role === "source" || !!inputsOf(m, pay).videos);
+export const cloning = (m, pay) => m?.kind === "speech" && !sourceSound(m, pay) && going(m, pay).some((f) => f.kind === "audio");
+export const ownVoice = (m, pay) => m?.kind === "speech" && (!!customOf(offerOf(m, pay)) || going(m, pay).some((f) => f.kind === "audio" || f.kind === "video"));
 
 // The text a voice is priced by before there is one: a thousand characters of English.
 export const SAMPLE = "The quick brown fox jumps over the lazy dog. ".repeat(23).slice(0, 1000);
@@ -550,7 +569,9 @@ export function renewRefused() {
 /* What the one button does now: it always names the next step, for every frame of the press. */
 export function next(prompt) {
   if (!M()) return { label: t("go.create"), on: false };
-  const voice = S.kind === "speech", items = plan(), cont = items.some((it) => contFits(it.m, it.pay)), empty = !prompt.trim() && (voice || !S.files.length) && !cont;
+  const voice = S.kind === "speech", items = plan(), cont = items.some((it) => contFits(it.m, it.pay));
+  // A tool that works on a file takes no words: the file is what it waits for (Voice Changer, Dubbing, Aurora).
+  const wordless = items.every((it) => textless(it.m, it.pay)), empty = !wordless && !prompt.trim() && (voice || !S.files.length) && !cont;
   if (!S.signed && S.mini && S.expired) return { label: t("go.close"), act: "close", on: true, why: reopenText() };
   if (!S.signed && S.unsure) return { label: t("go.offline"), on: false };
   // Signing in needs no prompt: the button goes at once, and what is typed meanwhile waits for the return.
@@ -566,17 +587,19 @@ export function next(prompt) {
     const r = route(it.m, it.pay);
     if (needsVideo(it.m) && !contFits(it.m, it.pay) && !S.files.some((f, i) => f.kind === "video" && r[i]?.go)) return { label: t("go.need_clip"), on: false };
     if (!images().length && needsImage(it.m)) return { label: t("go.add_photo"), on: false };
+    if (needsSound(it.m) && !going(it.m, it.pay).some((f) => f.kind === "audio")) return { label: t("go.add_sound"), on: false };
+    if (it.m.kind === "speech" && textless(it.m, it.pay) && !going(it.m, it.pay).length) return { label: t(takesVideo(it.m) ? "go.add_source" : "go.add_sound"), on: false };
   }
   const cut = voice ? 0 : cutNeeded();
   if (cut) return { label: t("go.pick_part", { n: fmtNum(cut) }), icon: "film", act: "cut", on: true };
-  if (voice) {
+  if (voice && !wordless) {
     const lim = textCap(items), n = textLen(prompt.trim());
     if (lim && n > lim) return { label: t("go.text_long"), on: false, why: t("bar.text_long", { n: fmtNum(lim) }) };
     // The price on the bar is of the text as it was when the typing paused: Create waits for it.
     if (prompt.trim() !== S.said) return { label: t("go.create"), icon: "spark", act: "create", on: false };
-    // A voice of the person's goes with their word for this run, given in the settings.
-    if (items.some((it) => ownVoice(it.m, it.pay)) && !(S.word && S.mine?.version)) return { label: t("go.word"), on: false, why: t("bar.word") };
   }
+  // A voice of the person's goes with their word for this run, given in the settings.
+  if (voice && items.some((it) => ownVoice(it.m, it.pay)) && !(S.word && S.mine?.version)) return { label: t("go.word"), on: false, why: t("bar.word") };
   for (const it of items) {
     const q = known(runItem(it.m, it.pay, it.set));
     if (q?.refusal?.error === "no_connection" || q?.refusal?.error === "connection_invalid") return keyStep(offerOf(it.m, it.pay).provider, it.m);
@@ -613,4 +636,4 @@ export function refusalLabel(r, m) {
 }
 // Asks for the prices the composer shows now: of every frame.
 export const quoteNow = () => { if (M()) for (const it of plan()) need(runItem(it.m, it.pay, it.set)); };
-export { takesVideo, takesAudio };
+export { takesVideo, takesAudio, textless, takesSource };

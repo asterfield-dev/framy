@@ -86,7 +86,12 @@ func BuildAfter(prior []Model, up Upstream, files Files, now time.Time) Snapshot
 
 	for _, id := range slices.Sorted(maps.Keys(byModel)) {
 		offers := byModel[id]
-		slices.SortFunc(offers, func(a, b Offer) int { return strings.Compare(a.ID, b.ID) })
+		slices.SortFunc(offers, func(a, b Offer) int {
+			if c := cmp.Compare(offerProviderRank(a.Provider), offerProviderRank(b.Provider)); c != 0 {
+				return c
+			}
+			return strings.Compare(a.ID, b.ID)
+		})
 		kind := offers[0].Kind
 		offers = slices.DeleteFunc(offers, func(of Offer) bool {
 			if of.Kind != kind {
@@ -387,6 +392,28 @@ func createdOf(m Model) time.Time {
 		}
 	}
 	return out
+}
+
+// offerProviderRank orders a model's offers: the underlying makers' direct
+// USD-billed APIs first, then OpenRouter, then credit-billed / gated
+// aggregators (Alibaba Token Plan and ElevenLabs).
+func offerProviderRank(provider string) int {
+	switch provider {
+	case Gemini:
+		return 0
+	case OpenAI:
+		return 1
+	case OpenRouter:
+		return 2
+	case XAI:
+		return 3
+	case Alibaba:
+		return 4
+	case ElevenLabs:
+		return 5
+	default:
+		return 6
+	}
 }
 
 // describe fills a model from the overlay first, then from OpenRouter's

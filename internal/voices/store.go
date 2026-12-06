@@ -18,7 +18,7 @@ import (
 type Voice struct {
 	// ID is framy's id, what a run names as its custom_voice.
 	ID int64 `json:"id"`
-	// Provider is gemini or xai.
+	// Provider is gemini, xai or elevenlabs.
 	Provider string `json:"provider"`
 	// ProviderVoiceID is the provider's id: Gemini's voice_..., or a
 	// SpaceXSI custom voice's. It is no secret: only the key of the account

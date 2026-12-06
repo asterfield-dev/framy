@@ -349,6 +349,7 @@ func requestOf(c *catalogView, v catalog.Vocabulary, states []api.State) agentap
 		frames = len(fi)
 	}
 	source := m.Traits.SourceVideo != nil
+	audioSource := m.Traits.References != nil && m.Traits.References.AudioSource
 	for _, in := range first.Inputs {
 		role := agentapi.RoleRef
 		switch {
@@ -360,6 +361,8 @@ func requestOf(c *catalogView, v catalog.Vocabulary, states []api.State) agentap
 			frames--
 		case strings.HasPrefix(in.ContentType, "video/") && source:
 			role, source = agentapi.RoleSource, false
+		case strings.HasPrefix(in.ContentType, "audio/") && audioSource:
+			role, audioSource = agentapi.RoleSource, false
 		}
 		req.Inputs = append(req.Inputs, agentapi.Input{Role: role, File: in.ID})
 	}

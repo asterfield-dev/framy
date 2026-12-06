@@ -44,7 +44,7 @@ func (s Status) problem() bool {
 }
 
 // Providers are the services a person can connect a key of.
-var Providers = []string{catalog.OpenRouter, catalog.OpenAI, catalog.Gemini, catalog.XAI, catalog.Alibaba}
+var Providers = []string{catalog.OpenRouter, catalog.OpenAI, catalog.Gemini, catalog.XAI, catalog.Alibaba, catalog.ElevenLabs}
 
 func supported(provider string) bool {
 	for _, p := range Providers {
@@ -68,6 +68,8 @@ func providerName(provider string) string {
 		return "SpaceXSI"
 	case catalog.Alibaba:
 		return "Alibaba Token Plan"
+	case catalog.ElevenLabs:
+		return "ElevenLabs"
 	}
 	return provider
 }
@@ -80,6 +82,13 @@ func providerName(provider string) string {
 // that may not use the model (403).
 type StatusHinter interface {
 	KeyStatus() string
+}
+
+// planRestrictor is implemented by an adapter's error that shows the plan has
+// no Image & Video flows (ElevenLabs' 402 on a Flows call). The key stays as
+// it is; only the connection's image_video capability closes.
+type planRestrictor interface {
+	ClearsImageVideo() bool
 }
 
 // statusOf reads a failed run: the status it shows, empty when it shows none,

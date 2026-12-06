@@ -37,6 +37,7 @@ import (
 	"github.com/asterfield-dev/framy/internal/oauth"
 	"github.com/asterfield-dev/framy/internal/price"
 	"github.com/asterfield-dev/framy/internal/providers/alibaba"
+	"github.com/asterfield-dev/framy/internal/providers/elevenlabs"
 	"github.com/asterfield-dev/framy/internal/providers/gemini"
 	"github.com/asterfield-dev/framy/internal/providers/openai"
 	"github.com/asterfield-dev/framy/internal/providers/openrouter"
@@ -194,6 +195,10 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		UserAgent: userAgent,
 		Key:       people.JobKeyAndRegion,
 	})
+	elevenLabsAPI := elevenlabs.New(elevenlabs.Config{
+		UserAgent: userAgent,
+		Key:       people.JobKeyAndRegion,
+	})
 	jobsCfg := jobs.Config{
 		Stack: cfg.Stack,
 		Providers: map[string]jobs.Provider{
@@ -221,9 +226,10 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 				UserAgent: userAgent,
 				Key:       people.JobKey,
 			})),
-			catalog.Gemini:  people.Track(geminiAPI),
-			catalog.XAI:     people.Track(xaiAPI),
-			catalog.Alibaba: people.Track(alibabaAPI),
+			catalog.Gemini:     people.Track(geminiAPI),
+			catalog.XAI:        people.Track(xaiAPI),
+			catalog.Alibaba:    people.Track(alibabaAPI),
+			catalog.ElevenLabs: people.Track(elevenLabsAPI),
 		},
 		Log:       log.With("component", "jobs"),
 		StopGrace: cfg.JobsStopGrace,
@@ -334,9 +340,9 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		sharing, share = flow, flow.ServeShare
 	}
 	// People's voices (docs/design.md, Voice): made at AI Studio from two
-	// recordings of theirs, which needs the bucket, or brought from
-	// SpaceXSI by id.
-	voiceCfg := voices.Config{Pool: store.Pool(), XAI: xaiAPI, Log: log.With("component", "voices")}
+	// recordings of theirs, brought from SpaceXSI by id, or cloned/imported
+	// at ElevenLabs.
+	voiceCfg := voices.Config{Pool: store.Pool(), XAI: xaiAPI, ElevenLabs: elevenLabsVoiceAdapter{p: elevenLabsAPI}, Log: log.With("component", "voices")}
 	if people != nil {
 		voiceCfg.Keys = people
 	}
@@ -1111,4 +1117,41 @@ func checkKEK(ctx context.Context, svc kekChecker, primary bool, versions []int,
 	default:
 		log.Info("keys ready", "kek_versions", versions, "kek_version", res.Current)
 	}
+}
+
+// elevenLabsVoiceAdapter adapts *elevenlabs.Provider to voices.ElevenLabs.
+type elevenLabsVoiceAdapter struct {
+	p *elevenlabs.Provider
+}
+
+func (a elevenLabsVoiceAdapter) CreateVoice(ctx context.Context, key, region, name string, audio []byte, contentType string, removeNoise bool) (voices.ElevenLabsVoice, error) {
+	v, err := a.p.CreateVoice(ctx, key, region, elevenlabs.NewVoice{
+		Name:        name,
+		Audio:       audio,
+		ContentType: contentType,
+		RemoveNoise: removeNoise,
+	})
+	if err != nil {
+		return voices.ElevenLabsVoice{}, err
+	}
+	return voices.ElevenLabsVoice{ID: v.ID, Name: v.Name, RequiresVerification: v.RequiresVerification}, nil
+}
+
+func (a elevenLabsVoiceAdapter) GetVoice(ctx context.Context, key, region, voiceID string) (voices.ElevenLabsVoice, error) {
+	v, err := a.p.GetVoice(ctx, key, region, voiceID)
+	if errors.Is(err, elevenlabs.ErrNoSuchVoice) {
+		return voices.ElevenLabsVoice{}, voices.ErrElevenLabsUnknownVoice
+	}
+	if err != nil {
+		return voices.ElevenLabsVoice{}, err
+	}
+	return voices.ElevenLabsVoice{ID: v.ID, Name: v.Name}, nil
+}
+
+func (a elevenLabsVoiceAdapter) DeleteVoice(ctx context.Context, key, region, voiceID string) error {
+	err := a.p.DeleteVoice(ctx, key, region, voiceID)
+	if errors.Is(err, elevenlabs.ErrNoSuchVoice) {
+		return voices.ErrElevenLabsUnknownVoice
+	}
+	return err
 }

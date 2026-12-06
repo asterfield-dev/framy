@@ -114,7 +114,7 @@ func TestBuildJoinsNanoBanana(t *testing.T) {
 		t.Fatalf("omni = %+v", omni)
 	}
 	pro := modelByID(t, snap, "google/gemini-3-pro-image")
-	if pro.Name != "Nano Banana Pro" || len(pro.Offers) != 2 {
+	if pro.Name != "Nano Banana Pro" || len(pro.Offers) != 3 {
 		t.Fatalf("pro = %+v", pro)
 	}
 }

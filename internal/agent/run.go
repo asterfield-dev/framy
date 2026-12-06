@@ -185,7 +185,7 @@ type runInput struct {
 // cannot read the length of every file (WebM, MP3), and framy measures it
 // once the file is uploaded.
 func (i runInput) unmeasured() bool {
-	return i.asset == nil && i.media == "video" && i.in.Meta.Seconds <= 0
+	return i.asset == nil && (i.media == "video" || i.media == "audio") && i.in.Meta.Seconds <= 0
 }
 
 func mediaOf(contentType string) string {
@@ -202,6 +202,7 @@ func mediaOf(contentType string) string {
 // in the order sent, and the video it goes on from.
 type asked struct {
 	req   agentapi.RunRequest
+	raw   *view
 	vw    *view
 	count int
 	// fields are the request's, count and fast included, for the mapping
@@ -222,19 +223,19 @@ type continuedJob struct {
 }
 
 // sources the agent may name, besides auto.
-var sources = []string{agentapi.PayFree, agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayAlibaba}
+var sources = []string{agentapi.PayFree, agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayAlibaba, agentapi.PayElevenLabs}
 
 // readRun checks a RunRequest and reads the files and the run it names. A
 // quote may name files by Meta; a run takes only the person's files.
-func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.RunRequest, quote bool) (*asked, *refusal, error) {
+func (a *API) readRun(r *http.Request, user int64, c *catalogView, p payer, req agentapi.RunRequest, quote bool) (*asked, *refusal, error) {
 	ctx := r.Context()
 	x := &asked{req: req, count: 1, pay: req.Pay}
 	if x.pay == "" {
 		x.pay = agentapi.PayAuto
 	}
 	if x.pay != agentapi.PayAuto && !slices.Contains(sources, x.pay) {
-		return nil, badValue("pay", "pay is auto, free, openrouter, openai, gemini, xai or alibaba", agentapi.PayAuto, agentapi.PayFree,
-			agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayAlibaba), nil
+		return nil, badValue("pay", "pay is auto, free, openrouter, openai, gemini, xai, alibaba or elevenlabs", agentapi.PayAuto, agentapi.PayFree,
+			agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayAlibaba, agentapi.PayElevenLabs), nil
 	}
 	if req.Kind != "" && req.Kind != agentapi.KindImage && req.Kind != agentapi.KindVideo && req.Kind != agentapi.KindSpeech {
 		return nil, badValue("kind", "kind is image, video or speech", agentapi.KindImage, agentapi.KindVideo, agentapi.KindSpeech), nil
@@ -263,7 +264,7 @@ func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.
 		}
 	}
 
-	if bad := a.onModel(c, x, req.Model, req.Kind); bad != nil {
+	if bad := a.onModel(c, p, x, req.Model, req.Kind); bad != nil {
 		return nil, bad, nil
 	}
 	if req.CustomVoice != 0 {
@@ -335,7 +336,7 @@ func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.
 		// Which medium goes in which role, and the order the job takes
 		// them, are the catalog's (catalog.Vocabulary.Resolve).
 		x.inputs = append(x.inputs, ri)
-		if x.voiceAt != "" && ri.media == "audio" {
+		if x.voiceAt != "" && ri.media == "audio" && ri.in.Role != agentapi.RoleSource {
 			return nil, badValue("custom_voice", "a run speaks with a voice you keep or clones one from a recording, not both"), nil
 		}
 	}
@@ -345,18 +346,28 @@ func (a *API) readRun(r *http.Request, user int64, c *catalogView, req agentapi.
 // onModel reads the run on the model it names, the request's own or one a
 // quote compares it on: the model, the kind it makes, the fields typed and
 // the count.
-func (a *API) onModel(c *catalogView, x *asked, model, kind string) *refusal {
+func (a *API) onModel(c *catalogView, p payer, x *asked, model, kind string) *refusal {
 	if model == "" {
 		return badRequest("model", "model is needed: an id or a short id from framy models")
 	}
-	if x.vw = c.lookup(model); x.vw == nil {
+	raw := c.lookup(model)
+	if raw == nil {
 		return newRefusal(http.StatusNotFound, agentapi.ErrUnknownModel,
 			"no model has the id or short id "+model+"; framy models lists them")
+	}
+	x.raw = raw
+	if x.vw = raw.forPayer(p); x.vw == nil {
+		return p.needsPlan()
 	}
 	if kind != "" && kind != string(x.vw.m.Kind) {
 		return badValue("kind", fmt.Sprintf("%s makes %ss", x.vw.m.ID, x.vw.m.Kind), string(x.vw.m.Kind))
 	}
 	x.req.Kind, x.req.Model = string(x.vw.m.Kind), x.vw.m.ID
+	// A model that reads no text (Voice Changer, Voice Isolator, Dubbing,
+	// Creatify Aurora) says so, and does not drop the prompt unseen.
+	if !takesText(x.vw.m) && strings.TrimSpace(x.req.Prompt) != "" {
+		return badValue("prompt", x.vw.m.ID+" takes no text; leave the prompt out")
+	}
 	if x.vw.m.Kind == catalog.Speech {
 		if bad := textRefusal(x.vw.m, x.req.Prompt, x.req.Fields); bad != nil {
 			return bad

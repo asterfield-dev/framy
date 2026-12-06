@@ -98,10 +98,13 @@ func checkLibraryVoice(ctx context.Context, tx pgx.Tx, n New) error {
 	return nil
 }
 
-// Clones reports whether a run's files hold a sound: the voice the run
-// clones.
+// Clones reports whether a voice run's files hold a sound or a video: the
+// voice the run clones. A video counts as well as a sound, because a dubbing
+// clones the speakers' voices from its soundtrack as it does from a sound.
 func Clones(inputs []Input) bool {
-	return slices.ContainsFunc(inputs, func(in Input) bool { return strings.HasPrefix(in.ContentType, "audio/") })
+	return slices.ContainsFunc(inputs, func(in Input) bool {
+		return strings.HasPrefix(in.ContentType, "audio/") || strings.HasPrefix(in.ContentType, "video/")
+	})
 }
 
 // CheckVoice refuses a voice run that speaks with a clip or a stored voice
@@ -145,7 +148,7 @@ func insertVoice(ctx context.Context, tx pgx.Tx, id int64, n New) error {
 	if len(n.Inputs) > 0 {
 		err := tx.QueryRow(ctx, `
 			SELECT EXISTS (SELECT 1 FROM job_input i JOIN asset a ON a.id = i.asset_id
-			               WHERE i.job_id = $1 AND a.content_type LIKE 'audio/%')`, id).Scan(&clones)
+			               WHERE i.job_id = $1 AND (a.content_type LIKE 'audio/%' OR a.content_type LIKE 'video/%'))`, id).Scan(&clones)
 		if err != nil {
 			return fmt.Errorf("read the sounds of job %d: %w", id, err)
 		}

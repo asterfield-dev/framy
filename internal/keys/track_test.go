@@ -65,6 +65,7 @@ type fakeRecorder struct {
 	mu      sync.Mutex
 	notes   []note
 	sent    []string
+	cleared []string
 	err     error
 	ctxLive bool
 }
@@ -73,6 +74,13 @@ func (f *fakeRecorder) markSent(_ context.Context, job int64, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.sent = append(f.sent, fmt.Sprintf("%d:%s", job, id))
+	return f.err
+}
+
+func (f *fakeRecorder) clearImageVideo(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cleared = append(f.cleared, id)
 	return f.err
 }
 
@@ -267,5 +275,29 @@ func TestNilServiceTracksNothing(t *testing.T) {
 	var s *Service
 	if got := s.Track(inner); got != jobs.Provider(inner) {
 		t.Error("a nil service wrapped the adapter")
+	}
+}
+
+// restricted is an error that shows the plan has no Image & Video flows.
+type restricted struct{}
+
+func (restricted) Error() string          { return "paid plan required" }
+func (restricted) ClearsImageVideo() bool { return true }
+
+func TestTrackClosesImageVideoWithoutTouchingTheStatus(t *testing.T) {
+	// The Refused class is no key's business, so only the capability moves.
+	a := &adapter{id: "c1", err: &jobs.Error{Class: jobs.Refused, Err: restricted{}}}
+	tr, rec, _ := tracking(a)
+	_, _ = tr.Submit(context.Background(), paidJob)
+	if fmt.Sprint(rec.cleared) != "[c1]" || len(rec.notes) != 0 {
+		t.Errorf("cleared %v, notes %+v", rec.cleared, rec.notes)
+	}
+
+	// An error that does not say so leaves it.
+	a = &adapter{id: "c1", err: &jobs.Error{Class: jobs.Refused, Err: errors.New("no")}}
+	tr, rec, _ = tracking(a)
+	_, _ = tr.Submit(context.Background(), paidJob)
+	if len(rec.cleared) != 0 {
+		t.Errorf("cleared %v", rec.cleared)
 	}
 }

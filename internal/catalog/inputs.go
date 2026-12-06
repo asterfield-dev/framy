@@ -17,8 +17,9 @@ type Inputs struct {
 	Videos *ClipInputs  `json:"videos,omitempty"`
 	Audio  *ClipInputs  `json:"audio,omitempty"`
 	// Files is the most files of all kinds together, where the maker caps
-	// them below the sum.
-	Files int `json:"files,omitempty"`
+	// them below the sum; FilesMin is the least (e.g. one audio or video).
+	Files    int `json:"files,omitempty"`
+	FilesMin int `json:"files_min,omitempty"`
 }
 
 // ImageInputs are the pictures of a run. On a video model a picture is a
@@ -117,6 +118,9 @@ func InputsOf(m Model, of Offer) Inputs {
 		if refs.FrameRequired && img.Frames > 0 {
 			img.Min = 1
 		}
+		if refs.ImageRequired && img.Refs > 0 {
+			img.Min = max(img.Min, 1)
+		}
 	} else if m.Kind == Speech && takes("image") {
 		// OpenRouter's speech list says a voice model takes a picture and
 		// not how many; the overlay says (docs/design.md, Voice).
@@ -147,9 +151,16 @@ func InputsOf(m Model, of Offer) Inputs {
 	}
 	if refs.Audio > 0 && takes("audio") {
 		in.Audio = clipInputs(refs.Audio, refs.AudioClip)
+		if refs.AudioSource {
+			in.Audio.Role = RoleSource
+		}
+		if refs.AudioRequired {
+			in.Audio.Min = 1
+		}
 		in.Audio.Experimental = refs.Experimental
 	}
 	in.Files = refs.Files
+	in.FilesMin = refs.FilesMin
 	return in
 }
 
@@ -236,20 +247,22 @@ func (in Inputs) Check(kind Kind, c Count) error {
 	case c.Frames > c.Images:
 		return fmt.Errorf("%d frames named and %d images attached", c.Frames, c.Images)
 	case c.Images > img.Max:
-		return fmt.Errorf("at most %d images, and %d are attached", img.Max, c.Images)
+		return fmt.Errorf("at most %d %s, and %d are attached", img.Max, pluralNoun(img.Max, "image", "images"), c.Images)
 	case c.Images < img.Min:
-		return fmt.Errorf("at least %d images, and %d are attached", img.Min, c.Images)
+		return fmt.Errorf("at least %d %s, and %d are attached", img.Min, pluralNoun(img.Min, "image", "images"), c.Images)
 	case c.Frames > img.Frames:
-		return fmt.Errorf("at most %d frames, and %d are named", img.Frames, c.Frames)
+		return fmt.Errorf("at most %d %s, and %d are named", img.Frames, pluralNoun(img.Frames, "frame", "frames"), c.Frames)
 	case kind == Video && refs > img.Refs:
 		if img.Refs == 0 {
 			return fmt.Errorf("no reference images; send the image as a frame")
 		}
-		return fmt.Errorf("at most %d reference images, and %d are attached", img.Refs, refs)
+		return fmt.Errorf("at most %d %s, and %d are attached", img.Refs, pluralNoun(img.Refs, "reference image", "reference images"), refs)
 	case kind == Video && c.Frames > 0 && (refs > 0 || c.Videos > 0 || c.Audio > 0):
 		return fmt.Errorf("frames and references do not go together: OpenRouter keeps the frames and drops the rest")
 	case in.Files > 0 && c.Images+c.Videos+c.Audio > in.Files:
-		return fmt.Errorf("at most %d files in all, and %d are attached", in.Files, c.Images+c.Videos+c.Audio)
+		return fmt.Errorf("at most %d %s in all, and %d are attached", in.Files, pluralNoun(in.Files, "file", "files"), c.Images+c.Videos+c.Audio)
+	case in.FilesMin > 0 && c.Images+c.Videos+c.Audio < in.FilesMin:
+		return fmt.Errorf("at least %d %s in all, and %d are attached", in.FilesMin, pluralNoun(in.FilesMin, "file", "files"), c.Images+c.Videos+c.Audio)
 	case c.Images > 0 && img.NeedsAudio && c.Audio == 0:
 		return fmt.Errorf("a picture goes with a sound of the voice, not alone")
 	case c.Images > 0 && img.Alone && c.Audio > 0:
@@ -260,10 +273,10 @@ func (in Inputs) Check(kind Kind, c Count) error {
 	} else if kind == Video && d != nil && c.Duration > 0 && !slices.Contains(d, c.Duration) {
 		return fmt.Errorf("a video from these files is %s s long, and %g s is set", seconds(d), c.Duration)
 	}
-	if err := in.Videos.check("videos", c.Videos, c.VideoSecs, c.VideoBytes); err != nil {
+	if err := in.Videos.check("video", "videos", c.Videos, c.VideoSecs, c.VideoBytes); err != nil {
 		return err
 	}
-	return in.Audio.check("sounds", c.Audio, c.AudioSecs, c.AudioBytes)
+	return in.Audio.check("sound", "sounds", c.Audio, c.AudioSecs, c.AudioBytes)
 }
 
 // seconds lists lengths as a sentence says them: "8", "8 or 10".
@@ -287,7 +300,14 @@ func seconds(d []float64) string {
 // counts it from the first frame's offset; free.sourceSlack is the same.
 const secsSlack = 0.1
 
-func (l *ClipInputs) check(what string, n int, secs []float64, sizes []int64) error {
+func pluralNoun(n int, singular, plural string) string {
+	if n == 1 {
+		return singular
+	}
+	return plural
+}
+
+func (l *ClipInputs) check(singular, what string, n int, secs []float64, sizes []int64) error {
 	if l == nil {
 		if n > 0 {
 			return fmt.Errorf("no %s", what)
@@ -296,9 +316,9 @@ func (l *ClipInputs) check(what string, n int, secs []float64, sizes []int64) er
 	}
 	switch {
 	case n > l.Max:
-		return fmt.Errorf("at most %d %s, and %d are attached", l.Max, what, n)
+		return fmt.Errorf("at most %d %s, and %d are attached", l.Max, pluralNoun(l.Max, singular, what), n)
 	case n < l.Min:
-		return fmt.Errorf("at least %d %s, and %d are attached", l.Min, what, n)
+		return fmt.Errorf("at least %d %s, and %d are attached", l.Min, pluralNoun(l.Min, singular, what), n)
 	}
 	total, counted := 0.0, 0
 	for _, s := range secs {

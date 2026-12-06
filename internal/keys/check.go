@@ -48,10 +48,29 @@ const (
 	DefaultGeminiBase     = "https://generativelanguage.googleapis.com"
 	DefaultOpenRouterBase = "https://openrouter.ai/api/v1"
 	DefaultXAIBase        = "https://api.x.ai"
+	DefaultElevenLabsBase = "https://api.elevenlabs.io"
 	// DefaultAlibabaRegion is Singapore (International), the default Token
 	// Plan region when none was stored yet.
 	DefaultAlibabaRegion = "ap-southeast-1"
 )
+
+// ElevenLabsResidencyRegions are ElevenLabs' isolated Enterprise data
+// residency regions (https://api.<region>.residency.elevenlabs.io). Standard
+// accounts use DefaultElevenLabsBase with an empty region.
+var ElevenLabsResidencyRegions = []string{"eu", "in", "sg"}
+
+// ElevenLabsBase returns the HTTPS API root for an ElevenLabs region: empty
+// or "global" selects the default production host, and a residency region
+// selects its isolated host. Returns "" for an unknown region name.
+func ElevenLabsBase(region string) string {
+	if region == "" || region == "global" {
+		return DefaultElevenLabsBase
+	}
+	if !slices.Contains(ElevenLabsResidencyRegions, region) {
+		return ""
+	}
+	return "https://api." + region + ".residency.elevenlabs.io"
+}
 
 // AlibabaTokenPlanRegions are the Alibaba Cloud Model Studio Token Plan
 // regional servers (https://token-plan.<region>.maas.aliyuncs.com), checked
@@ -87,25 +106,67 @@ type checker struct {
 	bases     map[string]string
 	// alibabaRegions overrides the Token Plan regional bases in tests.
 	alibabaRegions map[string]string
+	// elevenLabsRegions overrides ElevenLabs residency bases in tests.
+	elevenLabsRegions map[string]string
 	// listed hears the models a provider's list named when a check passed:
 	// OpenAI's, with the day each one is shut down. Nil hears nothing.
 	listed func(provider string, models []catalog.Listed)
+}
+
+type checkResult struct {
+	region string
+	caps   *Capabilities
+	// imageVideoKnown: the Flows probe got an answer that settles
+	// caps.ImageVideo (a 200 for yes; a 401, 402 or 403 for no). Without
+	// one, a recheck keeps the value the last check found.
+	imageVideoKnown bool
+}
+
+func boolPtr(b bool) *bool { return &b }
+
+// elevenLabsMissingPermission reports whether an ElevenLabs error body says
+// the key lacks a permission: {"detail": {"status": "missing_permissions"}},
+// or the same word as the detail's code.
+func elevenLabsMissingPermission(body []byte) bool {
+	var e struct {
+		Detail json.RawMessage `json:"detail"`
+	}
+	if json.Unmarshal(body, &e) != nil || len(e.Detail) == 0 {
+		return false
+	}
+	var d struct {
+		Status string `json:"status"`
+		Code   string `json:"code"`
+	}
+	if json.Unmarshal(e.Detail, &d) != nil {
+		return false
+	}
+	return d.Status == "missing_permissions" || d.Code == "missing_permissions"
 }
 
 // check asks the provider whether it accepts the key, with a call that costs
 // nothing: the list of models, or for OpenRouter and SpaceXSI the key's own
 // record. The key goes in a header, never in the URL, which a log would carry.
 func (c *checker) check(ctx context.Context, provider, key string) error {
-	_, err := c.checkRegion(ctx, provider, key, "")
+	_, err := c.checkInfo(ctx, provider, key, "")
 	return err
 }
 
 // checkRegion is check, also returning the detected region for regional
-// providers (Alibaba Token Plan). preferredRegion, when non-empty, is checked
-// first on re-checks before probing the remaining regions.
+// providers (Alibaba Token Plan).
 func (c *checker) checkRegion(ctx context.Context, provider, key, preferredRegion string) (string, error) {
+	res, err := c.checkInfo(ctx, provider, key, preferredRegion)
+	return res.region, err
+}
+
+// checkInfo validates a key and returns its detected region and capabilities.
+func (c *checker) checkInfo(ctx context.Context, provider, key, preferredRegion string) (checkResult, error) {
 	if provider == catalog.Alibaba {
-		return c.checkAlibaba(ctx, key, preferredRegion)
+		reg, err := c.checkAlibaba(ctx, key, preferredRegion)
+		return checkResult{region: reg}, err
+	}
+	if provider == catalog.ElevenLabs {
+		return c.checkElevenLabs(ctx, key, preferredRegion)
 	}
 	var target, header string
 	switch provider {
@@ -119,9 +180,9 @@ func (c *checker) checkRegion(ctx context.Context, provider, key, preferredRegio
 		// The key's own record, with whether it or its team is blocked.
 		target, header = c.bases[provider]+"/v1/api-key", "Authorization"
 	default:
-		return "", ErrUnsupportedProvider
+		return checkResult{}, ErrUnsupportedProvider
 	}
-	return "", c.checkOne(ctx, provider, target, header, key)
+	return checkResult{}, c.checkOne(ctx, provider, target, header, key)
 }
 
 // checkAlibaba finds which Token Plan server accepts the key. When a single
@@ -252,6 +313,203 @@ func (c *checker) checkAlibaba(ctx context.Context, key, preferredRegion string)
 		return "", errRejected
 	}
 	return "", ErrRejected
+}
+
+// checkElevenLabs validates an ElevenLabs key (xi-api-key), detects isolated
+// Enterprise data residency when the global host rejects the key, and probes
+// whether the account and key have Pro+ Image & Video Flows access.
+func (c *checker) checkElevenLabs(ctx context.Context, key, preferredRegion string) (checkResult, error) {
+	probeBase := func(ctx context.Context, base string) (checkResult, error) {
+		doGet := func(path string) (int, []byte, error) {
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+path, nil)
+			if err != nil {
+				return 0, nil, fmt.Errorf("%w: build the request", ErrUnavailable)
+			}
+			req.Header.Set("xi-api-key", key)
+			req.Header.Set("Accept", "application/json")
+			if c.userAgent != "" {
+				req.Header.Set("User-Agent", c.userAgent)
+			}
+			resp, err := c.http.Do(req)
+			if err != nil {
+				if ctx.Err() != nil {
+					return 0, nil, ctx.Err()
+				}
+				var ue *url.Error
+				if errors.As(err, &ue) {
+					err = ue.Err
+				}
+				return 0, nil, fmt.Errorf("%w: %s did not answer: %v", ErrUnavailable, providerName(catalog.ElevenLabs), err)
+			}
+			defer resp.Body.Close()
+			body, _ := io.ReadAll(io.LimitReader(resp.Body, maxCheckBody))
+			return resp.StatusCode, body, nil
+		}
+
+		status, body, err := doGet("/v1/user/subscription")
+		if err != nil {
+			return checkResult{}, err
+		}
+		caps := &Capabilities{}
+		// A restricted key without user_read can still carry models_read, so
+		// its missing permission is not a refusal of the key: the list of
+		// models settles it, and the plan's details stay unknown.
+		fallback := false
+		switch status {
+		case http.StatusOK:
+			var sub struct {
+				Tier           string `json:"tier"`
+				CharacterCount int    `json:"character_count"`
+				CharacterLimit int    `json:"character_limit"`
+				CanUseIVC      bool   `json:"can_use_instant_voice_cloning"`
+			}
+			if json.Unmarshal(body, &sub) == nil {
+				caps.Tier = strings.TrimSpace(sub.Tier)
+				caps.CreditsUsed = sub.CharacterCount
+				caps.CreditsLimit = sub.CharacterLimit
+				caps.IVC = boolPtr(sub.CanUseIVC)
+			}
+		case http.StatusUnauthorized:
+			if !elevenLabsMissingPermission(body) {
+				return checkResult{}, ErrRejected
+			}
+			fallback = true
+		case http.StatusForbidden:
+			fallback = true
+		default:
+			return checkResult{}, fmt.Errorf("%w: %s answered %d", ErrUnavailable, providerName(catalog.ElevenLabs), status)
+		}
+		if fallback {
+			mStatus, mBody, mErr := doGet("/v1/models")
+			if mErr != nil {
+				return checkResult{}, mErr
+			}
+			switch {
+			case mStatus == http.StatusOK:
+			case (mStatus == http.StatusUnauthorized || mStatus == http.StatusForbidden) && elevenLabsMissingPermission(mBody):
+				return checkResult{}, ErrForbidden
+			case mStatus == http.StatusUnauthorized:
+				return checkResult{}, ErrRejected
+			case mStatus == http.StatusForbidden:
+				return checkResult{}, ErrForbidden
+			default:
+				return checkResult{}, fmt.Errorf("%w: %s answered %d", ErrUnavailable, providerName(catalog.ElevenLabs), mStatus)
+			}
+		}
+
+		// Probe Flows Image & Video access (requires Pro+ plan and the
+		// image_video_generation / flows permission). Three answers: a 200
+		// opens it and a 401, 402 or 403 closes it; anything else (a 404, a
+		// 429, a 5xx, no answer) settles nothing, and a recheck keeps what it
+		// found before.
+		res := checkResult{caps: caps}
+		if fStatus, _, fErr := doGet("/v1/flows/image?page_size=1"); fErr == nil {
+			switch fStatus {
+			case http.StatusOK:
+				caps.ImageVideo, res.imageVideoKnown = true, true
+			case http.StatusUnauthorized, http.StatusPaymentRequired, http.StatusForbidden:
+				res.imageVideoKnown = true
+			}
+		}
+		return res, nil
+	}
+
+	if base := c.bases[catalog.ElevenLabs]; base != "" {
+		res, err := probeBase(ctx, base)
+		if err != nil {
+			return checkResult{}, err
+		}
+		res.region = preferredRegion
+		return res, nil
+	}
+
+	baseOf := func(region string) string {
+		if len(c.elevenLabsRegions) > 0 {
+			if u, ok := c.elevenLabsRegions[region]; ok {
+				return strings.TrimRight(u, "/")
+			}
+		}
+		return ElevenLabsBase(region)
+	}
+
+	if preferredRegion != "" {
+		if base := baseOf(preferredRegion); base != "" {
+			if res, err := probeBase(ctx, base); err == nil {
+				res.region = preferredRegion
+				return res, nil
+			} else if !errors.Is(err, ErrRejected) {
+				return checkResult{}, err
+			}
+		}
+	}
+
+	// Standard accounts live on the global host; only fall back to isolated
+	// Enterprise residency hosts when the global host rejects the key (401).
+	if base := baseOf(""); base != "" {
+		res, err := probeBase(ctx, base)
+		if err == nil {
+			res.region = ""
+			return res, nil
+		}
+		if !errors.Is(err, ErrRejected) {
+			return checkResult{}, err
+		}
+	}
+
+	type attempt struct {
+		res checkResult
+		err error
+	}
+	resRegions := make([]string, 0, len(ElevenLabsResidencyRegions))
+	for _, r := range ElevenLabsResidencyRegions {
+		if r == preferredRegion || baseOf(r) == "" {
+			continue
+		}
+		resRegions = append(resRegions, r)
+	}
+	if len(resRegions) == 0 {
+		return checkResult{}, ErrRejected
+	}
+	probeCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	ch := make(chan attempt, len(resRegions))
+	var wg sync.WaitGroup
+	for _, reg := range resRegions {
+		wg.Add(1)
+		go func(region string) {
+			defer wg.Done()
+			res, err := probeBase(probeCtx, baseOf(region))
+			if err == nil {
+				cancel()
+			}
+			res.region = region
+			ch <- attempt{res: res, err: err}
+		}(reg)
+	}
+	wg.Wait()
+	close(ch)
+	var errUnavailable, errForbidden error
+	for a := range ch {
+		if a.err == nil {
+			return a.res, nil
+		}
+		if errors.Is(a.err, ErrUnavailable) && errUnavailable == nil {
+			errUnavailable = a.err
+		}
+		if errors.Is(a.err, ErrForbidden) && errForbidden == nil {
+			errForbidden = a.err
+		}
+	}
+	if ctx.Err() != nil {
+		return checkResult{}, ctx.Err()
+	}
+	if errUnavailable != nil {
+		return checkResult{}, errUnavailable
+	}
+	if errForbidden != nil {
+		return checkResult{}, errForbidden
+	}
+	return checkResult{}, ErrRejected
 }
 
 func (c *checker) checkOne(ctx context.Context, provider, target, header, key string) error {

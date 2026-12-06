@@ -15,7 +15,10 @@ func TestLooksLikeKey(t *testing.T) {
 	// 80 letters and digits, as a real key is, made up for this test.
 	xai80 := "xai-" + "Hj3nQ8vLw2ZpT6yRb9XcK4dFg7MsA1eUo5iN0hVxJ3kBq8WtY2uP6zCrE9lD4fGm7aS1nHbT5vKj0oXw2QeR8yLi"
 	alibaba := "sk-sp-" + strings.Repeat("a1B2c3D4e5", 6)
+	eleven := "sk_" + strings.Repeat("0a1b2c3d4e5f", 4)
 	for name, text := range map[string]string{
+		"an ElevenLabs key":         eleven,
+		"an ElevenLabs env line":    "ELEVENLABS_API_KEY=" + eleven,
 		"an Alibaba Token Plan key": alibaba,
 		"a SpaceXSI key":            xai,
 		"a SpaceXSI key in prose":   "here: " + xai + ", thanks",
@@ -70,14 +73,15 @@ func TestLooksLikeKey(t *testing.T) {
 // its provider, read from its shape.
 func TestKeyInNamesItsProvider(t *testing.T) {
 	for text, want := range map[string]string{
-		"sk-proj-" + strings.Repeat("aB3xY9", 12):                "openai",
-		"sk-" + strings.Repeat("Zq81nT3v", 6):                    "openai",
-		"sk-svcacct-" + strings.Repeat("Ab1_", 10):               "openai",
-		"/img sk-or-v1-" + strings.Repeat("0123456789abcdef", 4): "openrouter",
-		"key:AIza" + strings.Repeat("Xy7_-Qw", 5):                "gemini",
-		"XAI_API_KEY=xai-" + strings.Repeat("Kq7vT2mW", 10):      "xai",
-		"DASHSCOPE_API_KEY=sk-sp-" + strings.Repeat("a1B2c3", 6): "alibaba",
-		"sk-ant-api03-" + strings.Repeat("Ab1_", 10):             "",
+		"sk-proj-" + strings.Repeat("aB3xY9", 12):                    "openai",
+		"sk-" + strings.Repeat("Zq81nT3v", 6):                        "openai",
+		"sk-svcacct-" + strings.Repeat("Ab1_", 10):                   "openai",
+		"/img sk-or-v1-" + strings.Repeat("0123456789abcdef", 4):     "openrouter",
+		"key:AIza" + strings.Repeat("Xy7_-Qw", 5):                    "gemini",
+		"XAI_API_KEY=xai-" + strings.Repeat("Kq7vT2mW", 10):          "xai",
+		"DASHSCOPE_API_KEY=sk-sp-" + strings.Repeat("a1B2c3", 6):     "alibaba",
+		"ELEVENLABS_API_KEY=sk_" + strings.Repeat("0a1b2c3d4e5f", 4): "elevenlabs",
+		"sk-ant-api03-" + strings.Repeat("Ab1_", 10):                 "",
 		// The first key found names it.
 		"use sk-learn-pipeline-example, then AIza" + strings.Repeat("Xy7_-Qw", 5): "gemini",
 	} {

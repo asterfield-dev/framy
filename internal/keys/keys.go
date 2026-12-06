@@ -26,6 +26,7 @@ package keys
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -60,17 +61,36 @@ var (
 	ErrInUse = errors.New("a video sent with this key is still being made")
 )
 
+// Capabilities holds provider-reported plan and feature access detected when
+// the key was checked (ElevenLabs: subscription tier, whether Pro+ Image &
+// Video Flows are open on the plan and key, whether instant voice cloning is
+// enabled, and current credit usage). Nil for providers without capability
+// gating.
+type Capabilities struct {
+	Tier       string `json:"tier,omitempty"`
+	ImageVideo bool   `json:"image_video,omitempty"`
+	// IVC says whether the plan can clone a voice from a sample. Nil is not
+	// known: a key scoped without user_read cannot read the subscription, so
+	// the answer is left to the first clone. An explicit false is a plan
+	// without it and is written out.
+	IVC          *bool `json:"ivc,omitempty"`
+	CreditsUsed  int   `json:"credits_used,omitempty"`
+	CreditsLimit int   `json:"credits_limit,omitempty"`
+}
+
 // Connection is a connection as a settings page sees it. It has no key in any
 // form: only the last four characters.
 type Connection struct {
 	ID       string `json:"id"`
 	UserID   int64  `json:"-"`
 	Provider string `json:"provider"`
-	// Region is the server region of a regional provider (Alibaba Token Plan),
-	// empty for providers with one global endpoint.
+	// Region is the server region of a regional provider (Alibaba Token Plan
+	// or ElevenLabs isolated data residency), empty for global endpoints.
 	Region string `json:"region,omitempty"`
-	Last4  string `json:"last4"`
-	Status Status `json:"status"`
+	// Capabilities are plan and scope features detected on the key (ElevenLabs).
+	Capabilities *Capabilities `json:"capabilities,omitempty"`
+	Last4        string        `json:"last4"`
+	Status       Status        `json:"status"`
 	// LastSuccessAt is the last run that succeeded on the key.
 	LastSuccessAt *time.Time `json:"last_success_at,omitempty"`
 	// LastErrorClass is the class (internal/jobs) of the last run that
@@ -78,6 +98,35 @@ type Connection struct {
 	LastErrorClass string    `json:"last_error_class,omitempty"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+// Allows reports whether this connection can run offers of kind: a key the
+// provider refused runs nothing, and ElevenLabs image and video offers
+// require Pro+ Flows access (Capabilities.ImageVideo).
+func (c Connection) Allows(kind catalog.Kind) bool {
+	if c.Status == Invalid {
+		return false
+	}
+	if catalog.NeedsImageVideo(c.Provider, kind) {
+		return c.Capabilities != nil && c.Capabilities.ImageVideo
+	}
+	return true
+}
+
+// AllowsProvider reports whether conns has a connection to provider that allows
+// kind, or whether kind is not capability-gated on provider. For ElevenLabs
+// image and video offers this is true only when an ElevenLabs key with Pro+
+// image/video access is connected.
+func AllowsProvider(conns []Connection, provider string, kind catalog.Kind) bool {
+	if !catalog.NeedsImageVideo(provider, kind) {
+		return true
+	}
+	for _, c := range conns {
+		if c.Provider == provider && c.Allows(kind) {
+			return true
+		}
+	}
+	return false
 }
 
 // Config is what the service needs.
@@ -92,9 +141,12 @@ type Config struct {
 	// The providers' roots, their defaults when empty. Tests point them at a
 	// local server. AlibabaBase overrides every Token Plan region with one
 	// server; AlibabaRegions overrides individual regions in tests.
-	OpenAIBase, GeminiBase, OpenRouterBase, XAIBase, AlibabaBase string
-	AlibabaRegions                                               map[string]string
-	Log                                                          *slog.Logger
+	// ElevenLabsBase overrides the global ElevenLabs root; ElevenLabsRegions
+	// overrides individual residency regions in tests.
+	OpenAIBase, GeminiBase, OpenRouterBase, XAIBase, AlibabaBase, ElevenLabsBase string
+	AlibabaRegions                                                               map[string]string
+	ElevenLabsRegions                                                            map[string]string
+	Log                                                                          *slog.Logger
 	// Listed hears the models OpenAI's list named each time a key of OpenAI
 	// passed its check, with the day each is shut down where OpenAI gave one.
 	// It runs on the caller's goroutine, so it must not wait. Nil hears
@@ -131,16 +183,18 @@ func newChecker(cfg Config) checker {
 	}
 	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return checker{
-		http:           hc,
-		userAgent:      cfg.UserAgent,
-		listed:         cfg.Listed,
-		alibabaRegions: cfg.AlibabaRegions,
+		http:              hc,
+		userAgent:         cfg.UserAgent,
+		listed:            cfg.Listed,
+		alibabaRegions:    cfg.AlibabaRegions,
+		elevenLabsRegions: cfg.ElevenLabsRegions,
 		bases: map[string]string{
 			catalog.OpenAI:     strings.TrimRight(orDefault(cfg.OpenAIBase, DefaultOpenAIBase), "/"),
 			catalog.Gemini:     strings.TrimRight(orDefault(cfg.GeminiBase, DefaultGeminiBase), "/"),
 			catalog.OpenRouter: strings.TrimRight(orDefault(cfg.OpenRouterBase, DefaultOpenRouterBase), "/"),
 			catalog.XAI:        strings.TrimRight(orDefault(cfg.XAIBase, DefaultXAIBase), "/"),
 			catalog.Alibaba:    strings.TrimRight(cfg.AlibabaBase, "/"),
+			catalog.ElevenLabs: strings.TrimRight(cfg.ElevenLabsBase, "/"),
 		},
 	}
 }
@@ -174,12 +228,30 @@ func normalizeKey(raw string) (string, error) {
 
 // columns are what a settings page may read of a row; the key's columns are
 // not among them.
-const columns = `id::text, user_id, provider, COALESCE(region, ''), last4, status, last_success_at, COALESCE(last_error_class, ''), created_at, updated_at`
+const columns = `id::text, user_id, provider, COALESCE(region, ''), capabilities, last4, status, last_success_at, COALESCE(last_error_class, ''), created_at, updated_at`
 
 func scanConnection(row pgx.Row) (Connection, error) {
 	var c Connection
-	err := row.Scan(&c.ID, &c.UserID, &c.Provider, &c.Region, &c.Last4, &c.Status, &c.LastSuccessAt, &c.LastErrorClass, &c.CreatedAt, &c.UpdatedAt)
+	var rawCaps []byte
+	err := row.Scan(&c.ID, &c.UserID, &c.Provider, &c.Region, &rawCaps, &c.Last4, &c.Status, &c.LastSuccessAt, &c.LastErrorClass, &c.CreatedAt, &c.UpdatedAt)
+	if err == nil && len(rawCaps) > 0 {
+		var caps Capabilities
+		if json.Unmarshal(rawCaps, &caps) == nil {
+			c.Capabilities = &caps
+		}
+	}
 	return c, err
+}
+
+func marshalCaps(caps *Capabilities) []byte {
+	if caps == nil {
+		return nil
+	}
+	raw, err := json.Marshal(caps)
+	if err != nil {
+		return nil
+	}
+	return raw
 }
 
 // Save checks a key with the provider and keeps it, replacing the person's
@@ -203,7 +275,7 @@ func (s *Service) Save(ctx context.Context, userID int64, provider, key string) 
 	if err != nil {
 		return Connection{}, err
 	}
-	region, err := s.check.checkRegion(ctx, provider, key, "")
+	res, err := s.check.checkInfo(ctx, provider, key, "")
 	if err != nil {
 		return Connection{}, err
 	}
@@ -218,14 +290,15 @@ func (s *Service) Save(ctx context.Context, userID int64, provider, key string) 
 	// A replaced key is a new connection: a run on the old key that reports
 	// afterwards finds no row to change.
 	c, err := scanConnection(s.pool.QueryRow(ctx, `
-		INSERT INTO connection (id, user_id, provider, region, ciphertext, wrapped_dek, kek_version, last4, status)
-		VALUES ($1::uuid, $2, $3, NULLIF($4, ''), $5, $6, $7, $8, 'valid')
+		INSERT INTO connection (id, user_id, provider, region, capabilities, ciphertext, wrapped_dek, kek_version, last4, status)
+		VALUES ($1::uuid, $2, $3, NULLIF($4, ''), $5, $6, $7, $8, $9, 'valid')
 		ON CONFLICT (user_id, provider) DO UPDATE SET
-		  id = EXCLUDED.id, region = EXCLUDED.region, ciphertext = EXCLUDED.ciphertext, wrapped_dek = EXCLUDED.wrapped_dek,
+		  id = EXCLUDED.id, region = EXCLUDED.region, capabilities = EXCLUDED.capabilities,
+		  ciphertext = EXCLUDED.ciphertext, wrapped_dek = EXCLUDED.wrapped_dek,
 		  kek_version = EXCLUDED.kek_version, last4 = EXCLUDED.last4, status = 'valid',
 		  last_success_at = NULL, last_error_class = NULL, created_at = now(), updated_at = now()
 		RETURNING `+columns,
-		id, userID, provider, region, env.ciphertext, env.wrappedDEK, env.kekVersion, key[len(key)-4:]))
+		id, userID, provider, res.region, marshalCaps(res.caps), env.ciphertext, env.wrappedDEK, env.kekVersion, key[len(key)-4:]))
 	if err != nil {
 		return Connection{}, fmt.Errorf("save the connection: %w", err)
 	}
@@ -361,16 +434,28 @@ func (s *Service) Recheck(ctx context.Context, userID int64, provider string) (C
 	defer clear(key)
 	var status Status
 	region := r.region
-	detected, err := s.check.checkRegion(ctx, provider, string(key), r.region)
+	var caps *Capabilities
+	res, err := s.check.checkInfo(ctx, provider, string(key), r.region)
+	if err == nil && res.caps != nil && !res.imageVideoKnown {
+		// The Flows probe got no answer that settles it (a 404, a 429, a 5xx
+		// or a timeout): what the last check found stands, so a passing
+		// trouble never closes a Pro person's Flows.
+		prev, perr := s.storedCapabilities(ctx, r.id)
+		if perr != nil {
+			return Connection{}, perr
+		}
+		res.caps.ImageVideo = prev != nil && prev.ImageVideo
+	}
 	switch {
 	case err == nil:
 		status = Valid
 		if r.status == Verified {
 			status = Verified
 		}
-		if detected != "" {
-			region = detected
+		if res.region != "" {
+			region = res.region
 		}
+		caps = res.caps
 	case errors.Is(err, ErrRejected):
 		status = Invalid
 	default:
@@ -380,9 +465,10 @@ func (s *Service) Recheck(ctx context.Context, userID int64, provider string) (C
 	c, err := scanConnection(s.pool.QueryRow(ctx, `
 		UPDATE connection SET status = $2,
 		  region = COALESCE(NULLIF($3, ''), region),
+		  capabilities = COALESCE($4, capabilities),
 		  last_error_class = CASE WHEN $2 = 'valid' THEN NULL ELSE last_error_class END,
 		  updated_at = now()
-		WHERE id = $1::uuid RETURNING `+columns, r.id, string(status), region))
+		WHERE id = $1::uuid RETURNING `+columns, r.id, string(status), region, marshalCaps(caps)))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Connection{}, ErrNotFound
 	}
@@ -391,6 +477,44 @@ func (s *Service) Recheck(ctx context.Context, userID int64, provider string) (C
 	}
 	s.log.Info("key rechecked", "connection", c.ID, "provider", provider, "status", c.Status)
 	return c, nil
+}
+
+// storedCapabilities reads what the last check found on a connection.
+func (s *Service) storedCapabilities(ctx context.Context, id string) (*Capabilities, error) {
+	var raw []byte
+	err := s.pool.QueryRow(ctx, `SELECT capabilities FROM connection WHERE id = $1::uuid`, id).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the capabilities: %w", err)
+	}
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	var caps Capabilities
+	if json.Unmarshal(raw, &caps) != nil {
+		return nil, nil
+	}
+	return &caps, nil
+}
+
+// ClearImageVideo closes the Image & Video flows on a person's connection
+// without touching its status: the provider said the plan has none (a 402 on
+// a Flows call), while the key itself is fine.
+func (s *Service) ClearImageVideo(ctx context.Context, userID int64, provider string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE connection SET capabilities = jsonb_set(COALESCE(capabilities, '{}'::jsonb), '{image_video}', 'false'::jsonb), updated_at = now()
+		WHERE user_id = $1 AND provider = $2`, userID, provider)
+	return err
+}
+
+// clearImageVideo is ClearImageVideo for the connection a run used.
+func (s *Service) clearImageVideo(ctx context.Context, id string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE connection SET capabilities = jsonb_set(COALESCE(capabilities, '{}'::jsonb), '{image_video}', 'false'::jsonb), updated_at = now()
+		WHERE id = $1::uuid`, id)
+	return err
 }
 
 // JobKey is the key source of the adapters: the decrypted key of the person
@@ -449,6 +573,12 @@ func (s *Service) JobKeyAndRegion(ctx context.Context, j jobs.Job) (string, stri
 // provider refused.
 func (s *Service) ReadKey(ctx context.Context, userID int64, provider string) (string, error) {
 	return s.JobKey(ctx, jobs.Job{UserID: userID, Provider: provider})
+}
+
+// ReadKeyAndRegion is ReadKey, also returning the stored server region for
+// regional providers (Alibaba Token Plan and ElevenLabs data residency).
+func (s *Service) ReadKeyAndRegion(ctx context.Context, userID int64, provider string) (string, string, error) {
+	return s.JobKeyAndRegion(ctx, jobs.Job{UserID: userID, Provider: provider})
 }
 
 func keyError(msg string) error {

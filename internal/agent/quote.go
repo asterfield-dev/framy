@@ -57,7 +57,7 @@ func (a *API) quote(w http.ResponseWriter, r *http.Request) {
 	}
 	// The run and the same run on each model of compare are read, then
 	// priced together: one quote of the site's for all of them.
-	x, bad, err := a.readRun(r, user, c, req.RunRequest, true)
+	x, bad, err := a.readRun(r, user, c, p, req.RunRequest, true)
 	switch {
 	case err != nil:
 		a.errorOf(w, r, err)
@@ -70,7 +70,7 @@ func (a *API) quote(w http.ResponseWriter, r *http.Request) {
 	compared := make([]*refusal, len(req.Compare))
 	for i, model := range req.Compare {
 		y := *x
-		if bad := a.onModel(c, &y, model, req.Kind); bad != nil {
+		if bad := a.onModel(c, p, &y, model, req.Kind); bad != nil {
 			compared[i] = bad
 			continue
 		}

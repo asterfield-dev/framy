@@ -2,7 +2,8 @@
 
 // Package catalog keeps the models framy can run and the offers they come in.
 // Three sources feed it: what OpenRouter publishes, what catalog/openai.yaml,
-// catalog/gemini.yaml, catalog/xai.yaml and catalog/alibaba.yaml describe by hand in the same form,
+// catalog/gemini.yaml, catalog/xai.yaml, catalog/alibaba.yaml and
+// catalog/elevenlabs.yaml describe by hand in the same form,
 // and what catalog/overlay.yaml adds on top, which no API says. Build turns them into
 // one Snapshot; the store saves it and disables what left.
 package catalog
@@ -52,6 +53,9 @@ const (
 	// Alibaba is Alibaba Cloud Model Studio's Token Plan
 	// (token-plan.<region>.maas.aliyuncs.com).
 	Alibaba = "alibaba"
+	// ElevenLabs is ElevenLabs' API (api.elevenlabs.io and its data
+	// residency hosts).
+	ElevenLabs = "elevenlabs"
 )
 
 // ProviderName is how people see a provider: on the site, in the bot and in
@@ -70,13 +74,23 @@ func ProviderName(provider string) string {
 		return "SpaceXSI"
 	case Alibaba:
 		return "Alibaba Token Plan"
+	case ElevenLabs:
+		return "ElevenLabs"
 	}
 	return provider
 }
 
+// NeedsImageVideo reports whether running an offer of provider and kind
+// requires a plan-gated image/video capability on the person's connection
+// (ElevenLabs Flows Image & Video API requires a Pro plan or above and the
+// Image & Video / Flows scope on the key).
+func NeedsImageVideo(provider string, kind Kind) bool {
+	return provider == ElevenLabs && (kind == Image || kind == Video)
+}
+
 // makers names the company behind a direct provider's models, for a model
 // OpenRouter does not carry and the overlay does not name.
-var makers = map[string]string{OpenAI: "OpenAI", Gemini: "Google", XAI: "SpaceXSI", Alibaba: "Alibaba"}
+var makers = map[string]string{OpenAI: "OpenAI", Gemini: "Google", XAI: "SpaceXSI", Alibaba: "Alibaba", ElevenLabs: "ElevenLabs"}
 
 // OfferID is the offer's key in the catalog and in jobs.
 func OfferID(provider, providerModelID string) string {
@@ -448,8 +462,10 @@ type References struct {
 	Video int `json:"video,omitempty" yaml:"video,omitempty"`
 	Audio int `json:"audio,omitempty" yaml:"audio,omitempty"`
 	// Files is the most files of all kinds together, where the maker caps
-	// them below the sum.
-	Files int `json:"files,omitempty" yaml:"files,omitempty"`
+	// them below the sum. FilesMin is the least files of all kinds together,
+	// for a model that takes one of several kinds (Dubbing: an audio or a video).
+	Files    int `json:"files,omitempty" yaml:"files,omitempty"`
+	FilesMin int `json:"files_min,omitempty" yaml:"files_min,omitempty"`
 	// VideoClip and AudioClip bound the attached videos and sounds.
 	VideoClip *Clip `json:"video_clip,omitempty" yaml:"video_clip,omitempty"`
 	AudioClip *Clip `json:"audio_clip,omitempty" yaml:"audio_clip,omitempty"`
@@ -457,6 +473,13 @@ type References struct {
 	// frame, so a run needs a picture. OpenRouter's frame_images says only
 	// that one is taken.
 	FrameRequired bool `json:"frame_required,omitempty" yaml:"frame_required,omitempty"`
+	// ImageRequired: the model needs at least one reference image (lip-sync).
+	ImageRequired bool `json:"image_required,omitempty" yaml:"image_required,omitempty"`
+	// AudioRequired: the model needs at least one sound (voice changer,
+	// voice isolator, lip-sync). AudioSource marks that sound as the source
+	// being transformed rather than a style reference.
+	AudioRequired bool `json:"audio_required,omitempty" yaml:"audio_required,omitempty"`
+	AudioSource   bool `json:"audio_source,omitempty" yaml:"audio_source,omitempty"`
 	// ImageDurations are the only lengths, in seconds, of a video made from
 	// reference images, where the maker makes those at fewer lengths than
 	// from words or frames: Veo 3.1 at 8 s only.
@@ -608,6 +631,8 @@ type PriceHints struct {
 // says otherwise where a maker bills another way (PriceHints.Units).
 const (
 	InputText     = "input_text"
+	InputAudio    = "input_audio"
+	InputVideo    = "input_video"
 	OutputAudio   = "output_audio"
 	UnitCharacter = "character"
 	UnitByte      = "byte"

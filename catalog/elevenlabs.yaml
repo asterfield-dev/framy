@@ -1,0 +1,599 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# ElevenLabs' own API (api.elevenlabs.io and its isolated data residency hosts),
+# written by hand: /v1/models requires a key and /v1/flows/* is gated to Pro+.
+# The form is OpenRouter's: supported_parameters as enum, range, boolean or
+# text; images and speech priced by pricing lines, videos by skus as OpenRouter
+# writes pricing_skus. overlay.yaml joins each offer to its model.
+#
+# Checked on 6 December 2026 against a live ElevenLabs API key, the live
+# OpenAPI 3.1 specification (https://api.elevenlabs.io/openapi.json), and
+# ElevenLabs documentation:
+#   - Speech TTS: POST /v1/text-to-speech/{voice_id} and /v1/text-to-dialogue
+#     (eleven_v4, eleven_v4_turbo, eleven_flash_v2_5, eleven_flash_v2,
+#     eleven_v3, eleven_multilingual_v2).
+#   - Voice tools (kind: speech):
+#     - Voice Changer: POST /v1/voice-changer/{voice_id}
+#       (eleven_multilingual_sts_v2, eleven_english_sts_v2).
+#     - Voice Isolator: POST /v1/audio-isolation (audio-isolation).
+#     - Dubbing v2: POST /v1/dubbing/project (dubbing_v2, async).
+#   - Flows Image & Video (Pro+ plan and Image & Video / Flows key permission):
+#     - Images: POST /v1/flows/image (gpt-image-2*, gemini-3*, seedream-5*).
+#     - Videos: POST /v1/flows/video (veo-3.1*, seedance-v2*, creatify-aurora*).
+#
+# ElevenLabs bills subscription credits on web plans and metered USD on API
+# plans. Flows Image & Video responses report no credit or USD figure, so the
+# rates below for Flows offers are published reference USD equivalents from
+# the underlying makers / OpenRouter / fal.ai (as of 6 December 2026).
+
+provider: elevenlabs
+
+models:
+  # ---- Speech: Text to Speech (and Multi-Voice Dialogue) ----
+  # Reference API list rates from ElevenLabs pricing (checked 6 December 2026):
+  # standard models ~$80/1M chars ($0.00008/char), turbo/flash ~$40/1M chars ($0.00004/char).
+
+  - id: eleven_v4
+    kind: speech
+    name: Eleven v4
+    input_modalities: [text]
+    supported_parameters:
+      voice: {type: text}
+      second_voice: {type: text}
+      language: {type: text}
+      response_format: {type: enum, default: mp3, values: [mp3, wav, opus]}
+      stability: {type: range, default: 0.5, min: 0, max: 1}
+      similarity_boost: {type: range, default: 0.75, min: 0, max: 1}
+      seed: {type: range, min: 0, max: 2147483647}
+      apply_text_normalization: {type: enum, default: auto, values: [auto, on, off]}
+      audio_filter: {type: enum, default: none, values: [none, old_radio, robot, cheap_microphone, phone, low_quality_phone, bright_phone]}
+      audio_space: {type: enum, default: none, values: [none, small_room, big_room, hall, tunnel, street, valley, forest]}
+      audio_bg: {type: enum, default: none, values: [none, call_center, cafe, city, keyboard]}
+      audio_distance: {type: range, default: 0, min: 0, max: 1}
+      audio_reverb:
+        type: range
+        default: 1
+        min: 0
+        max: 1
+        only: {audio_space: [small_room, big_room, hall, tunnel, street, valley, forest]}
+      audio_pan: {type: range, default: 0, min: -1, max: 1}
+    pricing:
+      - {billable: input_text, unit: character, cost_usd: 0.00008}
+
+  - id: eleven_v4_turbo
+    kind: speech
+    name: Eleven v4 Turbo
+    input_modalities: [text]
+    supported_parameters:
+      voice: {type: text}
+      second_voice: {type: text}
+      language: {type: text}
+      response_format: {type: enum, default: mp3, values: [mp3, wav, opus]}
+      stability: {type: range, default: 0.5, min: 0, max: 1}
+      similarity_boost: {type: range, default: 0.75, min: 0, max: 1}
+      seed: {type: range, min: 0, max: 2147483647}
+      apply_text_normalization: {type: enum, default: auto, values: [auto, on, off]}
+      audio_filter: {type: enum, default: none, values: [none, old_radio, robot, cheap_microphone, phone, low_quality_phone, bright_phone]}
+      audio_space: {type: enum, default: none, values: [none, small_room, big_room, hall, tunnel, street, valley, forest]}
+      audio_bg: {type: enum, default: none, values: [none, call_center, cafe, city, keyboard]}
+      audio_distance: {type: range, default: 0, min: 0, max: 1}
+      audio_reverb:
+        type: range
+        default: 1
+        min: 0
+        max: 1
+        only: {audio_space: [small_room, big_room, hall, tunnel, street, valley, forest]}
+      audio_pan: {type: range, default: 0, min: -1, max: 1}
+    pricing:
+      - {billable: input_text, unit: character, cost_usd: 0.00004}
+
+  - id: eleven_flash_v2_5
+    kind: speech
+    name: Eleven Flash v2.5
+    input_modalities: [text]
+    supported_parameters:
+      voice: {type: text}
+      language: {type: text}
+      response_format: {type: enum, default: mp3, values: [mp3, wav, opus]}
+      speed: {type: range, default: 1, min: 0.7, max: 1.2}
+      stability: {type: range, default: 0.5, min: 0, max: 1}
+      similarity_boost: {type: range, default: 0.75, min: 0, max: 1}
+      seed: {type: range, min: 0, max: 2147483647}
+      apply_text_normalization: {type: enum, default: auto, values: [auto, on, off]}
+      audio_filter: {type: enum, default: none, values: [none, old_radio, robot, cheap_microphone, phone, low_quality_phone, bright_phone]}
+      audio_space: {type: enum, default: none, values: [none, small_room, big_room, hall, tunnel, street, valley, forest]}
+      audio_bg: {type: enum, default: none, values: [none, call_center, cafe, city, keyboard]}
+      audio_distance: {type: range, default: 0, min: 0, max: 1}
+      audio_reverb:
+        type: range
+        default: 1
+        min: 0
+        max: 1
+        only: {audio_space: [small_room, big_room, hall, tunnel, street, valley, forest]}
+      audio_pan: {type: range, default: 0, min: -1, max: 1}
+    pricing:
+      - {billable: input_text, unit: character, cost_usd: 0.00004}
+
+  - id: eleven_flash_v2
+    kind: speech
+    name: Eleven Flash v2
+    input_modalities: [text]
+    supported_parameters:
+      voice: {type: text}
+      response_format: {type: enum, default: mp3, values: [mp3, wav, opus]}
+      speed: {type: range, default: 1, min: 0.7, max: 1.2}
+      stability: {type: range, default: 0.5, min: 0, max: 1}
+      similarity_boost: {type: range, default: 0.75, min: 0, max: 1}
+      seed: {type: range, min: 0, max: 2147483647}
+      audio_filter: {type: enum, default: none, values: [none, old_radio, robot, cheap_microphone, phone, low_quality_phone, bright_phone]}
+      audio_space: {type: enum, default: none, values: [none, small_room, big_room, hall, tunnel, street, valley, forest]}
+      audio_bg: {type: enum, default: none, values: [none, call_center, cafe, city, keyboard]}
+      audio_distance: {type: range, default: 0, min: 0, max: 1}
+      audio_reverb:
+        type: range
+        default: 1
+        min: 0
+        max: 1
+        only: {audio_space: [small_room, big_room, hall, tunnel, street, valley, forest]}
+      audio_pan: {type: range, default: 0, min: -1, max: 1}
+    pricing:
+      - {billable: input_text, unit: character, cost_usd: 0.00004}
+
+  - id: eleven_v3
+    kind: speech
+    name: Eleven v3
+    input_modalities: [text]
+    supported_parameters:
+      voice: {type: text}
+      second_voice: {type: text}
+      language: {type: text}
+      response_format: {type: enum, default: mp3, values: [mp3, wav, opus]}
+      stability: {type: range, default: 0.5, min: 0, max: 1}
+      seed: {type: range, min: 0, max: 2147483647}
+      apply_text_normalization: {type: enum, default: auto, values: [auto, on, off]}
+      audio_filter: {type: enum, default: none, values: [none, old_radio, robot, cheap_microphone, phone, low_quality_phone, bright_phone]}
+      audio_space: {type: enum, default: none, values: [none, small_room, big_room, hall, tunnel, street, valley, forest]}
+      audio_bg: {type: enum, default: none, values: [none, call_center, cafe, city, keyboard]}
+      audio_distance: {type: range, default: 0, min: 0, max: 1}
+      audio_reverb:
+        type: range
+        default: 1
+        min: 0
+        max: 1
+        only: {audio_space: [small_room, big_room, hall, tunnel, street, valley, forest]}
+      audio_pan: {type: range, default: 0, min: -1, max: 1}
+    pricing:
+      - {billable: input_text, unit: character, cost_usd: 0.00008}
+
+  - id: eleven_multilingual_v2
+    kind: speech
+    name: Eleven Multilingual v2
+    input_modalities: [text]
+    supported_parameters:
+      voice: {type: text}
+      response_format: {type: enum, default: mp3, values: [mp3, wav, opus]}
+      speed: {type: range, default: 1, min: 0.7, max: 1.2}
+      stability: {type: range, default: 0.5, min: 0, max: 1}
+      similarity_boost: {type: range, default: 0.75, min: 0, max: 1}
+      style: {type: range, default: 0, min: 0, max: 1}
+      use_speaker_boost: {type: boolean, default: true}
+      seed: {type: range, min: 0, max: 2147483647}
+      apply_text_normalization: {type: enum, default: auto, values: [auto, on, off]}
+      audio_filter: {type: enum, default: none, values: [none, old_radio, robot, cheap_microphone, phone, low_quality_phone, bright_phone]}
+      audio_space: {type: enum, default: none, values: [none, small_room, big_room, hall, tunnel, street, valley, forest]}
+      audio_bg: {type: enum, default: none, values: [none, call_center, cafe, city, keyboard]}
+      audio_distance: {type: range, default: 0, min: 0, max: 1}
+      audio_reverb:
+        type: range
+        default: 1
+        min: 0
+        max: 1
+        only: {audio_space: [small_room, big_room, hall, tunnel, street, valley, forest]}
+      audio_pan: {type: range, default: 0, min: -1, max: 1}
+    pricing:
+      - {billable: input_text, unit: character, cost_usd: 0.00008}
+
+  # ---- Speech: Voice Tools (Voice Changer, Voice Isolator, Dubbing) ----
+
+  # Speech-to-Speech Voice Changer: transforms the voice of an audio recording
+  # while keeping emotion, timing and delivery. Reference API rate from
+  # ElevenLabs pricing (checked 6 December 2026): ~$0.12/min ($0.002/s).
+  - id: eleven_multilingual_sts_v2
+    kind: speech
+    name: Eleven Voice Changer
+    description: Transform speech in an audio clip into another voice while keeping emotion, timing and pacing across 29 languages.
+    input_modalities: [audio]
+    supported_parameters:
+      voice: {type: text}
+      response_format: {type: enum, default: mp3, values: [mp3, wav, opus]}
+      stability: {type: range, default: 0.5, min: 0, max: 1}
+      similarity_boost: {type: range, default: 0.75, min: 0, max: 1}
+      style: {type: range, default: 0, min: 0, max: 1}
+      use_speaker_boost: {type: boolean, default: true}
+      remove_background_noise: {type: boolean, default: false}
+      seed: {type: range, min: 0, max: 2147483647}
+    pricing:
+      - {billable: input_audio, unit: second, cost_usd: 0.002}
+
+  - id: eleven_english_sts_v2
+    kind: speech
+    name: Eleven Voice Changer English
+    description: English speech-to-speech voice changer preserving timing and delivery.
+    input_modalities: [audio]
+    supported_parameters:
+      voice: {type: text}
+      response_format: {type: enum, default: mp3, values: [mp3, wav, opus]}
+      stability: {type: range, default: 0.5, min: 0, max: 1}
+      similarity_boost: {type: range, default: 0.75, min: 0, max: 1}
+      style: {type: range, default: 0, min: 0, max: 1}
+      use_speaker_boost: {type: boolean, default: true}
+      remove_background_noise: {type: boolean, default: false}
+      seed: {type: range, min: 0, max: 2147483647}
+    pricing:
+      - {billable: input_audio, unit: second, cost_usd: 0.002}
+
+  # Voice Isolator (POST /v1/audio-isolation): removes background noise and
+  # music from speech. Reference API rate from ElevenLabs pricing (checked
+  # 6 December 2026): ~$0.12/min ($0.002/s).
+  - id: audio-isolation
+    kind: speech
+    name: Eleven Voice Isolator
+    description: Remove background noise, music and ambience from an audio clip to isolate clean speech.
+    input_modalities: [audio]
+    supported_parameters: {}
+    pricing:
+      - {billable: input_audio, unit: second, cost_usd: 0.002}
+
+  # Dubbing v2 (POST /v1/dubbing/project): translates audio or video across
+  # 90+ languages while keeping speakers' voices and background sound.
+  # Reference API rate from ElevenLabs pricing (checked 6 December 2026):
+  # ~$2.20/min ($0.0367/s) on v2 automated dubbing.
+  - id: dubbing_v2
+    kind: speech
+    name: Eleven Dubbing v2
+    description: Translate and dub an audio or video clip into another language while preserving speakers' voices and background audio. Outputs dubbed audio (FLAC), even when given a video clip.
+    input_modalities: [audio, video]
+    supported_parameters:
+      language:
+        type: enum
+        required: true
+        values: [af, ak, sq, am, ar, ar-EG, hy, as, az, eu, be, bn, bs, bg, my, ca, ceb, zh, zh-HK, hr, cs, da, nl, en, en-AU, en-CA, en-GB, en-US, et, fil, fi, fr, fr-CA, gl, ka, de, el, gu, ha, he, hi, hu, is, ig, id, ga, it, ja, jv, kn, kk, km, ko, ku, ky, lo, lv, ln, lt, lb, mk, ms, ml, mt, mi, mr, mn, ne, nb, or, ps, fa, pl, pt, pt-BR, pa, ro, ru, sr, sd, si, sk, sl, so, es, es-MX, sw, sv, ta, te, th, tr, uk, ur, uz, vi, cy, wo, xh, yo, zu]
+      source_language: {type: text}
+      cloning_strength: {type: range, default: 7, min: 0, max: 10}
+      keyterms: {type: text}
+    pricing:
+      - {billable: input_audio, unit: second, cost_usd: 0.0367}
+      - {billable: input_video, unit: second, cost_usd: 0.0367}
+
+  # ---- Flows Image Generation (Pro+ plan and Image & Video permission) ----
+
+  # OpenAI GPT Image 2 / 2.5 / 2.6: reference token rates from OpenAI /
+  # OpenRouter (catalog/openai.yaml, checked 6 December 2026).
+  - id: gpt-image-2.6-sunburst
+    kind: image
+    name: GPT Image 2.6 Sunburst
+    input_modalities: [text, image]
+    supported_parameters:
+      resolution: {type: enum, default: 1K, values: [1K, 2K, 4K]}
+      aspect_ratio:
+        type: enum
+        default: "16:9"
+        values: [auto, "1:1", "4:5", "5:4", "3:4", "4:3", "2:3", "3:2", "1:2", "2:1", "9:16", "16:9", "21:9", "1:3", "3:1"]
+      quality: {type: enum, default: high, values: [low, medium, high, xhigh, max]}
+      background: {type: enum, default: auto, values: [transparent, opaque, auto]}
+      input_references: {type: range, min: 0, max: 10}
+    pricing:
+      - {billable: input_text, unit: token, cost_usd: 0.000005}
+      - {billable: input_image, unit: token, cost_usd: 0.000008}
+      - {billable: output_image, unit: token, cost_usd: 0.00003}
+
+  - id: gpt-image-2.6-flare
+    kind: image
+    name: GPT Image 2.6 Flare
+    input_modalities: [text, image]
+    supported_parameters:
+      resolution: {type: enum, default: 1K, values: [1K, 2K, 4K]}
+      aspect_ratio:
+        type: enum
+        default: "16:9"
+        values: [auto, "1:1", "4:5", "5:4", "3:4", "4:3", "2:3", "3:2", "1:2", "2:1", "9:16", "16:9", "21:9", "1:3", "3:1"]
+      quality: {type: enum, default: high, values: [low, medium, high, xhigh, max]}
+      background: {type: enum, default: auto, values: [transparent, opaque, auto]}
+      input_references: {type: range, min: 0, max: 10}
+    pricing:
+      - {billable: input_text, unit: token, cost_usd: 0.000005}
+      - {billable: input_image, unit: token, cost_usd: 0.000008}
+      - {billable: output_image, unit: token, cost_usd: 0.00003}
+
+  - id: gpt-image-2.5-sunburst
+    kind: image
+    name: GPT Image 2.5 Sunburst
+    input_modalities: [text, image]
+    supported_parameters:
+      resolution: {type: enum, default: 1K, values: [1K, 2K, 4K]}
+      aspect_ratio:
+        type: enum
+        default: "16:9"
+        values: [auto, "1:1", "4:5", "5:4", "3:4", "4:3", "2:3", "3:2", "1:2", "2:1", "9:16", "16:9", "21:9", "1:3", "3:1"]
+      quality: {type: enum, default: high, values: [low, medium, high, xhigh, max]}
+      background: {type: enum, default: auto, values: [transparent, opaque, auto]}
+      input_references: {type: range, min: 0, max: 10}
+    pricing:
+      - {billable: input_text, unit: token, cost_usd: 0.000005}
+      - {billable: input_image, unit: token, cost_usd: 0.000008}
+      - {billable: output_image, unit: token, cost_usd: 0.00003}
+
+  - id: gpt-image-2.5-flare
+    kind: image
+    name: GPT Image 2.5 Flare
+    input_modalities: [text, image]
+    supported_parameters:
+      resolution: {type: enum, default: 1K, values: [1K, 2K, 4K]}
+      aspect_ratio:
+        type: enum
+        default: "16:9"
+        values: [auto, "1:1", "4:5", "5:4", "3:4", "4:3", "2:3", "3:2", "1:2", "2:1", "9:16", "16:9", "21:9", "1:3", "3:1"]
+      quality: {type: enum, default: high, values: [low, medium, high, xhigh, max]}
+      background: {type: enum, default: auto, values: [transparent, opaque, auto]}
+      input_references: {type: range, min: 0, max: 10}
+    pricing:
+      - {billable: input_text, unit: token, cost_usd: 0.000005}
+      - {billable: input_image, unit: token, cost_usd: 0.000008}
+      - {billable: output_image, unit: token, cost_usd: 0.00003}
+
+  - id: gpt-image-2
+    kind: image
+    name: GPT Image 2
+    input_modalities: [text, image]
+    supported_parameters:
+      resolution: {type: enum, default: 1K, values: [1K, 2K, 4K]}
+      aspect_ratio:
+        type: enum
+        default: "16:9"
+        values: [auto, "1:1", "4:5", "5:4", "3:4", "4:3", "2:3", "3:2", "1:2", "2:1", "9:16", "16:9", "21:9", "1:3", "3:1"]
+      quality: {type: enum, default: medium, values: [low, medium, high]}
+      input_references: {type: range, min: 0, max: 10}
+    pricing:
+      - {billable: input_text, unit: token, cost_usd: 0.000005}
+      - {billable: input_image, unit: token, cost_usd: 0.000008}
+      - {billable: output_image, unit: token, cost_usd: 0.00003}
+
+  # Google Gemini 3 / 3.1 Image: reference token rates from Google
+  # (catalog/gemini.yaml, checked 6 December 2026).
+  - id: gemini-3-pro-image
+    kind: image
+    name: Nano Banana Pro
+    input_modalities: [text, image]
+    supported_parameters:
+      resolution: {type: enum, default: 1K, values: [1K, 2K, 4K]}
+      aspect_ratio:
+        type: enum
+        default: auto
+        values: [auto, "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"]
+      input_references: {type: range, min: 0, max: 10}
+    pricing:
+      - {billable: input_text, unit: token, cost_usd: 0.000002}
+      - {billable: input_image, unit: token, cost_usd: 0.000002}
+      - {billable: output_text, unit: token, cost_usd: 0.000012}
+      - {billable: output_image, unit: token, cost_usd: 0.00012}
+
+  - id: gemini-3.1-flash-image
+    kind: image
+    name: Nano Banana 2
+    input_modalities: [text, image]
+    supported_parameters:
+      resolution: {type: enum, default: 1K, values: ["512", 1K, 2K, 4K]}
+      aspect_ratio:
+        type: enum
+        default: auto
+        values: [auto, "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9", "1:4", "4:1", "1:8", "8:1"]
+      input_references: {type: range, min: 0, max: 14}
+    pricing:
+      - {billable: input_text, unit: token, cost_usd: 0.0000005}
+      - {billable: input_image, unit: token, cost_usd: 0.0000005}
+      - {billable: output_text, unit: token, cost_usd: 0.000003}
+      - {billable: output_image, unit: token, cost_usd: 0.00006}
+
+  - id: gemini-3.1-flash-lite-image
+    kind: image
+    name: Nano Banana 2 Lite
+    input_modalities: [text, image]
+    supported_parameters:
+      resolution: {type: enum, default: 1K, values: [1K]}
+      aspect_ratio:
+        type: enum
+        default: auto
+        values: [auto, "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"]
+      input_references: {type: range, min: 0, max: 14}
+    pricing:
+      - {billable: input_text, unit: token, cost_usd: 0.00000025}
+      - {billable: input_image, unit: token, cost_usd: 0.00000025}
+      - {billable: output_text, unit: token, cost_usd: 0.0000015}
+      - {billable: output_image, unit: token, cost_usd: 0.00003}
+
+  # ByteDance Seedream 5.0 Pro / Lite: reference per-image rates from
+  # OpenRouter (checked 6 December 2026).
+  - id: bytedance-seedream-5-pro
+    kind: image
+    name: Seedream 5.0 Pro
+    input_modalities: [text, image]
+    supported_parameters:
+      resolution: {type: enum, default: 2K, values: [1K, 2K]}
+      aspect_ratio: {type: enum, default: auto, values: [auto, "1:1", "3:4", "16:9", "4:3", "9:16"]}
+      seed: {type: range, min: 0, max: 2147483647}
+      input_references: {type: range, min: 0, max: 10}
+    pricing:
+      - {billable: input_image, unit: image, cost_usd: 0.003}
+      - {billable: output_image, unit: image, variant: 1k, cost_usd: 0.045}
+      - {billable: output_image, unit: image, variant: 2k, cost_usd: 0.09}
+
+  - id: bytedance-seedream-5-lite
+    kind: image
+    name: Seedream 5.0 Lite
+    input_modalities: [text, image]
+    supported_parameters:
+      resolution: {type: enum, default: 2K, values: [2K, 3K]}
+      aspect_ratio: {type: enum, default: auto, values: [auto, "1:1", "3:4", "16:9", "4:3", "9:16"]}
+      seed: {type: range, min: 0, max: 2147483647}
+      input_references: {type: range, min: 0, max: 10}
+    pricing:
+      - {billable: output_image, unit: image, cost_usd: 0.035}
+
+  # ---- Flows Video Generation (Pro+ plan and Image & Video permission) ----
+
+  # Google Veo 3.1 / 3.1 Fast: reference per-second SKUs from Google /
+  # OpenRouter (checked 6 December 2026).
+  - id: veo-3.1-generate-001
+    kind: video
+    name: Veo 3.1
+    input_modalities: [text, image]
+    supported_parameters:
+      duration: {type: enum, default: 8, values: [4, 6, 8]}
+      resolution: {type: enum, default: 720p, values: [720p, 1080p, 4K]}
+      aspect_ratio: {type: enum, default: "16:9", values: ["16:9", "9:16"]}
+      generate_audio: {type: boolean, default: true}
+      enhance_prompt: {type: boolean, default: true}
+      negative_prompt: {type: text}
+      seed: {type: range, min: 0, max: 2147483647}
+      frame_images: {type: enum, values: [first_frame, last_frame]}
+      input_references: {type: range, min: 0, max: 3}
+    skus:
+      duration_seconds_with_audio: "0.40"
+      duration_seconds_with_audio_4k: "0.60"
+      duration_seconds_without_audio: "0.20"
+      duration_seconds_without_audio_4k: "0.40"
+
+  - id: veo-3.1-fast-generate-001
+    kind: video
+    name: Veo 3.1 Fast
+    input_modalities: [text, image]
+    supported_parameters:
+      duration: {type: enum, default: 8, values: [4, 6, 8]}
+      resolution: {type: enum, default: 720p, values: [720p, 1080p, 4K]}
+      aspect_ratio: {type: enum, default: "16:9", values: ["16:9", "9:16"]}
+      generate_audio: {type: boolean, default: true}
+      enhance_prompt: {type: boolean, default: true}
+      negative_prompt: {type: text}
+      seed: {type: range, min: 0, max: 2147483647}
+      frame_images: {type: enum, values: [first_frame, last_frame]}
+      input_references: {type: range, min: 0, max: 3}
+    skus:
+      duration_seconds_with_audio: "0.12"
+      duration_seconds_with_audio_4k: "0.30"
+      duration_seconds_with_audio_720p: "0.10"
+      duration_seconds_without_audio: "0.10"
+      duration_seconds_without_audio_4k: "0.25"
+      duration_seconds_without_audio_720p: "0.08"
+
+  # ByteDance Seedance 2.0 / Fast / Mini / 2.5: reference video token SKUs
+  # copied verbatim from OpenRouter's pricing_skus (GET /api/v1/videos/models,
+  # the fixture internal/catalog/testdata/openrouter/videos.json, read 6
+  # December 2026). OpenRouter lists Seedance 2.0's video_tokens_4k
+  # ($0.000004) below its 720p rate ($0.000007), and so it stays. Seedance 2.5
+  # lists no 4K rate and no 4K size at OpenRouter, so its 4K here has no rate of
+  # its own and is priced at the plain video_tokens rate.
+  - id: bytedance-seedance-v2
+    kind: video
+    name: Seedance 2.0
+    input_modalities: [text, image, video, audio]
+    supported_parameters:
+      duration: {type: enum, default: 5, values: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]}
+      resolution: {type: enum, default: 720p, values: [480p, 720p, 1080p, 4K]}
+      aspect_ratio: {type: enum, default: auto, values: [auto, "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]}
+      generate_audio: {type: boolean, default: true}
+      seed: {type: range, min: 0, max: 2147483647}
+      frame_images: {type: enum, values: [first_frame, last_frame]}
+      input_references: {type: range, min: 0, max: 9}
+    skus:
+      video_tokens: "0.000007"
+      video_tokens_1080p: "0.0000077"
+      video_tokens_4k: "0.000004"
+      video_tokens_without_audio: "0.000007"
+      video_tokens_with_video_input: "0.0000043"
+      video_tokens_1080p_with_video_input: "0.0000047"
+      video_tokens_4k_with_video_input: "0.0000024"
+
+  - id: bytedance-seedance-v2-fast
+    kind: video
+    name: Seedance 2.0 Fast
+    input_modalities: [text, image, video, audio]
+    supported_parameters:
+      duration: {type: enum, default: 5, values: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]}
+      resolution: {type: enum, default: 720p, values: [480p, 720p]}
+      aspect_ratio: {type: enum, default: auto, values: [auto, "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]}
+      generate_audio: {type: boolean, default: true}
+      seed: {type: range, min: 0, max: 2147483647}
+      frame_images: {type: enum, values: [first_frame, last_frame]}
+      input_references: {type: range, min: 0, max: 9}
+    skus:
+      video_tokens: "0.0000056"
+      video_tokens_without_audio: "0.0000056"
+      video_tokens_with_video_input: "0.0000033"
+
+  - id: bytedance-seedance-v2-mini
+    kind: video
+    name: Seedance 2.0 Mini
+    input_modalities: [text, image, video, audio]
+    supported_parameters:
+      duration: {type: enum, default: 5, values: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]}
+      resolution: {type: enum, default: 720p, values: [480p, 720p]}
+      aspect_ratio: {type: enum, default: auto, values: [auto, "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]}
+      generate_audio: {type: boolean, default: true}
+      seed: {type: range, min: 0, max: 2147483647}
+      frame_images: {type: enum, values: [first_frame, last_frame]}
+      input_references: {type: range, min: 0, max: 9}
+    skus:
+      video_tokens: "0.0000035"
+      video_tokens_without_audio: "0.0000035"
+      video_tokens_with_video_input: "0.0000021"
+
+  - id: bytedance-seedance-v2.5
+    kind: video
+    name: Seedance 2.5
+    input_modalities: [text, image, video, audio]
+    supported_parameters:
+      duration: {type: enum, default: 5, values: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]}
+      resolution: {type: enum, default: 720p, values: [480p, 720p, 1080p, 4K]}
+      aspect_ratio: {type: enum, default: auto, values: [auto, "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]}
+      generate_audio: {type: boolean, default: true}
+      frame_images: {type: enum, values: [first_frame, last_frame]}
+      input_references: {type: range, min: 0, max: 30}
+    skus:
+      video_tokens: "0.0000107"
+      video_tokens_1080p: "0.0000117"
+      video_tokens_without_audio: "0.0000107"
+      video_tokens_with_video_input: "0.0000064"
+      video_tokens_1080p_with_video_input: "0.000007"
+
+  # Creatify Aurora 2.0 lip-sync: portrait image + driving audio -> talking
+  # video up to 2K. Reference rates from Creatify / fal.ai (checked 6 December 2026).
+  - id: creatify-aurora-2
+    kind: video
+    name: Creatify Aurora 2.0
+    description: Animate a portrait photo to lip-sync naturally with a speech audio clip, up to 2K resolution.
+    input_modalities: [image, audio]
+    supported_parameters:
+      resolution: {type: enum, default: 720p, values: [480p, 720p, 1080p, 2K]}
+      input_references: {type: range, min: 1, max: 1}
+    skus:
+      duration_seconds_480p: "0.08"
+      duration_seconds_720p: "0.14"
+      duration_seconds_1080p: "0.28"
+      duration_seconds_2k: "0.56"
+
+  # Creatify Aurora 1.0 lip-sync: portrait image + driving audio -> talking
+  # video at 480p or 720p, with visual and audio guidance controls. Reference
+  # rates from Creatify / fal.ai (checked 6 December 2026).
+  - id: creatify-aurora
+    kind: video
+    name: Creatify Aurora
+    description: Lip-sync a portrait photo to a speech audio clip at 480p or 720p with adjustable visual and audio guidance.
+    input_modalities: [image, audio]
+    supported_parameters:
+      resolution: {type: enum, default: 720p, values: [480p, 720p]}
+      guidance_scale: {type: range, default: 1, min: 0, max: 5}
+      audio_guidance_scale: {type: range, default: 2, min: 0, max: 5}
+      input_references: {type: range, min: 1, max: 1}
+    skus:
+      duration_seconds_480p: "0.07"
+      duration_seconds_720p: "0.14"

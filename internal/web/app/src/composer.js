@@ -5,11 +5,11 @@ import { $, $$, h, ic, isPhone, inFlow, MAC, keepFocus } from "./dom.js";
 import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll, follow, EASE, SPRING, OUT, motion, DUR } from "./motion.js";
 import { t, fmtNum, fmtIn, fmtSecs, fmtList, spaced } from "./i18n.js";
 import { C, PNAME, vname, famLogo, lg, provMark, freePlan, pays, offerOf, facts, factEl, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
-  label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, OPEN, SEED_MAX, GIF, applies, stillOf, gifSizes, frameK, VOICES, OPTIONAL } from "./catalog.js";
+  label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, OPEN, SEED_MAX, GIF, applies, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf } from "./catalog.js";
 import { S, M, images, clip, payOf, usable, keyOk, connection, freeLeft, freeLimit, freesAt, freePer, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
   maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths,
   FR, MAXFR, scopeFr, newFrame, common, wanted, setModelHere, setPayHere, setWantedHere, tidy, ownBits, hasOwn, plan, paidItems, cutLimits, cutNeeded, renewFiles, renewRefused,
-  KINDS, SAID_MS, limitOf, textLen, keeps, mineOf, customOf, cloning, ownVoice, frt, picksVoice, textCap } from "./state.js";
+  KINDS, SAID_MS, limitOf, textLen, keeps, mineOf, customOf, cloning, sourceSound, ownVoice, frt, picksVoice, textCap } from "./state.js";
 import { priceEl, priceText, known, need, priced, onPrices, usd, needTotal, knownTotal } from "./price.js";
 import { renderStage, stageFrom, refit, runOver, ratioOf, syncStrip } from "./stage.js";
 import { openPicker } from "./picker.js";
@@ -33,8 +33,12 @@ const FILES = { dur: DUR.m,
 const PICS = "image/png,image/jpeg,image/webp,image/gif,image/avif,image/heic,image/heif,.heic,.heif";
 const CLIPS = "video/mp4,video/quicktime,video/webm,video/x-matroska,.mkv,.mov,.m4v";
 const SOUNDS = "audio/mpeg,audio/wav,audio/ogg,audio/flac,audio/aac,audio/mp4,audio/x-m4a,.mp3,.wav,.ogg,.oga,.opus,.flac,.aac,.m4a";
-// What the file chooser offers in each kind: a voice takes only the sound of a voice to clone.
+// What the file chooser offers in each kind: a voice takes only a sound (the voice to clone, or what a tool works on),
+// and a clip too where the model dubs one.
 const ACCEPT = { image: PICS + "," + CLIPS + "," + SOUNDS, video: PICS + "," + CLIPS + "," + SOUNDS, speech: SOUNDS };
+const acceptOf = (m, pay) => (S.kind === "speech" ? (inputsOf(m, pay).videos ? SOUNDS + "," + CLIPS : SOUNDS) : ACCEPT[S.kind] || ACCEPT.image);
+// The files a voice model takes: a sound to clone or to work on, or a clip to dub.
+const takesFiles = (m, pay) => { const i = inputsOf(m, pay); return !!(i.audio || i.videos); };
 
 // The longest prompt of a picture or a video; a voice's text has its offer's own (limitOf).
 const PROMPT_MAX = 4000;
@@ -104,8 +108,8 @@ export function wireComposer() {
   const comp = $("#composer");
   comp.dataset.drop = t("files.drop");
   const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
-  // A voice takes no file unless its model clones one: elsewhere a drop or a paste there is the browser's to refuse.
-  const inSight = () => S.view === "create" && (S.kind !== "speech" || !!inputsOf(M(), payOf(M())).audio) && !sheetOpen() && $("#full").hidden && $("#ask").hidden;
+  // A voice takes no file unless its model clones one or works on one: elsewhere a drop or a paste there is the browser's to refuse.
+  const inSight = () => S.view === "create" && (S.kind !== "speech" || takesFiles(M(), payOf(M()))) && !sheetOpen() && $("#full").hidden && $("#ask").hidden;
   let depth = 0;
   document.addEventListener("dragenter", (e) => { if (!hasFiles(e) || !inSight()) return; depth++; comp.classList.add("drag"); });
   document.addEventListener("dragleave", () => { if (depth && --depth <= 0) { depth = 0; comp.classList.remove("drag"); } });
@@ -171,7 +175,7 @@ function sayLater() {
 // How much of its limit a voice's text takes, and the limit it may not pass.
 function countText() {
   const el = $("#pcount"), p = $("#prompt"), m = M();
-  const voice = S.kind === "speech" && m?.kind === "speech", lim = voice ? textCap() : 0;
+  const voice = S.kind === "speech" && m?.kind === "speech" && !textless(m, payOf(m)), lim = voice ? textCap() : 0;
   p.maxLength = lim || PROMPT_MAX;
   el.hidden = !lim;
   if (!lim) return;
@@ -202,8 +206,11 @@ function draw() {
   if ($("#kindsel").options.length !== kinds.length) $("#kindsel").replaceChildren(...kinds.map((k) => h("option", { value: k }, t("kind." + k))));
   $("#kindsel").value = S.kind;
   $("#kindic").replaceChildren(ic(S.kind));
-  $("#file").accept = ACCEPT[S.kind] || ACCEPT.image;
+  $("#file").accept = acceptOf(m, pay);
   const voice = m.kind === "speech";
+  // A tool that works on a file takes no words: its prompt is not there.
+  // Words go to a press unless every frame of it is a tool that takes none (next() asks the same).
+  $("#prompt").hidden = plan().every((it) => textless(it.m, it.pay));
   // The text of a voice is the run: what was typed is the price's as soon as the composer is drawn.
   if (voice) { S.said = $("#prompt").value.trim(); needSamples(m.id, () => { if (M()?.id === m.id) render(); }); needMine(() => { if (S.kind === "speech") render(); }); }
   $("#prompt").placeholder = voice ? t(settings(m, pay).second_voice ? "prompt.script" : "prompt.speech") : contFits(m, pay) ? t("prompt.cont") : needsVideo(m) ? t("prompt.clip") : m.kind === "video" ? t("prompt.video") : images().length ? t("prompt.photo") : t("prompt.image");
@@ -295,7 +302,7 @@ function renderFiles(m, pay) {
   box.replaceChildren();
   // A voice is read from its text alone, unless its model clones a voice
   // from a clip (docs/design.md, Cloning): only then does it offer files.
-  if (S.kind === "speech" && !inputsOf(m, pay).audio) {
+  if (S.kind === "speech" && !takesFiles(m, pay)) {
     box.classList.add("nofiles");
     box.hidden = true;
     $("#pwrap").classList.remove("tools");
@@ -312,7 +319,7 @@ function renderFiles(m, pay) {
     h("button", { type: "button", class: "rm", "aria-label": f.name ? t("files.remove_named", { name: f.name }) : t("files.remove"), onclick: () => act(() => { removeFile(f); render(); }) }, ic("close")));
   const cont = contEl(m, pay), slots = slotted(m, pay);
   if (cont) box.append(cont);
-  if (slots) tiles.append(...slotGroups(R, thumb));
+  if (slots) tiles.append(...slotGroups(R, thumb, m));
   else {
     const go = [], off = [];
     S.files.forEach((f, i) => { if (shown(i)) (R[i].go ? go : off).push(thumb(f, R[i])); });
@@ -327,7 +334,7 @@ function renderFiles(m, pay) {
   box.append(tiles);
   const why = [...new Set(R.filter((r) => !r.go && !r.hide).map((r) => r.why))];
   // The first clip's part: the one picked, or a button to pick it.
-  const ci = c ? S.files.indexOf(c) : -1, cutting = ci >= 0 && R[ci].go && c.secs > 0;
+  const ci = c ? S.files.indexOf(c) : -1, cutting = S.kind !== "speech" && ci >= 0 && R[ci].go && c.secs > 0;
   // A model that refuses real people (or children) in its files says so before the run, in the one hint there is.
   const fc = m.traits?.faces, faces = fc && R.some((r) => r.go) ? t(fc === "adults" ? "files.faces_adults" : "files.faces_no") : "";
   if (cutting) {
@@ -338,9 +345,12 @@ function renderFiles(m, pay) {
       h("button", { type: "button", class: "link-t", onclick: openCut }, t(S.cut ? "act.change_part" : "act.pick_part"))));
   }
   const seen = S.files.filter((f, i) => shown(i)).length;
-  const note = why.length ? [...why, cutting ? "" : faces].filter(Boolean).join(" ") : seen ? (cutting ? "" : faces || t("files.kept")) : cont || slots ? "" : t(S.kind === "speech" ? "files.voice_hint" : "files.hint");
+  // What is asked of a tool that works on a file, before it has one.
+  const ask = textless(m, pay) ? t(m.kind === "video" ? "files.lip_hint" : inputsOf(m, pay).videos ? "files.dub_hint" : offerOf(m, pay)?.params?.voice ? "files.source_voice_changer" : "files.source_hint") : "";
+  const note = why.length ? [...why, cutting ? "" : faces].filter(Boolean).join(" ") : seen ? (cutting ? "" : faces || t("files.kept")) : ask ? ask : cont || slots ? "" : t(S.kind === "speech" ? "files.voice_hint" : "files.hint");
   if (note) box.append(h("p", { class: "fhint" + (why.length ? "" : " quiet"), "data-k": "f-hint" }, note));
-  const none = !seen && !cont && !slots;
+  // A tool without a prompt keeps its files in sight: the file is all it has to start from.
+  const none = !seen && !cont && !slots && !textless(m, pay);
   box.classList.toggle("nofiles", none);
   $("#pwrap").classList.toggle("tools", none);
   $("#ptools").replaceChildren(...(none ? [h("button", { type: "button", class: "pattach", "aria-label": t("files.add_named"), onclick: () => $("#file").click() }, ic("plus"), t("files.add")), h("span", {}, t("files.or_drop"))] : []));
@@ -356,13 +366,17 @@ function slotted(m, pay) {
 const SLOT = { start: "slot.start", end: "slot.end", ref: "slot.refs" };
 // Frames go alone: Start and End while a frame is there, References while a
 // reference is, and Start beside References while both are empty.
-function slotGroups(R, thumb) {
+function slotGroups(R, thumb, m) {
   const at = (s) => S.files.map((f, i) => [f, R[i]]).filter(([f]) => (s === "ref" ? f.kind === "video" || slotOf(f) === "ref" : f.kind === "image" && slotOf(f) === s));
   const st = at("start"), en = at("end"), rf = at("ref"), frames = st.length + en.length > 0;
   const shown = [];
-  if (st.length || !rf.length) shown.push(["start", st]);
-  if (frames) shown.push(["end", en]);
-  if (rf.length || !frames) shown.push(["ref", rf]);
+  // A model with no frames (Creatify Aurora: a photo and a sound) has References alone.
+  if (framesOf(m) < 1 && !frames) shown.push(["ref", rf]);
+  else {
+    if (st.length || !rf.length) shown.push(["start", st]);
+    if (frames) shown.push(["end", en]);
+    if (rf.length || !frames) shown.push(["ref", rf]);
+  }
   return shown.map(([s, list]) => {
     const kids = list.map(([f, r]) => thumb(f, r));
     if (s === "ref" || !list.length) kids.push(h("button", { type: "button", class: "addfile slotadd", "data-k": "s-add-" + s, "aria-label": t(SLOT[s] + "_add"), title: t(SLOT[s] + "_add"), onclick: () => pickInto(s) }, ic("plus")));
@@ -614,6 +628,8 @@ function settingField(m, pay, o, s, name) {
   if (name === "frame_count") return framesField(o, s);
   if (name === "frame_duration_ms") return frameLenField(o, s);
   if (OPEN.has(name)) return openField(name, s[name]);
+  // A voice's language is a word of its own: a list where the model names its languages, else a code to type.
+  if (name === "language" && o.params.language?.type === "text") return languageField(m, s);
   // With reference images, frames or a clip some models make fewer lengths: only those are offered.
   const all = o.params[name] || { type: "boolean" }, lens = name === "duration" ? refLengths(m, pay) : null;
   const fit = lens && all.type === "enum" ? all.values.filter((x) => lens.some((y) => +y === +x)) : lens;
@@ -627,7 +643,7 @@ function settingField(m, pay, o, s, name) {
   const src = sourceRatio();
   let control;
   if (name === "aspect_ratio") control = ratioControl(name, p, v, set, src);
-  else if (name === "language" && p.type === "enum" && p.values.length > 5) control = selectControl(name, p, v, set);
+  else if ((name === "language" || name === "audio_filter" || name === "audio_space") && p.type === "enum" && p.values.length > 5) control = selectControl(name, p, v, set);
   else if (p.type === "enum" && (name === "quality" || name === "thinking_level" || name === "resolution") && p.values.length >= 3)
     control = stepSlider(name, ordered(p.values), v, (x) => setWanted(name, x), priceWith);
   else if (p.type === "boolean" && name !== "generate_audio") control = toggle(name, !!v, set, priceWith(!v));
@@ -636,7 +652,8 @@ function settingField(m, pay, o, s, name) {
   else if (p.type === "enum" && p.values.length <= 5) control = h("div", { class: "seg" + (p.values.length > 4 ? " wrapping" : ""), role: "radiogroup", "aria-label": label(name), "data-seg": key },
     ordered(p.values).map((x) => opt({ key, v: x, on: String(v) === String(x), pick: () => set(x) }, show(name, x), priceWith(x))));
   else control = rangeControl(name, p, v);
-  const sec = fieldSec(name, label(name), SICON[name], fieldBits(name, v, src), control);
+  // Dubbing's language is the one it dubs into.
+  const sec = fieldSec(name, name === "language" && textless(m, pay) ? t("set.dub_into") : label(name), SICON[name], fieldBits(name, v, src), control);
   // Under the last search switch, while one is on: Google bills searches past its monthly allowance.
   if (SEARCH.includes(name) && name === fieldsOf(o).filter((x) => SEARCH.includes(x)).at(-1) && SEARCH.some((x) => s[x]))
     return [sec, h("p", { class: "snote", "data-k": "h-snote" }, t("set.search_note"))];
@@ -647,6 +664,8 @@ function settingField(m, pay, o, s, name) {
    text (Fish's library) can be the model's own. */
 function voiceField(m, o, s, name) {
   const v = s[name], p = o.params[name], optional = OPTIONAL.has(name);
+  // Voice Changer: the voice picked is the one the recording is turned into.
+  const lab = name === "voice" && sourceSound(m, payOf(m)) ? t("set.voice_target") : label(name);
   // A voice the person keeps at the offer's provider (mine.js) stands in for the model's.
   const own = name === "voice" && keeps(o) && S.signed, mv = own ? customOf(o) : null;
   const cur = mv ? { id: mv.provider_voice_id, name: mv.name || mv.provider_voice_id, mine: true } : v == null ? null : voicesOf(m, o, name).find((x) => x.id === String(v)) || { id: String(v), name: nameOf(m, v) };
@@ -661,31 +680,42 @@ function voiceField(m, o, s, name) {
   } : null;
   const choose = () => openVoices({ m, o, name, cur: mv ? undefined : v ?? null, pick, none: optional ? "voice.none" : p.type === "text" ? "voice.default" : null, back, mine });
   const control = h("div", { class: "vfield" },
-    h("button", { type: "button", class: "vchoose", "aria-haspopup": "dialog", "aria-label": `${label(name)}: ${cur ? cur.name : t(optional ? "voice.none" : "voice.default")}`, onclick: choose },
+    h("button", { type: "button", class: "vchoose", "aria-haspopup": "dialog", "aria-label": `${lab}: ${cur ? cur.name : t(optional ? "voice.none" : "voice.default")}`, onclick: choose },
       h("span", { class: "vn" }, h("bdi", {}, cur ? cur.name : t(optional ? "voice.none" : "voice.default"))),
       cur?.mine ? h("small", {}, t("mine.yours")) : cur && cur.name !== cur.id ? h("small", {}, h("bdi", {}, cur.id)) : null, ic("chev")),
     cur && !cur.mine ? sampleBtn(m, cur) : null);
-  const out = [fieldSec(name, label(name), SICON[name], fieldBits(name, v, null), control)];
+  const out = [fieldSec(name, lab, SICON[name], fieldBits(name, v, null), control)];
   // With two voices the text is a script, its lines named by who speaks.
   if (name === "second_voice" && v != null) out.push(h("p", { class: "snote", "data-k": "h-script" }, t("voice.script_hint")));
   return out;
 }
 // A long list of values (the languages of SpaceXSI's voice) is the system's own list to pick from.
 function selectControl(name, p, v, set) {
-  const first = p.values.filter((x) => x === "auto"), rest = p.values.filter((x) => x !== "auto").sort((a, b) => show(name, a).localeCompare(show(name, b)));
+  // "auto" and "none" stay at the top: the rest follow in the order of their names.
+  const top = (x) => x === "auto" || x === "none", first = p.values.filter(top), rest = p.values.filter((x) => !top(x)).sort((a, b) => show(name, a).localeCompare(show(name, b)));
   const sel = h("select", { "aria-label": label(name), onchange: (e) => set([...first, ...rest].find((x) => String(x) === e.target.value)) },
     [...first, ...rest].map((x) => h("option", { value: String(x) }, show(name, x))));
   sel.value = String(v);
   return h("div", { class: "sfield" }, sel, ic("chevd"));
 }
+function languageField(m, s) {
+  const langs = m.traits?.speaking?.languages || [];
+  if (langs.length < 2) return openField("language", s.language);
+  const v = typeof s.language === "string" && langs.includes(s.language) ? s.language : "auto", name = "language";
+  return fieldSec(name, label(name), SICON[name], fieldBits(name, v, null), selectControl(name, { values: ["auto", ...langs] }, v, (x) => act(() => { setWanted(name, x); render(); })));
+}
 // A seed or what to leave out: typed, kept as it is typed, and the page drawn again only when
 // the field is left, so the field keeps the caret. Neither changes the price.
 let openN = 0;
+// What each free-text setting says in its empty field, how long it may be, and whether it is one line (a code) or a few.
+const WORDS = { instructions: { hint: "set.instructions_hint", max: 500 }, keyterms: { hint: "set.keyterms_hint", max: 500 },
+  source_language: { hint: "set.source_language_hint", max: 12, line: true }, language: { hint: "set.language_hint", max: 12, line: true } };
 function openField(name, v) {
-  const seed = name === "seed", hint = "ohint" + ++openN, said = name === "instructions";
+  const seed = name === "seed", hint = "ohint" + ++openN, w = WORDS[name] || { hint: "set.leave_out_hint", max: 330 };
   const el = seed
     ? h("input", { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 10, value: v ?? "", placeholder: t("set.seed_any"), "aria-label": label(name), "aria-describedby": hint })
-    : h("textarea", { rows: 2, maxlength: said ? 500 : 330, value: v ?? "", placeholder: t(said ? "set.instructions_hint" : "set.leave_out_hint"), "aria-label": label(name), spellcheck: "true" });
+    : w.line ? h("input", { type: "text", autocomplete: "off", autocapitalize: "off", spellcheck: "false", dir: "ltr", maxlength: w.max, value: v ?? "", placeholder: t(w.hint), "aria-label": label(name) })
+      : h("textarea", { rows: 2, maxlength: w.max, value: v ?? "", placeholder: t(w.hint), "aria-label": label(name), spellcheck: "true" });
   if (!seed) el.value = v ?? "";
   el.addEventListener("input", () => {
     if (seed) { const d = el.value.replace(/\D+/g, ""); if (d !== el.value) el.value = d; }
@@ -730,7 +760,7 @@ function toggle(name, v, set, sub) {
 // is told the value ("6 s"), not the place ("4").
 function rangeControl(name, p, v) {
   const vals = p.type === "enum" ? ordered(p.values) : null;
-  const step = p.type === "range" ? (p.max - p.min > 3 ? 0.5 : 0.1) : 1;
+  const step = stepOf(name, p);
   const r = vals ? h("input", { type: "range", min: 0, max: vals.length - 1, step: 1, value: Math.max(0, vals.findIndex((x) => String(x) === String(v))), "aria-label": label(name) })
     : h("input", { type: "range", min: p.min, max: p.max, step, value: v, "aria-label": label(name) });
   const val = () => (vals ? vals[+r.value] : +r.value);
@@ -920,7 +950,7 @@ export function renderBar() {
   else if (free && P.every((it) => it.pay !== "free" || freePlan(it.m).unmetered)) parts = [t("bar.free_unmetered")];
   else if (free) parts = [S.signed ? t("bar.free_left", { left: freeLeft(kind), limit: freeLimit(kind) }) : freePer(kind)];
   // Before a voice has its text, the bar's price is of a thousand characters, and says so.
-  else if (kind === "speech" && !S.said) parts = [t("bar.per_1k")];
+  else if (kind === "speech" && !S.said && !textless(m, payOf(m))) parts = [t("bar.per_1k")];
   else if (unknown && ready) parts = [t("bar.unknown")];
   else if (e && e.discount && e.list_label) parts = [h("s", { class: "was" }, priceText({ ...e, label: e.list_label })), " ", h("b", { class: "off" }, "−" + fmtNum(Math.round(e.discount * 100)) + "%")];
   else parts = [""];

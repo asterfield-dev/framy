@@ -268,11 +268,16 @@ func (v voicesOut) writeText(w io.Writer) {
 	short := orDefault(v.ShortID, v.Model)
 	fmt.Fprintf(w, "%s (%s): %s\n", short, v.Model, plural(len(v.Voices), "voice"))
 	if s := v.Speaking; s != nil {
-		line := fmt.Sprintf("a run reads at most %d characters", s.MaxChars)
-		if len(s.Languages) > 0 {
-			line += "; languages: " + strings.Join(s.Languages, ", ")
+		var parts []string
+		if s.MaxChars > 0 {
+			parts = append(parts, fmt.Sprintf("a run reads at most %d characters", s.MaxChars))
 		}
-		fmt.Fprintln(w, line)
+		if len(s.Languages) > 0 {
+			parts = append(parts, "languages: "+strings.Join(s.Languages, ", "))
+		}
+		if len(parts) > 0 {
+			fmt.Fprintln(w, strings.Join(parts, "; "))
+		}
 	}
 	// A column of what no voice has is left out.
 	cols := []struct {

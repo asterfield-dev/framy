@@ -156,7 +156,7 @@ func (s *Syncer) Once(ctx context.Context) (Report, error) {
 				switch {
 				case Excluded(voice), named[voice]:
 					continue
-				case len(voices) > 0 && !slices.Contains(voices, voice):
+				case len(voices) > 0 && !takesTextVoice(m) && !slices.Contains(voices, voice):
 					// Only the voices the catalog offers.
 					continue
 				}

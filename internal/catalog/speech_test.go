@@ -503,8 +503,8 @@ func TestQwenAudioThreePointOne(t *testing.T) {
 	}
 }
 
-// Every voice the picker shows says how it takes its language, and a list
-// of languages, where it has one, is the maker's.
+// Every voice the picker shows that reads text says how it takes its language,
+// and a list of languages, where it has one, is the maker's.
 func TestEveryShownVoiceSaysHowItTakesItsLanguage(t *testing.T) {
 	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
 	n := 0
@@ -513,6 +513,13 @@ func TestEveryShownVoiceSaysHowItTakesItsLanguage(t *testing.T) {
 			continue
 		}
 		n++
+		// A tool that takes a recording and no text (Voice Changer, Voice
+		// Isolator, Dubbing) has no text to read a language from.
+		if !slices.ContainsFunc(m.Offers, func(of Offer) bool {
+			return len(of.InputModalities) == 0 || slices.Contains(of.InputModalities, "text")
+		}) {
+			continue
+		}
 		if sp := m.Traits.Speaking; sp == nil || sp.LanguageFrom == "" {
 			t.Errorf("%s does not say how it takes its language", m.ID)
 		}

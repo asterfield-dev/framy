@@ -94,7 +94,7 @@ type planned struct {
 // and their price. A refusal that is not about paying comes back alone;
 // one about paying comes with the plan it refuses.
 func (a *API) resolve(r *http.Request, user int64, c *catalogView, p payer, req agentapi.RunRequest, quote bool) (*planned, *refusal, error) {
-	x, bad, err := a.readRun(r, user, c, req, quote)
+	x, bad, err := a.readRun(r, user, c, p, req, quote)
 	if err != nil || bad != nil {
 		return nil, bad, err
 	}
@@ -195,6 +195,9 @@ func (a *API) candidates(c *catalogView, p payer, x *asked) ([]*candidate, *refu
 	case x.pay != agentapi.PayAuto:
 		i := slices.IndexFunc(offers, func(o offerView) bool { return o.source == x.pay })
 		if i < 0 {
+			if catalog.NeedsImageVideo(x.pay, m.Kind) && !p.allows(x.pay, m.Kind) && x.raw != nil && x.raw.hasOffer(x.pay) {
+				return nil, p.needsPlan()
+			}
 			return nil, badValue("pay", fmt.Sprintf("%s is not offered by %s; pay with %s", m.ID, catalog.ProviderName(x.pay), orWords(sourcesOf())), sourcesOf()...)
 		}
 		add(x.pay, offers[i].of, false)
@@ -241,12 +244,12 @@ func (a *API) price(r *http.Request, user int64, c *catalogView, p payer, cands 
 		if cd.free && cd.hasPlan {
 			run.Free = cd.plan
 		}
-		rs, err := a.cfg.Vocabulary.Resolve(c.models, cd.m, cd.of, run)
+		rs, err := resolveOffer(a.cfg.Vocabulary, c.models, cd.m, cd.of, run)
 		var fe *catalog.FieldError
 		if cd.free && errors.As(err, &fe) && fe.Code == catalog.CodeNotFree {
 			cd.refusal, cd.asKey = fromField(fe), true
 			run.Free = nil
-			rs, err = a.cfg.Vocabulary.Resolve(c.models, cd.m, cd.of, run)
+			rs, err = resolveOffer(a.cfg.Vocabulary, c.models, cd.m, cd.of, run)
 		}
 		switch {
 		case errors.As(err, &fe):
@@ -322,6 +325,12 @@ func (a *API) price(r *http.Request, user int64, c *catalogView, p payer, cands 
 			cd.jobs[j], parts[j] = q, q.Estimate
 		}
 		cd.est = floorFor(price.Sum(parts...), cd.x, cd.m)
+		if hasAudioSecs(cd.rs.Count.AudioSecs) && !cd.single.Estimate.Free {
+			audioEst := priceOf(cd.rs, cd.x.runFiles(cd.m), cd.x.req.Prompt)
+			if audioEst.Kind != price.Unknown && (cd.est.Kind == price.Unknown || (cd.m.Kind == catalog.Video && cd.est.Kind == price.UpTo && audioEst.Kind == price.Exact)) {
+				cd.est = floorFor(audioEst, cd.x, cd.m)
+			}
+		}
 		if cd.free && cd.refusal == nil && !cd.plan.Unmetered && p.usage != nil {
 			if m := meterOf(*p.usage, cd.m.Kind); m.Left() < cd.x.count {
 				cd.refusal = slotsShort(m, cd.m.Kind, cd.x.count)
@@ -362,7 +371,7 @@ func (x *asked) runFiles(m catalog.Model) []catalog.RunFile {
 			meta := in.in.Meta
 			f.Width, f.Height, f.Seconds, f.Bytes, f.FPS = meta.Width, meta.Height, meta.Seconds, meta.Bytes, meta.FPS
 			if in.unmeasured() {
-				f.Seconds = clipFloor(m, in.in.Role)
+				f.Seconds = clipFloor(m, in.in.Role, in.media)
 			}
 		}
 		out[i] = f
@@ -387,7 +396,7 @@ func (x *asked) spec(cd *candidate, settings map[string]any) api.RunSpec {
 		if in.unmeasured() {
 			// Priced at the least it can be: the shortest clip the model
 			// takes (clipFloor); the estimate says so (floorFor).
-			meta.Seconds = clipFloor(cd.m, in.in.Role)
+			meta.Seconds = clipFloor(cd.m, in.in.Role, in.media)
 		}
 		s.Files = append(s.Files, meta)
 	}
@@ -404,15 +413,21 @@ const shortestClip = 0.01
 
 // clipFloor is the shortest clip the model takes in the role: as the
 // source of an edit, or as a reference.
-func clipFloor(m catalog.Model, role string) float64 {
+func clipFloor(m catalog.Model, role, media string) float64 {
 	least := 0.0
 	switch r := m.Traits.References; {
+	case media == "audio" && r != nil && r.AudioClip != nil:
+		least = r.AudioClip.MinSeconds
 	case role == agentapi.RoleSource && m.Traits.SourceVideo != nil:
 		least = m.Traits.SourceVideo.MinSeconds
 	case r != nil && r.VideoClip != nil:
 		least = r.VideoClip.MinSeconds
 	}
 	return max(least, shortestClip)
+}
+
+func hasAudioSecs(secs []float64) bool {
+	return slices.ContainsFunc(secs, func(s float64) bool { return s > 0 })
 }
 
 // floorFor makes the estimate of a run with clips of unknown length the
@@ -425,7 +440,7 @@ func floorFor(e price.Estimate, x *asked, m catalog.Model) price.Estimate {
 	for _, in := range x.inputs {
 		if in.unmeasured() {
 			name := fmt.Sprintf("inputs[%d]", in.at)
-			if least := clipFloor(m, in.in.Role); least > shortestClip {
+			if least := clipFloor(m, in.in.Role, in.media); least > shortestClip {
 				name += " (" + strconv.FormatFloat(least, 'f', -1, 64) + " s)"
 			}
 			names = append(names, name)
@@ -512,7 +527,7 @@ func (a *API) choose(c *catalogView, x *asked, p payer, cands []*candidate) (*pl
 	if x.pay != agentapi.PayAuto || x.cont != nil {
 		cd := cands[0]
 		if !cd.fits() {
-			return nil, withSupport(c, x, cd.refusal)
+			return nil, withSupport(c, p, x, cd.refusal)
 		}
 		pl.cd, pl.refusal = cd, cd.refusal
 		if x.pay == agentapi.PayAuto {
@@ -563,10 +578,10 @@ func (a *API) choose(c *catalogView, x *asked, p payer, cands []*candidate) (*pl
 	if len(could) == 0 {
 		for _, cd := range cands {
 			if !cd.free {
-				return nil, withSupport(c, x, cd.refusal)
+				return nil, withSupport(c, p, x, cd.refusal)
 			}
 		}
-		return nil, withSupport(c, x, freeCd.refusal)
+		return nil, withSupport(c, p, x, freeCd.refusal)
 	}
 	slices.SortStableFunc(could, byPayer)
 	var sources []string
@@ -697,7 +712,7 @@ func freeNot(cd *candidate) string {
 
 // withSupport names, with an unsupported_field of a field the model does
 // not have at all, the models of its kind that have it.
-func withSupport(c *catalogView, x *asked, e *refusal) *refusal {
+func withSupport(c *catalogView, p payer, x *asked, e *refusal) *refusal {
 	field := e.body.Field
 	if e.body.Code != agentapi.ErrUnsupportedField || field == "" {
 		return e
@@ -712,8 +727,9 @@ func withSupport(c *catalogView, x *asked, e *refusal) *refusal {
 		return e
 	}
 	var ids []string
-	for _, vw := range c.views {
-		if vw.m.Kind == x.vw.m.Kind && vw.m.Traits.FastOf == "" && has(vw) {
+	for _, raw := range c.views {
+		vw := raw.forPayer(p)
+		if vw != nil && vw.m.Kind == x.vw.m.Kind && vw.m.Traits.FastOf == "" && has(vw) {
 			ids = append(ids, vw.m.ID)
 		}
 	}

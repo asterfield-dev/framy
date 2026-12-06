@@ -23,6 +23,8 @@ import { again, quiet, instead, editPrompt, otherModel, cancel, byKey, keyFor, t
 // A voice has no picture: its frame is a wide strip for the player.
 export const VOICE_RATIO = 2;
 export const isSound = (res) => !!res?.content_type?.startsWith("audio/");
+// A voice tool can give a video: Dubbing of a clip. It is a video's frame, not a voice's strip.
+const isMovie = (res) => !!res?.content_type?.startsWith("video/");
 export function ratioOf(set, m) {
   if (m?.kind === "speech") return VOICE_RATIO;
   if (set.size && /x/.test(set.size)) return ratioNum(ratioOfSize(set.size));
@@ -263,13 +265,13 @@ export function syncStrip(id) {
 }
 
 function runRatio(run, res = outsOf(run.job)[0]) {
-  if (run.kind === "speech" || isSound(res)) return VOICE_RATIO;
+  if (isSound(res) || (run.kind === "speech" && !isMovie(res))) return VOICE_RATIO;
   if (res?.width && res?.height) return res.width / res.height;
   const m = C.byId[run.model], set = run.settings || {};
   if (set.size && /x/.test(set.size)) return ratioNum(ratioOfSize(set.size));
   if (set.aspect_ratio && set.aspect_ratio !== "auto") return ratioNum(set.aspect_ratio);
   const f = run.files[0];
-  return f?.w && f?.h ? f.w / f.h : m?.kind === "video" ? 16 / 9 : 1;
+  return f?.w && f?.h ? f.w / f.h : m?.kind === "video" || isMovie(res) ? 16 / 9 : 1;
 }
 
 // The tag of a run read every few seconds, since its stream was refused.
@@ -402,7 +404,9 @@ function failActs(run, f, o = {}) {
     else if (a === "edit") out.push(B("edit", t("act.edit"), () => editPrompt(run), out.length ? "" : "primary"));
     else if (a === "bykey") out.push(keyBtn(run));
     else if (a === "topup") out.push(topup(f.provider));
+    else if (a === "upgrade") out.push(topup(f.provider, "act.upgrade"));
     else if (a === "rekey") out.push(keyFix(f.provider, out.length ? "" : "primary"));
+    else if (a === "check") out.push(keyCheck(f.provider, out.length ? "" : "primary"));
     else if (a === "model") out.push(B("grid", t("act.other_model"), () => otherModel(run), out.length ? "" : "primary"));
     else if (a === "quiet") out.push(B("mute", t("act.no_sound"), () => quiet(run), out.length ? "" : "primary"));
     else if (a === "instead" && C.byId[f.instead]) out.push(B("speech", t("act.instead", { model: vname(C.byId[f.instead]) }), () => instead(run, f.instead), out.length ? "" : "primary"));
@@ -410,13 +414,16 @@ function failActs(run, f, o = {}) {
   if (!f.acts.includes("edit")) out.push(B("edit", t("act.edit"), () => editPrompt(run)));
   return out;
 }
+// After the plan or the key's permissions changed, the same key is checked again in the settings.
+const keyCheck = (p, cls) => B("key", t("go.check_key", { provider: PNAME[p] || p }), () => openPrefs(p), cls);
 // To the settings, at the key the run needs: connect it, or replace one that stopped working.
 const keyFix = (p, cls) => B("key", t(connection(p) ? "go.rekey" : "go.connect", { provider: PNAME[p] || p }), () => openPrefs(p), cls);
-function topup(p) {
+// The provider's billing page: to top the balance up, or (key "act.upgrade") to change the plan.
+function topup(p, key = "act.topup") {
   const url = BILLING[p];
   if (!url) return null;
-  if (S.tg?.openLink) return B("coin", t("act.topup", { provider: PNAME[p] || p }), () => S.tg.openLink(url), "primary");
-  return h("a", { class: "primary", href: url, target: "_blank", rel: "noopener" }, ic("coin"), h("span", { class: "t" }, t("act.topup", { provider: PNAME[p] || p })));
+  if (S.tg?.openLink) return B("coin", t(key, { provider: PNAME[p] || p }), () => S.tg.openLink(url), "primary");
+  return h("a", { class: "primary", href: url, target: "_blank", rel: "noopener" }, ic("coin"), h("span", { class: "t" }, t(key, { provider: PNAME[p] || p })));
 }
 function refusalActs(run, acts) {
   const out = [];
@@ -429,6 +436,8 @@ function refusalActs(run, acts) {
     else if (a === "lastframe") out.push(B("next", t("act.lastframe"), () => fromLastFrame(run.cont), first));
     else if (a === "again") out.push(B("again", t("act.retry"), () => again(run), first));
     else if (a === "key") out.push(keyFix(run.why.provider, first));
+    else if (a === "upgrade") out.push(topup(run.why.provider, "act.upgrade"));
+    else if (a === "check") out.push(keyCheck(run.why.provider, out.length ? "" : "primary"));
   }
   if (!acts.includes("drop")) out.push(B("edit", t("act.edit"), () => editPrompt(run)));
   return out.filter(Boolean);

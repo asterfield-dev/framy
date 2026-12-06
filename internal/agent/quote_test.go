@@ -427,6 +427,90 @@ func TestAlibabaIsASource(t *testing.T) {
 	}
 }
 
+// ElevenLabs is a source for speech on any key, and for Image & Video (shared
+// models like Veo 3.1 and gated-only models like Creatify Aurora) only when the
+// key has Pro+ Image & Video permission.
+func TestElevenLabsIsASource(t *testing.T) {
+	const v4 = "elevenlabs/eleven-v4"
+	const aurora2 = "creatify/aurora-2"
+	pro := keys.Connection{
+		Provider:     catalog.ElevenLabs,
+		Status:       keys.Valid,
+		Capabilities: &keys.Capabilities{Tier: "pro", ImageVideo: true, IVC: boolp(true)},
+	}
+	freeKey := keys.Connection{
+		Provider:     catalog.ElevenLabs,
+		Status:       keys.Valid,
+		Capabilities: &keys.Capabilities{Tier: "free", ImageVideo: false, IVC: boolp(false)},
+	}
+
+	// Speech works on any valid ElevenLabs key, including Free.
+	w := newWorld(t)
+	speechReq := func(pay string) agentapi.QuoteRequest {
+		return agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{
+			Model: v4, Prompt: "The red fox is back.", Pay: pay,
+			Fields: map[string]any{"voice": "adam", "stability": 0.5, "similarity": 0.8, "audio_filter": "phone", "seed": 7},
+		}}
+	}
+	if p := w.quote(speechReq(agentapi.PayElevenLabs)).Plan; p.Payer.Source != agentapi.PayElevenLabs || p.Refusal == nil || p.Refusal.Code != "no_connection" {
+		t.Errorf("speech without key: %+v", p)
+	}
+	w.connectWith(freeKey)
+	if p := w.quote(speechReq(agentapi.PayElevenLabs)).Plan; p.Payer.Source != agentapi.PayElevenLabs || p.Refusal != nil || p.Estimate.USD <= 0 {
+		t.Errorf("speech with free key: %+v", p)
+	}
+
+	// On a shared video model (Veo 3.1), auto skips a Free ElevenLabs key, and
+	// explicit --pay elevenlabs returns 403 paid_plan_required.
+	veoReq := func(pay string) agentapi.QuoteRequest {
+		return agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{Model: veo, Prompt: "a fox", Pay: pay}}
+	}
+	if p := w.quote(veoReq("")).Plan; p.Refusal == nil || p.Refusal.Code != agentapi.ErrNoPayer || slices.Contains(p.Refusal.Sources, agentapi.PayElevenLabs) {
+		t.Errorf("veo auto with free elevenlabs: %+v", p)
+	}
+	if e := w.refused(veoReq(agentapi.PayElevenLabs), http.StatusForbidden, agentapi.ErrPaidPlanRequired); !strings.Contains(e.Message, "Pro") {
+		t.Errorf("veo explicit elevenlabs without Pro: %+v", e)
+	}
+	// Gated-only model returns 403 paid_plan_required without Pro+ Image & Video.
+	auroraReq := agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{
+		Model: aurora2, Pay: agentapi.PayElevenLabs,
+		Inputs: []agentapi.Input{
+			{Role: agentapi.RoleRef, Meta: &agentapi.FileMeta{ContentType: "image/png", Bytes: 200_000, Width: 1024, Height: 1024}},
+			{Role: agentapi.RoleSource, Meta: &agentapi.FileMeta{ContentType: "audio/mpeg", Bytes: 200_000, Seconds: 10}},
+		},
+	}}
+	if e := w.refused(auroraReq, http.StatusForbidden, agentapi.ErrPaidPlanRequired); !strings.Contains(e.Message, "Pro") {
+		t.Errorf("aurora-2 without Pro: %+v", e)
+	}
+	// With no ElevenLabs key at all, the refusal is no_connection (402).
+	keptKeys := w.keys.list
+	w.keys.list = nil
+	if e := w.refused(auroraReq, http.StatusPaymentRequired, agentapi.ErrNoConnection); !strings.Contains(e.Message, "connect an ElevenLabs key") {
+		t.Errorf("aurora-2 with no key: %+v", e)
+	}
+	if e := w.refused(veoReq(agentapi.PayElevenLabs), http.StatusPaymentRequired, agentapi.ErrNoConnection); !strings.Contains(e.Message, "connect an ElevenLabs key") {
+		t.Errorf("veo explicit elevenlabs with no key: %+v", e)
+	}
+	w.keys.list = keptKeys
+
+	// With a Pro+ key with Image & Video, both Veo 3.1 and Creatify Aurora 2.0 quote.
+	w.keys.list = nil
+	w.connectWith(pro)
+	if p := w.quote(veoReq("")).Plan; p.Payer.Source != agentapi.PayElevenLabs || p.Refusal != nil || p.Estimate.USD <= 0 {
+		t.Errorf("veo auto with Pro elevenlabs: %+v", p)
+	}
+	if p := w.quote(auroraReq).Plan; p.Payer.Source != agentapi.PayElevenLabs || p.Refusal != nil || p.Estimate.USD <= 0 {
+		t.Errorf("aurora-2 with Pro elevenlabs: %+v", p)
+	}
+	// Passing audio as --ref instead of --source is refused.
+	badRef := auroraReq
+	badRef.Inputs = []agentapi.Input{
+		{Role: agentapi.RoleRef, Meta: &agentapi.FileMeta{ContentType: "image/png", Bytes: 200_000, Width: 1024, Height: 1024}},
+		{Role: agentapi.RoleRef, Meta: &agentapi.FileMeta{ContentType: "audio/mpeg", Bytes: 200_000, Seconds: 10}},
+	}
+	w.refused(badRef, http.StatusUnprocessableEntity, agentapi.ErrWrongInputs)
+}
+
 // A run that goes on from a video is paid by the provider that made it, on
 // the person's key, never free.
 func TestAContinuationPaysWhereTheVideoWasMade(t *testing.T) {
@@ -816,6 +900,11 @@ func TestCardPriceIsQuotePrice(t *testing.T) {
 	for _, p := range []string{catalog.OpenRouter, catalog.OpenAI, catalog.Gemini, catalog.XAI, catalog.Alibaba} {
 		w.connect(p, keys.Valid)
 	}
+	w.connectWith(keys.Connection{
+		Provider:     catalog.ElevenLabs,
+		Status:       keys.Valid,
+		Capabilities: &keys.Capabilities{Tier: "pro", ImageVideo: true, IVC: boolp(true)},
+	})
 	c, err := w.agent.cache.get(t.Context(), w.agent.cfg.Store, w.agent.cfg.Vocabulary, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -825,8 +914,11 @@ func TestCardPriceIsQuotePrice(t *testing.T) {
 		return &agentapi.FileMeta{ContentType: ct, Bytes: f.Bytes, Width: f.Width, Height: f.Height, Seconds: f.Seconds, FPS: f.FPS}
 	}
 	compared := 0
-	for _, vw := range c.views {
+	checkView := func(vw *view) {
 		prompt := samplePrompt(vw.m.Kind)
+		if !takesText(vw.m) {
+			prompt = ""
+		}
 		quote := func(o offerView, fields map[string]any, extra ...catalog.RunFile) agentapi.Estimate {
 			fields = withRequired(o.om, fields, nil)
 			req := agentapi.RunRequest{Model: vw.m.ID, Prompt: prompt, Pay: o.source, Fields: fields}
@@ -880,6 +972,12 @@ func TestCardPriceIsQuotePrice(t *testing.T) {
 				}
 				same(cf.Name+"="+key, e, quote(o, fields, extra...))
 			}
+		}
+	}
+	for _, vw := range c.views {
+		checkView(vw)
+		if vw.gated != nil {
+			checkView(vw.gated)
 		}
 	}
 	if compared < 100 {

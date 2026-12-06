@@ -6,7 +6,7 @@ import { anim, placeSegs, DUR } from "./motion.js";
 import { setTexts, t, lang, warmFormats } from "./i18n.js";
 import { session, setToken, endSession, api, isFinal } from "./api.js";
 import { loadCatalog, PNAME } from "./catalog.js";
-import { S, initModels, useDefaults, autoModel, followLanguage, reopenText } from "./state.js";
+import { S, initModels, useDefaults, autoModel, followLanguage, reopenText, syncFlows } from "./state.js";
 import { mountComposer, wireComposer, wireTuneSwipe, render, renderBar, tuneClosed } from "./composer.js";
 import { mountPicker, prefetchPicker } from "./picker.js";
 import { mountVoices } from "./voice.js";
@@ -226,6 +226,8 @@ async function main() {
   try { S.me = authFail ? null : await B.me; } catch { S.me = null; S.unsure = !authFail; }
   S.signed = !!S.me;
   if (S.me && !S.mini) await guestToAccount();
+  // The catalog follows the person's keys: ElevenLabs' pictures and videos come with a Pro plan.
+  syncFlows();
   useDefaults();
   // The person's own language, where it is another than the one guessed for the first paint.
   const want = S.me?.language;
@@ -278,7 +280,7 @@ async function main() {
     window.dispatchEvent(new Event("framy:me"));
   });
 
-  addEventListener("framy:me", () => { renderTop(); render(); libMe(); linkMe(); if (prefsOpen()) { if (S.signed) renderPrefs(); else closeSheets(true); } });
+  addEventListener("framy:me", () => { syncFlows(); renderTop(); render(); libMe(); linkMe(); if (prefsOpen()) { if (S.signed) renderPrefs(); else closeSheets(true); } });
   // Back on the page after a while: the free counts and the keys may have changed elsewhere.
   let hidAt = 0;
   document.addEventListener("visibilitychange", () => {

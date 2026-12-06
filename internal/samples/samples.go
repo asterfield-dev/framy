@@ -209,6 +209,21 @@ func VoicesOf(m catalog.Model) []string {
 	return out
 }
 
+// takesTextVoice reports whether any offer of m takes a voice as free text.
+func takesTextVoice(m catalog.Model) bool {
+	for _, of := range m.Offers {
+		if p, ok := of.Params["voice"]; ok && p.Type == catalog.Text {
+			return true
+		}
+		for _, r := range of.Routes {
+			if p, ok := r.Params["voice"]; ok && p.Type == catalog.Text {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // excluded are the voices of Seed-TTS named after actors and singers, which
 // the overlay leaves out of the catalog (owner, 2 December 2026). The sync
 // checks them too, so no list a maker publishes brings one back.

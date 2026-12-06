@@ -61,14 +61,7 @@ var (
 // takes whatever else it does.
 func vocabularyFlags() map[string]bool {
 	m := map[string]bool{}
-	for _, n := range []string{
-		agentapi.FieldAspect, agentapi.FieldRes, agentapi.FieldDuration, agentapi.FieldEffort, agentapi.FieldPlanning,
-		agentapi.FieldInputDetail, agentapi.FieldCount, agentapi.FieldFormat, agentapi.FieldCompression,
-		agentapi.FieldBackground, agentapi.FieldGIFFrames, agentapi.FieldGIFFrameMS, agentapi.FieldSound,
-		agentapi.FieldSeed, agentapi.FieldAvoid, agentapi.FieldSearch, agentapi.FieldImageSearch,
-		agentapi.FieldUpscale, agentapi.FieldCreativity, agentapi.FieldFast,
-		agentapi.RoleRef, agentapi.RoleStart, agentapi.RoleEnd, agentapi.RoleSource,
-	} {
+	for _, n := range append(append([]string(nil), runFieldNames...), runRoles...) {
 		m["--"+strings.ReplaceAll(n, "_", "-")] = true
 	}
 	return m
@@ -178,7 +171,7 @@ func skillDrift(t *testing.T, d docs, text string) []string {
 	pay := regexp.MustCompile("`--pay ([a-z|]+)`").FindStringSubmatch(text)
 	if pay == nil {
 		add("the skill does not list the values of --pay")
-	} else if want := strings.Join([]string{agentapi.PayFree, agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayAlibaba}, "|"); pay[1] != want {
+	} else if want := strings.Join([]string{agentapi.PayFree, agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayAlibaba, agentapi.PayElevenLabs}, "|"); pay[1] != want {
 		add("the skill lists --pay %s, the contract has %s", pay[1], want)
 	}
 	for _, kind := range []string{"`from`", "`unknown`"} {
@@ -213,7 +206,7 @@ func TestTheDriftCheckCatchesTheCLIsOwnNames(t *testing.T) {
 		{"a verb", "`framy cancel <run>`", "`framy skill shw`", "framy skill has no \"shw\""},
 		{"a command", "`framy cancel <run>`", "`framy cancell <run>`", "not a command"},
 		{"a number", "100 s on the same code", "120 s on the same code", "the code uses 100"},
-		{"a payer", "`--pay free|openrouter|openai|gemini|xai|alibaba`", "`--pay free|openrouter|openai|gemini|xai|alibaba|paypal`", "paypal"},
+		{"a payer", "`--pay free|openrouter|openai|gemini|xai|alibaba|elevenlabs`", "`--pay free|openrouter|openai|gemini|xai|alibaba|elevenlabs|paypal`", "paypal"},
 	} {
 		changed := strings.Replace(text, tc.from, tc.to, 1)
 		if changed == text {
