@@ -13,13 +13,21 @@
     "label": "$2.40"
   },
   "free": false,
-  "card_version": "ab330eab4213e68c",
+  "card_version": "739675ee1097d410",
   "description": "Google's state-of-the-art video generation model, built for maximum visual fidelity in final production cuts.",
   "pay": [
     {
       "source": "openrouter",
       "offer": "openrouter:google/veo-3.1",
       "connected": false
+    },
+    {
+      "source": "fal",
+      "offer": "fal:fal-ai/veo3.1",
+      "connected": false,
+      "only": [
+        "auto_fix"
+      ]
     }
   ],
   "inputs": [
@@ -27,7 +35,8 @@
       "role": "ref",
       "media": "image",
       "min": 0,
-      "max": 3
+      "max": 3,
+      "note": "only with --pay openrouter"
     },
     {
       "role": "start",
@@ -39,7 +48,8 @@
       "role": "end",
       "media": "image",
       "min": 0,
-      "max": 1
+      "max": 1,
+      "note": "only with --pay openrouter"
     }
   ],
   "fields": [
@@ -48,7 +58,8 @@
       "type": "enum",
       "values": [
         "16:9",
-        "9:16"
+        "9:16",
+        "auto"
       ],
       "default": "16:9",
       "default_from": "input"
@@ -196,12 +207,25 @@
       "name": "avoid",
       "type": "text",
       "default_from": "provider"
+    },
+    {
+      "name": "auto_fix",
+      "type": "boolean",
+      "values": [
+        false,
+        true
+      ],
+      "default_from": "provider",
+      "sources": [
+        "fal"
+      ]
     }
   ],
   "rules": [
-    "With a picture as --ref, --duration is 8.",
-    "--start and --end do not go with --ref.",
-    "--end needs --start.",
+    "With --pay openrouter and a picture as --ref, --duration is 8.",
+    "With --pay openrouter, --start and --end do not go with --ref.",
+    "With --pay openrouter, --end needs --start.",
+    "With --pay openrouter, --aspect is 16:9 or 9:16.",
     "Without --aspect, aspect follows the shape of the first input.",
     "Each result of --count is a job of its own, charged on its own."
   ],

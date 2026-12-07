@@ -201,6 +201,7 @@ var billing = map[string]string{
 	catalog.XAI:        "https://console.x.ai",
 	catalog.Alibaba:    "https://modelstudio.console.alibabacloud.com/ap-southeast-1/subscription/token-plan/personal",
 	catalog.ElevenLabs: "https://elevenlabs.io/app/subscription",
+	catalog.Fal:        "https://fal.ai/dashboard/billing",
 }
 
 // runProvider is the provider of the run's offer: "openrouter" of

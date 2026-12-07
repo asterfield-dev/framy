@@ -11,6 +11,55 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.24 - 2026-12-07
+
+### Added
+
+- **fal.ai as a seventh provider (`fal`).** Paste a fal.ai key (`fal_…:…`, or
+  the older `<UUID>:…`) in the settings; framy checks it with a free call that
+  needs no balance, and a message in a DM shaped like one is deleted like any
+  other key. As of 7 December 2026, `catalog/fal.yaml` lists 66 offers on 115
+  of fal.ai's endpoints, read from each endpoint's schema and fal.ai's pricing
+  API: 38 models framy did not carry before (among them Kling 4.0, Hailuo H3
+  Max, LTX 2.5, FLUX 3 Max Video, Ideogram, Recraft, Bria, Topaz and Vidu) and
+  28 offers of models it already had, where fal.ai becomes one more source on
+  the card. One offer is one model: framy picks fal.ai's endpoint (text to
+  video, image to video, reference, edit) from the run's inputs.
+  - **Runs and cost.** Every run goes through fal.ai's queue. Its webhook is
+    signed with Ed25519 and only brings the next poll forward, so a fast
+    picture does not wait for the 30 s poll. The cost after a run is fal.ai's
+    own count of billable units at the endpoint's price.
+  - **32 new settings**, one name each in the vocabulary, with a flag in the
+    CLI and a control on the site in all 16 languages: `--hdr`, `--fps`,
+    `--camera-motion`, `--enable-thinking`, `--auto-fix`, `--draft`,
+    `--codec`, `--bitrate-mode`, `--keep-audio`, `--edit-precision`,
+    `--effect-strength`, `--system-prompt`, `--art-style`,
+    `--return-last-frame`, `--watermark`, `--enable-text-recognition`,
+    `--prompt-expansion`, `--multi-clip`, `--shot-type`, `--extend-output`,
+    `--steps`, `--image-creativity`, `--shape-stacking`, `--preserve-alpha`,
+    `--input-sharpness`, `--max-layers`, `--enhance-model`,
+    `--face-enhancement`, `--subject-detection`, `--pitch`, `--volume` and
+    `--expressiveness`. `--res` goes up to 8K, `--format` takes `mp4` and
+    `mov` for a video, `--effort` and `--enhance-prompt` work on video and
+    pictures, and `--upscale` on pictures too.
+  - **Agent API and CLI.** `--pay fal` and `source: fal`. On a shared card
+    fal.ai comes after OpenRouter, so OpenRouter wins a tie in `auto`, and a
+    `no_payer` refusal names fal.ai among the sources that could pay.
+  - **Migrations `053_fal.sql` and `054_fal_valid.sql`.** 053 widens the
+    provider CHECKs of `catalog_offer` and `connection` to `fal` as
+    `NOT VALID`; 054 validates them without blocking writes.
+- **Three more video models on Alibaba Token Plan.** `wan3.0-video-prime`
+  (Wan 3.0 Prime, the model behind Wan 3.0's `--fast`), `happywan` (HappyWan,
+  2 to 45 s) and `happyhorse-1.1` (HappyHorse 1.1: text, first and last
+  frame, or up to 9 references, 3 to 15 s). Token Plan took all three on 7
+  December 2026, and their prices are Alibaba's reference rates read that day.
+
+### Changed
+
+- **Voice samples are made only for OpenRouter's voices.** The synthesis runs
+  on OpenRouter, so the voices of a model that only fal.ai offers (its 24
+  HeyGen voices) are left out of the plan, which says why.
+
 ## v0.1.0-alpha.23 - 2026-12-06
 
 ### Fixed

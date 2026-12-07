@@ -66,6 +66,11 @@ func TestEveryRunOfACardIsSent(t *testing.T) {
 				r, err := v.Resolve(models, m, of, c.Run)
 				var fe *catalog.FieldError
 				switch {
+				case err != nil && errors.As(err, &fe) && fe.Field == "fast" && fe.Code == catalog.CodeUnsupportedField:
+					// fast=true runs only where the fast model has an offer
+					// of the same provider: FLUX 3.1 Image Fast and Hailuo
+					// H3 Max Turbo are on fal.ai only.
+					continue
 				case err != nil && n >= one && errors.As(err, &fe):
 					// The card rules the pair out.
 					continue

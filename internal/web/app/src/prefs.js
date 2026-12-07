@@ -16,7 +16,7 @@ import { keepDraft } from "./draft.js";
 import { openAgent } from "./agent.js";
 import { LANGS, CURRENCIES } from "assets:lists";
 
-const PROVIDERS = ["openrouter", "openai", "gemini", "xai", "alibaba", "elevenlabs"];
+const PROVIDERS = ["openrouter", "openai", "gemini", "xai", "alibaba", "elevenlabs", "fal"];
 // Where each provider makes and revokes keys.
 const KEYS_AT = {
   openrouter: "https://openrouter.ai/settings/keys",
@@ -25,11 +25,12 @@ const KEYS_AT = {
   xai: "https://console.x.ai",
   alibaba: "https://modelstudio.console.alibabacloud.com/ap-southeast-1/subscription/token-plan/personal",
   elevenlabs: "https://elevenlabs.io/app/settings/api-keys",
+  fal: "https://fal.ai/dashboard/keys",
 };
 const keysURL = (p, c) => (p === "alibaba" && c?.region
   ? (c.region.startsWith("cn-") ? "https://bailian.console.aliyun.com" : `https://modelstudio.console.alibabacloud.com/${c.region}/subscription/token-plan/personal`)
   : KEYS_AT[p]);
-const LOOK = { openrouter: "sk-or-v1-…", openai: "sk-…", gemini: "AIza…", xai: "xai-…", alibaba: "sk-sp-…", elevenlabs: "sk_…" };
+const LOOK = { openrouter: "sk-or-v1-…", openai: "sk-…", gemini: "AIza…", xai: "xai-…", alibaba: "sk-sp-…", elevenlabs: "sk_…", fal: "fal_…:…" };
 // What the key of ElevenLabs says of its plan (the connection's capabilities): the plan, the credits used of those it has,
 // and whether Image & Video is open, which a Pro plan and the permission on the key do.
 function planLine(c) {

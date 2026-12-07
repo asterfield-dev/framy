@@ -5,7 +5,7 @@ import { $, $$, h, ic, isPhone, inFlow, MAC, keepFocus } from "./dom.js";
 import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll, follow, EASE, SPRING, OUT, motion, DUR } from "./motion.js";
 import { t, fmtNum, fmtIn, fmtSecs, fmtList, spaced } from "./i18n.js";
 import { C, PNAME, vname, famLogo, lg, provMark, freePlan, pays, offerOf, facts, factEl, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
-  label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, OPEN, SEED_MAX, GIF, applies, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf } from "./catalog.js";
+  label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, OPEN, SEED_MAX, GIF, applies, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf, makesGif, ownWay, ownValues } from "./catalog.js";
 import { S, M, images, clip, going, payOf, usable, keyOk, connection, freeLeft, freeLimit, freesAt, freePer, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
   maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths,
   FR, MAXFR, scopeFr, newFrame, common, wanted, setModelHere, setPayHere, setWantedHere, tidy, ownBits, hasOwn, plan, paidItems, cutLimits, cutNeeded, renewFiles, renewRefused,
@@ -570,7 +570,10 @@ function paySec(m, pay) {
 
 /* Settings: the ones a person decides, each as the control that fits it. */
 // Settings whose price usually depends on the value carry the price of each value; the rest do not.
-const PRICED = new Set(["resolution", "quality", "duration", "size", "generate_audio", "thinking_level", "thinking_mode", "google_search", "image_search", "upscale_factor", "creativity", "fast"]);
+const PRICED = new Set(["resolution", "quality", "duration", "size", "generate_audio", "thinking_level", "thinking_mode", "google_search", "image_search", "upscale_factor", "creativity", "fast",
+  "hdr", "draft", "reasoning_level"]);
+// Long lists of a provider's own names (languages, sounds, camera moves, styles, an upscaler's models) are picked from the system's list.
+const LISTED = new Set(["language", "audio_filter", "audio_space", "camera_motion", "art_style", "enhance_model", "prompt_expansion_mode"]);
 const unpriced = new Map(); // offer id -> Set of names found not to change the price
 function settingsBlock(m, pay) {
   const o = offerOf(m, pay), s = settings(m, pay), box = h("div", { class: "sets", "data-k": "h-sets" });
@@ -624,7 +627,7 @@ const setWanted = setWantedHere;
 function settingField(m, pay, o, s, name) {
   if (VOICES.has(name)) return voiceField(m, o, s, name);
   if (name === "size") return sizeFields(m, pay, o, s);
-  if (name === "output_format") return formatField(m, pay, o, s);
+  if (name === "output_format" && makesGif(o)) return formatField(m, pay, o, s);
   if (name === "frame_count") return framesField(o, s);
   if (name === "frame_duration_ms") return frameLenField(o, s);
   if (OPEN.has(name)) return openField(name, s[name]);
@@ -643,7 +646,8 @@ function settingField(m, pay, o, s, name) {
   const src = sourceRatio();
   let control;
   if (name === "aspect_ratio") control = ratioControl(name, p, v, set, src);
-  else if ((name === "language" || name === "audio_filter" || name === "audio_space") && p.type === "enum" && p.values.length > 5) control = selectControl(name, p, v, set);
+  else if (!lens && ownWay(o, name)) control = ownControl(name, p, v, set);
+  else if (LISTED.has(name) && p.type === "enum" && p.values.length > 5) control = selectControl(name, p, v, set);
   else if (p.type === "enum" && (name === "quality" || name === "thinking_level" || name === "resolution") && p.values.length >= 3)
     control = stepSlider(name, ordered(p.values), v, (x) => setWanted(name, x), priceWith);
   else if (p.type === "boolean" && name !== "generate_audio") control = toggle(name, !!v, set, priceWith(!v));
@@ -698,6 +702,20 @@ function selectControl(name, p, v, set) {
   sel.value = String(v);
   return h("div", { class: "sfield" }, sel, ic("chevd"));
 }
+// A setting the model has its own way for until one is chosen (catalog.ownWay): its first choice
+// leaves it to the model, and the rest are the offer's, as a list where they are many.
+function ownControl(name, p, v, set) {
+  const vals = ownValues(name, p), none = t("set.model_default"), key = "set-" + name;
+  if (vals.length > 5) {
+    const rest = vals.slice().sort((a, b) => show(name, a).localeCompare(show(name, b)));
+    const sel = h("select", { "aria-label": label(name), onchange: (e) => set(e.target.value === "" ? null : rest.find((x) => String(x) === e.target.value)) },
+      h("option", { value: "" }, none), rest.map((x) => h("option", { value: String(x) }, show(name, x))));
+    sel.value = v == null ? "" : String(v);
+    return h("div", { class: "sfield" }, sel, ic("chevd"));
+  }
+  return h("div", { class: "seg" + (vals.length > 3 ? " wrapping" : ""), role: "radiogroup", "aria-label": label(name), "data-seg": key },
+    [null, ...vals].map((x) => opt({ key, v: x, on: x === null ? v == null : String(v) === String(x), pick: () => set(x) }, x === null ? none : show(name, x))));
+}
 function languageField(m, s) {
   const langs = m.traits?.speaking?.languages || [];
   if (langs.length < 2) return openField("language", s.language);
@@ -709,7 +727,8 @@ function languageField(m, s) {
 let openN = 0;
 // What each free-text setting says in its empty field, how long it may be, and whether it is one line (a code) or a few.
 const WORDS = { instructions: { hint: "set.instructions_hint", max: 500 }, keyterms: { hint: "set.keyterms_hint", max: 500 },
-  source_language: { hint: "set.source_language_hint", max: 12, line: true }, language: { hint: "set.language_hint", max: 12, line: true } };
+  source_language: { hint: "set.source_language_hint", max: 12, line: true }, language: { hint: "set.language_hint", max: 12, line: true },
+  system_prompt: { hint: "set.system_prompt_hint", max: 2000 } };
 function openField(name, v) {
   const seed = name === "seed", hint = "ohint" + ++openN, w = WORDS[name] || { hint: "set.leave_out_hint", max: 330 };
   const el = seed

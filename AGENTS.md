@@ -6,7 +6,7 @@ careful with people's keys, and production-minded.
 ## Project Shape
 
 - framy makes images, videos and speech with the models of OpenRouter, OpenAI,
-  Google, SpaceXSI, Alibaba Token Plan and ElevenLabs. Since 1 December 2026 it is built around a CLI for AI agents
+  Google, SpaceXSI, Alibaba Token Plan, ElevenLabs and fal.ai. Since 1 December 2026 it is built around a CLI for AI agents
   ([`docs/agents.md`](docs/agents.md)); the website is the person's main
   interface, and almost everything it does also works in the Mini App and in
   an ordinary Telegram chat. The product is in
@@ -21,9 +21,11 @@ careful with people's keys, and production-minded.
   on River, the free allowance, the encrypted store of people's keys, the
   adapters of OpenRouter (images, and video with its webhook), OpenAI
   (images), Gemini (images, and Omni's video), SpaceXSI (`xai`: images,
-  video and speech), Alibaba Token Plan (`alibaba`: images, video and speech)
-  and ElevenLabs (`elevenlabs`: speech, dialogue, voice changer, voice isolator,
-  dubbing, and Pro+ image/video Flows), connecting OpenRouter with
+  video and speech), Alibaba Token Plan (`alibaba`: images, video and speech),
+  ElevenLabs (`elevenlabs`: speech, dialogue, voice changer, voice isolator,
+  dubbing, and Pro+ image/video Flows) and fal.ai (`fal`: images, video and
+  speech of other makers' models through fal.ai's queue, with its Ed25519-signed
+  webhook), connecting OpenRouter with
   OAuth PKCE (`internal/oauth`),
   storage in R2 with the ffmpeg photo pipeline, the renderer of the album
   preview, the generating loop and the error card (`internal/anim`), the

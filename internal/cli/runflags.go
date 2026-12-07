@@ -26,7 +26,7 @@ import (
 //	framy <command> "<prompt>" --model <id> [--<field> <value>]...
 //	    [--field <name>=<value>]... [--ref <file>]... [--start <file>]
 //	    [--end <file>] [--source <file>] [--continue <run>[-<n>]]
-//	    [--pay auto|free|openrouter|openai|gemini|xai|alibaba|elevenlabs] [--prompt-file <path|->]
+//	    [--pay auto|free|openrouter|openai|gemini|xai|alibaba|elevenlabs|fal] [--prompt-file <path|->]
 //
 // A command declares the flags in its Setup with addRunFlags, ends its
 // Usage with runUsage, and its runner reads them with (*runFlags).prompt
@@ -69,7 +69,8 @@ import (
 //   - Only fields given are sent: a field left alone gets the composer's
 //     default, never a value the CLI made up.
 //   - A field that is true or false (sound, search, image_search, fast,
-//     speaker_boost, remove_noise, enhance_prompt) has
+//     speaker_boost, remove_noise, enhance_prompt, and the boolean
+//     settings of fal.ai's models such as hdr, draft and watermark) has
 //     three states: not given, --sound for true, --sound=false for false.
 //     "--sound false" is a usage error that says to write --sound=false
 //     (Main checks it for every flag that is true or false).
@@ -97,6 +98,10 @@ const maxPromptBytes = 4 * 32000
 var boolFields = []string{
 	agentapi.FieldSound, agentapi.FieldSearch, agentapi.FieldImageSearch, agentapi.FieldFast,
 	agentapi.FieldSpeakerBoost, agentapi.FieldRemoveNoise, agentapi.FieldEnhancePrompt,
+	agentapi.FieldHDR, agentapi.FieldEnableThinking, agentapi.FieldAutoFix, agentapi.FieldDraft,
+	agentapi.FieldKeepAudio, agentapi.FieldReturnLastFrame, agentapi.FieldWatermark,
+	agentapi.FieldEnableTextRecognition, agentapi.FieldMultiClip, agentapi.FieldPreserveAlpha,
+	agentapi.FieldFaceEnhancement,
 }
 
 // runFieldNames are the fields a run has a flag for, in the order of the
@@ -114,6 +119,15 @@ var runFieldNames = []string{
 	agentapi.FieldAudioDistance, agentapi.FieldAudioReverb, agentapi.FieldAudioPan, agentapi.FieldRemoveNoise,
 	agentapi.FieldSourceLanguage, agentapi.FieldCloneStrength, agentapi.FieldKeyterms,
 	agentapi.FieldEnhancePrompt, agentapi.FieldVisualGuidance, agentapi.FieldAudioGuidance,
+	agentapi.FieldHDR, agentapi.FieldFPS, agentapi.FieldCameraMotion, agentapi.FieldEnableThinking,
+	agentapi.FieldAutoFix, agentapi.FieldDraft, agentapi.FieldCodec, agentapi.FieldBitrateMode,
+	agentapi.FieldKeepAudio, agentapi.FieldEditPrecision, agentapi.FieldEffectStrength, agentapi.FieldSystemPrompt,
+	agentapi.FieldArtStyle, agentapi.FieldReturnLastFrame, agentapi.FieldWatermark,
+	agentapi.FieldEnableTextRecognition, agentapi.FieldPromptExpansion, agentapi.FieldMultiClip,
+	agentapi.FieldShotType, agentapi.FieldExtendOutput, agentapi.FieldSteps, agentapi.FieldImageCreativity,
+	agentapi.FieldShapeStacking, agentapi.FieldPreserveAlpha, agentapi.FieldInputSharpness, agentapi.FieldMaxLayers,
+	agentapi.FieldEnhanceModel, agentapi.FieldFaceEnhancement, agentapi.FieldSubjectDetection,
+	agentapi.FieldPitch, agentapi.FieldVolume, agentapi.FieldExpressiveness,
 }
 
 // runRoles are the roles of the inputs, in the order of the vocabulary.
@@ -122,7 +136,7 @@ var runRoles = []string{agentapi.RoleRef, agentapi.RoleStart, agentapi.RoleEnd, 
 // payers are the values of --pay.
 var payers = []string{
 	agentapi.PayAuto, agentapi.PayFree, agentapi.PayOpenRouter, agentapi.PayOpenAI,
-	agentapi.PayGemini, agentapi.PayXAI, agentapi.PayAlibaba, agentapi.PayElevenLabs,
+	agentapi.PayGemini, agentapi.PayXAI, agentapi.PayAlibaba, agentapi.PayElevenLabs, agentapi.PayFal,
 }
 
 // runFlags are a run's flags as parsed.
@@ -195,7 +209,7 @@ func addRunFlags(fs *flag.FlagSet) *runFlags {
 		fs.Var(&roleFlag{role: role, r: r, many: role == agentapi.RoleRef}, flagName(role), usage)
 	}
 	fs.Var(&r.cont, "continue", "go on from a video of yours: a `run` (812), or one result of it (812-2)")
-	fs.Var(&r.pay, "pay", "who pays, a `source`: auto, free, openrouter, openai, gemini, xai, alibaba or elevenlabs (default: framy config's pay, auto)")
+	fs.Var(&r.pay, "pay", "who pays, a `source`: auto, free, openrouter, openai, gemini, xai, alibaba, elevenlabs or fal (default: framy config's pay, auto)")
 	fs.Var(&r.promptFile, "prompt-file", "read the prompt from a file, or from stdin with -, instead of the argument (`path`)")
 	return r
 }

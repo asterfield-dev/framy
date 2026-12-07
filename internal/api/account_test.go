@@ -337,3 +337,11 @@ func TestElevenLabsKeyIsAccepted(t *testing.T) {
 		t.Fatalf("%d %v", status, c)
 	}
 }
+
+func TestFalKeyIsAccepted(t *testing.T) {
+	r := newRig(t)
+	status, c := r.send(alice, http.MethodPut, "/api/connections/fal", `{"key":"`+aKey+`"}`)
+	if status != http.StatusOK || c["provider"] != catalog.Fal || c["last4"] != "WXYZ" {
+		t.Fatalf("%d %v", status, c)
+	}
+}

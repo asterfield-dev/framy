@@ -12,7 +12,7 @@ import (
 
 func setBase(t *testing.T) {
 	t.Helper()
-	for _, k := range []string{"TELEGRAM_BOT_TOKEN", "TELEGRAM_BOT_TOKEN_FILE", "DATABASE_URL", "DATABASE_URL_FILE", "TELEGRAM_API_BASE", "AUTO_MIGRATE", "HTTP_ADDR", "METRICS_ADDR", "LOG_LEVEL", "OPENROUTER_API_BASE", "CATALOG_SYNC_INTERVAL", "FX_SYNC", "JOBS_STOP_GRACE", "OPENROUTER_API_KEY", "OPENROUTER_API_KEY_FILE",
+	for _, k := range []string{"TELEGRAM_BOT_TOKEN", "TELEGRAM_BOT_TOKEN_FILE", "DATABASE_URL", "DATABASE_URL_FILE", "TELEGRAM_API_BASE", "AUTO_MIGRATE", "HTTP_ADDR", "METRICS_ADDR", "LOG_LEVEL", "OPENROUTER_API_BASE", "FAL_API_BASE", "FAL_QUEUE_BASE", "CATALOG_SYNC_INTERVAL", "FX_SYNC", "JOBS_STOP_GRACE", "OPENROUTER_API_KEY", "OPENROUTER_API_KEY_FILE",
 		"R2_ACCESS_KEY_ID", "R2_ACCESS_KEY_ID_FILE", "R2_SECRET_ACCESS_KEY", "R2_SECRET_ACCESS_KEY_FILE", "R2_ENDPOINT", "R2_ACCOUNT_ID", "R2_BUCKET", "R2_PREFIX",
 		"R2_INCOMING_BUCKET", "R2_INCOMING_ACCESS_KEY_ID", "R2_INCOMING_ACCESS_KEY_ID_FILE", "R2_INCOMING_SECRET_ACCESS_KEY", "R2_INCOMING_SECRET_ACCESS_KEY_FILE",
 		"WORK_DIR", "FFMPEG", "FFPROBE", "OPERATOR_CHAT_ID", "BOT_API_FILES_DIR", "BOT_API_BOT_DIR", "FRAMY_STACK", "FRAMY_KEK_ALLOW_LOOSE", "CLI_DIR"} {
@@ -30,7 +30,7 @@ func TestLoadDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.TelegramAPIBase != DefaultTelegramAPIBase || cfg.HTTPAddr != ":8080" || cfg.MetricsAddr != ":9090" || !cfg.AutoMigrate || cfg.LogLevel != slog.LevelInfo ||
-		cfg.OpenRouterAPIBase != DefaultOpenRouterAPIBase || cfg.CatalogEvery != time.Hour || cfg.JobsStopGrace != 210*time.Second ||
+		cfg.OpenRouterAPIBase != DefaultOpenRouterAPIBase || cfg.FalAPIBase != "https://api.fal.ai" || cfg.FalQueueBase != "https://queue.fal.run" || cfg.CatalogEvery != time.Hour || cfg.JobsStopGrace != 210*time.Second ||
 		cfg.OpenRouterKey != "" || cfg.R2.Enabled() || cfg.R2.Bucket != "framy" || cfg.FFmpeg != "ffmpeg" || cfg.FFprobe != "ffprobe" ||
 		cfg.WorkDir != filepath.Join(os.TempDir(), "framy") || cfg.OperatorChatID != 0 || !cfg.FXSync || !cfg.Primary() || cfg.KEKAllowLoose || cfg.CLIDir != DefaultCLIDir {
 		t.Fatalf("defaults = %+v", cfg)
@@ -196,6 +196,11 @@ func TestLoadRejects(t *testing.T) {
 		{"openrouter over http", map[string]string{"OPENROUTER_API_BASE": "http://openrouter.ai/api/v1"}},
 		{"openrouter with credentials", map[string]string{"OPENROUTER_API_BASE": "https://user:pass@openrouter.ai/api/v1"}},
 		{"openrouter on another scheme", map[string]string{"OPENROUTER_API_BASE": "ftp://openrouter.ai/api/v1"}},
+		// People's fal.ai keys go to both of its roots.
+		{"bad fal base", map[string]string{"FAL_API_BASE": "api.fal.ai"}},
+		{"fal over http", map[string]string{"FAL_API_BASE": "http://api.fal.ai"}},
+		{"fal queue over http", map[string]string{"FAL_QUEUE_BASE": "http://queue.fal.run"}},
+		{"fal queue with credentials", map[string]string{"FAL_QUEUE_BASE": "https://user:pass@queue.fal.run"}},
 		// A typo used to be logged at info, quietly.
 		{"unknown log level", map[string]string{"LOG_LEVEL": "warning"}},
 		{"log level not a word", map[string]string{"LOG_LEVEL": "3"}},
@@ -413,6 +418,22 @@ func TestStack(t *testing.T) {
 		t.Setenv("FRAMY_STACK", bad)
 		if _, err := Load(); err == nil {
 			t.Errorf("FRAMY_STACK=%q loaded", bad)
+		}
+	}
+}
+
+// fal.ai's roots get people's keys: in the clear only to this machine.
+func TestFalBasesOverHTTPOnlyToThisMachine(t *testing.T) {
+	for _, base := range []string{"https://api.fal.ai/", "http://localhost:8089", "http://127.0.0.1:8089/fal"} {
+		setBase(t)
+		t.Setenv("FAL_API_BASE", base)
+		t.Setenv("FAL_QUEUE_BASE", base)
+		cfg, err := Load()
+		want := strings.TrimRight(base, "/")
+		if err != nil {
+			t.Errorf("%s: %v", base, err)
+		} else if cfg.FalAPIBase != want || cfg.FalQueueBase != want {
+			t.Errorf("%s: bases %q, %q", base, cfg.FalAPIBase, cfg.FalQueueBase)
 		}
 	}
 }

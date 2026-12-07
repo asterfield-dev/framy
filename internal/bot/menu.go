@@ -29,7 +29,7 @@ const (
 	adminURL    = "https://t.me/amtiyo"
 	adminName   = "@amtiyo"
 	// providers are brand names, written the same in every language.
-	providers = "OpenRouter · OpenAI · Google · SpaceXSI · Alibaba · ElevenLabs"
+	providers = "OpenRouter · OpenAI · Google · SpaceXSI · Alibaba · ElevenLabs · fal.ai"
 )
 
 // Actions a panel button carries. They are a contract with panels already

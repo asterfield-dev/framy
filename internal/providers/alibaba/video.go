@@ -10,8 +10,10 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
+	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/jobs"
 )
 
@@ -57,7 +59,7 @@ type videoUsage struct {
 	SR                  int     `json:"SR"`
 }
 
-// startVideo submits an async Wan 3.0 video generation job.
+// startVideo submits an async video generation job.
 func (p *Provider) startVideo(ctx context.Context, base, key string, c call) (jobs.Submission, error) {
 	resp, err := p.send(ctx, base, key, http.MethodPost, c.path, c.body, true)
 	if err != nil {
@@ -116,13 +118,13 @@ func (p *Provider) pollVideo(ctx context.Context, j jobs.Job) (jobs.Outcome, err
 	if ans.Code != "" {
 		return jobs.Outcome{}, apiBodyError(resp.StatusCode, ans.Code, ans.Message, key)
 	}
-	return videoOutcome(ans, j.Settings, key), nil
+	return videoOutcome(ans, j.Settings, j.Offer, key), nil
 }
 
-func videoOutcome(ans taskPollAnswer, settings map[string]any, key string) jobs.Outcome {
+func videoOutcome(ans taskPollAnswer, settings map[string]any, of catalog.Offer, key string) jobs.Outcome {
 	switch strings.ToUpper(ans.Output.TaskStatus) {
 	case taskSucceeded:
-		cost := videoCost(ans.Usage, settings)
+		cost := videoCost(ans.Usage, settings, of)
 		u, ok := safeAlibabaURL(ans.Output.VideoURL)
 		if !ok {
 			return jobs.Outcome{
@@ -146,37 +148,55 @@ func videoOutcome(ans taskPollAnswer, settings map[string]any, key string) jobs.
 	}
 }
 
-// videoCost computes the reference USD cost for wan3.0-video from DashScope
-// usage at Alibaba International's published rates ($0.05/s 480p, $0.10/s
-// 720p, $0.20/s 1080p) billed across output + input video seconds.
-func videoCost(u *videoUsage, settings map[string]any) *float64 {
+// videoCost is the reference USD cost of a finished video: the seconds
+// DashScope reports times the offer's own duration_seconds_<res> SKU
+// (catalog/alibaba.yaml), so the rate after the run is the one the estimate
+// used. The tier is the SR DashScope reports, else the resolution asked for,
+// else 720p. Wan 3.0, Wan 3.0 Prime and HappyWan bill the input video's
+// seconds beside the output's; HappyHorse 1.1 bills the output only
+// (Alibaba's model pricing, 7 December 2026). With no SKU for the tier the
+// cost stays unknown rather than guessed.
+func videoCost(u *videoUsage, settings map[string]any, of catalog.Offer) *float64 {
 	if u == nil {
 		return nil
 	}
-	outSec := u.OutputVideoDuration
-	if outSec <= 0 {
-		outSec = u.Duration
+	total := u.OutputVideoDuration
+	if total <= 0 {
+		total = u.Duration
 	}
-	total := outSec + u.InputVideoDuration
+	if of.ProviderModelID != modelHappyHorse11 {
+		total += u.InputVideoDuration
+	}
 	if total <= 0 {
 		return nil
 	}
-	rate := 0.10
+	tier := "720p"
 	switch {
 	case u.SR > 0 && u.SR <= 480:
-		rate = 0.05
+		tier = "480p"
 	case u.SR > 0 && u.SR <= 720:
-		rate = 0.10
+		tier = "720p"
 	case u.SR > 720:
-		rate = 0.20
+		tier = "1080p"
 	default:
-		switch strings.ToLower(fmt.Sprint(settings["resolution"])) {
-		case "480p":
-			rate = 0.05
-		case "1080p":
-			rate = 0.20
+		if r, ok := settings["resolution"].(string); ok && r != "" {
+			tier = strings.ToLower(r)
 		}
+	}
+	rate, ok := skuRate(of, "duration_seconds_"+tier)
+	if !ok {
+		return nil
 	}
 	usd := total * rate
 	return &usd
+}
+
+func skuRate(of catalog.Offer, name string) (float64, bool) {
+	for _, r := range of.Routes {
+		if v, ok := r.SKUs[name]; ok {
+			f, err := strconv.ParseFloat(v, 64)
+			return f, err == nil && f >= 0
+		}
+	}
+	return 0, false
 }

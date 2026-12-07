@@ -36,6 +36,11 @@ const (
 	// QueueOpenRouterSpeech holds the voices, which OpenRouter answers in
 	// one request with the audio itself (#111).
 	QueueOpenRouterSpeech = "openrouter_speech"
+	// fal.ai's queue answers every kind with a request id to wait on, a
+	// video for minutes, so each kind has its own workers as OpenRouter's.
+	QueueFalImage  = "fal_image"
+	QueueFalVideo  = "fal_video"
+	QueueFalSpeech = "fal_speech"
 )
 
 // StackQueue is the name of queue on stack (docs/design.md, Stacks): the
@@ -65,6 +70,12 @@ func QueueFor(provider string, kind catalog.Kind) string {
 		return QueueAlibaba
 	case provider == "elevenlabs":
 		return QueueElevenLabs
+	case provider == catalog.Fal && kind == catalog.Video:
+		return QueueFalVideo
+	case provider == catalog.Fal && kind == catalog.Speech:
+		return QueueFalSpeech
+	case provider == catalog.Fal:
+		return QueueFalImage
 	}
 	return QueueOpenAI
 }
@@ -80,6 +91,9 @@ var DefaultWorkers = map[string]int{
 	QueueOpenRouterImage:  8,
 	QueueOpenRouterVideo:  4,
 	QueueOpenRouterSpeech: 4,
+	QueueFalImage:         8,
+	QueueFalVideo:         4,
+	QueueFalSpeech:        4,
 }
 
 // Timings. The image call's limit is the design's; River rescues a job whose

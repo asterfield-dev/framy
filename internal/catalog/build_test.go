@@ -77,7 +77,7 @@ func TestEmbeddedOverlayFitsOpenRouter(t *testing.T) {
 func TestBuildJoinsNanoBanana(t *testing.T) {
 	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
 	nb := modelByID(t, snap, "google/gemini-nano-banana-2.1")
-	want := []string{"gemini:gemini-nano-banana-2.1", "openrouter:google/gemini-nano-banana-2.1"}
+	want := []string{"gemini:gemini-nano-banana-2.1", "openrouter:google/gemini-nano-banana-2.1", "fal:google/nano-banana-2.1"}
 	if got := offerIDs(nb); !slices.Equal(got, want) {
 		t.Fatalf("offers = %v, want %v", got, want)
 	}

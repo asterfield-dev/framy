@@ -80,7 +80,7 @@ const (
 
 // providerOrder is which offer of a model runs when the person has keys
 // for several: the one the run is on, then OpenRouter, then the direct ones.
-var providerOrder = []string{catalog.OpenRouter, catalog.OpenAI, catalog.Gemini, catalog.XAI, catalog.Alibaba, catalog.ElevenLabs}
+var providerOrder = []string{catalog.OpenRouter, catalog.OpenAI, catalog.Gemini, catalog.XAI, catalog.Fal, catalog.Alibaba, catalog.ElevenLabs}
 
 // choice is a model the panel lists, with the offer it would run on.
 type choice struct {

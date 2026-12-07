@@ -14,7 +14,7 @@
   },
   "free": false,
   "suggested": true,
-  "card_version": "9682e3ace255abb4",
+  "card_version": "8aa472bbc798ea46",
   "description": "Nano Banana 2.1 (Gemini Nano Banana 2.1) is Google's image generation and editing model on the Flash tier, succeeding Nano Banana 2 and Nano Banana Pro.",
   "pay": [
     {
@@ -22,10 +22,7 @@
       "offer": "gemini:gemini-nano-banana-2.1",
       "connected": false,
       "only": [
-        "effort",
         "input_detail",
-        "format",
-        "search",
         "image_search"
       ]
     },
@@ -33,6 +30,15 @@
       "source": "openrouter",
       "offer": "openrouter:google/gemini-nano-banana-2.1",
       "connected": false
+    },
+    {
+      "source": "fal",
+      "offer": "fal:google/nano-banana-2.1",
+      "connected": false,
+      "only": [
+        "seed",
+        "system_prompt"
+      ]
     }
   ],
   "inputs": [
@@ -49,7 +55,7 @@
       "max": 1,
       "max_seconds": 60,
       "max_bytes": 50000000,
-      "note": "only with --pay gemini"
+      "note": "only with --pay gemini or --pay fal"
     }
   ],
   "fields": [
@@ -70,7 +76,8 @@
         "1:4",
         "4:1",
         "1:8",
-        "8:1"
+        "8:1",
+        "auto"
       ],
       "default": "1:1",
       "default_from": "input"
@@ -124,7 +131,8 @@
       "default": "medium",
       "default_from": "default",
       "sources": [
-        "gemini"
+        "gemini",
+        "fal"
       ]
     },
     {
@@ -220,11 +228,23 @@
       "type": "enum",
       "values": [
         "png",
-        "jpeg"
+        "jpeg",
+        "webp"
       ],
       "default_from": "provider",
       "sources": [
-        "gemini"
+        "gemini",
+        "fal"
+      ]
+    },
+    {
+      "name": "seed",
+      "type": "integer",
+      "min": 0,
+      "max": 2147483647,
+      "default_from": "provider",
+      "sources": [
+        "fal"
       ]
     },
     {
@@ -237,7 +257,8 @@
       "default": false,
       "default_from": "default",
       "sources": [
-        "gemini"
+        "gemini",
+        "fal"
       ]
     },
     {
@@ -252,9 +273,20 @@
       "sources": [
         "gemini"
       ]
+    },
+    {
+      "name": "system_prompt",
+      "type": "text",
+      "default_from": "provider",
+      "sources": [
+        "fal"
+      ]
     }
   ],
   "rules": [
+    "With --pay gemini, --aspect is 1:1, 2:3, 3:2, 3:4, 4:3, 4:5, 5:4, 9:16, 16:9, 21:9, 1:4, 4:1, 1:8 or 8:1.",
+    "With --pay openrouter, --aspect is 1:1, 1:4, 1:8, 2:3, 3:2, 3:4, 4:1, 4:3, 4:5, 5:4, 8:1, 9:16, 16:9 or 21:9.",
+    "With --pay gemini, --format is png or jpeg.",
     "The prices of --input-detail are for one 1024x1024 picture as --ref.",
     "Without --aspect, aspect follows the shape of the first input.",
     "Each result of --count is a job of its own, charged on its own."

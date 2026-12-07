@@ -21,6 +21,9 @@ const (
 	modelWan27Image    = "wan2.7-image"
 	modelWan27ImagePro = "wan2.7-image-pro"
 	modelWan30Video    = "wan3.0-video"
+	modelWan30Prime    = "wan3.0-video-prime"
+	modelHappyWan      = "happywan"
+	modelHappyHorse11  = "happyhorse-1.1"
 	modelQwenAudioTTS  = "qwen-audio-3.0-tts-plus"
 )
 
@@ -247,7 +250,10 @@ func roundStep(v float64, step, minV, maxV int) int {
 }
 
 // videoRequest builds POST /api/v1/services/aigc/video-generation/video-synthesis
-// for wan3.0-video.
+// for wan3.0-video, wan3.0-video-prime, happywan and happyhorse-1.1. The first
+// three take every kind of input under one model id; HappyHorse 1.1 is one
+// offer in the catalog and three model ids on DashScope, chosen by what the
+// run brings (happyModel).
 func videoRequest(j jobs.Job, model string) (call, error) {
 	of := j.Offer
 	frames, err := readFrames(of, j.Settings[framesSetting])
@@ -275,9 +281,15 @@ func videoRequest(j jobs.Job, model string) (call, error) {
 			refImages++
 			media = append(media, map[string]any{"type": "reference_image", "url": in.URL})
 		case videoTypes[in.ContentType]:
+			if !slices.Contains(of.InputModalities, "video") {
+				return call{}, refused("%s takes no reference videos", of.ID)
+			}
 			refVideos++
 			media = append(media, map[string]any{"type": "reference_video", "url": in.URL})
 		case audioTypes[in.ContentType]:
+			if !slices.Contains(of.InputModalities, "audio") {
+				return call{}, refused("%s takes no reference audio", of.ID)
+			}
 			refAudios++
 			media = append(media, map[string]any{"type": "reference_audio", "url": in.URL})
 		default:
@@ -289,11 +301,17 @@ func videoRequest(j jobs.Job, model string) (call, error) {
 			return call{}, err
 		}
 	}
-	if refVideos > 5 {
-		return call{}, refused("%s takes at most 5 reference videos, not %d", of.ID, refVideos)
+	maxClips := 5
+	if model == modelHappyWan {
+		// HappyWan takes more references than Wan 3.0; 10 is what the
+		// overlay offers for the model (alibaba/happy-wan).
+		maxClips = 10
 	}
-	if refAudios > 5 {
-		return call{}, refused("%s takes at most 5 reference audio clips, not %d", of.ID, refAudios)
+	if refVideos > maxClips {
+		return call{}, refused("%s takes at most %d reference videos, not %d", of.ID, maxClips, refVideos)
+	}
+	if refAudios > maxClips {
+		return call{}, refused("%s takes at most %d reference audio clips, not %d", of.ID, maxClips, refAudios)
 	}
 	if strings.TrimSpace(j.Prompt) == "" && len(media) == 0 {
 		return call{}, refused("the prompt and attached media cannot both be empty")
@@ -343,6 +361,9 @@ func videoRequest(j jobs.Job, model string) (call, error) {
 			return call{}, refused("framy cannot send %s to Alibaba yet", name)
 		}
 	}
+	if model == modelHappyHorse11 {
+		model = happyModel(len(frames), len(media)-len(frames))
+	}
 	body := map[string]any{
 		"model":      model,
 		"input":      input,
@@ -355,6 +376,20 @@ func videoRequest(j jobs.Job, model string) (call, error) {
 		body:       body,
 		resolution: res,
 	}, nil
+}
+
+// happyModel is the DashScope model id of a HappyHorse 1.1 run: frames go to
+// image-to-video, references to reference-to-video, a prompt alone to
+// text-to-video. videoRequest has already refused frames mixed with
+// reference images.
+func happyModel(frames, refs int) string {
+	switch {
+	case frames > 0:
+		return modelHappyHorse11 + "-i2v"
+	case refs > 0:
+		return modelHappyHorse11 + "-r2v"
+	}
+	return modelHappyHorse11 + "-t2v"
 }
 
 func takesReferences(of catalog.Offer, n int) error {

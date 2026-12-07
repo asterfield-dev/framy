@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/chromedp/chromedp"
+
+	"github.com/asterfield-dev/framy/internal/i18n"
 )
 
 // fakePrefs is the API of a signed-in person for the settings: their keys and
@@ -104,7 +106,7 @@ func session(id, kind, label, client string, ago, lastAgo time.Duration, current
 
 func (f *fakePrefs) me() map[string]any {
 	list := []map[string]any{}
-	for _, p := range []string{"openrouter", "openai", "gemini", "xai", "alibaba", "elevenlabs"} {
+	for _, p := range []string{"openrouter", "openai", "gemini", "xai", "alibaba", "elevenlabs", "fal"} {
 		if c := f.conns[p]; c != nil {
 			list = append(list, c)
 		}
@@ -437,7 +439,7 @@ func TestBrowserPrefs(t *testing.T) {
 	document.querySelector("#meBtn").click();
 	await until(() => !sheet().hidden && rowOf("gemini"));
 	await wait(500);
-	return { or: rowText("openrouter"), oa: rowText("openai"), ge: rowText("gemini"), xa: rowText("xai"), al: rowText("alibaba"), el: rowText("elevenlabs"), groups: [...document.querySelectorAll("#prefs .group")].map((g) => g.textContent),
+	return { or: rowText("openrouter"), oa: rowText("openai"), ge: rowText("gemini"), xa: rowText("xai"), al: rowText("alibaba"), el: rowText("elevenlabs"), fa: rowText("fal"), groups: [...document.querySelectorAll("#prefs .group")].map((g) => g.textContent),
 	  out: !!btn(sheet(), "Sign out"), who: note("p-out"), store: note("p-store"), free: note("p-free-image") };`)
 	// Each says what the key needs to make anything, which the check on save
 	// cannot see: credits, or a project with billing.
@@ -447,6 +449,7 @@ func TestBrowserPrefs(t *testing.T) {
 		fmt.Sprint(s["xa"]) != "map[bad:false btns:[Key] sub:Needs credits on the team]" ||
 		fmt.Sprint(s["al"]) != "map[bad:false btns:[Key] sub:Token Plan subscription (uses plan credits)]" ||
 		fmt.Sprint(s["el"]) != "map[bad:false btns:[Key] sub:Voices on any plan; images and videos on Pro or above]" ||
+		!i18n.Has("web.key.fal_sub") || fmt.Sprint(s["fa"]) != "map[bad:false btns:[Key] sub:"+i18n.T("en", "web.key.fal_sub")+"]" ||
 		fmt.Sprint(s["groups"]) != "[Model keys Free Default models Telegram Currency Language Devices and agents Account]" ||
 		s["out"] != true || s["who"] != "AAdaA sign-in lasts 30 days after your last visitSign out everywhere" ||
 		s["store"] != "Files stored: 1230 MB · images, videos and uploads" || !strings.HasPrefix(s["free"].(string), "Images0 of 5 left in any 24 hours · next free one in 3 hours") {

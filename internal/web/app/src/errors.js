@@ -30,6 +30,7 @@ export const BILLING = {
   xai: "https://console.x.ai",
   alibaba: "https://modelstudio.console.alibabacloud.com/ap-southeast-1/subscription/token-plan/personal",
   elevenlabs: "https://elevenlabs.io/app/subscription",
+  fal: "https://fal.ai/dashboard/billing",
 };
 
 export const providerOf = (j) => (j.free ? "openrouter" : String(j.offer || "").split(":")[0]);
@@ -43,7 +44,9 @@ export const launchGone = (e) => ({ init_data_expired: "auth.mini_expired", init
 // HTTP 400: {json}" reads as the message inside the JSON, without its request id.
 export function ownWords(s) {
   let m = String(s || "").replace(/<link>/g, "").trim()
-    .replace(/^(?:refused|moderation|provider):\s*/i, "").replace(/^(?:openrouter|openai|gemini|spacexsi|alibaba|elevenlabs)\s+\d{3}:\s*/i, "").replace(/^HTTP \d{3}:\s*/i, "");
+    .replace(/^(?:refused|moderation|provider):\s*/i, "").replace(/^(?:openrouter|openai|gemini|spacexsi|alibaba|elevenlabs)\s+\d{3}:\s*/i, "")
+    // fal.ai's: "fal.ai 422 type: …", or "fal.ai failed the run: …" (internal/providers/fal, APIError).
+    .replace(/^fal\.ai (?:\d{3}|failed the run)(?: [\w.-]+)?:\s*/i, "").replace(/^HTTP \d{3}:\s*/i, "");
   if (m.startsWith("{")) {
     try { const e = JSON.parse(m), x = e.error || e; m = String(x.message || x.code || m); } catch { /* not JSON after all */ }
   }

@@ -479,8 +479,8 @@ func TestFastIsTheFastModel(t *testing.T) {
 	if !ok || fm.ID != "alibaba/wan-3.0-prime" || fo.ID != "openrouter:alibaba/wan-3.0-prime" {
 		t.Fatalf("fast offer = %s, %s", fm.ID, fo.ID)
 	}
-	if _, _, ok := FastOffer(snap.Models, wan, alibabaOffer); ok {
-		t.Fatal("alibaba has no fast offer for wan-3.0")
+	if _, ao, ok := FastOffer(snap.Models, wan, alibabaOffer); !ok || ao.ID != "alibaba:wan3.0-video-prime" {
+		t.Fatalf("alibaba fast offer = %s, %v", ao.ID, ok)
 	}
 	if s, err := v.Settings(fm, fo, map[string]any{"fast": true, "duration": 10.0}, RunFiles{}); err != nil || s["duration"] != 10.0 {
 		t.Fatalf("prime settings = %v, %v", s, err)
@@ -609,7 +609,7 @@ func TestSyncLogsAFieldNotMapped(t *testing.T) {
 	for i, of := range up.Offers {
 		if of.ID == "openrouter:google/veo-3.1" {
 			of.Params = maps.Clone(of.Params)
-			of.Params["camera_motion"] = Param{Type: Enum, Values: []any{"pan", "dolly"}}
+			of.Params["camera_path"] = Param{Type: Enum, Values: []any{"pan", "dolly"}}
 			up.Offers[i] = of
 		}
 	}
@@ -621,7 +621,7 @@ func TestSyncLogsAFieldNotMapped(t *testing.T) {
 	if err := s.SyncOnce(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(logged.String(), `msg="catalog field not mapped" detail="openrouter:google/veo-3.1: camera_motion"`) {
+	if !strings.Contains(logged.String(), `msg="catalog field not mapped" detail="openrouter:google/veo-3.1: camera_path"`) {
 		t.Fatalf("log:\n%s", logged.String())
 	}
 }

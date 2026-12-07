@@ -144,6 +144,7 @@ type Config struct {
 	// ElevenLabsBase overrides the global ElevenLabs root; ElevenLabsRegions
 	// overrides individual residency regions in tests.
 	OpenAIBase, GeminiBase, OpenRouterBase, XAIBase, AlibabaBase, ElevenLabsBase string
+	FalBase                                                                      string
 	AlibabaRegions                                                               map[string]string
 	ElevenLabsRegions                                                            map[string]string
 	Log                                                                          *slog.Logger
@@ -195,6 +196,7 @@ func newChecker(cfg Config) checker {
 			catalog.XAI:        strings.TrimRight(orDefault(cfg.XAIBase, DefaultXAIBase), "/"),
 			catalog.Alibaba:    strings.TrimRight(cfg.AlibabaBase, "/"),
 			catalog.ElevenLabs: strings.TrimRight(cfg.ElevenLabsBase, "/"),
+			catalog.Fal:        strings.TrimRight(orDefault(cfg.FalBase, DefaultFalBase), "/"),
 		},
 	}
 }

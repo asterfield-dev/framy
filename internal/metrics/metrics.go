@@ -218,10 +218,11 @@ var (
 	StreamsRefused   = registerCounter("framy_sse_streams_refused_total", "Job event streams refused because the person held the most allowed.")
 	EventsReconnects = registerCounter("framy_sse_listener_reconnects_total", "Times the job event listener lost its connection and made it again.")
 	OpenRouterHooks  = registerVec("framy_openrouter_hooks_total", "OpenRouter video webhooks, by result: woken, duplicate, ignored, bad_path, bad_signature, error.", "result")
+	FalHooks         = registerVec("framy_fal_hooks_total", "fal.ai queue webhooks, by result: woken, duplicate, ignored, bad_path, bad_signature, error.", "result")
 	StreamsOpen      = registerGauge("framy_sse_streams_open", "Job event streams open now.")
 	Busy             = registerVec("framy_busy_total", "Requests answered 503 busy, by what was full: photo_slots, photo_person, clip_queue, clip_person, clip_slots.", "what")
 	AgentRequests    = registerVec("framy_agent_requests_total", "Requests to the agent API, by route: meta, fields, models, model, quote, start (POST runs), runs_list (GET runs), run, cancel, events, status.", "route")
-	AgentRuns        = registerAmounts("framy_agent_runs_total", "Runs the agent API started, by kind (image, video, or speech) and payer: free, openrouter, openai, gemini, xai, alibaba or elevenlabs.", "kind", "payer")
+	AgentRuns        = registerAmounts("framy_agent_runs_total", "Runs the agent API started, by kind (image, video, or speech) and payer: free, openrouter, openai, gemini, xai, alibaba, elevenlabs or fal.", "kind", "payer")
 
 	// The jobs: what they cost, how long they took, why they failed, and
 	// how many wait.

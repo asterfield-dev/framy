@@ -112,6 +112,39 @@ const (
 	FieldEnhancePrompt  = "enhance_prompt"
 	FieldVisualGuidance = "visual_guidance"
 	FieldAudioGuidance  = "audio_guidance"
+	// Fields of the models fal.ai carries.
+	FieldHDR                   = "hdr"
+	FieldFPS                   = "fps"
+	FieldCameraMotion          = "camera_motion"
+	FieldEnableThinking        = "enable_thinking"
+	FieldAutoFix               = "auto_fix"
+	FieldDraft                 = "draft"
+	FieldCodec                 = "codec"
+	FieldBitrateMode           = "bitrate_mode"
+	FieldKeepAudio             = "keep_audio"
+	FieldEditPrecision         = "edit_precision"
+	FieldEffectStrength        = "effect_strength"
+	FieldSystemPrompt          = "system_prompt"
+	FieldArtStyle              = "art_style"
+	FieldReturnLastFrame       = "return_last_frame"
+	FieldWatermark             = "watermark"
+	FieldEnableTextRecognition = "enable_text_recognition"
+	FieldPromptExpansion       = "prompt_expansion"
+	FieldMultiClip             = "multi_clip"
+	FieldShotType              = "shot_type"
+	FieldExtendOutput          = "extend_output"
+	FieldSteps                 = "steps"
+	FieldImageCreativity       = "image_creativity"
+	FieldShapeStacking         = "shape_stacking"
+	FieldPreserveAlpha         = "preserve_alpha"
+	FieldInputSharpness        = "input_sharpness"
+	FieldMaxLayers             = "max_layers"
+	FieldEnhanceModel          = "enhance_model"
+	FieldFaceEnhancement       = "face_enhancement"
+	FieldSubjectDetection      = "subject_detection"
+	FieldPitch                 = "pitch"
+	FieldVolume                = "volume"
+	FieldExpressiveness        = "expressiveness"
 )
 
 // Roles of the inputs of a run, each a flag of the CLI that takes a file.
@@ -160,6 +193,8 @@ const (
 	// PayElevenLabs is ElevenLabs (TTS, voice tools, and Pro+ Flows image
 	// and video).
 	PayElevenLabs = "elevenlabs"
+	// PayFal is fal.ai, which runs other makers' models.
+	PayFal = "fal"
 )
 
 // Kinds of a run and of a model.
@@ -1126,7 +1161,7 @@ type CardSpeaking struct {
 
 // PaySource is one way to pay for a model.
 type PaySource struct {
-	Source string `json:"source"` // free, openrouter, openai, gemini, xai, alibaba, elevenlabs
+	Source string `json:"source"` // free, openrouter, openai, gemini, xai, alibaba, elevenlabs, fal
 	Offer  string `json:"offer,omitempty"`
 	// Connected: the person has a key at the provider; for free, someone is
 	// signed in, since the allowance is everyone's.

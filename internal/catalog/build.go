@@ -395,8 +395,8 @@ func createdOf(m Model) time.Time {
 }
 
 // offerProviderRank orders a model's offers: the underlying makers' direct
-// USD-billed APIs first, then OpenRouter, then credit-billed / gated
-// aggregators (Alibaba Token Plan and ElevenLabs).
+// USD-billed APIs first, then OpenRouter, SpaceXSI and fal.ai, then
+// credit-billed / gated aggregators (Alibaba Token Plan and ElevenLabs).
 func offerProviderRank(provider string) int {
 	switch provider {
 	case Gemini:
@@ -407,12 +407,14 @@ func offerProviderRank(provider string) int {
 		return 2
 	case XAI:
 		return 3
-	case Alibaba:
+	case Fal:
 		return 4
-	case ElevenLabs:
+	case Alibaba:
 		return 5
-	default:
+	case ElevenLabs:
 		return 6
+	default:
+		return 7
 	}
 }
 
