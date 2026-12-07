@@ -36,6 +36,13 @@ mark of its own to take instead. Meta's models named Muse (meta/muse-image)
 show it, and meta.svg is the maker's mark for the rest. A model that says it is
 open-weight and whose maker has no mark shows huggingface.svg.
 
+fal.ai, Ideogram, Lightricks, Bria, Topaz Labs, PixVerse and Vidu are
+lobe-icons marks too, taken on 7 December 2026 from
+https://github.com/lobehub/lobe-icons/tree/5034719d101444e1e5931831bdc1a858c9111f8a/packages/static-svg/icons,
+their paths unchanged and without the title and size of the upstream files:
+fal.svg, ideogram.svg, lightricks.svg, pixverse.svg and vidu.svg from the files
+of the same name, bria.svg from briaai.svg and topaz.svg from topazlabs.svg.
+
 MIT License
 
 Copyright (c) 2023 LobeHub

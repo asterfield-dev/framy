@@ -56,6 +56,9 @@ const (
 	// ElevenLabs is ElevenLabs' API (api.elevenlabs.io and its data
 	// residency hosts).
 	ElevenLabs = "elevenlabs"
+	// Fal is fal.ai (api.fal.ai and queue.fal.run), an aggregator: it runs
+	// other makers' models, so it names no maker of its own (makers).
+	Fal = "fal"
 )
 
 // ProviderName is how people see a provider: on the site, in the bot and in
@@ -76,6 +79,8 @@ func ProviderName(provider string) string {
 		return "Alibaba Token Plan"
 	case ElevenLabs:
 		return "ElevenLabs"
+	case Fal:
+		return "fal.ai"
 	}
 	return provider
 }
@@ -89,7 +94,9 @@ func NeedsImageVideo(provider string, kind Kind) bool {
 }
 
 // makers names the company behind a direct provider's models, for a model
-// OpenRouter does not carry and the overlay does not name.
+// OpenRouter does not carry and the overlay does not name. fal.ai is not
+// here: it hosts other makers' models, so a model only fal.ai carries takes
+// its maker from the overlay.
 var makers = map[string]string{OpenAI: "OpenAI", Gemini: "Google", XAI: "SpaceXSI", Alibaba: "Alibaba", ElevenLabs: "ElevenLabs"}
 
 // OfferID is the offer's key in the catalog and in jobs.
@@ -228,6 +235,30 @@ func (p Param) without(drop []any) Param {
 }
 
 func sameValue(a, b any) bool {
+	switch x := a.(type) {
+	case string:
+		y, ok := b.(string)
+		return ok && x == y
+	case bool:
+		y, ok := b.(bool)
+		return ok && x == y
+	case float64:
+		switch y := b.(type) {
+		case float64:
+			return x == y
+		case int:
+			return x == float64(y)
+		}
+	case int:
+		switch y := b.(type) {
+		case int:
+			return x == y
+		case float64:
+			return float64(x) == y
+		}
+	case nil:
+		return b == nil
+	}
 	ja, errA := json.Marshal(a)
 	jb, errB := json.Marshal(b)
 	return errA == nil && errB == nil && string(ja) == string(jb)

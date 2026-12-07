@@ -171,7 +171,7 @@ func skillDrift(t *testing.T, d docs, text string) []string {
 	pay := regexp.MustCompile("`--pay ([a-z|]+)`").FindStringSubmatch(text)
 	if pay == nil {
 		add("the skill does not list the values of --pay")
-	} else if want := strings.Join([]string{agentapi.PayFree, agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayAlibaba, agentapi.PayElevenLabs}, "|"); pay[1] != want {
+	} else if want := strings.Join([]string{agentapi.PayFree, agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayAlibaba, agentapi.PayElevenLabs, agentapi.PayFal}, "|"); pay[1] != want {
 		add("the skill lists --pay %s, the contract has %s", pay[1], want)
 	}
 	for _, kind := range []string{"`from`", "`unknown`"} {
@@ -206,7 +206,7 @@ func TestTheDriftCheckCatchesTheCLIsOwnNames(t *testing.T) {
 		{"a verb", "`framy cancel <run>`", "`framy skill shw`", "framy skill has no \"shw\""},
 		{"a command", "`framy cancel <run>`", "`framy cancell <run>`", "not a command"},
 		{"a number", "100 s on the same code", "120 s on the same code", "the code uses 100"},
-		{"a payer", "`--pay free|openrouter|openai|gemini|xai|alibaba|elevenlabs`", "`--pay free|openrouter|openai|gemini|xai|alibaba|elevenlabs|paypal`", "paypal"},
+		{"a payer", "`--pay free|openrouter|openai|gemini|xai|alibaba|elevenlabs|fal`", "`--pay free|openrouter|openai|gemini|xai|alibaba|elevenlabs|fal|paypal`", "paypal"},
 	} {
 		changed := strings.Replace(text, tc.from, tc.to, 1)
 		if changed == text {

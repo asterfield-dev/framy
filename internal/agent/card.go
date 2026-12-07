@@ -87,11 +87,11 @@ type offerView struct {
 }
 
 // sourceOrder is the order a card lists the sources in: the makers' own
-// USD-billed APIs, then OpenRouter, then Alibaba Token Plan and ElevenLabs
-// (whose USD figures on shared models are reference equivalents of
+// USD-billed APIs, then OpenRouter, then fal.ai, then Alibaba Token Plan and
+// ElevenLabs (whose USD figures on shared models are reference equivalents of
 // subscription credits, so OpenRouter's real USD bills appear on shared model
 // cards and win ties in auto).
-var sourceOrder = []string{agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayOpenRouter, agentapi.PayAlibaba, agentapi.PayElevenLabs}
+var sourceOrder = []string{agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayOpenRouter, agentapi.PayFal, agentapi.PayAlibaba, agentapi.PayElevenLabs}
 
 func sourceRank(s string) int {
 	if i := slices.Index(sourceOrder, s); i >= 0 {
@@ -518,10 +518,26 @@ func (b builder) fields(m catalog.Model, offers []offerView, rules *[]string) ([
 			Name: vf.Name, Type: first.Type, Values: slices.Clone(first.Values), Min: first.Min, Max: first.Max,
 			Default: first.Default, DefaultFrom: first.DefaultFrom, Only: first.Only,
 		}
+		var seen map[string]bool
+		if len(has) > 1 {
+			seen = make(map[string]bool, len(cf.Values))
+			for _, y := range cf.Values {
+				if b, err := json.Marshal(y); err == nil {
+					seen[string(b)] = true
+				}
+			}
+		}
 		for _, i := range has[1:] {
 			f, _ := offers[i].om.Field(vf.Name)
 			for _, x := range f.Values {
-				if !slices.ContainsFunc(cf.Values, func(y any) bool { return sameJSON(x, y) }) {
+				b, err := json.Marshal(x)
+				if err != nil {
+					cf.Values = append(cf.Values, x)
+					continue
+				}
+				k := string(b)
+				if !seen[k] {
+					seen[k] = true
 					cf.Values = append(cf.Values, x)
 				}
 			}

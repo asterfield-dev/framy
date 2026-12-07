@@ -166,3 +166,33 @@ func TestARunIsCostedAtTheDearestRateOfItsSpan(t *testing.T) {
 		}
 	}
 }
+
+// Each provider's runs go to its own queue, and fal.ai's to one per kind,
+// each with workers of its own.
+func TestQueueFor(t *testing.T) {
+	for _, tc := range []struct {
+		provider string
+		kind     catalog.Kind
+		want     string
+	}{
+		{catalog.OpenRouter, catalog.Image, QueueOpenRouterImage},
+		{catalog.OpenRouter, catalog.Video, QueueOpenRouterVideo},
+		{catalog.OpenRouter, catalog.Speech, QueueOpenRouterSpeech},
+		{catalog.OpenAI, catalog.Image, QueueOpenAI},
+		{catalog.Gemini, catalog.Video, QueueGemini},
+		{catalog.XAI, catalog.Speech, QueueXAI},
+		{catalog.Alibaba, catalog.Image, QueueAlibaba},
+		{catalog.ElevenLabs, catalog.Speech, QueueElevenLabs},
+		{catalog.Fal, catalog.Image, QueueFalImage},
+		{catalog.Fal, catalog.Video, QueueFalVideo},
+		{catalog.Fal, catalog.Speech, QueueFalSpeech},
+	} {
+		got := QueueFor(tc.provider, tc.kind)
+		if got != tc.want {
+			t.Errorf("QueueFor(%s, %s) = %q, want %q", tc.provider, tc.kind, got, tc.want)
+		}
+		if DefaultWorkers[got] < 1 {
+			t.Errorf("queue %q has no workers", got)
+		}
+	}
+}

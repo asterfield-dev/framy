@@ -49,6 +49,9 @@ const (
 	DefaultOpenRouterBase = "https://openrouter.ai/api/v1"
 	DefaultXAIBase        = "https://api.x.ai"
 	DefaultElevenLabsBase = "https://api.elevenlabs.io"
+	// DefaultFalBase is fal.ai's platform API, where a key is checked; runs
+	// go to its queue (queue.fal.run).
+	DefaultFalBase = "https://api.fal.ai"
 	// DefaultAlibabaRegion is Singapore (International), the default Token
 	// Plan region when none was stored yet.
 	DefaultAlibabaRegion = "ap-southeast-1"
@@ -145,8 +148,8 @@ func elevenLabsMissingPermission(body []byte) bool {
 }
 
 // check asks the provider whether it accepts the key, with a call that costs
-// nothing: the list of models, or for OpenRouter and SpaceXSI the key's own
-// record. The key goes in a header, never in the URL, which a log would carry.
+// nothing: the list of models, for OpenRouter and SpaceXSI the key's own
+// record, for fal.ai the account's storage settings. The key goes in a header, never in the URL, which a log would carry.
 func (c *checker) check(ctx context.Context, provider, key string) error {
 	_, err := c.checkInfo(ctx, provider, key, "")
 	return err
@@ -179,6 +182,11 @@ func (c *checker) checkInfo(ctx context.Context, provider, key, preferredRegion 
 	case catalog.XAI:
 		// The key's own record, with whether it or its team is blocked.
 		target, header = c.bases[provider]+"/v1/api-key", "Authorization"
+	case catalog.Fal:
+		// Free, and needs no balance: as of 7 December 2026 a valid key
+		// with $0 on the account gets a 200, a key fal.ai does not know a
+		// 401 {"error":{"type":"authorization_error",...}}.
+		target, header = c.bases[provider]+"/v1/storage/settings", "Authorization"
 	default:
 		return checkResult{}, ErrUnsupportedProvider
 	}
@@ -517,9 +525,13 @@ func (c *checker) checkOne(ctx context.Context, provider, target, header, key st
 	if err != nil {
 		return fmt.Errorf("%w: build the request", ErrUnavailable)
 	}
-	if header == "Authorization" {
+	switch {
+	case header == "Authorization" && provider == catalog.Fal:
+		// fal.ai's scheme is Key, not Bearer.
+		req.Header.Set(header, "Key "+key)
+	case header == "Authorization":
 		req.Header.Set(header, "Bearer "+key)
-	} else {
+	default:
 		req.Header.Set(header, key)
 	}
 	req.Header.Set("Accept", "application/json")

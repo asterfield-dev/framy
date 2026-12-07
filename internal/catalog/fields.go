@@ -746,14 +746,16 @@ func (v Vocabulary) mapParam(vf VocabField, pm ParamMap, p Param, of Offer) (Off
 // vocabulary gives one, else the value itself, unless that is a word for
 // another value.
 func (f OfferField) word(x any) (any, bool) {
-	for _, w := range slices.Sorted(maps.Keys(f.words)) {
-		if sameValue(f.words[w], x) {
-			return w, true
+	if len(f.words) > 0 {
+		for _, w := range slices.Sorted(maps.Keys(f.words)) {
+			if sameValue(f.words[w], x) {
+				return w, true
+			}
 		}
-	}
-	if s, ok := x.(string); ok {
-		if _, taken := f.words[s]; taken {
-			return nil, false
+		if s, ok := x.(string); ok {
+			if _, taken := f.words[s]; taken {
+				return nil, false
+			}
 		}
 	}
 	if n, ok := x.(int); ok {

@@ -197,7 +197,7 @@ type datedRate struct {
 
 // Direct are the providers whose offers catalog/<provider>.yaml describes
 // by hand: none of them publishes a catalog to sync.
-var Direct = []string{OpenAI, Gemini, XAI, Alibaba, ElevenLabs}
+var Direct = []string{OpenAI, Gemini, XAI, Alibaba, ElevenLabs, Fal}
 
 // IsDirect reports whether catalog/ describes the provider's offers.
 func IsDirect(provider string) bool { return slices.Contains(Direct, provider) }
@@ -297,8 +297,12 @@ func (d descriptorFile) offers(file string) ([]Offer, error) {
 		}
 		for name, p := range m.SupportedParameters {
 			// A voice takes text settings (instructions, voice, language,
-			// keyterms), and a video can take a negative prompt.
-			if err := p.validate(name, m.Kind == Speech || (m.Kind == Video && name == "negative_prompt")); err != nil {
+			// keyterms), a video can take a negative prompt, and a picture
+			// a system prompt (Nano Banana 2.1 on fal.ai).
+			allowText := m.Kind == Speech ||
+				(m.Kind == Video && name == "negative_prompt") ||
+				(m.Kind == Image && name == "system_prompt")
+			if err := p.validate(name, allowText); err != nil {
 				return nil, fmt.Errorf("%s: model %s: %w", file, m.ID, err)
 			}
 			if err := checkOnly(name, p, m.SupportedParameters); err != nil {

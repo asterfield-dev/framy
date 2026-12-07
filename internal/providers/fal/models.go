@@ -1,0 +1,725 @@
+// SPDX-License-Identifier: Apache-2.0
+package fal
+
+import (
+	"math"
+	"strconv"
+	"strings"
+)
+
+// specs is how each fal.ai offer takes a run, under the offer's provider
+// model id (catalog/fal.yaml). An offer with no spec is refused before
+// anything is sent.
+//
+// As of 7 December 2026 every endpoint id, field name and value below was
+// read from the endpoint's OpenAPI schema on fal.ai, and every UnitPrice
+// from GET https://api.fal.ai/v1/models/pricing?endpoint_id=<id>: 66 offers
+// on 115 endpoints. A price is only the fallback of a run's cost; the
+// pricing API's answer at the time of the run wins.
+var specs = map[string]offerSpec{
+	// ---- Pictures ----
+
+	"blackforestlabs/flux-3.1":      fluxImage("blackforestlabs/flux-3.1", 0.03, nil),
+	"blackforestlabs/flux-3.1/fast": fluxImage("blackforestlabs/flux-3.1/fast", 0.015, nil),
+	"blackforestlabs/flux-3":        fluxImage("blackforestlabs/flux-3", 0.048, map[string]any{"768": "768sq"}),
+	"google/nano-banana-2.1": {
+		Modes: map[mode]modeSpec{
+			T2I: {Endpoint: "google/nano-banana-2.1", UnitPrice: 1.0},
+			I2I: {Endpoint: "google/nano-banana-2.1/edit", UnitPrice: 1.0},
+		},
+		ImageField: "image_urls",
+		VideoField: "video_url",
+		Rename:     map[string]string{"google_search": "enable_web_search", "n": "num_images"},
+	},
+	"openai/gpt-image-2.6/flare":    gptImage("openai/gpt-image-2.6/flare"),
+	"openai/gpt-image-2.6/sunburst": gptImage("openai/gpt-image-2.6/sunburst"),
+	"bytedance/seedream/v5.5": {
+		Modes: map[mode]modeSpec{
+			T2I: {Endpoint: "bytedance/seedream/v5.5/text-to-image", UnitPrice: 0.03},
+			I2I: {Endpoint: "bytedance/seedream/v5.5/edit", UnitPrice: 0.03},
+		},
+		ImageField: "image_urls",
+		Rename:     map[string]string{"aspect_ratio": "-", "resolution": "-", "n": "num_images"},
+		Adjust:     seedreamSize,
+	},
+	"microsoft/mai-image-2.7/flash": {
+		Modes: map[mode]modeSpec{
+			// The text-to-image endpoint has no auto size; the edit one
+			// takes the source's shape when the size is left out.
+			T2I: {Endpoint: "microsoft/mai-image-2.7/flash/text-to-image", UnitPrice: 1.0, AutoAspect: "square_hd"},
+			I2I: {Endpoint: "microsoft/mai-image-2.7/flash/edit", UnitPrice: 1.0, AutoAspect: "-"},
+		},
+		ImageField: "image_urls",
+		ImageSize:  imageSizes,
+	},
+	"xai/grok-imagine-image/v2.0": {
+		Modes: map[mode]modeSpec{
+			T2I: {Endpoint: "xai/grok-imagine-image/v2.0/text-to-image", UnitPrice: 0.01},
+			I2I: {Endpoint: "xai/grok-imagine-image/v2.0/edit", UnitPrice: 0.01},
+		},
+		ImageField: "image_urls",
+		ResLower:   true,
+		Rename:     map[string]string{"n": "num_images"},
+	},
+	"recraft/v4.1/flash/v2": {
+		Modes:     map[mode]modeSpec{T2I: {Endpoint: "recraft/v4.1/flash/v2/text-to-image", UnitPrice: 0.007}},
+		ImageSize: imageSizes,
+	},
+	"ideogram/v4.6": {
+		Modes: map[mode]modeSpec{
+			T2I: {Endpoint: "ideogram/v4.6", UnitPrice: 0.001, Omit: []string{"edit_precision"}},
+			I2I: {Endpoint: "ideogram/v4.6/edit", UnitPrice: 0.001, Omit: []string{"enhance_prompt"}},
+		},
+		ImageField:      "image_url",
+		MoreImagesField: "reference_image_urls",
+		ImageSize:       withAuto(imageSizes),
+		// Ideogram's lowest quality is very_low; framy's effort ladder
+		// calls it minimal.
+		Values: map[string]map[string]any{"quality": {"minimal": "very_low"}},
+		Rename: map[string]string{"enhance_prompt": "enable_prompt_expansion", "n": "num_images"},
+		Adjust: ideogramEdit,
+	},
+	"ideogram/vector": {
+		Modes: map[mode]modeSpec{
+			T2I: {Endpoint: "ideogram/vector/text-to-vector", UnitPrice: 0.01},
+			I2I: {Endpoint: "ideogram/vector/text-to-vector", UnitPrice: 0.01},
+			// One picture and no words vectorizes the picture as it is.
+			Vectorize: {
+				Endpoint: "ideogram/vector/image-to-vector", UnitPrice: 0.01, Prompt: "-", Image: "image_url",
+				Omit: []string{"quality", "aspect_ratio", "n", "seed"}, Fixed: map[string]any{"mode": "default"},
+			},
+		},
+		ImageField: "image_urls",
+		Rename:     map[string]string{"n": "num_images"},
+		Adjust:     oneVector,
+	},
+	"kling/v4/image": {
+		Modes: map[mode]modeSpec{
+			T2I: {Endpoint: "kling/v4/text-to-image", UnitPrice: 0.063},
+			I2I: {Endpoint: "kling/v4/image-to-image", UnitPrice: 0.063},
+		},
+		ImageField: "image_urls",
+		Rename:     map[string]string{"n": "num_images"},
+		// A series is priced apart; single pictures keep n exact.
+		Fixed: map[string]any{"result_type": "single"},
+	},
+	"bria/fibo-2": {
+		Modes: map[mode]modeSpec{
+			T2I: {Endpoint: "bria/fibo-2/generate", UnitPrice: 0.04},
+			I2I: {Endpoint: "bria/fibo-2/edit", UnitPrice: 0.04, Prompt: "instruction", Omit: []string{"resolution", "art_style"}},
+		},
+		ImageField: "image_urls",
+		Rename:     map[string]string{"art_style": "style"},
+		Values: map[string]map[string]any{"art_style": {
+			"kodak_film": "Kodak Film", "hard_flash": "Hard Flash", "hazy_dreamy": "Hazy Dreamy", "rough_realism": "Rough Realism",
+		}},
+	},
+	"bria/rmbg-3": {
+		Modes:          map[mode]modeSpec{I2I: {Endpoint: "bria/rmbg-3", UnitPrice: 0.018}},
+		PromptOptional: true,
+		ImageField:     "image_url",
+	},
+	"bria/upscale/image/exact": {
+		Modes:       map[mode]modeSpec{I2I: {Endpoint: "bria/upscale/image/exact", UnitPrice: 0.08}},
+		PromptField: "-",
+		ImageField:  "image_url",
+	},
+	"kandinsky/image-sr/v2": {
+		Modes:       map[mode]modeSpec{I2I: {Endpoint: "kandinsky/image-sr/v2", UnitPrice: 0.001}},
+		PromptField: "-",
+		ImageField:  "image_url",
+		Rename:      map[string]string{"image_creativity": "creativity"},
+	},
+	"recraft/vectorize/pro": {
+		Modes:       map[mode]modeSpec{I2I: {Endpoint: "recraft/vectorize/pro", UnitPrice: 0.04}},
+		PromptField: "-",
+		ImageField:  "image_url",
+	},
+	"topaz/upscale/image/precision": {
+		Modes:       map[mode]modeSpec{I2I: {Endpoint: "topaz/upscale/image/precision", UnitPrice: 0.01}},
+		PromptField: "-",
+		ImageField:  "image_url",
+		Rename:      map[string]string{"enhance_model": "model"},
+		Values: map[string]map[string]any{
+			"enhance_model": {
+				"standard_v2": "Standard V2", "high_fidelity_v3": "High Fidelity V3", "high_fidelity_v2": "High Fidelity V2",
+				"low_resolution_v2": "Low Resolution V2", "cgi": "CGI", "text_refine": "Text Refine", "faces": "Faces",
+			},
+			"subject_detection": {"all": "All", "foreground": "Foreground", "background": "Background"},
+		},
+	},
+	"bytedance/seedream/v5.5/layerize": {
+		Modes:          map[mode]modeSpec{I2I: {Endpoint: "bytedance/seedream/v5.5/layerize", UnitPrice: 0.03}},
+		PromptOptional: true,
+		ImageField:     "image_url",
+		Rename:         map[string]string{"resolution": "image_size", "max_layers": "max_images"},
+		Values: map[string]map[string]any{"resolution": {
+			"auto": "auto", "1K": "auto_1K", "1.5K": "auto_1.5K", "2K": "auto_2K",
+		}},
+		IncludeLayers: true,
+	},
+
+	// ---- Videos ----
+
+	"alibaba/happy-wan":              wan("alibaba/happy-wan", 0.025, false),
+	"alibaba/happy-wan-prime":        wan("alibaba/happy-wan/prime", 0.025, false),
+	"alibaba/happy-wan-edit":         wanClip(V2V, "alibaba/happy-wan/edit-video"),
+	"alibaba/happy-wan-edit-prime":   wanClip(V2V, "alibaba/happy-wan/prime/edit-video"),
+	"alibaba/happy-wan-extend":       wanClip(Extend, "alibaba/happy-wan/extend-video"),
+	"alibaba/happy-wan-extend-prime": wanClip(Extend, "alibaba/happy-wan/prime/extend-video"),
+	"alibaba/wan-3.0":                wan("alibaba/wan-3.0", 0.05, true),
+	"alibaba/wan-3.0-prime":          wan("alibaba/wan-3.0-prime", 0.05, true),
+	"kling/v4": {
+		Modes: map[mode]modeSpec{
+			T2V: {Endpoint: "kling/v4/text-to-video", UnitPrice: 0.157},
+			I2V: {Endpoint: "kling/v4/image-to-video", UnitPrice: 0.157, Omit: []string{"aspect_ratio"}},
+		},
+		StartFrameField: "start_image_url",
+		EndFrameField:   "end_image_url",
+		ResLower:        true,
+	},
+	"kling/v4/flash": {
+		Modes: map[mode]modeSpec{
+			T2V:   {Endpoint: "kling/v4/flash/text-to-video", UnitPrice: 0.094, AutoAspect: "-", Omit: []string{"keep_audio"}},
+			I2V:   {Endpoint: "kling/v4/flash/image-to-video", UnitPrice: 0.094, Omit: []string{"aspect_ratio", "keep_audio"}},
+			Ref2V: {Endpoint: "kling/v4/flash/reference-to-video", UnitPrice: 0.094},
+		},
+		StartFrameField: "start_image_url",
+		RefImageField:   "image_urls",
+		RefVideoField:   "video_urls",
+		ResLower:        true,
+	},
+	"fal-ai/kling-video/o3/4k": {
+		Modes: map[mode]modeSpec{
+			T2V: {Endpoint: "fal-ai/kling-video/o3/4k/text-to-video", UnitPrice: 0.42},
+			I2V: {Endpoint: "fal-ai/kling-video/o3/4k/image-to-video", UnitPrice: 0.42, Omit: []string{"aspect_ratio"}},
+		},
+		StartFrameField: "image_url",
+		EndFrameField:   "end_image_url",
+		DurationUnit:    "string",
+	},
+	"kling/v4/video-to-video/edit": {
+		Modes:         map[mode]modeSpec{V2V: {Endpoint: "kling/v4/video-to-video/edit", UnitPrice: 0.157}},
+		VideoField:    "video_url",
+		RefImageField: "image_urls",
+		ResLower:      true,
+	},
+	"kling/v4/flash/video-to-video": {
+		Modes:         map[mode]modeSpec{V2V: {Endpoint: "kling/v4/flash/video-to-video", UnitPrice: 0.094}},
+		VideoField:    "video_url",
+		RefImageField: "image_urls",
+		ResLower:      true,
+	},
+	"lightricks/ltx-2.5/pro":  ltx("pro", nil, nil),
+	"lightricks/ltx-2.5/fast": ltx("fast", map[string]any{"2K": "1440p", "4K": "2160p"}, ltxFastLength),
+	"lightricks/ltx-2.5/shot-edit": {
+		Modes:         map[mode]modeSpec{V2V: {Endpoint: "lightricks/ltx-2.5/shot-edit", UnitPrice: 0.12}},
+		VideoField:    "video_url",
+		RefImageField: "-",
+		Adjust:        shotKeyframes,
+	},
+	"lightricks/ltx-2.5/upscale": {
+		Modes:       map[mode]modeSpec{V2V: {Endpoint: "lightricks/ltx-2.5/upscale", UnitPrice: 0.08}},
+		PromptField: "-",
+		VideoField:  "video_url",
+		ResLower:    true,
+	},
+	"lightricks/ltx-2.5/reframe": {
+		Modes:       map[mode]modeSpec{V2V: {Endpoint: "lightricks/ltx-2.5/reframe", UnitPrice: 0.1}},
+		PromptField: "-",
+		VideoField:  "video_url",
+	},
+	"blackforestlabs/flux-3-max/video": {
+		Modes: map[mode]modeSpec{
+			T2V:   {Endpoint: "blackforestlabs/flux-3-max/text-to-video", UnitPrice: 0.05525},
+			I2V:   {Endpoint: "blackforestlabs/flux-3-max/image-to-video", UnitPrice: 0.05525},
+			Ref2V: {Endpoint: "blackforestlabs/flux-3-max/keyframes-to-video", UnitPrice: 0.05525},
+		},
+		StartFrameField: "image_url",
+		EndFrameField:   "end_image_url",
+		RefImageField:   "-",
+		Adjust:          fluxKeyframes,
+	},
+	"pixverse/v6/max": {
+		Modes: map[mode]modeSpec{
+			T2V: {Endpoint: "pixverse/v6/max/text-to-video", UnitPrice: 0.009},
+			I2V: {Endpoint: "pixverse/v6/max/image-to-video", UnitPrice: 0.009, Omit: []string{"aspect_ratio"}},
+		},
+		StartFrameField: "image_url",
+		Rename: map[string]string{
+			"generate_audio": "generate_audio_switch", "multi_clip": "generate_multi_clip_switch",
+			"art_style": "style", "prompt_expansion_mode": "thinking_type",
+		},
+	},
+	"fal-ai/vidu/q4": {
+		Modes: map[mode]modeSpec{
+			// Vidu's text-to-video is its reference endpoint with no
+			// references.
+			T2V:   {Endpoint: "fal-ai/vidu/q4/reference-to-video", UnitPrice: 0.0035},
+			I2V:   {Endpoint: "fal-ai/vidu/q4/image-to-video", UnitPrice: 0.0035, Omit: []string{"aspect_ratio", "generate_audio"}},
+			Ref2V: {Endpoint: "fal-ai/vidu/q4/reference-to-video", UnitPrice: 0.0035},
+		},
+		StartFrameField: "image_url",
+		RefImageField:   "reference_image_urls",
+		RefAudioField:   "reference_audio_urls",
+		Rename:          map[string]string{"generate_audio": "audio"},
+	},
+	"fal-ai/kandinsky6-pro": {
+		Modes: map[mode]modeSpec{
+			T2V: {Endpoint: "fal-ai/kandinsky6-pro/text-to-video", UnitPrice: 1.35, AutoAspect: "16:9"},
+			I2V: {Endpoint: "fal-ai/kandinsky6-pro/image-to-video", UnitPrice: 1.4},
+		},
+		StartFrameField: "image_url",
+		Rename:          map[string]string{"enhance_prompt": "enable_prompt_expansion"},
+	},
+	"bytedance/omnihuman/v2": {
+		Modes:          map[mode]modeSpec{LipSync: {Endpoint: "bytedance/omnihuman/v2", UnitPrice: 0.105}},
+		PromptOptional: true,
+		RefImageField:  "image_url",
+		AudioField:     "audio_url",
+	},
+	"minimax/h3-max":       hailuo("minimax/h3-max", 0.05, 0.05),
+	"minimax/h3-max-turbo": hailuo("minimax/h3-max-turbo", 0.025, 0.05),
+	"minimax/h3-max/camera-controls": {
+		Modes:           map[mode]modeSpec{I2V: {Endpoint: "minimax/h3-max/camera-controls", UnitPrice: 0.05}},
+		PromptOptional:  true,
+		StartFrameField: "image_url",
+		ResUpper:        true,
+		Rename:          map[string]string{"camera_motion": "free_camera_preset"},
+		// fal requires prompt_expansion_mode; balanced is its default.
+		Fixed: map[string]any{"prompt_expansion_mode": "balanced"},
+	},
+	"minimax/h3-max/relight": {
+		Modes:         map[mode]modeSpec{V2V: {Endpoint: "minimax/h3-max/relight", UnitPrice: 0.05}},
+		PromptField:   "-",
+		VideoField:    "video_url",
+		RefImageField: "reference_image_url",
+		ResUpper:      true,
+		Values:        map[string]map[string]any{"aspect_ratio": {"auto": "adaptive"}},
+	},
+	"minimax/h3-max/extend-video": {
+		Modes:         map[mode]modeSpec{Extend: {Endpoint: "minimax/h3-max/extend-video", UnitPrice: 0.05}},
+		VideoField:    "video_url",
+		RefAudioField: "reference_audio_urls",
+		ResUpper:      true,
+		Rename:        map[string]string{"extend_output": "output", "enhance_prompt": "enable_prompt_expansion"},
+	},
+	"kandinsky/video-sr/v2": {
+		Modes:       map[mode]modeSpec{V2V: {Endpoint: "kandinsky/video-sr/v2", UnitPrice: 0.0003}},
+		PromptField: "-",
+		VideoField:  "video_url",
+	},
+	"topaz/upscale/video/precision": {
+		Modes:       map[mode]modeSpec{V2V: {Endpoint: "topaz/upscale/video/precision", UnitPrice: 0.01}},
+		PromptField: "-",
+		VideoField:  "video_url",
+		Rename:      map[string]string{"enhance_model": "model", "fps": "target_fps", "codec": "H264_output"},
+		Values: map[string]map[string]any{
+			"codec": {"h264": true, "h265": false},
+			"enhance_model": {
+				"proteus": "Proteus", "proteus_natural": "Proteus Natural", "iris": "Iris", "iris_low_quality": "Iris Low Quality",
+				"dione_dv": "Dione DV", "dione_tv": "Dione TV", "dione_robust": "Dione Robust", "dione_dehalo": "Dione Dehalo",
+				"dione_robust_dehalo": "Dione Robust Dehalo", "artemis_high_quality": "Artemis High Quality",
+				"artemis_medium_quality": "Artemis Medium Quality", "artemis_low_quality": "Artemis Low Quality",
+				"artemis_strong_halo": "Artemis Strong Halo", "artemis_medium_halo": "Artemis Medium Halo",
+				"artemis_aliasing_moire": "Artemis Aliasing & Moire", "gaia_hq": "Gaia HQ", "gaia_cg": "Gaia CG",
+				"gaia_2": "Gaia 2", "rhea": "Rhea", "theia_fine_tune_detail": "Theia Fine Tune Detail",
+				"theia_fine_tune_fidelity": "Theia Fine Tune Fidelity",
+			},
+		},
+	},
+	"bytedance/seedance-2.5/us":    seedance("bytedance/seedance-2.5/us", 0.0214),
+	"bytedance/seedance-2.5/flash": seedance("bytedance/seedance-2.5/flash", 0.014),
+	"fal-ai/veo3.1":                veo("fal-ai/veo3.1", 0.4),
+	"fal-ai/veo3.1/fast":           veo("fal-ai/veo3.1/fast", 0.15),
+	"fal-ai/veo3.1/lite":           veo("fal-ai/veo3.1/lite", 0.05),
+	"xai/grok-imagine-video/v1.5": {
+		Modes: map[mode]modeSpec{
+			T2V:   {Endpoint: "xai/grok-imagine-video/v1.5/text-to-video", UnitPrice: 0.01},
+			I2V:   {Endpoint: "xai/grok-imagine-video/v1.5/image-to-video", UnitPrice: 0.01, Omit: []string{"aspect_ratio"}},
+			Ref2V: {Endpoint: "xai/grok-imagine-video/v1.5/reference-to-video", UnitPrice: 0.01},
+		},
+		StartFrameField: "image_url",
+		EndFrameField:   "end_image_url",
+		RefImageField:   "reference_image_urls",
+		Adjust:          grokReferences,
+	},
+	"xai/grok-imagine-video/v1.5/lite": {
+		Modes: map[mode]modeSpec{
+			T2V: {Endpoint: "xai/grok-imagine-video/v1.5/lite/text-to-video", UnitPrice: 0.01},
+			I2V: {Endpoint: "xai/grok-imagine-video/v1.5/lite/image-to-video", UnitPrice: 0.01, Omit: []string{"aspect_ratio"}},
+		},
+		StartFrameField: "image_url",
+	},
+	"google/gemini-omni-flash/v1.2": {
+		Modes: map[mode]modeSpec{
+			T2V:   {Endpoint: "google/gemini-omni-flash/v1.2/text-to-video", UnitPrice: 0.0273},
+			I2V:   {Endpoint: "google/gemini-omni-flash/v1.2/image-to-video", UnitPrice: 0.0273},
+			Ref2V: {Endpoint: "google/gemini-omni-flash/v1.2/reference-to-video", UnitPrice: 0.0273},
+		},
+		StartFrameField: "image_url",
+		EndFrameField:   "end_image_url",
+		RefImageField:   "image_urls",
+		RefVideoField:   "reference_video_urls",
+		ResLower:        true,
+	},
+	"heygen/heygen-video": {
+		Modes: map[mode]modeSpec{
+			T2V: {Endpoint: "heygen/heygen-video/text-to-video", UnitPrice: 0.02},
+			I2V: {Endpoint: "heygen/heygen-video/image-to-video", UnitPrice: 0.02, Omit: []string{"aspect_ratio"}},
+		},
+		StartFrameField: "image_url",
+		ResLower:        true,
+		Rename:          map[string]string{"prompt_expansion_mode": "prompt_enhancement"},
+	},
+
+	// ---- Speech ----
+
+	"bytedance/seed-tts/v3": {
+		Modes:       map[mode]modeSpec{TTS: {Endpoint: "bytedance/seed-tts/v3", UnitPrice: 0.02}},
+		PromptField: "text",
+		Rename:      map[string]string{"response_format": "output_format", "instructions": "voice_instruction"},
+		// fal writes Norwegian Bokmal as no and Odia as ory.
+		Values: map[string]map[string]any{"language": {"nb": "no", "or": "ory"}},
+	},
+	"bytedance/seed-audio-1.5/text-to-audio": {
+		Modes:         map[mode]modeSpec{TTS: {Endpoint: "bytedance/seed-audio-1.5/text-to-audio", UnitPrice: 0.15}},
+		RefImageField: "image_url",
+		RefAudioField: "audio_urls",
+		Rename:        map[string]string{"response_format": "output_format"},
+		Values:        map[string]map[string]any{"response_format": {"opus": "ogg_opus"}},
+	},
+	"elevenlabs/tts/eleven-v4-turbo": {
+		Modes:       map[mode]modeSpec{TTS: {Endpoint: "elevenlabs/tts/eleven-v4-turbo", UnitPrice: 0.04}},
+		PromptField: "text",
+		Rename:      map[string]string{"language": "language_code", "response_format": "output_format"},
+		Values:      map[string]map[string]any{"response_format": {"mp3": "mp3_44100_128", "opus": "opus_48000_128"}},
+	},
+	"google/gemini-3.8-flash-tts":      geminiVoice("google/gemini-3.8-flash-tts", 0.045),
+	"google/gemini-3.8-flash-lite-tts": geminiVoice("google/gemini-3.8-flash-lite-tts", 0.03),
+	"heygen/heygen-voice":              heygenVoice("heygen/heygen-voice", 0.03),
+	"heygen/heygen-voice/turbo":        heygenVoice("heygen/heygen-voice/turbo", 0.004),
+}
+
+// imageSizes are fal's image_size presets by aspect ratio.
+var imageSizes = map[string]any{
+	"1:1": "square_hd", "4:3": "landscape_4_3", "3:4": "portrait_4_3", "16:9": "landscape_16_9",
+	"9:16": "portrait_16_9", "3:2": "landscape_3_2", "2:3": "portrait_3_2",
+}
+
+func withAuto(sizes map[string]any) map[string]any {
+	out := map[string]any{"auto": "auto"}
+	for k, v := range sizes {
+		out[k] = v
+	}
+	return out
+}
+
+func fluxImage(app string, unit float64, res map[string]any) offerSpec {
+	s := offerSpec{
+		Modes: map[mode]modeSpec{
+			T2I: {Endpoint: app + "/text-to-image", UnitPrice: unit},
+			I2I: {Endpoint: app + "/edit-image", UnitPrice: unit},
+		},
+		ImageField: "image_urls",
+		ResLower:   true,
+		Rename:     map[string]string{"enhance_prompt": "enable_prompt_expansion"},
+	}
+	if res != nil {
+		s.Values = map[string]map[string]any{"resolution": res}
+	}
+	return s
+}
+
+func gptImage(app string) offerSpec {
+	return offerSpec{
+		Modes: map[mode]modeSpec{
+			T2I: {Endpoint: app + "/text-to-image", UnitPrice: 1.0},
+			I2I: {Endpoint: app + "/edit", UnitPrice: 1.0},
+		},
+		ImageField: "image_urls",
+		Rename:     map[string]string{"size": "-", "complexity": "reasoning_effort", "n": "num_images"},
+		Adjust:     gptSize,
+	}
+}
+
+// wan is Happy Wan and Wan 3.0, whose endpoints share their fields;
+// prompted is Wan 3.0's prompt expansion.
+func wan(app string, unit float64, prompted bool) offerSpec {
+	s := offerSpec{
+		Modes: map[mode]modeSpec{
+			T2V:   {Endpoint: app + "/text-to-video", UnitPrice: unit},
+			I2V:   {Endpoint: app + "/image-to-video", UnitPrice: unit},
+			Ref2V: {Endpoint: app + "/reference-to-video", UnitPrice: unit},
+		},
+		StartFrameField: "start_image_url",
+		EndFrameField:   "end_image_url",
+		RefImageField:   "reference_image_urls",
+		RefVideoField:   "reference_video_urls",
+		RefAudioField:   "reference_audio_urls",
+		Rename:          map[string]string{"generate_audio": "audio"},
+		Values:          map[string]map[string]any{"aspect_ratio": {"auto": "adaptive"}},
+	}
+	if prompted {
+		s.Rename["enhance_prompt"] = "enable_prompt_expansion"
+	}
+	return s
+}
+
+// wanClip is Happy Wan's edit and extension of a clip.
+func wanClip(m mode, endpoint string) offerSpec {
+	return offerSpec{
+		Modes:         map[mode]modeSpec{m: {Endpoint: endpoint, UnitPrice: 0.025}},
+		VideoField:    "video_url",
+		RefImageField: "reference_image_urls",
+		RefAudioField: "reference_audio_urls",
+		Rename:        map[string]string{"generate_audio": "audio"},
+	}
+}
+
+func ltx(tier string, res map[string]any, adjust func(*request) error) offerSpec {
+	s := offerSpec{
+		Modes: map[mode]modeSpec{
+			T2V: {Endpoint: "lightricks/ltx-2.5/text-to-video/" + tier, UnitPrice: 0.01, AutoAspect: "16:9"},
+			I2V: {Endpoint: "lightricks/ltx-2.5/image-to-video/" + tier, UnitPrice: 0.01},
+		},
+		StartFrameField: "image_url",
+		EndFrameField:   "end_image_url",
+		Adjust:          adjust,
+	}
+	if res != nil {
+		s.Values = map[string]map[string]any{"resolution": res}
+	}
+	return s
+}
+
+func hailuo(app string, unit, refUnit float64) offerSpec {
+	return offerSpec{
+		Modes: map[mode]modeSpec{
+			T2V:   {Endpoint: app + "/text-to-video", UnitPrice: unit, AutoAspect: "16:9"},
+			I2V:   {Endpoint: app + "/image-to-video", UnitPrice: unit, Omit: []string{"aspect_ratio"}},
+			Ref2V: {Endpoint: app + "/reference-to-video", UnitPrice: refUnit, AutoAspect: "adaptive"},
+		},
+		StartFrameField: "image_url",
+		EndFrameField:   "end_image_url",
+		RefImageField:   "reference_image_urls",
+		RefVideoField:   "reference_video_urls",
+		RefAudioField:   "reference_audio_urls",
+		ResUpper:        true,
+		// fal requires prompt_expansion_mode; balanced is its default.
+		Fixed: map[string]any{"prompt_expansion_mode": "balanced"},
+	}
+}
+
+func seedance(app string, unit float64) offerSpec {
+	return offerSpec{
+		Modes: map[mode]modeSpec{
+			T2V: {Endpoint: app + "/text-to-video", UnitPrice: unit, Omit: []string{"seed"}},
+			// The frame gives the shape.
+			I2V: {Endpoint: app + "/image-to-video", UnitPrice: unit, Omit: []string{"aspect_ratio", "seed"},
+				Fixed: map[string]any{"aspect_ratio": "auto"}},
+			Ref2V: {Endpoint: app + "/reference-to-video", UnitPrice: unit, Fixed: map[string]any{"task": "reference"}},
+		},
+		StartFrameField:  "image_url",
+		EndFrameField:    "end_image_url",
+		RefImageField:    "image_urls",
+		RefVideoField:    "video_urls",
+		RefAudioField:    "audio_urls",
+		ResLower:         true,
+		DurationUnit:     "string",
+		Values:           map[string]map[string]any{"codec": {"h264": "H264", "h265": "H265"}},
+		IncludeLastFrame: true,
+	}
+}
+
+func veo(app string, unit float64) offerSpec {
+	return offerSpec{
+		Modes: map[mode]modeSpec{
+			T2V: {Endpoint: app, UnitPrice: unit, AutoAspect: "16:9"},
+			I2V: {Endpoint: app + "/image-to-video", UnitPrice: unit},
+		},
+		StartFrameField: "image_url",
+		ResLower:        true,
+		DurationUnit:    "s",
+	}
+}
+
+func geminiVoice(endpoint string, unit float64) offerSpec {
+	return offerSpec{
+		Modes:  map[mode]modeSpec{TTS: {Endpoint: endpoint, UnitPrice: unit}},
+		Rename: map[string]string{"instructions": "style_instructions"},
+	}
+}
+
+func heygenVoice(endpoint string, unit float64) offerSpec {
+	return offerSpec{
+		Modes:         map[mode]modeSpec{TTS: {Endpoint: endpoint, UnitPrice: unit}},
+		PromptField:   "text",
+		RefAudioField: "reference_audio_url",
+		// fal writes Filipino as tl.
+		Values: map[string]map[string]any{"language": {"fil": "tl"}},
+		Adjust: func(r *request) error {
+			if r.body["reference_audio_url"] != nil {
+				// The recording is the voice.
+				delete(r.body, "voice")
+			}
+			return nil
+		},
+	}
+}
+
+// seedreamSize writes Seedream's image_size: auto_<res> for the model's
+// own shape, else the width and height of the aspect ratio at the
+// resolution's area, in multiples of 16 within the 0.92 to 8.3 megapixels
+// the endpoint takes.
+func seedreamSize(r *request) error {
+	res := r.setting("resolution")
+	if res == "" {
+		res = "2K"
+	}
+	aspect := r.setting("aspect_ratio")
+	if aspect == "" || aspect == "auto" {
+		r.body["image_size"] = "auto_" + res
+		return nil
+	}
+	side, ok := map[string]float64{"1K": 1024, "1.5K": 1536, "2K": 2048}[res]
+	if !ok {
+		return refused("%s has no resolution %s", r.of.ID, res)
+	}
+	w, h, ok := ratio(aspect)
+	if !ok {
+		return refused("%s cannot read aspect ratio %s", r.of.ID, aspect)
+	}
+	area := min(max(side*side, 921600), 8294400)
+	width := math.Sqrt(area * w / h)
+	height := width * h / w
+	r.body["image_size"] = map[string]any{"width": round16(width), "height": round16(height)}
+	return nil
+}
+
+// ratio reads "16:9".
+func ratio(s string) (float64, float64, bool) {
+	a, b, ok := strings.Cut(s, ":")
+	if !ok {
+		return 0, 0, false
+	}
+	w, err1 := strconv.ParseFloat(a, 64)
+	h, err2 := strconv.ParseFloat(b, 64)
+	if err1 != nil || err2 != nil || w <= 0 || h <= 0 {
+		return 0, 0, false
+	}
+	return w, h, true
+}
+
+func round16(x float64) int64 { return int64(math.Round(x/16)) * 16 }
+
+// gptSize writes size "1536x1024" as fal's image_size, and leaves out the
+// background and compression a GIF has no use for.
+func gptSize(r *request) error {
+	if size := r.setting("size"); size != "" {
+		w, h, ok := strings.Cut(size, "x")
+		width, err1 := strconv.Atoi(w)
+		height, err2 := strconv.Atoi(h)
+		if !ok || err1 != nil || err2 != nil {
+			return refused("%s cannot read size %s", r.of.ID, size)
+		}
+		r.body["image_size"] = map[string]any{"width": width, "height": height}
+	}
+	if r.setting("output_format") == "gif" {
+		delete(r.body, "background")
+		delete(r.body, "output_compression")
+	}
+	return nil
+}
+
+// ideogramEdit: a high precision edit keeps the source's pixels, so its
+// size and background, and the endpoint takes neither.
+func ideogramEdit(r *request) error {
+	if r.mode == I2I && r.setting("edit_precision") == "high" {
+		delete(r.body, "image_size")
+		delete(r.body, "background")
+	}
+	return nil
+}
+
+// oneVector: vectorizing a picture makes one vector, so a run that asks
+// for more is refused rather than paid for fewer.
+func oneVector(r *request) error {
+	if r.mode == Vectorize && r.setting("n") != "" && r.setting("n") != "1" {
+		return refused("%s vectorizes one picture into one vector; add a prompt for more", r.of.ID)
+	}
+	return nil
+}
+
+// ltxFastLength: LTX 2.5 Fast makes more than 10 s only at 1080p and below
+// and at 24 or 25 fps.
+func ltxFastLength(r *request) error {
+	d, _ := strconv.ParseFloat(r.setting("duration"), 64)
+	if d <= 10 {
+		return nil
+	}
+	if res := r.setting("resolution"); res == "2K" || res == "4K" {
+		return refused("%s makes at most 10 s at %s", r.of.ID, res)
+	}
+	if fps := r.setting("fps"); fps == "48" || fps == "50" {
+		return refused("%s makes at most 10 s at %s fps", r.of.ID, fps)
+	}
+	return nil
+}
+
+// shotKeyframes writes the edited stills of LTX Shot Edit as keyframes,
+// half a second apart from the clip's start: framy does not know the
+// clip's length here, and each still has to fall on a frame of its own.
+func shotKeyframes(r *request) error {
+	if len(r.refImages) == 0 {
+		return refused("%s needs at least one edited keyframe still", r.of.ID)
+	}
+	var frames []map[string]any
+	for i, link := range r.refImages {
+		frames = append(frames, map[string]any{"time": math.Round(float64(i)*50) / 100, "image_url": link})
+	}
+	r.body["keyframes"] = frames
+	return nil
+}
+
+// fluxKeyframes writes the reference pictures of FLUX 3 Max Video as
+// keyframes spread over the clip's frames at 24 fps: the first on frame 0,
+// the last on the last frame.
+func fluxKeyframes(r *request) error {
+	if r.mode != Ref2V {
+		return nil
+	}
+	secs, err := strconv.ParseFloat(r.setting("duration"), 64)
+	if err != nil || secs <= 0 {
+		secs = 5
+		if p, ok := r.of.Params["duration"]; ok && p.Default != nil {
+			if d, ok := floatNumber(p.Default); ok && d > 0 {
+				secs = d
+			}
+		}
+	}
+	total := int(secs * 24)
+	k := len(r.refImages)
+	if k > total {
+		return refused("%s takes at most %d keyframes in %v s", r.of.ID, total, secs)
+	}
+	var frames []map[string]any
+	for i, link := range r.refImages {
+		idx := 0
+		if k > 1 {
+			idx = int(math.Round(float64(i) * float64(total-1) / float64(k-1)))
+		}
+		frames = append(frames, map[string]any{"frame_index": idx, "image_url": link})
+	}
+	r.body["keyframes"] = frames
+	return nil
+}
+
+// grokReferences: Grok Imagine Video makes a video from references at
+// 480p and 720p only.
+func grokReferences(r *request) error {
+	if r.mode == Ref2V && r.setting("resolution") == "1080p" {
+		return refused("%s makes a video from references at 480p or 720p, not 1080p", r.of.ID)
+	}
+	return nil
+}

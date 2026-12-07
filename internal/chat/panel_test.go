@@ -4,6 +4,7 @@ package chat
 import (
 	"context"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -889,5 +890,24 @@ func TestElevenLabsKeyInChatRequiresImageVideoCapability(t *testing.T) {
 	}
 	if ok, err := h.flow.hasKey(context.Background(), 7, catalog.ElevenLabs); err != nil || !ok {
 		t.Fatalf("hasKey with ImageVideo: ok=%v err=%v", ok, err)
+	}
+}
+
+// A fal.ai key opens its offers in a chat as any direct provider's does, and
+// a run that ran out of money has a billing page to send the person to.
+func TestFalKeyInChat(t *testing.T) {
+	h := panelHarness(t)
+	h.flow.cfg.Keys = fakeKeys{conns: []keys.Connection{{Provider: catalog.Fal, Status: keys.Valid}}}
+	have, err := h.flow.keyProviders(context.Background(), 7)
+	if err != nil || !have[catalog.Fal] {
+		t.Fatalf("keyProviders: have=%v err=%v", have, err)
+	}
+	if ok, err := h.flow.hasKey(context.Background(), 7, catalog.Fal); err != nil || !ok {
+		t.Fatalf("hasKey: ok=%v err=%v", ok, err)
+	}
+	for _, p := range keys.Providers {
+		if !slices.Contains(providerOrder, p) || billing[p] == "" {
+			t.Errorf("%s: in providerOrder %v, billing %q", p, slices.Contains(providerOrder, p), billing[p])
+		}
 	}
 }

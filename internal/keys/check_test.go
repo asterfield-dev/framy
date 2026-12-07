@@ -44,7 +44,7 @@ func (p *provider) checker() checker {
 		HTTP:       p.Client(),
 		UserAgent:  "framy-test",
 		OpenAIBase: p.URL, GeminiBase: p.URL, OpenRouterBase: p.URL + "/api/v1",
-		XAIBase: p.URL, AlibabaBase: p.URL,
+		XAIBase: p.URL, AlibabaBase: p.URL, FalBase: p.URL,
 	})
 }
 
@@ -56,6 +56,8 @@ func TestCheckAsksForTheListOfModels(t *testing.T) {
 		{catalog.Gemini, "/v1beta/models", "pageSize=1", "x-goog-api-key", checkedKey},
 		{catalog.OpenRouter, "/api/v1/key", "", "Authorization", "Bearer " + checkedKey},
 		{catalog.XAI, "/v1/api-key", "", "Authorization", "Bearer " + checkedKey},
+		// fal.ai's scheme is Key, and a Bearer header is refused.
+		{catalog.Fal, "/v1/storage/settings", "", "Authorization", "Key " + checkedKey},
 	} {
 		t.Run(tc.provider, func(t *testing.T) {
 			p := newProvider(t, 200, `{"data":[]}`)
@@ -141,6 +143,16 @@ func TestCheckVerdicts(t *testing.T) {
 		{"SpaceXSI 429", catalog.XAI, 429, `{"code":"resource-exhausted","error":"Too many requests"}`, ErrUnavailable},
 		{"SpaceXSI 503", catalog.XAI, 503, ``, ErrUnavailable},
 		{"Google's 400 words on SpaceXSI", catalog.XAI, 400, geminiBadKey, ErrUnavailable},
+
+		// fal.ai's answers as of 7 December 2026: a 200 for a valid key, even
+		// with nothing on the balance, and a 401 for one it does not know.
+		{"fal.ai accepts", catalog.Fal, 200, `{}`, nil},
+		{"fal.ai accepts a key with no balance", catalog.Fal, 200, `{"default_ttl":null}`, nil},
+		{"fal.ai does not know the key", catalog.Fal, 401, `{"error":{"type":"authorization_error","message":"Invalid API key"}}`, ErrRejected},
+		{"fal.ai 403", catalog.Fal, 403, `{"detail":"Forbidden"}`, ErrForbidden},
+		{"fal.ai 429", catalog.Fal, 429, ``, ErrUnavailable},
+		{"fal.ai 502", catalog.Fal, 502, ``, ErrUnavailable},
+		{"fal.ai 404", catalog.Fal, 404, `{"detail":"Not Found"}`, ErrUnavailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := newProvider(t, tc.status, tc.body)
@@ -604,3 +616,15 @@ func TestAnInvalidConnectionAllowsNothing(t *testing.T) {
 }
 
 func checkerOf(cfg Config) *checker { c := newChecker(cfg); return &c }
+
+// The default root of fal.ai's check is its platform API.
+func TestCheckFalDefaultBase(t *testing.T) {
+	c := newChecker(Config{})
+	if got := c.bases[catalog.Fal]; got != "https://api.fal.ai" {
+		t.Fatalf("fal.ai base = %q", got)
+	}
+	c = newChecker(Config{FalBase: "http://127.0.0.1:9/"})
+	if got := c.bases[catalog.Fal]; got != "http://127.0.0.1:9" {
+		t.Fatalf("fal.ai base override = %q", got)
+	}
+}

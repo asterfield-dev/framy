@@ -44,7 +44,7 @@ func (s Status) problem() bool {
 }
 
 // Providers are the services a person can connect a key of.
-var Providers = []string{catalog.OpenRouter, catalog.OpenAI, catalog.Gemini, catalog.XAI, catalog.Alibaba, catalog.ElevenLabs}
+var Providers = []string{catalog.OpenRouter, catalog.OpenAI, catalog.Gemini, catalog.XAI, catalog.Alibaba, catalog.ElevenLabs, catalog.Fal}
 
 func supported(provider string) bool {
 	for _, p := range Providers {
@@ -70,6 +70,8 @@ func providerName(provider string) string {
 		return "Alibaba Token Plan"
 	case catalog.ElevenLabs:
 		return "ElevenLabs"
+	case catalog.Fal:
+		return "fal.ai"
 	}
 	return provider
 }

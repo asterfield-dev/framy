@@ -45,7 +45,7 @@ fields:
     flag: --res
     kinds: [image, video]
     type: enum
-    meaning: The level of detail. 512, 768, 1K, 1.5K, 2K, 3K or 4K for a picture, 360p to 4K for a video.
+    meaning: The level of detail. 512, 768, 1K, 1.5K, 2K, 3K, 4K or 8K for a picture, 360p to 8K for a video.
     params:
       - resolution
       - {param: size, part: res, unless: [aspect_ratio, resolution]}
@@ -65,7 +65,7 @@ fields:
   # effort.
   - name: effort
     flag: --effort
-    kinds: [image]
+    kinds: [image, video]
     type: enum
     values: [minimal, low, medium, high, xhigh, max, auto]
     trait: effort
@@ -75,6 +75,8 @@ fields:
       - thinking_level
       # Krea K3 Edit: fast is its default and least, ultra its most.
       - {param: thinking_mode, values: {low: fast, high: high, max: ultra}}
+      # FLUX 3 Max Video on fal.ai.
+      - reasoning_level
 
   - name: planning
     flag: --planning
@@ -109,10 +111,10 @@ fields:
 
   - name: format
     flag: --format
-    kinds: [image, speech]
+    kinds: [image, video, speech]
     type: enum
-    values: [png, jpeg, webp, svg, gif, mp3, wav, opus]
-    meaning: The file type of the result. A voice comes as mp3, wav or opus, as the model makes it.
+    values: [png, jpeg, webp, svg, gif, mp4, mov, mp3, wav, opus]
+    meaning: The file type of the result. A video comes as mp4 or mov, a voice as mp3, wav or opus, as the model makes it.
     params: [output_format, response_format]
 
   - name: compression
@@ -186,10 +188,10 @@ fields:
 
   - name: upscale
     flag: --upscale
-    kinds: [video]
+    kinds: [image, video]
     type: range
     unit: times
-    meaning: How many times larger the video becomes.
+    meaning: How many times larger the picture or video becomes.
     params: [upscale_factor]
 
   # Black Forest Labs: creativity 0 is Precise, 1 is Creative.
@@ -365,16 +367,16 @@ fields:
 
   - name: enhance_prompt
     flag: --enhance-prompt
-    kinds: [video]
+    kinds: [image, video]
     type: boolean
-    meaning: Let the provider expand the prompt for richer motion and detail.
+    meaning: Let the provider expand the prompt for richer detail and motion.
     params: [enhance_prompt]
 
   - name: visual_guidance
     flag: --visual-guidance
     kinds: [video]
     type: range
-    meaning: How closely lip-sync video follows visual conditioning, from 0 to 5.
+    meaning: How closely the video follows visual conditioning or prompt guidance.
     params: [guidance_scale]
 
   - name: audio_guidance
@@ -383,6 +385,241 @@ fields:
     type: range
     meaning: How strongly lip-sync mouth movement follows the driving audio, from 0 to 5.
     params: [audio_guidance_scale]
+
+  # Settings of the models fal.ai carries (catalog/fal.yaml), as of
+  # 7 December 2026.
+  - name: hdr
+    flag: --hdr
+    kinds: [video]
+    type: boolean
+    meaning: Output 10-bit HDR video instead of SDR where supported (1080p and 4K on Kling 4.0).
+    params: [hdr]
+
+  - name: fps
+    flag: --fps
+    kinds: [video]
+    type: integer
+    unit: fps
+    meaning: Target frame rate of the output video in frames per second.
+    params: [fps]
+
+  - name: camera_motion
+    flag: --camera-motion
+    kinds: [video]
+    type: enum
+    meaning: Camera movement preset applied to the video, such as dolly_in or pan_right.
+    params: [camera_motion]
+
+  - name: enable_thinking
+    flag: --enable-thinking
+    kinds: [video]
+    type: boolean
+    meaning: Enable enhanced reasoning before generating the video.
+    params: [enable_thinking]
+
+  - name: auto_fix
+    flag: --auto-fix
+    kinds: [video]
+    type: boolean
+    meaning: Automatically rewrite prompts that fail content policy or validation checks.
+    params: [auto_fix]
+
+  - name: draft
+    flag: --draft
+    kinds: [video]
+    type: boolean
+    meaning: Generate a fast 480p draft preview instead of full resolution.
+    params: [draft]
+
+  - name: codec
+    flag: --codec
+    kinds: [video]
+    type: enum
+    values: [auto, h264, h265]
+    meaning: Output video codec, such as h264, h265 or auto for the provider default.
+    params: [codec]
+
+  - name: bitrate_mode
+    flag: --bitrate-mode
+    kinds: [video]
+    type: enum
+    values: [standard, high]
+    meaning: Output video encoding bitrate mode, standard or high.
+    params: [bitrate_mode]
+
+  - name: keep_audio
+    flag: --keep-audio
+    kinds: [video]
+    type: boolean
+    meaning: Keep the original audio track from the source or reference video instead of generating new audio.
+    params: [keep_audio]
+
+  - name: edit_precision
+    flag: --edit-precision
+    kinds: [image]
+    type: enum
+    values: [regular, high]
+    meaning: "Edit fidelity mode: regular regenerates freely, high preserves unchanged source pixels."
+    params: [edit_precision]
+
+  - name: effect_strength
+    flag: --effect-strength
+    kinds: [video]
+    type: range
+    meaning: How strongly the keyframe edit is applied to the source video, from 0.5 to 1.5.
+    params: [effect_strength]
+
+  - name: system_prompt
+    flag: --system-prompt
+    kinds: [image]
+    type: text
+    meaning: Optional system instruction steering the model's persona and style across the image request.
+    params: [system_prompt]
+
+  - name: art_style
+    flag: --art-style
+    kinds: [image, video]
+    type: enum
+    meaning: Visual style preset applied to the generated image or video.
+    params: [art_style]
+
+  - name: return_last_frame
+    flag: --return-last-frame
+    kinds: [video]
+    type: boolean
+    meaning: Also return the final frame of the generated video as an image.
+    params: [return_last_frame]
+
+  - name: watermark
+    flag: --watermark
+    kinds: [image]
+    type: boolean
+    meaning: Whether to include the provider's visible watermark on the image.
+    params: [watermark]
+
+  - name: enable_text_recognition
+    flag: --enable-text-recognition
+    kinds: [image]
+    type: boolean
+    meaning: Include rich-text OCR metadata on separated text layers.
+    params: [enable_text_recognition]
+
+  - name: prompt_expansion
+    flag: --prompt-expansion
+    kinds: [video]
+    type: enum
+    meaning: How much effort the model spends rewriting the prompt before generating video.
+    params: [prompt_expansion_mode]
+
+  - name: multi_clip
+    flag: --multi-clip
+    kinds: [video]
+    type: boolean
+    meaning: Enable multi-clip generation with dynamic camera cuts.
+    params: [multi_clip]
+
+  - name: shot_type
+    flag: --shot-type
+    kinds: [video]
+    type: enum
+    values: [customize, intelligent]
+    meaning: "Multi-shot structure mode: customize follows the prompt directly, intelligent plans shots automatically."
+    params: [shot_type]
+
+  - name: extend_output
+    flag: --extend-output
+    kinds: [video]
+    type: enum
+    values: [extended, continuation]
+    meaning: Return the original clip plus new footage as one video (extended) or only the new segment (continuation).
+    params: [extend_output]
+
+  - name: steps
+    flag: --steps
+    kinds: [video]
+    type: integer
+    meaning: Number of denoising inference steps.
+    params: [num_inference_steps]
+
+  - name: image_creativity
+    flag: --image-creativity
+    kinds: [image]
+    type: integer
+    meaning: How much detail an image super-resolution model may invent, from 0 (most faithful) to 8 (most creative).
+    params: [image_creativity]
+
+  - name: shape_stacking
+    flag: --shape-stacking
+    kinds: [image]
+    type: enum
+    values: [hierarchical, cut_out]
+    meaning: "How vector shapes are layered in the SVG: hierarchical overlaps shapes, cut_out keeps regions disjoint."
+    params: [shape_stacking]
+
+  - name: preserve_alpha
+    flag: --preserve-alpha
+    kinds: [image]
+    type: boolean
+    meaning: Preserve and resize the input image's transparency channel on the upscaled output.
+    params: [preserve_alpha]
+
+  - name: input_sharpness
+    flag: --input-sharpness
+    kinds: [image]
+    type: range
+    meaning: True sharpness of the input image relative to its pixel size, from 0.1 (previously upscaled) to 1 (sharp).
+    params: [input_sharpness]
+
+  - name: max_layers
+    flag: --max-layers
+    kinds: [image]
+    type: integer
+    meaning: Maximum number of output images including the base image when decomposing into layers.
+    params: [max_layers]
+
+  - name: enhance_model
+    flag: --enhance-model
+    kinds: [image, video]
+    type: enum
+    meaning: Precision enhancement model preset used by the upscaler.
+    params: [enhance_model]
+
+  - name: face_enhancement
+    flag: --face-enhancement
+    kinds: [image]
+    type: boolean
+    meaning: Apply face restoration and enhancement during upscaling.
+    params: [face_enhancement]
+
+  - name: subject_detection
+    flag: --subject-detection
+    kinds: [image]
+    type: enum
+    values: [all, foreground, background]
+    meaning: "Region targeted by image enhancement: all, foreground or background."
+    params: [subject_detection]
+
+  - name: pitch
+    flag: --pitch
+    kinds: [speech]
+    type: integer
+    unit: semitones
+    meaning: Voice pitch shift in semitones from -12 (one octave down) to 12 (one octave up).
+    params: [pitch]
+
+  - name: volume
+    flag: --volume
+    kinds: [speech]
+    type: range
+    meaning: Output audio volume multiplier, from 0.5 to 2 where 1 is normal volume.
+    params: [volume]
+
+  - name: expressiveness
+    flag: --expressiveness
+    kinds: [speech]
+    type: range
+    meaning: How expressive the voice delivery is, from 0 to 1.
+    params: [expressiveness_boost]
 
 roles:
   - name: ref

@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -301,7 +302,7 @@ func TestReviewEdgeCases(t *testing.T) {
 		VideoURL   string `json:"video_url"`
 		Code       string `json:"code"`
 		Message    string `json:"message"`
-	}{TaskID: "t1", TaskStatus: "UNKNOWN"}}, nil, testKey)
+	}{TaskID: "t1", TaskStatus: "UNKNOWN"}}, nil, catalog.Offer{}, testKey)
 	if out.Running || out.Err == nil || out.Err.Class != jobs.ProviderFailed {
 		t.Errorf("UNKNOWN outcome = %+v", out)
 	}
@@ -317,5 +318,124 @@ func TestReviewEdgeCases(t *testing.T) {
 	got := cleanMessage(long, "")
 	if len([]rune(got)) != 400 || !strings.HasPrefix(got, "ЖЖЖ") {
 		t.Errorf("cleanMessage runes = %d", len([]rune(got)))
+	}
+}
+
+func TestHappyHorsePicksItsModelByInputs(t *testing.T) {
+	of := offerOf(t, "alibaba:happyhorse-1.1")
+	img := jobs.Input{ContentType: "image/png", URL: "https://r2.example/a.png"}
+	cases := []struct {
+		name     string
+		settings map[string]any
+		inputs   []jobs.Input
+		want     string
+		media    []string
+	}{
+		{"text", map[string]any{"duration": 5, "resolution": "480p"}, nil, "happyhorse-1.1-t2v", nil},
+		{"first frame", map[string]any{"frame_images": []string{"first_frame"}}, []jobs.Input{img}, "happyhorse-1.1-i2v", []string{"first_frame"}},
+		{"first and last", map[string]any{"frame_images": []any{"first_frame", "last_frame"}}, []jobs.Input{img, img}, "happyhorse-1.1-i2v", []string{"first_frame", "last_frame"}},
+		{"references", map[string]any{"seed": 7}, []jobs.Input{img, img, img}, "happyhorse-1.1-r2v", []string{"reference_image", "reference_image", "reference_image"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := requestFor(jobs.Job{Kind: catalog.Video, OfferID: of.ID, Offer: of, Prompt: "a horse at dawn", Settings: tc.settings, Inputs: tc.inputs})
+			if err != nil {
+				t.Fatalf("requestFor: %v", err)
+			}
+			if c.body["model"] != tc.want || c.model != tc.want || c.path != videoPath {
+				t.Errorf("model = %v (%s), path %s, want %s", c.body["model"], c.model, c.path, tc.want)
+			}
+			var got []string
+			if m, ok := c.body["input"].(map[string]any)["media"].([]map[string]any); ok {
+				for _, item := range m {
+					got = append(got, item["type"].(string))
+				}
+			}
+			if strings.Join(got, ",") != strings.Join(tc.media, ",") {
+				t.Errorf("media = %v, want %v", got, tc.media)
+			}
+		})
+	}
+
+	refuse := []struct {
+		name     string
+		settings map[string]any
+		inputs   []jobs.Input
+	}{
+		{"reference video", nil, []jobs.Input{{ContentType: "video/mp4", URL: "https://r2.example/v.mp4"}}},
+		{"reference audio", nil, []jobs.Input{{ContentType: "audio/mpeg", URL: "https://r2.example/a.mp3"}}},
+		{"ten references", nil, slices.Repeat([]jobs.Input{img}, 10)},
+		{"two seconds", map[string]any{"duration": 2}, nil},
+		{"ratio", map[string]any{"aspect_ratio": "16:9"}, nil},
+	}
+	for _, tc := range refuse {
+		_, err := requestFor(jobs.Job{Kind: catalog.Video, OfferID: of.ID, Offer: of, Prompt: "a horse", Settings: tc.settings, Inputs: tc.inputs})
+		var je *jobs.Error
+		if !errors.As(err, &je) || je.Class != jobs.Refused {
+			t.Errorf("%s: err = %v, want refused", tc.name, err)
+		}
+	}
+}
+
+func TestHappyWanAndPrimeSendTheirModel(t *testing.T) {
+	for _, id := range []string{"happywan", "wan3.0-video-prime"} {
+		of := offerOf(t, "alibaba:"+id)
+		c, err := requestFor(jobs.Job{
+			Kind: catalog.Video, OfferID: of.ID, Offer: of, Prompt: "a fox",
+			Settings: map[string]any{"duration": 30, "resolution": "1080p", "aspect_ratio": "auto", "generate_audio": true},
+			Inputs:   []jobs.Input{{ContentType: "video/mp4", URL: "https://r2.example/v.mp4"}, {ContentType: "audio/mpeg", URL: "https://r2.example/a.mp3"}},
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+		params := c.body["parameters"].(map[string]any)
+		if c.body["model"] != id || params["duration"] != 30 || params["resolution"] != "1080P" || params["ratio"] != "adaptive" {
+			t.Errorf("%s: model %v, params %+v", id, c.body["model"], params)
+		}
+	}
+	happywan := offerOf(t, "alibaba:happywan")
+	if _, err := requestFor(jobs.Job{Kind: catalog.Video, OfferID: happywan.ID, Offer: happywan, Prompt: "a fox", Settings: map[string]any{"duration": 45}}); err != nil {
+		t.Errorf("happywan 45 s: %v", err)
+	}
+	clips := append(slices.Repeat([]jobs.Input{{ContentType: "video/mp4", URL: "https://r2.example/v.mp4"}}, 10),
+		slices.Repeat([]jobs.Input{{ContentType: "audio/mpeg", URL: "https://r2.example/a.mp3"}}, 10)...)
+	if _, err := requestFor(jobs.Job{Kind: catalog.Video, OfferID: happywan.ID, Offer: happywan, Prompt: "a fox", Inputs: clips}); err != nil {
+		t.Errorf("happywan 10 videos and 10 audio clips: %v", err)
+	}
+	prime := offerOf(t, "alibaba:wan3.0-video-prime")
+	if _, err := requestFor(jobs.Job{Kind: catalog.Video, OfferID: prime.ID, Offer: prime, Prompt: "a fox", Inputs: clips[4:]}); err == nil {
+		t.Error("wan3.0-video-prime took 6 reference videos")
+	}
+	if _, err := requestFor(jobs.Job{Kind: catalog.Video, OfferID: prime.ID, Offer: prime, Prompt: "a fox", Settings: map[string]any{"duration": 31}}); err == nil {
+		t.Error("wan3.0-video-prime took 31 s")
+	}
+}
+
+func TestVideoCostReadsTheOffersRates(t *testing.T) {
+	cases := []struct {
+		offer    string
+		usage    videoUsage
+		settings map[string]any
+		want     float64
+	}{
+		// Input and output seconds alike.
+		{"alibaba:wan3.0-video", videoUsage{OutputVideoDuration: 5, InputVideoDuration: 3, SR: 720}, nil, 8 * 0.1},
+		{"alibaba:wan3.0-video-prime", videoUsage{OutputVideoDuration: 10, InputVideoDuration: 2, SR: 1080}, nil, 12 * 0.28},
+		{"alibaba:wan3.0-video-prime", videoUsage{Duration: 4}, map[string]any{"resolution": "480p"}, 4 * 0.068},
+		{"alibaba:happywan", videoUsage{OutputVideoDuration: 45, SR: 480}, nil, 45 * 0.05},
+		// HappyHorse 1.1 bills the output only.
+		{"alibaba:happyhorse-1.1", videoUsage{OutputVideoDuration: 5, InputVideoDuration: 4, SR: 1080}, nil, 5 * 0.18},
+		{"alibaba:happyhorse-1.1", videoUsage{Duration: 15}, map[string]any{"resolution": "720p"}, 15 * 0.14},
+	}
+	for _, tc := range cases {
+		of := offerOf(t, tc.offer)
+		got := videoCost(&tc.usage, tc.settings, of)
+		if got == nil || math.Abs(*got-tc.want) > 1e-9 {
+			t.Errorf("%s %+v: cost = %v, want %v", tc.offer, tc.usage, got, tc.want)
+		}
+	}
+	// No SKU for the tier: the cost stays unknown.
+	if got := videoCost(&videoUsage{OutputVideoDuration: 5, SR: 720}, nil, catalog.Offer{ProviderModelID: modelHappyWan}); got != nil {
+		t.Errorf("cost without skus = %v, want nil", *got)
 	}
 }

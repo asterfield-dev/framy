@@ -281,12 +281,12 @@ func TestAutoChoosesThePayer(t *testing.T) {
 		w := newWorld(t)
 		w.connect(catalog.OpenRouter, keys.Valid)
 		p := w.quote(run(gptImage, map[string]any{"res": "2K"})).Plan
-		if p.Refusal == nil || p.Refusal.Code != agentapi.ErrNoPayer || !slices.Equal(p.Refusal.Sources, []string{agentapi.PayOpenAI}) || p.Payer.Source != agentapi.PayOpenAI {
-			t.Errorf("%+v", p)
+		if p.Refusal == nil || p.Refusal.Code != agentapi.ErrNoPayer || !slices.Equal(p.Refusal.Sources, []string{agentapi.PayOpenAI, agentapi.PayFal}) || p.Payer.Source != agentapi.PayOpenAI {
+			t.Errorf("%+v %+v", p, p.Refusal)
 		}
 		w = newWorld(t)
 		p = w.quote(run(gptImage, nil)).Plan
-		if p.Refusal == nil || p.Refusal.Code != agentapi.ErrNoPayer || len(p.Refusal.Sources) != 2 {
+		if p.Refusal == nil || p.Refusal.Code != agentapi.ErrNoPayer || !slices.Equal(p.Refusal.Sources, []string{agentapi.PayOpenAI, agentapi.PayOpenRouter, agentapi.PayFal}) {
 			t.Errorf("%+v", p.Refusal)
 		}
 	})
@@ -509,6 +509,57 @@ func TestElevenLabsIsASource(t *testing.T) {
 		{Role: agentapi.RoleRef, Meta: &agentapi.FileMeta{ContentType: "audio/mpeg", Bytes: 200_000, Seconds: 10}},
 	}
 	w.refused(badRef, http.StatusUnprocessableEntity, agentapi.ErrWrongInputs)
+}
+
+// fal.ai is a source as the other direct providers are: named by its code,
+// refused without its key, and listed on the card. At an equal price auto
+// takes OpenRouter.
+func TestFalIsASource(t *testing.T) {
+	const model = "qwen/qwen-image-3-pro"
+	w := newWorld(t)
+	// catalog/fal.yaml describes no offer yet: the model gets one here, a
+	// copy of its OpenRouter offer.
+	i := slices.IndexFunc(w.store.models, func(m catalog.Model) bool { return m.ID == model })
+	if i < 0 {
+		t.Fatalf("the fixture lacks %s", model)
+	}
+	offers := slices.Clone(w.store.models[i].Offers)
+	k := slices.IndexFunc(offers, func(of catalog.Offer) bool { return of.Provider == catalog.OpenRouter })
+	if k < 0 {
+		t.Fatalf("%s has no OpenRouter offer", model)
+	}
+	w.store.models = slices.Clone(w.store.models)
+	of := offers[k]
+	of.Provider, of.ID = catalog.Fal, catalog.OfferID(catalog.Fal, "fal-ai/qwen-image")
+	w.store.models[i].Offers = append(offers, of)
+	w.agent.cfg.Store = &fakeStore{models: w.store.models, synced: time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC), typical: map[string]int{}}
+	w.agent.cache.current = nil
+
+	run := func(pay string) agentapi.QuoteRequest {
+		return agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{Model: model, Prompt: "a fox", Pay: pay}}
+	}
+	if p := w.quote(run(agentapi.PayFal)).Plan; p.Payer.Source != agentapi.PayFal || p.Refusal == nil || p.Refusal.Code != "no_connection" {
+		t.Errorf("without a key: %+v %+v", p.Payer, p.Refusal)
+	}
+	w.connect(catalog.Fal, keys.Valid)
+	if p := w.quote(run(agentapi.PayFal)).Plan; p.Payer.Source != agentapi.PayFal || p.Refusal != nil || p.Payer.Last4 == "" {
+		t.Errorf("a key: %+v %+v", p.Payer, p.Refusal)
+	}
+	if p := w.quote(run("")).Plan; p.Payer.Source != agentapi.PayFal || p.Refusal != nil {
+		t.Errorf("auto with only that key: %+v %+v", p.Payer, p.Refusal)
+	}
+	w.connect(catalog.OpenRouter, keys.Valid)
+	if p := w.quote(run("")).Plan; p.Payer.Source != agentapi.PayOpenRouter {
+		t.Errorf("auto with both keys at one price: %+v", p.Payer)
+	}
+	var card agentapi.Card
+	code, body := w.do("GET", "/api/agent/v1/models/"+model, nil)
+	if code != http.StatusOK || json.Unmarshal(body, &card) != nil {
+		t.Fatalf("card: %d %s", code, body)
+	}
+	if !slices.ContainsFunc(card.Pay, func(s agentapi.PaySource) bool { return s.Source == agentapi.PayFal }) {
+		t.Errorf("the card's sources %+v lack fal", card.Pay)
+	}
 }
 
 // A run that goes on from a video is paid by the provider that made it, on

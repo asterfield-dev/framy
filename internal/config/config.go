@@ -28,6 +28,13 @@ const DefaultCLIDir = "/usr/share/framy/cli"
 // on framy's key and on people's, their checks and the OAuth exchange.
 const DefaultOpenRouterAPIBase = "https://openrouter.ai/api/v1"
 
+// DefaultFalAPIBase is fal.ai's platform API, where a key is checked and
+// prices are read; DefaultFalQueueBase is its queue, where runs go.
+const (
+	DefaultFalAPIBase   = "https://api.fal.ai"
+	DefaultFalQueueBase = "https://queue.fal.run"
+)
+
 type Config struct {
 	// Stack names the bot this process is when two share the framy schema
 	// (FRAMY_STACK; docs/design.md, Stacks): empty for production, "test"
@@ -63,7 +70,11 @@ type Config struct {
 	// reaches only this machine, for a stand-in. CatalogEvery drives the
 	// catalog sync; zero turns it off.
 	OpenRouterAPIBase string
-	CatalogEvery      time.Duration
+	// FalAPIBase and FalQueueBase are fal.ai's platform API and its queue
+	// (FAL_API_BASE, FAL_QUEUE_BASE). People's keys go to both, so they are
+	// https, or http to this machine only, as OpenRouterAPIBase.
+	FalAPIBase, FalQueueBase string
+	CatalogEvery             time.Duration
 	// FXSync keeps the currency rates (internal/fx); off for work without
 	// the network.
 	FXSync bool
@@ -162,6 +173,8 @@ func Load() (Config, error) {
 		MetricsAddr:     valueOrDefault("METRICS_ADDR", ":9090"),
 
 		OpenRouterAPIBase: strings.TrimRight(valueOrDefault("OPENROUTER_API_BASE", DefaultOpenRouterAPIBase), "/"),
+		FalAPIBase:        strings.TrimRight(valueOrDefault("FAL_API_BASE", DefaultFalAPIBase), "/"),
+		FalQueueBase:      strings.TrimRight(valueOrDefault("FAL_QUEUE_BASE", DefaultFalQueueBase), "/"),
 	}
 	cfg.Stack = valueOrDefault("FRAMY_STACK", "")
 	if cfg.Stack != "" && !stackPattern.MatchString(cfg.Stack) {
@@ -205,8 +218,14 @@ func Load() (Config, error) {
 	case cfg.BotAPIBotDir == cfg.BotAPIFilesDir || strings.HasPrefix(cfg.BotAPIBotDir, cfg.BotAPIFilesDir+"/"):
 		return Config{}, fmt.Errorf("BOT_API_BOT_DIR must be outside BOT_API_FILES_DIR, where the link to it is made")
 	}
-	if err := keyBase(cfg.OpenRouterAPIBase); err != nil {
+	if err := keyBase(cfg.OpenRouterAPIBase, DefaultOpenRouterAPIBase); err != nil {
 		return Config{}, fmt.Errorf("OPENROUTER_API_BASE %w", err)
+	}
+	if err := keyBase(cfg.FalAPIBase, DefaultFalAPIBase); err != nil {
+		return Config{}, fmt.Errorf("FAL_API_BASE %w", err)
+	}
+	if err := keyBase(cfg.FalQueueBase, DefaultFalQueueBase); err != nil {
+		return Config{}, fmt.Errorf("FAL_QUEUE_BASE %w", err)
 	}
 	if every := valueOrDefault("CATALOG_SYNC_INTERVAL", "1h"); every != "off" {
 		if cfg.CatalogEvery, err = time.ParseDuration(every); err != nil || cfg.CatalogEvery < time.Minute {
@@ -273,10 +292,10 @@ func Load() (Config, error) {
 
 // keyBase checks the base of an API that keys are sent to: https, or http to
 // this machine only, where nothing crosses a network in the clear.
-func keyBase(raw string) error {
+func keyBase(raw, example string) error {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return errors.New("must be an https URL, such as " + DefaultOpenRouterAPIBase)
+		return errors.New("must be an https URL, such as " + example)
 	}
 	switch {
 	case u.Scheme == "https":
@@ -286,7 +305,7 @@ func keyBase(raw string) error {
 	case u.Scheme == "http":
 		return errors.New("must be https: keys are sent to it; http is for localhost only")
 	}
-	return errors.New("must be an https URL, such as " + DefaultOpenRouterAPIBase)
+	return errors.New("must be an https URL, such as " + example)
 }
 
 // localHost: the name or address of this machine itself.

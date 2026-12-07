@@ -102,4 +102,5 @@ func mountSite(site *web.Server, r siteRoutes) {
 		r.samples.Register(site)
 	}
 	mountOpenRouterHook(site, r.hooks, r.pool, r.queue, r.log)
+	mountFalHook(site, r.hooks, r.pool, r.queue, r.log)
 }

@@ -200,6 +200,17 @@ func BuildPlan(models []catalog.Model, have Have, now time.Time) Plan {
 			p.Skipped = append(p.Skipped, Skip{Model: m.ID, Voices: len(missing), Why: "no OpenRouter offer to run it on"})
 			continue
 		}
+		// The synthesis runs on OpenRouter, so it makes only the voices
+		// OpenRouter's offer takes. Another provider's voices of the model
+		// (fal.ai's HeyGen voices are other names) are left out.
+		takes := VoicesOf(catalog.Model{Offers: []catalog.Offer{of}})
+		if elsewhere := slices.DeleteFunc(slices.Clone(missing), func(v string) bool { return slices.Contains(takes, v) }); len(elsewhere) > 0 {
+			p.Skipped = append(p.Skipped, Skip{Model: m.ID, Voices: len(elsewhere), Why: "voices OpenRouter does not take, only another provider"})
+			missing = slices.DeleteFunc(missing, func(v string) bool { return !slices.Contains(takes, v) })
+			if len(missing) == 0 {
+				continue
+			}
+		}
 		format, rate, ok := formatOf(of)
 		if !ok {
 			p.Skipped = append(p.Skipped, Skip{Model: m.ID, Voices: len(missing), Why: "OpenRouter serves it as raw PCM at a rate framy does not know, which no browser plays"})

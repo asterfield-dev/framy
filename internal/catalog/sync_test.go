@@ -77,7 +77,7 @@ func TestSyncOnceSavesTheBuiltSnapshot(t *testing.T) {
 		t.Fatalf("saves = %d at %v", len(store.saves), store.saveAt)
 	}
 	nb := modelByID(t, store.saves[0], "google/gemini-nano-banana-2.1")
-	if len(nb.Offers) != 2 {
+	if len(nb.Offers) != 3 {
 		t.Fatalf("nano banana offers = %v", offerIDs(nb))
 	}
 }

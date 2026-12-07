@@ -520,7 +520,7 @@ func TestMetaAndFields(t *testing.T) {
 	}
 	var f agentapi.Fields
 	h.decode("fields", false, &f)
-	if len(f.Fields) != 43 || len(f.Roles) != 4 {
+	if len(f.Fields) != 75 || len(f.Roles) != 4 {
 		t.Fatalf("%d fields, %d roles", len(f.Fields), len(f.Roles))
 	}
 	for _, d := range f.Fields {
@@ -556,6 +556,15 @@ func TestTheVocabularyIsTheContracts(t *testing.T) {
 		agentapi.FieldAudioFilter, agentapi.FieldAudioSpace, agentapi.FieldAudioBG, agentapi.FieldAudioDistance,
 		agentapi.FieldAudioReverb, agentapi.FieldAudioPan, agentapi.FieldRemoveNoise, agentapi.FieldSourceLanguage,
 		agentapi.FieldCloneStrength, agentapi.FieldKeyterms, agentapi.FieldEnhancePrompt, agentapi.FieldVisualGuidance, agentapi.FieldAudioGuidance,
+		agentapi.FieldHDR, agentapi.FieldFPS, agentapi.FieldCameraMotion, agentapi.FieldEnableThinking,
+		agentapi.FieldAutoFix, agentapi.FieldDraft, agentapi.FieldCodec, agentapi.FieldBitrateMode,
+		agentapi.FieldKeepAudio, agentapi.FieldEditPrecision, agentapi.FieldEffectStrength, agentapi.FieldSystemPrompt,
+		agentapi.FieldArtStyle, agentapi.FieldReturnLastFrame, agentapi.FieldWatermark,
+		agentapi.FieldEnableTextRecognition, agentapi.FieldPromptExpansion, agentapi.FieldMultiClip,
+		agentapi.FieldShotType, agentapi.FieldExtendOutput, agentapi.FieldSteps, agentapi.FieldImageCreativity,
+		agentapi.FieldShapeStacking, agentapi.FieldPreserveAlpha, agentapi.FieldInputSharpness, agentapi.FieldMaxLayers,
+		agentapi.FieldEnhanceModel, agentapi.FieldFaceEnhancement, agentapi.FieldSubjectDetection,
+		agentapi.FieldPitch, agentapi.FieldVolume, agentapi.FieldExpressiveness,
 	}
 	if !slices.Equal(fields, want) {
 		t.Fatalf("fields %v, the contract's %v", fields, want)
@@ -712,9 +721,10 @@ func TestAModelThatNeedsFilesKeepsItsPrice(t *testing.T) {
 }
 
 // One failed read of a video's endpoints changes nothing an agent sees: the
-// build carries Veo's upstream over from the catalog before, so --avoid
-// stays on its card and card_version stays. With no catalog before, the
-// field goes, as it would on a first sync.
+// build carries Veo's upstream over from the catalog before, so OpenRouter
+// keeps --avoid on its card and card_version stays. With no catalog before,
+// OpenRouter's offer loses the field, as it would on a first sync; fal.ai's
+// own offer of Veo keeps it.
 func TestAFailedEndpointsReadKeepsTheCard(t *testing.T) {
 	_, v := fixture(t)
 	const veo, failing = "google/veo-3.1", "/api/v1/models/google/veo-3.1/endpoints"
@@ -726,8 +736,12 @@ func TestAFailedEndpointsReadKeepsTheCard(t *testing.T) {
 		}
 		return vw.card
 	}
+	// avoids: OpenRouter's offer has --avoid. A field every offer has
+	// lists no sources.
 	avoids := func(c agentapi.Card) bool {
-		return slices.ContainsFunc(c.Fields, func(f agentapi.CardField) bool { return f.Name == agentapi.FieldAvoid })
+		return slices.ContainsFunc(c.Fields, func(f agentapi.CardField) bool {
+			return f.Name == agentapi.FieldAvoid && (len(f.Sources) == 0 || slices.Contains(f.Sources, agentapi.PayOpenRouter))
+		})
 	}
 	before := catalogtest.Build(t, nil)
 	want := cardOf(before)

@@ -414,6 +414,23 @@ type world struct {
 	lastHeader http.Header
 }
 
+var (
+	worldViewOnce sync.Once
+	worldView     *catalogView
+)
+
+func fixtureWorldView(t *testing.T, models []catalog.Model, v catalog.Vocabulary, synced time.Time) *catalogView {
+	t.Helper()
+	worldViewOnce.Do(func() {
+		cv := build(models, v)
+		cv.synced = synced
+		worldView = cv
+	})
+	cp := *worldView
+	cp.typical = map[string]int{}
+	return &cp
+}
+
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	snap, v := fixture(t)
@@ -440,10 +457,12 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	w.jobs.Register(w.site)
+	synced := time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC)
 	w.agent = New(Config{
-		Store:      &fakeStore{models: models, synced: time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC), typical: map[string]int{}},
+		Store:      &fakeStore{models: models, synced: synced, typical: map[string]int{}},
 		Vocabulary: v, Person: person, Keys: w.keys, Allowance: w.allow, Jobs: w.jobs, SiteURL: "https://framy.test/",
 	})
+	w.agent.cache.current = fixtureWorldView(t, models, v, synced)
 	w.agent.Register(w.site)
 	return w
 }

@@ -280,8 +280,8 @@ func TestUkrainianIsOfferedForGeminiAndOnItsOneModel(t *testing.T) {
 			providers = append(providers, of.Provider)
 		}
 		slices.Sort(providers)
-		if !slices.Equal(providers, []string{"gemini", "openrouter"}) {
-			t.Errorf("%s: offers of %v, want one model with two", id, providers)
+		if !slices.Equal(providers, []string{"fal", "gemini", "openrouter"}) {
+			t.Errorf("%s: offers of %v, want one model with three", id, providers)
 		}
 		sp := m.Traits.Speaking
 		if sp == nil || !slices.Contains(sp.Languages, "uk") || sp.LanguageFrom != catalog.LanguageText {

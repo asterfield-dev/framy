@@ -9,7 +9,7 @@ export const C = { models: [], byId: {}, FAM: [], famOf: {}, varOf: {}, plans: {
 
 // The providers as people see them, the same names the bot and the chat use
 // (catalog.ProviderName): Google's is AI Studio, where its key is made.
-export const PNAME = { openrouter: "OpenRouter", openai: "OpenAI", gemini: "AI Studio", xai: "SpaceXSI", alibaba: "Alibaba Token Plan", elevenlabs: "ElevenLabs" };
+export const PNAME = { openrouter: "OpenRouter", openai: "OpenAI", gemini: "AI Studio", xai: "SpaceXSI", alibaba: "Alibaba Token Plan", elevenlabs: "ElevenLabs", fal: "fal.ai" };
 
 /* ElevenLabs makes pictures and videos through its Flows API, which a Pro plan
    or above opens, with the Image & Video permission on the key (the connection's
@@ -70,10 +70,10 @@ export const famText = (f) => (f.name + " " + f.maker + " " + f.vars.map((v) => 
 
 /* Marks: a model's own where it has one, else its maker's, else a monogram. */
 const MAKER_LOGO = { "Alibaba": "alibaba", "AssemblyAI": "assemblyai", "Black Forest Labs": "bfl", "ByteDance": "bytedance", "Canopy Labs": "canopylabs", "Deepgram": "deepgram", "ElevenLabs": "elevenlabs", "Fish Audio": "fishaudio",
-  "Google": "google", "HeyGen": "heygen", "Kling": "kling", "Krea": "krea", "Meta": "meta", "Microsoft AI": "microsoft", "MiniMax": "minimax", "Mistral": "mistral", "OpenAI": "openai",
-  "Qwen": "qwen", "Recraft": "recraft", "Runway": "runway", "Sesame": "sesame", "Sourceful": "sourceful", "Speechify": "speechify", "TBC": "tbc", "Tencent": "tencent", "SpaceXSI": "xai" };
+  "Bria": "bria", "Google": "google", "HeyGen": "heygen", "Ideogram": "ideogram", "Kling": "kling", "Krea": "krea", "Lightricks": "lightricks", "Meta": "meta", "Microsoft AI": "microsoft", "MiniMax": "minimax", "Mistral": "mistral", "OpenAI": "openai", "PixVerse": "pixverse",
+  "Qwen": "qwen", "Recraft": "recraft", "Runway": "runway", "Sesame": "sesame", "Sourceful": "sourceful", "Speechify": "speechify", "TBC": "tbc", "Tencent": "tencent", "Topaz": "topaz", "Topaz Labs": "topaz", "Vidu": "vidu", "SpaceXSI": "xai" };
 const FAMILY_LOGO = { "nano-banana": "nanobanana", "flux": "flux", "grok-image": "grok", "grok-video": "grok", "hailuo": "hailuo", "happyhorse": "happyhorse", "qwen-image": "qwen", "gemini-omni": "gemini", "seedream": "doubao", "seedance": "jimeng" };
-const PROVIDER_LOGO = { openrouter: "openrouter", openai: "openai", gemini: "aistudio", xai: "xai", alibaba: "alibaba", elevenlabs: "elevenlabs" };
+const PROVIDER_LOGO = { openrouter: "openrouter", openai: "openai", gemini: "aistudio", xai: "xai", alibaba: "alibaba", elevenlabs: "elevenlabs", fal: "fal" };
 export function famLogo(f) {
   const id = f.vars[0].id;
   // The overlay's mark of the model comes first: Muse's own, or Hugging Face's for an open-weight model whose maker has none.
@@ -141,18 +141,43 @@ export const SHOWN = ["output_format", "frame_count", "frame_duration_ms", "aspe
   // Voice Changer's noise, Dubbing's source language, how close the voices stay, and the names it should get right.
   "remove_background_noise", "source_language", "cloning_strength", "keyterms",
   // Creatify Aurora's: a richer prompt and how closely the face follows the photo and the sound.
-  "enhance_prompt", "guidance_scale", "audio_guidance_scale"];
+  "enhance_prompt", "guidance_scale", "audio_guidance_scale",
+  // fal.ai's: how hard a model thinks, the picture of the video (HDR, frames a second, the camera, a style),
+  // the file it is kept in, what an edit keeps, and an upscaler's model and how far it invents.
+  "reasoning_level", "hdr", "fps", "camera_motion", "art_style", "enable_thinking", "auto_fix", "draft", "codec", "bitrate_mode", "keep_audio",
+  "edit_precision", "effect_strength", "system_prompt", "return_last_frame", "watermark", "enable_text_recognition", "prompt_expansion_mode",
+  "multi_clip", "shot_type", "extend_output", "num_inference_steps", "image_creativity", "shape_stacking", "preserve_alpha", "input_sharpness",
+  "max_layers", "enhance_model", "face_enhancement", "subject_detection", "pitch", "volume", "expressiveness_boost"];
 export const SECONDARY = new Set(["background", "thinking_level", "thinking_mode", "complexity", "google_search", "image_search", "creativity", "negative_prompt", "negativePrompt", "seed",
   "response_format", "speed", "instructions",
   "stability", "similarity_boost", "style", "use_speaker_boost", "apply_text_normalization", "audio_filter", "audio_space", "audio_reverb", "audio_bg", "audio_distance", "audio_pan",
-  "remove_background_noise", "source_language", "cloning_strength", "keyterms", "enhance_prompt", "guidance_scale", "audio_guidance_scale"]);
+  "remove_background_noise", "source_language", "cloning_strength", "keyterms", "enhance_prompt", "guidance_scale", "audio_guidance_scale",
+  // A camera move stays in sight: on Hailuo's camera controls it is what the model is for.
+  "reasoning_level", "hdr", "fps", "art_style", "enable_thinking", "auto_fix", "draft", "codec", "bitrate_mode", "keep_audio",
+  "edit_precision", "effect_strength", "system_prompt", "return_last_frame", "watermark", "enable_text_recognition", "prompt_expansion_mode",
+  "multi_clip", "shot_type", "extend_output", "num_inference_steps", "image_creativity", "shape_stacking", "preserve_alpha", "input_sharpness",
+  "max_layers", "enhance_model", "face_enhancement", "subject_detection", "pitch", "volume", "expressiveness_boost"]);
 // Set by the person or not at all, with nothing to choose from: what a video should leave out, in
 // words (Veo calls it negativePrompt, Kling and Wan negative_prompt), and a seed, a whole number.
 // Left empty they are not sent, and the model goes as it would. Dubbing's source language (a code,
-// else the model listens for it) and its key terms are such words too.
-export const OPEN = new Set(["negative_prompt", "negativePrompt", "seed", "instructions", "source_language", "keyterms"]);
+// else the model listens for it) and its key terms are such words too, and so is the system
+// prompt of a picture model on fal.ai (Nano Banana's), which steers it across the request.
+export const OPEN = new Set(["negative_prompt", "negativePrompt", "seed", "instructions", "source_language", "keyterms", "system_prompt"]);
 // A voice's settings that go only when chosen: a second voice makes the text a script of two.
 export const OPTIONAL = new Set(["second_voice"]);
+// fal.ai's presets a model goes without unless one is chosen, where the catalog states no default:
+// a style (Bria, PixVerse), how the prompt is expanded, an upscaled clip's frames a second (it keeps
+// the source's), and a camera move where the model can also hold still (LTX). A model made for camera
+// moves (Hailuo's camera controls) has no still among them, and its first move is its default.
+const OWN = new Set(["art_style", "prompt_expansion_mode", "fps", "camera_motion"]);
+export const ownWay = (o, name) => {
+  const p = o?.params[name];
+  return !!p && OWN.has(name) && p.default === undefined && o.defaults?.[name] === undefined
+    && (name !== "camera_motion" || (p.values || []).includes("static"));
+};
+// The choices of such a setting: an enum's own, a range's usual frame rates within it.
+const RATES = [24, 25, 30, 48, 50, 60];
+export const ownValues = (name, p) => (p.type === "enum" ? p.values : name === "fps" ? RATES.filter((x) => x >= p.min && x <= p.max) : []);
 // The voices are picked in a sheet of their own, after hearing them.
 export const VOICES = new Set(["voice", "second_voice"]);
 export const SEED_MAX = 2147483647;
@@ -166,11 +191,29 @@ export const SICON = { output_format: "loop", frame_count: "frames", frame_durat
   stability: "bars", similarity_boost: "layers", style: "spark", use_speaker_boost: "bolt", apply_text_normalization: "edit",
   audio_filter: "sliders", audio_space: "expand", audio_reverb: "loop", audio_bg: "grid", audio_distance: "shrink", audio_pan: "frames",
   remove_background_noise: "mute", source_language: "globe", cloning_strength: "speech", keyterms: "search",
-  enhance_prompt: "spark", guidance_scale: "bars", audio_guidance_scale: "audio" };
+  enhance_prompt: "spark", guidance_scale: "bars", audio_guidance_scale: "audio",
+  reasoning_level: "bars", hdr: "res", fps: "frames", camera_motion: "film", art_style: "spark", enable_thinking: "spark", auto_fix: "edit", draft: "bolt",
+  codec: "sliders", bitrate_mode: "bars", keep_audio: "audio", edit_precision: "sliders", effect_strength: "sliders", system_prompt: "edit",
+  return_last_frame: "image", watermark: "info", enable_text_recognition: "search", prompt_expansion_mode: "spark", multi_clip: "frames",
+  shot_type: "film", extend_output: "expand", num_inference_steps: "bars", image_creativity: "spark", shape_stacking: "vector",
+  preserve_alpha: "checker", input_sharpness: "sliders", max_layers: "layers", enhance_model: "res", face_enhancement: "spark",
+  subject_detection: "search", pitch: "audio", volume: "audio", expressiveness_boost: "spark" };
 // How far a slider moves at a step: a share from 0 to 1 by a twentieth, a pan by a tenth, a guidance by a half,
-// how close the dubbed voices stay by a whole number. Elsewhere by span: a half over three, else a tenth.
-const STEPS = { stability: 0.05, similarity_boost: 0.05, style: 0.05, audio_distance: 0.05, audio_reverb: 0.05, audio_pan: 0.1, guidance_scale: 0.5, audio_guidance_scale: 0.5, cloning_strength: 1 };
-const SHARES = new Set(["stability", "similarity_boost", "style", "audio_distance", "audio_reverb"]);
+// how close the dubbed voices stay by a whole number. fal.ai's: a picture's sharpness and a voice's
+// expressiveness by a twentieth, an edit's strength and a volume by a tenth, and the counts (steps, layers,
+// frames a second, semitones, how far an upscaler invents) by one. Elsewhere by span: a half over three, else a tenth.
+const STEPS = { stability: 0.05, similarity_boost: 0.05, style: 0.05, audio_distance: 0.05, audio_reverb: 0.05, audio_pan: 0.1, guidance_scale: 0.5, audio_guidance_scale: 0.5, cloning_strength: 1,
+  input_sharpness: 0.05, expressiveness_boost: 0.05, effect_strength: 0.1, volume: 0.1, num_inference_steps: 1, image_creativity: 1, max_layers: 1, fps: 1, pitch: 1 };
+const SHARES = new Set(["stability", "similarity_boost", "style", "audio_distance", "audio_reverb", "input_sharpness", "expressiveness_boost"]);
+// Switches that read as on or off.
+const ONOFF = new Set(["use_speaker_boost", "remove_background_noise", "enhance_prompt", "hdr", "enable_thinking", "auto_fix", "draft", "keep_audio",
+  "return_last_frame", "watermark", "enable_text_recognition", "multi_clip", "preserve_alpha", "face_enhancement"]);
+// A provider's presets, named in its own words: a value without a line of its own reads as its id in words
+// ("dolly_in" as "Dolly in"), an upscaler's model as its name ("dione_dv" as "Dione DV").
+const PRESETS = new Set(["camera_motion", "art_style", "prompt_expansion_mode", "enhance_model", "shape_stacking", "extend_output", "shot_type", "subject_detection", "edit_precision", "bitrate_mode"]);
+const UPPER = new Set(["3d", "cg", "cgi", "dv", "hq", "tv"]);
+const presetName = (name, v) => String(v).split("_").filter(Boolean)
+  .map((w, i) => (UPPER.has(w) || /^v\d+$/.test(w) ? w.toUpperCase() : i === 0 || name === "enhance_model" ? w[0].toLocaleUpperCase() + w.slice(1) : w)).join(" ");
 export const stepOf = (name, p) => STEPS[name] ?? (p.type === "range" ? (p.max - p.min > 3 ? 0.5 : 0.1) : 1);
 // The fields of an offer in the form's order. "size" is a choice only where
 // it is the one way to set the shape and the resolution, as on GPT Image: a
@@ -181,7 +224,10 @@ const sizeOnly = (o) => o.params.size.type === "enum" && !o.params.aspect_ratio 
 // elsewhere it stays the provider's.
 export const GIF = "gif";
 export const makesGif = (o) => o?.params.output_format?.type === "enum" && o.params.output_format.values.includes(GIF);
-export const fieldsOf = (o) => SHOWN.filter((n) => o.params[n] && (n !== "size" || sizeOnly(o)) && (n !== "output_format" || makesGif(o)));
+// A video's file (Seedance's MP4 or MOV) is a choice of its own.
+const CLIPS = ["mp4", "mov", "webm"];
+export const clipFormat = (o) => o?.params.output_format?.type === "enum" && o.params.output_format.values.length > 1 && o.params.output_format.values.every((x) => CLIPS.includes(x));
+export const fieldsOf = (o) => SHOWN.filter((n) => o.params[n] && (n !== "size" || sizeOnly(o)) && (n !== "output_format" || makesGif(o) || clipFormat(o)));
 
 /* Voices. A voice's language, where its id says it: a MAI voice starts with
    its locale (en-US-Harper:MAI-Voice-2), a Deepgram one ends with it
@@ -259,14 +305,17 @@ export function show(name, v, set) {
   if (name === "instructions") { const x = String(v).trim().replace(/\s+/g, " "); return t("val.direction", { text: x.length > 40 ? x.slice(0, 39).trimEnd() + "…" : x }); }
   if (name === "language") return v === "auto" ? t("val.auto") : langName(String(v));
   if (name === "source_language") return langName(String(v).trim());
-  if (name === "keyterms") { const x = String(v).trim().replace(/\s+/g, " "); return x.length > 40 ? x.slice(0, 39).trimEnd() + "…" : x; }
+  if (name === "keyterms" || name === "system_prompt") { const x = String(v).trim().replace(/\s+/g, " "); return x.length > 40 ? x.slice(0, 39).trimEnd() + "…" : x; }
   if (name === "response_format") return String(v).toUpperCase();
-  if (name === "speed") return "×" + fmtNum(+v);
+  if (name === "speed" || name === "volume") return "×" + fmtNum(+v);
+  if (name === "pitch") return fmtNum(+v, { signDisplay: "exceptZero" });
+  if (name === "fps") return t("unit.fps", { n: fmtNum(+v) });
   // A share from 0 to 1 reads as a percentage; a pan as the side and how far from the middle.
   if (SHARES.has(name)) return fmtNum(Math.round(+v * 100)) + "%";
   if (name === "audio_pan") { const n = Math.round(Math.abs(+v) * 100); return n ? (+v < 0 ? "L " : "R ") + fmtNum(n) + "%" : "0"; }
   if (name in STEPS) return fmtNum(+v, { maximumFractionDigits: 2 });
-  if (name === "use_speaker_boost" || name === "remove_background_noise" || name === "enhance_prompt") return t(v ? "val.on" : "val.off");
+  if (ONOFF.has(name)) return t(v ? "val.on" : "val.off");
+  if (name === "codec") return v === "auto" ? t("val.auto") : String(v).replace(/^h(\d+)$/i, "H.$1");
   // What to leave out, as far as a line of the summary holds it.
   if (OPEN.has(name)) { const x = String(v).trim().replace(/\s+/g, " "); return t("val.leave_out", { text: x.length > 40 ? x.slice(0, 39).trimEnd() + "…" : x }); }
   if (name === "duration") return t("unit.s", { n: fmtNum(+v) });
@@ -276,12 +325,12 @@ export function show(name, v, set) {
   if (name === "upscale_factor") return "×" + fmtNum(+v);
   if (name === "creativity") return t(+v ? "val.creative" : "val.faithful");
   if (name === "size") return ratioOfSize(v) + " · " + (set?.output_format === GIF ? frameK(v) : sizeK(v));
-  if (name === "output_format") return v === GIF ? t("val.gif") : t("val.image");
+  if (name === "output_format") return v === GIF ? t("val.gif") : CLIPS.includes(v) ? String(v).toUpperCase() : t("val.image");
   if (name === "frame_count") return t("unit.frames", { n: fmtNum(+v) });
   if (name === "frame_duration_ms") return t("unit.ms", { n: fmtNum(+v, { useGrouping: false }) });
   if (name === "resolution" || name === "aspect_ratio") return v === "auto" ? t("val.auto") : String(v);
   const k = "val." + v, s = t(k);
-  return s === k ? String(v) : s;
+  return s !== k ? s : PRESETS.has(name) ? presetName(name, v) : String(v);
 }
 
 export function pickVal(p, v) {
@@ -359,7 +408,7 @@ export function settings(m, pay, wanted, src) {
   for (const name of fieldsOf(o)) {
     if (plan && !(plan.open || []).includes(name)) { if (name in (plan.settings || {})) out[name] = plan.settings[name]; continue; }
     if (OPEN.has(name)) { const v = openVal(name, wanted[name]); if (v !== undefined) out[name] = v; continue; }
-    if (OPTIONAL.has(name)) { const v = pickVal(o.params[name], wanted[name]); if (v !== undefined) out[name] = v; continue; }
+    if (OPTIONAL.has(name) || ownWay(o, name)) { const v = pickVal(o.params[name], wanted[name]); if (v !== undefined) out[name] = v; continue; }
     // A voice that is free text (Fish's library) goes as chosen, and without a choice the model reads with its own.
     // The language of a voice that reads any is its own to hear unless the person names one.
     if (o.params[name].type === "text") { if (typeof wanted[name] === "string" && wanted[name] && !(name === "language" && wanted[name] === "auto")) out[name] = wanted[name]; continue; }

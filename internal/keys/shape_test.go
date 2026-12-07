@@ -16,8 +16,18 @@ func TestLooksLikeKey(t *testing.T) {
 	xai80 := "xai-" + "Hj3nQ8vLw2ZpT6yRb9XcK4dFg7MsA1eUo5iN0hVxJ3kBq8WtY2uP6zCrE9lD4fGm7aS1nHbT5vKj0oXw2QeR8yLi"
 	alibaba := "sk-sp-" + strings.Repeat("a1B2c3D4e5", 6)
 	eleven := "sk_" + strings.Repeat("0a1b2c3d4e5f", 4)
+	// Made-up fal.ai keys of both forms: a UUID and a hex secret, and fal_….
+	falUUID := "3f2a9c1e-7b4d-4e8a-9c2f-5d1e8b7a6c40:" + strings.Repeat("0f1e2d3c4b5a6978", 2)
+	falNew := "fal_sk_" + strings.Repeat("a1b2c3d4", 3) + ":" + strings.Repeat("9e8d7c6b", 4)
 	for name, text := range map[string]string{
 		"an ElevenLabs key":         eleven,
+		"a fal.ai key":              falUUID,
+		"a fal.ai key, upper case":  strings.ToUpper(falUUID),
+		"a fal.ai key env line":     "FAL_KEY=" + falUUID,
+		"a fal.ai key in prose":     "my key is " + falUUID + ", thanks",
+		"a fal.ai key in quotes":    `"` + falUUID + `"`,
+		"a new fal.ai key":          falNew,
+		"a new fal.ai key env line": "FAL_KEY=" + falNew,
 		"an ElevenLabs env line":    "ELEVENLABS_API_KEY=" + eleven,
 		"an Alibaba Token Plan key": alibaba,
 		"a SpaceXSI key":            xai,
@@ -62,6 +72,18 @@ func TestLooksLikeKey(t *testing.T) {
 		"an xai guide title":   "xai-Imagine-API-guide",
 		"a Cyrillic sentence":  "нарисуй лису на снегу, мягкий свет",
 		"a long URL":           "https://example.com/" + strings.Repeat("abc-", 20),
+		"a UUID":               "job 3f2a9c1e-7b4d-4e8a-9c2f-5d1e8b7a6c40 failed",
+		"a UUID and a port":    "3f2a9c1e-7b4d-4e8a-9c2f-5d1e8b7a6c40:8080",
+		"a UUID and a time":    "3f2a9c1e-7b4d-4e8a-9c2f-5d1e8b7a6c40:12:30:45",
+		"a UUID, short hex":    "3f2a9c1e-7b4d-4e8a-9c2f-5d1e8b7a6c40:" + strings.Repeat("ab12", 7),
+		"a UUID and a word":    "3f2a9c1e-7b4d-4e8a-9c2f-5d1e8b7a6c40:" + strings.Repeat("deadbeef", 4),
+		"a UUID inside a word": "x3f2a9c1e-7b4d-4e8a-9c2f-5d1e8b7a6c40:" + strings.Repeat("0f1e2d3c", 4),
+		"a timestamp":          "2026-12-07T10:15:30Z",
+		"a fal model id":       "fal-ai/flux-pro/v1.1-ultra",
+		"fal_ prose":           "the fal_queue_status_endpoint_name page",
+		"fal_ and a short hex": "fal_sk_" + strings.Repeat("a1b2c3d4", 3) + ":" + strings.Repeat("9e8d", 4),
+		"fal_ in a word":       "xfal_sk_" + strings.Repeat("a1b2c3d4", 3) + ":" + strings.Repeat("9e8d7c6b", 4),
+		"a git range":          "3f2a9c1e7b4d4e8a9c2f5d1e8b7a6c40:0f1e2d3c4b5a69780f1e2d3c4b5a6978",
 	} {
 		if LooksLikeKey(text) {
 			t.Errorf("%s: taken for a key", name)
@@ -73,15 +95,19 @@ func TestLooksLikeKey(t *testing.T) {
 // its provider, read from its shape.
 func TestKeyInNamesItsProvider(t *testing.T) {
 	for text, want := range map[string]string{
-		"sk-proj-" + strings.Repeat("aB3xY9", 12):                    "openai",
-		"sk-" + strings.Repeat("Zq81nT3v", 6):                        "openai",
-		"sk-svcacct-" + strings.Repeat("Ab1_", 10):                   "openai",
-		"/img sk-or-v1-" + strings.Repeat("0123456789abcdef", 4):     "openrouter",
-		"key:AIza" + strings.Repeat("Xy7_-Qw", 5):                    "gemini",
-		"XAI_API_KEY=xai-" + strings.Repeat("Kq7vT2mW", 10):          "xai",
-		"DASHSCOPE_API_KEY=sk-sp-" + strings.Repeat("a1B2c3", 6):     "alibaba",
-		"ELEVENLABS_API_KEY=sk_" + strings.Repeat("0a1b2c3d4e5f", 4): "elevenlabs",
-		"sk-ant-api03-" + strings.Repeat("Ab1_", 10):                 "",
+		"sk-proj-" + strings.Repeat("aB3xY9", 12):                                               "openai",
+		"sk-" + strings.Repeat("Zq81nT3v", 6):                                                   "openai",
+		"sk-svcacct-" + strings.Repeat("Ab1_", 10):                                              "openai",
+		"/img sk-or-v1-" + strings.Repeat("0123456789abcdef", 4):                                "openrouter",
+		"key:AIza" + strings.Repeat("Xy7_-Qw", 5):                                               "gemini",
+		"XAI_API_KEY=xai-" + strings.Repeat("Kq7vT2mW", 10):                                     "xai",
+		"DASHSCOPE_API_KEY=sk-sp-" + strings.Repeat("a1B2c3", 6):                                "alibaba",
+		"ELEVENLABS_API_KEY=sk_" + strings.Repeat("0a1b2c3d4e5f", 4):                            "elevenlabs",
+		"FAL_KEY=3f2a9c1e-7b4d-4e8a-9c2f-5d1e8b7a6c40:" + strings.Repeat("0f1e2d3c4b5a6978", 2): "fal",
+		"FAL_KEY=fal_sk_" + strings.Repeat("a1b2c3d4", 3) + ":" + strings.Repeat("9e8d7c6b", 4): "fal",
+		// A word without a digit after the colon is passed by for the next.
+		"3f2a9c1e-7b4d-4e8a-9c2f-5d1e8b7a6c40:" + strings.Repeat("deadbeef", 4) + " sk-or-v1-" + strings.Repeat("0123456789abcdef", 4): "openrouter",
+		"sk-ant-api03-" + strings.Repeat("Ab1_", 10): "",
 		// The first key found names it.
 		"use sk-learn-pipeline-example, then AIza" + strings.Repeat("Xy7_-Qw", 5): "gemini",
 	} {

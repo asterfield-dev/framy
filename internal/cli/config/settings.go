@@ -33,7 +33,7 @@ var Keys = []Key{
 	{
 		Name: "pay", Default: agentapi.PayAuto,
 		Meaning: "who pays for a run that names no --pay",
-		Allowed: []string{agentapi.PayAuto, agentapi.PayFree, agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayAlibaba, agentapi.PayElevenLabs},
+		Allowed: []string{agentapi.PayAuto, agentapi.PayFree, agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayAlibaba, agentapi.PayElevenLabs, agentapi.PayFal},
 	},
 	{
 		Name: "out", Default: "./framy-out",

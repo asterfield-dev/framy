@@ -282,7 +282,7 @@ func TestConfig(t *testing.T) {
 	}
 
 	e := h.run("config", "set", "pay", "paypal").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
-	if allowed, _ := e["allowed"].([]any); len(allowed) != 8 || e["field"] != "pay" {
+	if allowed, _ := e["allowed"].([]any); len(allowed) != 9 || e["field"] != "pay" {
 		t.Errorf("error %v", e)
 	}
 	e = h.run("config", "set", "sheet_frames", "40").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)

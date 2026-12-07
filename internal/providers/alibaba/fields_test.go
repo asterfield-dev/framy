@@ -27,8 +27,8 @@ func TestEveryRunOfACardIsSent(t *testing.T) {
 				var fe *catalog.FieldError
 				switch {
 				case err != nil && errors.As(err, &fe) && fe.Field == "fast":
-					// Token Plan offers wan3.0-video without wan3.0-video-prime;
-					// Resolve refuses fast=true on alibaba as expected.
+					// fast=true runs only where the overlay joins
+					// alibaba:wan3.0-video-prime to Wan 3.0 Prime.
 					continue
 				case err != nil && n >= len(one) && errors.As(err, &fe):
 					continue

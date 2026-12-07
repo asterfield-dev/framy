@@ -38,6 +38,7 @@ import (
 	"github.com/asterfield-dev/framy/internal/price"
 	"github.com/asterfield-dev/framy/internal/providers/alibaba"
 	"github.com/asterfield-dev/framy/internal/providers/elevenlabs"
+	"github.com/asterfield-dev/framy/internal/providers/fal"
 	"github.com/asterfield-dev/framy/internal/providers/gemini"
 	"github.com/asterfield-dev/framy/internal/providers/openai"
 	"github.com/asterfield-dev/framy/internal/providers/openrouter"
@@ -199,6 +200,16 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		UserAgent: userAgent,
 		Key:       people.JobKeyAndRegion,
 	})
+	// fal.ai is an aggregator; a finished file is a link on its CDN that
+	// the Sink downloads through safehttp.
+	falAPI := fal.New(fal.Config{
+		QueueBase: cfg.FalQueueBase,
+		APIBase:   cfg.FalAPIBase,
+		UserAgent: userAgent,
+		Key:       people.JobKey,
+		Callbacks: falCallbacks(cfg.Hooks),
+		Log:       log.With("component", "fal"),
+	})
 	jobsCfg := jobs.Config{
 		Stack: cfg.Stack,
 		Providers: map[string]jobs.Provider{
@@ -220,8 +231,9 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 				},
 				Log: log,
 			})),
-			// Only a person's own key pays at OpenAI, Gemini, SpaceXSI and
-			// Alibaba Token Plan, never framy's: JobKey refuses a free run.
+			// Only a person's own key pays at OpenAI, Gemini, SpaceXSI,
+			// Alibaba Token Plan and fal.ai, never framy's: JobKey refuses a
+			// free run.
 			catalog.OpenAI: people.Track(openai.New(openai.Config{
 				UserAgent: userAgent,
 				Key:       people.JobKey,
@@ -230,6 +242,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 			catalog.XAI:        people.Track(xaiAPI),
 			catalog.Alibaba:    people.Track(alibabaAPI),
 			catalog.ElevenLabs: people.Track(elevenLabsAPI),
+			catalog.Fal:        people.Track(falAPI),
 		},
 		Log:       log.With("component", "jobs"),
 		StopGrace: cfg.JobsStopGrace,
@@ -1048,6 +1061,7 @@ func openKeys(ctx context.Context, cfg config.Config, store *db.Store, userAgent
 		KEK:            kek,
 		UserAgent:      userAgent,
 		OpenRouterBase: cfg.OpenRouterAPIBase,
+		FalBase:        cfg.FalAPIBase,
 		Listed:         listed,
 		Log:            log,
 	})
