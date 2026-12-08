@@ -331,10 +331,9 @@ func TestHappyHorsePicksItsModelByInputs(t *testing.T) {
 		want     string
 		media    []string
 	}{
-		{"text", map[string]any{"duration": 5, "resolution": "480p"}, nil, "happyhorse-1.1-t2v", nil},
-		{"first frame", map[string]any{"frame_images": []string{"first_frame"}}, []jobs.Input{img}, "happyhorse-1.1-i2v", []string{"first_frame"}},
-		{"first and last", map[string]any{"frame_images": []any{"first_frame", "last_frame"}}, []jobs.Input{img, img}, "happyhorse-1.1-i2v", []string{"first_frame", "last_frame"}},
-		{"references", map[string]any{"seed": 7}, []jobs.Input{img, img, img}, "happyhorse-1.1-r2v", []string{"reference_image", "reference_image", "reference_image"}},
+		{"text", map[string]any{"duration": 5, "resolution": "480p", "aspect_ratio": "16:9"}, nil, "happyhorse-1.1-t2v", nil},
+		{"first frame", map[string]any{"frame_images": []string{"first_frame"}, "aspect_ratio": "16:9"}, []jobs.Input{img}, "happyhorse-1.1-i2v", []string{"first_frame"}},
+		{"references", map[string]any{"seed": 7, "aspect_ratio": "9:16"}, []jobs.Input{img, img, img}, "happyhorse-1.1-r2v", []string{"reference_image", "reference_image", "reference_image"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -344,6 +343,14 @@ func TestHappyHorsePicksItsModelByInputs(t *testing.T) {
 			}
 			if c.body["model"] != tc.want || c.model != tc.want || c.path != videoPath {
 				t.Errorf("model = %v (%s), path %s, want %s", c.body["model"], c.model, c.path, tc.want)
+			}
+			params := c.body["parameters"].(map[string]any)
+			if tc.want == "happyhorse-1.1-i2v" {
+				if _, hasRatio := params["ratio"]; hasRatio {
+					t.Errorf("i2v sent ratio = %v, want omitted", params["ratio"])
+				}
+			} else if wantRatio, ok := tc.settings["aspect_ratio"]; ok && params["ratio"] != wantRatio {
+				t.Errorf("ratio = %v, want %v", params["ratio"], wantRatio)
 			}
 			var got []string
 			if m, ok := c.body["input"].(map[string]any)["media"].([]map[string]any); ok {
@@ -366,7 +373,7 @@ func TestHappyHorsePicksItsModelByInputs(t *testing.T) {
 		{"reference audio", nil, []jobs.Input{{ContentType: "audio/mpeg", URL: "https://r2.example/a.mp3"}}},
 		{"ten references", nil, slices.Repeat([]jobs.Input{img}, 10)},
 		{"two seconds", map[string]any{"duration": 2}, nil},
-		{"ratio", map[string]any{"aspect_ratio": "16:9"}, nil},
+		{"last frame", map[string]any{"frame_images": []any{"first_frame", "last_frame"}}, []jobs.Input{img, img}},
 	}
 	for _, tc := range refuse {
 		_, err := requestFor(jobs.Job{Kind: catalog.Video, OfferID: of.ID, Offer: of, Prompt: "a horse", Settings: tc.settings, Inputs: tc.inputs})

@@ -83,6 +83,26 @@ func (c *calc) prices(rows []catalog.Price) {
 			}
 			continue
 		}
+		// Per-mode fal.ai image price overrides where edit/vectorize/reference
+		// endpoints bill a different flat rate than text-to-image.
+		if k.billable == outputImage && k.unit == unitImage {
+			switch c.of.ID {
+			case "fal:bria/fibo-2":
+				if len(c.req.Images) > 0 {
+					chosen.CostUSD, hiRate = 0.04, 0.04
+				}
+			case "fal:ideogram/v4.6":
+				if len(c.req.Images) > 0 && c.setting("quality") == "high" {
+					chosen.CostUSD, hiRate = 0.22, 0.22
+				}
+			case "fal:ideogram/vector":
+				if len(c.req.Images) == 1 && strings.TrimSpace(c.req.Prompt) == "" {
+					chosen.CostUSD, hiRate = 0.10, 0.10
+				} else if len(c.req.Images) > 0 && c.setting("quality") == "high" {
+					chosen.CostUSD, hiRate = 0.32, 0.32
+				}
+			}
+		}
 		qLo, qHi, ok := c.quantity(k.billable, k.unit)
 		if !ok {
 			continue
@@ -184,12 +204,37 @@ func (c *calc) quantity(billable, unit string) (lo, hi float64, ok bool) {
 	refs := float64(len(c.req.Images))
 	switch billable + "/" + unit {
 	case outputImage + "/" + unitImage:
+		// Topaz Upscale Image and Bria Upscale Exact bill per started 24 MP of output.
+		if c.of.ID == "fal:topaz/upscale/image/precision" || c.of.ID == "fal:bria/upscale/image/exact" {
+			c.about()
+			if len(c.req.Images) > 0 && c.req.Images[0].Width > 0 && c.req.Images[0].Height > 0 {
+				fLo, fHi := c.factor()
+				inPx := float64(c.req.Images[0].Width * c.req.Images[0].Height)
+				tLo := math.Max(1, math.Ceil(inPx*fLo*fLo/24_000_000-1e-9))
+				tHi := math.Max(1, math.Ceil(inPx*fHi*fHi/24_000_000-1e-9))
+				return n * tLo, n * tHi, true
+			}
+		}
 		// A GIF is one picture, the sheet of its frames.
 		return n, n, true
 	case outputImage + "/" + unitRequest:
 		return 1, 1, true
 	case outputImage + "/" + unitMegapixel:
 		c.about()
+		if c.of.ID == "fal:kandinsky/image-sr/v2" && len(c.req.Images) > 0 && c.req.Images[0].Width > 0 && c.req.Images[0].Height > 0 {
+			fLo, fHi := c.factor()
+			im := c.req.Images[0]
+			outMP := func(f float64) float64 {
+				w, h := float64(im.Width)*f, float64(im.Height)*f
+				if hi := math.Max(w, h); hi > 8192 {
+					scale := 8192 / hi
+					w *= scale
+					h *= scale
+				}
+				return math.Max(1, math.Ceil(w*h/(1<<20)-1e-9))
+			}
+			return n * outMP(fLo), n * outMP(fHi), true
+		}
 		mp := c.outputPixels() / 1e6 * c.sheetCells()
 		return n * mp, n * mp, true
 	case outputImage + "/" + unitToken:
@@ -201,6 +246,10 @@ func (c *calc) quantity(billable, unit string) (lo, hi float64, ok bool) {
 		c.about()
 		return n * lo, n * hi, true
 	case inputImage + "/" + unitImage, inputReference + "/" + unitImage:
+		// fal Seedream 5.5 bills input reference images per output image n.
+		if c.of.ID == "fal:bytedance/seedream/v5.5" {
+			return refs * n, refs * n, true
+		}
 		return refs, refs, true
 	case inputReference + "/" + unitRequest:
 		if refs > 0 {
@@ -444,6 +493,8 @@ func toString(v any) string {
 	switch x := v.(type) {
 	case string:
 		return x
+	case bool:
+		return strconv.FormatBool(x)
 	case float64:
 		return strconv.FormatFloat(x, 'f', -1, 64)
 	case int:

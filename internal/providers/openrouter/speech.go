@@ -233,7 +233,8 @@ func speechRequest(j jobs.Job, now time.Time) (speechCall, error) {
 	}
 
 	model, only := of.ProviderModelID, routes
-	if r, ok := freeVoice(routes, now, sounds, pictures); ok {
+	voice, _ := fields["voice"].(string)
+	if r, ok := freeVoice(routes, now, sounds, pictures, voice); ok {
 		// The estimate showed the run free: it goes to the free id, on the
 		// one upstream that serves it.
 		model, only, call.free = r.Free.Model, []catalog.Route{r}, true
@@ -247,7 +248,7 @@ func speechRequest(j jobs.Job, now time.Time) (speechCall, error) {
 	}
 	// OpenRouter tries the cheapest route first, as the estimate assumes.
 	prefs := map[string]any{"sort": "price"}
-	if call.free || len(only) < len(of.Routes) {
+	if call.free || len(only) < len(of.Routes) || anyPinned(only) {
 		slugs := make([]string, len(only))
 		for i, r := range only {
 			slugs[i] = r.Provider
@@ -337,12 +338,25 @@ func speechFormat(offer, asked string, routes []catalog.Route) (string, []catalo
 	return "", nil, 0, refused("no route of %s makes a voice framy can keep: MP3, WAV, or raw PCM at a known rate", offer)
 }
 
-// freeVoice is the route whose free variant takes the run, by the estimate's
-// rule (price.FreeRoute): one whose variant takes the run's sounds and
-// pictures, if it has any, among the routes that take its settings.
-func freeVoice(routes []catalog.Route, now time.Time, sounds, pictures int) (catalog.Route, bool) {
+// anyPinned reports whether the overlay pinned any of these routes to a
+// subset of OpenRouter's upstreams, so provider.only must still be sent even
+// though the dropped routes are no longer in of.Routes.
+func anyPinned(routes []catalog.Route) bool {
 	for _, r := range routes {
-		if r.Free.Live(now) && (sounds == 0 || slices.Contains(r.Free.Inputs, "audio")) &&
+		if r.Pinned {
+			return true
+		}
+	}
+	return false
+}
+
+// freeVoice is the route whose free variant takes the run, by the estimate's
+// rule (price.FreeRoute): one whose variant takes the run's sounds, pictures
+// and voice, among the routes that take its settings.
+func freeVoice(routes []catalog.Route, now time.Time, sounds, pictures int, voice string) (catalog.Route, bool) {
+	for _, r := range routes {
+		if r.Free.Live(now) && r.Free.TakesVoice(voice) &&
+			(sounds == 0 || slices.Contains(r.Free.Inputs, "audio")) &&
 			(pictures == 0 || slices.Contains(r.Free.Inputs, "image")) {
 			return r, true
 		}

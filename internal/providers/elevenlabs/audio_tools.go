@@ -197,9 +197,9 @@ func dubPlan(j jobs.Job) (plan, error) {
 	err := settingsOf(j, nil, func(name string, v any) error {
 		switch name {
 		case languageSetting:
-			pl.target = text(v)
+			pl.target = elevenLang(text(v))
 		case "source_language":
-			source = text(v)
+			source = elevenLang(text(v))
 		case "cloning_strength":
 			n, _ := wholeNumber(v)
 			if n != defaultCloning {

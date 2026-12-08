@@ -328,6 +328,14 @@ type Route struct {
 	// Free is the same model on the same upstream at no price, where
 	// OpenRouter lists one: its ":free" id. A run it can take goes there.
 	Free *FreeVariant `json:"free,omitempty"`
+	// Pinned: the overlay's upstreams narrowed this OpenRouter offer to a
+	// subset of upstreams, so the adapter still pins provider.only even when
+	// every remaining route takes the request.
+	Pinned bool `json:"pinned,omitempty"`
+	// TextLimit is the offer's own character limit on a voice text, where a
+	// hand-written descriptor caps it below the model's (fal HeyGen Voice 1
+	// and Eleven v4 Turbo cap text at 5,000 characters).
+	TextLimit int `json:"text_limit,omitempty"`
 }
 
 // FreeVariant is an image or a voice model's ":free" id at OpenRouter: the
@@ -346,6 +354,19 @@ type FreeVariant struct {
 	// Until is OpenRouter's expiration_date, YYYY-MM-DD: from that day the
 	// id is gone. Empty when OpenRouter gave none.
 	Until string `json:"until,omitempty"`
+	// Voices are the voices the free variant speaks, where OpenRouter lists
+	// them on /models (heygen/heygen-voice-1-turbo:free lists 10 of the 24
+	// voices of its paid model). Empty when none are listed.
+	Voices []string `json:"voices,omitempty"`
+}
+
+// TakesVoice reports whether the free variant speaks with voice: any voice
+// when it publishes no list of its own or none was asked, else a listed one.
+func (f *FreeVariant) TakesVoice(voice string) bool {
+	if f == nil || len(f.Voices) == 0 || voice == "" {
+		return true
+	}
+	return slices.Contains(f.Voices, voice)
 }
 
 // Live reports whether the variant still runs at now.
@@ -779,6 +800,11 @@ func TextLimit(m Model, of Offer) int {
 	limit := SpeechTextCap
 	if sp := m.Traits.Speaking; sp != nil && sp.MaxChars > 0 {
 		limit = min(limit, sp.MaxChars)
+	}
+	for _, r := range of.Routes {
+		if r.TextLimit > 0 {
+			limit = min(limit, r.TextLimit)
+		}
 	}
 	return limit
 }

@@ -44,11 +44,28 @@ func defaults(of Offer, shape float64, chosen map[string]any) map[string]any {
 			// refuses a video with both, and an image needs only one.
 			continue
 		}
+		if name == "aspect_ratio" && of.ID == "openrouter:runway/aleph-2" {
+			// Aleph 2 keeps the source video's framing when aspect_ratio is
+			// omitted; sending one turns an edit into an outpaint.
+			continue
+		}
 		if len(p.Only) > 0 {
 			dependent = append(dependent, name)
 			continue
 		}
-		v, ok := defaultOf(of.Kind, name, p, shape)
+		var v any
+		var ok bool
+		if name == "aspect_ratio" && of.ID == "fal:lightricks/ltx-2.5/reframe" {
+			// Reframe changes a clip's orientation, so pick the opposite one
+			// rather than copying the source's own aspect ratio.
+			want := "9:16"
+			if shape > 0 && shape < 1 {
+				want = "16:9"
+			}
+			v, ok = find(p.Values, want)
+		} else {
+			v, ok = defaultOf(of.Kind, name, p, shape)
+		}
 		if ok && everyRouteTakes(of, name, v) {
 			out[name] = v
 		}

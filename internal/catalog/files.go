@@ -180,6 +180,7 @@ type descriptor struct {
 	Passthrough         []string          `yaml:"passthrough"`
 	Pricing             []descriptorPrice `yaml:"pricing"`
 	SKUs                map[string]string `yaml:"skus"`
+	TextLimit           int               `yaml:"text_limit"`
 }
 
 // descriptorPrice is a line of a descriptor's pricing: today's rate, and the
@@ -330,6 +331,9 @@ func (d descriptorFile) offers(file string) ([]Offer, error) {
 				return nil, fmt.Errorf("%s: model %s: sku %q needs a positive number, as OpenRouter writes one", file, m.ID, name)
 			}
 		}
+		if m.TextLimit < 0 {
+			return nil, fmt.Errorf("%s: model %s: text_limit cannot be negative", file, m.ID)
+		}
 		out = append(out, Offer{
 			ID:              OfferID(d.Provider, m.ID),
 			Provider:        d.Provider,
@@ -345,6 +349,7 @@ func (d descriptorFile) offers(file string) ([]Offer, error) {
 				Prices:      prices,
 				Schedule:    schedule,
 				SKUs:        m.SKUs,
+				TextLimit:   m.TextLimit,
 			}},
 		})
 	}

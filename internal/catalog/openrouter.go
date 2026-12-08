@@ -184,6 +184,14 @@ type orSpeechModality struct {
 	SupportedParameters map[string]Param `json:"supported_parameters"`
 }
 
+// speechIgnored are settings OpenRouter lists on speech endpoints that framy
+// never sends: stream_format (framy does not stream SSE audio) and
+// timestamp_granularities (framy discards timestamps).
+var speechIgnored = map[string]bool{
+	"stream_format":           true,
+	"timestamp_granularities": true,
+}
+
 // params are the settings of the speech output. OpenRouter calls a setting
 // it does not enumerate "unknown", as the instructions and Fish's voice ids:
 // a text, here.
@@ -194,6 +202,9 @@ func speechParams(out []orSpeechModality) map[string]Param {
 		}
 		params := make(map[string]Param, len(o.SupportedParameters))
 		for name, p := range o.SupportedParameters {
+			if speechIgnored[name] {
+				continue
+			}
 			if p.Type == "unknown" {
 				p = Param{Type: Text}
 			}
@@ -274,6 +285,9 @@ type orModel struct {
 		OutputModalities []string `json:"output_modalities"`
 	} `json:"architecture"`
 	ExpirationDate *string `json:"expiration_date"`
+	// SupportedVoices lists the voices a speech model or its ":free" variant
+	// speaks, where OpenRouter publishes them on /models.
+	SupportedVoices []string `json:"supported_voices"`
 	// Pricing is what /models lists, as decimal strings; read only for a
 	// ":free" id, whose price must be zero.
 	Pricing map[string]string `json:"pricing"`
@@ -829,7 +843,11 @@ func (s *OpenRouterSource) freeVariants(ctx context.Context, ids []string, meta 
 		if !ok || !fm.zeroPriced() {
 			continue
 		}
-		v := FreeVariant{Model: fm.ID, Inputs: slices.DeleteFunc(slices.Clone(fm.Architecture.InputModalities), func(k string) bool { return k == "text" })}
+		v := FreeVariant{
+			Model:  fm.ID,
+			Inputs: slices.DeleteFunc(slices.Clone(fm.Architecture.InputModalities), func(k string) bool { return k == "text" }),
+			Voices: slices.Clone(fm.SupportedVoices),
+		}
 		if until := expiration(fm.ExpirationDate); until != nil {
 			v.Until = until.Format(time.DateOnly)
 		}
@@ -877,7 +895,11 @@ func (s *OpenRouterSource) freeOnly(ctx context.Context, meta map[string]orModel
 		if _, unreadKind := skip[kind]; unreadKind || (kind != Image && kind != Speech) {
 			continue
 		}
-		v := FreeVariant{Model: id, Inputs: slices.DeleteFunc(slices.Clone(fm.Architecture.InputModalities), func(k string) bool { return k == "text" })}
+		v := FreeVariant{
+			Model:  id,
+			Inputs: slices.DeleteFunc(slices.Clone(fm.Architecture.InputModalities), func(k string) bool { return k == "text" }),
+			Voices: slices.Clone(fm.SupportedVoices),
+		}
 		if until := expiration(fm.ExpirationDate); until != nil {
 			v.Until = until.Format(time.DateOnly)
 		}

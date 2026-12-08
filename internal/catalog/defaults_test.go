@@ -133,6 +133,11 @@ func TestEveryOfferHasItsDefaults(t *testing.T) {
 				}
 			}
 			for _, name := range []string{"aspect_ratio", "duration"} {
+				if of.ID == "openrouter:runway/aleph-2" && name == "aspect_ratio" {
+					// Aleph 2 intentionally leaves aspect_ratio unset so edits
+					// keep the source framing instead of outpainting.
+					continue
+				}
 				if _, has := of.Params[name]; has {
 					if _, ok := d[name]; !ok && everyRouteHas(of, name) {
 						t.Errorf("%s has %s and no default", of.ID, name)

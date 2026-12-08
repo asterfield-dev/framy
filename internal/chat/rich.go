@@ -86,6 +86,11 @@ func listed(m catalog.Model, kind catalog.Kind, byID map[string]bool) bool {
 	if m.Kind != kind || vector(m) || len(m.Offers) == 0 {
 		return false
 	}
+	if kind == catalog.Image && !slices.ContainsFunc(m.Offers, func(of catalog.Offer) bool {
+		return len(of.InputModalities) == 0 || slices.Contains(of.InputModalities, "text")
+	}) {
+		return false
+	}
 	if m.Traits.FastOf != "" && byID[m.Traits.FastOf] {
 		return false
 	}
@@ -292,7 +297,12 @@ func keySettings(m catalog.Model, o catalog.Offer, current map[string]any, taken
 				types = append(types, name)
 			}
 		}
-		if len(types) > 0 {
+		// If more photos were given than the model has frame slots and it
+		// accepts them all as references (e.g. Vidu Q4 with 1 frame slot and
+		// 7 reference slots), leave frame_images unset so all go as references.
+		in := catalog.InputsOf(m, o)
+		allRefs := len(types) < taken && in.Images != nil && taken <= in.Images.Refs
+		if len(types) > 0 && !allRefs {
 			s[framesSetting] = types
 		}
 	}

@@ -104,11 +104,19 @@ type ttsSpec struct {
 
 var ttsModels = map[string]ttsSpec{
 	modelV4:       {rate: 0.00008, language: true, dialogue: true, tags: true, voiceSettings: []string{"stability", "similarity_boost"}},
-	modelV4Turbo:  {rate: 0.00004, language: true, dialogue: true, tags: true, voiceSettings: []string{"stability", "similarity_boost"}},
+	modelV4Turbo:  {rate: 0.00004, language: true, tags: true, voiceSettings: []string{"stability", "similarity_boost"}},
 	modelV3:       {rate: 0.00008, language: true, dialogue: true, tags: true, voiceSettings: []string{"stability"}},
 	modelFlashV25: {rate: 0.00004, language: true, voiceSettings: []string{"stability", "similarity_boost", "speed"}},
 	modelFlashV2:  {rate: 0.00004, voiceSettings: []string{"stability", "similarity_boost", "speed"}},
 	modelMultiV2:  {rate: 0.00008, voiceSettings: []string{"stability", "similarity_boost", "style", "use_speaker_boost", "speed"}},
+}
+
+// elevenLang maps BCP 47 language tags to the ISO 639-1 codes ElevenLabs expects.
+func elevenLang(code string) string {
+	if strings.EqualFold(code, "nb") {
+		return "no"
+	}
+	return code
 }
 
 // effectSettings are the settings that make audio_effects.
@@ -282,7 +290,7 @@ func ttsPlan(j jobs.Job, spec ttsSpec) (plan, error) {
 	pl := plan{op: opSpeak, model: of.ProviderModelID, outType: r.format.contentType, rate: spec.rate}
 	body := map[string]any{"model_id": of.ProviderModelID}
 	if r.language != "" {
-		body["language_code"] = r.language
+		body["language_code"] = elevenLang(r.language)
 	}
 	if r.seed != nil {
 		body["seed"] = *r.seed

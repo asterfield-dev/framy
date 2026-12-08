@@ -83,12 +83,17 @@ func TestEveryRunOfACardIsSent(t *testing.T) {
 // refusedPair: a pair of values a card cannot rule out and fal refuses,
 // which the adapter refuses before anything is sent (TestRunsFalWouldRefuseAreRefusedFirst).
 func refusedPair(pmid string, settings map[string]any) bool {
-	if pmid != "lightricks/ltx-2.5/fast" {
-		return false
+	switch pmid {
+	case "lightricks/ltx-2.5/fast":
+		d, _ := floatNumber(settings["duration"])
+		return d > 10 && (slices.Contains([]any{"2K", "4K"}, settings["resolution"]) ||
+			slices.ContainsFunc([]any{48.0, 50.0}, func(x any) bool { return sameValue(x, settings["fps"]) }))
+	case "topaz/upscale/video/precision":
+		m := settings["enhance_model"]
+		f, ok := floatNumber(settings["upscale_factor"])
+		return ok && f != 2 && (m == "proteus_natural" || m == "gaia_2")
 	}
-	d, _ := floatNumber(settings["duration"])
-	return d > 10 && (slices.Contains([]any{"2K", "4K"}, settings["resolution"]) ||
-		slices.ContainsFunc([]any{48.0, 50.0}, func(x any) bool { return sameValue(x, settings["fps"]) }))
+	return false
 }
 
 // TestTheTableNamesOnlyTheCardsSettings: a rename, a value map or an

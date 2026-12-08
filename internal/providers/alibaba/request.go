@@ -363,6 +363,10 @@ func videoRequest(j jobs.Job, model string) (call, error) {
 	}
 	if model == modelHappyHorse11 {
 		model = happyModel(len(frames), len(media)-len(frames))
+		if len(frames) > 0 {
+			// happyhorse-1.1-i2v takes its aspect ratio from the start frame.
+			delete(params, "ratio")
+		}
 	}
 	body := map[string]any{
 		"model":      model,

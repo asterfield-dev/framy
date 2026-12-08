@@ -19,9 +19,8 @@ import (
 var specs = map[string]offerSpec{
 	// ---- Pictures ----
 
-	"blackforestlabs/flux-3.1":      fluxImage("blackforestlabs/flux-3.1", 0.03, nil),
-	"blackforestlabs/flux-3.1/fast": fluxImage("blackforestlabs/flux-3.1/fast", 0.015, nil),
-	"blackforestlabs/flux-3":        fluxImage("blackforestlabs/flux-3", 0.048, map[string]any{"768": "768sq"}),
+	"blackforestlabs/flux-3.1": flux31Image(),
+	"blackforestlabs/flux-3":   fluxImage("blackforestlabs/flux-3", 0.048, map[string]any{"768": "768sq"}),
 	"google/nano-banana-2.1": {
 		Modes: map[mode]modeSpec{
 			T2I: {Endpoint: "google/nano-banana-2.1", UnitPrice: 1.0},
@@ -40,18 +39,11 @@ var specs = map[string]offerSpec{
 		},
 		ImageField: "image_urls",
 		Rename:     map[string]string{"aspect_ratio": "-", "resolution": "-", "n": "num_images"},
+		Fixed:      map[string]any{"watermark": false},
 		Adjust:     seedreamSize,
 	},
-	"microsoft/mai-image-2.7/flash": {
-		Modes: map[mode]modeSpec{
-			// The text-to-image endpoint has no auto size; the edit one
-			// takes the source's shape when the size is left out.
-			T2I: {Endpoint: "microsoft/mai-image-2.7/flash/text-to-image", UnitPrice: 1.0, AutoAspect: "square_hd"},
-			I2I: {Endpoint: "microsoft/mai-image-2.7/flash/edit", UnitPrice: 1.0, AutoAspect: "-"},
-		},
-		ImageField: "image_urls",
-		ImageSize:  imageSizes,
-	},
+	"microsoft/mai-image-2.7":       maiImage("microsoft/mai-image-2.7"),
+	"microsoft/mai-image-2.7/flash": maiImage("microsoft/mai-image-2.7/flash"),
 	"xai/grok-imagine-image/v2.0": {
 		Modes: map[mode]modeSpec{
 			T2I: {Endpoint: "xai/grok-imagine-image/v2.0/text-to-image", UnitPrice: 0.01},
@@ -60,6 +52,22 @@ var specs = map[string]offerSpec{
 		ImageField: "image_urls",
 		ResLower:   true,
 		Rename:     map[string]string{"n": "num_images"},
+	},
+	"fal-ai/recraft/v4.1": {
+		Modes:     map[mode]modeSpec{T2I: {Endpoint: "fal-ai/recraft/v4.1/text-to-image", UnitPrice: 0.035}},
+		ImageSize: imageSizes,
+	},
+	"fal-ai/recraft/v4.1/pro": {
+		Modes:     map[mode]modeSpec{T2I: {Endpoint: "fal-ai/recraft/v4.1/pro/text-to-image", UnitPrice: 0.21}},
+		ImageSize: imageSizes,
+	},
+	"fal-ai/recraft/v4.1/vector": {
+		Modes:     map[mode]modeSpec{T2I: {Endpoint: "fal-ai/recraft/v4.1/text-to-vector", UnitPrice: 0.08}},
+		ImageSize: imageSizes,
+	},
+	"fal-ai/recraft/v4.1/pro/vector": {
+		Modes:     map[mode]modeSpec{T2I: {Endpoint: "fal-ai/recraft/v4.1/pro/text-to-vector", UnitPrice: 0.3}},
+		ImageSize: imageSizes,
 	},
 	"recraft/v4.1/flash/v2": {
 		Modes:     map[mode]modeSpec{T2I: {Endpoint: "recraft/v4.1/flash/v2/text-to-image", UnitPrice: 0.007}},
@@ -156,6 +164,7 @@ var specs = map[string]offerSpec{
 		Values: map[string]map[string]any{"resolution": {
 			"auto": "auto", "1K": "auto_1K", "1.5K": "auto_1.5K", "2K": "auto_2K",
 		}},
+		Fixed:         map[string]any{"watermark": false},
 		IncludeLayers: true,
 	},
 
@@ -171,11 +180,14 @@ var specs = map[string]offerSpec{
 	"alibaba/wan-3.0-prime":          wan("alibaba/wan-3.0-prime", 0.05, true),
 	"kling/v4": {
 		Modes: map[mode]modeSpec{
-			T2V: {Endpoint: "kling/v4/text-to-video", UnitPrice: 0.157},
-			I2V: {Endpoint: "kling/v4/image-to-video", UnitPrice: 0.157, Omit: []string{"aspect_ratio"}},
+			T2V:   {Endpoint: "kling/v4/text-to-video", UnitPrice: 0.157, AutoAspect: "-", Omit: []string{"keep_audio"}},
+			I2V:   {Endpoint: "kling/v4/image-to-video", UnitPrice: 0.157, Omit: []string{"aspect_ratio", "keep_audio"}},
+			Ref2V: {Endpoint: "kling/v4/reference-to-video", UnitPrice: 0.157},
 		},
 		StartFrameField: "start_image_url",
 		EndFrameField:   "end_image_url",
+		RefImageField:   "image_urls",
+		RefVideoField:   "video_urls",
 		ResLower:        true,
 	},
 	"kling/v4/flash": {
@@ -327,12 +339,13 @@ var specs = map[string]offerSpec{
 				"theia_fine_tune_fidelity": "Theia Fine Tune Fidelity",
 			},
 		},
+		Adjust: topazVideoAdjust,
 	},
 	"bytedance/seedance-2.5/us":    seedance("bytedance/seedance-2.5/us", 0.0214),
 	"bytedance/seedance-2.5/flash": seedance("bytedance/seedance-2.5/flash", 0.014),
-	"fal-ai/veo3.1":                veo("fal-ai/veo3.1", 0.4),
-	"fal-ai/veo3.1/fast":           veo("fal-ai/veo3.1/fast", 0.15),
-	"fal-ai/veo3.1/lite":           veo("fal-ai/veo3.1/lite", 0.05),
+	"fal-ai/veo3.1":                veo("fal-ai/veo3.1", 0.4, true),
+	"fal-ai/veo3.1/fast":           veo("fal-ai/veo3.1/fast", 0.15, true),
+	"fal-ai/veo3.1/lite":           veo("fal-ai/veo3.1/lite", 0.05, false),
 	"xai/grok-imagine-video/v1.5": {
 		Modes: map[mode]modeSpec{
 			T2V:   {Endpoint: "xai/grok-imagine-video/v1.5/text-to-video", UnitPrice: 0.01},
@@ -365,10 +378,14 @@ var specs = map[string]offerSpec{
 	},
 	"heygen/heygen-video": {
 		Modes: map[mode]modeSpec{
-			T2V: {Endpoint: "heygen/heygen-video/text-to-video", UnitPrice: 0.02},
-			I2V: {Endpoint: "heygen/heygen-video/image-to-video", UnitPrice: 0.02, Omit: []string{"aspect_ratio"}},
+			T2V:   {Endpoint: "heygen/heygen-video/text-to-video", UnitPrice: 0.02, AutoAspect: "16:9"},
+			I2V:   {Endpoint: "heygen/heygen-video/image-to-video", UnitPrice: 0.02, Omit: []string{"aspect_ratio"}},
+			Ref2V: {Endpoint: "heygen/heygen-video/reference-to-video", UnitPrice: 0.02, AutoAspect: "adaptive"},
 		},
 		StartFrameField: "image_url",
+		RefImageField:   "reference_image_urls",
+		RefVideoField:   "reference_video_urls",
+		RefAudioField:   "reference_audio_urls",
 		ResLower:        true,
 		Rename:          map[string]string{"prompt_expansion_mode": "prompt_enhancement"},
 	},
@@ -389,12 +406,8 @@ var specs = map[string]offerSpec{
 		Rename:        map[string]string{"response_format": "output_format"},
 		Values:        map[string]map[string]any{"response_format": {"opus": "ogg_opus"}},
 	},
-	"elevenlabs/tts/eleven-v4-turbo": {
-		Modes:       map[mode]modeSpec{TTS: {Endpoint: "elevenlabs/tts/eleven-v4-turbo", UnitPrice: 0.04}},
-		PromptField: "text",
-		Rename:      map[string]string{"language": "language_code", "response_format": "output_format"},
-		Values:      map[string]map[string]any{"response_format": {"mp3": "mp3_44100_128", "opus": "opus_48000_128"}},
-	},
+	"elevenlabs/tts/eleven-v4":         elevenTTS("elevenlabs/tts/eleven-v4", 0.08),
+	"elevenlabs/tts/eleven-v4-turbo":   elevenTTS("elevenlabs/tts/eleven-v4-turbo", 0.04),
 	"google/gemini-3.8-flash-tts":      geminiVoice("google/gemini-3.8-flash-tts", 0.045),
 	"google/gemini-3.8-flash-lite-tts": geminiVoice("google/gemini-3.8-flash-lite-tts", 0.03),
 	"heygen/heygen-voice":              heygenVoice("heygen/heygen-voice", 0.03),
@@ -413,6 +426,26 @@ func withAuto(sizes map[string]any) map[string]any {
 		out[k] = v
 	}
 	return out
+}
+
+func flux31Image() offerSpec {
+	s := fluxImage("blackforestlabs/flux-3.1", 0.03, nil)
+	s.Rename["quality"] = "-"
+	s.ExtraPrices = map[string]float64{
+		"blackforestlabs/flux-3.1/fast/text-to-image": 0.015,
+		"blackforestlabs/flux-3.1/fast/edit-image":    0.015,
+	}
+	s.Adjust = func(r *request) error {
+		if q := r.setting("quality"); q == "" || q == "low" {
+			if r.mode == I2I {
+				r.endpoint = "blackforestlabs/flux-3.1/fast/edit-image"
+			} else {
+				r.endpoint = "blackforestlabs/flux-3.1/fast/text-to-image"
+			}
+		}
+		return nil
+	}
+	return s
 }
 
 func fluxImage(app string, unit float64, res map[string]any) offerSpec {
@@ -514,9 +547,9 @@ func hailuo(app string, unit, refUnit float64) offerSpec {
 func seedance(app string, unit float64) offerSpec {
 	return offerSpec{
 		Modes: map[mode]modeSpec{
-			T2V: {Endpoint: app + "/text-to-video", UnitPrice: unit, Omit: []string{"seed"}},
+			T2V: {Endpoint: app + "/text-to-video", UnitPrice: unit},
 			// The frame gives the shape.
-			I2V: {Endpoint: app + "/image-to-video", UnitPrice: unit, Omit: []string{"aspect_ratio", "seed"},
+			I2V: {Endpoint: app + "/image-to-video", UnitPrice: unit, Omit: []string{"aspect_ratio"},
 				Fixed: map[string]any{"aspect_ratio": "auto"}},
 			Ref2V: {Endpoint: app + "/reference-to-video", UnitPrice: unit, Fixed: map[string]any{"task": "reference"}},
 		},
@@ -532,16 +565,70 @@ func seedance(app string, unit float64) offerSpec {
 	}
 }
 
-func veo(app string, unit float64) offerSpec {
+func maiImage(app string) offerSpec {
 	return offerSpec{
 		Modes: map[mode]modeSpec{
-			T2V: {Endpoint: app, UnitPrice: unit, AutoAspect: "16:9"},
-			I2V: {Endpoint: app + "/image-to-video", UnitPrice: unit},
+			// The text-to-image endpoint has no auto size; the edit one
+			// takes the source's shape when the size is left out.
+			T2I: {Endpoint: app + "/text-to-image", UnitPrice: 1.0, AutoAspect: "square_hd"},
+			I2I: {Endpoint: app + "/edit", UnitPrice: 1.0, AutoAspect: "-"},
 		},
+		ImageField: "image_urls",
+		ImageSize:  imageSizes,
+	}
+}
+
+func elevenTTS(endpoint string, unit float64) offerSpec {
+	return offerSpec{
+		Modes:       map[mode]modeSpec{TTS: {Endpoint: endpoint, UnitPrice: unit}},
+		PromptField: "text",
+		Rename:      map[string]string{"language": "language_code", "response_format": "output_format"},
+		Values: map[string]map[string]any{
+			"language":        {"nb": "no"},
+			"response_format": {"mp3": "mp3_44100_128", "opus": "opus_48000_128"},
+		},
+	}
+}
+
+func veo(app string, unit float64, hasRef bool) offerSpec {
+	modes := map[mode]modeSpec{
+		T2V: {Endpoint: app, UnitPrice: unit, AutoAspect: "16:9"},
+		I2V: {Endpoint: app + "/image-to-video", UnitPrice: unit},
+	}
+	if hasRef {
+		modes[Ref2V] = map[bool]modeSpec{true: {
+			Endpoint: app + "/reference-to-video", UnitPrice: unit, AutoAspect: "16:9",
+			Omit: []string{"negative_prompt", "seed"},
+		}}[true]
+	}
+	flf := app + "/first-last-frame-to-video"
+	s := offerSpec{
+		Modes:           modes,
 		StartFrameField: "image_url",
+		EndFrameField:   "end_image_url",
 		ResLower:        true,
 		DurationUnit:    "s",
+		ExtraPrices:     map[string]float64{flf: unit},
+		Adjust: func(r *request) error {
+			if r.mode == I2V && r.body["end_image_url"] != nil {
+				r.endpoint = flf
+				r.body["first_frame_url"] = r.body["image_url"]
+				r.body["last_frame_url"] = r.body["end_image_url"]
+				delete(r.body, "image_url")
+				delete(r.body, "end_image_url")
+			}
+			if r.mode == Ref2V {
+				if d := r.setting("duration"); d != "" && d != "8" {
+					return refused("%s makes 8 s videos from reference images, not %s s", r.of.ID, d)
+				}
+			}
+			return nil
+		},
 	}
+	if hasRef {
+		s.RefImageField = "image_urls"
+	}
+	return s
 }
 
 func geminiVoice(endpoint string, unit float64) offerSpec {
@@ -551,13 +638,27 @@ func geminiVoice(endpoint string, unit float64) offerSpec {
 	}
 }
 
+// heygenVoiceNames maps framy's lowercase HeyGen voice ids (matching OpenRouter
+// and the sample store) to the Title Case strings fal.ai's endpoints expect.
+var heygenVoiceNames = map[string]any{
+	"jonah": "Jonah", "nadine": "Nadine", "tabitha": "Tabitha", "bram": "Bram",
+	"gareth": "Gareth", "noelle": "Noelle", "meredith": "Meredith", "sabrina": "Sabrina",
+	"lucian": "Lucian", "weston": "Weston", "vincent": "Vincent", "soren": "Soren",
+	"elowen": "Elowen", "jocelyn": "Jocelyn", "marielle": "Marielle", "corinne": "Corinne",
+	"kieran": "Kieran", "hugh": "Hugh", "ewan": "Ewan", "iona": "Iona",
+	"cecily": "Cecily", "simon": "Simon", "felicity": "Felicity", "rory": "Rory",
+}
+
 func heygenVoice(endpoint string, unit float64) offerSpec {
 	return offerSpec{
 		Modes:         map[mode]modeSpec{TTS: {Endpoint: endpoint, UnitPrice: unit}},
 		PromptField:   "text",
 		RefAudioField: "reference_audio_url",
-		// fal writes Filipino as tl.
-		Values: map[string]map[string]any{"language": {"fil": "tl"}},
+		// fal writes Filipino as tl and HeyGen voices in Title Case.
+		Values: map[string]map[string]any{
+			"language": {"fil": "tl"},
+			"voice":    heygenVoiceNames,
+		},
 		Adjust: func(r *request) error {
 			if r.body["reference_audio_url"] != nil {
 				// The recording is the voice.
@@ -633,11 +734,27 @@ func gptSize(r *request) error {
 }
 
 // ideogramEdit: a high precision edit keeps the source's pixels, so its
-// size and background, and the endpoint takes neither.
+// size and background, and the endpoint takes neither. "auto" background is
+// omitted so Ideogram chooses.
 func ideogramEdit(r *request) error {
+	if r.setting("background") == "auto" {
+		delete(r.body, "background")
+	}
 	if r.mode == I2I && r.setting("edit_precision") == "high" {
 		delete(r.body, "image_size")
 		delete(r.body, "background")
+	}
+	return nil
+}
+
+// topazVideoAdjust: Proteus Natural and Gaia 2 only run at 2x upscale.
+func topazVideoAdjust(r *request) error {
+	m := r.setting("enhance_model")
+	if m != "proteus_natural" && m != "gaia_2" {
+		return nil
+	}
+	if f, ok := floatNumber(r.settings["upscale_factor"]); ok && f != 2 {
+		return refused("%s with %s only supports 2x upscale, not %gx", r.of.ID, m, f)
 	}
 	return nil
 }

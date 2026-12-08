@@ -111,7 +111,14 @@ func outcomeOf(data []byte, spec offerSpec, kind catalog.Kind) jobs.Outcome {
 	}
 	var o jobs.Outcome
 	var lost []error
+	seenURL := map[string]bool{}
 	for i, f := range files {
+		if u := strings.TrimSpace(f.URL); u != "" {
+			if seenURL[u] {
+				continue
+			}
+			seenURL[u] = true
+		}
 		res, err := resultOf(f, want)
 		if err != nil {
 			lost = append(lost, fmt.Errorf("file %d: %w", i+1, err))
@@ -172,7 +179,7 @@ func contentType(given, linkPath, want string) string {
 }
 
 var byExtension = map[string]string{
-	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
+	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".svg": "image/svg+xml",
 	".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime",
 	".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".flac": "audio/flac", ".m4a": "audio/mp4",
 }

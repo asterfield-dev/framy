@@ -188,7 +188,6 @@ One vocabulary for every model **(owner)**: one name means one thing everywhere,
 | `camera_motion` | `--camera-motion` | A camera movement preset, such as `dolly_in` or `pan_right` (fal.ai) | `camera_motion` |
 | `enable_thinking` | `--enable-thinking` | Let the model reason before it makes the video (fal.ai) | `enable_thinking` |
 | `auto_fix` | `--auto-fix` | Let the provider rewrite a prompt its content or validation checks refuse (fal.ai) | `auto_fix` |
-| `draft` | `--draft` | A fast 480p draft instead of the full resolution (fal.ai) | `draft` |
 | `codec` | `--codec` | The video codec: `auto`, `h264` or `h265` (fal.ai) | `codec` |
 | `bitrate_mode` | `--bitrate-mode` | The video's bitrate: `standard` or `high` (fal.ai) | `bitrate_mode` |
 | `keep_audio` | `--keep-audio` | Keep the sound of the source or reference video instead of making new sound (fal.ai) | `keep_audio` |
@@ -197,11 +196,8 @@ One vocabulary for every model **(owner)**: one name means one thing everywhere,
 | `system_prompt` | `--system-prompt` | A system instruction that steers the model's style across the request (fal.ai) | `system_prompt` |
 | `art_style` | `--art-style` | A style preset for the picture or the video (fal.ai) | `art_style` |
 | `return_last_frame` | `--return-last-frame` | Return the video's last frame as a picture besides the video (fal.ai) | `return_last_frame` |
-| `watermark` | `--watermark` | Whether the provider puts its visible watermark on the picture (fal.ai) | `watermark` |
-| `enable_text_recognition` | `--enable-text-recognition` | Read the text of separated text layers into their metadata (fal.ai) | `enable_text_recognition` |
 | `prompt_expansion` | `--prompt-expansion` | How much the model rewrites the prompt before it makes the video (fal.ai) | `prompt_expansion_mode` |
 | `multi_clip` | `--multi-clip` | Several clips with cuts of the camera in one video (fal.ai) | `multi_clip` |
-| `shot_type` | `--shot-type` | `customize` follows the prompt's shots, `intelligent` plans them (fal.ai) | `shot_type` |
 | `extend_output` | `--extend-output` | `extended` returns the clip with the new footage, `continuation` only the new part (fal.ai) | `extend_output` |
 | `steps` | `--steps` | How many denoising steps the model takes (fal.ai) | `num_inference_steps` |
 | `image_creativity` | `--image-creativity` | How much detail an upscaler may invent, 0 (faithful) to 8 (creative) (fal.ai) | `image_creativity` |

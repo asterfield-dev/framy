@@ -392,7 +392,7 @@ func TestARunFalCannotTakeIsRefusedBeforeTheKeyIsAskedFor(t *testing.T) {
 		}(),
 		"a last frame alone":           wanJob(map[string]any{"frame_images": []any{"last_frame"}}, picture),
 		"more frames than files":       wanJob(map[string]any{"frame_images": []any{"first_frame", "last_frame"}}, picture),
-		"references to a frames model": job("kling/v4", catalog.Video, nil, nil, picture),
+		"references to a frames model": job("lightricks/ltx-2.5/pro", catalog.Video, nil, nil, picture),
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := p.Submit(context.Background(), j)

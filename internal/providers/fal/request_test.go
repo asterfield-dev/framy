@@ -33,10 +33,22 @@ func TestTheTableHasEveryOfferAndEndpoint(t *testing.T) {
 				t.Errorf("%s: the price of %s reads %v", id, ms.Endpoint, u)
 			}
 		}
+		for ep, p := range s.ExtraPrices {
+			if !validEndpoint(ep) {
+				t.Errorf("%s (extra): %q is not an endpoint id", id, ep)
+			}
+			if p <= 0 {
+				t.Errorf("%s (extra): %s has no price per unit", id, ep)
+			}
+			endpoints[ep] = id + " extra"
+			if u, ok := s.unitPrice(ep); !ok || u != p {
+				t.Errorf("%s: the price of %s reads %v", id, ep, u)
+			}
+		}
 	}
-	// As of 7 December 2026: 66 offers on 115 endpoints.
-	if len(specs) != 66 || len(endpoints) != 115 {
-		t.Errorf("%d offers on %d endpoints, want 66 on 115", len(specs), len(endpoints))
+	// As of 8 December 2026: 71 offers on 129 endpoints.
+	if len(specs) != 71 || len(endpoints) != 129 {
+		t.Errorf("%d offers on %d endpoints, want 71 on 129", len(specs), len(endpoints))
 	}
 }
 
@@ -103,13 +115,14 @@ var (
 func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 	for _, c := range []tcase{
 		// Pictures.
-		{name: "FLUX 3.1 lowers its resolution and expands its prompt", pmid: "blackforestlabs/flux-3.1", kind: catalog.Image,
-			settings: map[string]any{"resolution": "2K", "enhance_prompt": true, "aspect_ratio": "16:9", "output_format": "png"},
+		{name: "FLUX 3.1 high quality lowers its resolution and expands its prompt", pmid: "blackforestlabs/flux-3.1", kind: catalog.Image,
+			settings: map[string]any{"resolution": "2K", "quality": "high", "enhance_prompt": true, "aspect_ratio": "16:9", "output_format": "png"},
 			endpoint: "blackforestlabs/flux-3.1/text-to-image",
-			want:     map[string]any{"resolution": "2k", "enable_prompt_expansion": true, "aspect_ratio": "16:9", "output_format": "png", "enhance_prompt": absent}},
-		{name: "FLUX 3.1 Fast edits a list of pictures", pmid: "blackforestlabs/flux-3.1/fast", kind: catalog.Image,
-			inputs: []jobs.Input{picture, picture2}, endpoint: "blackforestlabs/flux-3.1/fast/edit-image",
-			want: map[string]any{"image_urls": []string{picture.URL, picture2.URL}}},
+			want:     map[string]any{"resolution": "2k", "enable_prompt_expansion": true, "aspect_ratio": "16:9", "output_format": "png", "enhance_prompt": absent, "quality": absent}},
+		{name: "FLUX 3.1 low quality routes to Fast and edits a list of pictures", pmid: "blackforestlabs/flux-3.1", kind: catalog.Image,
+			settings: map[string]any{"quality": "low"},
+			inputs:   []jobs.Input{picture, picture2}, endpoint: "blackforestlabs/flux-3.1/fast/edit-image",
+			want: map[string]any{"image_urls": []string{picture.URL, picture2.URL}, "quality": absent}},
 		{name: "FLUX 3 writes 768 as 768sq", pmid: "blackforestlabs/flux-3", kind: catalog.Image,
 			settings: map[string]any{"resolution": "768"}, endpoint: "blackforestlabs/flux-3/text-to-image",
 			want: map[string]any{"resolution": "768sq"}},
@@ -133,7 +146,7 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 			inputs:   []jobs.Input{picture}, endpoint: "openai/gpt-image-2.6/sunburst/edit",
 			want: map[string]any{"output_format": "gif", "background": absent, "frame_count": 9, "frame_duration_ms": 200}},
 		{name: "Seedream sizes auto by its resolution", pmid: "bytedance/seedream/v5.5", kind: catalog.Image,
-			settings: map[string]any{"aspect_ratio": "auto", "resolution": "1.5K", "watermark": false, "n": float64(2)},
+			settings: map[string]any{"aspect_ratio": "auto", "resolution": "1.5K", "n": float64(2)},
 			endpoint: "bytedance/seedream/v5.5/text-to-image",
 			want:     map[string]any{"image_size": "auto_1.5K", "aspect_ratio": absent, "resolution": absent, "watermark": false, "num_images": 2}},
 		{name: "Seedream sizes an aspect ratio in pixels", pmid: "bytedance/seedream/v5.5", kind: catalog.Image,
@@ -208,9 +221,9 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 			inputs:   []jobs.Input{picture}, endpoint: "topaz/upscale/image/precision",
 			want: map[string]any{"model": "High Fidelity V3", "subject_detection": "Foreground", "face_enhancement": false, "enhance_model": absent}},
 		{name: "Layerize sizes by resolution and counts its layers", pmid: "bytedance/seedream/v5.5/layerize", kind: catalog.Image, prompt: str(""),
-			settings: map[string]any{"resolution": "1.5K", "max_layers": float64(30), "enable_text_recognition": true},
+			settings: map[string]any{"resolution": "1.5K", "max_layers": float64(30)},
 			inputs:   []jobs.Input{picture}, endpoint: "bytedance/seedream/v5.5/layerize",
-			want: map[string]any{"image_size": "auto_1.5K", "max_images": 30, "enable_text_recognition": true, "image_url": picture.URL, "prompt": absent}},
+			want: map[string]any{"image_size": "auto_1.5K", "max_images": 30, "watermark": false, "image_url": picture.URL, "prompt": absent}},
 
 		// Videos.
 		{name: "Happy Wan calls auto adaptive and audio audio", pmid: "alibaba/happy-wan", kind: catalog.Video,
@@ -249,8 +262,8 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 			inputs:   []jobs.Input{picture}, endpoint: "kling/v4/flash/image-to-video",
 			want: map[string]any{"aspect_ratio": absent, "keep_audio": absent, "start_image_url": picture.URL}},
 		{name: "Kling O3 4K writes its length as text", pmid: "fal-ai/kling-video/o3/4k", kind: catalog.Video,
-			settings: map[string]any{"duration": float64(5), "shot_type": "intelligent", "generate_audio": true}, endpoint: "fal-ai/kling-video/o3/4k/text-to-video",
-			want: map[string]any{"duration": "5", "shot_type": "intelligent", "generate_audio": true}},
+			settings: map[string]any{"duration": float64(5), "generate_audio": true}, endpoint: "fal-ai/kling-video/o3/4k/text-to-video",
+			want: map[string]any{"duration": "5", "generate_audio": true}},
 		{name: "Kling O3 4K frames go in image_url", pmid: "fal-ai/kling-video/o3/4k", kind: catalog.Video,
 			settings: map[string]any{"aspect_ratio": "1:1", "frame_images": frames("first_frame", "last_frame")}, inputs: []jobs.Input{picture, picture2},
 			endpoint: "fal-ai/kling-video/o3/4k/image-to-video",
@@ -358,20 +371,20 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 		{name: "Topaz Video's h265 is no H264 flag", pmid: "topaz/upscale/video/precision", kind: catalog.Video,
 			settings: map[string]any{"codec": "h265"}, inputs: []jobs.Input{clip}, endpoint: "topaz/upscale/video/precision",
 			want: map[string]any{"H264_output": false}},
-		{name: "Seedance from words writes length as text and leaves the seed out", pmid: "bytedance/seedance-2.5/us", kind: catalog.Video,
-			settings: map[string]any{"duration": float64(8), "resolution": "4K", "codec": "h265", "bitrate_mode": "high", "draft": true,
-				"output_format": "mov", "return_last_frame": true, "seed": float64(9)},
+		{name: "Seedance from words writes length as text", pmid: "bytedance/seedance-2.5/us", kind: catalog.Video,
+			settings: map[string]any{"duration": float64(8), "resolution": "4K", "codec": "h265", "bitrate_mode": "high",
+				"output_format": "mov", "return_last_frame": true},
 			endpoint: "bytedance/seedance-2.5/us/text-to-video",
-			want: map[string]any{"duration": "8", "resolution": "4k", "codec": "H265", "bitrate_mode": "high", "draft": true,
-				"output_format": "mov", "return_last_frame": true, "seed": absent, "task": absent}},
+			want: map[string]any{"duration": "8", "resolution": "4k", "codec": "H265", "bitrate_mode": "high",
+				"output_format": "mov", "return_last_frame": true, "task": absent}},
 		{name: "Seedance from frames takes the frame's shape", pmid: "bytedance/seedance-2.5/flash", kind: catalog.Video,
-			settings: map[string]any{"aspect_ratio": "16:9", "codec": "auto", "seed": float64(9), "frame_images": frames("first_frame", "last_frame")},
+			settings: map[string]any{"aspect_ratio": "16:9", "codec": "auto", "frame_images": frames("first_frame", "last_frame")},
 			inputs:   []jobs.Input{picture, picture2}, endpoint: "bytedance/seedance-2.5/flash/image-to-video",
-			want: map[string]any{"aspect_ratio": "auto", "codec": "auto", "seed": absent, "image_url": picture.URL, "end_image_url": picture2.URL}},
-		{name: "Seedance from references keeps its seed", pmid: "bytedance/seedance-2.5/flash", kind: catalog.Video,
-			settings: map[string]any{"seed": float64(9), "codec": "h264"}, inputs: []jobs.Input{picture},
+			want: map[string]any{"aspect_ratio": "auto", "codec": "auto", "image_url": picture.URL, "end_image_url": picture2.URL}},
+		{name: "Seedance from references", pmid: "bytedance/seedance-2.5/flash", kind: catalog.Video,
+			settings: map[string]any{"codec": "h264"}, inputs: []jobs.Input{picture},
 			endpoint: "bytedance/seedance-2.5/flash/reference-to-video",
-			want:     map[string]any{"seed": 9, "task": "reference", "codec": "H264", "image_urls": []string{picture.URL}}},
+			want:     map[string]any{"task": "reference", "codec": "H264", "image_urls": []string{picture.URL}}},
 		{name: "Veo writes its length in seconds and 16:9 for auto", pmid: "fal-ai/veo3.1", kind: catalog.Video,
 			settings: map[string]any{"duration": float64(4), "aspect_ratio": "auto", "resolution": "4K", "auto_fix": false, "negative_prompt": "rain"},
 			endpoint: "fal-ai/veo3.1",

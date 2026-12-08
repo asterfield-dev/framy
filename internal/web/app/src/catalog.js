@@ -144,18 +144,18 @@ export const SHOWN = ["output_format", "frame_count", "frame_duration_ms", "aspe
   "enhance_prompt", "guidance_scale", "audio_guidance_scale",
   // fal.ai's: how hard a model thinks, the picture of the video (HDR, frames a second, the camera, a style),
   // the file it is kept in, what an edit keeps, and an upscaler's model and how far it invents.
-  "reasoning_level", "hdr", "fps", "camera_motion", "art_style", "enable_thinking", "auto_fix", "draft", "codec", "bitrate_mode", "keep_audio",
-  "edit_precision", "effect_strength", "system_prompt", "return_last_frame", "watermark", "enable_text_recognition", "prompt_expansion_mode",
-  "multi_clip", "shot_type", "extend_output", "num_inference_steps", "image_creativity", "shape_stacking", "preserve_alpha", "input_sharpness",
+  "reasoning_level", "hdr", "fps", "camera_motion", "art_style", "enable_thinking", "auto_fix", "codec", "bitrate_mode", "keep_audio",
+  "edit_precision", "effect_strength", "system_prompt", "return_last_frame", "prompt_expansion_mode",
+  "multi_clip", "extend_output", "num_inference_steps", "image_creativity", "shape_stacking", "preserve_alpha", "input_sharpness",
   "max_layers", "enhance_model", "face_enhancement", "subject_detection", "pitch", "volume", "expressiveness_boost"];
 export const SECONDARY = new Set(["background", "thinking_level", "thinking_mode", "complexity", "google_search", "image_search", "creativity", "negative_prompt", "negativePrompt", "seed",
   "response_format", "speed", "instructions",
   "stability", "similarity_boost", "style", "use_speaker_boost", "apply_text_normalization", "audio_filter", "audio_space", "audio_reverb", "audio_bg", "audio_distance", "audio_pan",
   "remove_background_noise", "source_language", "cloning_strength", "keyterms", "enhance_prompt", "guidance_scale", "audio_guidance_scale",
   // A camera move stays in sight: on Hailuo's camera controls it is what the model is for.
-  "reasoning_level", "hdr", "fps", "art_style", "enable_thinking", "auto_fix", "draft", "codec", "bitrate_mode", "keep_audio",
-  "edit_precision", "effect_strength", "system_prompt", "return_last_frame", "watermark", "enable_text_recognition", "prompt_expansion_mode",
-  "multi_clip", "shot_type", "extend_output", "num_inference_steps", "image_creativity", "shape_stacking", "preserve_alpha", "input_sharpness",
+  "reasoning_level", "hdr", "fps", "art_style", "enable_thinking", "auto_fix", "codec", "bitrate_mode", "keep_audio",
+  "edit_precision", "effect_strength", "system_prompt", "return_last_frame", "prompt_expansion_mode",
+  "multi_clip", "extend_output", "num_inference_steps", "image_creativity", "shape_stacking", "preserve_alpha", "input_sharpness",
   "max_layers", "enhance_model", "face_enhancement", "subject_detection", "pitch", "volume", "expressiveness_boost"]);
 // Set by the person or not at all, with nothing to choose from: what a video should leave out, in
 // words (Veo calls it negativePrompt, Kling and Wan negative_prompt), and a seed, a whole number.
@@ -192,10 +192,10 @@ export const SICON = { output_format: "loop", frame_count: "frames", frame_durat
   audio_filter: "sliders", audio_space: "expand", audio_reverb: "loop", audio_bg: "grid", audio_distance: "shrink", audio_pan: "frames",
   remove_background_noise: "mute", source_language: "globe", cloning_strength: "speech", keyterms: "search",
   enhance_prompt: "spark", guidance_scale: "bars", audio_guidance_scale: "audio",
-  reasoning_level: "bars", hdr: "res", fps: "frames", camera_motion: "film", art_style: "spark", enable_thinking: "spark", auto_fix: "edit", draft: "bolt",
+  reasoning_level: "bars", hdr: "res", fps: "frames", camera_motion: "film", art_style: "spark", enable_thinking: "spark", auto_fix: "edit",
   codec: "sliders", bitrate_mode: "bars", keep_audio: "audio", edit_precision: "sliders", effect_strength: "sliders", system_prompt: "edit",
-  return_last_frame: "image", watermark: "info", enable_text_recognition: "search", prompt_expansion_mode: "spark", multi_clip: "frames",
-  shot_type: "film", extend_output: "expand", num_inference_steps: "bars", image_creativity: "spark", shape_stacking: "vector",
+  return_last_frame: "image", prompt_expansion_mode: "spark", multi_clip: "frames",
+  extend_output: "expand", num_inference_steps: "bars", image_creativity: "spark", shape_stacking: "vector",
   preserve_alpha: "checker", input_sharpness: "sliders", max_layers: "layers", enhance_model: "res", face_enhancement: "spark",
   subject_detection: "search", pitch: "audio", volume: "audio", expressiveness_boost: "spark" };
 // How far a slider moves at a step: a share from 0 to 1 by a twentieth, a pan by a tenth, a guidance by a half,
@@ -206,15 +206,15 @@ const STEPS = { stability: 0.05, similarity_boost: 0.05, style: 0.05, audio_dist
   input_sharpness: 0.05, expressiveness_boost: 0.05, effect_strength: 0.1, volume: 0.1, num_inference_steps: 1, image_creativity: 1, max_layers: 1, fps: 1, pitch: 1 };
 const SHARES = new Set(["stability", "similarity_boost", "style", "audio_distance", "audio_reverb", "input_sharpness", "expressiveness_boost"]);
 // Switches that read as on or off.
-const ONOFF = new Set(["use_speaker_boost", "remove_background_noise", "enhance_prompt", "hdr", "enable_thinking", "auto_fix", "draft", "keep_audio",
-  "return_last_frame", "watermark", "enable_text_recognition", "multi_clip", "preserve_alpha", "face_enhancement"]);
+const ONOFF = new Set(["use_speaker_boost", "remove_background_noise", "enhance_prompt", "hdr", "enable_thinking", "auto_fix", "keep_audio",
+  "return_last_frame", "multi_clip", "preserve_alpha", "face_enhancement"]);
 // A provider's presets, named in its own words: a value without a line of its own reads as its id in words
 // ("dolly_in" as "Dolly in"), an upscaler's model as its name ("dione_dv" as "Dione DV").
-const PRESETS = new Set(["camera_motion", "art_style", "prompt_expansion_mode", "enhance_model", "shape_stacking", "extend_output", "shot_type", "subject_detection", "edit_precision", "bitrate_mode"]);
+const PRESETS = new Set(["camera_motion", "art_style", "prompt_expansion_mode", "enhance_model", "shape_stacking", "extend_output", "subject_detection", "edit_precision", "bitrate_mode"]);
 const UPPER = new Set(["3d", "cg", "cgi", "dv", "hq", "tv"]);
 const presetName = (name, v) => String(v).split("_").filter(Boolean)
   .map((w, i) => (UPPER.has(w) || /^v\d+$/.test(w) ? w.toUpperCase() : i === 0 || name === "enhance_model" ? w[0].toLocaleUpperCase() + w.slice(1) : w)).join(" ");
-export const stepOf = (name, p) => STEPS[name] ?? (p.type === "range" ? (p.max - p.min > 3 ? 0.5 : 0.1) : 1);
+export const stepOf = (name, p) => (name === "duration" ? 1 : (STEPS[name] ?? (p.type === "range" ? (p.max - p.min > 3 ? 0.5 : 0.1) : 1)));
 // The fields of an offer in the form's order. "size" is a choice only where
 // it is the one way to set the shape and the resolution, as on GPT Image: a
 // video model lists it beside its own aspect_ratio and resolution, and a
@@ -278,6 +278,9 @@ const soundOf = (p) => ["mp3", "wav"].find((x) => p.values.includes(x)) ?? p.val
 // A setting that goes only with another (catalog.Param.Only): a GIF's frames with a GIF, a
 // background with a picture. The other's value is the one chosen, else its default.
 export const applies = (o, name, s) => Object.entries(o.params[name]?.only || {})
+  .every(([k, vals]) => vals.some((x) => String(x) === String(s[k] ?? defOf(o, k))));
+// A value that goes only with another setting (catalog.Param.Needs): LTX 2.5 Fast past 10 s needs <= 1080p and <= 25 fps.
+export const allows = (o, name, v, s) => Object.entries(o.params[name]?.needs?.[String(v)] || {})
   .every(([k, vals]) => vals.some((x) => String(x) === String(s[k] ?? defOf(o, k))));
 // The picture a GIF switch goes back to: the format a picture has without a choice.
 export const stillOf = (o) => { const p = o.params.output_format; return p.default !== undefined && p.default !== GIF ? p.default : p.values.find((x) => x !== GIF); };
@@ -351,18 +354,30 @@ function tongueOf(values) {
   const tag = (x) => String(x).toLowerCase(), pri = (x) => tag(x).split("-")[0], want = tag(lang);
   return values.find((x) => tag(x) === want) ?? values.find((x) => pri(x) === pri(want)) ?? values.find((x) => pri(x) === "en") ?? values[0];
 }
+// The default voice in the page's language where voices carry a language tag, else English, else the first.
+function voiceDefault(o, values) {
+  const m = C.models?.find((x) => x.offers.includes(o));
+  if (!m) return values[0];
+  const want = String(lang).toLowerCase().split("-")[0];
+  return values.find((x) => voiceLang(m, x) === want) ?? values.find((x) => voiceLang(m, x) === "en") ?? values[0];
+}
 // The default of a field, the photo's shape where the field is a shape.
 export function defOf(o, name, src) {
   const p = o.params[name], d = o.defaults?.[name];
-  if (src && name === "aspect_ratio" && p.type === "enum") return p.values.includes("auto") ? "auto" : nearestRatio(p.values, src);
+  if (name === "aspect_ratio" && o.id === "fal:lightricks/ltx-2.5/reframe" && p.type === "enum") {
+    const want = src && src < 1 ? "16:9" : "9:16";
+    if (p.values.includes(want)) return want;
+  }
+  if (src && name === "aspect_ratio" && o.id !== "openrouter:runway/aleph-2" && p.type === "enum") return p.values.includes("auto") ? "auto" : nearestRatio(p.values, src);
   if (src && name === "size" && p.type === "enum") return nearestSize(p.values, src, d);
   if (d !== undefined) return d;
   if (p.type === "enum" && p.default !== undefined && p.values.some((x) => String(x) === String(p.default))) return p.values.find((x) => String(x) === String(p.default));
   if (p.type === "enum" && name === "response_format") return soundOf(p);
   // A language the catalog does not default (Dubbing's) is the page's, else English: never the first of an alphabetical list. A list that opens on "auto" keeps it.
   if (p.type === "enum" && name === "language" && p.values[0] !== "auto") return tongueOf(p.values);
+  if (p.type === "enum" && name === "voice") return voiceDefault(o, p.values);
   if (p.type === "enum") return p.values[0];
-  if (p.type === "boolean") return false;
+  if (p.type === "boolean") return p.default === true;
   // A voice reads at its own pace unless told otherwise.
   if (p.type === "range" && name === "speed" && !(typeof p.default === "number") && p.min <= 1 && p.max >= 1) return 1;
   if (p.type === "range") return typeof p.default === "number" && p.default >= p.min && p.default <= p.max ? p.default : p.min;
@@ -417,7 +432,21 @@ export function settings(m, pay, wanted, src) {
   }
   if (!plan && "size" in out && o.params.size.gif_values) out.size = fitSize(o, out, src, wanted.size);
   // What goes only with another goes while it does: a GIF has no background, a picture no frames.
-  if (!plan) for (const name of Object.keys(out)) if (!applies(o, name, out)) delete out[name];
+  if (!plan) {
+    for (const name of Object.keys(out)) if (!applies(o, name, out)) delete out[name];
+    for (const name of Object.keys(out)) {
+      const p = o.params[name];
+      if (p?.type === "enum" && p.needs && !allows(o, name, out[name], out)) {
+        const valid = p.values.filter((x) => allows(o, name, x, out));
+        if (valid.length) {
+          const curNum = Number(out[name]);
+          out[name] = Number.isFinite(curNum) && valid.every((x) => Number.isFinite(Number(x)))
+            ? valid.reduce((a, b) => (Math.abs(Number(b) - curNum) < Math.abs(Number(a) - curNum) ? b : a))
+            : valid[0];
+        }
+      }
+    }
+  }
   if (plan) Object.assign(out, plan.settings || {});
   else if (m.fast && C.byId[m.fast]?.offers.some((x) => x.provider === pay)) out.fast = wanted.fast === true;
   return out;

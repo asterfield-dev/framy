@@ -312,7 +312,13 @@ func (s *Store) Catalog(ctx context.Context) ([]catalog.Model, error) {
 		m.Offers = []catalog.Offer{of}
 		out = append(out, m)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		catalog.SortOffers(out[i].Offers)
+	}
+	return out, nil
 }
 
 func nonNil[K comparable, V any](m map[K]V) map[K]V {

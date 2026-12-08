@@ -8,7 +8,7 @@
 provider: fal
 
 models:
-  # ---- Images (20 offers) ----
+  # ---- Images (19 offers) ----
 
   - id: blackforestlabs/flux-3.1
     kind: image
@@ -20,32 +20,17 @@ models:
         type: enum
         default: auto
         values: [auto, "21:9", "2:1", "16:9", "3:2", "7:5", "4:3", "5:4", "1:1", "4:5", "3:4", "5:7", "2:3", "9:16", "1:2"]
+      quality: {type: enum, default: low, values: [low, high]}
       output_format: {type: enum, default: jpeg, values: [jpeg, png]}
       enhance_prompt: {type: boolean, default: false}
       input_references: {type: range, min: 0, max: 10}
     pricing:
-      - {billable: output_image, unit: image, variant: 1k, cost_usd: 0.03}
-      - {billable: output_image, unit: image, variant: 2k, cost_usd: 0.06}
-      - {billable: output_image, unit: image, variant: 4k, cost_usd: 0.28}
-
-  - id: blackforestlabs/flux-3.1/fast
-    kind: image
-    name: FLUX 3.1 Image Fast
-    description: Fast mode of FLUX 3.1 Image for text-to-image and multi-reference image editing up to 4K.
-    input_modalities: [text, image]
-    supported_parameters:
-      resolution: {type: enum, default: 1K, values: [1K, 2K, 4K]}
-      aspect_ratio:
-        type: enum
-        default: auto
-        values: [auto, "21:9", "2:1", "16:9", "3:2", "7:5", "4:3", "5:4", "1:1", "4:5", "3:4", "5:7", "2:3", "9:16", "1:2"]
-      output_format: {type: enum, default: jpeg, values: [jpeg, png]}
-      enhance_prompt: {type: boolean, default: false}
-      input_references: {type: range, min: 0, max: 10}
-    pricing:
-      - {billable: output_image, unit: image, variant: 1k, cost_usd: 0.015}
-      - {billable: output_image, unit: image, variant: 2k, cost_usd: 0.04}
-      - {billable: output_image, unit: image, variant: 4k, cost_usd: 0.11}
+      - {billable: output_image, unit: image, variant: low_1k, cost_usd: 0.015}
+      - {billable: output_image, unit: image, variant: low_2k, cost_usd: 0.04}
+      - {billable: output_image, unit: image, variant: low_4k, cost_usd: 0.11}
+      - {billable: output_image, unit: image, variant: high_1k, cost_usd: 0.03}
+      - {billable: output_image, unit: image, variant: high_2k, cost_usd: 0.06}
+      - {billable: output_image, unit: image, variant: high_4k, cost_usd: 0.28}
 
   - id: blackforestlabs/flux-3
     kind: image
@@ -85,11 +70,11 @@ models:
       seed: {type: range, min: 0, max: 2147483647}
       input_references: {type: range, min: 0, max: 14}
     pricing:
-      - {billable: input_text, unit: token, cost_usd: 0.0000015}
-      - {billable: input_image, unit: token, cost_usd: 0.0000015}
-      - {billable: input_video, unit: token, cost_usd: 0.0000015}
-      - {billable: output_text, unit: token, cost_usd: 0.0000075}
-      - {billable: output_image, unit: token, cost_usd: 0.00003}
+      - {billable: input_text, unit: token, cost_usd: 0.000001764}
+      - {billable: input_image, unit: token, cost_usd: 0.000001764}
+      - {billable: input_video, unit: token, cost_usd: 0.000001764}
+      - {billable: output_text, unit: token, cost_usd: 0.000008823}
+      - {billable: output_image, unit: token, cost_usd: 0.000035294}
 
   - id: openai/gpt-image-2.6/flare
     kind: image
@@ -161,12 +146,36 @@ models:
         default: auto
         values: [auto, opaque, transparent]
         needs: {transparent: {output_format: [png]}}
-      watermark: {type: boolean, default: false}
       n: {type: range, min: 1, max: 6}
       input_references: {type: range, min: 0, max: 10}
     pricing:
+      - {billable: input_image, unit: image, cost_usd: 0.012}
       - {billable: output_image, unit: image, cost_usd: 0.03}
-      - {billable: output_image, unit: image, variant: high_resolution, cost_usd: 0.035}
+      - {billable: output_image, unit: image, variant: 1k, cost_usd: 0.03}
+      - {billable: output_image, unit: image, variant: 1.5k, cost_usd: 0.03}
+      - {billable: output_image, unit: image, variant: 2k, cost_usd: 0.0525}
+
+  - id: microsoft/mai-image-2.7
+    kind: image
+    name: MAI-Image 2.7
+    input_modalities: [text, image]
+    supported_parameters:
+      resolution: {type: enum, default: 1K, values: [1K, 2K]}
+      aspect_ratio:
+        type: enum
+        default: "1:1"
+        values: ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16", auto]
+      output_format: {type: enum, default: png, values: [png, jpeg, webp]}
+      background:
+        type: enum
+        default: opaque
+        values: [opaque, transparent]
+        needs: {transparent: {output_format: [png, webp]}}
+      input_references: {type: range, min: 0, max: 5}
+    pricing:
+      - {billable: input_text, unit: token, cost_usd: 0.000005}
+      - {billable: input_image, unit: token, cost_usd: 0.000008}
+      - {billable: output_image, unit: token, cost_usd: 0.000034}
 
   - id: microsoft/mai-image-2.7/flash
     kind: image
@@ -195,7 +204,7 @@ models:
     name: Grok Imagine Image 2.0
     input_modalities: [text, image]
     supported_parameters:
-      resolution: {type: enum, default: 1K, values: [1K, 1.5K, 2K]}
+      resolution: {type: enum, default: 1K, values: [1K, 2K]}
       aspect_ratio:
         type: enum
         default: "1:1"
@@ -207,11 +216,45 @@ models:
     pricing:
       - {billable: input_image, unit: image, cost_usd: 0.01}
       - {billable: output_image, unit: image, variant: low_1k, cost_usd: 0.04}
-      - {billable: output_image, unit: image, variant: low_1.5k, cost_usd: 0.05}
       - {billable: output_image, unit: image, variant: low_2k, cost_usd: 0.06}
       - {billable: output_image, unit: image, variant: medium_1k, cost_usd: 0.06}
-      - {billable: output_image, unit: image, variant: medium_1.5k, cost_usd: 0.07}
       - {billable: output_image, unit: image, variant: medium_2k, cost_usd: 0.08}
+
+  - id: fal-ai/recraft/v4.1
+    kind: image
+    name: Recraft V4.1
+    input_modalities: [text]
+    supported_parameters:
+      aspect_ratio: {type: enum, default: "1:1", values: ["1:1", "4:3", "3:4", "16:9", "9:16"]}
+    pricing:
+      - {billable: output_image, unit: image, cost_usd: 0.035}
+
+  - id: fal-ai/recraft/v4.1/pro
+    kind: image
+    name: Recraft V4.1 Pro
+    input_modalities: [text]
+    supported_parameters:
+      aspect_ratio: {type: enum, default: "1:1", values: ["1:1", "4:3", "3:4", "16:9", "9:16"]}
+    pricing:
+      - {billable: output_image, unit: image, cost_usd: 0.21}
+
+  - id: fal-ai/recraft/v4.1/vector
+    kind: image
+    name: Recraft V4.1 Vector
+    input_modalities: [text]
+    supported_parameters:
+      aspect_ratio: {type: enum, default: "1:1", values: ["1:1", "4:3", "3:4", "16:9", "9:16"]}
+    pricing:
+      - {billable: output_image, unit: image, cost_usd: 0.08}
+
+  - id: fal-ai/recraft/v4.1/pro/vector
+    kind: image
+    name: Recraft V4.1 Pro Vector
+    input_modalities: [text]
+    supported_parameters:
+      aspect_ratio: {type: enum, default: "1:1", values: ["1:1", "4:3", "3:4", "16:9", "9:16"]}
+    pricing:
+      - {billable: output_image, unit: image, cost_usd: 0.30}
 
   - id: recraft/v4.1/flash/v2
     kind: image
@@ -230,17 +273,17 @@ models:
     supported_parameters:
       aspect_ratio: {type: enum, default: auto, values: [auto, "1:1", "4:3", "3:4", "16:9", "9:16"]}
       quality: {type: enum, default: medium, values: [minimal, low, medium, high]}
-      background: {type: enum, values: [opaque, transparent]}
+      background: {type: enum, default: auto, values: [auto, opaque, transparent]}
       edit_precision: {type: enum, default: regular, values: [regular, high]}
       enhance_prompt: {type: boolean, default: true}
       n: {type: range, min: 1, max: 8}
       seed: {type: range, min: 0, max: 2147483647}
       input_references: {type: range, min: 0, max: 5}
     pricing:
-      - {billable: output_image, unit: image, variant: minimal, cost_usd: 0.02}
+      - {billable: output_image, unit: image, variant: minimal, cost_usd: 0.008}
       - {billable: output_image, unit: image, variant: low, cost_usd: 0.03}
       - {billable: output_image, unit: image, variant: medium, cost_usd: 0.06}
-      - {billable: output_image, unit: image, variant: high, cost_usd: 0.09}
+      - {billable: output_image, unit: image, variant: high, cost_usd: 0.10}
 
   - id: ideogram/vector
     kind: image
@@ -257,9 +300,9 @@ models:
       seed: {type: range, min: 0, max: 2147483647}
       input_references: {type: range, min: 0, max: 5}
     pricing:
-      - {billable: output_image, unit: image, variant: low, cost_usd: 0.03}
-      - {billable: output_image, unit: image, variant: medium, cost_usd: 0.06}
-      - {billable: output_image, unit: image, variant: high, cost_usd: 0.09}
+      - {billable: output_image, unit: image, variant: low, cost_usd: 0.13}
+      - {billable: output_image, unit: image, variant: medium, cost_usd: 0.16}
+      - {billable: output_image, unit: image, variant: high, cost_usd: 0.20}
 
   - id: kling/v4/image
     kind: image
@@ -272,7 +315,10 @@ models:
       n: {type: range, min: 1, max: 9}
       input_references: {type: range, min: 0, max: 10}
     pricing:
-      - {billable: output_image, unit: image, cost_usd: 0.063}
+      - {billable: input_image, unit: image, cost_usd: 0.003}
+      - {billable: output_image, unit: image, variant: 2k, cost_usd: 0.063}
+      - {billable: output_image, unit: image, variant: 4k, cost_usd: 0.094}
+      - {billable: output_image, unit: image, variant: 8k, cost_usd: 0.157}
 
   - id: bria/fibo-2
     kind: image
@@ -289,7 +335,8 @@ models:
       seed: {type: range, min: 0, max: 2147483647}
       input_references: {type: range, min: 0, max: 4}
     pricing:
-      - {billable: output_image, unit: image, cost_usd: 0.04}
+      - {billable: output_image, unit: image, variant: 1k, cost_usd: 0.04}
+      - {billable: output_image, unit: image, variant: 2k, cost_usd: 0.06}
 
   - id: bria/rmbg-3
     kind: image
@@ -327,7 +374,7 @@ models:
       output_format: {type: enum, default: png, values: [png, jpeg, webp]}
       input_references: {type: range, min: 1, max: 1}
     pricing:
-      - {billable: output_image, unit: megapixel, cost_usd: 0.005}
+      - {billable: output_image, unit: megapixel, cost_usd: 0.001}
 
   - id: recraft/vectorize/pro
     kind: image
@@ -356,7 +403,7 @@ models:
       output_format: {type: enum, default: jpeg, values: [jpeg, png]}
       input_references: {type: range, min: 1, max: 1}
     pricing:
-      - {billable: output_image, unit: megapixel, cost_usd: 0.01}
+      - {billable: output_image, unit: image, cost_usd: 0.08}
 
   - id: bytedance/seedream/v5.5/layerize
     kind: image
@@ -366,12 +413,14 @@ models:
     supported_parameters:
       resolution: {type: enum, default: auto, values: [auto, 1K, 1.5K, 2K]}
       max_layers: {type: range, default: 30, min: 2, max: 100}
-      enable_text_recognition: {type: boolean, default: false}
-      watermark: {type: boolean, default: false}
       output_format: {type: enum, default: png, values: [png, jpeg]}
       input_references: {type: range, min: 1, max: 1}
     pricing:
+      - {billable: input_image, unit: image, cost_usd: 0.012}
       - {billable: output_image, unit: image, cost_usd: 0.03}
+      - {billable: output_image, unit: image, variant: 1k, cost_usd: 0.03}
+      - {billable: output_image, unit: image, variant: 1.5k, cost_usd: 0.03}
+      - {billable: output_image, unit: image, variant: 2k, cost_usd: 0.0405}
 
   # ---- Videos (39 offers) ----
 
@@ -387,10 +436,11 @@ models:
       generate_audio: {type: boolean, default: true}
       frame_images: {type: enum, values: [first_frame, last_frame]}
       input_references: {type: range, min: 0, max: 50}
+    # Standard rates as of 7 December 2026 (50% promo runs until 14 December 2026 00:00 UTC).
     skus:
-      duration_seconds_480p: "0.025"
-      duration_seconds_720p: "0.05"
-      duration_seconds_1080p: "0.10"
+      duration_seconds_480p: "0.05"
+      duration_seconds_720p: "0.10"
+      duration_seconds_1080p: "0.20"
 
   - id: alibaba/happy-wan-prime
     kind: video
@@ -405,9 +455,9 @@ models:
       frame_images: {type: enum, values: [first_frame, last_frame]}
       input_references: {type: range, min: 0, max: 50}
     skus:
-      duration_seconds_480p: "0.025"
-      duration_seconds_720p: "0.05"
-      duration_seconds_1080p: "0.10"
+      duration_seconds_480p: "0.068"
+      duration_seconds_720p: "0.14"
+      duration_seconds_1080p: "0.28"
 
   - id: alibaba/happy-wan-edit
     kind: video
@@ -419,11 +469,13 @@ models:
       generate_audio: {type: boolean, default: true}
       input_references: {type: range, min: 0, max: 50}
     pricing:
-      - {billable: input_video, unit: second, cost_usd: 0.025}
+      - {billable: input_video, unit: second, variant: 480p, cost_usd: 0.05}
+      - {billable: input_video, unit: second, variant: 720p, cost_usd: 0.10}
+      - {billable: input_video, unit: second, variant: 1080p, cost_usd: 0.20}
     skus:
-      duration_seconds_480p: "0.025"
-      duration_seconds_720p: "0.05"
-      duration_seconds_1080p: "0.10"
+      duration_seconds_480p: "0.05"
+      duration_seconds_720p: "0.10"
+      duration_seconds_1080p: "0.20"
 
   - id: alibaba/happy-wan-edit-prime
     kind: video
@@ -435,11 +487,13 @@ models:
       generate_audio: {type: boolean, default: true}
       input_references: {type: range, min: 0, max: 50}
     pricing:
-      - {billable: input_video, unit: second, cost_usd: 0.025}
+      - {billable: input_video, unit: second, variant: 480p, cost_usd: 0.0408}
+      - {billable: input_video, unit: second, variant: 720p, cost_usd: 0.084}
+      - {billable: input_video, unit: second, variant: 1080p, cost_usd: 0.168}
     skus:
-      duration_seconds_480p: "0.025"
-      duration_seconds_720p: "0.05"
-      duration_seconds_1080p: "0.10"
+      duration_seconds_480p: "0.068"
+      duration_seconds_720p: "0.14"
+      duration_seconds_1080p: "0.28"
 
   - id: alibaba/happy-wan-extend
     kind: video
@@ -452,11 +506,13 @@ models:
       generate_audio: {type: boolean, default: true}
       input_references: {type: range, min: 0, max: 50}
     pricing:
-      - {billable: input_video, unit: second, cost_usd: 0.025}
+      - {billable: input_video, unit: second, variant: 480p, cost_usd: 0.05}
+      - {billable: input_video, unit: second, variant: 720p, cost_usd: 0.10}
+      - {billable: input_video, unit: second, variant: 1080p, cost_usd: 0.20}
     skus:
-      duration_seconds_480p: "0.025"
-      duration_seconds_720p: "0.05"
-      duration_seconds_1080p: "0.10"
+      duration_seconds_480p: "0.05"
+      duration_seconds_720p: "0.10"
+      duration_seconds_1080p: "0.20"
 
   - id: alibaba/happy-wan-extend-prime
     kind: video
@@ -469,25 +525,36 @@ models:
       generate_audio: {type: boolean, default: true}
       input_references: {type: range, min: 0, max: 50}
     pricing:
-      - {billable: input_video, unit: second, cost_usd: 0.025}
+      - {billable: input_video, unit: second, variant: 480p, cost_usd: 0.0408}
+      - {billable: input_video, unit: second, variant: 720p, cost_usd: 0.084}
+      - {billable: input_video, unit: second, variant: 1080p, cost_usd: 0.168}
     skus:
-      duration_seconds_480p: "0.025"
-      duration_seconds_720p: "0.05"
-      duration_seconds_1080p: "0.10"
+      duration_seconds_480p: "0.068"
+      duration_seconds_720p: "0.14"
+      duration_seconds_1080p: "0.28"
 
   - id: kling/v4
     kind: video
     name: Kling 4.0
-    description: Cinematic 720p to 4K video generation from text or start and end frames, up to 30 seconds with optional 10-bit HDR.
-    input_modalities: [text, image]
+    description: Cinematic 720p to 4K video generation from text, start and end frames, or up to 10 reference images and 5 reference videos, up to 30 seconds with optional 10-bit HDR.
+    input_modalities: [text, image, video]
     supported_parameters:
       duration: {type: range, default: 5, min: 3, max: 30}
       resolution: {type: enum, default: 1080p, values: [720p, 1080p, 4K]}
-      aspect_ratio: {type: enum, default: "16:9", values: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"]}
+      aspect_ratio: {type: enum, default: "16:9", values: [auto, "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"]}
       hdr: {type: boolean, default: false, only: {resolution: [1080p, 4K]}}
+      keep_audio: {type: boolean, default: false}
       frame_images: {type: enum, values: [first_frame, last_frame]}
+      input_references: {type: range, min: 0, max: 10}
     skus:
-      duration_seconds: "0.157"
+      duration_seconds_720p: "0.157"
+      duration_seconds_1080p: "0.235"
+      duration_seconds_4k: "0.549"
+      duration_seconds_1080p_hdr: "0.282"
+      duration_seconds_4k_hdr: "0.627"
+      duration_seconds_720p_with_video_input: "0.094"
+      duration_seconds_1080p_with_video_input: "0.141"
+      duration_seconds_4k_with_video_input: "0.329"
 
   - id: kling/v4/flash
     kind: video
@@ -507,13 +574,12 @@ models:
   - id: fal-ai/kling-video/o3/4k
     kind: video
     name: Kling O3 4K
-    description: Native 4K Kling O3 video generation from text or start and end frames, 3 to 15 seconds with optional audio and intelligent shot structure.
+    description: Native 4K Kling O3 video generation from text or start and end frames, 3 to 15 seconds with optional audio.
     input_modalities: [text, image]
     supported_parameters:
       duration: {type: enum, default: 5, values: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]}
       aspect_ratio: {type: enum, default: "16:9", values: ["16:9", "9:16", "1:1"]}
       generate_audio: {type: boolean, default: false}
-      shot_type: {type: enum, default: customize, values: [customize, intelligent]}
       frame_images: {type: enum, values: [first_frame, last_frame]}
     skus:
       duration_seconds: "0.42"
@@ -524,14 +590,16 @@ models:
     description: Edit a 3 to 30 second source video at 720p to 4K with reference images, optional 10-bit HDR and original audio retention.
     input_modalities: [text, image, video]
     supported_parameters:
-      duration: {type: range, min: 3, max: 30}
       resolution: {type: enum, default: 1080p, values: [720p, 1080p, 4K]}
-      aspect_ratio: {type: enum, values: [auto, "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"]}
       hdr: {type: boolean, default: false, only: {resolution: [1080p, 4K]}}
       keep_audio: {type: boolean, default: false}
       input_references: {type: range, min: 0, max: 10}
     skus:
-      duration_seconds: "0.157"
+      duration_seconds_720p: "0.188"
+      duration_seconds_1080p: "0.282"
+      duration_seconds_4k: "0.658"
+      duration_seconds_1080p_hdr: "0.329"
+      duration_seconds_4k_hdr: "0.736"
 
   - id: kling/v4/flash/video-to-video
     kind: video
@@ -539,12 +607,11 @@ models:
     description: Fast 720p video editing for 3 to 20 second clips with up to 10 reference images and optional original audio retention.
     input_modalities: [text, image, video]
     supported_parameters:
-      duration: {type: range, min: 3, max: 20}
       resolution: {type: enum, default: 720p, values: [720p]}
       keep_audio: {type: boolean, default: false}
       input_references: {type: range, min: 0, max: 10}
     skus:
-      duration_seconds_720p: "0.094"
+      duration_seconds_720p: "0.126"
 
   - id: lightricks/ltx-2.5/pro
     kind: video
@@ -560,16 +627,25 @@ models:
       camera_motion: {type: enum, values: [dolly_in, dolly_out, dolly_left, dolly_right, jib_up, jib_down, static, focus_shift]}
       frame_images: {type: enum, values: [first_frame, last_frame]}
     skus:
-      duration_seconds_720p: "0.06"
-      duration_seconds_1080p: "0.08"
+      duration_seconds_720p: "0.12"
+      duration_seconds_1080p: "0.17"
 
   - id: lightricks/ltx-2.5/fast
     kind: video
     name: LTX 2.5 Fast
-    description: Fast mode of LTX 2.5 supporting up to 20 seconds, 4K resolution, 50 FPS and camera motion presets.
+    description: Fast LTX 2.5 audio-video generation supporting up to 20 seconds, 4K resolution, 50 FPS and camera motion presets.
     input_modalities: [text, image]
     supported_parameters:
-      duration: {type: enum, default: 6, values: [6, 8, 10, 12, 14, 16, 18, 20]}
+      duration:
+        type: enum
+        default: 6
+        values: [6, 8, 10, 12, 14, 16, 18, 20]
+        needs:
+          "12": {resolution: [720p, 1080p], fps: [24, 25]}
+          "14": {resolution: [720p, 1080p], fps: [24, 25]}
+          "16": {resolution: [720p, 1080p], fps: [24, 25]}
+          "18": {resolution: [720p, 1080p], fps: [24, 25]}
+          "20": {resolution: [720p, 1080p], fps: [24, 25]}
       resolution: {type: enum, default: 1080p, values: [720p, 1080p, 2K, 4K]}
       aspect_ratio: {type: enum, default: auto, values: [auto, "16:9", "9:16"]}
       fps: {type: enum, default: 25, values: [24, 25, 48, 50]}
@@ -577,10 +653,10 @@ models:
       camera_motion: {type: enum, values: [dolly_in, dolly_out, dolly_left, dolly_right, jib_up, jib_down, static, focus_shift]}
       frame_images: {type: enum, values: [first_frame, last_frame]}
     skus:
-      duration_seconds_720p: "0.04"
-      duration_seconds_1080p: "0.06"
-      duration_seconds_2k: "0.12"
-      duration_seconds_4k: "0.24"
+      duration_seconds_720p: "0.09"
+      duration_seconds_1080p: "0.13"
+      duration_seconds_2k: "0.19"
+      duration_seconds_4k: "0.30"
 
   - id: lightricks/ltx-2.5/shot-edit
     kind: video
@@ -602,8 +678,8 @@ models:
       resolution: {type: enum, default: 1080p, values: [1080p, 4K, 8K]}
     skus:
       duration_seconds_1080p: "0.08"
-      duration_seconds_4k: "0.16"
-      duration_seconds_8k: "0.32"
+      duration_seconds_4k: "0.30"
+      duration_seconds_8k: "1.20"
 
   - id: lightricks/ltx-2.5/reframe
     kind: video
@@ -615,7 +691,7 @@ models:
       resolution: {type: enum, default: 1080p, values: [720p, 1080p]}
     skus:
       duration_seconds_720p: "0.10"
-      duration_seconds_1080p: "0.10"
+      duration_seconds_1080p: "0.20"
 
   - id: blackforestlabs/flux-3-max/video
     kind: video
@@ -632,10 +708,10 @@ models:
       frame_images: {type: enum, values: [first_frame, last_frame]}
       input_references: {type: range, min: 0, max: 10}
     skus:
-      duration_seconds_720p: "0.05525"
-      duration_seconds_1080p: "0.1105"
-      duration_seconds_2k: "0.16575"
-      duration_seconds_4k: "0.221"
+      duration_seconds_720p: "0.17"
+      duration_seconds_1080p: "0.29"
+      duration_seconds_2k: "0.40"
+      duration_seconds_4k: "0.80"
 
   - id: pixverse/v6/max
     kind: video
@@ -654,10 +730,14 @@ models:
       seed: {type: range, min: 0, max: 2147483647}
       frame_images: {type: enum, values: [first_frame]}
     skus:
-      duration_seconds_360p: "0.009"
-      duration_seconds_540p: "0.018"
-      duration_seconds_720p: "0.027"
-      duration_seconds_1080p: "0.054"
+      duration_seconds_without_audio_360p: "0.054"
+      duration_seconds_with_audio_360p: "0.081"
+      duration_seconds_without_audio_540p: "0.081"
+      duration_seconds_with_audio_540p: "0.099"
+      duration_seconds_without_audio_720p: "0.099"
+      duration_seconds_with_audio_720p: "0.135"
+      duration_seconds_without_audio_1080p: "0.198"
+      duration_seconds_with_audio_1080p: "0.252"
 
   - id: fal-ai/vidu/q4
     kind: video
@@ -673,11 +753,11 @@ models:
       frame_images: {type: enum, values: [first_frame]}
       input_references: {type: range, min: 0, max: 12}
     skus:
-      duration_seconds_540p: "0.035"
-      duration_seconds_720p: "0.05"
-      duration_seconds_1080p: "0.10"
-      duration_seconds_2k: "0.15"
-      duration_seconds_4k: "0.25"
+      duration_seconds_540p: "0.045"
+      duration_seconds_720p: "0.095"
+      duration_seconds_1080p: "0.12"
+      duration_seconds_2k: "0.19"
+      duration_seconds_4k: "0.39"
 
   - id: fal-ai/kandinsky6-pro
     kind: video
@@ -722,12 +802,12 @@ models:
     skus:
       duration_seconds_480p: "0.05"
       duration_seconds_768p: "0.08"
-      duration_seconds_1080p: "0.10"
+      duration_seconds_1080p: "0.16"
 
   - id: minimax/h3-max-turbo
     kind: video
     name: Hailuo H3 Max Turbo
-    description: Fast mode of Hailuo H3 Max for text, frame and multimodal reference video generation up to 15 seconds.
+    description: Faster, lower-cost variant of Hailuo H3 Max for text, frame and multimodal reference video generation up to 15 seconds.
     input_modalities: [text, image, video, audio]
     supported_parameters:
       duration: {type: range, default: 5, min: 1, max: 15}
@@ -740,8 +820,10 @@ models:
     skus:
       duration_seconds_480p: "0.025"
       duration_seconds_768p: "0.04"
-      duration_seconds_1080p: "0.05"
-      duration_seconds_reference: "0.05"
+      duration_seconds_1080p: "0.08"
+      duration_seconds_reference_480p: "0.05"
+      duration_seconds_reference_768p: "0.08"
+      duration_seconds_reference_1080p: "0.16"
 
   - id: minimax/h3-max/camera-controls
     kind: video
@@ -760,7 +842,7 @@ models:
     skus:
       duration_seconds_480p: "0.05"
       duration_seconds_768p: "0.08"
-      duration_seconds_1080p: "0.10"
+      duration_seconds_1080p: "0.16"
 
   - id: minimax/h3-max/relight
     kind: video
@@ -775,8 +857,8 @@ models:
     skus:
       duration_seconds_480p: "0.05"
       duration_seconds_768p: "0.08"
-      duration_seconds_1080p: "0.10"
-      duration_seconds_2k: "0.15"
+      duration_seconds_1080p: "0.16"
+      duration_seconds_2k: "0.32"
 
   - id: minimax/h3-max/extend-video
     kind: video
@@ -793,8 +875,8 @@ models:
     skus:
       duration_seconds_480p: "0.05"
       duration_seconds_768p: "0.08"
-      duration_seconds_1080p: "0.10"
-      duration_seconds_2k: "0.15"
+      duration_seconds_1080p: "0.16"
+      duration_seconds_2k: "0.32"
 
   - id: kandinsky/video-sr/v2
     kind: video
@@ -805,7 +887,7 @@ models:
       upscale_factor: {type: enum, default: 2, values: [2, 2.25, 4]}
       seed: {type: range, min: 0, max: 2147483647}
     skus:
-      cents_per_megapixel_second: "0.03"
+      cents_per_megapixel_frame: "0.03"
 
   - id: topaz/upscale/video/precision
     kind: video
@@ -819,7 +901,7 @@ models:
         default: proteus
         values: [proteus, proteus_natural, iris, iris_low_quality, dione_dv, dione_tv, dione_robust, dione_dehalo, dione_robust_dehalo, artemis_high_quality, artemis_medium_quality, artemis_low_quality, artemis_strong_halo, artemis_medium_halo, artemis_aliasing_moire, gaia_hq, gaia_cg, gaia_2, rhea, theia_fine_tune_detail, theia_fine_tune_fidelity]
       fps: {type: range, min: 16, max: 60}
-      codec: {type: enum, default: h265, values: [h264, h265]}
+      codec: {type: enum, default: h264, values: [h264, h265]}
     skus:
       cents_per_megapixel_second: "1"
 
@@ -870,16 +952,19 @@ models:
       resolution: {type: enum, default: 720p, values: [480p, 720p, 1080p, 4K]}
       aspect_ratio: {type: enum, default: auto, values: [auto, "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]}
       generate_audio: {type: boolean, default: true}
-      draft: {type: boolean, default: false}
       codec: {type: enum, default: auto, values: [auto, h264, h265]}
       bitrate_mode: {type: enum, default: standard, values: [standard, high]}
       output_format: {type: enum, default: mp4, values: [mp4, mov]}
       return_last_frame: {type: boolean, default: false}
-      seed: {type: range, min: 0, max: 2147483647}
       frame_images: {type: enum, values: [first_frame, last_frame]}
       input_references: {type: range, min: 0, max: 30}
     skus:
       video_tokens: "0.0000214"
+      video_tokens_1080p: "0.0000234"
+      video_tokens_4k: "0.0000094"
+      video_tokens_with_video_input: "0.0000128"
+      video_tokens_1080p_with_video_input: "0.000014"
+      video_tokens_4k_with_video_input: "0.0000058"
 
   - id: bytedance/seedance-2.5/flash
     kind: video
@@ -894,11 +979,11 @@ models:
       bitrate_mode: {type: enum, default: standard, values: [standard, high]}
       output_format: {type: enum, default: mp4, values: [mp4, mov]}
       return_last_frame: {type: boolean, default: false}
-      seed: {type: range, min: 0, max: 2147483647}
       frame_images: {type: enum, values: [first_frame, last_frame]}
       input_references: {type: range, min: 0, max: 10}
     skus:
       video_tokens: "0.000014"
+      video_tokens_with_video_input: "0.0000086"
 
   - id: fal-ai/veo3.1
     kind: video
@@ -912,9 +997,8 @@ models:
       auto_fix: {type: boolean, default: true}
       negative_prompt: {type: text}
       seed: {type: range, min: 0, max: 2147483647}
-      frame_images: {type: enum, values: [first_frame]}
-      # Explicitly 0 so fal does not inherit overlay's 3-image ref count (fal has t2v + i2v only).
-      input_references: {type: range, min: 0, max: 0}
+      frame_images: {type: enum, values: [first_frame, last_frame]}
+      input_references: {type: range, min: 0, max: 3}
     skus:
       duration_seconds_with_audio: "0.40"
       duration_seconds_with_audio_4k: "0.60"
@@ -933,8 +1017,8 @@ models:
       auto_fix: {type: boolean, default: true}
       negative_prompt: {type: text}
       seed: {type: range, min: 0, max: 2147483647}
-      frame_images: {type: enum, values: [first_frame]}
-      input_references: {type: range, min: 0, max: 0}
+      frame_images: {type: enum, values: [first_frame, last_frame]}
+      input_references: {type: range, min: 0, max: 3}
     skus:
       duration_seconds_with_audio: "0.15"
       duration_seconds_with_audio_4k: "0.35"
@@ -953,7 +1037,7 @@ models:
       auto_fix: {type: boolean, default: true}
       negative_prompt: {type: text}
       seed: {type: range, min: 0, max: 2147483647}
-      frame_images: {type: enum, values: [first_frame]}
+      frame_images: {type: enum, values: [first_frame, last_frame]}
     skus:
       duration_seconds_with_audio_720p: "0.05"
       duration_seconds_with_audio_1080p: "0.08"
@@ -996,7 +1080,7 @@ models:
   - id: google/gemini-omni-flash/v1.2
     kind: video
     name: Gemini Omni 1.2 Flash
-    input_modalities: [text, image, video]
+    input_modalities: [text, image]
     supported_parameters:
       duration: {type: enum, default: 8, values: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]}
       resolution: {type: enum, default: 720p, values: [360p, 720p, 1080p, 4K]}
@@ -1012,25 +1096,20 @@ models:
   - id: heygen/heygen-video
     kind: video
     name: HeyGen Video 1
-    input_modalities: [text, image]
+    input_modalities: [text, image, video, audio]
     supported_parameters:
       duration: {type: range, default: 5, min: 5, max: 30}
       resolution: {type: enum, default: 768p, values: [480p, 768p, 1080p, 2K]}
-      aspect_ratio: {type: enum, default: "16:9", values: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]}
+      aspect_ratio: {type: enum, default: "16:9", values: [auto, "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]}
       prompt_expansion_mode: {type: enum, default: turbo, values: [disabled, turbo, quality, ultraquality]}
       seed: {type: range, min: 0, max: 2147483647}
       frame_images: {type: enum, values: [first_frame]}
-      # Explicitly 0 so fal does not inherit overlay's 9-image ref count (fal has t2v + i2v only).
-      input_references: {type: range, min: 0, max: 0}
+      input_references: {type: range, min: 0, max: 9}
     skus:
       duration_seconds_480p: "0.02"
-      duration_seconds_768p: "0.036"
-      duration_seconds_1080p: "0.10"
-      duration_seconds_2k: "0.10"
-      long_duration_seconds_480p: "0.045"
-      long_duration_seconds_768p: "0.075"
-      long_duration_seconds_1080p: "0.105"
-      long_duration_seconds_2k: "0.105"
+      duration_seconds_768p: "0.02"
+      duration_seconds_1080p: "0.06"
+      duration_seconds_2k: "0.06"
 
   # ---- Speech (7 offers) ----
 
@@ -1068,12 +1147,29 @@ models:
     pricing:
       - {billable: output_audio, unit: second, cost_usd: 0.0025}
 
+  - id: elevenlabs/tts/eleven-v4
+    kind: speech
+    name: Eleven v4
+    input_modalities: [text]
+    text_limit: 5000
+    supported_parameters:
+      voice: {type: text, default: George}
+      language: {type: text}
+      response_format: {type: enum, default: mp3, values: [mp3, opus]}
+      stability: {type: range, default: 0.5, min: 0, max: 1}
+      similarity_boost: {type: range, default: 0.75, min: 0, max: 1}
+      apply_text_normalization: {type: enum, default: auto, values: [auto, on, off]}
+      seed: {type: range, min: 0, max: 2147483647}
+    pricing:
+      - {billable: input_text, unit: character, cost_usd: 0.00008}
+
   - id: elevenlabs/tts/eleven-v4-turbo
     kind: speech
     name: Eleven v4 Turbo
     input_modalities: [text]
+    text_limit: 5000
     supported_parameters:
-      voice: {type: text, default: Rachel}
+      voice: {type: text, default: George}
       language: {type: text}
       response_format: {type: enum, default: mp3, values: [mp3, opus]}
       stability: {type: range, default: 0.5, min: 0, max: 1}
@@ -1113,11 +1209,12 @@ models:
     kind: speech
     name: HeyGen Voice 1
     input_modalities: [text, audio]
+    text_limit: 5000
     supported_parameters:
       voice:
         type: enum
-        default: Jonah
-        values: [Jonah, Nadine, Tabitha, Soren, Elowen, Vincent, Jocelyn, Marielle, Corinne, Lucian, Kieran, Hugh, Noelle, Bram, Ewan, Iona, Cecily, Simon, Weston, Felicity, Gareth, Rory, Meredith, Sabrina]
+        default: jonah
+        values: [jonah, nadine, tabitha, soren, elowen, vincent, jocelyn, marielle, corinne, lucian, kieran, hugh, noelle, bram, ewan, iona, cecily, simon, weston, felicity, gareth, rory, meredith, sabrina]
       language:
         type: enum
         values: [ar, be, bg, ca, cs, da, de, el, en, es, fa, fi, fil, fr, he, hi, hr, hu, id, it, ja, ko, mk, ms, nl, pl, pt, ro, ru, sk, sl, sr, sv, ta, th, tr, uk, vi, zh]
@@ -1129,11 +1226,12 @@ models:
     kind: speech
     name: HeyGen Voice 1 Turbo
     input_modalities: [text, audio]
+    text_limit: 5000
     supported_parameters:
       voice:
         type: enum
-        default: Jonah
-        values: [Jonah, Nadine, Tabitha, Soren, Elowen, Vincent, Jocelyn, Marielle, Corinne, Lucian, Kieran, Hugh, Noelle, Bram, Ewan, Iona, Cecily, Simon, Weston, Felicity, Gareth, Rory, Meredith, Sabrina]
+        default: jonah
+        values: [jonah, nadine, tabitha, soren, elowen, vincent, jocelyn, marielle, corinne, lucian, kieran, hugh, noelle, bram, ewan, iona, cecily, simon, weston, felicity, gareth, rory, meredith, sabrina]
       language:
         type: enum
         values: [ar, be, bg, ca, cs, da, de, el, en, es, fa, fi, fil, fr, he, hi, hr, hu, id, it, ja, ko, mk, ms, nl, pl, pt, ro, ru, sk, sl, sr, sv, ta, th, tr, uk, vi, zh]

@@ -370,8 +370,8 @@ func TestSpeechCost(t *testing.T) {
 		}
 	}
 	// A dialogue costs the words of its turns, not the names of the speakers.
-	_, out := speak(t, "eleven_v4_turbo", "Ann: abcde\nBen: fghij", map[string]any{"second_voice": "roger"})
-	if out.CostUSD == nil || math.Abs(*out.CostUSD-0.00004*10) > 1e-12 {
+	_, out := speak(t, "eleven_v4", "Ann: abcde\nBen: fghij", map[string]any{"second_voice": "roger"})
+	if out.CostUSD == nil || math.Abs(*out.CostUSD-0.00008*10) > 1e-12 {
 		t.Errorf("dialogue cost = %v", out.CostUSD)
 	}
 }

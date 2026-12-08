@@ -158,6 +158,17 @@ func TestTheTableIsFalsSchemaAndPrice(t *testing.T) {
 				t.Errorf("%s (%s): %s costs %v a unit, fal's pricing API said %v", id, m, ms.Endpoint, ms.UnitPrice, sc.UnitPrice)
 			}
 		}
+		for endpoint, price := range s.ExtraPrices {
+			table[endpoint] = true
+			sc, ok := all[endpoint]
+			if !ok {
+				t.Errorf("%s (extra): %s has no schema", id, endpoint)
+				continue
+			}
+			if sc.UnitPrice != price {
+				t.Errorf("%s (extra): %s costs %v a unit, fal's pricing API said %v", id, endpoint, price, sc.UnitPrice)
+			}
+		}
 	}
 	for endpoint := range all {
 		if !table[endpoint] {

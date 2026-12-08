@@ -424,13 +424,6 @@ fields:
     meaning: Automatically rewrite prompts that fail content policy or validation checks.
     params: [auto_fix]
 
-  - name: draft
-    flag: --draft
-    kinds: [video]
-    type: boolean
-    meaning: Generate a fast 480p draft preview instead of full resolution.
-    params: [draft]
-
   - name: codec
     flag: --codec
     kinds: [video]
@@ -490,20 +483,6 @@ fields:
     meaning: Also return the final frame of the generated video as an image.
     params: [return_last_frame]
 
-  - name: watermark
-    flag: --watermark
-    kinds: [image]
-    type: boolean
-    meaning: Whether to include the provider's visible watermark on the image.
-    params: [watermark]
-
-  - name: enable_text_recognition
-    flag: --enable-text-recognition
-    kinds: [image]
-    type: boolean
-    meaning: Include rich-text OCR metadata on separated text layers.
-    params: [enable_text_recognition]
-
   - name: prompt_expansion
     flag: --prompt-expansion
     kinds: [video]
@@ -517,14 +496,6 @@ fields:
     type: boolean
     meaning: Enable multi-clip generation with dynamic camera cuts.
     params: [multi_clip]
-
-  - name: shot_type
-    flag: --shot-type
-    kinds: [video]
-    type: enum
-    values: [customize, intelligent]
-    meaning: "Multi-shot structure mode: customize follows the prompt directly, intelligent plans shots automatically."
-    params: [shot_type]
 
   - name: extend_output
     flag: --extend-output

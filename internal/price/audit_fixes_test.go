@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: Apache-2.0
+package price
+
+import (
+	"math"
+	"testing"
+	"time"
+
+	"github.com/asterfield-dev/framy/internal/catalog"
+)
+
+func TestAuditPricingFixes(t *testing.T) {
+	snap := fixtureCatalog(t)
+	find := func(modelID, offerID string) (catalog.Model, catalog.Offer) {
+		t.Helper()
+		for _, m := range snap.Models {
+			if m.ID != modelID {
+				continue
+			}
+			for _, of := range m.Offers {
+				if of.ID == offerID {
+					return m, of
+				}
+			}
+		}
+		t.Fatalf("missing %s / %s", modelID, offerID)
+		return catalog.Model{}, catalog.Offer{}
+	}
+	approx := func(name string, got, want, tol float64) {
+		t.Helper()
+		if math.Abs(got-want) > tol {
+			t.Errorf("%s: got $%.6f, want $%.6f (±%.6f)", name, got, want, tol)
+		}
+	}
+
+	t.Run("Kling 4.0 HDR bool variant", func(t *testing.T) {
+		m, of := find("kling/kling-4.0", "fal:kling/v4")
+		e := Of(m, of, Request{Settings: map[string]any{"duration": 5, "resolution": "1080p", "hdr": true}})
+		approx("kling 4.0 1080p HDR 5s", e.USD, 5*0.282, 1e-6)
+		if e.Kind != Exact {
+			t.Errorf("kind = %s, want exact", e.Kind)
+		}
+	})
+
+	t.Run("Kling 4.0 Video Edit combined SKU", func(t *testing.T) {
+		m, of := find("kling/kling-4.0-video-edit", "fal:kling/v4/video-to-video/edit")
+		e := Of(m, of, Request{
+			Settings: map[string]any{"resolution": "1080p", "hdr": true},
+			Video:    &Video{Seconds: 10},
+		})
+		approx("kling 4.0 edit 1080p HDR 10s", e.USD, 10*0.329, 1e-6)
+	})
+
+	t.Run("ElevenLabs GPT Image 4K scales with resolution", func(t *testing.T) {
+		m, of := find("openai/gpt-image-2.6-sunburst", "elevenlabs:gpt-image-2.6-sunburst")
+		e1 := Of(m, of, Request{Settings: map[string]any{"resolution": "1K", "aspect_ratio": "16:9", "quality": "high"}})
+		e4 := Of(m, of, Request{Settings: map[string]any{"resolution": "4K", "aspect_ratio": "16:9", "quality": "high"}})
+		if e4.USD <= e1.USD*2.0 {
+			t.Errorf("4K ($%.4f) should be >2x 1K ($%.4f)", e4.USD, e1.USD)
+		}
+	})
+
+	t.Run("Kandinsky Video SR 2.0 per megapixel-frame", func(t *testing.T) {
+		m, of := find("kandinsky/video-sr-2", "fal:kandinsky/video-sr/v2")
+		// 960x540 * 2x = 1920x1080, 5s @ 24fps = 121 frames => ~0.0753
+		e := Of(m, of, Request{
+			Settings: map[string]any{"upscale_factor": 2},
+			Video:    &Video{Seconds: 5, Width: 960, Height: 540},
+		})
+		approx("kandinsky video sr 1080p 5s", e.USD, 0.07527, 0.002)
+		if e.Kind != About {
+			t.Errorf("kind = %s, want about", e.Kind)
+		}
+	})
+
+	t.Run("Kandinsky Image SR 2.0 output megapixels", func(t *testing.T) {
+		m, of := find("kandinsky/image-sr-2", "fal:kandinsky/image-sr/v2")
+		e := Of(m, of, Request{
+			Settings: map[string]any{"upscale_factor": 4},
+			Images:   []Image{{Width: 1024, Height: 1024}},
+		})
+		approx("kandinsky image sr 4K", e.USD, 0.016, 1e-6)
+		if e.Kind != About {
+			t.Errorf("kind = %s, want about", e.Kind)
+		}
+	})
+
+	t.Run("Kandinsky 6.0 Pro steps scaling", func(t *testing.T) {
+		m, of := find("kandinsky/kandinsky-6-pro", "fal:fal-ai/kandinsky6-pro")
+		e8 := Of(m, of, Request{Settings: map[string]any{"num_inference_steps": 8}})
+		e50 := Of(m, of, Request{Settings: map[string]any{"num_inference_steps": 50}})
+		approx("kandinsky 6 pro 8 steps", e8.USD, 0.24, 0.01)
+		approx("kandinsky 6 pro 50 steps", e50.USD, 1.35, 0.01)
+	})
+
+	t.Run("Topaz Upscale Video stepped height and ceil to 10c", func(t *testing.T) {
+		m, of := find("topaz/upscale-video", "fal:topaz/upscale/video/precision")
+		e := Of(m, of, Request{
+			Settings: map[string]any{"upscale_factor": 2, "enhance_model": "proteus"},
+			Video:    &Video{Seconds: 60, Width: 960, Height: 540, FPS: 30},
+		})
+		approx("topaz video 1080p 60s", e.USD, 0.80, 1e-6)
+		e4k := Of(m, of, Request{
+			Settings: map[string]any{"upscale_factor": 2, "enhance_model": "proteus"},
+			Video:    &Video{Seconds: 10, Width: 1920, Height: 1080, FPS: 30},
+		})
+		approx("topaz video 4K 10s", e4k.USD, 0.60, 1e-6)
+	})
+
+	t.Run("Topaz Upscale Image 24 MP tiers", func(t *testing.T) {
+		m, of := find("topaz/upscale-image", "fal:topaz/upscale/image/precision")
+		e := Of(m, of, Request{
+			Settings: map[string]any{"upscale_factor": 4},
+			Images:   []Image{{Width: 2000, Height: 1500}}, // 4x => 48 MP => 2 tiers => $0.16
+		})
+		approx("topaz image 48MP", e.USD, 0.16, 1e-6)
+	})
+
+	t.Run("Seedream 5.5 fal input_image multiplied by n", func(t *testing.T) {
+		m, of := find("bytedance-seed/seedream-5-5", "fal:bytedance/seedream/v5.5")
+		e := Of(m, of, Request{
+			Settings: map[string]any{"resolution": "2K", "n": 4},
+			Images:   []Image{{Width: 1024, Height: 1024}},
+		})
+		approx("seedream fal 4 outputs 1 ref", e.USD, 4*(0.0525+0.012), 1e-6)
+	})
+
+	t.Run("Ideogram 4.6 edit_precision high does not override quality low", func(t *testing.T) {
+		m, of := find("ideogram/ideogram-4.6", "fal:ideogram/v4.6")
+		eLow := Of(m, of, Request{
+			Settings: map[string]any{"quality": "low", "edit_precision": "high"},
+			Images:   []Image{{Width: 1024, Height: 1024}},
+		})
+		approx("ideogram 4.6 edit quality=low", eLow.USD, 0.03, 1e-6)
+		eHigh := Of(m, of, Request{
+			Settings: map[string]any{"quality": "high", "edit_precision": "regular"},
+			Images:   []Image{{Width: 1024, Height: 1024}},
+		})
+		approx("ideogram 4.6 edit quality=high", eHigh.USD, 0.22, 1e-6)
+	})
+
+	t.Run("Ideogram Vector image-to-vector", func(t *testing.T) {
+		m, of := find("ideogram/ideogram-vector", "fal:ideogram/vector")
+		e := Of(m, of, Request{
+			Settings: map[string]any{"quality": "high"},
+			Images:   []Image{{Width: 1024, Height: 1024}},
+		})
+		approx("ideogram vector image-to-vector", e.USD, 0.10, 1e-6)
+	})
+
+	t.Run("MiniMax Hailuo H3 Max Turbo audio reference uses ref rate", func(t *testing.T) {
+		m, of := find("minimax/hailuo-3-max-turbo", "fal:minimax/h3-max-turbo")
+		eText := Of(m, of, Request{Settings: map[string]any{"duration": 5, "resolution": "768p"}})
+		eAudio := Of(m, of, Request{Settings: map[string]any{"duration": 5, "resolution": "768p"}, Sounds: 1})
+		if eAudio.USD <= eText.USD*1.5 {
+			t.Errorf("audio ref ($%.4f) should use ref rate (>1.5x text $%.4f)", eAudio.USD, eText.USD)
+		}
+	})
+
+	t.Run("MAI-Image 2.7 Flash 2K uses 4096 output tokens", func(t *testing.T) {
+		m, of := find("microsoft/mai-image-2.7-flash", "fal:microsoft/mai-image-2.7/flash")
+		e1 := Of(m, of, Request{Settings: map[string]any{"resolution": "1K"}})
+		e2 := Of(m, of, Request{Settings: map[string]any{"resolution": "2K"}})
+		approx("mai 2.7 flash 2K / 1K ratio", e2.USD/e1.USD, 4.0, 0.05)
+	})
+
+	t.Run("FreeVariant.TakesVoice restricts HeyGen Turbo free voices", func(t *testing.T) {
+		now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+		of := catalog.Offer{
+			ID: "openrouter:heygen/heygen-voice-1-turbo", Kind: catalog.Speech,
+			Routes: []catalog.Route{{
+				Provider: "heygen",
+				Prices:   []catalog.Price{{Billable: catalog.InputText, Unit: catalog.UnitCharacter, CostUSD: 0.000004}},
+				Free:     &catalog.FreeVariant{Model: "heygen/heygen-voice-1-turbo:free", Voices: []string{"nadine", "vincent"}},
+			}},
+		}
+		if _, ok := FreeRoute(of, Request{Now: now, Settings: map[string]any{"voice": "nadine"}}); !ok {
+			t.Errorf("expected nadine to use free route")
+		}
+		if _, ok := FreeRoute(of, Request{Now: now, Settings: map[string]any{"voice": "jonah"}}); ok {
+			t.Errorf("expected jonah to skip free route")
+		}
+	})
+}

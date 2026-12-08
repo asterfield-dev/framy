@@ -520,7 +520,7 @@ func TestMetaAndFields(t *testing.T) {
 	}
 	var f agentapi.Fields
 	h.decode("fields", false, &f)
-	if len(f.Fields) != 75 || len(f.Roles) != 4 {
+	if len(f.Fields) != 71 || len(f.Roles) != 4 {
 		t.Fatalf("%d fields, %d roles", len(f.Fields), len(f.Roles))
 	}
 	for _, d := range f.Fields {
@@ -557,11 +557,11 @@ func TestTheVocabularyIsTheContracts(t *testing.T) {
 		agentapi.FieldAudioReverb, agentapi.FieldAudioPan, agentapi.FieldRemoveNoise, agentapi.FieldSourceLanguage,
 		agentapi.FieldCloneStrength, agentapi.FieldKeyterms, agentapi.FieldEnhancePrompt, agentapi.FieldVisualGuidance, agentapi.FieldAudioGuidance,
 		agentapi.FieldHDR, agentapi.FieldFPS, agentapi.FieldCameraMotion, agentapi.FieldEnableThinking,
-		agentapi.FieldAutoFix, agentapi.FieldDraft, agentapi.FieldCodec, agentapi.FieldBitrateMode,
+		agentapi.FieldAutoFix, agentapi.FieldCodec, agentapi.FieldBitrateMode,
 		agentapi.FieldKeepAudio, agentapi.FieldEditPrecision, agentapi.FieldEffectStrength, agentapi.FieldSystemPrompt,
-		agentapi.FieldArtStyle, agentapi.FieldReturnLastFrame, agentapi.FieldWatermark,
-		agentapi.FieldEnableTextRecognition, agentapi.FieldPromptExpansion, agentapi.FieldMultiClip,
-		agentapi.FieldShotType, agentapi.FieldExtendOutput, agentapi.FieldSteps, agentapi.FieldImageCreativity,
+		agentapi.FieldArtStyle, agentapi.FieldReturnLastFrame,
+		agentapi.FieldPromptExpansion, agentapi.FieldMultiClip,
+		agentapi.FieldExtendOutput, agentapi.FieldSteps, agentapi.FieldImageCreativity,
 		agentapi.FieldShapeStacking, agentapi.FieldPreserveAlpha, agentapi.FieldInputSharpness, agentapi.FieldMaxLayers,
 		agentapi.FieldEnhanceModel, agentapi.FieldFaceEnhancement, agentapi.FieldSubjectDetection,
 		agentapi.FieldPitch, agentapi.FieldVolume, agentapi.FieldExpressiveness,

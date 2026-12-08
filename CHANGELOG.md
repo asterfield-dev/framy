@@ -11,6 +11,104 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.25 - 2026-12-08
+
+### Added
+
+- **14 more fal.ai endpoints across 6 new offers and 5 upgraded models**
+  (as of 8 December 2026: 71 fal.ai offers on 129 endpoints):
+  - **New offers on existing models:** `fal:microsoft/mai-image-2.7`
+    (text-to-image + edit), `fal:fal-ai/recraft/v4.1`,
+    `fal:fal-ai/recraft/v4.1/pro`, `fal:fal-ai/recraft/v4.1/vector`,
+    `fal:fal-ai/recraft/v4.1/pro/vector`, and `fal:elevenlabs/tts/eleven-v4`
+    (5,000-char limit).
+  - **Upgraded video offers:** `kling/v4/reference-to-video` on `fal:kling/v4`
+    (up to 10 reference images + 5 reference videos), `first-last-frame-to-video`
+    on `fal-ai/veo3.1`, `veo3.1/fast` and `veo3.1/lite`, `reference-to-video`
+    on `fal-ai/veo3.1` and `veo3.1/fast` (up to 3 reference images, 8 s), and
+    `heygen/heygen-video/reference-to-video` on `fal:heygen/heygen-video` (up
+    to 9 images, 3 videos, 3 audio clips).
+
+### Breaking
+
+- **Removed four fal.ai settings** that had no real effect or broke pricing:
+  `--draft`, `--enable-text-recognition`, `--watermark` and `--shot-type`
+  (Seedream 5.5 and Seedream Layerize now always send `watermark: false`).
+- **Merged `black-forest-labs/flux-3-1-image-fast` into
+  `black-forest-labs/flux-3-1-image`** via `--effort low|high` (default `low`),
+  matching OpenRouter's `quality` parameter.
+- **Split LTX 2.5 Fast and Hailuo H3 Max Turbo out of `fast_of`** into
+  first-class family variants (`ltx`, `hailuo`), because their capabilities and
+  resolutions differ from Pro / H3 Max.
+
+### Fixed
+
+- **Offer sort order preserved from PostgreSQL.** `Store.Catalog` now sorts
+  each model's offers by provider rank (`catalog.SortOffers`) instead of
+  alphabetically by offer id, so direct APIs and OpenRouter come before fal.ai
+  and ElevenLabs again.
+- **Accurate pricing across all 34 audited makers:**
+  - Updated 22 fal.ai offer prices from live `fal.ai/models/...` pricing pages
+    (7 December 2026).
+  - Fixed boolean variant matching (`price.toString` for `bool`), so Kling 4.0
+    HDR and Video Edit HDR bill at HDR rates instead of SDR.
+  - Fixed Kling 4.0 Video Edit and Flash Video Edit (removed `duration` /
+    `aspect_ratio` that silently truncated clips to 5 s, and combined input +
+    output SKUs).
+  - Fixed HappyWan Edit / Extend resolution-tiered `input_video` pricing on
+    fal.ai.
+  - Fixed ElevenLabs GPT Image 2K / 4K token pricing (`openAISize` reads
+    `resolution` when `size` is absent).
+  - Added exact formulas for Kandinsky Video SR 2.0 (megapixel-frames),
+    Kandinsky Image SR 2.0 (output MiB-megapixels), Kandinsky 6.0 Pro
+    (inference steps scaling), Topaz Upscale Video (stepped output height,
+    FPS/30 and $0.10 rounding), Topaz Upscale Image and Bria Upscale Exact
+    (24 MP tiers), Bria FIBO 2.0 edit ($0.04), Ideogram 4.6 edit (`high` $0.22
+    and explicit quality variants), Ideogram Vector (`image-to-vector` $0.10
+    and high-with-refs $0.32), Seedream 5.5 fal `input_image` per output `n`,
+    MAI-Image 2.7 Flash 2K tokens (4,096), Seedance 2.5 Flash video-input SKU,
+    and MiniMax Hailuo H3 Max Turbo reference rate with audio clips.
+- **Provider request, voice and routing fixes:**
+  - OpenRouter pinned `upstreams` now always send `provider.only` (`Route.Pinned`),
+    preventing fallback to costlier upstreams on Kokoro and Orpheus.
+  - OpenRouter `FreeVariant` now checks `supported_voices`, so HeyGen Voice 1
+    Turbo voices outside the 10-voice free set route to the paid model.
+  - Alibaba `SpeechSynthesizer` now puts `voice`, `format`, `rate` and
+    `instruction` inside `input` as DashScope's HTTP API requires; HappyHorse
+    1.1 supports `first_frame` only and `aspect_ratio` on t2v/r2v (omitted on
+    i2v); HappyWan takes up to 50 image references.
+  - fal.ai deduplicates output file URLs (fixing 2x duplicate files on FIBO 2.0
+    and Seedream Layerize), adds `.svg` extension fallback, enforces integer
+    `duration`, checks `Param.Needs` in `listed()`, checks per-offer
+    `text_limit` (5,000 chars on HeyGen Voice and Eleven v4 Turbo), accepts
+    lowercase HeyGen voice ids while preserving legacy Title Case retries,
+    omits Ideogram `background: auto`, enforces Topaz `proteus_natural`/`gaia_2`
+    2x upscale, and removes `video` modality from `fal:google/gemini-omni-flash/v1.2`.
+  - ElevenLabs maps Norwegian `nb` to `no` on TTS and Dubbing, removes
+    unsupported `second_voice` dialogue from `eleven_v4_turbo`, and caps Aurora
+    2.0 audio at 59.6 s (14.375 s at 2K).
+  - Catalog limits and exclusions: Deepgram Aura-2 `max_chars: 2000`, Runway
+    Aleph 2 `max_mib: 30` and optional `aspect_ratio`, LTX 2.5 Reframe
+    opposite-orientation default, LTX 2.5 Shot Edit `max_seconds: 8` and 1
+    keyframe image, LTX 2.5 Upscale `max_seconds: 60` and frame-count guard,
+    Grok Imagine Image 2.0 `exclude: {quality: [auto]}` and removal of
+    unverified `1.5K` on fal, Sourceful Riverflow 2.5 Fast `exclude: {output_format: [jpeg]}`,
+    Seed Audio 1.5 `exclude: {voice: [Zendaya]}`, Gemini Omni 1.2 Flash
+    `exclude: {generate_audio: [false]}`, and OpenRouter speech ignores
+    `stream_format` and `timestamp_granularities`.
+- **Site, API and Telegram chat fixes:**
+  - Site `defOf` now respects `default: true` on booleans, steps `duration`
+    sliders by 1 s, picks nearest allowed value on `Param.Needs` conflicts,
+    defaults voices to the page language, hides single-value resolutions and
+    broken PCM toggles on speech offers, hides Change/Animate on SVG results
+    (API also rejects SVG inputs), hides mode-irrelevant controls on Kling
+    Flash, FIBO 2.0 and Ideogram 4.6, filters `axesControl` by compatible
+    variants, and renders fixed `5 s` instead of `5–5 s` when `picks_length`
+    min equals max.
+  - Telegram `/img` excludes textless image utilities (Vectorize Pro,
+    upscalers), and multi-photo video runs send all photos as references when
+    they exceed the model's frame slots.
+
 ## v0.1.0-alpha.24 - 2026-12-07
 
 ### Added

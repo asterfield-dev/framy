@@ -70,7 +70,7 @@ import (
 //     default, never a value the CLI made up.
 //   - A field that is true or false (sound, search, image_search, fast,
 //     speaker_boost, remove_noise, enhance_prompt, and the boolean
-//     settings of fal.ai's models such as hdr, draft and watermark) has
+//     settings of fal.ai's models such as hdr and auto_fix) has
 //     three states: not given, --sound for true, --sound=false for false.
 //     "--sound false" is a usage error that says to write --sound=false
 //     (Main checks it for every flag that is true or false).
@@ -98,9 +98,9 @@ const maxPromptBytes = 4 * 32000
 var boolFields = []string{
 	agentapi.FieldSound, agentapi.FieldSearch, agentapi.FieldImageSearch, agentapi.FieldFast,
 	agentapi.FieldSpeakerBoost, agentapi.FieldRemoveNoise, agentapi.FieldEnhancePrompt,
-	agentapi.FieldHDR, agentapi.FieldEnableThinking, agentapi.FieldAutoFix, agentapi.FieldDraft,
-	agentapi.FieldKeepAudio, agentapi.FieldReturnLastFrame, agentapi.FieldWatermark,
-	agentapi.FieldEnableTextRecognition, agentapi.FieldMultiClip, agentapi.FieldPreserveAlpha,
+	agentapi.FieldHDR, agentapi.FieldEnableThinking, agentapi.FieldAutoFix,
+	agentapi.FieldKeepAudio, agentapi.FieldReturnLastFrame,
+	agentapi.FieldMultiClip, agentapi.FieldPreserveAlpha,
 	agentapi.FieldFaceEnhancement,
 }
 
@@ -120,11 +120,11 @@ var runFieldNames = []string{
 	agentapi.FieldSourceLanguage, agentapi.FieldCloneStrength, agentapi.FieldKeyterms,
 	agentapi.FieldEnhancePrompt, agentapi.FieldVisualGuidance, agentapi.FieldAudioGuidance,
 	agentapi.FieldHDR, agentapi.FieldFPS, agentapi.FieldCameraMotion, agentapi.FieldEnableThinking,
-	agentapi.FieldAutoFix, agentapi.FieldDraft, agentapi.FieldCodec, agentapi.FieldBitrateMode,
+	agentapi.FieldAutoFix, agentapi.FieldCodec, agentapi.FieldBitrateMode,
 	agentapi.FieldKeepAudio, agentapi.FieldEditPrecision, agentapi.FieldEffectStrength, agentapi.FieldSystemPrompt,
-	agentapi.FieldArtStyle, agentapi.FieldReturnLastFrame, agentapi.FieldWatermark,
-	agentapi.FieldEnableTextRecognition, agentapi.FieldPromptExpansion, agentapi.FieldMultiClip,
-	agentapi.FieldShotType, agentapi.FieldExtendOutput, agentapi.FieldSteps, agentapi.FieldImageCreativity,
+	agentapi.FieldArtStyle, agentapi.FieldReturnLastFrame,
+	agentapi.FieldPromptExpansion, agentapi.FieldMultiClip,
+	agentapi.FieldExtendOutput, agentapi.FieldSteps, agentapi.FieldImageCreativity,
 	agentapi.FieldShapeStacking, agentapi.FieldPreserveAlpha, agentapi.FieldInputSharpness, agentapi.FieldMaxLayers,
 	agentapi.FieldEnhanceModel, agentapi.FieldFaceEnhancement, agentapi.FieldSubjectDetection,
 	agentapi.FieldPitch, agentapi.FieldVolume, agentapi.FieldExpressiveness,

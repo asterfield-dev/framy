@@ -443,8 +443,8 @@ function refusalActs(run, acts) {
   return out.filter(Boolean);
 }
 function doneActs(run, j, res, o = {}) {
-  // A GIF goes on as nothing: no model takes one as a photo or a frame.
-  const vid = res.content_type?.startsWith("video/"), still = !!res.content_type?.startsWith("image/") && !isGif(res);
+  // A GIF or SVG goes on as nothing: no model takes one as a photo or a frame.
+  const vid = res.content_type?.startsWith("video/"), still = !!res.content_type?.startsWith("image/") && !isGif(res) && res.content_type !== "image/svg+xml";
   let sb = null;
   if (canShare(res)) { sb = B("send", t("act.share"), () => share(res, sb), "sq"); sb.title = t("act.share_tip"); }
   // The joined clip shows; the part this run made saves on its own too.

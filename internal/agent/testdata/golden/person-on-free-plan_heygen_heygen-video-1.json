@@ -14,7 +14,7 @@
   "free": true,
   "payable": true,
   "suggested": true,
-  "card_version": "29697944d479604b",
+  "card_version": "8cff670dc1839d1c",
   "description": "HeyGen Video is a general-purpose video generation model from HeyGen.",
   "pay": [
     {
@@ -45,8 +45,7 @@
       "role": "ref",
       "media": "image",
       "min": 0,
-      "max": 9,
-      "note": "only with --pay openrouter"
+      "max": 9
     },
     {
       "role": "start",
@@ -60,16 +59,14 @@
       "min": 0,
       "max": 3,
       "total_seconds": 15,
-      "max_bytes": 32000000,
-      "note": "only with --pay openrouter"
+      "max_bytes": 32000000
     },
     {
       "role": "ref",
       "media": "audio",
       "min": 0,
       "max": 3,
-      "max_bytes": 32000000,
-      "note": "only with --pay openrouter"
+      "max_bytes": 32000000
     }
   ],
   "fields": [
@@ -82,10 +79,82 @@
         "4:3",
         "1:1",
         "3:4",
-        "9:16"
+        "9:16",
+        "auto"
       ],
       "default": "16:9",
-      "default_from": "input"
+      "default_from": "input",
+      "pricing": true,
+      "prices": {
+        "16:9": {
+          "kind": "exact",
+          "usd": 0.09,
+          "max_usd": 0.09,
+          "shown": 0.09,
+          "label": "$0.09",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.18
+        },
+        "1:1": {
+          "kind": "exact",
+          "usd": 0.09,
+          "max_usd": 0.09,
+          "shown": 0.09,
+          "label": "$0.09",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.18
+        },
+        "21:9": {
+          "kind": "exact",
+          "usd": 0.09,
+          "max_usd": 0.09,
+          "shown": 0.09,
+          "label": "$0.09",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.18
+        },
+        "3:4": {
+          "kind": "exact",
+          "usd": 0.09,
+          "max_usd": 0.09,
+          "shown": 0.09,
+          "label": "$0.09",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.18
+        },
+        "4:3": {
+          "kind": "exact",
+          "usd": 0.09,
+          "max_usd": 0.09,
+          "shown": 0.09,
+          "label": "$0.09",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.18
+        },
+        "9:16": {
+          "kind": "exact",
+          "usd": 0.09,
+          "max_usd": 0.09,
+          "shown": 0.09,
+          "label": "$0.09",
+          "offer": "openrouter:heygen/heygen-video-1",
+          "discount": 0.5,
+          "list_usd": 0.18
+        },
+        "auto": {
+          "kind": "exact",
+          "usd": 0.1,
+          "max_usd": 0.1,
+          "shown": 0.1,
+          "label": "$0.10",
+          "offer": "fal:heygen/heygen-video"
+        }
+      }
     },
     {
       "name": "res",
@@ -465,8 +534,9 @@
     }
   ],
   "rules": [
-    "With --pay openrouter, --start and --end do not go with --ref.",
+    "--start and --end do not go with --ref.",
     "At most 15 files in all.",
+    "With --pay openrouter, --aspect is 21:9, 16:9, 4:3, 1:1, 3:4 or 9:16.",
     "Without --aspect, aspect follows the shape of the first input.",
     "Each result of --count is a job of its own, charged on its own.",
     "With --pay free, a run sets no field; its locks say what it gets.",

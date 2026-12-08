@@ -14,13 +14,16 @@
   },
   "free": false,
   "suggested": true,
-  "card_version": "1de5f2622c4a8ccf",
+  "card_version": "15311e55303d7e84",
   "description": "Seedance 2.5 is a video generation model from ByteDance. It is suited for long-form storytelling, multimodal reference-based generation, video editing, and video extension.",
   "pay": [
     {
       "source": "openrouter",
       "offer": "openrouter:bytedance/seedance-2.5",
-      "connected": false
+      "connected": false,
+      "only": [
+        "seed"
+      ]
     },
     {
       "source": "fal",
@@ -28,7 +31,6 @@
       "connected": false,
       "only": [
         "format",
-        "draft",
         "codec",
         "bitrate_mode",
         "return_last_frame"
@@ -181,10 +183,10 @@
         },
         "4K": {
           "kind": "about",
-          "usd": 20.97414,
-          "max_usd": 20.97414,
-          "shown": 20.97414,
-          "label": "about $20.98",
+          "usd": 9.21294,
+          "max_usd": 9.21294,
+          "shown": 9.21294,
+          "label": "about $9.22",
           "offer": "fal:bytedance/seedance-2.5/us"
         },
         "720p": {
@@ -505,18 +507,9 @@
       "type": "integer",
       "min": 0,
       "max": 2147483647,
-      "default_from": "provider"
-    },
-    {
-      "name": "draft",
-      "type": "boolean",
-      "values": [
-        false,
-        true
-      ],
       "default_from": "provider",
       "sources": [
-        "fal"
+        "openrouter"
       ]
     },
     {

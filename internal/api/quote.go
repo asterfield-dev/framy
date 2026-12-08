@@ -326,6 +326,9 @@ func (a *API) quoteOne(r *http.Request, user int64, rd quoteReads, it quoteItem)
 		wrong = checkInputs(m, offer, count)
 	}
 	if wrong == nil {
+		wrong = checkOfferInputs(offer, settings, inputs, it.Files)
+	}
+	if wrong == nil {
 		wrong = checkLengths(inputs)
 	}
 	switch {
