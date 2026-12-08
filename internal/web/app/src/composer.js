@@ -573,7 +573,7 @@ function paySec(m, pay) {
 const PRICED = new Set(["resolution", "quality", "duration", "size", "generate_audio", "thinking_level", "thinking_mode", "google_search", "image_search", "upscale_factor", "creativity", "fast",
   "hdr", "reasoning_level", "num_inference_steps"]);
 // Long lists of a provider's own names (languages, sounds, camera moves, styles, an upscaler's models) are picked from the system's list.
-const LISTED = new Set(["language", "audio_filter", "audio_space", "camera_motion", "art_style", "enhance_model", "prompt_expansion_mode"]);
+const LISTED = new Set(["language", "audio_filter", "audio_space", "camera_motion", "art_style", "enhance_model"]);
 const unpriced = new Map(); // offer id -> Set of names found not to change the price
 function settingsBlock(m, pay) {
   const o = offerOf(m, pay), s = settings(m, pay), box = h("div", { class: "sets", "data-k": "h-sets" });
@@ -601,8 +601,8 @@ function settingsBlock(m, pay) {
     .filter((x) => !((o.id === "fal:kling/v4" || o.id === "fal:kling/v4/flash") && x === "keep_audio" && !clip()))
     // FIBO 2.0 edit takes neither art_style nor resolution.
     .filter((x) => !(o.id === "fal:bria/fibo-2" && hasImg && (x === "art_style" || x === "resolution")))
-    // Ideogram 4.6 edit omits enhance_prompt, and high-precision edit omits aspect_ratio and background.
-    .filter((x) => !(o.id === "fal:ideogram/v4.6" && hasImg && (x === "enhance_prompt" || (s.edit_precision === "high" && (x === "aspect_ratio" || x === "background")))))
+    // Ideogram 4.6 high-precision edit omits aspect_ratio and background.
+    .filter((x) => !(o.id === "fal:ideogram/v4.6" && hasImg && s.edit_precision === "high" && (x === "aspect_ratio" || x === "background")))
     .filter((x) => !(clones && VOICES.has(x)) && !(custom && x === "second_voice"))
     // A model with no voice to choose has no voice field: it speaks with its one.
     .filter((x) => !VOICES.has(x) || picksVoice(o, x));

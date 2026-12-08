@@ -44,7 +44,6 @@ type result struct {
 	AudioFile *file   `json:"audio_file"`
 	AudioURL  any     `json:"audio_url"`
 	Layers    []layer `json:"layers"`
-	LastFrame *file   `json:"last_frame"`
 	// HasNSFW is fal's safety checker's word on each picture, where the
 	// model runs it: a flagged picture comes back black.
 	HasNSFW []bool `json:"has_nsfw_concepts"`
@@ -125,13 +124,6 @@ func outcomeOf(data []byte, spec offerSpec, kind catalog.Kind) jobs.Outcome {
 			continue
 		}
 		o.Results = append(o.Results, res)
-	}
-	if out == outVideo && spec.IncludeLastFrame && r.LastFrame != nil {
-		if res, err := resultOf(*r.LastFrame, "image"); err == nil {
-			o.Results = append(o.Results, res)
-		} else {
-			lost = append(lost, fmt.Errorf("last frame: %w", err))
-		}
 	}
 	if hidden > 0 {
 		lost = append(lost, fmt.Errorf("fal.ai's safety checker blacked out %d of the pictures", hidden))

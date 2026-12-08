@@ -180,7 +180,6 @@ One vocabulary for every model **(owner)**: one name means one thing everywhere,
 | `source_language` | `--source-language` | Source language of a recording to dub, a BCP 47 tag; leave it out to detect it automatically | `source_language` |
 | `clone_strength` | `--clone-strength` | How closely dubbed speakers keep the original voices when dubbing, a whole number from 0 (freer delivery) to 10 (closest match) | `cloning_strength` |
 | `keyterms` | `--keyterms` | Comma-separated names, brands or terms to bias a dubbing's transcription and translation toward (dubbing only) | `keyterms` |
-| `enhance_prompt` | `--enhance-prompt` | Let the provider expand the prompt for richer detail and motion, on a picture or a video | `enhance_prompt` |
 | `visual_guidance` | `--visual-guidance` | How closely the video follows its visual conditioning or the prompt (Creatify Aurora 1.0, 0 to 5; the guidance scale of fal.ai's video models) | `guidance_scale` |
 | `audio_guidance` | `--audio-guidance` | How strongly lip-sync mouth movement follows the driving sound, 0 to 5 (Creatify Aurora 1.0) | `audio_guidance_scale` |
 | `hdr` | `--hdr` | 10-bit HDR video instead of SDR, where the model makes it (1080p and 4K on Kling 4.0) (fal.ai) | `hdr` |
@@ -195,8 +194,6 @@ One vocabulary for every model **(owner)**: one name means one thing everywhere,
 | `effect_strength` | `--effect-strength` | How strongly a keyframe edit is applied to the source video, 0.5 to 1.5 (fal.ai) | `effect_strength` |
 | `system_prompt` | `--system-prompt` | A system instruction that steers the model's style across the request (fal.ai) | `system_prompt` |
 | `art_style` | `--art-style` | A style preset for the picture or the video (fal.ai) | `art_style` |
-| `return_last_frame` | `--return-last-frame` | Return the video's last frame as a picture besides the video (fal.ai) | `return_last_frame` |
-| `prompt_expansion` | `--prompt-expansion` | How much the model rewrites the prompt before it makes the video (fal.ai) | `prompt_expansion_mode` |
 | `multi_clip` | `--multi-clip` | Several clips with cuts of the camera in one video (fal.ai) | `multi_clip` |
 | `extend_output` | `--extend-output` | `extended` returns the clip with the new footage, `continuation` only the new part (fal.ai) | `extend_output` |
 | `steps` | `--steps` | How many denoising steps the model takes (fal.ai) | `num_inference_steps` |

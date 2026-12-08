@@ -139,11 +139,9 @@ type offerSpec struct {
 
 	// Output is what the result holds; the job's kind when empty.
 	// IncludeLayers takes the layers of a picture split into layers
-	// (layers[].url) beside it; IncludeLastFrame the last frame of a video
-	// (last_frame.url) as a picture beside it.
-	Output           outputKind
-	IncludeLayers    bool
-	IncludeLastFrame bool
+	// (layers[].url) beside it.
+	Output        outputKind
+	IncludeLayers bool
 }
 
 // unitPrice is the price of a unit of an endpoint the spec lists.

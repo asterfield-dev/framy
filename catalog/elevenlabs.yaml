@@ -451,7 +451,6 @@ models:
       resolution: {type: enum, default: 720p, values: [720p, 1080p, 4K]}
       aspect_ratio: {type: enum, default: "16:9", values: ["16:9", "9:16"]}
       generate_audio: {type: boolean, default: true}
-      enhance_prompt: {type: boolean, default: true}
       negative_prompt: {type: text}
       seed: {type: range, min: 0, max: 2147483647}
       frame_images: {type: enum, values: [first_frame, last_frame]}
@@ -471,7 +470,6 @@ models:
       resolution: {type: enum, default: 720p, values: [720p, 1080p, 4K]}
       aspect_ratio: {type: enum, default: "16:9", values: ["16:9", "9:16"]}
       generate_audio: {type: boolean, default: true}
-      enhance_prompt: {type: boolean, default: true}
       negative_prompt: {type: text}
       seed: {type: range, min: 0, max: 2147483647}
       frame_images: {type: enum, values: [first_frame, last_frame]}

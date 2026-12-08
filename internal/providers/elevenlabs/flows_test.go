@@ -232,7 +232,7 @@ func TestAssetUploadFailures(t *testing.T) {
 
 func TestVeoBody(t *testing.T) {
 	settings := map[string]any{
-		"duration": 6.0, "resolution": "4K", "aspect_ratio": "9:16", "generate_audio": false, "enhance_prompt": false,
+		"duration": 6.0, "resolution": "4K", "aspect_ratio": "9:16", "generate_audio": false,
 		"negative_prompt": "blur", "seed": 3.0,
 	}
 	for _, model := range []string{"veo-3.1-generate-001", "veo-3.1-fast-generate-001"} {
@@ -241,7 +241,7 @@ func TestVeoBody(t *testing.T) {
 			t.Errorf("%s: %s, %q", model, s.Path, sub.ProviderJobID)
 		}
 		b := s.json(t)
-		want := []string{"aspect_ratio", "duration_secs", "enhance_prompt", "generate_audio", "model_id", "negative_prompt", "prompt", "resolution", "seed"}
+		want := []string{"aspect_ratio", "duration_secs", "generate_audio", "model_id", "negative_prompt", "prompt", "resolution", "seed"}
 		if got := keysOf(b); !slices.Equal(got, want) {
 			t.Errorf("%s: fields %v", model, got)
 		}
@@ -406,7 +406,6 @@ func TestVideoRefusals(t *testing.T) {
 		"veo with no prompt":            jobOf(t, "veo-3.1-generate-001", catalog.Video, "", nil),
 		"seedance with nothing":         jobOf(t, "bytedance-seedance-v2", catalog.Video, "  ", nil),
 		"a negative prompt on seedance": jobOf(t, "bytedance-seedance-v2", catalog.Video, "x", map[string]any{"negative_prompt": "b"}),
-		"enhance on seedance":           jobOf(t, "bytedance-seedance-v2", catalog.Video, "x", map[string]any{"enhance_prompt": true}),
 		"a duration the card lacks":     jobOf(t, "veo-3.1-generate-001", catalog.Video, "x", map[string]any{"duration": 5.0}),
 		"more frames than files":        jobOf(t, "veo-3.1-generate-001", catalog.Video, "x", map[string]any{"frame_images": []any{"first_frame", "last_frame"}}, png),
 		"a last frame alone":            jobOf(t, "veo-3.1-generate-001", catalog.Video, "x", map[string]any{"frame_images": []any{"last_frame"}}, png),

@@ -140,21 +140,21 @@ export const SHOWN = ["output_format", "frame_count", "frame_duration_ms", "aspe
   "stability", "similarity_boost", "style", "use_speaker_boost", "apply_text_normalization", "audio_filter", "audio_space", "audio_reverb", "audio_bg", "audio_distance", "audio_pan",
   // Voice Changer's noise, Dubbing's source language, how close the voices stay, and the names it should get right.
   "remove_background_noise", "source_language", "cloning_strength", "keyterms",
-  // Creatify Aurora's: a richer prompt and how closely the face follows the photo and the sound.
-  "enhance_prompt", "guidance_scale", "audio_guidance_scale",
+  // Creatify Aurora's: how closely the face follows the photo and the sound.
+  "guidance_scale", "audio_guidance_scale",
   // fal.ai's: how hard a model thinks, the picture of the video (HDR, frames a second, the camera, a style),
   // the file it is kept in, what an edit keeps, and an upscaler's model and how far it invents.
   "reasoning_level", "hdr", "fps", "camera_motion", "art_style", "enable_thinking", "auto_fix", "codec", "bitrate_mode", "keep_audio",
-  "edit_precision", "effect_strength", "system_prompt", "return_last_frame", "prompt_expansion_mode",
+  "edit_precision", "effect_strength", "system_prompt",
   "multi_clip", "extend_output", "num_inference_steps", "image_creativity", "shape_stacking", "preserve_alpha", "input_sharpness",
   "max_layers", "enhance_model", "face_enhancement", "subject_detection", "pitch", "volume", "expressiveness_boost"];
 export const SECONDARY = new Set(["background", "thinking_level", "thinking_mode", "complexity", "google_search", "image_search", "creativity", "negative_prompt", "negativePrompt", "seed",
   "response_format", "speed", "instructions",
   "stability", "similarity_boost", "style", "use_speaker_boost", "apply_text_normalization", "audio_filter", "audio_space", "audio_reverb", "audio_bg", "audio_distance", "audio_pan",
-  "remove_background_noise", "source_language", "cloning_strength", "keyterms", "enhance_prompt", "guidance_scale", "audio_guidance_scale",
+  "remove_background_noise", "source_language", "cloning_strength", "keyterms", "guidance_scale", "audio_guidance_scale",
   // A camera move stays in sight: on Hailuo's camera controls it is what the model is for.
   "reasoning_level", "hdr", "fps", "art_style", "enable_thinking", "auto_fix", "codec", "bitrate_mode", "keep_audio",
-  "edit_precision", "effect_strength", "system_prompt", "return_last_frame", "prompt_expansion_mode",
+  "edit_precision", "effect_strength", "system_prompt",
   "multi_clip", "extend_output", "num_inference_steps", "image_creativity", "shape_stacking", "preserve_alpha", "input_sharpness",
   "max_layers", "enhance_model", "face_enhancement", "subject_detection", "pitch", "volume", "expressiveness_boost"]);
 // Set by the person or not at all, with nothing to choose from: what a video should leave out, in
@@ -166,10 +166,10 @@ export const OPEN = new Set(["negative_prompt", "negativePrompt", "seed", "instr
 // A voice's settings that go only when chosen: a second voice makes the text a script of two.
 export const OPTIONAL = new Set(["second_voice"]);
 // fal.ai's presets a model goes without unless one is chosen, where the catalog states no default:
-// a style (Bria, PixVerse), how the prompt is expanded, an upscaled clip's frames a second (it keeps
+// a style (Bria, PixVerse), an upscaled clip's frames a second (it keeps
 // the source's), and a camera move where the model can also hold still (LTX). A model made for camera
 // moves (Hailuo's camera controls) has no still among them, and its first move is its default.
-const OWN = new Set(["art_style", "prompt_expansion_mode", "fps", "camera_motion"]);
+const OWN = new Set(["art_style", "fps", "camera_motion"]);
 export const ownWay = (o, name) => {
   const p = o?.params[name];
   return !!p && OWN.has(name) && p.default === undefined && o.defaults?.[name] === undefined
@@ -191,10 +191,10 @@ export const SICON = { output_format: "loop", frame_count: "frames", frame_durat
   stability: "bars", similarity_boost: "layers", style: "spark", use_speaker_boost: "bolt", apply_text_normalization: "edit",
   audio_filter: "sliders", audio_space: "expand", audio_reverb: "loop", audio_bg: "grid", audio_distance: "shrink", audio_pan: "frames",
   remove_background_noise: "mute", source_language: "globe", cloning_strength: "speech", keyterms: "search",
-  enhance_prompt: "spark", guidance_scale: "bars", audio_guidance_scale: "audio",
+  guidance_scale: "bars", audio_guidance_scale: "audio",
   reasoning_level: "bars", hdr: "res", fps: "frames", camera_motion: "film", art_style: "spark", enable_thinking: "spark", auto_fix: "edit",
   codec: "sliders", bitrate_mode: "bars", keep_audio: "audio", edit_precision: "sliders", effect_strength: "sliders", system_prompt: "edit",
-  return_last_frame: "image", prompt_expansion_mode: "spark", multi_clip: "frames",
+  multi_clip: "frames",
   extend_output: "expand", num_inference_steps: "bars", image_creativity: "spark", shape_stacking: "vector",
   preserve_alpha: "checker", input_sharpness: "sliders", max_layers: "layers", enhance_model: "res", face_enhancement: "spark",
   subject_detection: "search", pitch: "audio", volume: "audio", expressiveness_boost: "spark" };
@@ -206,11 +206,11 @@ const STEPS = { stability: 0.05, similarity_boost: 0.05, style: 0.05, audio_dist
   input_sharpness: 0.05, expressiveness_boost: 0.05, effect_strength: 0.1, volume: 0.1, num_inference_steps: 1, image_creativity: 1, max_layers: 1, fps: 1, pitch: 1 };
 const SHARES = new Set(["stability", "similarity_boost", "style", "audio_distance", "audio_reverb", "input_sharpness", "expressiveness_boost"]);
 // Switches that read as on or off.
-const ONOFF = new Set(["use_speaker_boost", "remove_background_noise", "enhance_prompt", "hdr", "enable_thinking", "auto_fix", "keep_audio",
-  "return_last_frame", "multi_clip", "preserve_alpha", "face_enhancement"]);
+const ONOFF = new Set(["use_speaker_boost", "remove_background_noise", "hdr", "enable_thinking", "auto_fix", "keep_audio",
+  "multi_clip", "preserve_alpha", "face_enhancement"]);
 // A provider's presets, named in its own words: a value without a line of its own reads as its id in words
 // ("dolly_in" as "Dolly in"), an upscaler's model as its name ("dione_dv" as "Dione DV").
-const PRESETS = new Set(["camera_motion", "art_style", "prompt_expansion_mode", "enhance_model", "shape_stacking", "extend_output", "subject_detection", "edit_precision", "bitrate_mode"]);
+const PRESETS = new Set(["camera_motion", "art_style", "enhance_model", "shape_stacking", "extend_output", "subject_detection", "edit_precision", "bitrate_mode"]);
 const UPPER = new Set(["3d", "cg", "cgi", "dv", "hq", "tv"]);
 const presetName = (name, v) => String(v).split("_").filter(Boolean)
   .map((w, i) => (UPPER.has(w) || /^v\d+$/.test(w) ? w.toUpperCase() : i === 0 || name === "enhance_model" ? w[0].toLocaleUpperCase() + w.slice(1) : w)).join(" ");

@@ -181,4 +181,45 @@ func TestAuditPricingFixes(t *testing.T) {
 			t.Errorf("expected jonah to skip free route")
 		}
 	})
+
+	t.Run("OpenRouter HappyWan input_video_seconds SKUs", func(t *testing.T) {
+		m := catalog.Model{
+			ID: "alibaba/happywan-prime", Kind: catalog.Video,
+			Traits: catalog.Traits{References: &catalog.References{Video: 10}},
+		}
+		of := catalog.Offer{
+			ID: "openrouter:alibaba/happywan-prime", Kind: catalog.Video, Provider: catalog.OpenRouter,
+			Params: map[string]catalog.Param{
+				"duration":   {Type: catalog.Enum, Default: 5, Values: []any{2, 5, 10}},
+				"resolution": {Type: catalog.Enum, Default: "720p", Values: []any{"480p", "720p", "1080p"}},
+			},
+			Routes: []catalog.Route{{
+				Provider: "alibaba",
+				SKUs: map[string]string{
+					"duration_seconds_480p":     "0.068",
+					"duration_seconds_720p":     "0.14",
+					"duration_seconds_1080p":    "0.28",
+					"input_video_seconds_480p":  "0.0408",
+					"input_video_seconds_720p":  "0.084",
+					"input_video_seconds_1080p": "0.168",
+				},
+			}},
+		}
+		if notes := Check(catalog.Snapshot{Models: []catalog.Model{{ID: m.ID, Kind: m.Kind, Offers: []catalog.Offer{of}}}}); len(notes) > 0 {
+			t.Errorf("unexpected Check warnings: %v", notes)
+		}
+		eText := Of(m, of, Request{Settings: map[string]any{"duration": 5, "resolution": "720p"}})
+		approx("happywan prime 5s 720p text", eText.USD, 5*0.14, 1e-6)
+		if eText.Kind != Exact {
+			t.Errorf("text kind = %s, want exact", eText.Kind)
+		}
+		eClip := Of(m, of, Request{
+			Settings: map[string]any{"duration": 5, "resolution": "720p"},
+			Video:    &Video{Seconds: 10},
+		})
+		approx("happywan prime 5s 720p + 10s clip", eClip.USD, 5*0.14+10*0.084, 1e-6)
+		if eClip.Kind != About {
+			t.Errorf("clip kind = %s, want about", eClip.Kind)
+		}
+	})
 }

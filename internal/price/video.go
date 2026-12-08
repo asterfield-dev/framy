@@ -20,6 +20,7 @@ type quantity int
 
 const (
 	perSecond quantity = iota + 1
+	perInputVideoSecond
 	perVideoToken
 	perMegapixelSecond
 	perMegapixelFrame
@@ -28,12 +29,13 @@ const (
 )
 
 var unitOf = map[quantity]string{
-	perSecond:          "second",
-	perVideoToken:      "token",
-	perMegapixelSecond: "megapixel_second",
-	perMegapixelFrame:  "megapixel_frame",
-	perImage:           unitImage,
-	minimum:            "run",
+	perSecond:           "second",
+	perInputVideoSecond: "second",
+	perVideoToken:       "token",
+	perMegapixelSecond:  "megapixel_second",
+	perMegapixelFrame:   "megapixel_frame",
+	perImage:            unitImage,
+	minimum:             "run",
 }
 
 // sku is one parsed SKU: what it is billed by, and the settings it is for.
@@ -97,6 +99,8 @@ func parseSKU(name, value string) (sku, error) {
 	case has("image", "images") && !has("duration", "second", "seconds"):
 		s.q, s.refsOnly = perImage, has("reference")
 		return s, nil
+	case has("input") && has("video") && has("second", "seconds"):
+		s.q = perInputVideoSecond
 	case has("second", "seconds"):
 		s.q = perSecond
 	default:
@@ -118,7 +122,7 @@ func parseSKU(name, value string) (sku, error) {
 	}
 	for _, p := range strings.Split(strings.Trim(rest, "_"), "_") {
 		switch {
-		case p == "" || filler[p]:
+		case p == "" || filler[p] || (s.q == perInputVideoSecond && p == "input"):
 		case resolution.MatchString(p):
 			s.res = p
 		case p == "long":
@@ -285,7 +289,8 @@ func (c *calc) skus(m map[string]string) {
 		}
 		groups[s.q] = append(groups[s.q], s)
 	}
-	for _, q := range []quantity{perSecond, perVideoToken, perMegapixelSecond, perMegapixelFrame, perImage} {
+	hasInputVideoSKU := len(groups[perInputVideoSecond]) > 0
+	for _, q := range []quantity{perSecond, perInputVideoSecond, perVideoToken, perMegapixelSecond, perMegapixelFrame, perImage} {
 		rows := groups[q]
 		if len(rows) == 0 {
 			continue
@@ -297,16 +302,16 @@ func (c *calc) skus(m map[string]string) {
 		}
 		chosen, hiRate, ok := c.pickSKU(rows)
 		if !ok {
-			if q != perImage {
+			if q != perImage && (q != perInputVideoSecond || c.inputVideoSeconds() > 0) {
 				c.outputUnknown("the rate for these settings")
 			}
 			continue
 		}
-		qLo, qHi, ok := c.skuQuantity(chosen)
+		qLo, qHi, ok := c.skuQuantity(chosen, hasInputVideoSKU)
 		if !ok {
 			continue
 		}
-		if len(long) > 0 && c.pastLong(chosen, hiRate, long) {
+		if len(long) > 0 && c.pastLong(chosen, hiRate, long, hasInputVideoSKU) {
 			continue
 		}
 		rate, rateHi := chosen.rate, hiRate
@@ -387,7 +392,7 @@ func (c *calc) pickSKU(rows []sku) (chosen sku, hiRate float64, ok bool) {
 // Whether the long rate is for the seconds past 15 or for the whole video
 // is not known, since no run over 15 s has been made: the likely price
 // takes the seconds past it, and the most is the dearer of the two.
-func (c *calc) pastLong(plain sku, plainHi float64, rows []sku) bool {
+func (c *calc) pastLong(plain sku, plainHi float64, rows []sku, hasInputVideoSKU bool) bool {
 	after := c.hints.Long.AfterSeconds
 	sLo, sHi, ok := c.seconds()
 	if !ok || sHi <= after {
@@ -404,7 +409,10 @@ func (c *calc) pastLong(plain sku, plainHi float64, rows []sku) bool {
 	if c.hints.Long.Undiscounted {
 		kept, keep = 1, 1
 	}
-	clips := c.clipSeconds()
+	clips := 0.0
+	if !hasInputVideoSKU {
+		clips = c.clipSeconds()
+	}
 	if clips > 0 {
 		c.about()
 	}
@@ -498,7 +506,20 @@ func narrower(a, b []string) bool {
 	return true
 }
 
-func (c *calc) skuQuantity(s sku) (lo, hi float64, ok bool) {
+// inputVideoSeconds is the length of attached video clips billed by an
+// input_video_seconds_* SKU (reference clips, or a source video where the
+// model takes one instead of references).
+func (c *calc) inputVideoSeconds() float64 {
+	if s := c.clipSeconds(); s > 0 {
+		return s
+	}
+	if c.m.Traits.SourceVideo != nil && c.req.Video != nil && c.req.Video.Seconds > 0 {
+		return math.Ceil(c.req.Video.Seconds*100-1e-6) / 100
+	}
+	return 0
+}
+
+func (c *calc) skuQuantity(s sku, hasInputVideoSKU bool) (lo, hi float64, ok bool) {
 	switch s.q {
 	case perSecond:
 		lo, hi, ok := c.seconds()
@@ -509,12 +530,21 @@ func (c *calc) skuQuantity(s sku) (lo, hi float64, ok bool) {
 		// A reference clip's seconds are billed beside the output's, at
 		// the same rate: Wan 3.0 and HeyGen through OpenRouter (jobs 47 and
 		// 33 of the shared schema, runs of the test bot), and MiniMax for
-		// Hailuo 3.
-		if s := c.clipSeconds(); s > 0 {
-			c.about()
-			lo, hi = lo+s, hi+s
+		// Hailuo 3. When the offer carries its own input_video_seconds_* SKUs
+		// (HappyWan on OpenRouter), perInputVideoSecond prices them instead.
+		if !hasInputVideoSKU {
+			if s := c.clipSeconds(); s > 0 {
+				c.about()
+				lo, hi = lo+s, hi+s
+			}
 		}
 		return lo, hi, true
+	case perInputVideoSecond:
+		s := c.inputVideoSeconds()
+		if s > 0 {
+			c.about()
+		}
+		return s, s, true
 	case perVideoToken:
 		// Seedance: a token is 1,024 pixels of a frame at the size the
 		// model makes, 24 frames a second and one more, rounded down to a

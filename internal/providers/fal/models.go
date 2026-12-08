@@ -76,7 +76,7 @@ var specs = map[string]offerSpec{
 	"ideogram/v4.6": {
 		Modes: map[mode]modeSpec{
 			T2I: {Endpoint: "ideogram/v4.6", UnitPrice: 0.001, Omit: []string{"edit_precision"}},
-			I2I: {Endpoint: "ideogram/v4.6/edit", UnitPrice: 0.001, Omit: []string{"enhance_prompt"}},
+			I2I: {Endpoint: "ideogram/v4.6/edit", UnitPrice: 0.001},
 		},
 		ImageField:      "image_url",
 		MoreImagesField: "reference_image_urls",
@@ -84,7 +84,7 @@ var specs = map[string]offerSpec{
 		// Ideogram's lowest quality is very_low; framy's effort ladder
 		// calls it minimal.
 		Values: map[string]map[string]any{"quality": {"minimal": "very_low"}},
-		Rename: map[string]string{"enhance_prompt": "enable_prompt_expansion", "n": "num_images"},
+		Rename: map[string]string{"n": "num_images"},
 		Adjust: ideogramEdit,
 	},
 	"ideogram/vector": {
@@ -170,14 +170,14 @@ var specs = map[string]offerSpec{
 
 	// ---- Videos ----
 
-	"alibaba/happy-wan":              wan("alibaba/happy-wan", 0.025, false),
-	"alibaba/happy-wan-prime":        wan("alibaba/happy-wan/prime", 0.025, false),
+	"alibaba/happy-wan":              wan("alibaba/happy-wan", 0.025),
+	"alibaba/happy-wan-prime":        wan("alibaba/happy-wan/prime", 0.025),
 	"alibaba/happy-wan-edit":         wanClip(V2V, "alibaba/happy-wan/edit-video"),
 	"alibaba/happy-wan-edit-prime":   wanClip(V2V, "alibaba/happy-wan/prime/edit-video"),
 	"alibaba/happy-wan-extend":       wanClip(Extend, "alibaba/happy-wan/extend-video"),
 	"alibaba/happy-wan-extend-prime": wanClip(Extend, "alibaba/happy-wan/prime/extend-video"),
-	"alibaba/wan-3.0":                wan("alibaba/wan-3.0", 0.05, true),
-	"alibaba/wan-3.0-prime":          wan("alibaba/wan-3.0-prime", 0.05, true),
+	"alibaba/wan-3.0":                wan("alibaba/wan-3.0", 0.05),
+	"alibaba/wan-3.0-prime":          wan("alibaba/wan-3.0-prime", 0.05),
 	"kling/v4": {
 		Modes: map[mode]modeSpec{
 			T2V:   {Endpoint: "kling/v4/text-to-video", UnitPrice: 0.157, AutoAspect: "-", Omit: []string{"keep_audio"}},
@@ -260,7 +260,7 @@ var specs = map[string]offerSpec{
 		StartFrameField: "image_url",
 		Rename: map[string]string{
 			"generate_audio": "generate_audio_switch", "multi_clip": "generate_multi_clip_switch",
-			"art_style": "style", "prompt_expansion_mode": "thinking_type",
+			"art_style": "style",
 		},
 	},
 	"fal-ai/vidu/q4": {
@@ -282,7 +282,6 @@ var specs = map[string]offerSpec{
 			I2V: {Endpoint: "fal-ai/kandinsky6-pro/image-to-video", UnitPrice: 1.4},
 		},
 		StartFrameField: "image_url",
-		Rename:          map[string]string{"enhance_prompt": "enable_prompt_expansion"},
 	},
 	"bytedance/omnihuman/v2": {
 		Modes:          map[mode]modeSpec{LipSync: {Endpoint: "bytedance/omnihuman/v2", UnitPrice: 0.105}},
@@ -314,7 +313,7 @@ var specs = map[string]offerSpec{
 		VideoField:    "video_url",
 		RefAudioField: "reference_audio_urls",
 		ResUpper:      true,
-		Rename:        map[string]string{"extend_output": "output", "enhance_prompt": "enable_prompt_expansion"},
+		Rename:        map[string]string{"extend_output": "output"},
 	},
 	"kandinsky/video-sr/v2": {
 		Modes:       map[mode]modeSpec{V2V: {Endpoint: "kandinsky/video-sr/v2", UnitPrice: 0.0003}},
@@ -387,7 +386,6 @@ var specs = map[string]offerSpec{
 		RefVideoField:   "reference_video_urls",
 		RefAudioField:   "reference_audio_urls",
 		ResLower:        true,
-		Rename:          map[string]string{"prompt_expansion_mode": "prompt_enhancement"},
 	},
 
 	// ---- Speech ----
@@ -430,7 +428,7 @@ func withAuto(sizes map[string]any) map[string]any {
 
 func flux31Image() offerSpec {
 	s := fluxImage("blackforestlabs/flux-3.1", 0.03, nil)
-	s.Rename["quality"] = "-"
+	s.Rename = map[string]string{"quality": "-"}
 	s.ExtraPrices = map[string]float64{
 		"blackforestlabs/flux-3.1/fast/text-to-image": 0.015,
 		"blackforestlabs/flux-3.1/fast/edit-image":    0.015,
@@ -456,7 +454,6 @@ func fluxImage(app string, unit float64, res map[string]any) offerSpec {
 		},
 		ImageField: "image_urls",
 		ResLower:   true,
-		Rename:     map[string]string{"enhance_prompt": "enable_prompt_expansion"},
 	}
 	if res != nil {
 		s.Values = map[string]map[string]any{"resolution": res}
@@ -476,10 +473,9 @@ func gptImage(app string) offerSpec {
 	}
 }
 
-// wan is Happy Wan and Wan 3.0, whose endpoints share their fields;
-// prompted is Wan 3.0's prompt expansion.
-func wan(app string, unit float64, prompted bool) offerSpec {
-	s := offerSpec{
+// wan is HappyWan and Wan 3.0, whose endpoints share their fields.
+func wan(app string, unit float64) offerSpec {
+	return offerSpec{
 		Modes: map[mode]modeSpec{
 			T2V:   {Endpoint: app + "/text-to-video", UnitPrice: unit},
 			I2V:   {Endpoint: app + "/image-to-video", UnitPrice: unit},
@@ -493,10 +489,6 @@ func wan(app string, unit float64, prompted bool) offerSpec {
 		Rename:          map[string]string{"generate_audio": "audio"},
 		Values:          map[string]map[string]any{"aspect_ratio": {"auto": "adaptive"}},
 	}
-	if prompted {
-		s.Rename["enhance_prompt"] = "enable_prompt_expansion"
-	}
-	return s
 }
 
 // wanClip is Happy Wan's edit and extension of a clip.
@@ -553,15 +545,14 @@ func seedance(app string, unit float64) offerSpec {
 				Fixed: map[string]any{"aspect_ratio": "auto"}},
 			Ref2V: {Endpoint: app + "/reference-to-video", UnitPrice: unit, Fixed: map[string]any{"task": "reference"}},
 		},
-		StartFrameField:  "image_url",
-		EndFrameField:    "end_image_url",
-		RefImageField:    "image_urls",
-		RefVideoField:    "video_urls",
-		RefAudioField:    "audio_urls",
-		ResLower:         true,
-		DurationUnit:     "string",
-		Values:           map[string]map[string]any{"codec": {"h264": "H264", "h265": "H265"}},
-		IncludeLastFrame: true,
+		StartFrameField: "image_url",
+		EndFrameField:   "end_image_url",
+		RefImageField:   "image_urls",
+		RefVideoField:   "video_urls",
+		RefAudioField:   "audio_urls",
+		ResLower:        true,
+		DurationUnit:    "string",
+		Values:          map[string]map[string]any{"codec": {"h264": "H264", "h265": "H265"}},
 	}
 }
 

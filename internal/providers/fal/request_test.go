@@ -115,10 +115,10 @@ var (
 func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 	for _, c := range []tcase{
 		// Pictures.
-		{name: "FLUX 3.1 high quality lowers its resolution and expands its prompt", pmid: "blackforestlabs/flux-3.1", kind: catalog.Image,
-			settings: map[string]any{"resolution": "2K", "quality": "high", "enhance_prompt": true, "aspect_ratio": "16:9", "output_format": "png"},
+		{name: "FLUX 3.1 high quality lowers its resolution", pmid: "blackforestlabs/flux-3.1", kind: catalog.Image,
+			settings: map[string]any{"resolution": "2K", "quality": "high", "aspect_ratio": "16:9", "output_format": "png"},
 			endpoint: "blackforestlabs/flux-3.1/text-to-image",
-			want:     map[string]any{"resolution": "2k", "enable_prompt_expansion": true, "aspect_ratio": "16:9", "output_format": "png", "enhance_prompt": absent, "quality": absent}},
+			want:     map[string]any{"resolution": "2k", "aspect_ratio": "16:9", "output_format": "png", "quality": absent}},
 		{name: "FLUX 3.1 low quality routes to Fast and edits a list of pictures", pmid: "blackforestlabs/flux-3.1", kind: catalog.Image,
 			settings: map[string]any{"quality": "low"},
 			inputs:   []jobs.Input{picture, picture2}, endpoint: "blackforestlabs/flux-3.1/fast/edit-image",
@@ -172,14 +172,14 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 			settings: map[string]any{"aspect_ratio": "9:16"}, endpoint: "recraft/v4.1/flash/v2/text-to-image",
 			want: map[string]any{"image_size": "portrait_16_9"}},
 		{name: "Ideogram calls minimal very_low and leaves edit precision out of a new picture", pmid: "ideogram/v4.6", kind: catalog.Image,
-			settings: map[string]any{"quality": "minimal", "edit_precision": "regular", "enhance_prompt": false, "aspect_ratio": "auto", "n": float64(8), "seed": float64(4)},
+			settings: map[string]any{"quality": "minimal", "edit_precision": "regular", "aspect_ratio": "auto", "n": float64(8), "seed": float64(4)},
 			endpoint: "ideogram/v4.6",
-			want:     map[string]any{"quality": "very_low", "edit_precision": absent, "enable_prompt_expansion": false, "image_size": "auto", "num_images": 8, "seed": 4}},
+			want:     map[string]any{"quality": "very_low", "edit_precision": absent, "image_size": "auto", "num_images": 8, "seed": 4}},
 		{name: "Ideogram edits its first picture with the rest as references", pmid: "ideogram/v4.6", kind: catalog.Image,
-			settings: map[string]any{"edit_precision": "regular", "enhance_prompt": true, "aspect_ratio": "4:3", "background": "transparent"},
+			settings: map[string]any{"edit_precision": "regular", "aspect_ratio": "4:3", "background": "transparent"},
 			inputs:   []jobs.Input{picture, picture2, picture3}, endpoint: "ideogram/v4.6/edit",
 			want: map[string]any{"image_url": picture.URL, "reference_image_urls": []string{picture2.URL, picture3.URL}, "edit_precision": "regular",
-				"enable_prompt_expansion": absent, "image_size": "landscape_4_3", "background": "transparent"}},
+				"image_size": "landscape_4_3", "background": "transparent"}},
 		{name: "Ideogram's high precision keeps the source's size and background", pmid: "ideogram/v4.6", kind: catalog.Image,
 			settings: map[string]any{"edit_precision": "high", "aspect_ratio": "4:3", "background": "transparent", "quality": "high"},
 			inputs:   []jobs.Input{picture}, endpoint: "ideogram/v4.6/edit",
@@ -239,10 +239,10 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 		{name: "Happy Wan Extend Prime carries a clip on", pmid: "alibaba/happy-wan-extend-prime", kind: catalog.Video,
 			settings: map[string]any{"duration": float64(2)}, inputs: []jobs.Input{clip}, endpoint: "alibaba/happy-wan/prime/extend-video",
 			want: map[string]any{"video_url": clip.URL, "duration": 2}},
-		{name: "Wan 3.0 Prime expands its prompt and thinks", pmid: "alibaba/wan-3.0-prime", kind: catalog.Video,
-			settings: map[string]any{"enhance_prompt": false, "enable_thinking": true, "frame_images": frames("first_frame", "last_frame")},
+		{name: "Wan 3.0 Prime thinks and sends start and end frames", pmid: "alibaba/wan-3.0-prime", kind: catalog.Video,
+			settings: map[string]any{"enable_thinking": true, "frame_images": frames("first_frame", "last_frame")},
 			inputs:   []jobs.Input{picture, picture2}, endpoint: "alibaba/wan-3.0-prime/image-to-video",
-			want: map[string]any{"enable_prompt_expansion": false, "enable_thinking": true, "start_image_url": picture.URL, "end_image_url": picture2.URL, "frame_images": absent}},
+			want: map[string]any{"enable_thinking": true, "start_image_url": picture.URL, "end_image_url": picture2.URL, "frame_images": absent}},
 		{name: "Kling 4.0 leaves the aspect ratio out of frames and lowers 4K", pmid: "kling/v4", kind: catalog.Video,
 			settings: map[string]any{"aspect_ratio": "21:9", "resolution": "4K", "hdr": true, "frame_images": frames("first_frame", "last_frame")},
 			inputs:   []jobs.Input{picture, picture2}, endpoint: "kling/v4/image-to-video",
@@ -314,9 +314,9 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 			endpoint: "blackforestlabs/flux-3-max/image-to-video",
 			want:     map[string]any{"image_url": picture.URL, "end_image_url": picture2.URL, "keyframes": absent}},
 		{name: "PixVerse names its switches", pmid: "pixverse/v6/max", kind: catalog.Video,
-			settings: map[string]any{"generate_audio": true, "multi_clip": true, "art_style": "clay", "prompt_expansion_mode": "auto", "negative_prompt": "blur", "resolution": "360p"},
+			settings: map[string]any{"generate_audio": true, "multi_clip": true, "art_style": "clay", "negative_prompt": "blur", "resolution": "360p"},
 			endpoint: "pixverse/v6/max/text-to-video",
-			want:     map[string]any{"generate_audio_switch": true, "generate_multi_clip_switch": true, "style": "clay", "thinking_type": "auto", "negative_prompt": "blur", "resolution": "360p"}},
+			want:     map[string]any{"generate_audio_switch": true, "generate_multi_clip_switch": true, "style": "clay", "negative_prompt": "blur", "resolution": "360p"}},
 		{name: "PixVerse from a frame leaves its aspect ratio out", pmid: "pixverse/v6/max", kind: catalog.Video,
 			settings: map[string]any{"aspect_ratio": "16:9", "frame_images": frames("first_frame")}, inputs: []jobs.Input{picture},
 			endpoint: "pixverse/v6/max/image-to-video",
@@ -332,9 +332,9 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 			endpoint: "fal-ai/vidu/q4/image-to-video",
 			want:     map[string]any{"audio": absent, "aspect_ratio": absent, "image_url": picture.URL}},
 		{name: "Kandinsky 6 from words sends 16:9 for auto and counts its steps", pmid: "fal-ai/kandinsky6-pro", kind: catalog.Video,
-			settings: map[string]any{"aspect_ratio": "auto", "num_inference_steps": float64(8), "guidance_scale": float64(10), "enhance_prompt": true},
+			settings: map[string]any{"aspect_ratio": "auto", "num_inference_steps": float64(8), "guidance_scale": float64(10)},
 			endpoint: "fal-ai/kandinsky6-pro/text-to-video",
-			want:     map[string]any{"aspect_ratio": "16:9", "num_inference_steps": 8, "guidance_scale": 10, "enable_prompt_expansion": true}},
+			want:     map[string]any{"aspect_ratio": "16:9", "num_inference_steps": 8, "guidance_scale": 10}},
 		{name: "OmniHuman makes a portrait speak a sound, words or none", pmid: "bytedance/omnihuman/v2", kind: catalog.Video, prompt: str(""),
 			inputs: []jobs.Input{picture, sound}, endpoint: "bytedance/omnihuman/v2",
 			want: map[string]any{"image_url": picture.URL, "audio_url": sound.URL, "prompt": absent}},
@@ -342,9 +342,9 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 			settings: map[string]any{"aspect_ratio": "auto", "resolution": "768p", "duration": float64(15)}, endpoint: "minimax/h3-max/text-to-video",
 			want: map[string]any{"aspect_ratio": "16:9", "resolution": "768P", "prompt_expansion_mode": "balanced", "duration": 15}},
 		{name: "Hailuo from references calls auto adaptive", pmid: "minimax/h3-max", kind: catalog.Video,
-			settings: map[string]any{"aspect_ratio": "auto", "prompt_expansion_mode": "quality"}, inputs: []jobs.Input{picture, clip, sound},
+			settings: map[string]any{"aspect_ratio": "auto"}, inputs: []jobs.Input{picture, clip, sound},
 			endpoint: "minimax/h3-max/reference-to-video",
-			want: map[string]any{"aspect_ratio": "adaptive", "prompt_expansion_mode": "quality", "reference_image_urls": []string{picture.URL},
+			want: map[string]any{"aspect_ratio": "adaptive", "prompt_expansion_mode": "balanced", "reference_image_urls": []string{picture.URL},
 				"reference_video_urls": []string{clip.URL}, "reference_audio_urls": []string{sound.URL}}},
 		{name: "Hailuo Turbo from frames leaves its aspect ratio out", pmid: "minimax/h3-max-turbo", kind: catalog.Video,
 			settings: map[string]any{"aspect_ratio": "9:16", "resolution": "1080p", "frame_images": frames("first_frame", "last_frame")},
@@ -357,10 +357,10 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 		{name: "Hailuo Relight lights a clip by a sphere", pmid: "minimax/h3-max/relight", kind: catalog.Video,
 			settings: map[string]any{"aspect_ratio": "auto", "resolution": "2K"}, inputs: []jobs.Input{clip, picture}, endpoint: "minimax/h3-max/relight",
 			want: map[string]any{"video_url": clip.URL, "reference_image_url": picture.URL, "aspect_ratio": "adaptive", "resolution": "2K", "prompt": absent}},
-		{name: "Hailuo Extend names its output and expansion", pmid: "minimax/h3-max/extend-video", kind: catalog.Video,
-			settings: map[string]any{"extend_output": "continuation", "enhance_prompt": false, "aspect_ratio": "auto"},
+		{name: "Hailuo Extend names its output", pmid: "minimax/h3-max/extend-video", kind: catalog.Video,
+			settings: map[string]any{"extend_output": "continuation", "aspect_ratio": "auto"},
 			inputs:   []jobs.Input{clip, sound}, endpoint: "minimax/h3-max/extend-video",
-			want: map[string]any{"output": "continuation", "enable_prompt_expansion": false, "aspect_ratio": "auto", "video_url": clip.URL, "reference_audio_urls": []string{sound.URL}}},
+			want: map[string]any{"output": "continuation", "aspect_ratio": "auto", "video_url": clip.URL, "reference_audio_urls": []string{sound.URL}}},
 		{name: "Kandinsky Video SR upscales by 2.25", pmid: "kandinsky/video-sr/v2", kind: catalog.Video,
 			settings: map[string]any{"upscale_factor": 2.25}, inputs: []jobs.Input{clip}, endpoint: "kandinsky/video-sr/v2",
 			want: map[string]any{"upscale_factor": 2.25, "video_url": clip.URL}},
@@ -373,10 +373,10 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 			want: map[string]any{"H264_output": false}},
 		{name: "Seedance from words writes length as text", pmid: "bytedance/seedance-2.5/us", kind: catalog.Video,
 			settings: map[string]any{"duration": float64(8), "resolution": "4K", "codec": "h265", "bitrate_mode": "high",
-				"output_format": "mov", "return_last_frame": true},
+				"output_format": "mov"},
 			endpoint: "bytedance/seedance-2.5/us/text-to-video",
 			want: map[string]any{"duration": "8", "resolution": "4k", "codec": "H265", "bitrate_mode": "high",
-				"output_format": "mov", "return_last_frame": true, "task": absent}},
+				"output_format": "mov", "task": absent}},
 		{name: "Seedance from frames takes the frame's shape", pmid: "bytedance/seedance-2.5/flash", kind: catalog.Video,
 			settings: map[string]any{"aspect_ratio": "16:9", "codec": "auto", "frame_images": frames("first_frame", "last_frame")},
 			inputs:   []jobs.Input{picture, picture2}, endpoint: "bytedance/seedance-2.5/flash/image-to-video",
@@ -411,10 +411,10 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 			settings: map[string]any{"resolution": "4K"}, inputs: []jobs.Input{picture, clip, clip2},
 			endpoint: "google/gemini-omni-flash/v1.2/reference-to-video",
 			want:     map[string]any{"image_urls": []string{picture.URL}, "reference_video_urls": []string{clip.URL, clip2.URL}, "resolution": "4k"}},
-		{name: "HeyGen Video lowers 2K and names its prompt enhancement", pmid: "heygen/heygen-video", kind: catalog.Video,
-			settings: map[string]any{"resolution": "2K", "prompt_expansion_mode": "ultraquality", "aspect_ratio": "21:9"},
+		{name: "HeyGen Video lowers 2K", pmid: "heygen/heygen-video", kind: catalog.Video,
+			settings: map[string]any{"resolution": "2K", "aspect_ratio": "21:9"},
 			endpoint: "heygen/heygen-video/text-to-video",
-			want:     map[string]any{"resolution": "2k", "prompt_enhancement": "ultraquality", "aspect_ratio": "21:9"}},
+			want:     map[string]any{"resolution": "2k", "aspect_ratio": "21:9"}},
 
 		// Speech.
 		{name: "Seed-TTS reads text and writes nb as no", pmid: "bytedance/seed-tts/v3", kind: catalog.Speech,
@@ -547,19 +547,6 @@ func TestALayeredPictureIsItsBaseAndItsLayers(t *testing.T) {
 		t.Errorf("outcome %+v", out)
 	}
 	out = outcomeOf([]byte(`{"images":[{"url":"https://v3.fal.media/a.png"}],"layers":[{"url":"https://v3.fal.media/l1.png"}]}`), specs["google/nano-banana-2.1"], catalog.Image)
-	if out.Err != nil || len(out.Results) != 1 {
-		t.Errorf("outcome %+v", out)
-	}
-}
-
-func TestSeedanceKeepsItsLastFrameBesideTheVideo(t *testing.T) {
-	out := outcomeOf([]byte(`{"video":{"url":"https://v3.fal.media/v.mp4"},"last_frame":{"url":"https://v3.fal.media/last.png"}}`),
-		specs["bytedance/seedance-2.5/us"], catalog.Video)
-	if out.Err != nil || len(out.Results) != 2 || out.Results[0].ContentType != "video/mp4" || out.Results[1].ContentType != "image/png" {
-		t.Errorf("outcome %+v", out)
-	}
-	out = outcomeOf([]byte(`{"video":{"url":"https://v3.fal.media/v.mp4"},"last_frame":{"url":"https://v3.fal.media/last.png"}}`),
-		specs["fal-ai/veo3.1"], catalog.Video)
 	if out.Err != nil || len(out.Results) != 1 {
 		t.Errorf("outcome %+v", out)
 	}

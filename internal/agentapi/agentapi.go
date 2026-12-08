@@ -109,7 +109,6 @@ const (
 	FieldSourceLanguage = "source_language"
 	FieldCloneStrength  = "clone_strength"
 	FieldKeyterms       = "keyterms"
-	FieldEnhancePrompt  = "enhance_prompt"
 	FieldVisualGuidance = "visual_guidance"
 	FieldAudioGuidance  = "audio_guidance"
 	// Fields of the models fal.ai carries.
@@ -125,8 +124,6 @@ const (
 	FieldEffectStrength   = "effect_strength"
 	FieldSystemPrompt     = "system_prompt"
 	FieldArtStyle         = "art_style"
-	FieldReturnLastFrame  = "return_last_frame"
-	FieldPromptExpansion  = "prompt_expansion"
 	FieldMultiClip        = "multi_clip"
 	FieldExtendOutput     = "extend_output"
 	FieldSteps            = "steps"

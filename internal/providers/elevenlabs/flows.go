@@ -82,7 +82,7 @@ type videoSpec struct {
 }
 
 var (
-	veoFields      = []string{"negative_prompt", "seed", "enhance_prompt", "duration", "aspect_ratio", "resolution", "generate_audio"}
+	veoFields      = []string{"negative_prompt", "seed", "duration", "aspect_ratio", "resolution", "generate_audio"}
 	seedanceFields = []string{"aspect_ratio", "resolution", "duration", "generate_audio", "seed"}
 )
 
@@ -116,7 +116,7 @@ func flowField(body map[string]any, name string, v any) error {
 	case "guidance_scale", "audio_guidance_scale":
 		f, _ := floatNumber(v)
 		body[name] = f
-	case "generate_audio", "enhance_prompt":
+	case "generate_audio":
 		b, _ := v.(bool)
 		body[name] = b
 	case "negative_prompt":

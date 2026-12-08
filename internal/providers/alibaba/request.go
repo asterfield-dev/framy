@@ -304,7 +304,7 @@ func videoRequest(j jobs.Job, model string) (call, error) {
 	maxClips := 5
 	if model == modelHappyWan {
 		// HappyWan takes more references than Wan 3.0; 10 is what the
-		// overlay offers for the model (alibaba/happy-wan).
+		// overlay offers for the model (alibaba/happywan).
 		maxClips = 10
 	}
 	if refVideos > maxClips {

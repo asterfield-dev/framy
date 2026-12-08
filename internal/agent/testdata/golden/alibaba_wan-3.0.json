@@ -15,7 +15,7 @@
   },
   "free": false,
   "suggested": true,
-  "card_version": "4e0dbc1159b63991",
+  "card_version": "25cba98d693a4354",
   "description": "Wan 3.0 is a video generation model from Alibaba for text-to-video, image-to-video, and reference-guided video generation. It produces 480p, 720p, or 1080p video with durations from 2 to 30 seconds.",
   "pay": [
     {
@@ -28,7 +28,6 @@
       "offer": "fal:alibaba/wan-3.0",
       "connected": false,
       "only": [
-        "enhance_prompt",
         "enable_thinking"
       ]
     },
@@ -632,18 +631,6 @@
           "list_usd": 0.7
         }
       }
-    },
-    {
-      "name": "enhance_prompt",
-      "type": "boolean",
-      "values": [
-        false,
-        true
-      ],
-      "default_from": "provider",
-      "sources": [
-        "fal"
-      ]
     },
     {
       "name": "enable_thinking",

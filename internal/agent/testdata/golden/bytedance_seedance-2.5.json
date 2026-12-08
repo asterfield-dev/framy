@@ -14,7 +14,7 @@
   },
   "free": false,
   "suggested": true,
-  "card_version": "15311e55303d7e84",
+  "card_version": "35793d9c940d49a1",
   "description": "Seedance 2.5 is a video generation model from ByteDance. It is suited for long-form storytelling, multimodal reference-based generation, video editing, and video extension.",
   "pay": [
     {
@@ -32,8 +32,7 @@
       "only": [
         "format",
         "codec",
-        "bitrate_mode",
-        "return_last_frame"
+        "bitrate_mode"
       ]
     }
   ],
@@ -531,18 +530,6 @@
       "values": [
         "standard",
         "high"
-      ],
-      "default_from": "provider",
-      "sources": [
-        "fal"
-      ]
-    },
-    {
-      "name": "return_last_frame",
-      "type": "boolean",
-      "values": [
-        false,
-        true
       ],
       "default_from": "provider",
       "sources": [

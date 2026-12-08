@@ -11,6 +11,29 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.26 - 2026-12-08
+
+### Changed
+
+- **HappyWan deduplicated onto OpenRouter's canonical IDs** (`alibaba/happywan`
+  and `alibaba/happywan-prime`, replacing `alibaba/happy-wan` and
+  `alibaba/happy-wan-prime`): OpenRouter, fal.ai and Alibaba Token Plan now
+  merge into one `HappyWan` card instead of showing duplicate cards.
+- **OpenRouter `input_video_seconds_*` SKU pricing:** the video price estimator
+  now parses `input_video_seconds_<res>` SKUs (used by OpenRouter's
+  `alibaba/happywan` and `alibaba/happywan-prime`) as a separate input-video
+  rate without double-counting reference clip seconds or logging unknown SKU
+  warnings.
+
+### Removed
+
+- **Provider-side prompt enhancement settings** (`enhance_prompt` /
+  `--enhance-prompt` and `prompt_expansion` / `--prompt-expansion`) across
+  fal.ai, ElevenLabs Flows, the site, the agent API and the CLI, ahead of
+  framy's own built-in prompt enhancement.
+- **`return_last_frame` (`--return-last-frame`)** on fal.ai's Seedance 2.5
+  offers: framy already extracts the final frame locally for any video run.
+
 ## v0.1.0-alpha.25 - 2026-12-08
 
 ### Added

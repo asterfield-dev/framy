@@ -365,13 +365,6 @@ fields:
     meaning: Comma-separated names, brands or terms to bias dubbing transcription and translation toward.
     params: [keyterms]
 
-  - name: enhance_prompt
-    flag: --enhance-prompt
-    kinds: [image, video]
-    type: boolean
-    meaning: Let the provider expand the prompt for richer detail and motion.
-    params: [enhance_prompt]
-
   - name: visual_guidance
     flag: --visual-guidance
     kinds: [video]
@@ -475,20 +468,6 @@ fields:
     type: enum
     meaning: Visual style preset applied to the generated image or video.
     params: [art_style]
-
-  - name: return_last_frame
-    flag: --return-last-frame
-    kinds: [video]
-    type: boolean
-    meaning: Also return the final frame of the generated video as an image.
-    params: [return_last_frame]
-
-  - name: prompt_expansion
-    flag: --prompt-expansion
-    kinds: [video]
-    type: enum
-    meaning: How much effort the model spends rewriting the prompt before generating video.
-    params: [prompt_expansion_mode]
 
   - name: multi_clip
     flag: --multi-clip
