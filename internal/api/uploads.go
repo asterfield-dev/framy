@@ -118,7 +118,7 @@ func (a *API) uploadFailed(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &tooBig), errors.Is(err, storage.ErrTooBig):
 		tooLarge(w)
 	case errors.Is(err, media.ErrTooLarge):
-		newError(http.StatusRequestEntityTooLarge, codePictureTooLarge, "the picture has too many pixels; the limit is 64 megapixels").write(w)
+		newError(http.StatusRequestEntityTooLarge, codePictureTooLarge, "the picture has too many pixels; the limit is 80 megapixels").write(w)
 	case errors.Is(err, media.ErrUnsupported):
 		newError(http.StatusUnsupportedMediaType, codeUnsupportedType, "send a JPEG, PNG, WebP, HEIC or AVIF photo").write(w)
 	case errors.Is(err, media.ErrUnreadable):

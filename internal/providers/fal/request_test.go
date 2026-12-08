@@ -46,9 +46,9 @@ func TestTheTableHasEveryOfferAndEndpoint(t *testing.T) {
 			}
 		}
 	}
-	// As of 8 December 2026: 71 offers on 129 endpoints.
-	if len(specs) != 71 || len(endpoints) != 129 {
-		t.Errorf("%d offers on %d endpoints, want 71 on 129", len(specs), len(endpoints))
+	// As of 8 December 2026: 76 offers on 134 endpoints.
+	if len(specs) != 76 || len(endpoints) != 134 {
+		t.Errorf("%d offers on %d endpoints, want 76 on 134", len(specs), len(endpoints))
 	}
 }
 
@@ -129,6 +129,30 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 		{name: "FLUX 3 writes 1.5K as 1.5k", pmid: "blackforestlabs/flux-3", kind: catalog.Image,
 			settings: map[string]any{"resolution": "1.5K"}, endpoint: "blackforestlabs/flux-3/text-to-image",
 			want: map[string]any{"resolution": "1.5k"}},
+		{name: "Krea 3 writes its size and calls fast medium", pmid: "krea/v3/text-to-image", kind: catalog.Image,
+			settings: map[string]any{"resolution": "2K", "aspect_ratio": "3:2", "thinking_mode": "fast"},
+			endpoint: "krea/v3/text-to-image",
+			want:     map[string]any{"image_size": map[string]any{"width": 2496, "height": 1664}, "reasoning_level": "medium", "resolution": absent, "aspect_ratio": absent}},
+		{name: "K3 Edit with no size set is one megapixel", pmid: "krea/v3/edit", kind: catalog.Image,
+			settings: map[string]any{"thinking_mode": "high"}, inputs: []jobs.Input{picture3}, endpoint: "krea/v3/edit",
+			want: map[string]any{"image_size": map[string]any{"width": 1024, "height": 1024}, "reasoning_level": "high", "image_urls": []string{picture3.URL}}},
+		{name: "a Qwen voice of one language names it", pmid: "alibaba/qwen-audio-3.1-tts/flash", kind: catalog.Speech,
+			settings: map[string]any{"voice": "qwen-audio-3.1-tts-flash-brisa_es_mx", "instructions": "slowly"},
+			endpoint: "alibaba/qwen-audio-3.1-tts/flash",
+			want:     map[string]any{"language": "Spanish", "instruction": "slowly", "voice": "qwen-audio-3.1-tts-flash-brisa_es_mx"}},
+		{name: "a Qwen voice fal names no language for is Other", pmid: "alibaba/qwen-audio-3.1-tts/flash", kind: catalog.Speech,
+			settings: map[string]any{"voice": "qwen-audio-3.1-tts-flash-zoria_uk"},
+			endpoint: "alibaba/qwen-audio-3.1-tts/flash",
+			want:     map[string]any{"language": "Other"}},
+		{name: "a Qwen voice of Mandarin and English names none", pmid: "alibaba/qwen-audio-3.1-tts/plus", kind: catalog.Speech,
+			settings: map[string]any{"voice": "longanhuan_v3.1"}, endpoint: "alibaba/qwen-audio-3.1-tts/plus",
+			want: map[string]any{"language": absent, "voice": "longanhuan_v3.1"}},
+		{name: "Seed Audio dubbing takes the clip, the words and the voices", pmid: "bytedance/seed-audio-1.5/video-dubbing", kind: catalog.Speech,
+			settings: map[string]any{"response_format": "opus", "speed": 1.5, "pitch": float64(-2)},
+			inputs:   []jobs.Input{clip2, {ContentType: "audio/wav", URL: "https://r2.example/voice.wav"}},
+			endpoint: "bytedance/seed-audio-1.5/video-dubbing",
+			want: map[string]any{"video_url": clip2.URL, "audio_urls": []string{"https://r2.example/voice.wav"},
+				"output_format": "ogg_opus", "speed": 1.5, "pitch": -2, "response_format": absent}},
 		{name: "Nano Banana renames search and count and leaves out a blank system prompt", pmid: "google/nano-banana-2.1", kind: catalog.Image,
 			settings: map[string]any{"google_search": true, "n": float64(3), "system_prompt": " ", "resolution": "4K", "thinking_level": "high"},
 			endpoint: "google/nano-banana-2.1",

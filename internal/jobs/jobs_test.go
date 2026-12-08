@@ -96,7 +96,7 @@ func TestAVideoRequestHasTimeForTheFilesItCarries(t *testing.T) {
 }
 
 // Pictures get time to be copied by their size: a small one fails soon when
-// the bucket does not answer, four 4K ones are not cut short.
+// the bucket does not answer, four 4K ones and an 8K one are not cut short.
 func TestTheCopyHasTimeForWhatItCopies(t *testing.T) {
 	img, vid := Job{Kind: catalog.Image}, Job{Kind: catalog.Video}
 	mib := func(n int) Result { return Result{ContentType: "image/png", Data: make([]byte, n<<20)} }
@@ -108,7 +108,8 @@ func TestTheCopyHasTimeForWhatItCopies(t *testing.T) {
 	}{
 		{"a small picture", img, []Result{{ContentType: "image/png", Data: []byte("png")}}, settleWrites},
 		{"four 4K pictures", img, []Result{mib(10), mib(10), mib(10), mib(10)}, settleWrites + 40*keepPerMiB},
-		{"more than the most", img, []Result{mib(100)}, imageKeep},
+		{"an 8K PNG", img, []Result{mib(120)}, settleWrites + 120*keepPerMiB},
+		{"more than the most", img, []Result{mib(200)}, imageKeep},
 		{"a picture as a link", img, []Result{{ContentType: "image/png", URL: "https://example.com/a.png"}}, imageKeep},
 		{"a video", vid, []Result{{ContentType: "video/mp4", Data: []byte("mp4")}}, videoKeep},
 	} {
@@ -155,7 +156,8 @@ func TestARunIsCostedAtTheDearestRateOfItsSpan(t *testing.T) {
 		{"taken after midnight", catalog.Image, rise.Add(-time.Minute), nil, rise.Add(time.Second), 2},
 		{"sent in 2026, polled in 2027", catalog.Image, rise.Add(-time.Hour), at(-50 * time.Minute), rise.Add(time.Hour), 1},
 		{"sent at midnight", catalog.Image, rise.Add(-time.Hour), at(0), rise.Add(time.Hour), 2},
-		{"image sent four minutes before midnight", catalog.Image, rise.Add(-time.Hour), at(-4 * time.Minute), rise.Add(time.Hour), 1},
+		{"image sent six minutes before midnight", catalog.Image, rise.Add(-time.Hour), at(-6 * time.Minute), rise.Add(time.Hour), 1},
+		{"image sent four minutes before midnight, within its call", catalog.Image, rise.Add(-time.Hour), at(-4 * time.Minute), rise.Add(time.Hour), 2},
 		{"voice sent at 23:55, read until 00:05", catalog.Speech, rise.Add(-time.Hour), at(-5 * time.Minute), rise.Add(time.Hour), 2},
 		{"voice sent an hour before midnight", catalog.Speech, rise.Add(-2 * time.Hour), at(-time.Hour), rise.Add(time.Hour), 1},
 	} {

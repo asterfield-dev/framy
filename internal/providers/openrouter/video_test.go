@@ -143,8 +143,8 @@ func TestAVideoPassThroughGoesUnderItsUpstream(t *testing.T) {
 	}
 }
 
-// A person's id never leaves framy in a video request: the Videos API
-// documents no user field.
+// A person's id never leaves framy in a video request: user would go only
+// to OpenRouter's logging, which helps nobody.
 func TestAVideoRequestHasNoUserAndNoProviderPreferences(t *testing.T) {
 	body, err := videoRequest(videoJobOf(nil), "")
 	if err != nil {

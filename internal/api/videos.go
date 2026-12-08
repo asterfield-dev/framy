@@ -266,7 +266,7 @@ func (a *API) videoFailed(r *http.Request, err error) *apiError {
 	case errors.Is(err, media.ErrUnreadableVideo):
 		return newError(http.StatusUnprocessableEntity, codeUnreadable, "the clip cannot be read")
 	case errors.Is(err, media.ErrVideoTooLarge):
-		return newError(http.StatusRequestEntityTooLarge, codeFrameTooLarge, "the clip's frames have too many pixels; the limit is 64 megapixels")
+		return newError(http.StatusRequestEntityTooLarge, codeFrameTooLarge, "the clip's frames have too many pixels; the limit is 80 megapixels")
 	case errors.Is(err, media.ErrBadCut):
 		return newError(http.StatusUnprocessableEntity, codeBadCut, "that part is not in the clip")
 	case errors.Is(err, context.Canceled):

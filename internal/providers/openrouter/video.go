@@ -37,8 +37,13 @@ const (
 )
 
 // videoReserved are the fields framy fills itself; no setting may set them.
-// There is no "user": the Videos API documents no such field, and a field it
-// does not know may turn every request away.
+// The Videos API takes a user since December 2026, an id of the end user
+// that goes to OpenRouter's Broadcast and private logging and never to the
+// provider (OpenAPI, read 8 December 2026). framy sends none: there is no
+// moderation upstream for it to help, and nobody's id goes where it does
+// nothing. previous_job_id is checked against the account, not against
+// user, which is why framy fills it itself from a job of the person's own
+// (catalog.ContinueSetting).
 var videoReserved = map[string]bool{
 	"model": true, "prompt": true, "provider": true, "input_references": true,
 	"callback_url": true, "user": true, "stream": true, "session_id": true, "trace": true,
@@ -55,6 +60,16 @@ const (
 	// previousSetting continues or edits a video OpenRouter made, on the same
 	// model.
 	previousSetting = "previous_job_id"
+	// taskSetting is what the request does with its video: generate,
+	// edit or extend (catalog: the model's supported_tasks).
+	taskSetting = "task"
+)
+
+// The values of task.
+const (
+	taskGenerate = "generate"
+	taskEdit     = "edit"
+	taskExtend   = "extend"
 )
 
 // nested is the object a model's own options go in under its upstream's
@@ -154,10 +169,71 @@ func videoRequest(j jobs.Job, callbackURL string) (map[string]any, error) {
 	if len(references) > 0 {
 		body["input_references"] = references
 	}
+	if err := checkTask(of, body, references); err != nil {
+		return nil, err
+	}
 	if callbackURL != "" {
 		body["callback_url"] = callbackURL
 	}
 	return body, nil
+}
+
+// checkTask settles the request's task and refuses what OpenRouter's video
+// guide says the task does not take (8 December 2026), before anything is
+// paid. A model that takes one task only gets it named, so an offer the
+// catalog narrows to edit or to extend runs as one. Otherwise a run that
+// names none sends none, and the model does as it did before OpenRouter had
+// the field: Gemini Omni edits a lone video and extends a previous job, and
+// the others take a video as a reference.
+func checkTask(of catalog.Offer, body map[string]any, references []map[string]any) error {
+	task, _ := body[taskSetting].(string)
+	if p := of.Params[taskSetting]; task == "" && p.Type == catalog.Enum && len(p.Values) == 1 {
+		task, _ = p.Values[0].(string)
+		if task != "" {
+			body[taskSetting] = task
+		}
+	}
+	if task == "" {
+		return nil
+	}
+	_, previous := body[previousSetting]
+	videos := 0
+	for _, r := range references {
+		if r["type"] == "video_url" {
+			videos++
+		}
+	}
+	model := of.ProviderModelID
+	switch {
+	case task == taskGenerate && previous:
+		return refused("%s goes on from a video, and task generate makes a new one", previousSetting)
+	case task == taskGenerate:
+		return nil
+	case previous && videos > 0:
+		return refused("task %s works on one video: %s or an attached one, not both", task, previousSetting)
+	case !previous && videos == 0:
+		return refused("task %s needs the video it works on", task)
+	case videos > 1:
+		return refused("task %s works on one video, and the run has %d", task, videos)
+	case previous && task == taskEdit && strings.HasPrefix(model, "google/gemini-omni-"):
+		return refused("Gemini Omni only extends a previous job; edit an attached video instead")
+	case strings.HasPrefix(model, "x-ai/"):
+		// xAI keeps the source's shape and resolution, up to 720p, and
+		// turns the fields that would set them away.
+		for _, name := range []string{"resolution", "aspect_ratio", "size", "seed", "generate_audio", framesSetting} {
+			if _, set := body[name]; set {
+				return refused("xAI's %s keeps the source's own; %s is not sent with it", task, name)
+			}
+		}
+		if _, set := body["duration"]; set && task == taskEdit {
+			return refused("xAI's edit keeps the source's length; duration is not sent with it")
+		}
+	case strings.HasPrefix(model, "google/gemini-omni-") && !previous:
+		if _, set := body["duration"]; !set {
+			return refused("Gemini Omni needs the duration when it %ss an attached video", task)
+		}
+	}
+	return nil
 }
 
 // frameTypes reads the frame_images setting.
@@ -237,11 +313,50 @@ type videoJob struct {
 	ID     string          `json:"id"`
 	Status string          `json:"status"`
 	Error  json.RawMessage `json:"error"`
+	// StatusDetail is the step of a job not finished (stage), and Progress
+	// the percent the provider reports while it generates, where it does.
+	StatusDetail string   `json:"status_detail"`
+	Progress     *float64 `json:"progress"`
 	// The results: unsigned_urls need the key; urls are signed. Only their
 	// number is used, since the video is downloaded from /content.
 	UnsignedURLs []string `json:"unsigned_urls"`
 	URLs         []string `json:"urls"`
 	Usage        *usage   `json:"usage"`
+}
+
+// The steps of a video job not finished (status_detail): submitting and
+// queued_at_provider while it is pending, generating and finalizing while it
+// is in progress. A step only moves forward, may be skipped between polls,
+// and is absent once the job is finished or when OpenRouter does not know
+// it (OpenAPI, VideoGenerationResponse, 8 December 2026).
+const (
+	stageSubmitting = "submitting"
+	stageQueued     = "queued_at_provider"
+	stageGenerating = "generating"
+	stageFinalizing = "finalizing"
+)
+
+// videoProgress is where a running job is: its step, "" when OpenRouter
+// gives none or one framy does not know, and the percent done, which
+// OpenRouter gives only while the step is generating and only for some
+// providers. A percent outside 0 to 100 is dropped rather than shown.
+type videoProgress struct {
+	Stage   string
+	Percent *float64
+}
+
+// progress reads the step and the percent of a job still running.
+func (r videoJob) progress() videoProgress {
+	var out videoProgress
+	switch r.StatusDetail {
+	case stageSubmitting, stageQueued, stageGenerating, stageFinalizing:
+		out.Stage = r.StatusDetail
+	}
+	if p := r.Progress; p != nil && *p >= 0 && *p <= 100 && (out.Stage == stageGenerating || out.Stage == "") {
+		v := *p
+		out.Percent = &v
+	}
+	return out
 }
 
 // submitVideo sends the paid request. The answer is the job's id, which the
@@ -378,6 +493,9 @@ func (p *Provider) outcome(ctx context.Context, key string, r videoJob) (jobs.Ou
 		out.Err = videoFailure(r)
 	default:
 		out.Running = true
+		if pr := r.progress(); pr.Stage != "" || pr.Percent != nil {
+			out.Progress = &jobs.Progress{Stage: pr.Stage, Percent: pr.Percent}
+		}
 	}
 	return out, nil
 }

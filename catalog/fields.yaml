@@ -162,7 +162,7 @@ fields:
     min: 0
     max: 2147483647
     meaning: A whole number that makes a run repeatable. Without one, every run is new.
-    params: [seed]
+    params: [seed, random_seed]
 
   # Google's Veo spells it in camel case, Kling and Wan in snake case.
   - name: avoid
@@ -176,8 +176,8 @@ fields:
     flag: --search
     kinds: [image]
     type: boolean
-    meaning: Ground the picture in Google web search. The result comes with Google's search suggestions.
-    params: [google_search]
+    meaning: Ground the picture in a web search. On a Google model it is Google Search, and the result comes with Google's search suggestions.
+    params: [google_search, web_grounding]
 
   - name: image_search
     flag: --image-search
@@ -446,7 +446,9 @@ fields:
     type: enum
     values: [regular, high]
     meaning: "Edit fidelity mode: regular regenerates freely, high preserves unchanged source pixels."
-    params: [edit_precision]
+    params:
+      - edit_precision
+      - {param: regional_edit, values: {regular: false, high: true}}
 
   - name: effect_strength
     flag: --effect-strength
@@ -597,4 +599,6 @@ roles:
 
 # Parameters of shown offers that are mapped to nothing on purpose: the card
 # lists them under unmapped and the sync does not log them.
-unmapped: []
+unmapped:
+  - param: task
+    why: OpenRouter's video task (generate, edit, extend); framy sends it where a model takes one task, and edit and extend are to run as models of their own

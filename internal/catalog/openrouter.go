@@ -175,6 +175,7 @@ type orSpeechModel struct {
 	OutputModalities []orSpeechModality `json:"output_modalities"`
 	Endpoints        []struct {
 		ProviderSlug     string             `json:"provider_slug"`
+		InputModalities  []orSpeechModality `json:"input_modalities"`
 		OutputModalities []orSpeechModality `json:"output_modalities"`
 	} `json:"endpoints"`
 }
@@ -182,25 +183,34 @@ type orSpeechModel struct {
 type orSpeechModality struct {
 	Type                string           `json:"type"`
 	SupportedParameters map[string]Param `json:"supported_parameters"`
+	// Turns, on the text input, is whether the input may be a list of turns
+	// of several speakers: "optional" where it may (as of 8 December 2026
+	// Gemini TTS and Fish Audio other than S1), absent where it may not.
+	Turns string `json:"turns"`
 }
 
 // speechIgnored are settings OpenRouter lists on speech endpoints that framy
-// never sends: stream_format (framy does not stream SSE audio) and
-// timestamp_granularities (framy discards timestamps).
+// never sends: stream_format (framy does not stream SSE audio),
+// timestamp_granularities (framy discards timestamps) and separate_tracks
+// (framy keeps one sound per run).
 var speechIgnored = map[string]bool{
+	"separate_tracks":         true,
 	"stream_format":           true,
 	"timestamp_granularities": true,
 }
 
 // params are the settings of the speech output. OpenRouter calls a setting
 // it does not enumerate "unknown", as the instructions and Fish's voice ids:
-// a text, here.
-func speechParams(out []orSpeechModality) map[string]Param {
+// a text, here. Where the text input takes turns of several speakers, the
+// voice of a second speaker (second_voice) is a setting too, with the
+// voices of the first: framy's dialogue of two speakers, which the adapter
+// sends as turns.
+func speechParams(in, out []orSpeechModality) map[string]Param {
 	for _, o := range out {
 		if o.Type != "speech" {
 			continue
 		}
-		params := make(map[string]Param, len(o.SupportedParameters))
+		params := make(map[string]Param, len(o.SupportedParameters)+1)
 		for name, p := range o.SupportedParameters {
 			if speechIgnored[name] {
 				continue
@@ -210,9 +220,20 @@ func speechParams(out []orSpeechModality) map[string]Param {
 			}
 			params[name] = p
 		}
+		if voice, ok := params[VoiceParam]; ok && takesTurns(in) {
+			voice.Required = false
+			params[SecondVoiceParam] = voice
+		}
 		return params
 	}
 	return nil
+}
+
+// takesTurns says whether the text input may be a list of turns. Only
+// "optional" is taken: a model that needed turns would refuse every run of
+// one voice, and none does as of 8 December 2026.
+func takesTurns(in []orSpeechModality) bool {
+	return slices.ContainsFunc(in, func(m orSpeechModality) bool { return m.Type == "text" && m.Turns == "optional" })
 }
 
 func (m orSpeechModel) inputs() []string {
@@ -266,6 +287,12 @@ type orVideoModel struct {
 	Seed                 *bool             `json:"seed"`
 	PricingSKUs          map[string]string `json:"pricing_skus"`
 	PassthroughParameter []string          `json:"allowed_passthrough_parameters"`
+	// Tasks are the values of task the model takes (generate, edit,
+	// extend); null for a model that only generates.
+	Tasks []string `json:"supported_tasks"`
+	// RequiredInputs are the kinds of input every request must carry, such
+	// as text and video for FLUX Video Edit; empty when none is.
+	RequiredInputs []string `json:"required_input_modalities"`
 }
 
 type orRange struct {
@@ -486,7 +513,7 @@ func (s *OpenRouterSource) Fetch(ctx context.Context) (Upstream, error) {
 			Kind:            Video,
 			Name:            m.Name,
 			Description:     m.Description,
-			InputModalities: meta[m.ID].Architecture.InputModalities,
+			InputModalities: union(meta[m.ID].Architecture.InputModalities, m.RequiredInputs),
 			Params:          m.params(),
 			Routes: d.apply([]Route{{
 				Upstream:    d.only(),
@@ -510,7 +537,7 @@ func (s *OpenRouterSource) Fetch(ctx context.Context) (Upstream, error) {
 			at := u.at(ep.ProviderSlug)
 			routes = append(routes, Route{
 				Provider: ep.ProviderSlug,
-				Params:   speechParams(ep.OutputModalities),
+				Params:   speechParams(ep.InputModalities, ep.OutputModalities),
 				Prices:   speechPrices(at.prompt, at.completion),
 			})
 		}
@@ -522,7 +549,7 @@ func (s *OpenRouterSource) Fetch(ctx context.Context) (Upstream, error) {
 			Name:            m.Name,
 			Description:     m.Description,
 			InputModalities: m.inputs(),
-			Params:          speechParams(m.OutputModalities),
+			Params:          speechParams(m.InputModalities, m.OutputModalities),
 			// A voice's rate is what OpenRouter charges, its discount taken
 			// off already: Simba 3.5's $11.25 a million characters is
 			// Speechify's $15 less the 25% its endpoint names (2 December
@@ -591,6 +618,11 @@ func (m orVideoModel) params() map[string]Param {
 	if m.Seed != nil && *m.Seed {
 		out["seed"] = Param{Type: Boolean}
 	}
+	// task says what the request does with a video it is given: generate
+	// takes it as a reference, edit changes it, extend goes on from it.
+	// Left out, each model keeps its earlier behaviour (OpenRouter, Video
+	// Generation, 8 December 2026), so it has no default.
+	enum("task", m.Tasks)
 	return out
 }
 

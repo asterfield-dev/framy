@@ -271,6 +271,15 @@ type Outcome struct {
 	Lost error
 	// Grounding is what a search-grounded run brought with its result.
 	Grounding *Grounding
+	// Progress is where a running job is at the provider, when it reports
+	// one (for example OpenRouter's status_detail and progress percentage).
+	Progress *Progress
+}
+
+// Progress is where a running job is at the provider.
+type Progress struct {
+	Stage   string
+	Percent *float64
 }
 
 // Grounding is what a run grounded in Google Search brings with its result.

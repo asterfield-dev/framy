@@ -48,6 +48,39 @@ var videoTypes = map[string]string{
 	"video/mp4": "video/mp4", "video/quicktime": "video/mov", "video/webm": "video/webm", "video/mpeg": "video/mpeg",
 }
 
+// tasks are the offers that run one of a model's tasks rather than make a
+// picture from words: the descriptor's id, which is the offer's model id, the
+// model Google knows, and the task, generation_config.image_config.task
+// (Gemini API's image generation page, 8 December 2026).
+//
+// An upscale takes pictures and no words: whatever words the run has are not
+// sent, as with the upscalers on fal.ai, since Google refuses a prompt
+// beside it, and so an aspect ratio, since the result keeps the shape of its
+// input. Google makes one picture of each input.
+//
+// Layers (svg_layering) draw from words, as Google's every example does, a
+// single turn with no tools. The answer holds one SVG, its layers <g>
+// groups and its words live <text>, and a flattened preview of it, which
+// framy does not keep: the SVG is the result.
+var tasks = map[string]task{
+	"gemini-nano-banana-3-upscale": {model: "gemini-nano-banana-3", name: taskUpscale},
+	"gemini-nano-banana-3-svg":     {model: "gemini-nano-banana-3", name: taskSVG, words: true},
+}
+
+const (
+	taskUpscale = "upscale"
+	taskSVG     = "svg_layering"
+)
+
+type task struct {
+	model, name string
+	// words: the task takes a prompt, and needs one.
+	words bool
+}
+
+// svgType is the format of a vector result.
+const svgType = "image/svg+xml"
+
 // interactionID is what an interaction's id looks like (v1_ and base64url),
 // loosely: the id goes into a path, so only a plain run of characters is
 // taken.
@@ -60,6 +93,9 @@ type request struct {
 	ResponseFormat   *responseFormat   `json:"response_format,omitempty"`
 	GenerationConfig *generationConfig `json:"generation_config,omitempty"`
 	Tools            []tool            `json:"tools,omitempty"`
+	// ResponseModalities is sent for layers alone, as Google's example
+	// sends it: words and pictures.
+	ResponseModalities []string `json:"response_modalities,omitempty"`
 	// PreviousInteractionID continues the conversation of an earlier run,
 	// which Google must have stored.
 	PreviousInteractionID string `json:"previous_interaction_id,omitempty"`
@@ -93,10 +129,33 @@ type responseFormat struct {
 	Resolution string `json:"resolution,omitempty"`
 	// Duration is a video's length, such as "6s".
 	Duration string `json:"duration,omitempty"`
+	// Background is a picture's: auto, opaque or transparent (Nano Banana
+	// 3). Not the request's Background, which runs it in the background.
+	// Without MimeType an opaque picture comes as JPEG and a transparent one
+	// as PNG; a transparent JPEG is refused.
+	Background string `json:"background,omitempty"`
 }
 
 type generationConfig struct {
-	ThinkingLevel string `json:"thinking_level,omitempty"`
+	ThinkingLevel string       `json:"thinking_level,omitempty"`
+	ImageConfig   *imageConfig `json:"image_config,omitempty"`
+	VideoConfig   *videoConfig `json:"video_config,omitempty"`
+}
+
+// videoConfig is Omni's. Task locks the mode a run is in, which Omni
+// otherwise reads from the prompt and the files: Google asks for it only
+// when the prompt alone does not pick the mode, since it limits the files a
+// run takes (Gemini API's Omni page, 8 December 2026).
+type videoConfig struct {
+	Task string `json:"task,omitempty"`
+}
+
+// taskImageToVideo makes a video from its first frame.
+const taskImageToVideo = "image_to_video"
+
+type imageConfig struct {
+	// Task is what the model does with the pictures: upscale.
+	Task string `json:"task,omitempty"`
 }
 
 type tool struct {
@@ -108,9 +167,12 @@ type tool struct {
 
 // plan is a run that framy has checked, before anything is fetched or paid.
 type plan struct {
-	kind   catalog.Kind
-	model  string
+	kind  catalog.Kind
+	model string
+	// prompt is empty for a task that takes no words.
 	prompt string
+	// task is the image task the run is, "" for none.
+	task   string
 	format *responseFormat
 	config *generationConfig
 	tools  []tool
@@ -140,10 +202,22 @@ func planFor(j jobs.Job) (plan, error) {
 	if of.ProviderModelID == "" {
 		return plan{}, refused("the offer %s has no model id", j.OfferID)
 	}
-	if strings.TrimSpace(j.Prompt) == "" {
+	t, isTask := tasks[of.ProviderModelID]
+	switch {
+	case isTask && video:
+		return plan{}, refused("%s makes pictures, not videos", of.ID)
+	case (!isTask || t.words) && strings.TrimSpace(j.Prompt) == "":
 		return plan{}, refused("the prompt is empty")
 	}
-	p := plan{kind: j.Kind, model: of.ProviderModelID, prompt: j.Prompt, inputs: j.Inputs}
+	p := plan{kind: j.Kind, model: of.ProviderModelID, prompt: j.Prompt, inputs: j.Inputs, task: t.name}
+	var config generationConfig
+	if isTask {
+		p.model = t.model
+		if !t.words {
+			p.prompt = ""
+		}
+		config.ImageConfig = &imageConfig{Task: t.name}
+	}
 	takesVideo := slices.Contains(of.InputModalities, "video")
 	images := 0
 	for i, in := range j.Inputs {
@@ -166,6 +240,9 @@ func planFor(j jobs.Job) (plan, error) {
 		if err := takesReferences(of, images); err != nil {
 			return plan{}, err
 		}
+	}
+	if t.name == taskUpscale && images == 0 {
+		return plan{}, refused("%s upscales pictures, and the run has none", of.ID)
 	}
 
 	var format responseFormat
@@ -210,7 +287,12 @@ func planFor(j jobs.Job) (plan, error) {
 				format.ImageSize = s
 			}
 		case "aspect_ratio":
+			if t.name == taskUpscale {
+				return plan{}, refused("an upscale keeps the shape of its picture and takes no %s", name)
+			}
 			format.AspectRatio = s
+		case "background":
+			format.Background = s
 		case "duration":
 			// Google writes seconds as "6s"; the catalog may list either.
 			if secs, isNumber := number(v); isNumber {
@@ -218,9 +300,12 @@ func planFor(j jobs.Job) (plan, error) {
 			}
 			format.Duration = s
 		case "output_format":
+			if t.name == taskSVG {
+				return plan{}, refused("layers come as an SVG, and take no %s", name)
+			}
 			format.MimeType = "image/" + s
 		case "thinking_level":
-			p.config = &generationConfig{ThinkingLevel: s}
+			config.ThinkingLevel = s
 		case "google_search":
 			web, _ = v.(bool)
 		case "image_search":
@@ -233,6 +318,27 @@ func planFor(j jobs.Job) (plan, error) {
 			return plan{}, refused("framy does not send %s to Gemini yet", name)
 		}
 	}
+	if format.Background == "transparent" && format.MimeType == "image/jpeg" {
+		return plan{}, refused("a transparent background needs output_format png, and a JPEG has none")
+	}
+	if len(frames) > 0 {
+		var err error
+		if p.inputs, err = framed(frames, j.Inputs); err != nil {
+			return plan{}, err
+		}
+		if len(p.inputs) == 1 && p.previous == "" {
+			// A first frame and nothing else: without the task Omni may
+			// take the picture for a reference of what to show. Two frames
+			// go without it, as Google's own example sends them.
+			config.VideoConfig = &videoConfig{Task: taskImageToVideo}
+		}
+	}
+	if config != (generationConfig{}) {
+		p.config = &config
+	}
+	if t.name == taskSVG && (web || imageSearch) {
+		return plan{}, refused("Google searches nothing while it draws layers")
+	}
 	switch {
 	case web && imageSearch:
 		p.tools = []tool{{Type: "google_search", SearchTypes: []string{"web_search", "image_search"}}}
@@ -240,12 +346,6 @@ func planFor(j jobs.Job) (plan, error) {
 		p.tools = []tool{{Type: "google_search", SearchTypes: []string{"image_search"}}}
 	case web:
 		p.tools = []tool{{Type: "google_search"}}
-	}
-	if len(frames) > 0 {
-		var err error
-		if p.inputs, p.prompt, err = framed(frames, j.Inputs, j.Prompt); err != nil {
-			return plan{}, err
-		}
 	}
 	if format != (responseFormat{}) {
 		format.Type = "image"
@@ -291,33 +391,32 @@ func frameTypes(of catalog.Offer, v any) ([]string, error) {
 	return list, nil
 }
 
-// framed puts the frames first, the first frame before the last, and names
-// their roles in the prompt with Omni's tags: <FIRST_FRAME>, then
-// <LAST_FRAME>, which Google takes only with a first frame. Without the tags
-// Omni decides itself what two pictures are for.
-func framed(frames []string, inputs []jobs.Input, prompt string) ([]jobs.Input, string, error) {
+// framed puts the frames first, the first frame before the last, then the
+// other files: Omni reads two pictures as a first and a last frame in the
+// order they come, and takes a last frame only together with a first one.
+// The prompt is sent as the person wrote it. The tags <FIRST_FRAME> and
+// <LAST_FRAME> framy once put before it are deprecated, and Google asks for
+// none in a prompt (Gemini API's Omni page, 8 December 2026).
+func framed(frames []string, inputs []jobs.Input) ([]jobs.Input, error) {
 	if len(frames) > len(inputs) {
-		return nil, "", refused("%s names %d frames, and the run has %d files", framesSetting, len(frames), len(inputs))
+		return nil, refused("%s names %d frames, and the run has %d files", framesSetting, len(frames), len(inputs))
 	}
 	at := map[string]int{}
 	for i, f := range frames {
 		if !imageTypes[inputs[i].ContentType] {
-			return nil, "", refused("input %d is a frame, and a frame is an image", i+1)
+			return nil, refused("input %d is a frame, and a frame is an image", i+1)
 		}
 		at[f] = i
 	}
 	first, hasFirst := at["first_frame"]
 	if !hasFirst {
-		return nil, "", refused("Omni takes a last frame only together with a first one")
+		return nil, refused("Omni takes a last frame only together with a first one")
 	}
 	out := []jobs.Input{inputs[first]}
-	tags := "<FIRST_FRAME>"
 	if last, ok := at["last_frame"]; ok {
 		out = append(out, inputs[last])
-		tags += " <LAST_FRAME>"
 	}
-	out = append(out, inputs[len(frames):]...)
-	return out, tags + " " + prompt, nil
+	return append(out, inputs[len(frames):]...), nil
 }
 
 // takesReferences checks the number of reference images of an image model
@@ -408,11 +507,18 @@ func (p plan) body(files []file) ([]byte, error) {
 		Model: p.model, ResponseFormat: p.format, GenerationConfig: p.config, Tools: p.tools,
 		PreviousInteractionID: p.previous,
 	}
-	if p.kind == catalog.Video {
+	switch {
+	case p.kind == catalog.Video:
 		r.Input = append(media, text)
 		r.Background, r.Store = true, true
-	} else {
+	case p.prompt == "":
+		// A task that takes no words, such as an upscale.
+		r.Input = media
+	default:
 		r.Input = append([]inputBlock{text}, media...)
+	}
+	if p.task == taskSVG {
+		r.ResponseModalities = []string{"text", "image"}
 	}
 	raw, err := json.Marshal(r)
 	if err != nil {

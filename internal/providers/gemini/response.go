@@ -277,6 +277,9 @@ func outcome(of catalog.Offer, raw []byte, key string) jobs.Outcome {
 		out.Err = noResult(r, raw, m.text, key, catalog.Image)
 		return out
 	}
+	if tasks[of.ProviderModelID].name == taskSVG {
+		m.media, out.Lost = vectors(m.media)
+	}
 	if !trustworthy(r.Usage) {
 		out.CostUSD = nil
 	}
@@ -300,6 +303,28 @@ func outcome(of catalog.Offer, raw []byte, key string) jobs.Outcome {
 	return out
 }
 
+// vectors keeps the SVGs of a layers run and leaves out the flattened
+// previews beside them. An answer with no SVG keeps its pictures, since the
+// run is paid, and says the SVG was lost.
+func vectors(media []block) ([]block, error) {
+	var svgs []block
+	for _, b := range media {
+		if isSVG(b.MimeType) {
+			svgs = append(svgs, b)
+		}
+	}
+	if len(svgs) == 0 {
+		return media, errors.New("the answer to a layers run holds no SVG, only its preview")
+	}
+	return svgs, nil
+}
+
+// isSVG reads Google's type of a picture as its own example does: an SVG
+// is the type that says svg.
+func isSVG(mimeType string) bool {
+	return strings.Contains(strings.ToLower(mimeType), "svg")
+}
+
 // trustworthy: a result with no output tokens means the usage is not to be
 // trusted; better no cost than one far too low.
 func trustworthy(u *usage) bool {
@@ -319,7 +344,11 @@ func result(b block) (jobs.Result, error) {
 		return jobs.Result{}, errors.New("an image with no data")
 	}
 	ct := b.MimeType
-	if !strings.HasPrefix(ct, "image/") {
+	switch {
+	case isSVG(ct):
+		// "image/svg+xml; charset=utf-8" and the like are kept as one type.
+		ct = svgType
+	case !strings.HasPrefix(ct, "image/"):
 		ct = http.DetectContentType(data)
 	}
 	return jobs.Result{ContentType: ct, Data: data}, nil

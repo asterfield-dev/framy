@@ -88,6 +88,9 @@ type State struct {
 	Joined *Result
 	// Grounding is what a search-grounded run brought with its results.
 	Grounding *jobs.Grounding
+	// Stage and Progress are provider-reported progress while the job runs.
+	Stage    string
+	Progress *float64
 }
 
 // Ended reports whether the job is over and nothing will change it again.
@@ -193,7 +196,8 @@ const stateColumns = `id, event_seq, status, kind, offer_id, free, error_class, 
 	currency, fx_rate::float8, fx_date, created_at, finished_at, grounding,
 	model_id, prompt, settings, surface, COALESCE(batch, ''), batch_frames, provider_message IS NOT NULL, deliver,
 	COALESCE(request_digest, ''), COALESCE(key_last4, ''),
-	COALESCE((SELECT jv.voice_id FROM job_voice jv WHERE jv.job_id = job.id), 0)`
+	COALESCE((SELECT jv.voice_id FROM job_voice jv WHERE jv.job_id = job.id), 0),
+	COALESCE(stage, ''), progress::float8`
 
 // scanState reads the stateColumns of a row, and then the extra columns
 // into extra.
@@ -214,6 +218,7 @@ func scanState(row pgx.Row, extra ...any) (State, error) {
 		&cur, &rate, &s.FXDate, &s.CreatedAt, &s.FinishedAt, &ground,
 		&s.Model, &s.Prompt, &settings, &s.Surface, &s.Batch, &s.BatchFrames, &s.Said, &s.Deliver,
 		&s.RequestDigest, &s.KeyLast4, &s.CustomVoice,
+		&s.Stage, &s.Progress,
 	}
 	err := row.Scan(append(dest, extra...)...)
 	if err != nil {

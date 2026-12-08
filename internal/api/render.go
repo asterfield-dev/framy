@@ -64,9 +64,13 @@ type jobJSON struct {
 	// Google's terms ask that Grounding.Suggestions, HTML Google wrote, be
 	// shown beside the result, in a sandboxed frame (docs/design.md, Search
 	// grounding).
-	Grounding  *jobs.Grounding `json:"grounding,omitempty"`
-	CreatedAt  time.Time       `json:"created_at"`
-	FinishedAt *time.Time      `json:"finished_at,omitempty"`
+	Grounding *jobs.Grounding `json:"grounding,omitempty"`
+	// Stage and Progress are provider-reported progress while the job runs
+	// (such as OpenRouter's status_detail and percent done).
+	Stage      string     `json:"stage,omitempty"`
+	Progress   *float64   `json:"progress,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
 }
 
 // moneyJSON is an amount in the person's currency.
@@ -293,6 +297,7 @@ func (a *API) renderOne(s State, lang string, links map[int64]storage.FileLinks)
 		ID: s.ID, Seq: s.Seq, Status: string(s.Status), Kind: string(s.Kind), Offer: s.Offer, Free: s.Free,
 		Model: s.Model, Prompt: s.Prompt, Settings: settings, Surface: s.Surface, Inputs: filesJSON(s.Inputs, links, false),
 		Batch: s.Batch, Frames: s.BatchFrames, CustomVoice: s.CustomVoice,
+		Stage: s.Stage, Progress: s.Progress,
 		CreatedAt: s.CreatedAt.UTC(), RetryAt: utc(s.RetryAt), FinishedAt: utc(s.FinishedAt),
 	}
 	code, perUSD := fx.USD, 1.0

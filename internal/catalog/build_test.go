@@ -81,7 +81,7 @@ func TestBuildJoinsNanoBanana(t *testing.T) {
 	if got := offerIDs(nb); !slices.Equal(got, want) {
 		t.Fatalf("offers = %v, want %v", got, want)
 	}
-	if nb.Name != "Nano Banana 2.1" || nb.Maker != "Google" || !nb.Featured || nb.Hidden != "" || nb.Kind != Image {
+	if nb.Name != "Nano Banana 2.1" || nb.Maker != "Google" || nb.Featured || nb.Hidden != "" || nb.Kind != Image {
 		t.Fatalf("model = %+v", nb)
 	}
 	for _, of := range nb.Offers {

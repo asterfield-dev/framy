@@ -11,6 +11,66 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.29 - 2026-12-08
+
+### Added
+
+- **Nano Banana 3** (`google/gemini-nano-banana-3`, released 8 December 2026)
+  on OpenRouter and directly on the Gemini API (1K, 2K, 4K and 8K on Gemini,
+  14 references, video input, `thinking_level`, Google Search and Image Search
+  grounding, same token rates as 2.1; 8K is 11,340 tokens / $0.3402).
+  Replaces Nano Banana 2.1 in `recommend.image` and `recommend.many_photos`,
+  drops `featured` from 2.1, and becomes the replacement named on deprecated
+  `google/gemini-3.1-flash-image`.
+- **Transparent background on Nano Banana 3** (direct Gemini API):
+  `response_format.background` (`auto`, `opaque`, `transparent`), rejecting
+  transparent JPEG before calling Google.
+- **Nano Banana 3 Upscale** (`google/gemini-nano-banana-3-upscale`, direct
+  Gemini API): dedicated upscale offer (`image_config.task: "upscale"`) for
+  one image at 2K, 4K or 8K with no prompt and no aspect ratio.
+- **Nano Banana 3 SVG** (`google/gemini-nano-banana-3-svg`, direct Gemini
+  API): layered SVG offer (`image_config.task: "svg_layering"`) for 1K and 2K;
+  the adapter keeps the SVG and discards the flat PNG preview.
+- **OpenRouter Speech dialogues**: models whose text input declares
+  `turns: optional` (Gemini TTS and Fish except S1) expose `second_voice` and
+  send structured multi-turn `input` arrays to `/api/v1/audio/speech`.
+- **OpenRouter Videos `supported_tasks`, `required_input_modalities`,
+  `progress` and `status_detail`**: catalog sync parses video tasks and
+  required inputs, the adapter validates and sends `task` (`generate`, `edit`,
+  `extend`), and polls record `stage` and `progress` on `job` (additive
+  migration `056_job_progress.sql`) so SSE and `GET /api/jobs/{id}` report
+  live video progress.
+- **Exposed OpenRouter passthrough parameters** mapped onto existing fields:
+  `web_grounding` (`search` on MAI-Image-2.6 and 2.6 Flash), `regional_edit`
+  (`edit_precision` on Krea K3 Edit), `output_format` (`format` on Seedance
+  2.5 and 2.5 Flash) and `random_seed` (`seed` on Recraft V4 Styles).
+- **New fal.ai offers**: `alibaba/qwen-audio-3.1-tts/plus` and `/flash` as
+  second offers on Qwen-Audio 3.1 TTS Plus and Flash, `krea/v3/edit` as a
+  second offer on `krea/k3-edit`, `krea/krea-3` (`krea/v3/text-to-image`), and
+  `bytedance-seed/seed-audio-1-5-video-dubbing`
+  (`fal:bytedance/seed-audio-1.5/video-dubbing`, $0.60/min video).
+
+### Changed
+
+- **8K media and copy limits**: `media.DefaultMaxPixels` raised from 64 to
+  80 MP (covering 8192x8192), `gemini.DefaultMaxResponse` from 128 to
+  256 MiB (with `DefaultMaxFetch` 192 MiB shrinking oversized 8K PNG inputs),
+  and `imageKeep` R2 copy cap from 2 to 5 minutes.
+- **Image call timeout raised from 180 s to 300 s** (following Google's
+  guidance for Nano Banana 3 at 4K/8K with `high` thinking and upscale), with
+  `JOBS_STOP_GRACE` default raised from `3m30s` to `5m30s` and container
+  `stop_grace_period` from `4m` to `6m`.
+- **Gemini Omni frame inputs** no longer prepend deprecated `<FIRST_FRAME>` /
+  `<LAST_FRAME>` prompt tags; frames go in order and a lone first frame sets
+  `video_config.task: "image_to_video"`.
+- **MAI-Image-2.6 and 2.6 Flash** carry Microsoft's `2027-05-01` shutdown
+  date and `2.7` successors in the overlay.
+
+### Fixed
+
+- **OpenRouter speech `separate_tracks`** (on Seed Audio 1.5) is ignored
+  instead of surfacing as a free-text setting in the catalog.
+
 ## v0.1.0-alpha.28 - 2026-12-08
 
 ### Added

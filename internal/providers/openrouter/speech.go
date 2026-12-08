@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/jobs"
@@ -56,6 +57,12 @@ const languageKey = "language"
 
 // formatKey is the speech API's response_format.
 const formatKey = "response_format"
+
+// secondVoiceKey is framy's voice of a dialogue's second speaker. It is no
+// field of the speech API: a run with it sends input as a list of turns,
+// each with its voice (dialogue), on the routes whose text input takes turns
+// (the catalog lists the setting on those only).
+const secondVoiceKey = catalog.SecondVoiceParam
 
 // speechReserved are the fields framy fills itself, or does not send:
 // input_references are the run's files (references), and output_delivery
@@ -240,8 +247,17 @@ func speechRequest(j jobs.Job, now time.Time) (speechCall, error) {
 		model, only, call.free = r.Free.Model, []catalog.Route{r}, true
 	}
 	body := map[string]any{"model": model, "input": j.Prompt}
+	if second, _ := fields[secondVoiceKey].(string); second != "" {
+		input, err := dialogue(j.Prompt, voice, second, len(refs) > 0)
+		if err != nil {
+			return speechCall{}, err
+		}
+		body["input"] = input
+	}
 	for _, name := range slices.Sorted(maps.Keys(fields)) {
-		body[name] = fields[name]
+		if name != secondVoiceKey {
+			body[name] = fields[name]
+		}
 	}
 	if len(refs) > 0 {
 		body["input_references"] = refs
@@ -813,4 +829,104 @@ func (p *Provider) pollSpeech(_ context.Context, j jobs.Job) (jobs.Outcome, erro
 		msg += " (" + why + ")"
 	}
 	return jobs.Outcome{}, &jobs.Error{Class: jobs.Storage, Err: errors.New(msg + ", and OpenRouter keeps no copy of it to fetch again")}
+}
+
+// The script of a dialogue is read as the Gemini and ElevenLabs adapters
+// read one (gemini.Dialogue checks it before a price is given), so a text
+// that is a dialogue on one offer is a dialogue on the others: each line
+// that starts with "Name:" begins a turn, "Name (how to say it): words" or
+// "Name [how]: words" gives the turn its own instructions, and a line
+// without a name goes on with the turn before it. The name is a plain label
+// of at most maxSpeakerWords words, and the colon after it is followed by a
+// space or ends the line, so "We meet at 10:30 sharp." and "http://x.y: foo"
+// are words and not a speaker.
+var speakerLine = regexp.MustCompile(`^\s*([\p{L}\p{N}][\p{L}\p{N} _.'-]*?)\s*(?:[(\[]([^()\[\]]*)[)\]])?\s*:(?:\s+(.*)|$)`)
+
+const (
+	// maxSpeakerName bounds the name of a speaker in a script.
+	maxSpeakerName = 32
+	// maxSpeakerWords bounds it in words: a longer start of a line is a
+	// sentence with a colon in it.
+	maxSpeakerWords = 3
+)
+
+// speechTurn is one turn of a dialogue: 0 for the speaker who talks first,
+// 1 for the other.
+type speechTurn struct {
+	speaker int
+	text    string
+	style   string
+}
+
+// dialogue is the input of a run of two speakers: the script's turns in
+// order, the first speaker's in voice and the other's in second, each with
+// its own instructions where the script gives some; a turn without them
+// takes the request's (OpenRouter's text to speech guide, Multi-Speaker
+// Input, 8 December 2026). OpenRouter gets the voices, never the names. A
+// clip or a picture of a voice is not sent with it: Fish takes no reference
+// with turns.
+func dialogue(text, voice, second string, refs bool) ([]map[string]any, error) {
+	switch {
+	case refs:
+		return nil, refused("a dialogue speaks with the model's voices, so it takes no clip or picture of a voice")
+	case voice == "":
+		return nil, refused("a dialogue names the voice of the first speaker as well as the second")
+	}
+	turns, err := speechScript(text)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]map[string]any, len(turns))
+	for i, t := range turns {
+		v := voice
+		if t.speaker == 1 {
+			v = second
+		}
+		out[i] = map[string]any{"text": t.text, "voice": v}
+		if t.style != "" {
+			out[i]["instructions"] = t.style
+		}
+	}
+	return out, nil
+}
+
+// speechScript reads a two-speaker text into turns. The same name in
+// another case is the same speaker.
+func speechScript(text string) ([]speechTurn, error) {
+	var turns []speechTurn
+	var order []string
+	for n, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if m := speakerLine.FindStringSubmatch(line); m != nil &&
+			utf8.RuneCountInString(m[1]) <= maxSpeakerName && len(strings.Fields(m[1])) <= maxSpeakerWords {
+			name := m[1]
+			i := slices.IndexFunc(order, func(o string) bool { return strings.EqualFold(o, name) })
+			if i < 0 {
+				if len(order) == 2 {
+					return nil, refused("a dialogue has two speakers, and line %d brings a third, %q; a line that starts with a word and a colon is read as a speaker, so a line that goes on with the turn before must not", n+1, name)
+				}
+				order = append(order, name)
+				i = len(order) - 1
+			}
+			turns = append(turns, speechTurn{speaker: i, text: strings.TrimSpace(m[3]), style: strings.TrimSpace(m[2])})
+			continue
+		}
+		if len(turns) == 0 {
+			return nil, refused("a dialogue starts with a line of the form %q", "Name: words")
+		}
+		last := &turns[len(turns)-1]
+		last.text += "\n" + line
+	}
+	if len(order) != 2 {
+		return nil, refused("a dialogue needs lines of two speakers, and the text has %d", len(order))
+	}
+	for _, t := range turns {
+		if strings.TrimSpace(t.text) == "" {
+			return nil, refused("%s has a turn with no words", order[t.speaker])
+		}
+	}
+	return turns, nil
 }

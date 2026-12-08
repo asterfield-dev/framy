@@ -2,6 +2,7 @@
 package fal
 
 import (
+	"cmp"
 	"math"
 	"strconv"
 	"strings"
@@ -14,8 +15,11 @@ import (
 // As of 7 December 2026 every endpoint id, field name and value below was
 // read from the endpoint's OpenAPI schema on fal.ai, and every UnitPrice
 // from GET https://api.fal.ai/v1/models/pricing?endpoint_id=<id>: 66 offers
-// on 115 endpoints. A price is only the fallback of a run's cost; the
-// pricing API's answer at the time of the run wins.
+// on 115 endpoints. Krea 3, Qwen-Audio 3.1 TTS and Seed Audio 1.5 Video
+// Dubbing were read on 8 December 2026, their prices and units from their
+// model pages. A price is only the
+// fallback of a run's cost; the pricing API's answer at the time of the run
+// wins.
 var specs = map[string]offerSpec{
 	// ---- Pictures ----
 
@@ -30,6 +34,8 @@ var specs = map[string]offerSpec{
 		VideoField: "video_url",
 		Rename:     map[string]string{"google_search": "enable_web_search", "n": "num_images"},
 	},
+	"krea/v3/text-to-image":         krea(T2I, "krea/v3/text-to-image"),
+	"krea/v3/edit":                  krea(I2I, "krea/v3/edit"),
 	"openai/gpt-image-2.6/flare":    gptImage("openai/gpt-image-2.6/flare"),
 	"openai/gpt-image-2.6/sunburst": gptImage("openai/gpt-image-2.6/sunburst"),
 	"bytedance/seedream/v5.5": {
@@ -404,12 +410,24 @@ var specs = map[string]offerSpec{
 		Rename:        map[string]string{"response_format": "output_format"},
 		Values:        map[string]map[string]any{"response_format": {"opus": "ogg_opus"}},
 	},
+	// The words are performed in time with the clip; the answer is a sound.
+	// fal's unit is a minute of the clip.
+	"bytedance/seed-audio-1.5/video-dubbing": {
+		Modes:         map[mode]modeSpec{TTS: {Endpoint: "bytedance/seed-audio-1.5/video-dubbing", UnitPrice: 0.6}},
+		VideoField:    "video_url",
+		RefAudioField: "audio_urls",
+		Rename:        map[string]string{"response_format": "output_format"},
+		Values:        map[string]map[string]any{"response_format": {"opus": "ogg_opus"}},
+	},
 	"elevenlabs/tts/eleven-v4":         elevenTTS("elevenlabs/tts/eleven-v4", 0.08),
 	"elevenlabs/tts/eleven-v4-turbo":   elevenTTS("elevenlabs/tts/eleven-v4-turbo", 0.04),
 	"google/gemini-3.8-flash-tts":      geminiVoice("google/gemini-3.8-flash-tts", 0.045),
 	"google/gemini-3.8-flash-lite-tts": geminiVoice("google/gemini-3.8-flash-lite-tts", 0.03),
 	"heygen/heygen-voice":              heygenVoice("heygen/heygen-voice", 0.03),
 	"heygen/heygen-voice/turbo":        heygenVoice("heygen/heygen-voice/turbo", 0.004),
+	"alibaba/qwen-audio-3.1-tts/plus":  qwenVoice("alibaba/qwen-audio-3.1-tts/plus", 0.03),
+	// Flash bills tokens, so its unit is a dollar.
+	"alibaba/qwen-audio-3.1-tts/flash": qwenVoice("alibaba/qwen-audio-3.1-tts/flash", 1.0),
 }
 
 // imageSizes are fal's image_size presets by aspect ratio.
@@ -655,6 +673,73 @@ func heygenVoice(endpoint string, unit float64) offerSpec {
 				// The recording is the voice.
 				delete(r.body, "voice")
 			}
+			return nil
+		},
+	}
+}
+
+// krea is Krea 3, from words or from pictures.
+func krea(m mode, endpoint string) offerSpec {
+	s := offerSpec{
+		Modes:  map[mode]modeSpec{m: {Endpoint: endpoint, UnitPrice: 0.025}},
+		Rename: map[string]string{"aspect_ratio": "-", "resolution": "-", "thinking_mode": "reasoning_level"},
+		// fal writes Krea's fast mode as medium.
+		Values: map[string]map[string]any{"thinking_mode": {"fast": "medium"}},
+		Adjust: kreaSize,
+	}
+	if m == I2I {
+		s.ImageField = "image_urls"
+	}
+	return s
+}
+
+// kreaSize always writes Krea's image_size: left out, it is about 4
+// megapixels, which fal bills whatever resolution the run was priced at.
+// The sides are rounded down to multiples of 16, so the picture is never
+// larger than the one priced.
+func kreaSize(r *request) error {
+	res := cmp.Or(r.setting("resolution"), "1K")
+	side, ok := map[string]float64{"1K": 1024, "2K": 2048}[res]
+	if !ok {
+		return refused("%s has no resolution %s", r.of.ID, res)
+	}
+	aspect := cmp.Or(r.setting("aspect_ratio"), "1:1")
+	w, h, ok := ratio(aspect)
+	if !ok {
+		return refused("%s cannot read aspect ratio %s", r.of.ID, aspect)
+	}
+	down16 := func(x float64) int { return int(x/16+1e-9) * 16 }
+	r.body["image_size"] = map[string]any{"width": down16(side * math.Sqrt(w/h)), "height": down16(side * math.Sqrt(h/w))}
+	return nil
+}
+
+// qwenLanguages are fal's names of the languages Qwen-Audio's voices of one
+// language speak; a voice of any other is "Other".
+var qwenLanguages = map[string]string{
+	"ar": "Arabic", "de": "German", "es": "Spanish", "fr": "French", "id": "Indonesian", "it": "Italian",
+	"ja": "Japanese", "ko": "Korean", "ms": "Malay", "pt": "Portuguese", "ru": "Russian", "th": "Thai",
+	"tl": "Filipino", "vi": "Vietnamese",
+}
+
+func qwenVoice(endpoint string, unit float64) offerSpec {
+	return offerSpec{
+		Modes:       map[mode]modeSpec{TTS: {Endpoint: endpoint, UnitPrice: unit}},
+		PromptField: "text",
+		Rename:      map[string]string{"instructions": "instruction"},
+		Adjust: func(r *request) error {
+			// A voice of one language ends with its code (veter_ru,
+			// brisa_es_mx). Left out, fal reads the text as Mandarin or
+			// English, which the other voices speak.
+			name, ok := strings.CutPrefix(r.setting("voice"), "qwen-audio-3.1-tts-flash-")
+			if !ok {
+				return nil
+			}
+			_, code, ok := strings.Cut(name, "_")
+			if !ok {
+				return nil
+			}
+			code, _, _ = strings.Cut(code, "_")
+			r.body["language"] = cmp.Or(qwenLanguages[code], "Other")
 			return nil
 		},
 	}

@@ -99,7 +99,11 @@ var DefaultWorkers = map[string]int{
 // Timings. The image call's limit is the design's; River rescues a job whose
 // worker died after RescueAfter, which has to outlast the longest attempt.
 const (
-	imageCall = 180 * time.Second
+	// imageCall is the 300 s Google asks a client to wait for a picture at
+	// 4K with thinking high, for an upscale and for layers (Gemini API's
+	// image generation page, 8 December 2026). A call cut short sooner may
+	// already be paid.
+	imageCall = 300 * time.Second
 	// speechCall bounds the request of a voice, which answers with the
 	// sound once it is read. The site and the CLI keep a text short
 	// enough to be answered within it (docs/design.md, Voice).
@@ -116,8 +120,10 @@ const (
 	// pictures of a run, which get keepPerMiB for each MiB (keepLimit). A
 	// call may come back after a stop has begun, so the copy and the writes
 	// that follow it run apart from the attempt's own limit.
-	videoKeep  = 3 * time.Minute
-	imageKeep  = 2 * time.Minute
+	videoKeep = 3 * time.Minute
+	// imageKeep is five minutes: an 8K PNG of Nano Banana 3 is 100 MB or
+	// more, and at keepPerMiB it alone takes over three.
+	imageKeep  = 5 * time.Minute
 	keepPerMiB = 2 * time.Second
 	// settleWrites bounds the writes that follow a call, each on its own:
 	// a slow copy does not eat the time of the write that ends the job.

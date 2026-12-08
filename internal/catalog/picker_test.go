@@ -47,7 +47,8 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		// The same tier of a newer generation.
 		"black-forest-labs/flux.2-klein-4b": "black-forest-labs/flux-3-image-klein",
 		"black-forest-labs/flux-3-image":    "black-forest-labs/flux-3-1-image",
-		"google/gemini-3.1-flash-image":     "google/gemini-nano-banana-2.1",
+		"google/gemini-3.1-flash-image":     "google/gemini-nano-banana-3",
+		"google/gemini-nano-banana-2.1":     "google/gemini-nano-banana-3",
 		"recraft/recraft-v4-pro-vector":     "recraft/recraft-v4.1-pro-vector",
 		"recraft/recraft-v4.1-flash":        "recraft/recraft-v4.1-flash-v2",
 		"microsoft/mai-image-2.6":           "microsoft/mai-image-2.7",
@@ -135,8 +136,8 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		}
 	}
 	want := map[string][]string{
-		ForImage:      {"microsoft/mai-image-2.7-flash", "google/gemini-nano-banana-2.1", "openai/gpt-image-2.6-flare"},
-		ForManyPhotos: {"black-forest-labs/flux-3-image-klein", "google/gemini-nano-banana-2.1", "openai/gpt-image-2.6-flare"},
+		ForImage:      {"microsoft/mai-image-2.7-flash", "google/gemini-nano-banana-3", "openai/gpt-image-2.6-flare"},
+		ForManyPhotos: {"black-forest-labs/flux-3-image-klein", "google/gemini-nano-banana-3", "openai/gpt-image-2.6-flare"},
 		ForVideo:      {"heygen/heygen-video-1", "bytedance/seedance-2.0-mini", "alibaba/wan-3.0"},
 		ForVideoEdit:  {"black-forest-labs/flux-video-edit", "runway/aleph-2", "bytedance/seedance-2.5"},
 		ForSpeech:     {"fish-audio/s3-pro", "google/gemini-3.8-flash-tts", "elevenlabs/eleven-v4"},

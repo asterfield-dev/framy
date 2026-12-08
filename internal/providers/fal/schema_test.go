@@ -14,8 +14,10 @@ import (
 
 // endpointSchema is the input of one fal.ai endpoint as its OpenAPI schema
 // gave it on 7 December 2026, with the unit price fal's pricing API gave
-// the same day (testdata/schemas.json): the fields framy may send, their
-// types and values, and the ones a request must carry.
+// the same day (testdata/schemas.json; Krea 3, Qwen-Audio 3.1 TTS and Seed
+// Audio 1.5 Video Dubbing are of 8 December, their prices from their model
+// pages): the fields framy may send, their types and values, and the ones a
+// request must carry.
 type endpointSchema struct {
 	UnitPrice float64                `json:"unit_price"`
 	Unit      string                 `json:"unit"`

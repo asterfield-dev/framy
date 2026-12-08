@@ -94,8 +94,8 @@ type offerSpec struct {
 	// Where the files go. ImageField takes the pictures of a picture model;
 	// a single-link field takes the first and MoreImagesField the rest.
 	// StartFrameField and EndFrameField take the frames of an I2V run.
-	// VideoField takes the clip of a V2V or Extend run, or the clip a
-	// picture model reads. AudioField takes the sound a video is made to
+	// VideoField takes the clip of a V2V or Extend run, the clip a picture
+	// model reads, or the clip a voice is performed to, which it then needs. AudioField takes the sound a video is made to
 	// (LipSync). RefImageField, RefVideoField and RefAudioField take the
 	// references: of a Ref2V run, beside the clip of a V2V or Extend run,
 	// and the picture and sound a voice reads with. "-" keeps the pictures
@@ -342,8 +342,14 @@ func (b *builder) files(kind catalog.Kind, frames []string, inputs []jobs.Input,
 		}
 		return m, b.put(field, "pictures", images)
 	case catalog.Speech:
-		if len(frames)+len(videos) > 0 {
+		if len(frames) > 0 || len(videos) > 0 && s.VideoField == "" {
 			return "", refused("%s takes no pictures or clips as frames or videos", b.of.ID)
+		}
+		if s.VideoField != "" && len(videos) == 0 {
+			return "", refused("%s needs a clip to work on", b.of.ID)
+		}
+		if err := b.put(s.VideoField, "a clip", videos); err != nil {
+			return "", err
 		}
 		if err := b.put(s.RefAudioField, "a sound to read with", audios); err != nil {
 			return "", err

@@ -458,6 +458,10 @@ func TestEveryDescriptorSettingIsSentOrRefusedNeverDropped(t *testing.T) {
 			default:
 				t.Fatalf("%s: %s is a %s, which this test does not know", id, name, param.Type)
 			}
+			if refs, listed := of.Params[referencesParam]; listed && refs.Min != nil && *refs.Min > 0 && len(inputs) == 0 {
+				// An offer that needs a picture, as an upscale does.
+				inputs = []jobs.Input{{ContentType: "image/png", URL: "data:image/png;base64,AAAA"}}
+			}
 			j := jobs.Job{Kind: of.Kind, Prompt: "x", Offer: of, Settings: map[string]any{name: value}, Inputs: inputs}
 			if _, err := planFor(j); err != nil {
 				t.Errorf("%s: %s=%v is in the descriptor but the adapter does not send it: %v", id, name, value, err)

@@ -325,6 +325,23 @@
    "expiration_date": null
   },
   {
+   "id": "google/gemini-nano-banana-3",
+   "architecture": {
+    "modality": "text+image->text+image",
+    "input_modalities": [
+     "image",
+     "text"
+    ],
+    "output_modalities": [
+     "image",
+     "text"
+    ],
+    "tokenizer": "Gemini",
+    "instruct_type": null
+   },
+   "expiration_date": null
+  },
+  {
    "id": "google/gemini-nano-banana-2.1",
    "architecture": {
     "input_modalities": [

@@ -239,7 +239,7 @@ func Load() (Config, error) {
 	default:
 		return Config{}, fmt.Errorf("FX_SYNC must be on or off")
 	}
-	if cfg.JobsStopGrace, err = time.ParseDuration(valueOrDefault("JOBS_STOP_GRACE", "3m30s")); err != nil || cfg.JobsStopGrace < time.Second {
+	if cfg.JobsStopGrace, err = time.ParseDuration(valueOrDefault("JOBS_STOP_GRACE", "5m30s")); err != nil || cfg.JobsStopGrace < time.Second {
 		return Config{}, fmt.Errorf("JOBS_STOP_GRACE must be a duration of at least 1s")
 	}
 	if cfg.R2, err = loadR2(); err != nil {

@@ -443,6 +443,10 @@ func TestTheCostIsWhatTheRunCostThePerson(t *testing.T) {
 		{"BYOK, with the provider's bill", `{"cost":0.002,"is_byok":true,"cost_details":{"upstream_inference_cost":0.04}}`, ptr(0.042)},
 		{"BYOK within the free requests", `{"cost":0,"is_byok":true,"cost_details":{"upstream_inference_cost":0.04}}`, ptr(0.04)},
 		{"BYOK, the bill not given", `{"cost":0.002,"is_byok":true}`, nil},
+		// A server tool's cost is part of cost already (OpenRouter's server
+		// tools and usage accounting guides, 8 December 2026).
+		{"a server tool, within cost", `{"cost":0.05,"cost_details":{"server_tool_cost":0.01,"upstream_inference_cost":null}}`, ptr(0.05)},
+		{"a server tool on BYOK", `{"cost":0.012,"is_byok":true,"cost_details":{"server_tool_cost":0.01,"upstream_inference_cost":0.04}}`, ptr(0.052)},
 		{"no cost", `{"prompt_tokens":0}`, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
