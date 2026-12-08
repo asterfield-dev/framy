@@ -11,7 +11,7 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
-## v0.1.0-alpha.26 - 2026-12-08
+## v0.1.0-alpha.27 - 2026-12-08
 
 ### Changed
 
