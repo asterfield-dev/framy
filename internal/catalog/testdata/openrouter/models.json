@@ -1,6 +1,30 @@
 {
  "data": [
   {
+   "id": "qwen/qwen-audio-3.1-tts-next",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ],
+    "output_modalities": [
+     "speech"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "assemblyai/assemblyai-tts-1-1",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ],
+    "output_modalities": [
+     "speech"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
    "id": "recraft/recraft-v2",
    "architecture": {
     "input_modalities": [

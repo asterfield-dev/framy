@@ -887,7 +887,8 @@ func checkSpeech(model string, kind Kind, ov ModelOverlay, offers []Offer, warn 
 			}
 		}
 	}
-	if bills(OutputAudio, UnitToken) && (h == nil || h.AudioTokensPerSecond <= 0) {
+	// A model the overlay hides for want of the count says so in its hide.
+	if bills(OutputAudio, UnitToken) && (h == nil || h.AudioTokensPerSecond <= 0) && ov.Hide == "" {
 		warn("model %s: bills the audio in tokens; say how many a second takes in price.audio_tokens_per_second", model)
 	}
 }

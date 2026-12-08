@@ -11,6 +11,40 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.28 - 2026-12-08
+
+### Added
+
+- **AssemblyAI TTS 1.1** (`assemblyai/assemblyai-tts-1-1`, on OpenRouter
+  since 7 December 2026): 24 of its 25 languages, any voice speaking any of
+  them, at TTS 1's $15 a million characters and 5,000 characters a run.
+  TTS 1 and 1.1 are now one AssemblyAI TTS family, so TTS 1 shows as the
+  older generation instead of a second unrelated row. Norwegian waits for a
+  run: AssemblyAI writes it `no`, framy would send `nb`.
+- **Runway Gen-4.5** is described in the overlay (720p, 2 to 10 s, a first
+  frame, $0.12 a second), so the sync no longer warns about it.
+
+### Breaking
+
+- **HappyWan Edit and Extend take OpenRouter's spelling**:
+  `alibaba/happywan-edit`, `alibaba/happywan-edit-prime`,
+  `alibaba/happywan-extend` and `alibaba/happywan-extend-prime` replace the
+  `alibaba/happy-wan-*` ids, as `alibaba/happywan` did in alpha.27, so they
+  join OpenRouter's models if it carries them. Migration 055 moves the runs
+  made under the old ids (two runs of `alibaba/happy-wan` on production),
+  which had lost their "again" button in the library. A script or agent
+  that names an old id gets an unknown model.
+
+### Fixed
+
+- **Seven `:batch` ids of OpenRouter** (GPT Image 2.5 and 2.6, Nano Banana
+  2.1, Nano Banana 2 Lite, Grok Imagine Image 2.0) are hidden by one
+  pattern; the sync warned about each of them every hour.
+- **Qwen-Audio 3.1 TTS Next** (`qwen/qwen-audio-3.1-tts-next`, on OpenRouter
+  since 7 December 2026) is hidden until Alibaba or a run says how many
+  tokens a second of its audio takes: OpenRouter bills it in tokens, and
+  without that count the site showed it with no price before the run.
+
 ## v0.1.0-alpha.27 - 2026-12-08
 
 ### Changed
