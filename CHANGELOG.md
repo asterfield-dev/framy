@@ -24,6 +24,10 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   `alibaba/happywan` and `alibaba/happywan-prime`) as a separate input-video
   rate without double-counting reference clip seconds or logging unknown SKU
   warnings.
+- **Kandinsky brand mark:** gave `kandinsky/image-sr-2`,
+  `kandinsky/kandinsky-6-pro` and `kandinsky/video-sr-2` the Hugging Face mark
+  (`mark: huggingface`), matching other open-weight models whose maker has no
+  separate mark.
 
 ### Removed
 

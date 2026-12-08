@@ -395,8 +395,8 @@ func TestBrowserVoiceTakesOnlySounds(t *testing.T) {
 			t.Errorf("the %s chooser offers %q", k, a)
 		}
 	}
-	for _, k := range []string{"photo", "clip"} {
-		if r, _ := got[k].([]any); len(r) != 2 || !strings.Contains(fmt.Sprint(r[0]), "A sound goes as") || r[1] != float64(0) {
+	for k, want := range map[string]string{"photo": "A sound goes as", "clip": "This model takes a sound, not a clip."} {
+		if r, _ := got[k].([]any); len(r) != 2 || !strings.Contains(fmt.Sprint(r[0]), want) || r[1] != float64(0) {
 			t.Errorf("a %s put on a voice: %v", k, got[k])
 		}
 	}

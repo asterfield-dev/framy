@@ -1096,6 +1096,7 @@ models:
   kandinsky/image-sr-2:
     name: Kandinsky Image SR 2.0
     maker: Kandinsky
+    mark: huggingface
     offers: [fal:kandinsky/image-sr/v2]
 
   recraft/recraft-vectorize-pro:
@@ -1302,6 +1303,7 @@ models:
   kandinsky/kandinsky-6-pro:
     name: Kandinsky 6.0 Pro
     maker: Kandinsky
+    mark: huggingface
     offers: [fal:fal-ai/kandinsky6-pro]
     picks_length: {min: 5, max: 5}
 
@@ -1365,6 +1367,7 @@ models:
   kandinsky/video-sr-2:
     name: Kandinsky Video SR 2.0
     maker: Kandinsky
+    mark: huggingface
     offers: [fal:kandinsky/video-sr/v2]
     source_video: {required: true, max_seconds: 15, keeps_length: true}
 

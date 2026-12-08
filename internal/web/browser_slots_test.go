@@ -107,7 +107,7 @@ func TestBrowserVideoSlots(t *testing.T) {
 	document.querySelector("#how .mhead").click();
 	await wait(700);
 	const q = document.querySelector("#pksearch");
-	q.value = "Omni"; q.dispatchEvent(new Event("input", { bubbles: true }));
+	q.value = "Gemini Omni"; q.dispatchEvent(new Event("input", { bubbles: true }));
 	await wait(800);
 	document.querySelector("#pkrows .frow .fhit").click();
 	await wait(900);
