@@ -809,7 +809,10 @@ models:
   # and stay about. price.clip_min_seconds: a 2 s reference clip was billed
   # as 3 s on 2.0 Mini (internal/price, clipFrames).
   bytedance/seedance-2.0:
-    family: {id: seedance, gen: "2", tier: std, label: "2.0", keep: "makes 4K, which 2.5 does not through OpenRouter"}
+    # Outdated by 2.5 (owner, 10 December 2026): 2.5 makes 4K too through
+    # fal.ai and ElevenLabs, though not through OpenRouter (framy's catalog,
+    # 10 December 2026).
+    family: {id: seedance, gen: "2", tier: std, label: "2.0"}
     offers: [elevenlabs:bytedance-seedance-v2]
     featured: true
     faces: rejected
@@ -871,7 +874,9 @@ models:
         720p: {"16:9": 1280x720, "4:3": 1112x834, "1:1": 960x960, "3:4": 834x1112, "9:16": 720x1280, "21:9": 1470x630}
 
   bytedance/seedance-2.0-fast:
-    family: {id: seedance, gen: "2", tier: fast, label: 2.0 Fast}
+    # Outdated by 2.5 Flash (owner, 10 December 2026): the same 480p and
+    # 720p, up to 30 s and more references, about a fifth dearer.
+    family: {id: seedance, gen: "2", tier: flash, label: 2.0 Fast}
     offers: [elevenlabs:bytedance-seedance-v2-fast]
     faces: rejected
     references:
