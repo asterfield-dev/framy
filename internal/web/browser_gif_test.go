@@ -143,7 +143,8 @@ func TestBrowserGIF(t *testing.T) {
 	if s["offer"] != "Animate this photo as a GIF" || fmt.Sprint(s["animated"]) != "[The GIF brings your photo to life. gif]" || s["gone"] != true {
 		t.Errorf("with a photo: offered %q, then %v, gone with it %v", s["offer"], s["animated"], s["gone"])
 	}
-	if got := fmt.Sprint(s["gif"]); !strings.Contains(got, "frame_count") || !strings.Contains(got, "frame_duration_ms") || strings.Contains(got, "background") {
+	// The background stays in sight, saying it goes with Image, and is not sent.
+	if got := fmt.Sprint(s["gif"]); !strings.Contains(got, "frame_count") || !strings.Contains(got, "frame_duration_ms") || !strings.Contains(got, "background") {
 		t.Errorf("GIF: rows %v", got)
 	}
 	sent := s["sent"].(map[string]any)

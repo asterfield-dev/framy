@@ -289,15 +289,37 @@ const soundOf = (p) => ["mp3", "wav"].find((x) => p.values.includes(x)) ?? p.val
 // background with a picture. The other's value is the one chosen, else its default.
 export const applies = (o, name, s) => Object.entries(o.params[name]?.only || {})
   .every(([k, vals]) => vals.some((x) => String(x) === String(s[k] ?? defOf(o, k))));
-// A switch that goes only with some values of a list (Kling's HDR at 1080p and
-// 4K) stays in sight at the others, turned off and not to be pressed, saying
-// which (owner, 10 December 2026). Its list and those values, else null.
-export function waitsFor(o, name, s) {
-  const p = o.params[name], only = Object.entries(p?.only || {});
-  if (p?.type !== "boolean" || only.length !== 1 || applies(o, name, s)) return null;
-  const [k, vals] = only[0];
-  return o.params[k]?.type === "enum" ? { k, vals } : null;
+// What the composer offers of a setting another waits for: the form's own two
+// formats where it is Image or GIF, nothing where the setting is not on the form.
+const choosable = (o, k) => {
+  const p = o.params[k];
+  if (p?.type !== "enum" || !fieldsOf(o).includes(k)) return [];
+  return k === "output_format" && makesGif(o) ? [stillOf(o), GIF] : p.values;
+};
+// The settings a setting or a value waits for (conds: Param.Only, or a value's
+// Param.Needs) that the run does not meet now, each with the values of it the
+// composer offers; null when it is met, and "never" when the form cannot meet it.
+function unmet(o, conds, s) {
+  const out = [];
+  for (const [k, vals] of Object.entries(conds || {})) {
+    if (vals.some((x) => String(x) === String(s[k] ?? defOf(o, k)))) continue;
+    const can = choosable(o, k).filter((x) => vals.some((y) => String(y) === String(x)));
+    if (!can.length) return "never";
+    out.push({ k, vals: can, rest: choosable(o, k).filter((x) => !can.includes(x)) });
+  }
+  return out.length ? out : null;
 }
+// A setting that goes only with another (Kling's HDR at 1080p and 4K, Reverb
+// with a Space) stays in sight while it does not, turned off and not to be
+// pressed, saying with what (owner, 10 December 2026). What it waits for, else null.
+export function waitsFor(o, name, s) {
+  if (applies(o, name, s)) return null;
+  const w = unmet(o, o.params[name]?.only, s);
+  return w === "never" ? null : w;
+}
+// The same for one value of a setting (Param.Needs): a transparent background
+// waits for PNG or WebP. "never" for a value the form cannot give.
+export const needsOf = (o, name, v, s) => unmet(o, o.params[name]?.needs?.[String(v)], s);
 // A value that goes only with another setting (catalog.Param.Needs): LTX 2.5 Fast past 10 s needs <= 1080p and <= 25 fps.
 export const allows = (o, name, v, s) => Object.entries(o.params[name]?.needs?.[String(v)] || {})
   .every(([k, vals]) => vals.some((x) => String(x) === String(s[k] ?? defOf(o, k))));

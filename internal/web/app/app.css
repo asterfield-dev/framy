@@ -49,6 +49,8 @@ p {margin: 0;}
 .rt.gap {background: transparent; outline: 1px dashed rgba(184, 212, 216, .5); outline-offset: -1px; color: var(--muted);}
 .rt.gap .shp {border-style: dashed;}
 .seg > button:disabled {opacity: .35;}
+/* A value that waits for another setting keeps the dashed look of a gap, not the faded one of a press that cannot go. */
+.seg > button.gap:disabled {opacity: 1;}
 .seg.wrapping {flex-wrap: wrap;}
 .seg.wrapping > button {flex: 1 0 calc(33.3% - var(--gap));}
 .seg.wrapping:has(> button:nth-of-type(4):last-of-type) > button {flex-basis: calc(50% - var(--gap));}
@@ -135,6 +137,7 @@ textarea#prompt::placeholder {color: var(--muted);}
 /* A video's slots: Start, End, References. A slot under a dragged file is outlined. */
 .fgroup.slot.over > .gt {outline: 2px solid var(--ink); outline-offset: 2px;}
 .sec .picks {font-size: 14px; color: var(--soft);}
+.sec .picks.waits {color: var(--muted);}
 /* A seed and what to leave out: typed, on the ground of the prompt. */
 .ofield {display: grid; gap: 6px;}
 .ofield :is(input, textarea) {width: 100%; min-width: 0; padding: 10px 12px; background: var(--deep); color: var(--ink); line-height: 1.35;}
@@ -249,6 +252,9 @@ textarea#prompt::placeholder {color: var(--muted);}
 input[type="range"] {-webkit-appearance: none; appearance: none; width: 100%; height: 36px; background: transparent;}
 input[type="range"] {--fill: linear-gradient(to right, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--deep) 0);}
 [dir="rtl"] input[type="range"] {--fill: linear-gradient(to left, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--deep) 0);}
+/* Past --cut the values wait for another setting: the track is dashed there. */
+input[type="range"].cut {--fill: linear-gradient(to right, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--deep) 0 calc(10px + (100% - 20px) * var(--cut)), transparent 0), repeating-linear-gradient(to right, var(--deep) 0 4px, transparent 0 8px);}
+[dir="rtl"] input[type="range"].cut {--fill: linear-gradient(to left, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--deep) 0 calc(10px + (100% - 20px) * var(--cut)), transparent 0), repeating-linear-gradient(to left, var(--deep) 0 4px, transparent 0 8px);}
 input[type="range"]::-webkit-slider-runnable-track {height: 4px; background: var(--fill);}
 input[type="range"]::-moz-range-track {height: 4px; background: var(--fill);}
 input[type="range"]::-webkit-slider-thumb {-webkit-appearance: none; width: 20px; height: 20px; margin-top: -8px; background: var(--ink); border: 0; border-radius: 0;}
