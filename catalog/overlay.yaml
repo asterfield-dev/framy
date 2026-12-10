@@ -111,7 +111,9 @@ recommend:
   # 3.0 is cheaper only by OpenRouter's 40% off (10 December 2026).
   # FLUX 3.1 Video takes HeyGen Video 1's place, first (owner, 10 December
   # 2026): HeyGen was first as the free allowance's video, which is gone.
-  video: [black-forest-labs/flux-3-1-video, bytedance/seedance-2.0-mini, alibaba/happywan]
+  # Seedance 2.5 Flash takes 2.0 Mini's place (owner, 10 December 2026),
+  # which is outdated by it.
+  video: [black-forest-labs/flux-3-1-video, bytedance/seedance-2.5-flash, alibaba/happywan]
   video_edit: [black-forest-labs/flux-video-edit, runway/aleph-2, bytedance/seedance-2.5]
   # S3 Pro first, then Gemini 3.8 Flash (not Flash-Lite) and ElevenLabs v4
   # (owner, 4 December 2026). A voice opens on the first of them that
@@ -892,7 +894,8 @@ models:
         720p: {"16:9": 1280x720, "4:3": 1112x834, "1:1": 960x960, "3:4": 834x1112, "9:16": 720x1280, "21:9": 1470x630}
 
   bytedance/seedance-2.0-mini:
-    family: {id: seedance, gen: "2", tier: mini, label: 2.0 Mini}
+    # Outdated by 2.5 Flash (owner, 10 December 2026), though half its price.
+    family: {id: seedance, gen: "2", tier: flash, label: 2.0 Mini}
     offers: [elevenlabs:bytedance-seedance-v2-mini]
     faces: rejected
     references:

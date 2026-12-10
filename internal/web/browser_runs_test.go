@@ -1787,7 +1787,7 @@ func TestBrowserVideoSettings(t *testing.T) {
 	const fast = (on) => { const b = document.querySelector("#how [data-k='h-f-fast'] button"); if (b.textContent.startsWith("On") !== on) b.click(); };
 	document.querySelectorAll("#kind > button")[1].click();
 	await wait(700);
-	await pick("Seedance", "2.0 Mini");
+	await pick("Seedance", "2.5 Flash");
 	const seedance = rows();
 	// A photo attached: the one hint under the files says the model takes no real people.
 	const cv = document.createElement("canvas"); cv.width = 64; cv.height = 36;
@@ -1826,7 +1826,7 @@ func TestBrowserVideoSettings(t *testing.T) {
 	}
 	seedance, _ := s["seedance"].([]any)
 	if count(seedance, "Ratio") != 1 || count(seedance, "Resolution") != 1 {
-		t.Errorf("Seedance 2.0 Mini: rows %v, want one Ratio and one Resolution", seedance)
+		t.Errorf("Seedance 2.5 Flash: rows %v, want one Ratio and one Resolution", seedance)
 	}
 	sent, _ := s["sent"].([]any)
 	if len(sent) != 3 {
@@ -1837,7 +1837,7 @@ func TestBrowserVideoSettings(t *testing.T) {
 		set, _ := b["settings"].(map[string]any)
 		return b["offer"].(string), set
 	}
-	if offer, set := body(0); offer != "openrouter:bytedance/seedance-2.0-mini" || set["size"] != nil || set["aspect_ratio"] == nil || set["resolution"] == nil {
+	if offer, set := body(0); offer != "openrouter:bytedance/seedance-2.5-flash" || set["size"] != nil || set["aspect_ratio"] == nil || set["resolution"] == nil {
 		t.Errorf("Seedance run: %s %v", offer, set)
 	}
 	if wan, _ := s["wan"].([]any); count(wan, "Fast mode") != 1 {
@@ -1963,7 +1963,7 @@ func TestBrowserRunSound(t *testing.T) {
 	q.dispatchEvent(new Event("input", { bubbles: true }));
 	await wait(800);
 	const row = document.querySelector("#pkrows .frow");
-	([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === "2.0 Mini") || row.querySelector(".fhit")).click();
+	([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === "2.5 Flash") || row.querySelector(".fhit")).click();
 	await wait(900);
 	const s = await press("fail:sound", (s) => s.failed);
 	[...document.querySelectorAll("#stage .jacts button")].find((b) => b.textContent.trim() === "Try without sound")?.click();
@@ -1975,7 +1975,7 @@ func TestBrowserRunSound(t *testing.T) {
 		!strings.HasPrefix(acts, "[Try without sound Edit the prompt") || !strings.HasSuffix(s["line"].(string), " · $0") {
 		t.Errorf("sound: %v", s)
 	}
-	if fmt.Sprint(s["sound"]) != "[true false]" || fmt.Sprint(s["offers"]) != "[openrouter:bytedance/seedance-2.0-mini openrouter:bytedance/seedance-2.0-mini]" {
+	if fmt.Sprint(s["sound"]) != "[true false]" || fmt.Sprint(s["offers"]) != "[openrouter:bytedance/seedance-2.5-flash openrouter:bytedance/seedance-2.5-flash]" {
 		t.Errorf("without sound: sent %v %v", s["sound"], s["offers"])
 	}
 	noErrors(t, ctx)
@@ -2514,7 +2514,7 @@ func TestBrowserDraftAcrossSignIn(t *testing.T) {
 	q.value = "Seedance"; q.dispatchEvent(new Event("input", { bubbles: true }));
 	await wait(800);
 	const row = document.querySelector("#pkrows .frow");
-	([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === "2.0 Mini") || row.querySelector(".fhit")).click();
+	([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === "2.5 Flash") || row.querySelector(".fhit")).click();
 	await wait(900);
 	[...document.querySelectorAll("#how .ratios .rt")].find((b) => b.getAttribute("aria-checked") !== "true" && !b.classList.contains("more") && !b.disabled).click();
 	await wait(500);

@@ -1709,24 +1709,6 @@
     "ja": "写真10枚まで編集、最大2K、透明背景",
     "ar": "تحرير حتى 10 صور، حتى 2K، خلفية شفافة"
   },
-  "note.bytedance/seedance-2.0-mini": {
-    "en": "Cheaper than 2.5 Flash, up to 720p",
-    "ru": "Дешевле, чем 2.5 Flash, до 720p",
-    "uk": "Дешевше, ніж 2.5 Flash, до 720p",
-    "es": "Más barato que 2.5 Flash, hasta 720p",
-    "fr": "Moins cher que 2.5 Flash, jusqu’à 720p",
-    "de": "Günstiger als 2.5 Flash, bis zu 720p",
-    "it": "Più economico di 2.5 Flash, fino a 720p",
-    "pl": "Tańszy niż 2.5 Flash, do 720p",
-    "cs": "Levnější než 2.5 Flash, až 720p",
-    "tr": "2.5 Flash modelinden daha ucuz, 720p’ye kadar",
-    "sv": "Billigare än 2.5 Flash, upp till 720p",
-    "be": "Таньней, чым 2.5 Flash, да 720p",
-    "ca": "Més barat que 2.5 Flash, fins a 720p",
-    "zh": "比 2.5 Flash 更便宜，最高 720p",
-    "ja": "2.5 Flash より低価格、最大 720p",
-    "ar": "أرخص من 2.5 Flash، حتى 720p"
-  },
   "note.bytedance/seedance-2.5": {
     "en": "Up to 30 s, edits and extends videos",
     "ru": "До 30 с, правит и продлевает видео",

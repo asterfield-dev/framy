@@ -71,6 +71,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		// Seedance 2.0 and 2.0 Fast (owner, 10 December 2026).
 		"bytedance/seedance-2.0":      "bytedance/seedance-2.5",
 		"bytedance/seedance-2.0-fast": "bytedance/seedance-2.5-flash",
+		"bytedance/seedance-2.0-mini": "bytedance/seedance-2.5-flash",
 	} {
 		if got := family(id).OutdatedBy; got != by {
 			t.Errorf("%s outdated by %q, want %s", id, got, by)
@@ -88,7 +89,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 	// too.
 	for _, id := range []string{
 		"black-forest-labs/flux.2-pro",
-		"recraft/recraft-v4-styles", "qwen/qwen-image-2.1-pro", "bytedance/seedance-2.0-mini",
+		"recraft/recraft-v4-styles", "qwen/qwen-image-2.1-pro",
 	} {
 		if by := family(id).OutdatedBy; by != "" {
 			t.Errorf("%s is outdated by %s", id, by)
@@ -145,7 +146,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 	want := map[string][]string{
 		ForImage:      {"microsoft/mai-image-2.7-flash", "google/gemini-nano-banana-3", "openai/gpt-image-2.6-flare"},
 		ForManyPhotos: {"black-forest-labs/flux-3-image-klein", "google/gemini-nano-banana-3", "openai/gpt-image-2.6-flare"},
-		ForVideo:      {"black-forest-labs/flux-3-1-video", "bytedance/seedance-2.0-mini", "alibaba/happywan"},
+		ForVideo:      {"black-forest-labs/flux-3-1-video", "bytedance/seedance-2.5-flash", "alibaba/happywan"},
 		ForVideoEdit:  {"black-forest-labs/flux-video-edit", "runway/aleph-2", "bytedance/seedance-2.5"},
 		ForSpeech:     {"fish-audio/s3-pro", "google/gemini-3.8-flash-tts", "elevenlabs/eleven-v4"},
 	}

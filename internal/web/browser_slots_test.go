@@ -128,7 +128,7 @@ func TestBrowserVideoSlots(t *testing.T) {
 		t.Errorf("Start: %v on %v paid %v", s["start"], s["m1"], s["pay1"])
 	}
 	// HeyGen takes no last frame: the composer moves to a model that does.
-	if s["both"] != "start:1 end:1" || s["m2"] != "Seedance 2.0 Mini" || s["f2"] != `["first_frame","last_frame"]` {
+	if s["both"] != "start:1 end:1" || s["m2"] != "Seedance 2.5 Flash" || s["f2"] != `["first_frame","last_frame"]` {
 		t.Errorf("Start and End: %v on %v, frames %v", s["both"], s["m2"], s["f2"])
 	}
 	has := func(list any, word string) bool { return strings.Contains(fmt.Sprint(list), word) }
@@ -139,13 +139,13 @@ func TestBrowserVideoSlots(t *testing.T) {
 		t.Errorf("a new start frame: %v", s["swap"])
 	}
 	job, _ := s["job"].(map[string]any)
-	if fmt.Sprint(job["inputs"]) != "[80 48]" || fmt.Sprint(job["frames"]) != "[first_frame last_frame]" || job["offer"] != "openrouter:bytedance/seedance-2.0-mini" {
+	if fmt.Sprint(job["inputs"]) != "[80 48]" || fmt.Sprint(job["frames"]) != "[first_frame last_frame]" || job["offer"] != "openrouter:bytedance/seedance-2.5-flash" {
 		t.Errorf("the run of two frames: %v", job)
 	}
 	if s["promoted"] != "start:1 end:0+" || s["cleared"] != "start:0+ ref:0+" {
 		t.Errorf("removing frames: %v, then %v", s["promoted"], s["cleared"])
 	}
-	if s["refs"] != "ref:4+" || s["m3"] != "Seedance 2.0 Mini" || s["f3"] != "null" || s["n3"] != float64(4) {
+	if s["refs"] != "ref:4+" || s["m3"] != "Seedance 2.5 Flash" || s["f3"] != "null" || s["n3"] != float64(4) {
 		t.Errorf("References: %v on %v, frames %v, %v files", s["refs"], s["m3"], s["f3"], s["n3"])
 	}
 	if l := s["list3"]; has(l, "Veo") || has(l, "Gen-4.5") || !has(l, "HeyGen") || !has(l, "Seedance") || !has(l, "Wan") {
