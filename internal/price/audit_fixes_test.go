@@ -222,4 +222,37 @@ func TestAuditPricingFixes(t *testing.T) {
 			t.Errorf("clip kind = %s, want about", eClip.Kind)
 		}
 	})
+
+	t.Run("FLUX 3.1 Video prices quality and bills no reference", func(t *testing.T) {
+		m, of := find("black-forest-labs/flux-3-1-video", "fal:blackforestlabs/flux-3.1/video")
+		low := Of(m, of, Request{Settings: map[string]any{"duration": 5, "resolution": "720p", "quality": "low"}})
+		approx("flux 3.1 video low 720p 5s", low.USD, 5*0.10, 1e-9)
+		def := Of(m, of, Request{Settings: map[string]any{"duration": 5}})
+		approx("flux 3.1 video defaults", def.USD, 5*0.10, 1e-9)
+		high := Of(m, of, Request{Settings: map[string]any{"duration": 10, "resolution": "4K", "quality": "high"}})
+		approx("flux 3.1 video high 4K 10s", high.USD, 10*0.41, 1e-9)
+		if low.Kind != Exact || high.Kind != Exact {
+			t.Errorf("kinds = %s and %s, want exact", low.Kind, high.Kind)
+		}
+		ref := Of(m, of, Request{
+			Settings: map[string]any{"duration": 5, "resolution": "1080p", "quality": "high"},
+			Images:   []Image{{Width: 1024, Height: 1024}}, Video: &Video{Seconds: 12}, Sounds: 1, AudioSecs: []float64{9},
+		})
+		approx("flux 3.1 video high 1080p 5s with references", ref.USD, 5*0.23, 1e-9)
+		if ref.MaxUSD != ref.USD {
+			t.Errorf("references open the price to $%.4f", ref.MaxUSD)
+		}
+	})
+
+	t.Run("Magi 2 bills the seconds made, not its reference clips", func(t *testing.T) {
+		m, of := find("sand-ai/magi-2", "fal:sand-ai/magi-2")
+		e := Of(m, of, Request{Settings: map[string]any{"duration": 8}, Video: &Video{Seconds: 6}})
+		approx("magi 2 8s with a 6s clip", e.USD, 8*0.10, 1e-9)
+	})
+
+	t.Run("VEED Reframe is as long as its source", func(t *testing.T) {
+		m, of := find("veed/veed-reframe", "fal:veed/reframe")
+		e := Of(m, of, Request{Video: &Video{Seconds: 30}})
+		approx("veed reframe 30s", e.USD, 30*0.00834, 1e-9)
+	})
 }

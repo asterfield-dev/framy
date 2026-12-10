@@ -16,7 +16,8 @@ import (
 // read from the endpoint's OpenAPI schema on fal.ai, and every UnitPrice
 // from GET https://api.fal.ai/v1/models/pricing?endpoint_id=<id>: 66 offers
 // on 115 endpoints. Krea 3, Qwen-Audio 3.1 TTS and Seed Audio 1.5 Video
-// Dubbing were read on 8 December 2026, their prices and units from their
+// Dubbing were read on 8 December 2026, and Magi 2, FLUX 3.1 Video and
+// VEED Reframe on 10 December 2026, their prices and units from their
 // model pages. A price is only the
 // fallback of a run's cost; the pricing API's answer at the time of the run
 // wins.
@@ -393,6 +394,24 @@ var specs = map[string]offerSpec{
 		RefAudioField:   "reference_audio_urls",
 		ResLower:        true,
 	},
+	"sand-ai/magi-2": {
+		Modes: map[mode]modeSpec{
+			T2V:   {Endpoint: "sand-ai/magi-2/text-to-video", UnitPrice: 0.1},
+			I2V:   {Endpoint: "sand-ai/magi-2/image-to-video", UnitPrice: 0.1},
+			Ref2V: {Endpoint: "sand-ai/magi-2/reference-to-video", UnitPrice: 0.1},
+		},
+		StartFrameField: "image_url",
+		EndFrameField:   "end_image_url",
+		RefImageField:   "reference_image_urls",
+		RefVideoField:   "reference_video_urls",
+		RefAudioField:   "reference_audio_urls",
+	},
+	"blackforestlabs/flux-3.1/video": flux31Video(),
+	"veed/reframe": {
+		Modes:       map[mode]modeSpec{V2V: {Endpoint: "veed/reframe", UnitPrice: 0.5}},
+		PromptField: "-",
+		VideoField:  "video_url",
+	},
 
 	// ---- Speech ----
 
@@ -462,6 +481,40 @@ func flux31Image() offerSpec {
 		return nil
 	}
 	return s
+}
+
+// flux31Video is FLUX 3.1 Video: quality low goes to BFL's fast mode, a
+// set of endpoints of its own at a lower price, as OpenRouter's quality
+// does. fal writes 2K and 4K as 1440p and 2160p.
+func flux31Video() offerSpec {
+	const app = "blackforestlabs/flux-3.1/"
+	fast := map[mode]string{
+		T2V:   app + "fast/text-to-video",
+		I2V:   app + "fast/image-to-video",
+		Ref2V: app + "fast/reference-to-video",
+	}
+	return offerSpec{
+		Modes: map[mode]modeSpec{
+			T2V:   {Endpoint: app + "text-to-video", UnitPrice: 0.12},
+			I2V:   {Endpoint: app + "image-to-video", UnitPrice: 0.12},
+			Ref2V: {Endpoint: app + "reference-to-video", UnitPrice: 0.13},
+		},
+		StartFrameField: "image_url",
+		RefImageField:   "image_urls",
+		RefVideoField:   "video_urls",
+		RefAudioField:   "audio_urls",
+		Rename:          map[string]string{"quality": "-"},
+		Values:          map[string]map[string]any{"resolution": {"2K": "1440p", "4K": "2160p"}},
+		ExtraPrices: map[string]float64{
+			fast[T2V]: 0.1, fast[I2V]: 0.1, fast[Ref2V]: 0.11,
+		},
+		Adjust: func(r *request) error {
+			if q := r.setting("quality"); q == "" || q == "low" {
+				r.endpoint = fast[r.mode]
+			}
+			return nil
+		},
+	}
 }
 
 func fluxImage(app string, unit float64, res map[string]any) offerSpec {
