@@ -799,9 +799,10 @@ func TestBrowserSmooth(t *testing.T) {
 	};
 	await wait(2500); // the idle prefetch of the picker's prices
 	window.__long = [];
-	const kind = [...document.querySelectorAll("#kind > button")];
-	await step("video", () => kind[1].click());
-	await step("image", () => kind[0].click());
+	// The kinds are drawn again on every change: each press finds its button afresh.
+	const kind = (i) => document.querySelectorAll("#kind > button")[i];
+	await step("video", () => kind(1).click());
+	await step("image", () => kind(0).click());
 	`+tc.steps+`
 	marks.push(["end", performance.now()]);
 	const run = {};
@@ -921,9 +922,10 @@ func TestBrowserReducedMotionWalk(t *testing.T) {
 	const key = (k) => () => document.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
 	await wait(600);
 	if (__moves.length) seen.load = [...new Set(__moves)];
-	const kind = [...document.querySelectorAll("#kind > button")];
-	await step("video", () => kind[1].click());
-	await step("image", () => kind[0].click());
+	// The kinds are drawn again on every change: each press finds its button afresh.
+	const kind = (i) => document.querySelectorAll("#kind > button")[i];
+	await step("video", () => kind(1).click());
+	await step("image", () => kind(0).click());
 	const v = [...document.querySelectorAll("#how [data-seg=var] > button")].find((b) => b.getAttribute("aria-checked") !== "true");
 	if (v) await step("variant", () => v.click());
 	`+tc.sheets+`

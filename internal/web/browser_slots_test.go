@@ -542,7 +542,9 @@ func TestBrowserSeedAndLeaveOut(t *testing.T) {
 	const q = document.querySelector("#pksearch");
 	q.value = "Veo"; q.dispatchEvent(new Event("input", { bubbles: true }));
 	await wait(800);
-	document.querySelector("#pkrows .frow .fhit").click();
+	// Veo 3.1 stands in the Gemini Omni row, outdated: a search shows its pill.
+	const vr = document.querySelector("#pkrows .frow");
+	([...vr.querySelectorAll(".pill")].find((b) => b.textContent.trim() === "Veo 3.1") || vr.querySelector(".fhit")).click();
 	await wait(1200);
 	out.model = model();
 	out.labels = [...document.querySelectorAll("#how .ofield")].map((f) => f.closest(".sec").querySelector(".lt").textContent);
