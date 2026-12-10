@@ -361,7 +361,8 @@ const mp4 = (n, scale, delta, type, name) => new File([
 
 // TestBrowserReferencesSetTheLength checks a model that makes a video from
 // reference images at fewer lengths than it lists: on Veo 3.1 the length
-// offers 4, 6 and 8 s, only 8 s once pictures go as references, every quote
+// offers 4, 6 and 8 s, only 8 s can be chosen once pictures go as references
+// (4 and 6 s stay in sight, saying why), every quote
 // asks for 8 s then, and the person's own choice comes back with the
 // references gone.
 func TestBrowserReferencesSetTheLength(t *testing.T) {
@@ -386,7 +387,8 @@ func TestBrowserReferencesSetTheLength(t *testing.T) {
 	  return fetch0(u, o);
 	};
 	const out = {};
-	const lengths = () => [...document.querySelectorAll("#how [data-seg='set-duration'] > button")].map((b) => b.firstChild.textContent + (b.getAttribute("aria-checked") === "true" ? "*" : ""));
+	const lengths = () => [...document.querySelectorAll("#how [data-seg='set-duration'] > button")].map((b) => b.firstChild.textContent + (b.getAttribute("aria-checked") === "true" ? "*" : "") + (b.disabled ? "-" : ""));
+	const why = () => [...document.querySelectorAll('#how [data-k^="h-off-duration-"]')].map((x) => x.textContent).join(" / ");
 	const veo = (from) => __quotes.slice(from).flatMap((q) => q.items).filter((it) => it.offer === "openrouter:google/veo-3.1");
 	document.querySelectorAll("#kind > button")[1].click();
 	await wait(800);
@@ -403,7 +405,7 @@ func TestBrowserReferencesSetTheLength(t *testing.T) {
 	out.words = lengths();
 	const from = __quotes.length;
 	await dropOn("ref", [await png(40, 40), await png(41, 40)]);
-	out.refs = groups(); out.model2 = model(); out.withRefs = lengths();
+	out.refs = groups(); out.model2 = model(); out.withRefs = lengths(); out.why = why();
 	out.asked = [...new Set(veo(from).map((it) => it.settings?.duration))];
 	for (const b of [...document.querySelectorAll("#files .thumb .rm")]) { b.click(); await wait(300); }
 	await wait(900);
@@ -415,8 +417,9 @@ func TestBrowserReferencesSetTheLength(t *testing.T) {
 	if fmt.Sprint(s["words"]) != "[4 s* 6 s 8 s]" {
 		t.Errorf("lengths from words: %v", s["words"])
 	}
-	if fmt.Sprint(s["withRefs"]) != "[8 s*]" || fmt.Sprint(s["asked"]) != "[8]" {
-		t.Errorf("lengths with references: %v, quoted at %v", s["withRefs"], s["asked"])
+	// The lengths references take away stay in sight, not to be chosen, and are never quoted.
+	if fmt.Sprint(s["withRefs"]) != "[4 s- 6 s- 8 s*]" || s["why"] != "4 s and 6 s not with references" || fmt.Sprint(s["asked"]) != "[8]" {
+		t.Errorf("lengths with references: %v (%q), quoted at %v", s["withRefs"], s["why"], s["asked"])
 	}
 	if fmt.Sprint(s["after"]) != "[4 s* 6 s 8 s]" {
 		t.Errorf("lengths with the references gone: %v", s["after"])
@@ -427,7 +430,8 @@ func TestBrowserReferencesSetTheLength(t *testing.T) {
 // TestBrowserFramesSetTheLength checks a model that makes a video from
 // frames at fewer lengths than from words, as Gemini Omni 1.2 makes 3 to
 // 10 s from frames and 15 from words: here Veo 3.1 given frame_durations of
-// 4 and 6 s. With a start frame only those are offered, a length chosen
+// 4 and 6 s. With a start frame only those can be chosen (8 s stays in
+// sight, saying why), a length chosen
 // above them goes as the nearest, 6 s, and the choice comes back with the
 // frame gone.
 func TestBrowserFramesSetTheLength(t *testing.T) {
@@ -463,7 +467,8 @@ func TestBrowserFramesSetTheLength(t *testing.T) {
 	  return fetch0(u, o);
 	};
 	const out = {};
-	const lengths = () => [...document.querySelectorAll("#how [data-seg='set-duration'] > button")].map((b) => b.firstChild.textContent + (b.getAttribute("aria-checked") === "true" ? "*" : ""));
+	const lengths = () => [...document.querySelectorAll("#how [data-seg='set-duration'] > button")].map((b) => b.firstChild.textContent + (b.getAttribute("aria-checked") === "true" ? "*" : "") + (b.disabled ? "-" : ""));
+	const why = () => [...document.querySelectorAll('#how [data-k^="h-off-duration-"]')].map((x) => x.textContent).join(" / ");
 	const veo = (from) => __quotes.slice(from).flatMap((q) => q.items).filter((it) => it.offer === "openrouter:google/veo-3.1" && it.pay);
 	document.querySelectorAll("#kind > button")[1].click();
 	await wait(800);
@@ -480,7 +485,7 @@ func TestBrowserFramesSetTheLength(t *testing.T) {
 	out.words = lengths();
 	const from = __quotes.length;
 	await dropOn("start", [await png(64, 36)]);
-	out.groups = groups(); out.withFrame = lengths();
+	out.groups = groups(); out.withFrame = lengths(); out.why = why();
 	out.asked = [...new Set(veo(from).map((it) => it.settings?.duration))];
 	for (const b of [...document.querySelectorAll("#files .thumb .rm")]) { b.click(); await wait(300); }
 	await wait(900);
@@ -492,8 +497,8 @@ func TestBrowserFramesSetTheLength(t *testing.T) {
 	if fmt.Sprint(s["words"]) != "[4 s 6 s 8 s*]" {
 		t.Errorf("lengths from words: %v", s["words"])
 	}
-	if fmt.Sprint(s["withFrame"]) != "[4 s 6 s*]" || fmt.Sprint(s["asked"]) != "[6]" {
-		t.Errorf("lengths with a frame: %v, quoted at %v", s["withFrame"], s["asked"])
+	if fmt.Sprint(s["withFrame"]) != "[4 s 6 s* 8 s-]" || s["why"] != "8 s not with a start or end photo" || fmt.Sprint(s["asked"]) != "[6]" {
+		t.Errorf("lengths with a frame: %v (%q), quoted at %v", s["withFrame"], s["why"], s["asked"])
 	}
 	if fmt.Sprint(s["after"]) != "[4 s 6 s 8 s*]" {
 		t.Errorf("lengths with the frame gone: %v", s["after"])

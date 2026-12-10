@@ -13,6 +13,15 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ### Changed
 
+- **A setting that waits for another stays in sight.** In the image, video
+  and voice composer a setting or a value that cannot go with what else is
+  chosen is no longer hidden: it shows turned off, not to be pressed, with
+  what it goes with ("Background only with Image", "Reverb only when Space
+  is set", "Fast mode only with fal.ai"). LTX 2.5 Fast's lengths past 10 s
+  at 2K or 4K, and the lengths references, frames or a clip take away
+  (Veo 3.1, Omni 1.2, Grok Imagine Video), stay on their list or slider,
+  dashed, with a line saying why. Ideogram 4.6's ratio and background in a
+  precise edit and a second voice beside your own voice show the same way.
 - **FLUX Video is one row in the picker**: FLUX 3.1 Video, which it opens
   on, with BFL's Video Edit and Video Upscale as tools of the row. FLUX 3
   Video and 3 Max Video are shown as outdated by 3.1 (cheaper at 720p and

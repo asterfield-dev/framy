@@ -458,15 +458,20 @@ function withFrames(m, pay, set) {
 // video at 3 to 10 s. null when any listed length goes. A free run goes as
 // its plan says.
 export function refLengths(m, pay) {
-  if (pay === "free" || m.kind !== "video" || S.kind !== "video") return null;
+  const all = lengthLists(m, pay).map((l) => l.d);
+  return all.length ? all.reduce((a, d) => a.filter((x) => d.some((y) => +y === +x))) : null;
+}
+// Which files keep a length out: "refs", "frames" or "clip", else null.
+export const lengthWhy = (m, pay, x) => lengthLists(m, pay).find((l) => !l.d.some((y) => +y === +x))?.why || null;
+function lengthLists(m, pay) {
+  if (pay === "free" || m.kind !== "video" || S.kind !== "video") return [];
   const ins = inputsOf(m, pay), r = route(m, pay), has = new Set();
   S.files.forEach((f, i) => { if (r[i]?.go) has.add(f.kind + ":" + slotOf(f)); });
   const lists = [];
-  if (has.has("image:ref")) lists.push(ins.images?.ref_durations);
-  if (has.has("image:start") || has.has("image:end")) lists.push(ins.images?.frame_durations);
-  if ((has.has("video:source") || contFits(m, pay)) && ins.videos?.role === "source") lists.push(ins.videos?.durations);
-  const all = lists.filter((d) => d?.length);
-  return all.length ? all.reduce((a, d) => a.filter((x) => d.some((y) => +y === +x))) : null;
+  if (has.has("image:ref")) lists.push({ why: "refs", d: ins.images?.ref_durations });
+  if (has.has("image:start") || has.has("image:end")) lists.push({ why: "frames", d: ins.images?.frame_durations });
+  if ((has.has("video:source") || contFits(m, pay)) && ins.videos?.role === "source") lists.push({ why: "clip", d: ins.videos?.durations });
+  return lists.filter((l) => l.d?.length);
 }
 // The length goes as chosen while the files allow it, else as the nearest
 // they do; the choice is kept for when they are gone.
