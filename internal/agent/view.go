@@ -3,7 +3,6 @@ package agent
 
 import (
 	"context"
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -198,16 +197,22 @@ func runError(jobsOf []agentapi.Job) *agentapi.Error {
 }
 
 func sourceName(source string) string {
-	if source == agentapi.PayFree {
-		return "the free allowance"
+	if source == sourceFreeAllowance {
+		return "the free allowance framy had"
 	}
 	return catalog.ProviderName(source)
 }
 
-// sourceOf is who paid for the job: free, or the provider of its offer.
+// sourceFreeAllowance is the source of a past job of the free allowance
+// framy had until 10 December 2026, which a run's history still names. No
+// new run has it.
+const sourceFreeAllowance = agentapi.PayFreeGone
+
+// sourceOf is who paid for the job: the provider of its offer, or for a
+// past job the free allowance framy had.
 func sourceOf(st api.State) string {
 	if st.Free {
-		return agentapi.PayFree
+		return sourceFreeAllowance
 	}
 	provider, _, _ := strings.Cut(st.Offer, ":")
 	return provider
@@ -215,8 +220,7 @@ func sourceOf(st api.State) string {
 
 // chargeOf is what a job that ended cost: the provider's bill, or else the
 // estimate it went with, labelled as one, for a job that was done or
-// expired (a job that expired was sent, and the provider may bill it, as
-// the free allowance counts it). A job that failed or was cancelled
+// expired (a job that expired was sent, and the provider may bill it). A job that failed or was cancelled
 // without a bill is unknown. The key is the one the job was sent with
 // (State.KeyLast4), absent where framy did not record it. nil before the
 // job ends.
@@ -245,7 +249,7 @@ func chargeOf(st api.State) *agentapi.Charge {
 }
 
 // sumCharges is the run's charge: the sum of its jobs', of the kind of the
-// least certain of them, with the free slots left after it. Where some
+// least certain of them. Where some
 // jobs' cost is known and some is not, it is at_least: the sum of those
 // known, naming the jobs not known (jobs are the jobs of charges, in
 // order).
@@ -282,17 +286,6 @@ func sumCharges(charges []agentapi.Charge, jobsOf []int64, first api.State, p pa
 	switch {
 	case out.Free:
 		out.Label = "free"
-		if p.usage != nil {
-			m := meterOf(*p.usage, first.Kind)
-			left := m.Left()
-			out.FreeLeft, out.FreeLimit = &left, m.Limit
-			out.Label = fmt.Sprintf("free, %d of %d left", left, m.Limit)
-			if !m.FreesAt.IsZero() {
-				at := m.FreesAt.UTC()
-				out.FreesAt = &at
-				out.Label += ", the next frees at " + at.Format("15:04 UTC, 2 Jan")
-			}
-		}
 	case out.Kind == agentapi.ChargeBilled:
 		out.Label = usd(*out.USD)
 	case out.Kind == agentapi.ChargeEstimate:

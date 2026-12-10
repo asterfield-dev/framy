@@ -264,9 +264,8 @@ func (a *API) isModel(ctx context.Context, kind catalog.Kind, id string) (bool, 
 // of the person's goes, then their keys, the prompts and results of their
 // jobs, their profile, and last their sessions, everywhere. While a job is
 // queued or running it is refused with 409 jobs_active. The rows of the jobs
-// stay, cleared, since the free allowance is counted from them: deleting an
-// account does not give free runs back. The person stays in core, which
-// belongs to the family, and using framy again starts afresh.
+// stay, cleared, for the totals of what runs cost. The person stays in core,
+// which belongs to the family, and using framy again starts afresh.
 func (a *API) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.person(w, r)
 	if !ok {

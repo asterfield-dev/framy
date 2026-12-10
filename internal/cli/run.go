@@ -312,8 +312,7 @@ func shownOf(p agentapi.Plan) agentapi.Shown {
 
 // stopBeforeStart is how a run stops before POST runs. When a key of this
 // command is kept, an earlier run of it lost its answer and may have
-// started: a refusal now (no free slot left, say, as that run took it) is
-// no proof that nothing runs, so the message says so and the hint is
+// started: a refusal now (no key that can pay, say) is no proof that nothing runs, so the message says so and the hint is
 // framy jobs --running, before anything else is tried.
 func (x *Exec) stopBeforeStart(rec runRecord) func(error) error {
 	made, kept := rec.keptKey(x.Env.Now())
@@ -338,7 +337,7 @@ func (x *Exec) changedSince(prev agentapi.Shown, at time.Time, plan agentapi.Pla
 	case now.Source != prev.Source || now.Offer != prev.Offer || now.Last4 != prev.Last4:
 		f = fail(agentapi.ErrPayerChanged, "the run would now be paid by %s, not by %s as its dry run showed at %s; show the person the new plan",
 			payerText(plan.Payer), payerText(agentapi.Payer{Source: prev.Source, Offer: prev.Offer, Last4: prev.Last4}), when)
-	case plan.Payer.Source != agentapi.PayFree && plan.Estimate.Kind != agentapi.EstimateUnknown &&
+	case plan.Estimate.Kind != agentapi.EstimateUnknown &&
 		now.USD > prev.USD && usd(now.USD) != usd(prev.USD):
 		f = fail(agentapi.ErrPriceChanged, "the price is now %s, higher than the %s its dry run showed at %s; show the person the new plan",
 			plan.Estimate.Label, usd(prev.USD), when)
@@ -571,6 +570,7 @@ func runStateText(r agentapi.Run) string {
 // chargeText is who paid and how much, as the run's charge says it.
 func chargeText(ch agentapi.Charge) string {
 	if ch.Free {
+		// A past run of the free allowance framy had.
 		return orDefault(ch.Label, "free")
 	}
 	who := orDefault(ch.Source, "the provider")

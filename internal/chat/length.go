@@ -10,24 +10,23 @@ import (
 	"github.com/asterfield-dev/tg"
 
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/media"
 	"github.com/asterfield-dev/framy/internal/price"
 )
 
-// The other length of a clip (docs/design.md, `/edit`). The length is the
-// person's choice (owner, 27 October): the free video takes the first 5 s
-// of a longer clip, and its preview offers as much as the model takes on the
-// person's key; that preview offers the free 5 s back while the week's
-// video is left. Only the part a run takes is kept, so the clip is read from
-// Telegram again and kept at the other length, the draft takes it in place
-// of the one it had, and the card is drawn again.
+// The other length of a clip (docs/design.md, `/edit`). An edit takes as
+// much of the clip as its model takes. A preview made while framy had its
+// free video (until 10 December 2026) may have kept less, the free 5 s; it
+// offers the length the model takes. Only the part a run takes is kept, so
+// the clip is read from Telegram again and kept at the other length, the
+// draft takes it in place of the one it had, and the card is drawn again.
+// The free 5 s (actFreeClip) are gone: an old button of them is told so.
 
 // clipChoice is the other length of the clip a preview offers.
 type clipChoice struct {
-	// action is actKeyClip or actFreeClip.
+	// action is actKeyClip.
 	action string
 	// seconds is how much of the clip the run takes; whole, all of it.
 	seconds float64
@@ -35,13 +34,10 @@ type clipChoice struct {
 }
 
 // otherLength is the other length of the clip the preview offers, if
-// there is one: on the key while the run takes less of the clip than the
-// key would, which a free run always does, and the free 5 s back while the
-// week's video is left.
+// there is one: the length the model takes, while the run takes less of the
+// clip than that.
 func (d draft) otherLength() (clipChoice, bool) {
-	freeMax := free.VideoEdit.MaxSourceSeconds
-	if !d.clip || d.clipSeconds <= freeMax+clipSlack {
-		// The free video takes the clip whole.
+	if !d.clip {
 		return clipChoice{}, false
 	}
 	keyMax := 0.0
@@ -52,27 +48,16 @@ func (d draft) otherLength() (clipChoice, bool) {
 	if d.clipSeconds <= keyMax+clipSlack {
 		onKey = clipChoice{action: actKeyClip, seconds: d.clipSeconds, whole: true}
 	}
-	switch {
-	case keyMax <= freeMax:
-		return clipChoice{}, false
-	case d.pay == payFree, d.keptSeconds < onKey.seconds-clipSlack:
-		// A key run on a part as short as the free one comes from the queue
-		// refusing the free video after the clip was kept.
+	if keyMax > 0 && d.keptSeconds < onKey.seconds-clipSlack {
 		return onKey, true
-	case d.freeLeft:
-		return clipChoice{action: actFreeClip, seconds: freeMax}, true
 	}
 	return clipChoice{}, false
 }
 
-// label is the choice's button. Its words say it runs on the person's key;
-// without one, its press says where to connect one.
+// label is the choice's button. Its words say it runs on the person's key.
 func (c clipChoice) label(lang string) string {
 	n := wholeSeconds(c.seconds)
-	switch {
-	case c.action == actFreeClip:
-		return t(lang, "edit.free_first", "n", n)
-	case c.whole:
+	if c.whole {
 		return t(lang, "edit.key_whole", "n", n)
 	}
 	return t(lang, "edit.key_first", "n", n)
@@ -105,10 +90,6 @@ func (f *Flow) otherLength(ctx context.Context, cq *tg.CallbackQuery, run db.Cha
 		// The card changed since the button was drawn.
 		return answer("")
 	}
-	onFree := action == actFreeClip
-	if !onFree && !s.hasKey {
-		return f.cfg.Telegram.AnswerCallbackQueryAlert(ctx, cq.ID, t(run.Lang, "panel.key_needed"))
-	}
 	_ = answer(t(run.Lang, "edit.taking", "n", wholeSeconds(c.seconds)))
 	if err := f.cfg.Telegram.SendChatAction(ctx, run.ChatID, run.ThreadID, chatAction(true)); err != nil {
 		f.log.Debug("chat action not sent", "chat", run.ChatID, "error", err)
@@ -132,24 +113,15 @@ func (f *Flow) otherLength(ctx context.Context, cq *tg.CallbackQuery, run db.Cha
 	est := price.Of(s.model, s.offer, priceRequest(run.Prompt, s.settings, nil, &price.Video{Seconds: a.Seconds, Width: a.Width, Height: a.Height, FPS: a.FPS}))
 	n := jobs.New{
 		UserID: run.UserID, Offer: s.offer, Prompt: run.Prompt, Settings: s.settings,
-		Free: onFree, Estimate: &est, Inputs: []int64{a.ID},
+		Estimate: &est, Inputs: []int64{a.ID},
 	}
 	if q := s.quote; q.Code != fx.USD {
 		n.FX = &q
 	}
 	err = f.cfg.Queue.Revise(ctx, run.JobID, n)
-	var (
-		limit  *free.LimitError
-		closed *free.ClosedError
-	)
 	switch {
 	case errors.Is(err, jobs.ErrNotDraft):
 		f.close(ctx, run, db.StagePreview)
-		return nil
-	case errors.As(err, &limit), errors.As(err, &closed):
-		// The free video went between the card and the press: the draft
-		// stays on the key, as the card shows it.
-		f.log.Info("the free length refused; the run stays on the key", "job", run.JobID, "error", err)
 		return nil
 	case err != nil:
 		return err

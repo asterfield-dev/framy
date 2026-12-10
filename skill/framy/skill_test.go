@@ -297,8 +297,8 @@ func problems(t *testing.T, c contract, body string) []string {
 }
 
 // pathRoots are the JSON objects a dotted name in the skill starts from:
-// error.card is the card in the error of the envelope, charge.free the
-// free flag of a run's charge. data is what --no-wait gives: a run as a
+// error.card is the card in the error of the envelope, charge.label the
+// label of a run's charge. data is what --no-wait gives: a run as a
 // wait gives each, its id at data.run.id.
 var pathRoots = map[string]reflect.Type{
 	"error":  reflect.TypeOf(agentapi.CLIError{}),
@@ -315,7 +315,7 @@ var extraKeys = []string{
 	agentapi.ExtraChecks, agentapi.ExtraRemoved, agentapi.ExtraPath,
 }
 
-// jsonPath is a dotted name such as error.card or charge.free.
+// jsonPath is a dotted name such as error.card or charge.label.
 var jsonPath = regexp.MustCompile(`^(error|plan|charge|run|data|extra)(\.[a-z_]+)+$`)
 
 // badPath says why a dotted name does not lead to a key of the wire types,
@@ -411,7 +411,7 @@ func TestTheCheckCatchesDrift(t *testing.T) {
 		{"a one-word code in a row", "| 1 | framy or the provider failed |", "| 1 | `busy`, framy or the provider failed |", "busy"},
 		{"a code in the wrong row", "| 7 | `wait_timeout` |", "| 7 | `timeout` |", "timeout"},
 		{"a code in prose with another exit", "(exit 4), show", "(exit 5), show", "price_changed"},
-		{"a path to a flag that is not there", "`charge.free`", "`charge.freed`", "has no key \"freed\""},
+		{"a path to a flag that is not there", "`charge.label`", "`charge.labels`", "has no key \"labels\""},
 		{"a path to a key of the error that is not there", "`error.runs`", "`error.run`", "has no key \"run\""},
 		{"a path to a key that is not there, second", "`error.card`", "`error.cards`", "has no key \"cards\""},
 		{"an extra key the CLI does not write", "`extra.retry_after`", "`extra.retry_in`", "extra key"},
@@ -464,7 +464,7 @@ func TestSaysWhatTheContractAsks(t *testing.T) {
 		"--continue",                  //
 		"what it cost and who paid",   // the report
 		"charge.label",                //
-		"free_left",                   //
+		"charge.label",                //
 		"framy fields",                // the vocabulary is the truth
 		"inspect_first",               // the gate
 		"error.card",                  //
@@ -475,10 +475,9 @@ func TestSaysWhatTheContractAsks(t *testing.T) {
 		"plan.estimate.shown",         //
 		"0.25 USD",                    //
 		"`from` or `unknown`",         //
-		"Free runs never ask",         //
 		"Never reword a prompt",       // moderation
 		"moderation",                  //
-		"error.frees_at",              // paying
+		"free_gone",                   // paying
 		"no_payer",                    //
 		"your shell tool's own limit", // waiting
 		"wait_timeout",                //

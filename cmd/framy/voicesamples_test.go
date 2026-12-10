@@ -191,11 +191,10 @@ func TestSynthesizeStopsWhenTheFreeSyncFails(t *testing.T) {
 	}
 }
 
-// The service's own key pays for the free allowance: the synthesis never
-// takes it, and without a key of the owner's named it refuses before it
-// connects to anything.
+// The synthesis takes no key from the environment: without a key of the
+// owner's named it refuses before it connects to anything.
 func TestSynthesizeNeedsTheOwnersKeyFile(t *testing.T) {
-	// The service's key is in the environment of the container, as it is there.
+	// A key under the name framy's own once had is not taken either.
 	t.Setenv("OPENROUTER_API_KEY", "sk-or-v1-theservicesown")
 	t.Setenv(samplesKeyEnv, "")
 	var out, errOut bytes.Buffer
@@ -246,18 +245,6 @@ func TestSamplesKeyComesFromAFileAndNowhereElse(t *testing.T) {
 		if err != nil && (strings.Contains(err.Error(), "aaaa0000") || strings.Contains(err.Error(), "bbbb1111")) {
 			t.Errorf("%s: the error carries the key: %v", name, err)
 		}
-	}
-}
-
-func TestTheServicesOwnKeyIsRefused(t *testing.T) {
-	if err := notTheServicesKey("sk-or-v1-same0000", "sk-or-v1-same0000"); err == nil {
-		t.Error("the service's own key was taken")
-	}
-	if err := notTheServicesKey("sk-or-v1-mine0000", "sk-or-v1-same0000"); err != nil {
-		t.Error(err)
-	}
-	if err := notTheServicesKey("sk-or-v1-mine0000", ""); err != nil {
-		t.Error(err)
 	}
 }
 

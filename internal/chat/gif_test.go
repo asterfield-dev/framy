@@ -194,7 +194,7 @@ func TestTryAgainOnAGIFTooLargeForItsSheet(t *testing.T) {
 	h.store.models = gifCatalog()
 	h.flow.cfg.Keys = fakeKeys{conns: []keys.Connection{{Provider: catalog.OpenAI, Status: keys.Valid}}}
 	job := h.store.jobs[id]
-	job.n.Offer, job.n.Free = h.store.models[0].Offers[0], false
+	job.n.Offer = h.store.models[0].Offers[0]
 	job.n.Settings = map[string]any{"output_format": "gif", "size": "1024x1024", "frame_count": 9, "frame_duration_ms": 200, "quality": "medium"}
 	if err := h.onCard(id, 7, actRetry, "cq-1"); err != nil {
 		t.Fatal(err)

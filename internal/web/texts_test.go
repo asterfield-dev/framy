@@ -6,16 +6,12 @@ import (
 	"regexp"
 	"strconv"
 	"testing"
-	"time"
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/media"
 )
 
-// The site says how long the free tier pauses after framy's key ran out, and
-// closes it for as long on its side, from its own constant; the server's is
-// free.MoneyPause. The longest clip, for an answer that did not say it, is
+// The site's longest clip, for an answer that did not say it, is
 // media.DefaultMaxSeconds.
 func TestTheSiteSaysTheServersNumbers(t *testing.T) {
 	src, err := os.ReadFile("app/src/errors.js")
@@ -26,7 +22,6 @@ func TestTheSiteSaysTheServersNumbers(t *testing.T) {
 		name string
 		want int
 	}{
-		{"MONEY_PAUSE_MIN", int(free.MoneyPause / time.Minute)},
 		{"CLIP_MAX_S", media.DefaultMaxSeconds},
 	} {
 		m := regexp.MustCompile(`const ` + c.name + ` = (\d+);`).FindSubmatch(src)

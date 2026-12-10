@@ -444,7 +444,7 @@ FRAMY_TEST_DATABASE_URL=postgres://framy:framy@localhost:5432/framy_test?sslmode
 CI additionally runs `go mod verify`, `govulncheck`, the Docker build and a
 scan of the image's packages (below).
 
-For `beta`, `rc`, and stable, on the test bot: a free image on the site, in the
+For `beta`, `rc`, and stable, on the test bot: an image on the site, in the
 Mini App and by `/img` on an album in a group; a run on a pasted key and one on
-an OpenRouter connection; the estimate shown before each run compared with the
+an OpenRouter connection; a person without a key led to connect one; the estimate shown before each run compared with the
 cost the provider reported after it.

@@ -4,8 +4,8 @@
 import { $, $$, h, ic, isWide, keepFocus } from "./dom.js";
 import { anim, rise, morph, opt, placeSegs, placeSeg, fly, ticker, EASE, OUT, SPRING, DUR } from "./motion.js";
 import { t, fmtNum, fmtList, byName, lang, spaced } from "./i18n.js";
-import { C, PNAME, vname, famText, famLogo, makerLogo, lg, provMark, freePlan, facts, refsOf, framesOf, needsImage, needsVideo, resRangeOf, durRangeOf, union, hasAudio, deprecation, fieldsOf, label, langName, textLimit, textless, needsSound } from "./catalog.js";
-import { S, M, images, payOf, keyOk, settings, altItem, misfit, famMisfit, freeTerms, refuses, going } from "./state.js";
+import { C, PNAME, vname, famText, famLogo, makerLogo, lg, provMark, facts, refsOf, framesOf, needsImage, needsVideo, resRangeOf, durRangeOf, union, hasAudio, deprecation, fieldsOf, label, langName, textLimit, textless, needsSound } from "./catalog.js";
+import { S, M, images, payOf, keyOk, settings, altItem, misfit, famMisfit, refuses, going } from "./state.js";
 import { minEl, lowest, need } from "./price.js";
 import { openSheet, closeSheets } from "./ui.js";
 import { act, render, setModel } from "./composer.js";
@@ -94,7 +94,7 @@ const focusFam = (f, vid) => () => { if (isWide() && shows(f, vid)) { clearTimeo
 let found = [];
 function clearSearch() { listUpdate(() => { query = ""; $("#pksearch").value = ""; renderPicker(); }, { dur: DUR.m, step: 15 }); $("#pksearch").focus(); }
 const focusId = () => (FOR ? FOR.cur : M()?.id);
-const lowUsd = (f) => (shown(f).some((v) => freePlan(v.m)) ? 0 : Math.min(...shown(f).map((v) => { const e = lowest(bestItems(v.m)); return !e || e.kind === "unknown" ? Infinity : e.usd; })));
+const lowUsd = (f) => Math.min(...shown(f).map((v) => { const e = lowest(bestItems(v.m)); return !e || e.kind === "unknown" ? Infinity : e.usd; }));
 
 function renderPicker(o = {}) {
   const box = $("#pkrows"), wide = isWide(), ql = query.trim().toLowerCase();
@@ -142,19 +142,17 @@ function perWord(f) {
 // A row is priced by its models: a tool of the row (an edit, an upscale) works on a clip of the person's.
 function famPrice(f, id) {
   const vs = shown(f).some((v) => !v.tool) ? shown(f).filter((v) => !v.tool) : shown(f);
-  const free = vs.some((v) => freePlan(v.m)), items = vs.flatMap((v) => bestItems(v.m));
-  if (free) return h("span", { class: "fprice", id }, h("b", {}, t("pay.free")), h("small", {}, minEl(items, { text: (e) => (e.kind === "unknown" ? "" : t("pick.or", { p: priceTextShort(e) })) })));
+  const items = vs.flatMap((v) => bestItems(v.m));
   return h("span", { class: "fprice", id }, h("b", {}, minEl(items)), h("small", {}, minEl(items, { wait: "", text: (e) => (e.kind === "unknown" ? t("pick.no_price") : (e.discount ? "−" + Math.round(e.discount * 100) + "% · " : "") + perWord(f)) })));
 }
-const priceTextShort = (e) => (e.kind === "from" ? t("price.from", { p: e.label }) : e.kind === "about" ? t("price.about", { p: e.label }) : e.kind === "up_to" ? t("price.up_to", { p: e.label }) : e.label);
 // What a model can do, fact by fact: a line that has to wrap breaks between
 // two facts, never inside one, which left a lone "5" of "Fotos: bis zu 5".
 const factLine = (xs) => xs.flatMap((x, i) => [i ? " · " : "", h("span", { class: "fact" }, x)]);
 function recCard(m, wide) {
-  const f = C.famOf[m.id], why = fit(m), plan = freePlan(m);
-  const reason = why || factLine([plan ? freeTerms(m) : "", ...facts(m, 4).filter((x) => x[0] !== "ticket").map((x) => x[1])].filter(Boolean).slice(0, 2));
+  const f = C.famOf[m.id], why = fit(m);
+  const reason = why || factLine(facts(m, 4).map((x) => x[1]).filter(Boolean).slice(0, 2));
   return h("button", { type: "button", class: "rcard" + (why ? " dim" : ""), "aria-current": String(focusId() === m.id), onclick: (e) => choose(C.varOf[m.id], e.currentTarget), onpointermove: hoverFam(f, wide, m.id), onfocus: focusFam(f, m.id) },
-    lg(famLogo(f), f.maker), h("span", { class: "nm" }, vname(m)), h("span", { class: "why" }, reason), h("span", { class: "pr" }, plan ? t("pay.free") : minEl(bestItems(m))));
+    lg(famLogo(f), f.maker), h("span", { class: "nm" }, vname(m)), h("span", { class: "why" }, reason), h("span", { class: "pr" }, minEl(bestItems(m))));
 }
 // A family is one row: the whole row picks it, the variants are pills inside it.
 // A screen reader hears the row's button with what the row shows, its facts
@@ -162,7 +160,7 @@ function recCard(m, wide) {
 function famRow(f, wide) {
   const cur = focusId(), mine = C.famOf[cur] === f, why = famFit(f), vs = shown(f), id = "pk" + f.idx;
   const want = C.varOf[mine ? cur : S.lastVar[f.idx]] || f.def, pick = vs.includes(want) || (f.old.includes(want) && ok(want)) ? want : vs[0];
-  const sub = why ? [ic("warn"), why] : factLine(facts(vs.map((v) => v.m), 3).filter((x) => x[0] !== "ticket").map((x) => x[1]));
+  const sub = why ? [ic("warn"), why] : factLine(facts(vs.map((v) => v.m), 3).map((x) => x[1]));
   const olds = S.sort === "price" || query.trim() ? oldShown(f) : [];
   // A pill's price is written when the pill gets the focus, where it is
   // heard: the picker opens without a price to keep for every variant. An
@@ -174,7 +172,7 @@ function famRow(f, wide) {
     prices.push(say, was);
     return h("button", { type: "button", class: "pill" + (old ? " old" : ""), "aria-pressed": String(v.id === cur), "aria-label": vname(v.m), "aria-describedby": was ? `${was.id} ${say.id}` : say.id, title: was?.textContent ?? null,
       onclick: () => choose(v, $(`#pkrows [data-k="fam-${f.idx}"]`)), onpointermove: old ? null : hoverFam(f, wide, v.id),
-      onfocus: () => { if (!say.firstChild) say.append(freePlan(v.m) ? t("pay.free") : minEl(bestItems(v.m))); show(); } }, h("bdi", {}, v.label));
+      onfocus: () => { if (!say.firstChild) say.append(minEl(bestItems(v.m))); show(); } }, h("bdi", {}, v.label));
   };
   const vars = vs.length > 1 || olds.length ? h("div", { class: "fvars" }, vs.length > 1 ? vs.map((v) => pill(v, false)) : null, olds.map((v) => pill(v, true))) : null;
   return h("div", { class: "frow" + (why ? " dim" : ""), "aria-current": String(mine), "data-k": "fam-" + f.idx, onpointermove: hoverFam(f, wide) },
@@ -215,16 +213,15 @@ function vlist(f, sel, pickIt) {
   const key = "dl-" + f.idx;
   return h("div", { class: "vlist", role: "radiogroup", "aria-label": t("var.label"), "data-seg": key, "data-dur": DUR.m }, shown(f).map((v) =>
     opt({ key, v: v.id, on: v.id === sel.id, cls: "vl", pick: () => pickIt(v) }, h("b", {}, h("bdi", {}, v.label)),
-      h("span", { class: "p" }, freePlan(v.m) ? t("pay.free") : minEl(bestItems(v.m))), v.note ? h("span", { class: "n" }, h("bdi", {}, v.note)) : null)));
+      h("span", { class: "p" }, minEl(bestItems(v.m))), v.note ? h("span", { class: "n" }, h("bdi", {}, v.note)) : null)));
 }
 function detail(f) {
   const want = S.detVar[f.idx], cur = focusId();
   const vs = shown(f), sel0 = (want && C.famOf[want] === f && C.varOf[want]) || (C.famOf[cur] === f && C.varOf[cur]) || f.def;
   const sel = ok(sel0) || !vs.length ? sel0 : vs[0], m = sel.m;
   const pickIt = (v) => { S.detVar[f.idx] = v.id; if (S.info == null) S.hover = f.idx; renderDetail(); rise($("#pkd .dl")?.children || [], { y: 4, step: 18, dur: DUR.s }); };
-  const rows = [], plan = freePlan(m), dep = deprecation(m);
-  if (vs.length < 2) rows.push(["coin", t("det.price_now"), plan && payOf(m) === "free" ? t("pay.free") : minEl(bestItems(m))]);
-  if (plan) rows.push(["ticket", t("det.free"), freeTerms(m)]);
+  const rows = [], dep = deprecation(m);
+  if (vs.length < 2) rows.push(["coin", t("det.price_now"), minEl(bestItems(m))]);
   if (m.kind === "speech") {
     const sp = m.traits?.speaking || {}, voices = Math.max(0, ...m.offers.map((o) => o.params.voice?.values?.length || 0)), langs = sp.languages || [];
     // A tool that works on a sound or a clip of the person's (Voice Changer, Isolator, Dubbing) says what it takes, and speaks no text.

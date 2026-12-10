@@ -49,10 +49,6 @@ func (f *fakeSpeech) mount(srv *Server) {
 		writeTestJSON(w, http.StatusOK, map[string]any{
 			"user_id": 1, "name": "Ada", "language": "en", "currency": "USD", "deliver_to_telegram": false,
 			"connections": []map[string]any{{"id": "c1", "provider": "openrouter", "last4": "abcd", "status": "ok"}, {"id": "c2", "provider": "gemini", "last4": "efgh", "status": "ok"}},
-			"free": map[string]any{
-				"images": map[string]any{"used": 5, "limit": 5, "left": 0, "window_seconds": 86400, "frees_at": time.Now().Add(3 * time.Hour).UTC()},
-				"videos": map[string]any{"used": 1, "limit": 1, "left": 0, "window_seconds": 604800, "frees_at": time.Now().Add(3 * time.Hour).UTC()},
-			},
 		})
 	})
 	srv.HandleFunc("GET /api/voices", func(w http.ResponseWriter, _ *http.Request) {

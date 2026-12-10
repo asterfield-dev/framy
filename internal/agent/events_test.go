@@ -431,15 +431,13 @@ func (w *world) siteJob(prompt string) int64 {
 	return 0
 }
 
-// GET status is the person, the free meters, the keys with their spending
-// and the payer a run takes when it names none.
+// GET status is the person, the keys with their spending and the payer a
+// run takes when it names none; framy has no free meters to show.
 func TestStatus(t *testing.T) {
 	w := newWorld(t)
 	w.connect(catalog.OpenRouter, keys.Valid)
-	usage(w, 2, 1)
 	st := status(t, w)
-	if st.UserID != 7 || st.Name != "Ada" || st.Pay != agentapi.PayAuto || st.FreeImages == nil || st.FreeImages.Used != 2 ||
-		st.FreeImages.Left != st.FreeImages.Limit-2 || st.FreeVideos == nil || st.FreeVideos.Used != 1 || st.FreeImages.WindowSeconds <= 0 {
+	if st.UserID != 7 || st.Name != "Ada" || st.Pay != agentapi.PayAuto {
 		t.Errorf("%+v", st)
 	}
 	// This server keeps no count of files: they are left out, not zero.
@@ -453,9 +451,8 @@ func TestStatus(t *testing.T) {
 	if code, _ := w.do(http.MethodGet, agentapi.PathPrefix+"status", nil, "X-Person", ""); code != http.StatusUnauthorized {
 		t.Errorf("nobody: %d", code)
 	}
-	w.agent.cfg.Allowance = nil
 	if code, body := w.do(http.MethodGet, agentapi.PathPrefix+"status", nil); code != http.StatusOK || strings.Contains(string(body), "free_images") {
-		t.Errorf("no allowance: %d %s", code, body)
+		t.Errorf("free meters: %d %s", code, body)
 	}
 }
 

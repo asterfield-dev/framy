@@ -10,7 +10,6 @@ import (
 	"github.com/asterfield-dev/tg"
 
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/i18n"
 )
 
@@ -32,7 +31,6 @@ func photoSaid(caption string) *tg.Message {
 func dmHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t)
-	withHeyGen(h)
 	return h
 }
 
@@ -80,7 +78,7 @@ func TestWordsInADirectChatAreAskedAbout(t *testing.T) {
 		t.Fatalf("the question stayed: %+v", d)
 	}
 	job := h.store.jobs[1]
-	if job == nil || !job.n.Free || job.n.Offer.ID != free.ImageMAI.Offer || job.n.Prompt != "a fox in the snow" || job.n.DedupeKey != "tg:7:10" {
+	if job == nil || job.n.Estimate == nil || job.n.Offer.ID != maiOffer || job.n.Prompt != "a fox in the snow" || job.n.DedupeKey != "tg:7:10" {
 		t.Fatalf("job = %+v", job)
 	}
 	if p := h.tg.methods("sendRichMessage"); len(p) != 1 || p[0].messageID != 10 || p[0].ephemeral != nil {
@@ -162,16 +160,17 @@ func TestADoubleTapOnImageKeepsThePhotoOnce(t *testing.T) {
 	}
 }
 
-// Video makes the photo the start frame of the free video.
-func TestVideoMakesTheFreeVideoOfThePhoto(t *testing.T) {
+// Video makes the photo the start frame of framy's pick of a video model
+// the person's key runs, HeyGen Video here.
+func TestVideoMakesAVideoOfThePhoto(t *testing.T) {
 	h := dmHarness(t)
 	q := h.ask(t, photoSaid("make it rain"))
 	if err := h.answer(q, "d:10:v", 7, nil); err != nil {
 		t.Fatal(err)
 	}
 	job := h.store.jobs[1]
-	want := map[string]any{"duration": 5, "resolution": "768p", "frame_images": []string{"first_frame"}}
-	if job == nil || !job.n.Free || job.n.Offer.ID != free.VideoHeyGen.Offer || !reflect.DeepEqual(job.n.Settings, want) ||
+	want := map[string]any{"duration": 5.0, "resolution": "768p", "frame_images": []string{"first_frame"}}
+	if job == nil || job.n.Offer.ID != heygenOffer || !reflect.DeepEqual(job.n.Settings, want) ||
 		len(job.n.Inputs) != 1 || job.n.Prompt != "make it rain" || job.n.Estimate == nil || job.n.Estimate.USD <= 0 {
 		t.Fatalf("job = %+v", job)
 	}
@@ -182,7 +181,7 @@ func TestVideoMakesTheFreeVideoOfThePhoto(t *testing.T) {
 		t.Fatalf("chat action = %+v", got)
 	}
 	p := h.renderer.previews[0]
-	if p.Model != "HeyGen Video" || !p.Free || p.Left != 1 || !reflect.DeepEqual(p.Chips, []string{"0:05", "768p"}) {
+	if p.Model != "HeyGen Video" || p.Price == "" || !reflect.DeepEqual(p.Chips, []string{"0:05", "768p"}) {
 		t.Fatalf("card = %+v", p)
 	}
 	r := run(t, h)
@@ -279,7 +278,7 @@ func TestWhatCanGoOneWayIsNotAskedAbout(t *testing.T) {
 	if q := h.ask(t, clip); q != 0 {
 		t.Fatal("a clip was asked about")
 	}
-	if job := h.store.jobs[1]; job == nil || job.n.Offer.ID != free.VideoEdit.Offer || job.n.Prompt != "make it night" {
+	if job := h.store.jobs[1]; job == nil || job.n.Offer.ID != fluxEditOffer || job.n.Prompt != "make it night" {
 		t.Fatalf("job = %+v", job)
 	}
 	for name, m := range map[string]*tg.Message{"a photo": bare, "a clip": bareClip} {

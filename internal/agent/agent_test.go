@@ -21,7 +21,6 @@ import (
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/catalog/catalogtest"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/web"
 )
@@ -67,10 +66,6 @@ func (s *fakeStore) TypicalSeconds(context.Context) (map[string]int, error) {
 type fakeKeys []keys.Connection
 
 func (k fakeKeys) List(context.Context, int64) ([]keys.Connection, error) { return k, nil }
-
-type fakeAllowance free.Usage
-
-func (a fakeAllowance) Usage(context.Context, int64) (free.Usage, error) { return free.Usage(a), nil }
 
 // person signs in the request that has the header X-Person.
 func person(r *http.Request) (int64, bool, error) {
@@ -125,9 +120,8 @@ func (h *harness) decode(path string, signedIn bool, v any) {
 }
 
 // The golden cards: every sentence, value, default and price a card says
-// of the models #67 names, for nobody signed in; and as a person sees two:
-// GPT Image with their OpenAI key, and HeyGen on the free plan with a video
-// slot left.
+// of the models #67 names, for nobody signed in; and as a person sees GPT
+// Image with their OpenAI key.
 func TestGoldenCards(t *testing.T) {
 	h := newHarness(t, Config{})
 	for _, id := range []string{
@@ -137,11 +131,8 @@ func TestGoldenCards(t *testing.T) {
 		golden(t, h, id, false, strings.ReplaceAll(id, "/", "_"))
 	}
 	conn := keys.Connection{Provider: catalog.OpenAI, Last4: "x7Qk", Status: keys.Valid}
-	person := newHarness(t, Config{Keys: fakeKeys{conn}, Allowance: fakeAllowance{
-		Images: free.Meter{Used: 2, Limit: 5}, Videos: free.Meter{Used: 0, Limit: 1},
-	}})
+	person := newHarness(t, Config{Keys: fakeKeys{conn}})
 	golden(t, person, "openai/gpt-image-2.6-flare", true, "person-with-openai-key_openai_gpt-image-2.6-flare")
-	golden(t, person, "heygen/heygen-video-1", true, "person-on-free-plan_heygen_heygen-video-1")
 }
 
 // golden compares the card of a model with testdata/golden/<name>.json, or
@@ -335,7 +326,6 @@ func TestTheList(t *testing.T) {
 	check("can=start,end,sound", func(s agentapi.ModelSummary) bool {
 		return slices.Contains(s.Roles, agentapi.RoleEnd) && slices.Contains(s.FieldNames, agentapi.FieldSound)
 	})
-	check("free=true", func(s agentapi.ModelSummary) bool { return s.Free })
 	check("kind=image&max_usd=0.02", func(s agentapi.ModelSummary) bool {
 		return s.Kind == agentapi.KindImage && s.Price != nil && s.Price.Kind != agentapi.EstimateUnknown && s.Price.MaxUSD <= 0.02
 	})
@@ -385,53 +375,11 @@ func TestTheList(t *testing.T) {
 	}
 }
 
-// A model of the free allowance names the fields a free run may set; a list
-// asked for a field the allowance does not set prices it as a key's and
-// marks it not free, so pick and free=true do not promise a free run.
-func TestTheListKnowsWhatTheFreeAllowanceSets(t *testing.T) {
-	h := newHarness(t, Config{})
-	var all agentapi.Models
-	h.decode("models", true, &all)
-	var model agentapi.ModelSummary
-	var field string
-	for _, s := range all.Models {
-		if !s.Free {
-			if s.FreeFields != nil {
-				t.Errorf("%s: free fields %v on a model off the allowance", s.ID, s.FreeFields)
-			}
-			continue
-		}
-		for _, f := range s.FieldNames {
-			if field == "" && !slices.Contains(s.FreeFields, f) {
-				model, field = s, f
-			}
-		}
-	}
-	if field == "" {
-		t.Fatal("no model of the free allowance with a field it does not set")
-	}
-	var got agentapi.Models
-	h.decode("models?can="+field, true, &got)
-	i := slices.IndexFunc(got.Models, func(s agentapi.ModelSummary) bool { return s.ID == model.ID })
-	if i < 0 {
-		t.Fatalf("can=%s: %s is gone", field, model.ID)
-	}
-	if s := got.Models[i]; s.Free || s.FreeFields != nil || s.Price == nil || s.Price.Label == "free" {
-		t.Errorf("can=%s: %s free %v, fields %v, price %+v", field, s.ID, s.Free, s.FreeFields, s.Price)
-	}
-	h.decode("models?free=true&can="+field, true, &got)
-	if slices.ContainsFunc(got.Models, func(s agentapi.ModelSummary) bool { return s.ID == model.ID }) {
-		t.Errorf("free=true&can=%s keeps %s", field, model.ID)
-	}
-}
-
 // The person's card names their keys, whether they can pay, and the price
 // on the source they would pay with.
 func TestThePersonsCard(t *testing.T) {
 	conn := keys.Connection{Provider: catalog.OpenAI, Last4: "x7Qk", Status: keys.Valid}
-	h := newHarness(t, Config{Keys: fakeKeys{conn}, Allowance: fakeAllowance{
-		Images: free.Meter{Used: 5, Limit: 5}, Videos: free.Meter{Used: 0, Limit: 1},
-	}})
+	h := newHarness(t, Config{Keys: fakeKeys{conn}})
 	var c agentapi.Card
 	h.decode("models/gpt-image-2.6-flare", true, &c)
 	var openai, openrouter agentapi.PaySource
@@ -452,16 +400,18 @@ func TestThePersonsCard(t *testing.T) {
 		t.Fatalf("nobody: payable %v, version %s and %s", nobody.Payable, nobody.CardVersion, c.CardVersion)
 	}
 
-	// No image slot left and no key for MAI: not payable now. A video slot
-	// is left for HeyGen: free.
+	// No key for MAI or HeyGen: neither is payable now, and nothing pays
+	// for them but a key (framy pays for no run).
 	var mai, heygen agentapi.Card
 	h.decode("models/microsoft/mai-image-2.7-flash", true, &mai)
 	h.decode("models/heygen/heygen-video-1", true, &heygen)
-	if mai.Payable == nil || *mai.Payable || heygen.Payable == nil || !*heygen.Payable || heygen.Price.Label != "free" {
+	if mai.Payable == nil || *mai.Payable || heygen.Payable == nil || *heygen.Payable || heygen.Price == nil || heygen.Price.Label == "free" {
 		t.Fatalf("mai payable %v; heygen payable %v at %+v", mai.Payable, heygen.Payable, heygen.Price)
 	}
-	if heygen.Pay[0].Source != agentapi.PayFree || !heygen.Pay[0].Connected || heygen.Pay[0].Locks["duration"] != 5.0 {
-		t.Fatalf("heygen pay %+v", heygen.Pay)
+	for _, s := range heygen.Pay {
+		if s.Source == agentapi.PayFreeGone || s.Connected {
+			t.Fatalf("heygen pay %+v", heygen.Pay)
+		}
 	}
 }
 
@@ -583,11 +533,11 @@ func TestTheVocabularyIsTheContracts(t *testing.T) {
 		t.Fatalf("seed %v..%v, count %v", *seed.Min, *seed.Max, count.Several)
 	}
 	if catalog.CodeUnsupportedField != agentapi.ErrUnsupportedField || catalog.CodeBadValue != agentapi.ErrBadValue ||
-		agentapi.ExitCode(catalog.CodeWrongInputs) != agentapi.ExitRefused || agentapi.ExitCode(catalog.CodeNotFree) != agentapi.ExitMoney ||
+		agentapi.ExitCode(catalog.CodeWrongInputs) != agentapi.ExitRefused ||
 		agentapi.ExitCode(catalog.CodeCannotContinue) != agentapi.ExitRefused {
 		t.Fatal("the mapping's error codes are not the contract's")
 	}
-	if catalog.SetByYou != agentapi.SetByYou || catalog.SetByPlan != agentapi.SetByPlan || catalog.SetByDerived != agentapi.SetByDerived || catalog.DefaultFromFramy != agentapi.SetByDefault ||
+	if catalog.SetByYou != agentapi.SetByYou || catalog.SetByDerived != agentapi.SetByDerived || catalog.DefaultFromFramy != agentapi.SetByDefault ||
 		catalog.DefaultFromInput != agentapi.SetByInput || catalog.DefaultFromProvider != agentapi.SetByProvider {
 		t.Fatal("where a value came from is not in the contract's words")
 	}
@@ -624,26 +574,25 @@ func TestABudgetNeedsACeiling(t *testing.T) {
 func TestCardVersionCoversThePay(t *testing.T) {
 	snap, v := fixture(t)
 	c := build(shownOnly(snap.Models), v).byID["heygen/heygen-video-1"].card
-	if c.Pay[0].Source != agentapi.PayFree {
+	if len(c.Pay) == 0 {
 		t.Fatalf("pay %+v", c.Pay)
 	}
 	version := func(edit func(*agentapi.Card)) string {
 		x := c
 		x.Pay = slices.Clone(c.Pay)
-		x.Pay[0].Locks = maps.Clone(c.Pay[0].Locks)
 		edit(&x)
 		return versionOf(x)
 	}
 	if version(func(*agentapi.Card) {}) != c.CardVersion {
 		t.Fatal("the same card gave another version")
 	}
-	if version(func(x *agentapi.Card) { x.Pay[0].Locks["duration"] = 10 }) == c.CardVersion {
-		t.Fatal("other locks kept the version")
+	if version(func(x *agentapi.Card) { x.Pay[0].Offer = "openrouter:another" }) == c.CardVersion {
+		t.Fatal("another offer kept the version")
 	}
-	if version(func(x *agentapi.Card) { x.Pay[1].Only = []string{"seed"} }) == c.CardVersion {
+	if version(func(x *agentapi.Card) { x.Pay[0].Only = []string{"seed"} }) == c.CardVersion {
 		t.Fatal("another only kept the version")
 	}
-	if version(func(x *agentapi.Card) { x.Pay[1].Connected, x.Pay[1].Last4, x.Pay[1].Status = true, "x7Qk", "valid" }) != c.CardVersion {
+	if version(func(x *agentapi.Card) { x.Pay[0].Connected, x.Pay[0].Last4, x.Pay[0].Status = true, "x7Qk", "valid" }) != c.CardVersion {
 		t.Fatal("a connection changed the version")
 	}
 }

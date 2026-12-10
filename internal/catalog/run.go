@@ -11,8 +11,7 @@ import (
 // agent API's words (agentapi.SetBy...): DefaultFromFramy, DefaultFromInput
 // and DefaultFromProvider are the others.
 const (
-	SetByYou  = "you"
-	SetByPlan = "free_plan"
+	SetByYou = "you"
 	// SetByDerived: framy chose the value to go with another field the run
 	// set, as the aspect 16:9 of --res 4K, which does not come at 1:1.
 	SetByDerived = "derived"
@@ -20,11 +19,8 @@ const (
 
 // More codes of a run Resolve refuses, as the site's API answers them.
 const (
-	// CodeNotFree: a free run sets a field its plan locks, or locks to
-	// another value.
-	CodeNotFree = "not_free"
 	// CodeCannotContinue: the model does not go on from a video at this
-	// provider, or the run is free.
+	// provider.
 	CodeCannotContinue = "cannot_continue"
 )
 
@@ -139,16 +135,6 @@ func within(x, lo, hi float64) float64 {
 	return x
 }
 
-// FreePlan is what Resolve keeps of the free allowance's plan of an offer:
-// free.Plan has it.
-type FreePlan interface {
-	// SettingsFor are the settings the plan fixes for a run of that many
-	// files.
-	SettingsFor(inputs int) map[string]any
-	// Open reports whether a run may set the setting to any value.
-	Open(name string) bool
-}
-
 // Run is a run in the vocabulary's words, as an agent asks for it.
 type Run struct {
 	// Fields are the fields the run sets, by name; a nil value is not set.
@@ -161,16 +147,13 @@ type Run struct {
 	// person's, done, and made by this model at this provider, as the
 	// site's continuation does.
 	Continues string
-	// Free is the plan of the offer when the free allowance pays, nil when
-	// a key does.
-	Free FreePlan
 	// OwnVoice: a voice run speaks with a voice the person keeps
 	// (RunFiles.OwnVoice).
 	OwnVoice bool
 }
 
 // ResolvedField is one field of a resolved run, with where its value came
-// from: SetByYou; SetByPlan; DefaultFromInput, a default that follows the
+// from: SetByYou; DefaultFromInput, a default that follows the
 // first file's shape or a length the files allow; SetByDerived, a value
 // chosen to go with another field the run set; else DefaultFromFramy, the
 // offer's default.
@@ -186,7 +169,7 @@ type Resolved struct {
 	Model Model
 	Offer Offer
 	// Settings are the job's settings, as the site's would be for the same
-	// run: every default filled, or the free plan's.
+	// run: every default filled.
 	Settings map[string]any
 	// Fields are the offer's fields the run has a value for, in the
 	// vocabulary's order; Unused are the others, which framy does not send:
@@ -225,23 +208,20 @@ func (r Resolved) JobSettings(i int) map[string]any {
 //  2. the files: each role and medium the offer takes, start and end first;
 //  3. the fields, in the offer's own settings (Settings);
 //  4. a continuation, under the provider's setting (ContinueSetting);
-//  5. on the free allowance, the plan's locks, then its settings;
-//  6. the frames among the pictures (FillFrames) and the length the files
+//  5. the frames among the pictures (FillFrames) and the length the files
 //     allow (FitDuration);
-//  7. the files against the offer's limits (Inputs.Check);
-//  8. on a key, framy's default of every setting left out, at the shape of
-//     the first file (Fill), and on a GIF a frame size whose sheet fits
-//     (FitGIF);
-//  9. every field read back with where its value came from (SetBy), and
-//     count split into jobs (Jobs; a free job makes one result).
+//  6. the files against the offer's limits (Inputs.Check);
+//  7. framy's default of every setting left out, at the shape of the first
+//     file (Fill), and on a GIF a frame size whose sheet fits (FitGIF);
+//  8. every field read back with where its value came from (SetBy), and
+//     count split into jobs (Jobs).
 //
 // models are the catalog's, for the fast mode. Every refusal is a
 // *FieldError: unsupported_field and bad_value as Settings says them,
-// wrong_inputs for the files, not_free for a free plan's lock, and
-// cannot_continue. What Resolve leaves to the caller is what needs more
-// than the catalog: who pays and whether they may (the person's keys, the
-// allowance's slots and budget, as Allowance.Check), the job a run
-// continues, and the price (price.Of with the settings and the files).
+// wrong_inputs for the files, and cannot_continue. What Resolve leaves to
+// the caller is what needs more than the catalog: who pays and whether they
+// may (the person's keys), the job a run continues, and the price (price.Of
+// with the settings and the files).
 func (v Vocabulary) Resolve(models []Model, m Model, of Offer, run Run) (Resolved, error) {
 	fields := map[string]any{}
 	for name, x := range run.Fields {
@@ -249,14 +229,9 @@ func (v Vocabulary) Resolve(models []Model, m Model, of Offer, run Run) (Resolve
 			fields[name] = x
 		}
 	}
-	asked := m.ID
 	m, of, err := v.fastOf(models, m, of, fields)
-	switch {
-	case err != nil:
+	if err != nil {
 		return Resolved{}, err
-	case m.ID != asked && run.Free != nil:
-		// The plan is the offer's that was asked for.
-		return Resolved{}, &FieldError{Code: CodeNotFree, Field: "fast", Allowed: []any{false}, Message: "the free allowance runs " + asked + " without --fast"}
 	}
 	out := Resolved{Model: m, Offer: of}
 	roles, err := v.files(m, of, run.Files, &out)
@@ -270,26 +245,11 @@ func (v Vocabulary) Resolve(models []Model, m Model, of Offer, run Run) (Resolve
 	om := v.Map(m, of)
 	if run.Continues != "" {
 		setting, ok := ContinueSetting(of.Provider)
-		switch {
-		case !m.Traits.Continue || !ok:
+		if !m.Traits.Continue || !ok {
 			return Resolved{}, &FieldError{Code: CodeCannotContinue, Field: "continue", Message: m.ID + " does not continue a video through " + of.Provider}
-		case run.Free != nil:
-			return Resolved{}, &FieldError{Code: CodeCannotContinue, Field: "continue", Message: "a run that continues a video goes on your own key"}
 		}
 		settings[setting] = run.Continues
 		out.Count.Continues = true
-	}
-	var fixed map[string]any
-	if run.Free != nil {
-		fixed = run.Free.SettingsFor(len(run.Files))
-		if err := lockedBy(om, settings, fixed, run.Free); err != nil {
-			return Resolved{}, err
-		}
-		for name, x := range fixed {
-			if cur, set := settings[name]; !set || cur == nil {
-				settings[name] = x
-			}
-		}
 	}
 	FillFrames(settings, m, of, out.Count.Images)
 	out.Count.Frames = frameCount(settings)
@@ -300,9 +260,7 @@ func (v Vocabulary) Resolve(models []Model, m Model, of Offer, run Run) (Resolve
 	if err := InputsOf(m, of).Check(m.Kind, out.Count); err != nil {
 		return Resolved{}, &FieldError{Code: CodeWrongInputs, Message: err.Error()}
 	}
-	if run.Free == nil {
-		Fill(of, settings, out.Shape)
-	}
+	Fill(of, settings, out.Shape)
 	// A GIF is drawn as one sheet of its frames, so its size is a frame's
 	// (GIFValues): the picture size the fields name steps down to the
 	// largest frame of its shape whose sheet fits, as in the composer.
@@ -329,10 +287,6 @@ func (v Vocabulary) Resolve(models []Model, m Model, of Offer, run Run) (Resolve
 		switch {
 		case yours:
 			by = SetByYou
-		case fixed != nil && f.Param != "" && fixed[f.Param] != nil && len(vf.Several) == 0:
-			// A free plan fixes n, the results of a job, never count, the
-			// results of the run: each takes a job and a slot of its own.
-			by = SetByPlan
 		case f.DefaultFrom == DefaultFromInput && out.Shape > 0:
 			by = DefaultFromInput
 		case len(vf.Several) > 0 || sameValue(x, f.Default):
@@ -346,11 +300,7 @@ func (v Vocabulary) Resolve(models []Model, m Model, of Offer, run Run) (Resolve
 		}
 		out.Fields = append(out.Fields, ResolvedField{Name: f.Name, Value: x, SetBy: by})
 	}
-	if run.Free != nil {
-		out.Jobs = slices.Repeat([]int{1}, count)
-	} else {
-		out.Jobs = Jobs(of, count)
-	}
+	out.Jobs = Jobs(of, count)
 	return out, nil
 }
 
@@ -474,42 +424,6 @@ func anyOf(words []string) []any {
 		out[i] = w
 	}
 	return out
-}
-
-// lockedBy refuses a setting of a free run that its plan does not leave
-// open and fixes to another value, or does not fix at all.
-func lockedBy(om OfferFields, settings, fixed map[string]any, plan FreePlan) error {
-	for _, name := range slices.Sorted(maps.Keys(settings)) {
-		x := settings[name]
-		if x == nil || plan.Open(name) {
-			continue
-		}
-		field := name
-		if name == framesParam {
-			field = RoleStart
-		} else if i := slices.IndexFunc(om.Fields, func(f OfferField) bool { return f.Param == name }); i >= 0 {
-			field = om.Fields[i].Name
-		}
-		want, ok := fixed[name]
-		if !ok {
-			return &FieldError{Code: CodeNotFree, Field: field, Message: flagOf(field) + " is locked on the free allowance"}
-		}
-		if !sameValue(want, x) {
-			e := &FieldError{Code: CodeNotFree, Field: field, Message: flagOf(field) + " is locked on the free allowance"}
-			if i := slices.IndexFunc(om.Fields, func(f OfferField) bool { return f.Name == field }); i >= 0 && field != RoleStart {
-				w, _ := om.Fields[i].word(want)
-				e.Allowed = []any{w}
-				if f := om.Fields[i]; f.Part != "" {
-					if s, ok := pairOf(om.sizes, want); ok {
-						e.Allowed = []any{map[string]string{PartAspect: s.aspect, PartRes: s.res}[f.Part]}
-					}
-				}
-				e.Message = fmt.Sprintf("%s is locked to %s on the free allowance", flagOf(field), valueText(e.Allowed[0]))
-			}
-			return e
-		}
-	}
-	return nil
 }
 
 // ContinueSetting is the setting a provider continues a video by: the id

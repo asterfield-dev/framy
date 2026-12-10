@@ -15,9 +15,9 @@ import (
 	"github.com/asterfield-dev/framy/internal/agentapi"
 )
 
-// TestARunSendsWhatItsDryRunShowed: the dry run shows the free allowance,
-// then the last free slot goes elsewhere. The run of the same command must
-// not quietly charge the key: it is refused with the new plan, and its hint
+// TestARunSendsWhatItsDryRunShowed: the dry run shows the OpenAI key, then
+// that key stops being the payer. The run of the same command must not
+// quietly charge another key: it is refused with the new plan, and its hint
 // shows that plan as a dry run, which the next run then sends.
 func TestARunSendsWhatItsDryRunShowed(t *testing.T) {
 	h := newHarness(t)
@@ -25,11 +25,11 @@ func TestARunSendsWhatItsDryRunShowed(t *testing.T) {
 	h.inspect("gpt-image-2.6-flare")
 	args := []string{"image", "a fox", "--model", "gpt-image-2.6-flare", "--no-wait"}
 	dry := append(args[:len(args):len(args)], "--dry-run")
-	free := agentapi.Payer{Source: agentapi.PayFree, Offer: "free:openai/gpt-image-2.6-flare"}
-	h.f.set(func() { h.f.runs.payer = &free })
+	other := agentapi.Payer{Source: agentapi.PayOpenAI, Offer: "openai:gpt-image-2.6-flare", Last4: "ab12"}
+	h.f.set(func() { h.f.runs.payer = &other })
 	var d agentapi.DryRun
 	h.run(dry...).data(t, &d)
-	if d.Plan.Payer.Source != agentapi.PayFree {
+	if d.Plan.Payer.Source != agentapi.PayOpenAI {
 		t.Fatalf("dry run payer %+v", d.Plan.Payer)
 	}
 	h.f.set(func() { h.f.runs.payer = nil })
@@ -82,16 +82,16 @@ func TestARunSendsWhatItsDryRunShowed(t *testing.T) {
 	// run sends what its own quote shows.
 	h.f.set(func() { h.f.runs.startRefusal = nil })
 	h.run(args...).data(t, &out)
-	h.f.set(func() { h.f.runs.payer = &free })
+	h.f.set(func() { h.f.runs.payer = &other })
 	h.run(args...).data(t, &out)
-	if s := h.lastStart(t).Shown; s == nil || s.Source != agentapi.PayFree {
+	if s := h.lastStart(t).Shown; s == nil || s.Source != agentapi.PayOpenAI {
 		t.Errorf("shown %+v", s)
 	}
 }
 
 // TestALostAnswerIsNotHiddenByARefusal: the run's answer was lost after it
-// started and took the last free slot. The same command is now refused for
-// want of a slot; that must not read as "nothing started".
+// started and spent what the key had. The same command is now refused for
+// want of a payer; that must not read as "nothing started".
 func TestALostAnswerIsNotHiddenByARefusal(t *testing.T) {
 	h := newHarness(t)
 	h.signIn()
@@ -101,14 +101,14 @@ func TestALostAnswerIsNotHiddenByARefusal(t *testing.T) {
 	h.run(args...).failed(t, agentapi.ExitUnavailable, agentapi.ErrNetwork)
 	h.f.set(func() {
 		h.f.runs.startDrop = false
-		h.f.runs.planRefusal = &agentapi.Error{Code: agentapi.ErrFreeLimit, Message: "no free image left"}
+		h.f.runs.planRefusal = &agentapi.Error{Code: agentapi.ErrNoPayer, Message: "no key of yours can pay for this run"}
 	})
-	e := h.run(args...).failed(t, agentapi.ExitMoney, agentapi.ErrFreeLimit)
+	e := h.run(args...).failed(t, agentapi.ExitMoney, agentapi.ErrNoPayer)
 	if msg, _ := e["message"].(string); e["hint"] != "framy jobs --running" || !strings.Contains(msg, "may have started a run") {
 		t.Errorf("error %v", e)
 	}
 	// Another command is another run: its refusal is its own.
-	e = h.run("image", "a hare", "--model", "gpt-image-2.6-flare", "--no-wait").failed(t, agentapi.ExitMoney, agentapi.ErrFreeLimit)
+	e = h.run("image", "a hare", "--model", "gpt-image-2.6-flare", "--no-wait").failed(t, agentapi.ExitMoney, agentapi.ErrNoPayer)
 	if e["hint"] != "framy status" {
 		t.Errorf("error %v", e)
 	}

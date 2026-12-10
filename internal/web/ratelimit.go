@@ -20,8 +20,8 @@ import (
 // Cloudflare Free gives one rate-limit rule, so the limits live here: a token
 // bucket per address and, once sign-in exists, per person (x/time/rate). They
 // are in memory, which is enough for one process; a restart gives everyone a
-// full bucket. Quotas that must survive a restart, such as the free
-// allowance, are counted from Postgres, not here.
+// full bucket. Quotas that must survive a restart are counted from Postgres,
+// not here.
 //
 // Every request is counted in the default class by address. A route in
 // another class is counted in that class as well, so a burst of job

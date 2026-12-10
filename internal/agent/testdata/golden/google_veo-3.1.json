@@ -11,7 +11,6 @@
     "shown": 2.4,
     "label": "$2.40"
   },
-  "free": false,
   "outdated_by": "google/gemini-omni-1.2-flash",
   "card_version": "0c442885880ace1a",
   "description": "Google's state-of-the-art video generation model, built for maximum visual fidelity in final production cuts.",

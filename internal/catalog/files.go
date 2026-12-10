@@ -121,7 +121,6 @@ type ModelOverlay struct {
 	// hand-written offer must be listed.
 	Offers   []string `yaml:"offers"`
 	Featured bool     `yaml:"featured"`
-	Free     bool     `yaml:"free"`
 	// Hide hides the model, with the reason.
 	Hide   string  `yaml:"hide"`
 	Effort *Effort `yaml:"effort"`
@@ -636,8 +635,8 @@ func (o Overlay) validatePicker() error {
 				return fmt.Errorf("overlay: model %s is a fast mode of itself", id)
 			case m.Family != nil:
 				return fmt.Errorf("overlay: model %s: a fast mode is shown on its model, so it has no family", id)
-			case m.Featured || m.Free:
-				return fmt.Errorf("overlay: model %s: a fast mode is neither featured nor free", id)
+			case m.Featured:
+				return fmt.Errorf("overlay: model %s: a fast mode is not featured", id)
 			case o.Models[m.FastOf].FastOf != "":
 				return fmt.Errorf("overlay: model %s: fast_of %s, which is a fast mode too", id, m.FastOf)
 			}
@@ -648,8 +647,8 @@ func (o Overlay) validatePicker() error {
 				return fmt.Errorf("overlay: model %s is an edit of itself", id)
 			case m.Family != nil || m.FastOf != "":
 				return fmt.Errorf("overlay: model %s: an edit is shown on its model, so it has no family or fast_of", id)
-			case m.Featured || m.Free:
-				return fmt.Errorf("overlay: model %s: an edit is neither featured nor free", id)
+			case m.Featured:
+				return fmt.Errorf("overlay: model %s: an edit is not featured", id)
 			case o.Models[m.EditOf].EditOf != "":
 				return fmt.Errorf("overlay: model %s: edit_of %s, which is an edit too", id, m.EditOf)
 			}

@@ -146,12 +146,12 @@ function fromComposer() {
   // A tool that works on a file takes no words: whatever was typed before it was chosen is not sent.
   return { kind: m.kind, model: m.id, pay, offer: offerOf(m, pay).id, prompt: textless(m, pay) ? "" : $("#prompt").value.trim(), settings: sent, files,
     clip: files.includes(c) ? c : null, cut: files.includes(c) && S.cut ? { ...S.cut } : null, cont: contFits(m, pay) ? S.cont : null,
-    shown: pay === "free" ? null : shownOf(e), shownLabel: e ? priceText(e) : "", priceLabel: e?.label || "",
+    shown: shownOf(e), shownLabel: e ? priceText(e) : "", priceLabel: e?.label || "",
     ...(own ? { custom, word: S.mine?.version || "" } : {}) };
 }
 // A press of several frames (docs/design.md, Frames): each frame with its
 // model, payment, settings and the files it takes; the price is the sum framy
-// gave for the frames that are not free. The press's own model and settings
+// gave for its frames. The press's own model and settings
 // are the first frame's, for what is said of it as a whole.
 function pressOf() {
   const P = plan(), c = clip();
@@ -223,7 +223,7 @@ async function start(base, key = newKey()) {
         shown: run.shownLabel, pay: run.pay, lastFrame: !!run.cont, clipSecs: run.clipSecs, cut: !!run.cut });
       if (run.multi) {
         // What turns one run to a key or to a last frame does not fit a press: its frames come back to the composer instead.
-        run.why.acts = run.why.acts.filter((a) => a !== "bykey" && a !== "lastframe");
+        run.why.acts = run.why.acts.filter((a) => a !== "lastframe");
         if (fi != null) run.why.text = frt("why", { n: fi + 1, text: run.why.text }, run.kind);
       }
       // The same press again keeps its key when the server may have made the job.
@@ -242,7 +242,7 @@ async function send(run) {
   // Once the request is out it is not called back: the job may exist already.
   run.sending = true; setStep(run, { fig: "start", text: () => t("step.starting") });
   if (run.multi) { await sendPress(run, inputs); return; }
-  const body = { offer: run.offer, prompt: run.prompt, settings: run.settings, inputs, pay: run.pay === "free" ? "free" : "key", surface: S.mini ? "mini_app" : "site" };
+  const body = { offer: run.offer, prompt: run.prompt, settings: run.settings, inputs, pay: "key", surface: S.mini ? "mini_app" : "site" };
   if (run.shown != null) body.shown_usd = run.shown;
   if (run.cont) body.continues = run.cont.job;
   if (run.custom) body.custom_voice = run.custom;
@@ -252,7 +252,6 @@ async function send(run) {
   holdFiles(run.files, inputs);
   told(job);
   follow(run);
-  if (run.pay === "free") refreshMe();
 }
 
 // The press goes as one request: each frame names its files when they are not
@@ -262,7 +261,7 @@ async function sendPress(run, ids) {
   const first = of(run.frames[0]), same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
   const frames = run.frames.map((fm) => {
     // framy sets how many a job makes; a frame is one result.
-    const { n: _, ...set } = fm.settings || {}, x = { offer: fm.offer, pay: fm.pay === "free" ? "free" : "key", settings: set }, mine = of(fm);
+    const { n: _, ...set } = fm.settings || {}, x = { offer: fm.offer, pay: "key", settings: set }, mine = of(fm);
     if (!same(mine, first)) x.inputs = mine;
     if (fm.cont) x.continues = fm.cont.job;
     if (fm.custom) x.custom_voice = fm.custom;
@@ -276,7 +275,6 @@ async function sendPress(run, ids) {
   holdFiles(run.files, ids);
   run.jobs.forEach(told);
   followAll(run);
-  if (run.frames.some((fm) => fm.pay === "free")) refreshMe();
 }
 function followAll(run) {
   const stops = run.jobs.map((j0) => watchJob(j0.id, (j) => {
@@ -345,23 +343,13 @@ function unwatched(run, e) {
   }
   refreshMe();
 }
-// What the end of a job changes beyond the stage: the free counts, and a key
-// or the free tier found not to work.
-function ended(run) {
+// What the end of a job changes beyond the stage: a key found not to work.
+function ended() {
   refreshMe();
-  for (const j of jobsOf(run)) {
-    if (j.status !== "failed" && j.status !== "expired") continue;
-    const f = failure(j);
-    if (f.closeFree) { S.closed[run.kind] = Date.now() + f.closeFree; render(); }
-  }
 }
 function afterRefusal(run, err) {
-  const b = err.body || {};
-  // OpenRouter's free requests closing closes the free variant alone, not the allowance.
-  if (err.code === "free_closed" && b.fuse === "free_requests") S.closedWords = Date.parse(b.until) || 0;
-  else if (err.code === "free_closed") S.closed[run.kind] = Date.parse(b.until) || 0;
   if (err.code === "price_changed") clearPrices();
-  if (err.code === "free_limit" || err.code === "free_closed" || err.code === "connection_invalid") refreshMe();
+  if (err.code === "connection_invalid") refreshMe();
   if (err.code === "sign_in" || launchGone(err)) { S.signed = false; S.me = null; window.dispatchEvent(new Event("framy:me")); }
   if (err.code === "no_connection") refreshMe();
   // The wording changed, or the person's word did not come: the new wording waits in the composer, unchecked.
@@ -425,10 +413,8 @@ function restore(run, pay = run.pay) {
   S.scope[run.kind] = null;
   if (C.byId[run.model] && !run.multi) {
     S.model[run.kind] = run.model;
-    // A run brought back keeps its model, photos or not.
-    if (run.kind === "image") S.pickedImage = true;
     S.pay[run.model] = pay;
-    if (run.pay !== "free") Object.assign(S.wanted, run.settings);
+    Object.assign(S.wanted, run.settings);
     if (run.custom) S.myVoice[run.offer] = run.custom;
   }
   const keep = new Set(run.files);
@@ -453,10 +439,9 @@ function restoreFrames(run) {
   const fms = run.frames.filter((fm) => C.byId[fm.model]), first = fms[0];
   if (!first) { S.frames[run.kind] = [newFrame()]; return; }
   S.model[run.kind] = first.model;
-  if (run.kind === "image") S.pickedImage = true;
   S.pay[first.model] = first.pay;
-  if (first.pay !== "free") Object.assign(S.wanted, first.settings);
-  S.frames[run.kind] = fms.map((fm) => newFrame({ model: fm.model, pay: fm.pay, wanted: fm.pay === "free" ? {} : { ...fm.settings } }));
+  Object.assign(S.wanted, first.settings);
+  S.frames[run.kind] = fms.map((fm) => newFrame({ model: fm.model, pay: fm.pay, wanted: { ...fm.settings } }));
   for (const fm of fms) if (fm.custom) S.myVoice[fm.offer] = fm.custom;
 }
 export function editPrompt(run = S.run) {
@@ -502,7 +487,7 @@ export function quiet(run = S.run) {
   if (run.multi) { act(() => { restore({ ...run, frames: run.frames.map((fm) => ("generate_audio" in fm.settings ? { ...fm, settings: { ...fm.settings, generate_audio: false } } : fm)) }); S.showJob = false; render(); }); return; }
   const set = { ...run.settings, generate_audio: false };
   act(() => { restore(run); S.wanted.generate_audio = false; render(); });
-  const e = run.pay === "free" ? null : priced(runItem(m, run.pay, set))?.estimate;
+  const e = priced(runItem(m, run.pay, set))?.estimate;
   start(copyOf(run, { settings: set, ...(e ? { shown: shownOf(e), shownLabel: priceText(e), priceLabel: e.label || "" } : {}) }));
 }
 // The price went up: the person agreed to the new one.
@@ -512,20 +497,6 @@ export function takePrice(run = S.run) {
   // A second press while the first starts would be a second paid run.
   if (S.busy || !e) return;
   start(copyOf(run, { shown: shownOf(e), shownLabel: priceText(e), priceLabel: e?.label || "" }));
-}
-// A free run that could not go free: the same run back in the composer on the
-// person's own key, a press with its free frames on their keys. It is not
-// started: the run on a key costs money and may take other settings than the
-// free one, so its price shows on the bar first, and Create starts it.
-export const keyFor = (run) => { const m = C.byId[run.model]; return m?.offers.map((o) => o.provider).find(keyOk) || ""; };
-export function byKey(run = S.run) {
-  run = pressOfRun(run);
-  const p = keyFor(run);
-  if (!p || !C.byId[run.model]) return;
-  leave(run);
-  if (run.multi) act(() => { restore({ ...run, frames: run.frames.map((fm) => (fm.pay === "free" ? { ...fm, pay: keyFor(fm) || fm.pay } : fm)) }); S.showJob = false; render(); });
-  else act(() => { restore(run, p); S.showJob = false; render(); });
-  $("#go").focus({ preventScroll: true });
 }
 // A free voice whose day's free requests are spent (free_daily): the same run
 // back in the composer on its paid twin, with the same text, voice and
@@ -665,7 +636,7 @@ export function runOfJob(j) {
     const fr = Array.isArray(j.settings?.frame_images) ? j.settings.frame_images : [];
     files.filter((f) => f.kind === "image").forEach((f, i) => { f.slot = fr[i] === "first_frame" ? "start" : fr[i] === "last_frame" ? "end" : "ref"; });
   }
-  return { kind: j.kind, model: j.model, pay: j.free ? "free" : providerOf(j), offer: j.offer, prompt: j.prompt || "", settings: j.settings || {}, files,
+  return { kind: j.kind, model: j.model, pay: providerOf(j), offer: j.offer, prompt: j.prompt || "", settings: j.settings || {}, files,
     clip: c, cut: null, cont: null, shown: null, shownLabel: "", priceLabel: j.estimate?.label || "", n: 0, key: "", phase: "job", job: j, why: null, net: "", hist: true,
     custom: j.custom_voice || 0 };
 }

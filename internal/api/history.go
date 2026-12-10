@@ -116,7 +116,7 @@ func (a *API) history(w http.ResponseWriter, r *http.Request) {
 // remove answers DELETE /api/jobs/{id}: the job's results go, with the
 // uploads no other job takes, and the job leaves the history. A job that has
 // not ended is refused with 409 job_active: it is stopped first, or ends on
-// its own. What the free allowance counts stays (data.Remove).
+// its own. Its kind, cost and times stay (data.Remove).
 func (a *API) remove(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.person(w, r)
 	if !ok {

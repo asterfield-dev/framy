@@ -12,7 +12,6 @@
     "shown": 0.04355,
     "label": "about $0.044"
   },
-  "free": false,
   "suggested": true,
   "card_version": "7c0f4652a0710e7f",
   "description": "GPT Image 2.6 Flare is OpenAI's image generation and editing model optimized for speed: fast iteration and interactive text-to-image and image-to-image workflows, generating about 50% faster than GPT Image 2.5.",

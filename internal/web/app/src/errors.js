@@ -4,18 +4,14 @@
 // buttons fit. The English message of a job is shown only where it is the
 // provider's own reason, as the server marks it (error.from_provider):
 // framy's own line is never shown as what the provider said.
-import { t, fmtTime, fmtAt, fmtSecs, fmtNum, fmtUnit } from "./i18n.js";
+import { t, fmtSecs, fmtNum } from "./i18n.js";
 import { C, PNAME, vname, hasAudio, label } from "./catalog.js";
 import { priceText } from "./price.js";
 import { S, reopenText } from "./state.js";
 
-// MONEY_PAUSE_MIN is free.MoneyPause: how long the free tier stays closed
-// after a free run found framy's key out of credits. The server closes it;
-// the site says so and closes its own button as long.
-export const MONEY_PAUSE_MIN = 15;
 // CLIP_MAX_S is media.DefaultMaxSeconds, for an answer that did not say
 // max_seconds: the longest clip or sound framy takes. TestTheSiteSaysTheServersNumbers
-// holds both equal to the server's.
+// holds it equal to the server's.
 const CLIP_MAX_S = 60;
 
 // The provider may have charged for these: the request reached it.
@@ -33,6 +29,8 @@ export const BILLING = {
   fal: "https://fal.ai/dashboard/billing",
 };
 
+// A past run of the free allowance framy had until 10 December 2026 (j.free)
+// went through OpenRouter on framy's key; it goes again on the person's.
 export const providerOf = (j) => (j.free ? "openrouter" : String(j.offer || "").split(":")[0]);
 
 // The Mini App's launch data that buys no token any more: an hour after Telegram signed it
@@ -67,13 +65,16 @@ function faceOf(j, cls) {
 // failure says why job j failed: label (on the frame), said (the provider's
 // own reason, on the frame under it), text (only where the label does not say
 // it all), note (the money), zero (a run on a key that cost nothing: its price
-// shows as 0 instead of a line saying so) and acts, the buttons that fit.
+// shows as 0 instead of a line saying so) and acts, the buttons that fit. A
+// past run of the free allowance (j.free) cost the person nothing whatever
+// happened, so it says nothing of money, and a key or a balance of framy's
+// is not the person's to fix.
 export function failure(j) {
-  const cls = j.error?.class || "", p = providerOf(j), P = PNAME[p] || p, free = j.free, vid = j.kind === "video";
-  const back = t("fail.free_back"), none = free ? { note: back } : { note: "", zero: true };
+  const cls = j.error?.class || "", p = providerOf(j), P = PNAME[p] || p, free = !!j.free, vid = j.kind === "video";
+  const none = free ? { note: "" } : { note: "", zero: true };
   // The most the run could have cost: the label of the estimate, which for "up to" is its top.
   const up = j.estimate && j.estimate.kind !== "unknown" ? j.estimate.label : "";
-  const may = free ? back : up ? t("fail.may_charge", { p: up, provider: P }) : t("fail.may_charge_some", { provider: P });
+  const may = free ? "" : up ? t("fail.may_charge", { p: up, provider: P }) : t("fail.may_charge_some", { provider: P });
   const msg = OWNWORDS.has(cls) && j.error?.from_provider && j.error.message ? ownWords(j.error.message) : "";
   const said = msg ? t("fail.said", { provider: P, text: msg }) : "";
   const again = ["retry", "edit"];
@@ -89,14 +90,14 @@ export function failure(j) {
   if (j.status === "expired" && cls !== "key" && cls !== "money") return { cls: "timeout", label: t("fail.timeout_l"), text: "", note: may, acts: again };
   const face = faceOf(j, cls), m = C.byId[j.model];
   if (face) return { cls: "faces", label: t(face === "video" ? "fail.faces_clip_l" : "fail.faces_photo_l"), text: t("fail.faces", { model: m ? vname(m) : P }),
-    ...(cls === "moderation" && free ? { note: t("fail.free_spent") } : none), acts: ["model", "edit"] };
+    ...none, acts: ["model", "edit"] };
   switch (cls) {
-    case "moderation": return { cls, label: t("fail.moderation_l"), text: "", ...(free ? { note: t("fail.free_spent") } : none), said, acts: ["edit"] };
+    case "moderation": return { cls, label: t("fail.moderation_l"), text: "", ...none, said, acts: ["edit"] };
     case "money": return free
-      ? { cls, label: t("fail.free_closed_l"), text: t("fail.free_money", { pause: fmtUnit(MONEY_PAUSE_MIN, "minute") }), note: t("fail.free_kept"), acts: ["bykey"], closeFree: MONEY_PAUSE_MIN * 60e3 }
+      ? { cls, label: t("stage.failed"), text: "", ...none, acts: again }
       : { cls, label: t("fail.money_l"), text: "", ...sent, acts: ["topup", "rekey"], provider: p };
     case "key": return free
-      ? { cls, label: t("fail.free_off_l"), text: t("fail.free_key"), note: t("fail.free_kept"), acts: ["bykey"] }
+      ? { cls, label: t("stage.failed"), text: "", ...none, acts: again }
       : { cls, label: t("fail.key_l"), text: t("fail.key", { provider: P }), ...sent, acts: ["rekey"], provider: p };
     case "refused": return { cls, label: t("fail.refused_l"), text: t("fail.refused", { provider: P }), ...none, said, acts: ["edit"] };
     // The provider does not serve the country of framy's server: nothing ran, and another provider may.
@@ -105,7 +106,7 @@ export function failure(j) {
     case "paid_plan_required": return { cls, label: t("fail.plan_l"), text: t("fail.plan", { provider: P }), ...none, acts: ["upgrade", "check", "model"], provider: p };
     // The model refused the sound it made (copyright); nothing was charged.
     case "sound": return { cls, label: t("fail.sound_l"), text: t("fail.sound"), ...none, acts: m && hasAudio(m) ? ["quiet", "edit"] : again };
-    case "rate_limited": case "unavailable": return { cls, label: t("fail.no_answer_l"), text: "", ...none, note: (free ? back + " " : "") + t("fail.later"), acts: again };
+    case "rate_limited": case "unavailable": return { cls, label: t("fail.no_answer_l"), text: "", ...none, note: t("fail.later"), acts: again };
     // A free voice (S3 Pro) whose day's free requests on the person's key are spent:
     // nothing ran, and its paid twin speaks with the same voices now (error.instead).
     case "free_daily": {
@@ -116,7 +117,7 @@ export function failure(j) {
     case "timeout": return { cls, label: t("stage.expired"), text: "", note: may, acts: again };
     case "provider": return { cls, label: t("fail.provider_l"), text: "", note: may, said, acts: again };
     case "interrupted": return { cls, label: t("fail.interrupted_l"), text: t("fail.interrupted"), note: may, acts: again };
-    case "storage": return { cls, label: t("fail.storage_l"), text: t(vid ? "fail.storage_video" : "fail.storage"), note: t(free ? "fail.free_back" : "fail.charged"), acts: again };
+    case "storage": return { cls, label: t("fail.storage_l"), text: t(vid ? "fail.storage_video" : "fail.storage"), note: free ? "" : t("fail.charged"), acts: again };
     case "no_adapter": return { cls, label: t("stage.failed"), text: t("fail.no_adapter", { provider: P }), ...none, acts: ["edit"] };
     // framy did not send it: a setting the offer lacks, so nothing reached the provider.
     case "invalid_request": return { cls, label: t("fail.invalid_l"), text: t("fail.invalid"), ...none, acts: ["edit"] };
@@ -138,7 +139,7 @@ export function waiting(j) {
 // label on the frame and the buttons. ctx is what the press was: kind, the
 // file a code names, and the price shown.
 export function refusal(err, ctx = {}) {
-  const b = err.body || {}, vid = ctx.kind === "video", code = err.code;
+  const b = err.body || {}, code = err.code;
   const R = (label, text, acts = [], more = {}) => ({ code, label, text, acts, ...more });
   // A sound framy could not take: what was wrong with it.
   if (ctx.sound) switch (code) {
@@ -149,16 +150,9 @@ export function refusal(err, ctx = {}) {
   }
   switch (code) {
     case "price_changed": return R(t("ref.price_l"), t("ref.price", { p: priceText(b.estimate), was: ctx.shown || "" }), ["takeprice", "drop"], { estimate: b.estimate });
-    case "free_limit": return R(t("ref.free_out_l"), b.frees_at ? t(vid ? "ref.free_taken_video" : "ref.free_taken", { at: fmtAt(Date.parse(b.frees_at)) }) : t("err.free_out"), ["bykey"]);
-    case "free_closed": return R(t("ref.free_closed_l"), t("ref.free_closed", { time: fmtTime(Date.parse(b.until) || Date.now()) }), ["bykey"], { until: Date.parse(b.until) || 0 });
-    case "not_free": {
-      // A page opened before the free model changed: say which one is free now.
-      const nm = (id, n) => (C.byId[id] ? vname(C.byId[id]) : n || id);
-      return b.now ? R(t("ref.not_free_l"), t("err.no_longer_free", { was: nm(b.model, b.model_name), now: nm(b.now, b.now_name) })) : R(t("ref.not_free_l"), t("err.not_free"));
-    }
     case "no_connection": case "connection_invalid": {
       const p = b.provider || ctx.pay || "";
-      return R(t("ref.key_l"), t("err.no_key", { provider: PNAME[p] || p }), p && p !== "free" ? ["key"] : [], { provider: p });
+      return R(t("ref.key_l"), t("err.no_key", { provider: PNAME[p] || p }), p ? ["key"] : [], { provider: p });
     }
     case "wrong_inputs": case "unknown_input": {
       // The clip came out longer than the model takes: say so, with its part to pick.

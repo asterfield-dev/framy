@@ -74,8 +74,6 @@ func newFake(t *testing.T) *fake {
 		runs:    newFakeRuns(),
 		status: agentapi.Status{
 			UserID: 42, Name: "Ada", Pay: "auto",
-			FreeImages: &agentapi.Meter{Used: 2, Limit: 5, Left: 3, WindowSeconds: 86400},
-			FreeVideos: &agentapi.Meter{Used: 1, Limit: 1, Left: 0, WindowSeconds: 604800},
 			Connections: []agentapi.Connection{
 				{Provider: "openrouter", Last4: "x7Qk", Status: "valid", SpentUSD: 1.23, Spent30d: 0.4, LeftUSD: ptr(8.77)},
 				{Provider: "openai", Last4: "ab12", Status: "verified", SpentUSD: 0.041, Spent30d: 0.041},
@@ -83,7 +81,6 @@ func newFake(t *testing.T) *fake {
 			Files: ptr(12), Bytes: ptr(int64(5 << 20)),
 		},
 	}
-	f.status.FreeVideos.FreesAt = ptr(time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC))
 	f.tokens[f.token] = true
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/agent/v1/meta", f.handleMeta)
@@ -118,7 +115,7 @@ func newFake(t *testing.T) *fake {
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"run":`))
 		case http.StatusPaymentRequired:
-			reply(w, status, map[string]string{"error": agentapi.ErrFreeLimit})
+			reply(w, status, map[string]string{"error": agentapi.ErrNoPayer})
 		default:
 			reply(w, status, map[string]string{"error": agentapi.ErrUnavailable})
 		}

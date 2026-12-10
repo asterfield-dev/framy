@@ -178,8 +178,11 @@ const MaxRunIDs = 50
 
 // Payers of a run (docs/agents.md, Paying).
 const (
-	PayAuto       = "auto"
-	PayFree       = "free"
+	PayAuto = "auto"
+	// PayFreeGone named the free allowance framy had until 10 December
+	// 2026. framy pays for no run any more: a request that names it is
+	// refused with free_gone.
+	PayFreeGone   = "free"
 	PayOpenRouter = "openrouter"
 	PayOpenAI     = "openai"
 	PayGemini     = "gemini"
@@ -221,7 +224,6 @@ const (
 	// SetByInput: from the files, as aspect from the start frame or Veo's
 	// 8 s from a reference.
 	SetByInput = "input"
-	SetByPlan  = "free_plan" // a field the free plan locks
 	// SetByDerived: framy chose it to go with another field the agent set,
 	// as aspect 16:9 for --res 4K, which does not come at the default 1:1.
 	// Only a resolved field has it, never a card's default.
@@ -287,9 +289,7 @@ const (
 	ErrTooLarge           = "too_large"           // a body over the limit; a 413 in front of framy
 	ErrInitDataExpired    = "init_data_expired"   // the Mini App's sign-in is too old
 	ErrInitDataInvalid    = "init_data_invalid"   // the Mini App's sign-in does not check out
-	ErrFreeLimit          = "free_limit"          // no free slot left; frees_at
-	ErrFreeClosed         = "free_closed"         // the free allowance is closed
-	ErrNotFree            = "not_free"            // the run does not fit a free plan
+	ErrFreeGone           = "free_gone"           // pay free: framy has no free allowance since 10 December 2026; every run goes on the person's key
 	ErrNoConnection       = "no_connection"       // no key of that provider is connected
 	ErrConnectionInvalid  = "connection_invalid"  // the connected key is marked invalid
 	ErrKeyUnreadable      = "key_unreadable"      // the key cannot be decrypted
@@ -447,8 +447,7 @@ var exitCodes = map[string]int{
 	"check_unavailable":    ExitUnavailable,
 	ErrConnectionInvalid:   ExitMoney,
 	"frame_too_large":      ExitRefused,
-	ErrFreeClosed:          ExitMoney,
-	ErrFreeLimit:           ExitMoney,
+	ErrFreeGone:            ExitMoney,
 	"internal":             ExitFailed,
 	ErrJobActive:           ExitRefused,
 	"job_draft":            ExitRefused,
@@ -465,7 +464,6 @@ var exitCodes = map[string]int{
 	"no_upload":            ExitRefused,
 	"not_a_video":          ExitRefused,
 	ErrNotFound:            ExitUsage,
-	ErrNotFree:             ExitMoney,
 	"not_shareable":        ExitRefused,
 	ErrPaidPlanRequired:    ExitMoney,
 	"picture_too_large":    ExitRefused,
@@ -551,15 +549,13 @@ type Error struct {
 	// Sources with no_payer: the sources that could pay if connected, or
 	// if the key there were replaced.
 	Sources []string `json:"sources,omitempty"`
-	// Keys with no_payer and free_limit: the person's keys that could pay
+	// Keys with no_payer: the person's keys that could pay
 	// the run as asked but cannot now, each with its status (invalid: the
 	// provider refused the key), so the agent can say which to replace.
 	Keys []KeyState `json:"keys,omitempty"`
 	// Plan comes with price_changed and payer_changed: the plan as it is
 	// now, which the CLI shows and does not run.
 	Plan *Plan `json:"plan,omitempty"`
-	// FreesAt comes with free_limit: when the next free slot opens.
-	FreesAt *time.Time `json:"frees_at,omitempty"`
 	// Interval comes with slow_down: the new polling interval in seconds.
 	Interval int `json:"interval,omitempty"`
 	// Instead comes with free_daily: the paid model of the same voices and
@@ -670,7 +666,7 @@ func (e Error) ForCLI(hint string) CLIError {
 		Code: e.Code, Message: e.Message, Hint: hint,
 		Field: e.Field, Allowed: e.Allowed, Min: e.Min, Max: e.Max,
 		SupportedBy: e.SupportedBy, Sources: e.Sources, Plan: e.Plan,
-		FreesAt: e.FreesAt, Instead: e.Instead, Extra: e.Extra,
+		Instead: e.Instead, Extra: e.Extra,
 	}
 }
 
@@ -698,17 +694,16 @@ type Envelope struct {
 // code is under "code", and Hint is the next command to run, written by the
 // CLI.
 type CLIError struct {
-	Code        string     `json:"code"`
-	Message     string     `json:"message"`
-	Hint        string     `json:"hint,omitempty"`
-	Field       string     `json:"field,omitempty"`
-	Allowed     []any      `json:"allowed,omitempty"`
-	Min         *float64   `json:"min,omitempty"`
-	Max         *float64   `json:"max,omitempty"`
-	SupportedBy []string   `json:"supported_by,omitempty"`
-	Sources     []string   `json:"sources,omitempty"`
-	Plan        *Plan      `json:"plan,omitempty"`
-	FreesAt     *time.Time `json:"frees_at,omitempty"`
+	Code        string   `json:"code"`
+	Message     string   `json:"message"`
+	Hint        string   `json:"hint,omitempty"`
+	Field       string   `json:"field,omitempty"`
+	Allowed     []any    `json:"allowed,omitempty"`
+	Min         *float64 `json:"min,omitempty"`
+	Max         *float64 `json:"max,omitempty"`
+	SupportedBy []string `json:"supported_by,omitempty"`
+	Sources     []string `json:"sources,omitempty"`
+	Plan        *Plan    `json:"plan,omitempty"`
 	// Instead comes with free_daily: the model to run instead, and its price.
 	Instead *Instead `json:"instead,omitempty"`
 	// Card comes with inspect_first: the whole card the agent must read.
@@ -1057,9 +1052,8 @@ type ModelInfo struct {
 	// person can pay with, else from the cheapest offer.
 	Price          *Estimate `json:"price,omitempty"`
 	TypicalSeconds int       `json:"typical_seconds,omitempty"`
-	Free           bool      `json:"free"`
-	// Payable says the person can pay for a run now: a free slot or a
-	// connected key. Absent for nobody signed in.
+	// Payable says the person can pay for a run now: a connected key that
+	// runs it. Absent for nobody signed in.
 	Payable    *bool  `json:"payable,omitempty"`
 	Suggested  bool   `json:"suggested,omitempty"`
 	Outdated   string `json:"outdated_by,omitempty"`
@@ -1079,12 +1073,6 @@ type ModelSummary struct {
 	// card has them in full under inputs and fields.
 	Roles      []string `json:"roles"`
 	FieldNames []string `json:"field_names"`
-	// FreeFields, on a model of the free allowance, are the fields a run
-	// on it may set; setting any other of FieldNames sends the run to a
-	// key. Absent when a free run sets none. A list asked for a field the
-	// free allowance does not set (can) prices the model as a key's and
-	// marks it not free.
-	FreeFields []string `json:"free_fields,omitempty"`
 }
 
 // Models is GET models.
@@ -1096,7 +1084,7 @@ type Models struct {
 // need, best first, at most --limit of them. The CLI ranks them from the
 // list's data alone: with --fast the shortest typical time first; then
 // those that are current and that the person can pay for now, the
-// catalog's suggestions, the free allowance's models, the cheapest.
+// catalog's suggestions, the cheapest.
 type Picks struct {
 	Picks []Pick `json:"picks"`
 	// Fit is how many models fit the need; Picks are the first of them.
@@ -1120,8 +1108,8 @@ type Card struct {
 	ModelInfo
 	Description string `json:"description,omitempty"`
 	Successor   string `json:"successor,omitempty"`
-	// Pay lists every source: the free allowance, and each provider with an
-	// offer of the model, connected or not.
+	// Pay lists every source: each provider with an offer of the model,
+	// connected or not.
 	Pay    []PaySource `json:"pay"`
 	Inputs []CardInput `json:"inputs"`
 	Fields []CardField `json:"fields"`
@@ -1160,17 +1148,14 @@ type CardSpeaking struct {
 
 // PaySource is one way to pay for a model.
 type PaySource struct {
-	Source string `json:"source"` // free, openrouter, openai, gemini, xai, alibaba, elevenlabs, fal
+	Source string `json:"source"` // openrouter, openai, gemini, xai, alibaba, elevenlabs, fal
 	Offer  string `json:"offer,omitempty"`
-	// Connected: the person has a key at the provider; for free, someone is
-	// signed in, since the allowance is everyone's.
+	// Connected: the person has a key at the provider.
 	Connected bool   `json:"connected"`
 	Last4     string `json:"last4,omitempty"`
 	// Status is the connection's status (valid, verified, needs_billing,
 	// needs_verification, no_credits, invalid).
 	Status string `json:"status,omitempty"`
-	// Locks are the fields a free plan fixes, and their values.
-	Locks map[string]any `json:"locks,omitempty"`
 	// Only lists fields only this source's offer has.
 	Only []string `json:"only,omitempty"`
 }
@@ -1199,8 +1184,8 @@ type CardField struct {
 	Min    *float64 `json:"min,omitempty"`
 	Max    *float64 `json:"max,omitempty"`
 	// Default is the value a run that leaves the field gets, and
-	// DefaultFrom says why: default, input (aspect from a file), free_plan,
-	// or provider, when framy sends nothing and the provider decides; then
+	// DefaultFrom says why: default, input (aspect from a file), or
+	// provider, when framy sends nothing and the provider decides; then
 	// Default is absent.
 	Default     any    `json:"default,omitempty"`
 	DefaultFrom string `json:"default_from"`
@@ -1278,7 +1263,7 @@ type RunRequest struct {
 	Fields map[string]any `json:"fields,omitempty"`
 	Inputs []Input        `json:"inputs,omitempty"`
 	// Continue is the video this run goes on from: on the model and the
-	// provider that made it, on the person's key, never free.
+	// provider that made it, on the person's key.
 	Continue *Continue `json:"continue,omitempty"`
 	// Deliver sends the results to the person's Telegram DM as well, unless
 	// the person turned those messages off.
@@ -1393,11 +1378,6 @@ type Payer struct {
 	Source string `json:"source"`
 	Offer  string `json:"offer"`
 	Last4  string `json:"last4,omitempty"`
-	// FreeLeft and FreeLimit are the free slots of the run's kind left and
-	// in all, after this run; FreesAt when the next one opens.
-	FreeLeft  *int       `json:"free_left,omitempty"`
-	FreeLimit int        `json:"free_limit,omitempty"`
-	FreesAt   *time.Time `json:"frees_at,omitempty"`
 	// Why is one sentence on why auto chose this source.
 	Why string `json:"why,omitempty"`
 }
@@ -1418,7 +1398,7 @@ type Plan struct {
 	Payer Payer  `json:"payer"`
 	// Fields are the fields of the run's offer that the run sends, each
 	// with its value and where it came from (you, default, input,
-	// derived, free_plan). Unused are the offer's other fields: framy
+	// derived). Unused are the offer's other fields: framy
 	// sends nothing for them, and the provider decides them.
 	Fields []ResolvedField `json:"fields"`
 	Unused []string        `json:"unused,omitempty"`
@@ -1431,8 +1411,8 @@ type Plan struct {
 	Count int `json:"count"`
 	Jobs  int `json:"jobs"`
 	// Refusal is why the run would be refused now, when the reason is who
-	// pays (a code of exit 4: free_limit, free_closed, not_free, no_payer,
-	// no_connection, connection_invalid); the plan is still given, with the
+	// pays (a code of exit 4: no_payer, no_connection,
+	// connection_invalid); the plan is still given, with the
 	// payer it would have been, so the agent sees what to change. A refusal
 	// of a field, a value or an input answers the quote itself.
 	Refusal *Error `json:"refusal,omitempty"`
@@ -1516,13 +1496,10 @@ type Charge struct {
 	Kind   string   `json:"kind"`
 	USD    *float64 `json:"usd"`
 	Label  string   `json:"label"`
-	// Free says the free allowance paid; USD is then framy's cost, not the
-	// person's. FreeLeft and FreeLimit are the free slots of the run's kind
-	// after it, FreesAt when the next one opens.
-	Free      bool       `json:"free,omitempty"`
-	FreeLeft  *int       `json:"free_left,omitempty"`
-	FreeLimit int        `json:"free_limit,omitempty"`
-	FreesAt   *time.Time `json:"frees_at,omitempty"`
+	// Free says the free allowance framy had until 10 December 2026 paid
+	// a past run; USD is then framy's cost, not the person's. No new run
+	// has it.
+	Free bool `json:"free,omitempty"`
 }
 
 // Job is one job of a run.
@@ -1638,15 +1615,6 @@ type OpenResult struct {
 	Why    string `json:"why,omitempty"`
 }
 
-// Meter is one free window.
-type Meter struct {
-	Used          int        `json:"used"`
-	Limit         int        `json:"limit"`
-	Left          int        `json:"left"`
-	WindowSeconds int64      `json:"window_seconds"`
-	FreesAt       *time.Time `json:"frees_at,omitempty"`
-}
-
 // Capabilities holds provider-reported plan and feature access detected when
 // a key was checked (ElevenLabs: subscription tier, Pro+ Image & Video Flows
 // access, instant voice cloning, and current credit usage). A key that
@@ -1687,13 +1655,10 @@ type Connection struct {
 }
 
 // Status is GET status. What framy does not count where it runs is absent,
-// never zero: the free meters without the free allowance, the files
-// without storage.
+// never zero: the files without storage.
 type Status struct {
 	UserID      int64        `json:"user_id"`
 	Name        string       `json:"name"`
-	FreeImages  *Meter       `json:"free_images,omitempty"`
-	FreeVideos  *Meter       `json:"free_videos,omitempty"`
 	Connections []Connection `json:"connections"`
 	Files       *int         `json:"files,omitempty"`
 	Bytes       *int64       `json:"bytes,omitempty"`

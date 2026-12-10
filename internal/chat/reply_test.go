@@ -4,12 +4,9 @@ package chat
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/asterfield-dev/tg"
 
-	"github.com/asterfield-dev/framy/internal/catalog"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/storage"
 )
 
@@ -41,7 +38,7 @@ func TestWordsToOnesOwnResultChangeIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	job := h.store.jobs[2]
-	if job == nil || !job.n.Free || job.n.Offer.ID != free.ImageMAI.Offer || job.n.Prompt != "make it brighter" || len(job.n.Inputs) != 1 ||
+	if job == nil || job.n.Estimate == nil || job.n.Offer.ID != maiOffer || job.n.Prompt != "make it brighter" || len(job.n.Inputs) != 1 ||
 		job.n.DedupeKey != "tg:-100:20" {
 		t.Fatalf("job = %+v", job)
 	}
@@ -90,7 +87,7 @@ func TestOtherRepliesStayUnanswered(t *testing.T) {
 // not shown to everyone instead.
 func TestAReplysRunIsNeverTheChats(t *testing.T) {
 	h, _, result := replyHarness(t)
-	h.queue.refuse = &free.LimitError{Kind: catalog.Image, Limit: 5, FreesAt: clock.Add(3 * time.Hour)}
+	h.flow.cfg.Keys = fakeKeys{}
 	if err := h.flow.answerReply(context.Background(), replyTo(result, 7, "make it brighter")); err != nil {
 		t.Fatal(err)
 	}
@@ -114,6 +111,7 @@ func TestAReplysRunIsNeverTheChats(t *testing.T) {
 // Words to a video result edit the video, as /edit in reply to it would.
 func TestWordsToAVideoResultEditIt(t *testing.T) {
 	h, _, result := replyHarness(t)
+	withFlux(h)
 	m := replyTo(result, 7, "make it slower")
 	m.ReplyToMessage.Photo = nil
 	m.ReplyToMessage.Video = &tg.Video{FileID: "clip", FileSize: 1 << 20, Duration: 4}
@@ -121,7 +119,7 @@ func TestWordsToAVideoResultEditIt(t *testing.T) {
 	if err := h.flow.answerReply(context.Background(), m); err != nil {
 		t.Fatal(err)
 	}
-	if job := h.store.jobs[2]; job == nil || job.n.Offer.ID != free.VideoEdit.Offer || job.n.Prompt != "make it slower" {
+	if job := h.store.jobs[2]; job == nil || job.n.Offer.ID != fluxEditOffer || job.n.Prompt != "make it slower" {
 		t.Fatalf("job = %+v", job)
 	}
 }

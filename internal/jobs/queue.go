@@ -147,8 +147,7 @@ const (
 	// again, and a background run to be asked about again, whatever the
 	// provider's Retry-After says. A refusal that asks for longer, such as
 	// a day's quota spent, ends the run at once: the person is not left
-	// waiting for hours, and a free run does not hold a slot and the day's
-	// budget all that time.
+	// waiting for hours.
 	maxRetryWait = 10 * time.Minute
 	// maxAttempts caps River's own retries, for errors that are framy's.
 	maxAttempts = 5
@@ -180,12 +179,7 @@ type Config struct {
 	Sink      Sink
 	// Inputs finds the files a job takes; nil while framy keeps none.
 	Inputs Inputs
-	// Admit decides whether a free job may start, in the transaction that
-	// creates or queues it. Every free job passes it, so framy sets it
-	// wherever its own key can pay; nil, as in tests of the queue alone,
-	// lets every free job through.
-	Admit Admitter
-	Log   *slog.Logger
+	Log    *slog.Logger
 	// MaxRunning is how many jobs one person runs at once on this stack; 2
 	// by default. A run out at the provider, which is only asked about, is
 	// not counted.
@@ -308,7 +302,7 @@ func (q *Queue) Stop(ctx context.Context) error {
 // (api's Forget). A job made while the account goes is then either seen by
 // the deletion, which refuses or clears it, or made after it, by a person
 // who came back; never half of each, with its files gone and its prompt
-// kept. Take it before the allowance's locks.
+// kept.
 func LockPerson(ctx context.Context, tx pgx.Tx, userID int64) error {
 	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('framy.job.person:' || $1::bigint::text, 0))`, userID)
 	return err
@@ -319,9 +313,6 @@ func LockPerson(ctx context.Context, tx pgx.Tx, userID int64) error {
 func (q *Queue) Enqueue(ctx context.Context, n New) (id int64, created bool, err error) {
 	err = pgx.BeginFunc(ctx, q.pool, func(tx pgx.Tx) error {
 		if err := LockPerson(ctx, tx, n.UserID); err != nil {
-			return err
-		}
-		if err := q.admitNew(ctx, tx, n); err != nil {
 			return err
 		}
 		id, created, err = q.insert(ctx, tx, n, Queued)
@@ -353,9 +344,6 @@ func (q *Queue) EnqueueBatch(ctx context.Context, ns []New) (ids []int64, create
 		}
 		ids = make([]int64, 0, len(ns))
 		for i, n := range ns {
-			if err := q.admitNew(ctx, tx, n); err != nil {
-				return err
-			}
 			id, made, err := q.insert(ctx, tx, n, Queued)
 			if err != nil {
 				return err
@@ -403,11 +391,6 @@ func (q *Queue) Draft(ctx context.Context, n New) (id int64, created bool, err e
 		if err := LockPerson(ctx, tx, n.UserID); err != nil {
 			return err
 		}
-		// A draft takes no slot of the allowance, but a preview that could
-		// never run is not offered.
-		if err := q.admitNew(ctx, tx, n); err != nil {
-			return err
-		}
 		id, created, err = q.insert(ctx, tx, n, Draft)
 		return err
 	})
@@ -416,6 +399,8 @@ func (q *Queue) Draft(ctx context.Context, n New) (id int64, created bool, err e
 
 // Generate queues a draft. A draft left unchanged for 10 minutes, already
 // started or cancelled gives ErrNotDraft, so a repeated press starts nothing.
+// A draft of the free allowance framy no longer has (job.free) gives
+// ErrFreeDraft: nothing would pay for it.
 func (q *Queue) Generate(ctx context.Context, id int64) error {
 	return pgx.BeginFunc(ctx, q.pool, func(tx pgx.Tx) error {
 		var userID int64
@@ -430,15 +415,16 @@ func (q *Queue) Generate(ctx context.Context, id int64) error {
 		if err := LockPerson(ctx, tx, userID); err != nil {
 			return err
 		}
-		if err := q.admitDraft(ctx, tx, id); err != nil {
-			return err
-		}
 		var provider, kind string
 		err = tx.QueryRow(ctx, `
 			UPDATE job SET status='queued', queued_at=now(), updated_at=now()
-			WHERE id=$1 AND status='draft' AND updated_at > now() - make_interval(secs => $2)
+			WHERE id=$1 AND status='draft' AND NOT free AND updated_at > now() - make_interval(secs => $2)
 			RETURNING provider, kind`, id, draftTTL.Seconds()).Scan(&provider, &kind)
 		if errors.Is(err, pgx.ErrNoRows) {
+			var free bool
+			if tx.QueryRow(ctx, `SELECT free FROM job WHERE id=$1 AND status='draft'`, id).Scan(&free) == nil && free {
+				return ErrFreeDraft
+			}
 			return ErrNotDraft
 		}
 		if err != nil {
@@ -453,16 +439,16 @@ func (q *Queue) Generate(ctx context.Context, id int64) error {
 // and the draft's 10 minutes start again. The files stay too while n.Inputs
 // is nil; otherwise they are replaced by n.Inputs, in order, which must be
 // the person's own, or ErrNoInput. A job that is not a draft any more gives
-// ErrNotDraft. A free revision asks the allowance as a new job would, about
-// the files it takes after the change.
+// ErrNotDraft. A revision is never free: a draft of the free allowance
+// framy had becomes one its person pays.
 func (q *Queue) Revise(ctx context.Context, id int64, n New) error {
 	return pgx.BeginFunc(ctx, q.pool, func(tx pgx.Tx) error {
-		a := Admission{Offer: n.Offer.ID, Kind: n.Offer.Kind, Settings: n.Settings}
+		var userID int64
 		err := tx.QueryRow(ctx, `
-			SELECT user_id, (SELECT count(*) FROM job_input WHERE job_id = job.id)
+			SELECT user_id
 			FROM job
 			WHERE id=$1 AND status='draft' AND updated_at > now() - make_interval(secs => $2)
-			FOR UPDATE`, id, draftTTL.Seconds()).Scan(&a.UserID, &a.Inputs)
+			FOR UPDATE`, id, draftTTL.Seconds()).Scan(&userID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotDraft
 		}
@@ -473,19 +459,7 @@ func (q *Queue) Revise(ctx context.Context, id int64, n New) error {
 			if _, err := tx.Exec(ctx, `DELETE FROM job_input WHERE job_id=$1`, id); err != nil {
 				return fmt.Errorf("revise job %d inputs: %w", id, err)
 			}
-			if err := insertInputs(ctx, tx, id, a.UserID, n.Inputs); err != nil {
-				return err
-			}
-			a.Inputs = len(n.Inputs)
-		}
-		if n.Free && q.cfg.Admit != nil {
-			if n.Estimate != nil {
-				a.EstimateUSD, a.FreeVariant = n.Estimate.Most(), n.Estimate.Free
-			}
-			if a.Videos, err = draftVideos(ctx, tx, id); err != nil {
-				return err
-			}
-			if err := q.cfg.Admit.Admit(ctx, tx, a); err != nil {
+			if err := insertInputs(ctx, tx, id, userID, n.Inputs); err != nil {
 				return err
 			}
 		}
@@ -507,10 +481,10 @@ func (q *Queue) Revise(ctx context.Context, id int64, n New) error {
 			}
 		}
 		_, err = tx.Exec(ctx, `
-			UPDATE job SET offer_id=$2, model_id=$3, provider=$4, kind=$5, settings=$6, free=$7,
-			       estimate_usd=$8, estimate=$9, currency=$10, fx_rate=$11, fx_date=$12::date, updated_at=now()
+			UPDATE job SET offer_id=$2, model_id=$3, provider=$4, kind=$5, settings=$6, free=false,
+			       estimate_usd=$7, estimate=$8, currency=$9, fx_rate=$10, fx_date=$11::date, updated_at=now()
 			WHERE id=$1`,
-			id, n.Offer.ID, n.Offer.ModelID, n.Offer.Provider, n.Offer.Kind, settings, n.Free,
+			id, n.Offer.ID, n.Offer.ModelID, n.Offer.Provider, n.Offer.Kind, settings,
 			estimateUSD, n.Estimate, currency, fxRate, fxDate)
 		if err != nil {
 			return fmt.Errorf("revise job %d: %w", id, err)
@@ -521,8 +495,7 @@ func (q *Queue) Revise(ctx context.Context, id int64, n New) error {
 
 // Reprompt gives a draft new words and the price shown for them, as an edit
 // of the chat message that asked for it does. Nothing else of the draft
-// changes, and the allowance is not asked: Generate asks it, with this
-// price. A job that is not a draft any more, or that its person deleted,
+// changes. A job that is not a draft any more, or that its person deleted,
 // gives ErrNotDraft.
 func (q *Queue) Reprompt(ctx context.Context, id int64, prompt string, estimate *price.Estimate) error {
 	var estimateUSD *float64
@@ -541,87 +514,6 @@ func (q *Queue) Reprompt(ctx context.Context, id int64, prompt string, estimate 
 		return ErrNotDraft
 	}
 	return nil
-}
-
-// admitNew asks the allowance about a free job about to be created.
-func (q *Queue) admitNew(ctx context.Context, tx pgx.Tx, n New) error {
-	if !n.Free || q.cfg.Admit == nil {
-		return nil
-	}
-	a := Admission{
-		UserID: n.UserID, DedupeKey: n.DedupeKey, Offer: n.Offer.ID, Kind: n.Offer.Kind,
-		Settings: n.Settings, Inputs: len(n.Inputs),
-	}
-	if n.Estimate != nil {
-		a.EstimateUSD, a.FreeVariant = n.Estimate.Most(), n.Estimate.Free
-	}
-	if len(n.Inputs) > 0 {
-		rows, err := tx.Query(ctx, `
-			SELECT COALESCE(a.seconds, 0)::float8
-			FROM unnest($1::bigint[]) WITH ORDINALITY AS u(id, ord)
-			JOIN asset a ON a.id = u.id AND a.user_id = $2
-			WHERE a.content_type LIKE 'video/%'
-			ORDER BY u.ord`, n.Inputs, n.UserID)
-		if err != nil {
-			return err
-		}
-		if a.Videos, err = pgx.CollectRows(rows, pgx.RowTo[float64]); err != nil {
-			return err
-		}
-	}
-	return q.cfg.Admit.Admit(ctx, tx, a)
-}
-
-// draftVideos is the length of each clip a draft takes, 0 where it is not
-// known.
-func draftVideos(ctx context.Context, tx pgx.Tx, id int64) ([]float64, error) {
-	rows, err := tx.Query(ctx, `
-		SELECT COALESCE(a.seconds, 0)::float8
-		FROM job_input i JOIN asset a ON a.id = i.asset_id
-		WHERE i.job_id = $1 AND a.content_type LIKE 'video/%'
-		ORDER BY i.position`, id)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowTo[float64])
-}
-
-// admitDraft asks the allowance about a free draft about to be queued. The
-// draft is read first and queued after, both under the allowance's locks. A
-// draft that cannot be queued is left to Generate's own update to refuse.
-//
-// The draft is locked as it is read, before the allowance's locks: a second
-// press waits here for the first to queue it, then finds no draft and is
-// refused as ErrNotDraft. Read without the lock, it would be asked about
-// with the first press's job already in the count, and a press on the last
-// free slot would answer that the allowance is used up while its run goes.
-func (q *Queue) admitDraft(ctx context.Context, tx pgx.Tx, id int64) error {
-	if q.cfg.Admit == nil {
-		return nil
-	}
-	a := Admission{}
-	var free bool
-	var estimate *float64
-	err := tx.QueryRow(ctx, `
-		SELECT user_id, offer_id, kind, settings, free,
-		       GREATEST(estimate_usd, (estimate->>'max_usd')::numeric)::float8,
-		       COALESCE((estimate->>'free')::boolean, false),
-		       (SELECT count(*) FROM job_input WHERE job_id = job.id)
-		FROM job
-		WHERE id=$1 AND status='draft' AND updated_at > now() - make_interval(secs => $2)
-		FOR UPDATE`, id, draftTTL.Seconds()).Scan(
-		&a.UserID, &a.Offer, &a.Kind, &a.Settings, &free, &estimate, &a.FreeVariant, &a.Inputs)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !free) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	a.EstimateUSD = deref(estimate)
-	if a.Videos, err = draftVideos(ctx, tx, id); err != nil {
-		return err
-	}
-	return q.cfg.Admit.Admit(ctx, tx, a)
 }
 
 // Cancel ends a draft or a queued job. A running one gives ErrRunning; one
@@ -677,15 +569,15 @@ func (q *Queue) insert(ctx context.Context, tx pgx.Tx, n New, status Status) (in
 	var id int64
 	err := tx.QueryRow(ctx, `
 		INSERT INTO job (user_id, surface, chat_id, message_id, dedupe_key, offer_id, model_id, provider, kind,
-		                 prompt, settings, free, status, estimate_usd, estimate, currency, fx_rate, fx_date, queued_at, stack,
+		                 prompt, settings, status, estimate_usd, estimate, currency, fx_rate, fx_date, queued_at, stack,
 		                 batch, batch_frames, deliver, request_digest)
 		VALUES ($1, $2, NULLIF($3::bigint, 0), NULLIF($4::bigint, 0), NULLIF($5, ''), $6, $7, $8, $9,
-		        $10, $11, $12, $13, $14, $15, $16, $17, $18::date, CASE WHEN $13 = 'queued' THEN now() END, $19,
-		        NULLIF($20, ''), $21::int4[], $22, NULLIF($23, ''))
+		        $10, $11, $12, $13, $14, $15, $16, $17::date, CASE WHEN $12 = 'queued' THEN now() END, $18,
+		        NULLIF($19, ''), $20::int4[], $21, NULLIF($22, ''))
 		ON CONFLICT (dedupe_key) DO NOTHING
 		RETURNING id`,
 		n.UserID, n.Surface, n.ChatID, n.MessageID, n.DedupeKey, n.Offer.ID, n.Offer.ModelID, n.Offer.Provider, n.Offer.Kind,
-		n.Prompt, settings, n.Free, status, estimateUSD, n.Estimate, currency, fxRate, fxDate, q.cfg.Stack,
+		n.Prompt, settings, status, estimateUSD, n.Estimate, currency, fxRate, fxDate, q.cfg.Stack,
 		n.Batch, n.BatchFrames, n.Deliver, n.RequestDigest).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = tx.QueryRow(ctx, `SELECT id FROM job WHERE dedupe_key=$1`, n.DedupeKey).Scan(&id)

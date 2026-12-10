@@ -69,7 +69,7 @@ func TestFetchReadsAFreeOnlyModel(t *testing.T) {
 func TestS3ProIsAFreeVoiceWithS21ProsSettings(t *testing.T) {
 	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
 	s3, s21 := modelByID(t, snap, "fish-audio/s3-pro"), modelByID(t, snap, "fish-audio/s2.1-pro")
-	if s3.Hidden != "" || s3.Name != "S3 Pro" || s3.Maker != "Fish Audio" || s3.Free || len(s3.Offers) != 1 {
+	if s3.Hidden != "" || s3.Name != "S3 Pro" || s3.Maker != "Fish Audio" || len(s3.Offers) != 1 {
 		t.Fatalf("S3 Pro = %+v", s3)
 	}
 	of, src := s3.Offers[0], s21.Offers[0]

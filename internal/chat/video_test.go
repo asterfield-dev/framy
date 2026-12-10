@@ -18,25 +18,30 @@ import (
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/jobs"
-	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/media"
 	"github.com/asterfield-dev/framy/internal/storage"
 )
 
 // withFlux puts FLUX Video Edit in the catalog as the overlay has it: 0.7
 // to 15 s, 50 MiB, the result as long as the clip.
+// fluxEditOffer is FLUX Video Edit on OpenRouter, the edit model of
+// withFlux.
+const fluxEditOffer = "openrouter:black-forest-labs/flux-video-edit"
+
 func withFlux(h *harness) {
 	of := catalog.Offer{
-		ID: free.VideoEdit.Offer, ModelID: free.VideoEdit.Model, Provider: catalog.OpenRouter, ProviderModelID: free.VideoEdit.Model,
+		ID: fluxEditOffer, ModelID: "black-forest-labs/flux-video-edit", Provider: catalog.OpenRouter, ProviderModelID: "black-forest-labs/flux-video-edit",
 		Kind: catalog.Video, Name: "FLUX Video Edit", InputModalities: []string{"text", "video"},
 		Routes: []catalog.Route{{SKUs: map[string]string{"duration_seconds": "0.04"}}},
 	}
 	h.store.models = append(h.store.models, catalog.Model{
-		ID: of.ModelID, Kind: catalog.Video, Name: "FLUX Video Edit", Maker: "Black Forest Labs", Free: true, Offers: []catalog.Offer{of},
-		Traits: catalog.Traits{SourceVideo: &catalog.SourceVideo{Required: true, MinSeconds: 0.7, MaxSeconds: 15, MaxMiB: 50, KeepsLength: true}},
+		ID: of.ModelID, Kind: catalog.Video, Name: "FLUX Video Edit", Maker: "Black Forest Labs", Offers: []catalog.Offer{of},
+		Traits: catalog.Traits{
+			SourceVideo: &catalog.SourceVideo{Required: true, MinSeconds: 0.7, MaxSeconds: 15, MaxMiB: 50, KeepsLength: true},
+			Recommend:   map[string]int{catalog.ForVideoEdit: 1},
+		},
 	})
 }
 
@@ -54,20 +59,20 @@ func videoReply(text string) *tg.Message {
 	return m
 }
 
-func TestEditOnAVideoShowsAPreviewOfTheFreeEdit(t *testing.T) {
+func TestEditOnAVideoShowsAPreviewOfTheEdit(t *testing.T) {
 	h := videoHarness(t)
 	if err := h.command(videoReply("/edit make it night"), CommandVideo, "make it night"); err != nil {
 		t.Fatal(err)
 	}
 	job := h.store.jobs[1]
-	if job == nil || !job.n.Free || job.n.Offer.ID != free.VideoEdit.Offer || job.n.Prompt != "make it night" ||
+	if job == nil || job.n.Offer.ID != fluxEditOffer || job.n.Prompt != "make it night" ||
 		len(job.n.Inputs) != 1 || len(job.n.Settings) != 0 || job.n.Estimate == nil || job.n.DedupeKey != "tg:-100:10" {
 		t.Fatalf("job = %+v", job)
 	}
 	if a := h.files.assets[job.n.Inputs[0]]; a.ContentType != "video/mp4" || a.Seconds != 4 {
 		t.Errorf("the clip kept: %+v", a)
 	}
-	// A clip within the 5 s goes whole.
+	// A clip within the model's 15 s goes whole.
 	if len(h.files.cuts) != 1 || h.files.cuts[0] != nil {
 		t.Errorf("cuts = %v", h.files.cuts)
 	}
@@ -77,9 +82,9 @@ func TestEditOnAVideoShowsAPreviewOfTheFreeEdit(t *testing.T) {
 	if got := h.tg.methods("getFile"); len(got) != 1 || got[0].file != "clip" {
 		t.Errorf("getFile = %+v", got)
 	}
-	// The card holds the clip's first frame, its length and the free video.
+	// The card holds the clip's first frame, its length and the price on the key.
 	p := h.renderer.previews[0]
-	if !p.Free || p.Left != 1 || p.Limit != 1 || p.Model != "FLUX Video Edit" || len(p.Chips) != 1 || p.Chips[0] != "0:04" {
+	if p.Price == "" || p.Label != i18n.T("en", "card.key", "provider", "OpenRouter") || p.Model != "FLUX Video Edit" || len(p.Chips) != 1 || p.Chips[0] != "0:04" {
 		t.Errorf("card = %+v", p)
 	}
 	if paths := h.renderer.albums[0]; len(paths) != 1 || filepath.Base(paths[0]) != "poster.png" {
@@ -122,35 +127,9 @@ func TestEveryKindOfClipIsTaken(t *testing.T) {
 	}
 }
 
-func TestALongClipIsCutToTheFreeFiveSeconds(t *testing.T) {
+// A clip longer than the edit model takes is cut to its first seconds.
+func TestALongClipIsCutToWhatTheModelTakes(t *testing.T) {
 	h := videoHarness(t)
-	h.clips.seconds = 12.4
-	if err := h.command(videoReply("/edit rain"), CommandVideo, "rain"); err != nil {
-		t.Fatal(err)
-	}
-	if len(h.files.cuts) != 1 || h.files.cuts[0] == nil || *h.files.cuts[0] != (media.Cut{Seconds: 5}) {
-		t.Fatalf("cuts = %v", h.files.cuts)
-	}
-	job := h.store.jobs[1]
-	if job == nil || !job.n.Free {
-		t.Fatalf("job = %+v", job)
-	}
-	note := "<i>" + i18n.T("en", noteClipCut, "max", "5", "n", "12") + "</i>"
-	if sent := h.tg.methods("sendRichMessage"); len(sent) != 1 || !strings.Contains(sent[0].text, note) {
-		t.Fatalf("preview = %+v, want %q", sent, note)
-	}
-	if p := h.renderer.previews[0]; len(p.Chips) != 1 || p.Chips[0] != "0:05" {
-		t.Errorf("chips = %v", p.Chips)
-	}
-	if run := h.store.runs[1]; run.Note != noteClipCut {
-		t.Errorf("note = %q", run.Note)
-	}
-}
-
-func TestPastTheFreeVideoTheKeyTakesUpToFifteenSeconds(t *testing.T) {
-	h := videoHarness(t)
-	h.flow.cfg.Allowance = fakeAllowance{left: 5, videosUsed: 1}
-	h.flow.cfg.Keys = fakeKeys{conns: []keys.Connection{{Provider: catalog.OpenRouter, Status: keys.Valid}}}
 	h.clips.seconds = 20
 	if err := h.command(videoReply("/edit rain"), CommandVideo, "rain"); err != nil {
 		t.Fatal(err)
@@ -159,63 +138,34 @@ func TestPastTheFreeVideoTheKeyTakesUpToFifteenSeconds(t *testing.T) {
 		t.Fatalf("cuts = %v", h.files.cuts)
 	}
 	job := h.store.jobs[1]
-	if job == nil || job.n.Free || job.n.Estimate == nil || job.n.Estimate.USD <= 0 {
+	if job == nil || job.n.Estimate == nil || job.n.Estimate.USD <= 0 {
 		t.Fatalf("job = %+v", job)
 	}
 	p := h.renderer.previews[0]
-	if p.Free || p.Price == "" || p.Label != i18n.T("en", "card.key", "provider", "OpenRouter") || p.Chips[0] != "0:15" {
+	if p.Price == "" || p.Label != i18n.T("en", "card.key", "provider", "OpenRouter") || p.Chips[0] != "0:15" {
 		t.Errorf("card = %+v", p)
 	}
-	note := i18n.T("en", noteClipCut, "max", "15", "n", "20")
+	note := "<i>" + i18n.T("en", noteClipCut, "max", "15", "n", "20") + "</i>"
 	if sent := h.tg.methods("sendRichMessage"); len(sent) != 1 || !strings.Contains(sent[0].text, note) {
-		t.Fatalf("preview = %+v", sent)
+		t.Fatalf("preview = %+v, want %q", sent, note)
+	}
+	if run := h.store.runs[1]; run.Note != noteClipCut {
+		t.Errorf("note = %q", run.Note)
 	}
 }
 
-// Without a key the week's limit is the answer, and nothing is downloaded.
-func TestPastTheFreeVideoWithoutAKeyTheReasonIsTheAnswer(t *testing.T) {
+// Without a key the answer is to connect one, and nothing is downloaded.
+func TestAnEditWithoutAKeySaysToConnectOne(t *testing.T) {
 	h := videoHarness(t)
-	h.flow.cfg.Allowance = fakeAllowance{left: 5, videosUsed: 1}
+	h.flow.cfg.Keys = fakeKeys{}
 	if err := h.command(videoReply("/edit rain"), CommandVideo, "rain"); err != nil {
 		t.Fatal(err)
 	}
-	want := i18n.T("en", "edit.limit_at", "limit", "1", "at", timeHTML(clock.Add(50*time.Hour)))
-	if got := h.tg.methods("sendMessage"); len(got) != 1 || got[0].text != want {
-		t.Fatalf("answer = %+v, want %q", got, want)
+	if got := h.tg.methods("sendMessage"); len(got) != 1 || got[0].text != i18n.T("en", "run.key_first") {
+		t.Fatalf("answer = %+v", got)
 	}
 	if len(h.tg.methods("getFile")) != 0 || len(h.store.jobs) != 0 {
 		t.Errorf("downloads %d, jobs %d", len(h.tg.methods("getFile")), len(h.store.jobs))
-	}
-}
-
-// The meter may say a video is left while the queue refuses it: another run
-// took it, or the free tier is paused.
-func TestTheQueueHasTheLastWordOnTheFreeVideo(t *testing.T) {
-	for _, c := range []struct {
-		refuse error
-		want   string
-	}{
-		{&free.LimitError{Kind: catalog.Video, Limit: 1, FreesAt: clock.Add(3 * time.Hour)}, i18n.T("en", "edit.limit_at", "limit", "1", "at", timeHTML(clock.Add(3*time.Hour)))},
-		{&free.ClosedError{}, i18n.T("en", "edit.closed")},
-	} {
-		h := videoHarness(t)
-		h.queue.refuse = c.refuse
-		if err := h.command(videoReply("/edit rain"), CommandVideo, "rain"); err != nil {
-			t.Fatal(err)
-		}
-		if got := h.tg.methods("sendMessage"); len(got) != 1 || got[0].text != c.want {
-			t.Errorf("%T: %+v", c.refuse, got)
-		}
-	}
-	// With a key the same clip runs on it.
-	h := videoHarness(t)
-	h.queue.refuse = &free.ClosedError{}
-	h.flow.cfg.Keys = fakeKeys{conns: []keys.Connection{{Provider: catalog.OpenRouter, Status: keys.Valid}}}
-	if err := h.command(videoReply("/edit rain"), CommandVideo, "rain"); err != nil {
-		t.Fatal(err)
-	}
-	if job := h.store.jobs[1]; job == nil || job.n.Free || len(h.files.cuts) != 1 {
-		t.Fatalf("job = %+v", job)
 	}
 }
 

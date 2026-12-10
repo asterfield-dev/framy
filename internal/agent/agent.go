@@ -19,7 +19,6 @@ import (
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/catalog"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/metrics"
 	"github.com/asterfield-dev/framy/internal/web"
@@ -51,11 +50,6 @@ type Connections interface {
 	List(ctx context.Context, userID int64) ([]keys.Connection, error)
 }
 
-// Allowance reads the person's free meters: *free.Allowance.
-type Allowance interface {
-	Usage(ctx context.Context, userID int64) (free.Usage, error)
-}
-
 // Config is the agent API's setup.
 type Config struct {
 	Store Store
@@ -67,9 +61,6 @@ type Config struct {
 	Person func(*http.Request) (userID int64, ok bool, err error)
 	// Keys is nil without a KEK file, which is no connection for anyone.
 	Keys Connections
-	// Allowance is nil in tests that leave the free allowance out: no free
-	// slot then makes a model payable.
-	Allowance Allowance
 	// Jobs is the site's job path (*api.API), which quotes and runs go
 	// through. Nil answers them 503 unavailable.
 	Jobs Jobs
@@ -214,11 +205,10 @@ func (a *API) person(r *http.Request) int64 {
 }
 
 // payer is what of the person decides what they can pay with: their
-// connections and their free meters.
+// connections.
 type payer struct {
 	signedIn bool
 	conns    map[string]keys.Connection
-	usage    *free.Usage
 }
 
 // allows reports whether the person can see and run offers of provider and
@@ -256,7 +246,7 @@ func (p payer) needsPlan() *refusal {
 		"ElevenLabs Image & Video requires a Pro plan or above with Image & Video permission on your key; upgrade and press Check in settings")
 }
 
-// payerOf reads the person's connections and meters, for nobody none.
+// payerOf reads the person's connections, for nobody none.
 func (a *API) payerOf(ctx context.Context, userID int64) (payer, error) {
 	p := payer{signedIn: userID != 0, conns: map[string]keys.Connection{}}
 	if userID == 0 {
@@ -272,13 +262,6 @@ func (a *API) payerOf(ctx context.Context, userID int64) (payer, error) {
 		for _, c := range conns {
 			p.conns[c.Provider] = c
 		}
-	}
-	if a.cfg.Allowance != nil {
-		u, err := a.cfg.Allowance.Usage(ctx, userID)
-		if err != nil {
-			return payer{}, err
-		}
-		p.usage = &u
 	}
 	return p, nil
 }

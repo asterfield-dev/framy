@@ -11,6 +11,41 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Breaking
+
+- **The agent API and the CLI have no free allowance.** framy pays for no
+  run since 10 December 2026, so `pay: free` and `--pay free` are
+  refused with `free_gone` (HTTP 422, exit 4, field `pay`, or
+  `frames[i].pay` and `items[i].pay` in a batch and a quote), and so is
+  `GET models?free=true`; `framy models --free` is a usage error. Gone from the answers: `free_left` and
+  `free_limit` in `GET status`, a model's `free` field, and the error
+  codes `free_limit`, `free_closed` and `not_free`; `auto` no longer
+  tries a free run first. A script that named the allowance gets a code
+  that says why, and a past run framy paid still shows its charge as
+  `free`. OpenRouter's `:free` routes on the person's own key stay, as
+  does `free_daily`.
+
+### Removed
+
+- **The free allowance** (5 images a day and 1 video a week on framy's
+  OpenRouter key, with its daily budget and the fuse on the key's limit).
+  Every run, on the site, the Mini App, the chats and the agent API, goes
+  on a key the person connected, at the provider's price. A signed-out
+  visitor still sees the models and their prices, and Create asks to
+  sign in; a signed-in person without a key gets Connect in its place,
+  and the bot answers with where to connect one. A free draft or button
+  left in a chat is answered that framy has no free runs any more. Past
+  free runs still show in the library, without a price, and Again runs
+  them on the person's key. The `job.free` column stays; there is no
+  migration.
+- **Operators:** `OPENROUTER_API_KEY` (and `_FILE`),
+  `OPENROUTER_WEBHOOK_SECRET` (and `_FILE`) and `FREE_DAILY_BUDGET_USD`
+  are no longer read; remove them and their secret files from the stack.
+  The metrics `framy_free_refused_total` and `framy_free_closed_total` are
+  gone, the operator chat no longer hears of the free tier's fuses, and
+  `framy_job_cost_usd_total` has only `payer="key"`. An OpenRouter webhook
+  is checked by its path alone, as a person's always was.
+
 ### Changed
 
 - **FLUX Video is one row in the picker**: FLUX 3.1 Video, which it opens

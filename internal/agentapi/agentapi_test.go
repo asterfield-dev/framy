@@ -52,7 +52,7 @@ func TestCardAndSummary(t *testing.T) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"id", "short_id", "card_version", "example", "pay", "inputs", "fields", "free"} {
+	for _, k := range []string{"id", "short_id", "card_version", "example", "pay", "inputs", "fields"} {
 		if _, ok := m[k]; !ok {
 			t.Errorf("card JSON lacks %q: %s", k, b)
 		}
@@ -131,16 +131,16 @@ func TestErrorKeepsUnknownKeys(t *testing.T) {
 // has another type or comes in another case.
 func TestErrorSurvivesOddKeys(t *testing.T) {
 	for _, in := range []string{
-		`{"error":"free_limit","message":"m","frees_at":1700000000}`,
-		`{"error":"free_limit","message":"m","min":"1"}`,
-		`{"error":"free_limit","message":"m","FIELD":"f"}`,
+		`{"error":"no_payer","message":"m","max":"1"}`,
+		`{"error":"no_payer","message":"m","min":"1"}`,
+		`{"error":"no_payer","message":"m","FIELD":"f"}`,
 	} {
 		var e Error
 		if err := json.Unmarshal([]byte(in), &e); err != nil {
 			t.Errorf("%s: %v", in, err)
 			continue
 		}
-		if e.Code != "free_limit" || e.Message != "m" || e.Field != "" || e.FreesAt != nil || e.Min != nil || len(e.Extra) != 1 {
+		if e.Code != "no_payer" || e.Message != "m" || e.Field != "" || e.Max != nil || e.Min != nil || len(e.Extra) != 1 {
 			t.Errorf("%s: %+v", in, e)
 		}
 		out, err := json.Marshal(e)

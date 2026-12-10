@@ -349,10 +349,12 @@ const dayEl = (g) => h("section", { class: "lday" }, h("h2", { "data-k": "ld-" +
 const nameOf = (id) => String(id || "").split("/").pop();
 const coverOf = (j) => { const r = outsOf(j)[0]; return r ? r.thumb?.url || (j.kind !== "image" ? "" : r.url || "") : ""; };
 const sigOf = (j) => [j.status, outsOf(j).length, coverOf(j), outsOf(j)[0]?.url ? 1 : 0, j.cost?.label || "", j.error?.class || "", j.retry_at || "", j.prompt].join("|");
-// Where a run stands, or its price once it is done.
+// Where a run stands, or its price once it is done. A past run of the free
+// allowance framy had until 10 December 2026 (j.free) cost the person
+// nothing, and what it cost framy is not theirs: it says no price.
 function said(j) {
   switch (j.status) {
-    case "done": return j.cost?.label || (j.free ? t("bar.free") : j.estimate && j.estimate.kind !== "unknown" ? priceText(j.estimate) : "");
+    case "done": return j.free ? "" : j.cost?.label || (j.estimate && j.estimate.kind !== "unknown" ? priceText(j.estimate) : "");
     case "queued": return t(j.retry_at ? "stage.retry" : "stage.queued");
     case "running": return t("stage.running");
     case "cancelled": return t("stage.cancelled");
@@ -450,8 +452,8 @@ function pressSaid(js) {
   const going = js.find((j) => !isFinal(j.status));
   if (going) return said(going);
   if (!js.some((j) => j.status === "done")) return said(js[0]);
-  const costs = js.map((j) => j.cost).filter((c) => c?.label);
-  return costs.length ? sumOf(costs.map((c) => ({ ...c, kind: "exact" }))).label : js.every((j) => j.free) ? t("bar.free") : "";
+  const costs = js.filter((j) => !j.free).map((j) => j.cost).filter((c) => c?.label);
+  return costs.length ? sumOf(costs.map((c) => ({ ...c, kind: "exact" }))).label : "";
 }
 // A run is read again for new links when its picture does not load, as one
 // read over an hour ago does not. Its new links live 10 minutes at the least,
@@ -740,9 +742,10 @@ function size() {
 }
 addEventListener("resize", () => { if (viewerOpen()) size(); });
 
-// The price of Again is the price now: the same run quoted again, with the files framy keeps by id.
+// The price of Again is the price now: the same run quoted again, with the
+// files framy keeps by id, on the person's key (a past free run's too).
 function itemOf(j) {
-  const ids = (j.inputs || []).filter((f) => f.url).map((f) => f.id), it = { offer: j.offer, pay: j.free ? "free" : "key", settings: j.settings || {}, files: [] };
+  const ids = (j.inputs || []).filter((f) => f.url).map((f) => f.id), it = { offer: j.offer, pay: "key", settings: j.settings || {}, files: [] };
   if (ids.length) it.inputs = ids;
   // A voice again is priced by its text.
   if (j.kind === "speech") it.prompt = j.prompt || "";
@@ -756,12 +759,12 @@ function againBtn(label, cls) {
   const it = itemOf(j), b = B("again", label, () => againNow(it), cls);
   b.dataset.again = "";
   b._it = it;
-  if (!j.free) b.querySelector(".t").append(" · ", priceEl(it));
+  b.querySelector(".t").append(" · ", priceEl(it));
   b.disabled = !ready(it);
   return b;
 }
-// A press again: every frame, at the price of its paid frames now, as framy sums them.
-const pressItems = (p) => p.frames.filter((fm) => fm.pay !== "free").map((fm) => {
+// A press again: every frame, at its price now, as framy sums them.
+const pressItems = (p) => p.frames.map((fm) => {
   const ids = fm.files.map((f) => f.upload).filter(Boolean), it = { offer: fm.offer, pay: "key", settings: fm.settings, files: [] };
   if (ids.length) it.inputs = ids;
   return it;
@@ -796,14 +799,14 @@ function againNow(it) {
   const got = known(it), run = V.run;
   if (!got || S.busy || !run) return;
   const e = got.estimate;
-  run.shown = run.pay === "free" ? null : shownOf(e);
+  run.shown = shownOf(e);
   run.shownLabel = e ? priceText(e) : ""; run.priceLabel = e?.label || "";
   again(run);
 }
 
 async function del() {
   const j = V.j;
-  if (!j || !(await ask({ title: t("view.del_q"), text: t("view.del_text") + (j.free ? " " + t("view.del_free") : ""), yes: t("view.delete") }))) return;
+  if (!j || !(await ask({ title: t("view.del_q"), text: t("view.del_text"), yes: t("view.delete") }))) return;
   try { await removeJob(j.id); }
   catch (e) {
     // storage_unavailable: the files did not go, so the run stays and a second press is safe.
@@ -824,7 +827,7 @@ function fill() {
   nameTab();
   nav();
   const v = view(run, { res: V.i, again: againBtn });
-  const cost = j.cost?.label ? j.cost.label : v.zero ? zeroOf(j.estimate?.label) : j.free ? t("bar.free") : j.estimate && !v.fail ? priceText(j.estimate) : "";
+  const cost = j.free ? "" : j.cost?.label ? j.cost.label : v.zero ? zeroOf(j.estimate?.label) : j.estimate && !v.fail ? priceText(j.estimate) : "";
   const line = h("p", { class: "jline" }, [m ? vname(m) : nameOf(j.model), cost].filter(Boolean).join(" · "));
   const [text, note] = v.why || [];
   const why = text || note ? h("div", { class: "jwhy" }, h("p", {}, text, text && note ? " " : "", note ? h("span", { class: "note" }, note) : null)) : null;

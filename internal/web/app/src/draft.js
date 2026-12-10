@@ -74,7 +74,7 @@ export async function takeDraft() {
   if (!d || d.v !== 1 || !(Date.now() - d.at < FOR)) { sweep(); return -1; }
   if (d.kind === "image" || d.kind === "video") S.kind = d.kind;
   // A model that left the catalog leaves the page's own choice.
-  for (const k of ["image", "video"]) { const id = d.model?.[k]; if (id && C.byId[id] && C.famOf[id]) { S.model[k] = id; if (k === "image") S.pickedImage = true; } }
+  for (const k of ["image", "video"]) { const id = d.model?.[k]; if (id && C.byId[id] && C.famOf[id]) S.model[k] = id; }
   if (d.pay && typeof d.pay === "object") Object.assign(S.pay, d.pay);
   if (d.wanted && typeof d.wanted === "object") Object.assign(S.wanted, d.wanted);
   for (const k of ["image", "video"]) {

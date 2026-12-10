@@ -17,7 +17,7 @@ import { player, fmtClock } from "./player.js";
 import { isGif, gifView, gifButton } from "./gif.js";
 import { voicePlayer, voiceWait, nameOf } from "./voice.js";
 import { openPrefs } from "./prefs.js";
-import { again, quiet, instead, editPrompt, otherModel, cancel, byKey, keyFor, takePrice, drop, pickPart, copyPrompt, continueFrom, fromLastFrame, changePicture, animate, canShare, share, jobsOf, frameRun } from "./run.js";
+import { again, quiet, instead, editPrompt, otherModel, cancel, takePrice, drop, pickPart, copyPrompt, continueFrom, fromLastFrame, changePicture, animate, canShare, share, jobsOf, frameRun } from "./run.js";
 
 // The shape of a run: its ratio, or the photo's for "auto", else square.
 // A voice has no picture: its frame is a wide strip for the player.
@@ -114,8 +114,8 @@ export function stageFrom() { return snap($("#stage"), CELLS); }
 export const runOver = (run) => !!run && (run.phase === "refused" || run.phase === "cancelled" || (run.phase === "job" && jobsOf(run).every((j) => isFinal(j.status))));
 
 /* A result on the stage stays the same element while the stage is drawn
-   again, as it is for a new state of the account (the free counts after a
-   run, the settings opened, the page back from another tab): a video goes on
+   again, as it is for a new state of the account (the keys after a run,
+   the settings opened, the page back from another tab): a video goes on
    where it was, paused, sought or with its sound, and a picture is not loaded
    and shown again. Only what the stage draws now is kept. */
 let kept = new Map(), keeping = new Map();
@@ -171,17 +171,16 @@ function diffDims(P) {
   const differs = (f) => new Set(P.map(f)).size > 1, dims = [];
   if (differs((it) => it.m.id)) dims.push("model");
   if (differs((it) => it.pay)) dims.push("pay");
-  const names = new Set(P.flatMap((it) => (it.pay === "free" ? [] : Object.keys(it.set))));
-  for (const k of names) if (!["aspect_ratio", "size", "frame_images", "voice"].includes(k) && differs((it) => (it.pay === "free" || !(k in it.set) ? "" : String(it.set[k])))) dims.push(k);
+  const names = new Set(P.flatMap((it) => Object.keys(it.set)));
+  for (const k of names) if (!["aspect_ratio", "size", "frame_images", "voice"].includes(k) && differs((it) => (!(k in it.set) ? "" : String(it.set[k])))) dims.push(k);
   return dims;
 }
 function ghostCell(it, dims) {
   const { fr, m, pay, set, i } = it, on = S.scope[S.kind] === fr.id, own = fr.own, f = C.famOf[m.id], lb = frameLabel(m, pay, set);
   const chip = (mine, icon, text) => h("span", { class: "chip" + (mine ? " own" : ""), title: text }, icon, h("span", {}, text));
   const chips = dims.map((k) => (k === "model" ? chip(!!own.model, lg(famLogo(f), f.maker, "s"), vname(m))
-    : k === "pay" ? chip(!!own.pay, pay === "free" ? ic("ticket") : provMark(pay), pay === "free" ? t("pay.free") : PNAME[pay] || pay)
-    : pay === "free" || !(k in set) ? null : chip(k in own.wanted, ic(SICON[k] || "sliders"), show(k, set[k], set)))).filter(Boolean);
-  if (it.short) chips.push(h("span", { class: "chip warn" }, ic("ticket"), h("span", {}, t("fr.short"))));
+    : k === "pay" ? chip(!!own.pay, provMark(pay), PNAME[pay] || pay)
+    : !(k in set) ? null : chip(k in own.wanted, ic(SICON[k] || "sliders"), show(k, set[k], set)))).filter(Boolean);
   // A press sets up that frame: on a phone in the sheet, on a computer in the form beside it.
   const pick = () => (isPhone() ? openTune(fr.id) : setScope(on ? null : fr.id));
   /* The frame holds two buttons side by side, one that picks it and one that
@@ -323,8 +322,7 @@ export function view(run, o = {}) {
     return { fail: true, status: failEl(w.label), why: [w.text], acts: refusalActs(run, w.acts), ht: { fig: w.acts.includes("cut") ? "cut" : REFFIG[w.code] || "bang", still: true } };
   }
   if (run.phase === "cancelled") {
-    const free = run.pay === "free";
-    return { fail: true, status: failEl(t("stage.cancelled")), why: [free ? t("fail.free_back") : ""], zero: !free, acts: againActs(run), ht: { fig: "line", still: true } };
+    return { fail: true, status: failEl(t("stage.cancelled")), why: [""], zero: true, acts: againActs(run), ht: { fig: "line", still: true } };
   }
   const st = j.status;
   if (st === "queued") {
@@ -358,7 +356,7 @@ function caption(box) {
 const zeroOf = (label) => (label || "$0").replace(/\d[\d.,]*/, "0");
 // The figure of each reason a run gave nothing; the rest show a cross.
 const FAILFIG = { moderation: "ban", refused: "ban", faces: "ban", sound: "ban", region: "ban", money: "coin", key: "key", timeout: "clock", draft_expired: "clock", free_daily: "clock", rate_limited: "hush", unavailable: "hush", interrupted: "link", cancelled: "line" };
-const REFFIG = { price_changed: "coin", not_free: "coin", free_limit: "clock", free_closed: "clock", no_connection: "key", connection_invalid: "key", key_in_prompt: "key", sign_in: "key",
+const REFFIG = { price_changed: "coin", no_connection: "key", connection_invalid: "key", key_in_prompt: "key", sign_in: "key",
   init_data_expired: "clock", init_data_invalid: "key",
   network: "link", shutting_down: "link", http_429: "hush", busy: "hush", wrong_inputs: "bang", unknown_input: "bang", unknown_offer: "bang", cannot_continue: "bang",
   not_a_video: "cross", unsupported_type: "cross", unreadable: "cross", frame_too_large: "cross", too_large: "cross", picture_too_large: "cross", storage_unavailable: "cross" };
@@ -389,20 +387,12 @@ export function actRow(items, priced = false) {
 // A square one shows only its icon on a phone, so each says its name.
 export const B =(icon, label, fn, cls = "") => h("button", { type: "button", class: cls || null, "aria-label": cls.startsWith("sq") ? label : null, onclick: fn }, ic(icon), h("span", { class: "t" }, label));
 const againActs = (run) => [B("again", t("act.retry"), () => again(run), "primary"), B("edit", t("act.edit"), () => editPrompt(run))];
-// The run again on the person's key; with no key that works, the way to
-// connect the one it would go on.
-function keyBtn(run) {
-  const p = keyFor(run), m = C.byId[run.model];
-  if (p) return B("key", t("act.bykey", { provider: PNAME[p] }), () => byKey(run), "primary");
-  return m ? keyFix(keyToConnect(m), "primary") : null;
-}
 const againBtn = (run, o, label, cls) => (o.again ? o.again(label, cls) : B("again", label, () => again(run), cls));
 function failActs(run, f, o = {}) {
   const out = [];
   for (const a of f.acts) {
     if (a === "retry") out.push(againBtn(run, o, t("act.retry"), out.length ? "" : "primary"));
     else if (a === "edit") out.push(B("edit", t("act.edit"), () => editPrompt(run), out.length ? "" : "primary"));
-    else if (a === "bykey") out.push(keyBtn(run));
     else if (a === "topup") out.push(topup(f.provider));
     else if (a === "upgrade") out.push(topup(f.provider, "act.upgrade"));
     else if (a === "rekey") out.push(keyFix(f.provider, out.length ? "" : "primary"));
@@ -431,7 +421,6 @@ function refusalActs(run, acts) {
     const first = out.length ? "" : "primary";
     if (a === "takeprice") out.push(B("spark", t("act.takeprice", { p: priceText(run.why.estimate) }), () => takePrice(run), first));
     else if (a === "drop") out.push(B("close", t("cancel"), () => drop(), first));
-    else if (a === "bykey") out.push(keyBtn(run));
     else if (a === "cut") out.push(B("film", t("act.pick_part"), () => pickPart(run), first));
     else if (a === "lastframe") out.push(B("next", t("act.lastframe"), () => fromLastFrame(run.cont), first));
     else if (a === "again") out.push(B("again", t("act.retry"), () => again(run), first));
@@ -552,7 +541,7 @@ function renderPress(st, run) {
   const paidJobs = js.filter((j) => !j.free), zero = (j) => cells.some((c) => c.sub.job === j && c.v.zero);
   const parts = over ? paidJobs.map((j) => (j.cost?.label ? { ...j.cost, kind: "exact" } : zero(j) ? { kind: "exact", usd: 0, max_usd: 0, amount: 0, max_amount: 0, currency: j.estimate?.currency || "USD", label: zeroOf(j.estimate?.label) } : null)) : [];
   const cost = parts.length && parts.every(Boolean) ? sumOf(parts).label
-    : paidJobs.length || run.frames.some((fm) => fm.pay !== "free") ? run.shownLabel : t("bar.free");
+    : run.shownLabel;
   const line = h("p", { class: "jline", "data-k": "j-line" }, [fmtList(models.map((id) => (C.byId[id] ? vname(C.byId[id]) : "")).filter(Boolean), "narrow"), cost].filter(Boolean).join(" · "),
     going && run.net === "poll" ? pollTag() : null);
   const why = failed.length ? h("div", { class: "jwhy", "data-k": "j-why" }, failed.map((c) => h("p", {}, frt("failed", { n: c.i + 1, why: c.v.status?.querySelector("b")?.textContent || "" }, run.kind)))) : null;
@@ -644,8 +633,8 @@ function renderRun(st, run) {
   if (wave) { /* the bars are the voice's wait */ }
   else if (v.ht) halftone(box, v.ht.fig, { ...v.ht, n: run.n, lost: going && !!NETLINE[run.net] });
   else if (v.done) halftone(box, "reveal", { n: run.n });
-  const cost = j?.cost?.label ? j.cost.label : v.zero ? zeroOf(j?.estimate?.label || run.priceLabel)
-    : j?.free || (run.pay === "free" && !v.fail) ? t("bar.free") : run.shownLabel && !v.fail ? run.shownLabel : "";
+  const cost = j?.free ? "" : j?.cost?.label ? j.cost.label : v.zero ? zeroOf(j?.estimate?.label || run.priceLabel)
+    : run.shownLabel && !v.fail ? run.shownLabel : "";
   const line = h("p", { class: "jline", "data-k": "j-line" }, [m ? vname(m) : "", cost].filter(Boolean).join(" · "),
     going && run.net === "poll" ? pollTag() : null);
   const [text, note] = v.why || [];

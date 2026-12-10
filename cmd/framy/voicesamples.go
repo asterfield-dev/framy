@@ -37,10 +37,9 @@ const voiceSamplesUsage = `usage: framy voice-samples <command>
   synthesize --go --key-file PATH [--budget USD]
                               make them on the OpenRouter key in the file and keep
                               them as the samples; only on the owner's go. The key is
-                              never the service's own OPENROUTER_API_KEY, which pays
-                              for the free allowance: it is the owner's, named here
-                              or in FRAMY_SAMPLES_OPENROUTER_KEY_FILE, and without it
-                              the command refuses. Before it spends, it prints the
+                              the owner's, named here or in
+                              FRAMY_SAMPLES_OPENROUTER_KEY_FILE, and without it the
+                              command refuses. Before it spends, it prints the
                               key's last four characters and its limit and usage
 `
 
@@ -127,9 +126,6 @@ func voiceSamples(ctx context.Context, command string, goAhead bool, key string,
 	}
 	d := synthesis{models: models, records: records, sources: syncer.Sources(), log: log, now: time.Now}
 	if goAhead {
-		if err := notTheServicesKey(key, cfg.OpenRouterKey); err != nil {
-			return err
-		}
 		h := &http.Client{Timeout: 2 * time.Minute}
 		ua := "framy/" + version + " (+https://github.com/asterfield-dev/framy)"
 		d.sync = func(ctx context.Context) error { _, err := syncer.Once(ctx); return err }
@@ -146,16 +142,14 @@ func voiceSamples(ctx context.Context, command string, goAhead bool, key string,
 
 // samplesKey is the key the synthesis spends: the file --key-file names, or
 // the one FRAMY_SAMPLES_OPENROUTER_KEY_FILE does. There is no other source,
-// and no default: the service's own key pays for the free allowance. An error
-// never carries the key.
+// and no default. An error never carries the key.
 func samplesKey(flagPath, envPath string) (string, error) {
 	path := flagPath
 	if path == "" {
 		path = envPath
 	}
 	if path == "" {
-		return "", errors.New("--go needs the owner's OpenRouter key: give --key-file PATH or set " + samplesKeyEnv +
-			" (the service's own key pays for the free allowance and is never used)")
+		return "", errors.New("--go needs the owner's OpenRouter key: give --key-file PATH or set " + samplesKeyEnv)
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -166,15 +160,6 @@ func samplesKey(flagPath, envPath string) (string, error) {
 		return "", fmt.Errorf("the key file %s does not hold one OpenRouter key", path)
 	}
 	return key, nil
-}
-
-// notTheServicesKey refuses framy's own key, which pays for the free
-// allowance of every person, should the file named hold it.
-func notTheServicesKey(key, services string) error {
-	if services != "" && key == services {
-		return errors.New("the key is the service's own OPENROUTER_API_KEY, which pays for the free allowance; name the owner's key")
-	}
-	return nil
 }
 
 // synthesis is what the synthesize command works on; sync, keyInfo and synth

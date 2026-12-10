@@ -2,17 +2,14 @@
 package chat
 
 import (
-	"cmp"
 	"context"
 	"errors"
-	"slices"
 	"strings"
 
 	"github.com/asterfield-dev/tg"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/jobs"
 )
 
@@ -62,6 +59,9 @@ func (f *Flow) press(ctx context.Context, cq *tg.CallbackQuery) error {
 	if on == onPreview && cq.Message != nil && fileIDOf(*cq.Message) != "" {
 		on = onPhoto
 	}
+	if run.Free && run.Stage == db.StagePreview && action != actNo {
+		return f.freeGone(ctx, cq, run)
+	}
 	switch {
 	case action == actGenerate:
 		return f.generate(ctx, cq, run)
@@ -87,8 +87,12 @@ func (f *Flow) press(ctx context.Context, cq *tg.CallbackQuery) error {
 		return f.toVideo(ctx, cq, run, on)
 	case action == actImage:
 		return f.toImage(ctx, cq, run, on)
-	case action == actKeyClip, action == actFreeClip:
+	case action == actKeyClip:
 		return f.otherLength(ctx, cq, run, on, action)
+	case action == actFreeClip:
+		// The free 5 s of a clip framy had: the preview's other choices
+		// still stand.
+		return f.cfg.Telegram.AnswerCallbackQueryAlert(ctx, cq.ID, t(run.Lang, "run.free_gone"))
 	case action == actAnimate:
 		return f.animate(ctx, cq, run)
 	case action == actAgain, onTheCard(action):
@@ -218,28 +222,14 @@ func (f *Flow) generate(ctx context.Context, cq *tg.CallbackQuery, run db.ChatRu
 		return f.cfg.Telegram.AnswerCallbackQuery(ctx, cq.ID, "")
 	}
 	err := f.cfg.Queue.Generate(ctx, run.JobID)
-	var (
-		limit   *free.LimitError
-		closed  *free.ClosedError
-		notFree *free.NotFreeError
-	)
 	switch {
 	case errors.Is(err, jobs.ErrNotDraft):
 		// Ten minutes passed, or the job was cancelled: the preview goes.
 		_ = f.cfg.Telegram.AnswerCallbackQueryAlert(ctx, cq.ID, expiredText(run))
 		f.close(ctx, run, db.StagePreview)
 		return nil
-	case errors.As(err, &notFree) && notFree.Now != "":
-		// A free draft made on the free model before it changed: the
-		// allowance runs another now, and the draft cannot go (#64).
-		_ = f.cfg.Telegram.AnswerCallbackQueryAlert(ctx, cq.ID, f.noLongerFreeText(ctx, run, notFree))
-		f.close(ctx, run, db.StagePreview)
-		return nil
-	case errors.As(err, &limit):
-		// The free tier ran out between the preview and the press.
-		return f.cfg.Telegram.AnswerCallbackQueryAlert(ctx, cq.ID, f.limitText(run.Lang, limit))
-	case errors.As(err, &closed):
-		return f.cfg.Telegram.AnswerCallbackQueryAlert(ctx, cq.ID, closedText(run.Lang, catalog.Kind(run.Kind)))
+	case errors.Is(err, jobs.ErrFreeDraft):
+		return f.freeGone(ctx, cq, run)
 	case err != nil:
 		_ = f.cfg.Telegram.AnswerCallbackQuery(ctx, cq.ID, "")
 		return err
@@ -259,16 +249,17 @@ func (f *Flow) generate(ctx context.Context, cq *tg.CallbackQuery, run db.ChatRu
 // for a clip and /img for the rest.
 func expiredText(run db.ChatRun) string { return againText(run, "run.expired") }
 
-// noLongerFreeText says that the draft's model is no longer the free one,
-// names the one in its place, and how to start again, as expiredText does.
-func (f *Flow) noLongerFreeText(ctx context.Context, run db.ChatRun, e *free.NotFreeError) string {
-	name := e.Now
-	if models, err := f.cfg.Store.Catalog(ctx); err == nil {
-		if i := slices.IndexFunc(models, func(m catalog.Model) bool { return m.ID == e.Now }); i >= 0 {
-			name = models[i].Name
-		}
+// freeGone answers a press on the preview of a draft of the free
+// allowance framy had until 10 December 2026: framy pays for no run any
+// more, so the draft cannot go. The press says so and the preview goes, as
+// No would take it; asking again makes a draft on the person's key.
+func (f *Flow) freeGone(ctx context.Context, cq *tg.CallbackQuery, run db.ChatRun) error {
+	_ = f.cfg.Telegram.AnswerCallbackQueryAlert(ctx, cq.ID, t(run.Lang, "run.free_gone"))
+	if err := f.cfg.Queue.Cancel(ctx, run.JobID); err != nil && !errors.Is(err, jobs.ErrRunning) {
+		return err
 	}
-	return againText(run, "run.no_longer_free", "was", cmp.Or(run.Model, e.Was), "now", name)
+	f.close(ctx, run, db.StagePreview)
+	return nil
 }
 
 // againText is the text of key in the words of the way the run began: key
@@ -358,9 +349,8 @@ func (f *Flow) no(ctx context.Context, cq *tg.CallbackQuery, run db.ChatRun) err
 
 // stop is Stop on the loop: see halt. A queued run is simply gone. A run
 // the model had started goes on, so the press's answer is an alert that says
-// what it costs: the person's key pays for it, or it counts toward the free
-// images or videos. The loop leaving the chat would otherwise read as the
-// money or the free run given back.
+// what it costs: the person's key pays for it. The loop leaving the chat
+// would otherwise read as the money given back.
 func (f *Flow) stop(ctx context.Context, cq *tg.CallbackQuery, run db.ChatRun) error {
 	if run.Stage != db.StageGenerating {
 		return f.cfg.Telegram.AnswerCallbackQuery(ctx, cq.ID, "")
@@ -370,22 +360,24 @@ func (f *Flow) stop(ctx context.Context, cq *tg.CallbackQuery, run db.ChatRun) e
 		_ = f.cfg.Telegram.AnswerCallbackQuery(ctx, cq.ID, "")
 		return err
 	}
-	_ = f.cfg.Telegram.AnswerCallbackQueryAlert(ctx, cq.ID, stoppedText(run))
+	if text := stoppedText(run); text != "" {
+		_ = f.cfg.Telegram.AnswerCallbackQueryAlert(ctx, cq.ID, text)
+	} else {
+		_ = f.cfg.Telegram.AnswerCallbackQuery(ctx, cq.ID, "")
+	}
 	return err
 }
 
-// stoppedText is what a run Stop could not call off costs.
+// stoppedText is what a run Stop could not call off costs: the person's
+// key pays for it. A run of the free allowance framy had costs them
+// nothing, and the press says nothing.
 func stoppedText(run db.ChatRun) string {
-	switch {
-	case !run.Free:
-		// The offer's key is <provider>:<model>, as catalog.OfferID writes it.
-		provider, _, _ := strings.Cut(run.OfferID, ":")
-		return t(run.Lang, "run.stopped_key", "provider", catalog.ProviderName(provider))
-	case catalog.Kind(run.Kind) == catalog.Video:
-		return t(run.Lang, "run.stopped_video")
-	default:
-		return t(run.Lang, "run.stopped_image")
+	if run.Free {
+		return ""
 	}
+	// The offer's key is <provider>:<model>, as catalog.OfferID writes it.
+	provider, _, _ := strings.Cut(run.OfferID, ":")
+	return t(run.Lang, "run.stopped_key", "provider", catalog.ProviderName(provider))
 }
 
 // halt cancels a queued job, or lets a running one end in the person's

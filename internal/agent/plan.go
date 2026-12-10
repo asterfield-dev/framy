@@ -16,7 +16,6 @@ import (
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/api"
 	"github.com/asterfield-dev/framy/internal/catalog"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/price"
 	"github.com/asterfield-dev/framy/internal/voices"
@@ -33,17 +32,9 @@ type candidate struct {
 	// for fast, once resolved.
 	m  catalog.Model
 	of catalog.Offer
-	// conn is the person's key at the source; nil for free and for a
-	// source they have not connected.
+	// conn is the person's key at the source; nil for a source they have
+	// not connected.
 	conn *keys.Connection
-	free bool
-	// plan is the offer's free plan, when hasPlan. asKey: the free
-	// allowance does not take the run as asked (not_free), so it is
-	// resolved and priced as a run on a key would be, and its refusal says
-	// why it is not free.
-	plan    free.Plan
-	hasPlan bool
-	asKey   bool
 	// rs is the run on the offer, every field resolved; settings are its
 	// settings less the continuation's, which the site's job path fills
 	// from the job continued.
@@ -71,10 +62,9 @@ func (cd *candidate) healthy() bool {
 }
 
 // connected reports whether the person can pay through the candidate's
-// source: free for anyone signed in, a key that the provider did not
-// refuse.
+// source: a key that the provider did not refuse.
 func (cd *candidate) connected() bool {
-	return cd.free || (cd.conn != nil && cd.conn.Status != keys.Invalid)
+	return cd.conn != nil && cd.conn.Status != keys.Invalid
 }
 
 // planned is a run resolved: the payer chosen and why, or why none can
@@ -86,7 +76,6 @@ type planned struct {
 	// refusal is why the run would be refused now: a refusal about paying,
 	// which the plan carries; cd is the way it would have gone.
 	refusal *refusal
-	usage   *free.Usage
 }
 
 // resolve turns a run in the vocabulary into the composer's run, as POST
@@ -134,18 +123,15 @@ func (a *API) settle(r *http.Request, user int64, c *catalogView, p payer, xs []
 }
 
 // candidates are the ways the run may be paid, as the source asked allows:
-// for auto the free allowance and each offer of the model, connected or
-// not; for a source named, its offer alone; for a continuation, the
+// for auto each offer of the model, connected or not; for a source named, its offer alone; for a continuation, the
 // provider that made the video.
 func (a *API) candidates(c *catalogView, p payer, x *asked) ([]*candidate, *refusal) {
 	m := x.vw.m
 	var out []*candidate
-	add := func(source string, of catalog.Offer, isFree bool) {
-		cd := &candidate{x: x, source: source, m: m, of: of, free: isFree}
-		if !isFree {
-			if conn, ok := p.conns[of.Provider]; ok {
-				cd.conn = &conn
-			}
+	add := func(source string, of catalog.Offer) {
+		cd := &candidate{x: x, source: source, m: m, of: of}
+		if conn, ok := p.conns[of.Provider]; ok {
+			cd.conn = &conn
 		}
 		out = append(out, cd)
 	}
@@ -159,9 +145,6 @@ func (a *API) candidates(c *catalogView, p payer, x *asked) ([]*candidate, *refu
 	}
 	sourcesOf := func() []any {
 		var s []any
-		if x.vw.plan != nil && x.cont == nil {
-			s = append(s, agentapi.PayFree)
-		}
 		for _, o := range offers {
 			s = append(s, o.source)
 		}
@@ -180,18 +163,7 @@ func (a *API) candidates(c *catalogView, p payer, x *asked) ([]*candidate, *refu
 		if i < 0 {
 			return nil, cannotContinue(x.req.Continue.Run, fmt.Sprintf("%s no longer runs %s", catalog.ProviderName(provider), m.ID))
 		}
-		add(provider, offers[i].of, false)
-	case x.pay == agentapi.PayFree:
-		of := offers[0].of
-		for _, o := range offers {
-			if _, ok := free.PlanOf(o.of.ID); ok {
-				of = o.of
-				break
-			}
-		}
-		// An offer of no plan is priced as a key's and refused by the
-		// site's quote, as POST /api/jobs refuses it: not_free.
-		add(agentapi.PayFree, of, true)
+		add(provider, offers[i].of)
 	case x.pay != agentapi.PayAuto:
 		i := slices.IndexFunc(offers, func(o offerView) bool { return o.source == x.pay })
 		if i < 0 {
@@ -200,22 +172,10 @@ func (a *API) candidates(c *catalogView, p payer, x *asked) ([]*candidate, *refu
 			}
 			return nil, badValue("pay", fmt.Sprintf("%s is not offered by %s; pay with %s", m.ID, catalog.ProviderName(x.pay), orWords(sourcesOf())), sourcesOf()...)
 		}
-		add(x.pay, offers[i].of, false)
+		add(x.pay, offers[i].of)
 	default:
-		if x.vw.plan != nil {
-			for _, o := range offers {
-				if o.of.ID == x.vw.plan.Offer {
-					add(agentapi.PayFree, o.of, true)
-				}
-			}
-		}
 		for _, o := range offers {
-			add(o.source, o.of, false)
-		}
-	}
-	for _, cd := range out {
-		if cd.free {
-			cd.plan, cd.hasPlan = free.PlanOf(cd.of.ID)
+			add(o.source, o.of)
 		}
 	}
 	return out, nil
@@ -223,12 +183,11 @@ func (a *API) candidates(c *catalogView, p payer, x *asked) ([]*candidate, *refu
 
 // price resolves each candidate's run on its offer in the composer's order
 // (catalog.Vocabulary.Resolve: the fast mode, the files, the fields, the
-// continuation, the free plan, the frames and the length, the defaults)
-// and prices them all as the site's quote does, in one call: one result
-// first, then, in one more call, each job of n results a count makes. A
-// free variant makes one result a job, as the site's press splits it
-// (internal/api, atOnce). A free run the allowance does not take is
-// resolved and priced as a key's, with not_free as its refusal.
+// continuation, the frames and the length, the defaults) and prices them
+// all as the site's quote does, in one call: one result first, then, in
+// one more call, each job of n results a count makes. A free variant (an
+// OpenRouter :free route, on the person's key) makes one result a job, as
+// the site's press splits it (internal/api, atOnce).
 func (a *API) price(r *http.Request, user int64, c *catalogView, p payer, cands []*candidate) error {
 	var specs []api.RunSpec
 	var who []*candidate
@@ -241,25 +200,14 @@ func (a *API) price(r *http.Request, user int64, c *catalogView, p payer, cands 
 		if x.cont != nil {
 			run.Continues = x.cont.c.ProviderJobID
 		}
-		if cd.free && cd.hasPlan {
-			run.Free = cd.plan
-		}
 		rs, err := resolveOffer(a.cfg.Vocabulary, c.models, cd.m, cd.of, run)
 		var fe *catalog.FieldError
-		if cd.free && errors.As(err, &fe) && fe.Code == catalog.CodeNotFree {
-			cd.refusal, cd.asKey = fromField(fe), true
-			run.Free = nil
-			rs, err = resolveOffer(a.cfg.Vocabulary, c.models, cd.m, cd.of, run)
-		}
 		switch {
 		case errors.As(err, &fe):
 			cd.refusal = fromField(fe)
 			continue
 		case err != nil:
 			return err
-		}
-		if cd.free && !cd.hasPlan {
-			cd.asKey = true
 		}
 		cd.rs, cd.m, cd.of = rs, rs.Model, rs.Offer
 		cd.settings = withoutContinue(rs.Settings)
@@ -331,11 +279,6 @@ func (a *API) price(r *http.Request, user int64, c *catalogView, p payer, cands 
 				cd.est = floorFor(audioEst, cd.x, cd.m)
 			}
 		}
-		if cd.free && cd.refusal == nil && !cd.plan.Unmetered && p.usage != nil {
-			if m := meterOf(*p.usage, cd.m.Kind); m.Left() < cd.x.count {
-				cd.refusal = slotsShort(m, cd.m.Kind, cd.x.count)
-			}
-		}
 	}
 	return nil
 }
@@ -382,10 +325,7 @@ func (x *asked) runFiles(m catalog.Model) []catalog.RunFile {
 // spec is the run on the candidate's offer as the composer would ask for
 // it, with these settings and the files in the order the job takes them.
 func (x *asked) spec(cd *candidate, settings map[string]any) api.RunSpec {
-	// A free run of an offer with no plan goes to the site's quote as
-	// free, which prices it as a key's and refuses it (not_free); one the
-	// plan does not take goes as a key's.
-	s := api.RunSpec{Offer: cd.of.ID, Prompt: x.req.Prompt, Settings: wire(settings), Free: cd.free && (!cd.hasPlan || !cd.asKey)}
+	s := api.RunSpec{Offer: cd.of.ID, Prompt: x.req.Prompt, Settings: wire(settings)}
 	for _, i := range cd.rs.Order {
 		in := x.inputs[i]
 		if in.asset != nil {
@@ -466,44 +406,6 @@ func floorFor(e price.Estimate, x *asked, m catalog.Model) price.Estimate {
 	return e
 }
 
-func meterOf(u free.Usage, kind catalog.Kind) free.Meter {
-	if kind == catalog.Video {
-		return u.Videos
-	}
-	return u.Images
-}
-
-func plural(kind catalog.Kind, n int) string {
-	word := "picture"
-	switch kind {
-	case catalog.Video:
-		word = "video"
-	case catalog.Speech:
-		word = "voice"
-	}
-	if n == 1 {
-		return word
-	}
-	return word + "s"
-}
-
-// slotsShort is free_limit for a run that asks more results than the
-// person has free slots left: each result takes one.
-func slotsShort(m free.Meter, kind catalog.Kind, count int) *refusal {
-	e := newRefusal(http.StatusTooManyRequests, codeFreeLimit,
-		fmt.Sprintf("%d free %s left, and the run asks %d; ask for fewer, or pay with a key", m.Left(), plural(kind, m.Left()), count))
-	e.body.Extra = map[string]json.RawMessage{
-		"kind":           jsonOf(string(kind)),
-		"limit":          jsonOf(m.Limit),
-		"window_seconds": jsonOf(int64(m.Window.Seconds())),
-	}
-	if !m.FreesAt.IsZero() {
-		at := m.FreesAt.UTC()
-		e.body.FreesAt = &at
-	}
-	return e
-}
-
 // wire is settings as the site's request carries them, decoded from JSON:
 // a list is []any and a number float64, so the site's checks read them as
 // they read its own.
@@ -523,7 +425,7 @@ func jsonOf(v any) json.RawMessage {
 // choose picks the payer among the candidates, as docs/agents.md, Paying,
 // says auto does; a source named, or a continuation, has one candidate.
 func (a *API) choose(c *catalogView, x *asked, p payer, cands []*candidate) (*planned, *refusal) {
-	pl := &planned{x: x, usage: p.usage}
+	pl := &planned{x: x}
 	if x.pay != agentapi.PayAuto || x.cont != nil {
 		cd := cands[0]
 		if !cd.fits() {
@@ -536,52 +438,29 @@ func (a *API) choose(c *catalogView, x *asked, p payer, cands []*candidate) (*pl
 		return pl, nil
 	}
 
-	var freeCd *candidate
 	var ready []*candidate
 	for _, cd := range cands {
-		switch {
-		case cd.free:
-			freeCd = cd
-		case cd.connected() && cd.refusal == nil:
+		if cd.connected() && cd.refusal == nil {
 			ready = append(ready, cd)
 		}
 	}
-	if freeCd != nil && freeCd.refusal == nil {
-		pl.cd, pl.why = freeCd, freeWhy(freeCd, x, p.usage)
-		return pl, nil
-	}
 	if len(ready) > 0 {
 		slices.SortStableFunc(ready, byPayer)
-		pl.cd, pl.why = ready[0], keyWhy(ready, freeCd)
+		pl.cd, pl.why = ready[0], keyWhy(ready)
 		return pl, nil
 	}
 
-	// Nothing can pay now. A free slot that comes back is the nearest way;
-	// the keys that could pay once replaced are named beside it.
+	// Nothing can pay now: the keys that could pay once replaced are named
+	// beside the sources that could, once connected or replaced.
 	passed := passedOver(cands)
-	if freeCd != nil && freeCd.refusal != nil && (freeCd.refusal.body.Code == codeFreeLimit || freeCd.refusal.body.Code == codeFreeClosed) {
-		e := *freeCd.refusal
-		if len(passed) > 0 {
-			e.body.Keys = keysOf(passed)
-			e.body.Message += "; a key could pay once you " + orWords(todo(passed))
-		}
-		pl.cd, pl.refusal = freeCd, &e
-		return pl, nil
-	}
-	// The sources that could, once connected or replaced.
 	var could []*candidate
 	for _, cd := range cands {
-		if !cd.free && cd.fits() {
+		if cd.fits() {
 			could = append(could, cd)
 		}
 	}
 	if len(could) == 0 {
-		for _, cd := range cands {
-			if !cd.free {
-				return nil, withSupport(c, p, x, cd.refusal)
-			}
-		}
-		return nil, withSupport(c, p, x, freeCd.refusal)
+		return nil, withSupport(c, p, x, cands[0].refusal)
 	}
 	slices.SortStableFunc(could, byPayer)
 	var sources []string
@@ -593,9 +472,6 @@ func (a *API) choose(c *catalogView, x *asked, p payer, cands []*candidate) (*pl
 	msg := "connect a key for " + orWords(names) + " to run this"
 	if len(passed) > 0 {
 		msg = "no key of yours can pay for this run: " + orWords(todo(could))
-	}
-	if freeCd != nil {
-		msg += "; " + freeNot(freeCd)
 	}
 	e := newRefusal(http.StatusPaymentRequired, agentapi.ErrNoPayer, msg)
 	e.body.Sources, e.body.Keys = sources, keysOf(passed)
@@ -609,7 +485,7 @@ func (a *API) choose(c *catalogView, x *asked, p payer, cands []*candidate) (*pl
 func passedOver(cands []*candidate) []*candidate {
 	var out []*candidate
 	for _, cd := range cands {
-		if !cd.free && cd.conn != nil && cd.fits() && (!cd.connected() || cd.refusal != nil) {
+		if cd.conn != nil && cd.fits() && (!cd.connected() || cd.refusal != nil) {
 			out = append(out, cd)
 		}
 	}
@@ -660,20 +536,8 @@ func byPayer(p, q *candidate) int {
 	return cmp.Compare(sourceRank(p.source), sourceRank(q.source))
 }
 
-// freeWhy says why auto chose the free allowance.
-func freeWhy(cd *candidate, x *asked, u *free.Usage) string {
-	switch {
-	case cd.plan.Unmetered:
-		return "the free allowance covers this run, and this model takes no free slot"
-	case u == nil:
-		return "the free allowance covers this run"
-	}
-	m := meterOf(*u, cd.m.Kind)
-	return fmt.Sprintf("the free allowance covers this run: %d of %d free %s left after it", m.Left()-x.count, m.Limit, plural(cd.m.Kind, m.Limit))
-}
-
 // keyWhy says why auto chose the first of ready.
-func keyWhy(ready []*candidate, freeCd *candidate) string {
+func keyWhy(ready []*candidate) string {
 	best := ready[0]
 	name := catalog.ProviderName(best.source)
 	var s string
@@ -687,27 +551,7 @@ func keyWhy(ready []*candidate, freeCd *candidate) string {
 	default:
 		s = fmt.Sprintf("%s is the cheapest of your keys for this run", name)
 	}
-	if freeCd != nil {
-		s += "; " + freeNot(freeCd)
-	}
 	return s
-}
-
-// freeNot says why the free allowance does not pay.
-func freeNot(cd *candidate) string {
-	if cd.refusal == nil {
-		return "the free allowance would"
-	}
-	switch cd.refusal.body.Code {
-	case codeFreeLimit:
-		return "the free allowance has no slot left for it"
-	case codeFreeClosed:
-		return "the free allowance is closed for now"
-	}
-	if cd.refusal.body.Code == catalog.CodeNotFree && cd.refusal.body.Message != "" {
-		return "the free allowance does not take this run: " + cd.refusal.body.Message
-	}
-	return "the free allowance does not take this run as asked"
 }
 
 // withSupport names, with an unsupported_field of a field the model does
@@ -751,22 +595,7 @@ func (pl *planned) plan(v catalog.Vocabulary) agentapi.Plan {
 	if cd.conn != nil {
 		out.Payer.Last4 = cd.conn.Last4
 	}
-	if cd.free && !cd.asKey {
-		out.Estimate = agentapi.Estimate{Kind: agentapi.EstimateExact, Label: "free"}
-	} else {
-		out.Estimate = estimateOf(cd.est)
-	}
-	if cd.free && cd.hasPlan {
-		if !cd.plan.Unmetered && pl.usage != nil {
-			m := meterOf(*pl.usage, cd.m.Kind)
-			left := max(m.Left()-x.count, 0)
-			out.Payer.FreeLeft, out.Payer.FreeLimit = &left, m.Limit
-			if !m.FreesAt.IsZero() {
-				at := m.FreesAt.UTC()
-				out.Payer.FreesAt = &at
-			}
-		}
-	}
+	out.Estimate = estimateOf(cd.est)
 	if pl.refusal != nil {
 		body := pl.refusal.body
 		out.Refusal = &body

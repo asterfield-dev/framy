@@ -107,7 +107,7 @@ recommend:
   # 5, 2 to 45 s, and edit and extend in the same model on OpenRouter; Wan
   # 3.0 is cheaper only by OpenRouter's 40% off (10 December 2026).
   # FLUX 3.1 Video takes HeyGen Video 1's place, first (owner, 10 December
-  # 2026): HeyGen was first as the free allowance's video, which is gone.
+  # 2026).
   video: [black-forest-labs/flux-3-1-video, bytedance/seedance-2.0-mini, alibaba/happywan]
   video_edit: [black-forest-labs/flux-video-edit, runway/aleph-2, bytedance/seedance-2.5]
   # S3 Pro first, then Gemini 3.8 Flash (not Flash-Lite) and ElevenLabs v4
@@ -423,14 +423,11 @@ models:
       tokens: {output_image: {1K: 1024, 2K: 4096, "*": 1024}}
       input_tokens_per_mp: 1100
 
-  # The free image model and the first suggestion (owner, 1 December 2026,
-  # in place of 2.6 Flash, which was chosen on 26 October): about $0.0102 an
-  # image against $0.0195, so the day's budget pays about twice as many.
-  # internal/free/plan.go (ImageMAI) names it too.
+  # The first suggestion (owner, 1 December 2026, in place of 2.6 Flash,
+  # which was chosen on 26 October): about $0.0102 an image against $0.0195.
   microsoft/mai-image-2.7-flash:
     family: {id: mai, gen: "2.7", tier: flash, label: 2.7 Flash}
     offers: [fal:microsoft/mai-image-2.7/flash]
-    free: true
     price:
       tokens: {output_image: {1K: 1024, 2K: 4096, "*": 1024}}
       input_tokens_per_mp: 1100
@@ -458,11 +455,8 @@ models:
       tokens: {output_image: {"*": 1024}}
       input_tokens_per_mp: 1100
 
-  # The free allowance's model for albums of more than 5 photos, and its
-  # fallback; the blind test confirms it (docs/design.md, Free tier).
   black-forest-labs/flux-3-image-klein:
     family: {id: flux, gen: "3", tier: klein, label: 3 Klein}
-    free: true
 
   # Krea's dearer variants are for style references and moodboards, which
   # framy does not send.
@@ -621,21 +615,15 @@ models:
     family: {id: recraft, gen: "4.1", tier: pro, label: V4.1 Pro, line: base, format: raster}
   recraft/recraft-v4.1-flash:
     family: {id: recraft, gen: "4.1", tier: flash, label: V4.1 Flash, line: base, format: raster}
-  # An image from words on the free tier (owner, 16 November 2026): its
-  # ":free" variant at OpenRouter costs nothing and takes no slot of the
-  # person's (free.ImageWords). The variant left OpenRouter on 28 November
-  # 2026 (its expiration_date) and has not come back by 4 December 2026:
-  # no ":free" id is in the image list, and the ":free" ids of V4.1 Flash,
-  # V4.1 Flash V2 and V2 are pages with no endpoint. While it is gone the
-  # catalog has no free route, so the plan is not listed and words go to
-  # MAI as before. free: true stays so the plan wakes up by itself if
-  # OpenRouter lists a ":free" again. Paid price: $0.007 (OpenRouter and
+  # Its ":free" variant at OpenRouter left on 28 November 2026 (its
+  # expiration_date) and has not come back by 4 December 2026: no ":free"
+  # id is in the image list. Should it come back, a run on the person's
+  # key that it takes goes there. Paid price: $0.007 (OpenRouter and
   # Recraft, 4 December 2026). Words alone: neither variant takes a photo.
   recraft/recraft-v4.1-flash-v2:
     offers: [fal:recraft/v4.1/flash/v2]
     # 4.1.1: an update of V4.1 Flash, which it outdates.
     family: {id: recraft, gen: "4.1.1", tier: flash, label: V4.1 Flash V2, line: base, format: raster}
-    free: true
   recraft/recraft-v4.1-pro-vector:
     offers: [fal:fal-ai/recraft/v4.1/pro/vector]
     family: {id: recraft, gen: "4.1", tier: pro, label: V4.1 Pro Vector, line: base, format: vector}
@@ -937,19 +925,15 @@ models:
       video_clip: {min_seconds: 2, max_seconds: 15, total_seconds: 15, max_mb: 50}
       audio_clip: {min_seconds: 2, max_seconds: 15, total_seconds: 15, max_mb: 15}
 
-  # The free videos, a proposal until the blind test: HeyGen, and Grok Lite
-  # as the cheaper one from another vendor.
   x-ai/grok-imagine-video-1.5-lite:
     family: {id: grok-video, gen: "1.5", tier: lite, label: 1.5 Lite}
     offers: [xai:grok-imagine-video-1.5-lite, fal:xai/grok-imagine-video/v1.5/lite]
     featured: true
-    free: true
 
   # Reference videos guide motion and style; HeyGen does not edit them.
   heygen/heygen-video-1:
     offers: [fal:heygen/heygen-video]
     featured: true
-    free: true
     # OpenRouter's page: "Reference Image Input (after first 2)", and the
     # long_* SKUs are "Video Output (over 15 s)", marked as left out of the
     # discount. As of 4 December 2026 OpenRouter's 50% off has ended (the
@@ -1057,15 +1041,13 @@ models:
 
   # Keeps the source's length, aspect ratio and sound; above 720p the source
   # is scaled down to 720p.
-  # The free video edit, a clip up to 5 s (owner, 27 October 2026).
   # BFL's tools join the FLUX Video row (owner, 10 December 2026). Video
   # Edit is a model of its own, not FLUX 3.1: $0.03 a second of the clip,
   # where 3.1 with a video reference lists $0.11 to $0.13 (OpenRouter,
-  # 10 December 2026), and it is the free allowance's edit of a clip.
+  # 10 December 2026).
   black-forest-labs/flux-video-edit:
     family: {id: flux-video, gen: "1", tier: std, label: Edit, tool: edit}
     featured: true
-    free: true
     source_video: {required: true, min_seconds: 0.7, max_seconds: 15, max_mib: 50, keeps_length: true}
 
   # BFL's flagship video, here for its note. It continues a clip at BFL

@@ -62,8 +62,7 @@ type fakeRuns struct {
 	// planRefusal is why every plan would be refused now.
 	planRefusal *agentapi.Error
 	// payerForMany pays the plan of a run of several results, where one
-	// result is paid by the payer: the free allowance with fewer slots
-	// than results.
+	// result is paid by the payer and several by another.
 	payerForMany *agentapi.Payer
 	// manyDiscount takes this share off each result of a run of several, as
 	// a card that prices a count differently does.
@@ -376,7 +375,7 @@ func unseen(plan agentapi.Plan, shown *agentapi.Shown) *agentapi.Error {
 	if shown != nil && (shown.Source != plan.Payer.Source || shown.Offer != plan.Payer.Offer || shown.Last4 != plan.Payer.Last4) {
 		return &agentapi.Error{Code: agentapi.ErrPayerChanged, Message: "the run would now be paid by " + plan.Payer.Source, Plan: &plan}
 	}
-	if plan.Payer.Source == agentapi.PayFree || plan.Estimate.Kind == agentapi.EstimateUnknown {
+	if plan.Estimate.Kind == agentapi.EstimateUnknown {
 		return nil
 	}
 	if shown == nil || (plan.Estimate.Shown > shown.USD && usd(plan.Estimate.Shown) != usd(shown.USD)) {

@@ -33,7 +33,7 @@ var Keys = []Key{
 	{
 		Name: "pay", Default: agentapi.PayAuto,
 		Meaning: "who pays for a run that names no --pay",
-		Allowed: []string{agentapi.PayAuto, agentapi.PayFree, agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayAlibaba, agentapi.PayElevenLabs, agentapi.PayFal},
+		Allowed: []string{agentapi.PayAuto, agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayAlibaba, agentapi.PayElevenLabs, agentapi.PayFal},
 	},
 	{
 		Name: "out", Default: "./framy-out",
@@ -98,7 +98,12 @@ func (k Key) Normalize(v string) (string, error) {
 				return a, nil
 			}
 		}
-		return "", &ValueError{Key: k, Value: v, Problem: "it takes " + strings.Join(k.Allowed, ", ")}
+		problem := "it takes " + strings.Join(k.Allowed, ", ")
+		if k.Name == "pay" && strings.EqualFold(v, agentapi.PayFreeGone) {
+			// The free allowance framy had until 10 December 2026.
+			problem = "framy has no free allowance any more, every run goes on your own key; " + problem
+		}
+		return "", &ValueError{Key: k, Value: v, Problem: problem}
 	case k.Integer:
 		n, err := strconv.Atoi(v)
 		if err != nil || n < k.Min || n > k.Max {

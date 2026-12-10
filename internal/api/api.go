@@ -41,7 +41,6 @@ import (
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/chat"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
 	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/jobs"
@@ -134,14 +133,6 @@ type Store interface {
 	TypicalSeconds(ctx context.Context) (map[string]int, error)
 }
 
-// Allowance is the free allowance: *free.Allowance. Usage reads a person's
-// meters; Check answers what the queue's admission would answer now,
-// without taking a slot.
-type Allowance interface {
-	Usage(ctx context.Context, userID int64) (free.Usage, error)
-	Check(ctx context.Context, a jobs.Admission) error
-}
-
 // Uploads keeps a photo: *storage.Store. gate is passed once the photo's
 // bytes are all in, before it is converted.
 type Uploads interface {
@@ -205,10 +196,6 @@ type Config struct {
 	Sharing Sharing
 	// Keys is nil without a KEK file, which is no connection for anyone.
 	Keys Connections
-	// Allowance is nil in tests that leave the free allowance out: /api/me
-	// then says nothing of it, and a quote does not say whether a free run
-	// would go.
-	Allowance Allowance
 	// Person names the signed-in person behind a request. No person: ok is
 	// false. err is a lookup that failed, which is not nobody: the person is
 	// told to try again, not to sign in. It is asked on every request, so it
@@ -439,9 +426,7 @@ const (
 	codeUnknownInput      = "unknown_input"
 	codeWrongInputs       = "wrong_inputs"
 	codeUnknownSetting    = "unknown_setting"
-	codeNotFree           = "not_free"
-	codeFreeLimit         = "free_limit"
-	codeFreeClosed        = "free_closed"
+	codeFreeGone          = "free_gone" // a run names the free allowance framy had until 10 December 2026
 	codeNoConnection      = "no_connection"
 	codeConnectionInvalid = "connection_invalid"
 	codeTooManyStreams    = "too_many_streams"

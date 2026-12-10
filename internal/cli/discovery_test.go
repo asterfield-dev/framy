@@ -55,17 +55,13 @@ func TestModels(t *testing.T) {
 
 	// Signed in, each line says whether the person can pay.
 	h.saveToken(h.f.srv.URL, h.f.token, 0o600)
-	h.run("models", "--kind", "video", "--can", "start, end", "--max-usd", "$1", "--free=false", "--sort", "name").data(t, &ms)
+	h.run("models", "--kind", "video", "--can", "start, end", "--max-usd", "$1", "--sort", "name").data(t, &ms)
 	last := h.f.cat.modelQueries[len(h.f.cat.modelQueries)-1]
 	if last != "can=start%2Cend&kind=video&max_usd=1&sort=name" {
 		t.Errorf("query %q", last)
 	}
 	if len(ms.Models) != 1 || ms.Models[0].ShortID != "wan-3.0" || ms.Models[0].Payable == nil || !*ms.Models[0].Payable {
 		t.Errorf("filtered %+v", ms.Models)
-	}
-	h.run("models", "--free").data(t, &ms)
-	if len(ms.Models) != 1 || !ms.Models[0].Free {
-		t.Errorf("free %+v", ms.Models)
 	}
 	// The language goes to the server as it is given; the server reads it.
 	h.run("pick", "--kind", "video", "--language", "pt-BR").data(t, &pickOut{})
@@ -101,7 +97,7 @@ func TestModels(t *testing.T) {
 	}
 	for _, want := range []string{
 		row("gpt-image-2.6-flare", "image", "about $0.044", "~40 s", "payable now, suggested"),
-		row("gemini-nano-banana-2.1", "image", "about $0.034", "-", "on the free allowance, payable now"),
+		row("gemini-nano-banana-2.1", "image", "about $0.034", "-", "payable now"),
 		row("wan-3.0", "video", "$0.50", "~2 min", "payable now"),
 		row("seedance-2.5", "video", "$1.17", "~60 s", "not payable now, suggested"),
 		row("veo-2", "video", "price unknown", "-", "payable now, outdated by google/veo-3.1, deprecated, shuts down 2026-12-20"),
@@ -184,7 +180,6 @@ func TestModelCard(t *testing.T) {
 	}
 	r = h.run("model", "gemini-nano-banana-2.1")
 	for _, want := range []string{
-		"  free    the free allowance; locks --res 1K",
 		"  gemini  not connected",
 		"  --ref  video  up to 1; up to 60 s each; up to 50 MB each; only with --pay gemini",
 		"  --input-detail  low, max\n      when not set, framy sends nothing and the provider decides; only with --pay gemini",
@@ -256,14 +251,13 @@ func TestPick(t *testing.T) {
 	if !strings.Contains(e["message"].(string), "write --fast=false") || e["field"] != "fast" {
 		t.Errorf("stray false: %v", e)
 	}
-	e = h.run("models", "--free", "false").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
-	if !strings.Contains(e["message"].(string), "write --free=false") || e["field"] != "free" {
-		t.Errorf("stray false: %v", e)
-	}
-	// Among the payable images the suggested one leads; the free one next.
+	// A flag framy no longer has is a usage error: --free asked for the
+	// models of the free allowance framy had until 10 December 2026.
+	h.run("models", "--free").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
+	// Among the payable images the suggested one leads; the cheapest next.
 	h.run("pick", "--kind", "image").data(t, &p)
 	if p.Picks[0].ShortID != "gpt-image-2.6-flare" || p.Picks[1].ShortID != "gemini-nano-banana-2.1" ||
-		!strings.Contains(p.Picks[1].Reason, "cheapest that fits; on the free allowance") {
+		!strings.Contains(p.Picks[1].Reason, "cheapest that fits") {
 		t.Errorf("images: %+v", p.Picks)
 	}
 	h.run("pick", "--can", "start", "--max-usd", "0.6").data(t, &p)
@@ -294,53 +288,37 @@ func TestPick(t *testing.T) {
 	}
 }
 
-// The cheapest model a key pays for keeps a place among the picks, the
-// last one, even behind more suggestions and free models than --limit
-// shows; a model of the free allowance says what keeps a run on it.
-func TestPickKeepsTheCheapestOnAKey(t *testing.T) {
+// The cheapest current model keeps a place among the picks, the last one,
+// even behind more suggestions than --limit shows.
+func TestPickKeepsTheCheapestCurrent(t *testing.T) {
 	yes := true
-	line := func(id string, usd float64, free, suggested bool, fields, freeFields []string) agentapi.ModelSummary {
+	line := func(id string, usd float64, suggested bool) agentapi.ModelSummary {
 		e := &agentapi.Estimate{Kind: agentapi.EstimateExact, USD: usd, MaxUSD: usd, Shown: usd, Label: fmt.Sprintf("$%.2f", usd)}
-		if free {
-			e = &agentapi.Estimate{Kind: agentapi.EstimateExact, Label: "free"}
-		}
 		return agentapi.ModelSummary{
-			ModelInfo: agentapi.ModelInfo{ID: "m/" + id, ShortID: id, Kind: "video", Price: e, Free: free, Payable: &yes, Suggested: suggested},
-			Roles:     []string{"start"}, FieldNames: fields, FreeFields: freeFields,
+			ModelInfo: agentapi.ModelInfo{ID: "m/" + id, ShortID: id, Kind: "video", Price: e, Payable: &yes, Suggested: suggested},
+			Roles:     []string{"start"},
 		}
 	}
 	models := []agentapi.ModelSummary{
-		line("a", 0.30, false, true, nil, nil),
-		line("b", 0.39, false, true, nil, nil),
-		line("free", 0, true, false, []string{"aspect", "res"}, nil),
-		line("open", 0, true, false, []string{"aspect", "res", "seed"}, []string{"aspect"}),
-		line("all", 0, true, false, []string{"aspect"}, []string{"aspect"}),
-		line("cheap", 0.05, false, false, nil, nil),
+		line("a", 0.30, true),
+		line("b", 0.39, true),
+		line("c", 0.40, true),
+		line("d", 0.45, true),
+		line("e", 0.50, true),
+		line("cheap", 0.05, false),
 	}
 	p := pick(models, false, 5)
 	if len(p.Picks) != 5 || p.Fit != 6 || p.Picks[4].ShortID != "cheap" {
 		t.Fatalf("picks %+v", p.Picks)
 	}
-	if p.Picks[4].Reason != "cheapest that fits on a key; payable now" {
+	if p.Picks[4].Reason != "cheapest that fits; payable now" {
 		t.Errorf("cheap: %q", p.Picks[4].Reason)
 	}
-	reasons := map[string]string{}
-	for _, l := range pick(models, false, 6).Picks {
-		reasons[l.ShortID] = l.Reason
-	}
-	for id, want := range map[string]string{
-		"free": "on the free allowance if no field is set",
-		"open": "on the free allowance unless --res or --seed is set",
-		"all":  "on the free allowance; payable now",
-	} {
-		if !strings.Contains(reasons[id], want) {
-			t.Errorf("%s: %q lacks %q", id, reasons[id], want)
-		}
-	}
 	// An outdated model, cheaper still, does not take the place.
-	old := line("old", 0.01, false, false, nil, nil)
+	old := line("old", 0.01, false)
 	old.Outdated = "m/cheap"
-	if p := pick(append(slices.Clone(models), old), false, 5); p.Picks[4].ShortID != "cheap" {
+	p = pick(append(slices.Clone(models), old), false, 5)
+	if p.Picks[4].ShortID != "cheap" || p.Picks[4].Reason != "cheapest current that fits; payable now" {
 		t.Errorf("outdated: %+v", p.Picks)
 	}
 	// Shown anyway, it keeps its place; with --limit 1 the first stays.
