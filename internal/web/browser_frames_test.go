@@ -45,7 +45,7 @@ func TestBrowserFramesGrounded(t *testing.T) {
 	document.querySelector("#stage .addf").click(); await wait(500);
 	document.querySelector("#stage .addf").click(); await wait(500);
 	cells()[1].click(); await wait(500);
-	await pickModel("Nano Banana 2.1");
+	await pickModel("Nano Banana 3");
 	document.querySelector("#stage .scopetip button").click(); await wait(500);
 	for (let i = 0; i < 30 && /…/.test(document.querySelector("#bar").textContent); i++) await wait(100);
 	const s = await press("frames:grounded,done", () => document.querySelectorAll("#stage .jbox.cell.done img").length === 3);
@@ -76,7 +76,7 @@ func TestBrowserFrames(t *testing.T) {
 	const pressed = cells().map((c) => hit(c)?.getAttribute("aria-pressed")).join(","), labels = cells().map((c) => hit(c)?.getAttribute("aria-label")).join(",");
 	const inside = nested();
 	const tip = document.querySelector("#stage .scopetip")?.textContent || "";
-	await pickModel("Nano Banana 2.1");
+	await pickModel("Nano Banana 3");
 	const own = document.querySelector("#how .ownmark")?.textContent || "";
 	const chips = cells().map((c) => !!c.querySelector(".chip.own")).join(",");
 	document.querySelector("#stage .scopetip button").click(); await wait(500);
@@ -91,7 +91,7 @@ func TestBrowserFrames(t *testing.T) {
 	return { n, pressed, labels, inside, said, toggled: toggled.join(","), tip, own, chips, note: document.querySelector("#stage .fnote")?.textContent || "", bar: document.querySelector("#bar").textContent,
 	  scoped: !!document.querySelector("#stage .scopetip") };`)
 	if s["n"] != float64(3) || s["pressed"] != "false,true,false" || s["labels"] != "Frame 1,Frame 2,Frame 3" || s["inside"] != float64(0) ||
-		!strings.Contains(s["said"].(string), "Nano Banana 2.1") || s["toggled"] != "true,false" || !strings.HasPrefix(s["tip"].(string), "Setting up frame 2") ||
+		!strings.Contains(s["said"].(string), "Nano Banana 3") || s["toggled"] != "true,false" || !strings.HasPrefix(s["tip"].(string), "Setting up frame 2") ||
 		s["own"] != "only frame 2" || s["chips"] != "false,true,false" || !strings.HasPrefix(s["note"].(string), "Frames with their own settings: 2.") ||
 		s["scoped"] != false || !strings.Contains(s["bar"].(string), "$") {
 		t.Errorf("setting up: %v", s)
@@ -114,7 +114,7 @@ func TestBrowserFrames(t *testing.T) {
 	return out;`)
 	if s["timeout"] == true || s["nums"] != "1,3" || s["models"] != float64(2) || s["tiles"] != float64(2) ||
 		s["opens"] != "Result 1,Result 3" || s["saves"] != float64(2) || s["inside"] != float64(0) || s["full"] != "2 of 2" ||
-		s["why"] != "Frame 2: Refused by the rules." || s["line"] != "MAI-Image 2.7 Flash, Nano Banana 2.1 · $0.08" ||
+		s["why"] != "Frame 2: Refused by the rules." || s["line"] != "MAI-Image 2.7 Flash, Nano Banana 3 · $0.08" ||
 		!strings.HasPrefix(fmt.Sprint(s["acts"]), "[Download all Again Edit the prompt") {
 		t.Errorf("press: %v", s)
 	}
