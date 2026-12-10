@@ -33,9 +33,8 @@ export const keyOf = (it) => JSON.stringify([it.offer, it.pay || "", priceSettin
 export const known = (it) => recall(cache, keyOf(it));
 // What a run on a key costs: its own answer, else that of the same run with no
 // payer named, which the prices beside a choice ask for. The server prices the
-// two alike (only the free allowance changes a price), so the price of the
-// tile just picked shows on the bar at once; what may refuse the run on the
-// key comes with its own answer.
+// two alike, so the price of the tile just picked shows on the bar at once;
+// what may refuse the run on the key comes with its own answer.
 export const priced = (it) => known(it) || (it.pay === "key" ? known({ ...it, pay: "" }) : undefined);
 export const onPrices = (fn) => listeners.add(fn);
 export const clearPrices = () => { cache.clear(); totals.clear(); failed.clear(); failedT.clear(); };
@@ -171,8 +170,8 @@ function paint(el, got, o = el._o || {}) {
 }
 export const busy = () => inflight > 0 || waiting.size > 0;
 
-/* The price of a press of several frames: the server sums the frames that are
-   not free ("batch": true) and says which of them go as one job. */
+/* The price of a press of several frames: the server sums its frames
+   ("batch": true) and says which of them go as one job. */
 const totals = new Map(); // key -> {total, jobs}
 const askedT = new Set();
 const failedT = new Map(); // key -> {n, at}, as failed

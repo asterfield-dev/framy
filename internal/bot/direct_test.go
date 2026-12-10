@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -15,48 +14,27 @@ import (
 	"github.com/asterfield-dev/tg"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/keys"
 )
 
 const testSite = "https://framy.example"
 
-type fakeAllowance struct {
-	usage free.Usage
-	err   error
+type fakeConnections struct {
+	list []keys.Connection
+	err  error
 	// block waits for the read's deadline, as a stuck database would.
 	block bool
 	calls atomic.Int32
 }
 
-func (f *fakeAllowance) Usage(ctx context.Context, _ int64) (free.Usage, error) {
+func (f *fakeConnections) List(ctx context.Context, _ int64) ([]keys.Connection, error) {
 	f.calls.Add(1)
 	if f.block {
 		<-ctx.Done()
-		return free.Usage{}, ctx.Err()
+		return nil, ctx.Err()
 	}
-	return f.usage, f.err
-}
-
-type fakeConnections struct {
-	list  []keys.Connection
-	err   error
-	calls atomic.Int32
-}
-
-func (f *fakeConnections) List(context.Context, int64) ([]keys.Connection, error) {
-	f.calls.Add(1)
 	return f.list, f.err
-}
-
-// fourOfFive is a person with one free image used in the last 24 hours and the
-// week's video not used.
-func fourOfFive() *fakeAllowance {
-	return &fakeAllowance{usage: free.Usage{
-		Images: free.Meter{Used: 1, Limit: free.ImagesPerWindow, Window: free.ImageWindow},
-		Videos: free.Meter{Used: 0, Limit: free.VideosPerWindow, Window: free.VideoWindow},
-	}}
 }
 
 func connection(provider string, status keys.Status) keys.Connection {
@@ -86,16 +64,14 @@ func TestDirectHomeSaysWhatIsLeftWhatIsConnectedAndWhatPricesAreIn(t *testing.T)
 		connection(catalog.OpenAI, keys.NoCredits),
 		connection(catalog.OpenRouter, keys.Verified),
 	}}
-	b, _, client := newBotWith(WithAllowance(fourOfFive()), WithConnections(conns), WithSiteURL(testSite))
+	b, _, client := newBotWith(WithConnections(conns), WithSiteURL(testSite))
 	if err := b.onMessage(context.Background(), message(dmChat, 7, "/start")); err != nil {
 		t.Fatal(err)
 	}
 	got := client.last()
 	want := "<b>framy</b>\n" +
 		"<i>Images and videos at the provider’s price.</i>\n\n" +
-		"<blockquote>Free images · 4 of 5 left in any 24 hours\n" +
-		"Free videos · 1 of 1 left in any 7 days\n" +
-		"Your keys · OpenRouter, OpenAI (out of credits), AI Studio\n" +
+		"<blockquote>Your keys · OpenRouter, OpenAI (out of credits), AI Studio\n" +
 		"Language · English\n" +
 		"Currency · USD\n" +
 		"Send a description for a new image or video. To change a photo or a video, send it with a caption. Nothing runs until you press Create.</blockquote>"
@@ -139,32 +115,6 @@ func TestStartAtAKeyOpensTheSettingsThere(t *testing.T) {
 		first := got.markup.InlineKeyboard[0]
 		if len(first) != 1 || first[0].WebApp == nil || first[0].WebApp.URL != tc.url || first[0].Text != tc.text || first[0].Style != tg.StylePrimary {
 			t.Errorf("%s: first row = %+v", tc.payload, first)
-		}
-	}
-}
-
-// What the strings say about the windows is written in each language; the
-// numbers come from the allowance, the words must follow the constants.
-// The bot's description and Help write the counts in words too ("Five
-// images"). The windows roll, so the bot and the site both name them in
-// hours and days ("in any 24 hours"), never as "a day", which reads as a
-// calendar day that starts again at midnight.
-func TestHomeStringsNameTheWindowsOfTheAllowance(t *testing.T) {
-	if free.ImageWindow != 24*time.Hour || free.VideoWindow != 7*24*time.Hour {
-		t.Fatal("the allowance's windows changed: update home.free_images_left, home.free_videos_left, web.free.per_day, web.free.per_week, web.prefs.left_day, web.prefs.left_week, bot.description and help.body in every language")
-	}
-	if free.ImagesPerWindow != 5 || free.VideosPerWindow != 1 {
-		t.Fatal("the allowance's counts changed: update bot.description and help.body in every language")
-	}
-	hours, days := strconv.Itoa(int(free.ImageWindow.Hours())), strconv.Itoa(int(free.VideoWindow.Hours()/24))
-	for _, code := range i18n.Codes() {
-		for key, n := range map[string]string{
-			"home.free_images_left": hours, "web.free.per_day": hours, "web.prefs.left_day": hours,
-			"home.free_videos_left": days, "web.free.per_week": days, "web.prefs.left_week": days,
-		} {
-			if !strings.Contains(i18n.T(code, key), n) {
-				t.Errorf("%s [%s] does not name the window as %s: %q", key, code, n, i18n.T(code, key))
-			}
 		}
 	}
 }
@@ -215,10 +165,9 @@ func TestOnlyAnHTTPSSiteMakesAButton(t *testing.T) {
 
 func TestAReadThatFailsLeavesItsLineOutAndThePanelStillAnswers(t *testing.T) {
 	var logs bytes.Buffer
-	allowance := &fakeAllowance{err: errors.New("allowance down")}
 	conns := &fakeConnections{err: errors.New("connections down")}
 	b, store, client := buildBot(slog.New(slog.NewTextHandler(&logs, nil)),
-		WithAllowance(allowance), WithConnections(conns), WithSiteURL(testSite))
+		WithConnections(conns), WithSiteURL(testSite))
 	store.currencyErr = errors.New("currency down")
 	if err := b.onMessage(context.Background(), message(dmChat, 7, "/start")); err != nil {
 		t.Fatal(err)
@@ -227,7 +176,7 @@ func TestAReadThatFailsLeavesItsLineOutAndThePanelStillAnswers(t *testing.T) {
 	if got.method != "sendMessage" {
 		t.Fatalf("sent %+v", got)
 	}
-	for _, gone := range []string{"Free images", "Free videos", "Your keys", "Currency"} {
+	for _, gone := range []string{"Your keys", "Currency"} {
 		if strings.Contains(got.text, gone) {
 			t.Errorf("%q stayed after its read failed: %s", gone, got.text)
 		}
@@ -235,27 +184,27 @@ func TestAReadThatFailsLeavesItsLineOutAndThePanelStillAnswers(t *testing.T) {
 	if !strings.Contains(got.text, "Language · English") || len(webAppButtons(got.markup)) != 1 {
 		t.Fatalf("the rest of the panel is gone: %+v", got)
 	}
-	for _, what := range []string{"allowance down", "connections down", "currency down"} {
+	for _, what := range []string{"connections down", "currency down"} {
 		if !strings.Contains(logs.String(), what) {
 			t.Errorf("%q was not logged", what)
 		}
 	}
 
 	// One failing read does not take the others with it.
-	allowance.err = nil
-	allowance.usage = fourOfFive().usage
+	conns.err = nil
+	conns.list = []keys.Connection{connection(catalog.OpenAI, keys.Valid)}
 	if err := b.onMessage(context.Background(), message(dmChat, 7, "/start")); err != nil {
 		t.Fatal(err)
 	}
-	if text := client.last().text; !strings.Contains(text, "Free images · 4 of 5 left") || strings.Contains(text, "Your keys") {
-		t.Fatalf("after the allowance came back: %s", text)
+	if text := client.last().text; !strings.Contains(text, "Your keys · OpenAI") || strings.Contains(text, "Currency") {
+		t.Fatalf("after the connections came back: %s", text)
 	}
 }
 
 // A database that does not answer must not hold /start back.
 func TestASlowReadIsGivenUpOn(t *testing.T) {
-	allowance := &fakeAllowance{block: true}
-	b, _, client := newBotWith(WithAllowance(allowance), WithSiteURL(testSite))
+	conns := &fakeConnections{block: true}
+	b, _, client := newBotWith(WithConnections(conns), WithSiteURL(testSite))
 	b.readTimeout = 50 * time.Millisecond
 	started := time.Now()
 	if err := b.onMessage(context.Background(), message(dmChat, 7, "/start")); err != nil {
@@ -265,7 +214,7 @@ func TestASlowReadIsGivenUpOn(t *testing.T) {
 		t.Fatalf("/start took %s", took)
 	}
 	got := client.last()
-	if got.method != "sendMessage" || strings.Contains(got.text, "Free images") || len(webAppButtons(got.markup)) != 1 {
+	if got.method != "sendMessage" || strings.Contains(got.text, "Your keys") || len(webAppButtons(got.markup)) != 1 {
 		t.Fatalf("sent %+v", got)
 	}
 }
@@ -359,9 +308,9 @@ func TestTheLanguageLineHasNoFlag(t *testing.T) {
 
 // Nothing about a person is shown in a group, and Telegram refuses a web_app
 // button there.
-func TestAGroupPanelHasNoAllowanceNoConnectionsAndNoWebAppButton(t *testing.T) {
-	allowance, conns := fourOfFive(), &fakeConnections{list: []keys.Connection{connection(catalog.OpenAI, keys.Valid)}}
-	b, _, client := newBotWith(WithAllowance(allowance), WithConnections(conns), WithSiteURL(testSite))
+func TestAGroupPanelHasNoConnectionsAndNoWebAppButton(t *testing.T) {
+	conns := &fakeConnections{list: []keys.Connection{connection(catalog.OpenAI, keys.Valid)}}
+	b, _, client := newBotWith(WithConnections(conns), WithSiteURL(testSite))
 	plain, _, plainClient := newBotWith()
 	ctx := context.Background()
 
@@ -385,31 +334,31 @@ func TestAGroupPanelHasNoAllowanceNoConnectionsAndNoWebAppButton(t *testing.T) {
 	if err := b.onCallback(ctx, callback(groupChat, 7, 7, actHome, 99)); err != nil {
 		t.Fatal(err)
 	}
-	if got := client.last(); got.method != "editEphemeral" || len(webAppButtons(got.markup)) != 0 || strings.Contains(got.text, "Free") {
+	if got := client.last(); got.method != "editEphemeral" || len(webAppButtons(got.markup)) != 0 || strings.Contains(got.text, "Your keys") {
 		t.Fatalf("home in a group = %+v", got)
 	}
-	if allowance.calls.Load() != 0 || conns.calls.Load() != 0 {
-		t.Fatal("a person's allowance or connections were read for a group")
+	if conns.calls.Load() != 0 {
+		t.Fatal("a person's connections were read for a group")
 	}
 }
 
 // Back from a tab redraws the home panel with the person's facts, read anew.
 func TestBackToTheDirectHomeReadsAgain(t *testing.T) {
-	allowance := fourOfFive()
-	b, _, client := newBotWith(WithAllowance(allowance), WithSiteURL(testSite))
+	conns := &fakeConnections{}
+	b, _, client := newBotWith(WithConnections(conns), WithSiteURL(testSite))
 	ctx := context.Background()
 	if err := b.onCallback(ctx, callback(dmChat, 7, 7, actHelp, 0)); err != nil {
 		t.Fatal(err)
 	}
-	if allowance.calls.Load() != 0 {
-		t.Fatal("the help tab read the allowance")
+	if conns.calls.Load() != 0 {
+		t.Fatal("the help tab read the connections")
 	}
-	allowance.usage.Images.Used = 3
+	conns.list = []keys.Connection{connection(catalog.OpenAI, keys.Valid)}
 	if err := b.onCallback(ctx, callback(dmChat, 7, 7, actHome, 0)); err != nil {
 		t.Fatal(err)
 	}
 	got := client.last()
-	if got.method != "editMessageText" || !strings.Contains(got.text, "Free images · 2 of 5 left in any 24 hours") ||
+	if got.method != "editMessageText" || !strings.Contains(got.text, "Your keys · OpenAI") ||
 		len(webAppButtons(got.markup)) != 1 {
 		t.Fatalf("home = %+v", got)
 	}
@@ -419,8 +368,6 @@ func TestBackToTheDirectHomeReadsAgain(t *testing.T) {
 func TestDirectHomeInEveryLanguage(t *testing.T) {
 	sample := account{
 		appURL:         testSite,
-		usage:          fourOfFive().usage,
-		hasUsage:       true,
 		hasConnections: true,
 		connections: []keys.Connection{
 			connection(catalog.OpenRouter, keys.Invalid), connection(catalog.OpenAI, keys.NeedsVerification),
@@ -437,8 +384,6 @@ func TestDirectHomeInEveryLanguage(t *testing.T) {
 			}
 		}
 		for _, line := range []string{
-			i18n.T(lang, "home.free_images_left", "left", "4", "limit", "5"),
-			i18n.T(lang, "home.free_videos_left", "left", "1", "limit", "1"),
 			i18n.T(lang, "home.status_invalid"), i18n.T(lang, "home.status_verification"),
 			i18n.T(lang, "home.status_billing"), i18n.T(lang, "home.status_credits"),
 			i18n.NameOf(lang),

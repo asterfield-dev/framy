@@ -64,8 +64,6 @@ const (
 	codeTooLarge     = "too_large"
 	codeNotFound     = "not_found"
 	codeCannotCont   = "cannot_continue"
-	codeFreeLimit    = "free_limit"
-	codeFreeClosed   = "free_closed"
 	codeJobRunning   = "job_running"
 	codePriceChanged = "price_changed"
 )
@@ -89,6 +87,15 @@ func newRefusal(status int, code, message string) *refusal {
 func badRequest(field, message string) *refusal {
 	e := newRefusal(http.StatusBadRequest, codeBadRequest, message)
 	e.body.Field = field
+	return e
+}
+
+// freeGone refuses pay free: framy had a free allowance until 10 December
+// 2026 and pays for no run since. Exit 4, as every refusal of who pays.
+func freeGone() *refusal {
+	e := newRefusal(http.StatusUnprocessableEntity, agentapi.ErrFreeGone,
+		"framy has no free allowance any more: every run goes on your own key; pay with auto or a provider")
+	e.body.Field = "pay"
 	return e
 }
 
@@ -223,7 +230,7 @@ type continuedJob struct {
 }
 
 // sources the agent may name, besides auto.
-var sources = []string{agentapi.PayFree, agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayAlibaba, agentapi.PayElevenLabs, agentapi.PayFal}
+var sources = []string{agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayAlibaba, agentapi.PayElevenLabs, agentapi.PayFal}
 
 // readRun checks a RunRequest and reads the files and the run it names. A
 // quote may name files by Meta; a run takes only the person's files.
@@ -233,8 +240,11 @@ func (a *API) readRun(r *http.Request, user int64, c *catalogView, p payer, req 
 	if x.pay == "" {
 		x.pay = agentapi.PayAuto
 	}
+	if x.pay == agentapi.PayFreeGone {
+		return nil, freeGone(), nil
+	}
 	if x.pay != agentapi.PayAuto && !slices.Contains(sources, x.pay) {
-		return nil, badValue("pay", "pay is auto, free, openrouter, openai, gemini, xai, alibaba, elevenlabs or fal", agentapi.PayAuto, agentapi.PayFree,
+		return nil, badValue("pay", "pay is auto, openrouter, openai, gemini, xai, alibaba, elevenlabs or fal", agentapi.PayAuto,
 			agentapi.PayOpenRouter, agentapi.PayOpenAI, agentapi.PayGemini, agentapi.PayXAI, agentapi.PayAlibaba, agentapi.PayElevenLabs, agentapi.PayFal), nil
 	}
 	if req.Kind != "" && req.Kind != agentapi.KindImage && req.Kind != agentapi.KindVideo && req.Kind != agentapi.KindSpeech {

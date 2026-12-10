@@ -11,7 +11,6 @@
     "shown": 0.033624,
     "label": "about $0.034"
   },
-  "free": false,
   "outdated_by": "google/gemini-nano-banana-3",
   "card_version": "8aa472bbc798ea46",
   "description": "Nano Banana 2.1 (Gemini Nano Banana 2.1) is Google's image generation and editing model on the Flash tier, succeeding Nano Banana 2 and Nano Banana Pro.",

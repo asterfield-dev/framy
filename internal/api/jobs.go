@@ -2,7 +2,6 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,7 +19,6 @@ import (
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
 	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/jobs"
@@ -43,10 +41,12 @@ const (
 	maxListSetting = 8
 )
 
-// Payers of a run: the free allowance, or the person's own connection.
+// The payer of a run: the person's own connection. payFreeGone is the
+// payer of the free allowance framy had until 10 December 2026, which a
+// request may still name and is refused with free_gone.
 const (
-	payFree = "free"
-	payKey  = "key"
+	payKey      = "key"
+	payFreeGone = "free"
 )
 
 // idempotencyKey is what a client may send as Idempotency-Key: a UUID, a
@@ -58,15 +58,16 @@ type createRequest struct {
 	// Offer is the id of an offer in the catalog: "openrouter:<model>".
 	Offer  string `json:"offer"`
 	Prompt string `json:"prompt"`
-	// Settings carries a value for every control the composer shows. A run
-	// on the free allowance gets the allowance's own settings added.
+	// Settings carries a value for every control the composer shows.
 	Settings map[string]any `json:"settings"`
 	// Inputs are ids of the person's files (POST /api/uploads, or an earlier
 	// result), in the order the run takes them.
 	Inputs []int64 `json:"inputs"`
-	// Pay is "free" for the free allowance, or "key" for the person's own
-	// connection to the offer's provider. It has no default: the person sees
-	// which before the run starts, and so does the request.
+	// Pay is "key", the person's own connection to the offer's provider:
+	// framy pays for no run. It has no default: the person sees who pays
+	// before the run starts, and so does the request. "free", the free
+	// allowance framy had until 10 December 2026, is refused with 422
+	// free_gone.
 	Pay string `json:"pay"`
 	// Surface is "site" (the default) or "mini_app".
 	Surface string `json:"surface"`
@@ -76,7 +77,7 @@ type createRequest struct {
 	// price_changed and the new estimate, and waits for another press. A
 	// lower price runs as it is. A run on a key needs it: without it the
 	// person saw no price, and the answer is price_changed with the price,
-	// unless framy cannot price the run either. A free run needs none.
+	// unless framy cannot price the run either.
 	ShownUSD *float64 `json:"shown_usd"`
 	// Continues is the id of a finished job of the person's whose video this
 	// run continues, on the model that made it, where the catalog says the
@@ -141,7 +142,7 @@ func (a *API) create(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	if !p.n.Free && unseen(*p.n.Estimate, req.ShownUSD, quote, lang) {
+	if unseen(*p.n.Estimate, req.ShownUSD, quote, lang) {
 		priceChanged(*p.n.Estimate, req.ShownUSD, quote, lang).write(w)
 		return
 	}
@@ -219,30 +220,18 @@ func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *con
 		return prepared{}, newError(http.StatusBadRequest, agentapi.ErrBadValue,
 			fmt.Sprintf("%s does not take the %s %q", m.ID, name, v)).with("field", name), nil
 	}
-	isFree := req.Pay == payFree
-	if isFree {
-		plan, ok := free.PlanOf(offer.ID)
-		if !ok {
-			return prepared{}, a.notFree(ctx, m, offer.ID), nil
+	if !conns.read {
+		if conns.list, err = a.connections(r, user); err != nil {
+			return prepared{}, nil, err
 		}
-		// The allowance's settings are not the client's to know: a run that
-		// leaves one out gets it, and one that sets it to something else is
-		// refused by the allowance. A video from a start frame says so.
-		fillFree(settings, plan, len(req.Inputs))
-	} else {
-		if !conns.read {
-			if conns.list, err = a.connections(r, user); err != nil {
-				return prepared{}, nil, err
-			}
-			conns.read = true
-		}
-		if aerr := checkConnectionFor(conns.list, offer); aerr != nil {
-			return prepared{}, aerr, nil
-		}
+		conns.read = true
+	}
+	if aerr := checkConnectionFor(conns.list, offer); aerr != nil {
+		return prepared{}, aerr, nil
 	}
 	var source *InputAsset
 	if req.Continues != 0 {
-		c, aerr := a.continuation(r, user, req.Continues, m, offer, isFree)
+		c, aerr := a.continuation(r, user, req.Continues, m, offer)
 		if aerr != nil {
 			return prepared{}, aerr, nil
 		}
@@ -274,16 +263,14 @@ func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *con
 	// providers refuse one beside it, and voiceOf refuses one the request
 	// named.
 	own := ownVoice(m, offer, req, inputs)
-	if !isFree {
-		named := map[string]bool{}
-		for _, name := range voiceSettings {
-			_, named[name] = settings[name]
-		}
-		fillDefaults(settings, offer, shapeOf(assetSizes(inputs)...))
-		for _, name := range voiceSettings {
-			if own && !named[name] {
-				delete(settings, name)
-			}
+	named := map[string]bool{}
+	for _, name := range voiceSettings {
+		_, named[name] = settings[name]
+	}
+	fillDefaults(settings, offer, shapeOf(assetSizes(inputs)...))
+	for _, name := range voiceSettings {
+		if own && !named[name] {
+			delete(settings, name)
 		}
 	}
 	if aerr := checkGIF(offer, settings); aerr != nil {
@@ -295,7 +282,7 @@ func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *con
 	p := prepared{m: m, offer: offer, inputs: inputs, source: source}
 	p.n = jobs.New{
 		UserID: user, Surface: jobs.Site, Offer: offer, Prompt: req.Prompt,
-		Settings: settings, Free: isFree, Inputs: req.Inputs,
+		Settings: settings, Inputs: req.Inputs,
 	}
 	if req.Surface == string(jobs.MiniApp) {
 		p.n.Surface = jobs.MiniApp
@@ -340,33 +327,10 @@ func (a *API) refused(w http.ResponseWriter, r *http.Request, lang string, err e
 	a.internal(w, r, err)
 }
 
-// refusal is the answer to a refusal of the queue or the allowance, or nil
-// for an error that is not one.
+// refusal is the answer to a refusal of the queue, or nil for an error that
+// is not one.
 func (a *API) refusal(err error) *apiError {
-	var (
-		limit  *free.LimitError
-		closed *free.ClosedError
-		notFr  *free.NotFreeError
-	)
 	switch {
-	case errors.As(err, &limit):
-		e := newError(http.StatusTooManyRequests, codeFreeLimit, limit.Error())
-		e.retryAfter = limit.FreesAt.Sub(a.now())
-		return e.with("kind", string(limit.Kind)).with("limit", limit.Limit).
-			with("window_seconds", int64(limit.Window.Seconds())).with("frees_at", limit.FreesAt.UTC())
-	case errors.As(err, &closed):
-		e := newError(http.StatusServiceUnavailable, codeFreeClosed, "the free tier is closed for now").with("fuse", string(closed.Fuse))
-		if !closed.Until.IsZero() {
-			e.retryAfter = closed.Until.Sub(a.now())
-			e.with("until", closed.Until.UTC())
-		}
-		return e
-	case errors.As(err, &notFr):
-		e := newError(http.StatusUnprocessableEntity, codeNotFree, notFr.Error()).with("reason", notFr.Reason)
-		if notFr.Now != "" {
-			e.with("model", notFr.Was).with("now", notFr.Now)
-		}
-		return e
 	case errors.Is(err, jobs.ErrNoInput):
 		return newError(http.StatusUnprocessableEntity, codeUnknownInput, "an input is not one of your files")
 	case errors.Is(err, jobs.ErrNoConsent):
@@ -381,22 +345,12 @@ func (a *API) refusal(err error) *apiError {
 	return nil
 }
 
-// notFree is the refusal of a free run on an offer the allowance does not
-// run. When the offer's model was on it before, as a page opened before the
-// change asks, it names that model and the one in its place, so the site
-// says the model is no longer free rather than that the run is not (#64).
-// The names come with it, since such a page has no entry for the new model.
-func (a *API) notFree(ctx context.Context, m catalog.Model, offer string) *apiError {
-	nf := free.NotOnAllowance(offer)
-	e := a.refusal(nf)
-	if nf.Now == "" {
-		return e
-	}
-	e.with("model_name", siteName(m))
-	if now, _, err := a.cfg.Store.Offer(ctx, catalog.OfferID(catalog.OpenRouter, nf.Now)); err == nil {
-		e.with("now_name", siteName(now))
-	}
-	return e
+// freeGone refuses a run that names the free allowance framy had until 10
+// December 2026: framy pays for no run, and every run goes on the person's
+// own key.
+func freeGone(field string) *apiError {
+	return newError(http.StatusUnprocessableEntity, codeFreeGone,
+		`framy has no free allowance any more: every run goes on your own key; send pay "key"`).with("field", field)
 }
 
 // siteName is a model's name as the site writes it in a sentence: the
@@ -408,20 +362,9 @@ func siteName(m catalog.Model) string {
 	return m.Name
 }
 
-// fillFree puts the allowance's settings for a run that takes the given
-// number of files into settings, where the run left them out.
-func fillFree(settings map[string]any, plan free.Plan, inputs int) {
-	for name, v := range plan.SettingsFor(inputs) {
-		if cur, set := settings[name]; !set || cur == nil {
-			settings[name] = v
-		}
-	}
-}
-
 // fillDefaults gives a run on the person's key framy's value of every
 // setting it leaves out (catalog.Fill), so the run is what was priced: a
-// GIF gets its frames, and a still goes without them. A free run takes its
-// plan's settings and nothing else.
+// GIF gets its frames, and a still goes without them.
 func fillDefaults(settings map[string]any, offer catalog.Offer, shape float64) {
 	catalog.Fill(offer, settings, shape)
 }
@@ -500,7 +443,7 @@ func checkConnection(conns []keys.Connection, provider string) *apiError {
 		}
 		return nil
 	}
-	return newError(http.StatusPaymentRequired, codeNoConnection, "connect a key for this provider, or run on the free allowance").with("provider", provider)
+	return newError(http.StatusPaymentRequired, codeNoConnection, "connect a key for this provider: every run goes on your own key").with("provider", provider)
 }
 
 // checkConnectionFor checks the connection for provider and enforces plan or
@@ -844,8 +787,10 @@ func checkCreate(prefix string, req createRequest) *apiError {
 	switch {
 	case req.Offer == "":
 		return badRequest(prefix+"offer", "offer is needed")
-	case req.Pay != payFree && req.Pay != payKey:
-		return badRequest(prefix+"pay", `pay must be "free" or "key"`)
+	case req.Pay == payFreeGone:
+		return freeGone(prefix + "pay")
+	case req.Pay != payKey:
+		return badRequest(prefix+"pay", `pay must be "key"`)
 	case req.Surface != "" && req.Surface != string(jobs.Site) && req.Surface != string(jobs.MiniApp):
 		return badRequest(prefix+"surface", `surface must be "site" or "mini_app"`)
 	case req.ShownUSD != nil && (math.IsNaN(*req.ShownUSD) || *req.ShownUSD < 0):

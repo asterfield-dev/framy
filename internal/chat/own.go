@@ -9,7 +9,6 @@ import (
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/price"
 	"github.com/asterfield-dev/framy/internal/storage"
@@ -20,10 +19,9 @@ import (
 // chosen in the site's settings. Where the chat picks a model for the
 // person (a command, the answer to the question of a DM, Make a video,
 // Make an image and Animate) it opens on that model too, as the site does,
-// when the run can go on it: on its free plan while a free run of the kind
-// is left, else on a key of theirs. Otherwise framy's own choice stands,
-// the free model first. A model the run already has stays: Again, the
-// error card's buttons and an edit of a clip keep theirs.
+// when a key of theirs runs it. Otherwise framy's own choice among the
+// models their keys run stands (keyEntry). A model the run already has
+// stays: Again, the error card's buttons and an edit of a clip keep theirs.
 
 // ownModel is the run d on the person's default model of its kind, as the
 // Model list would take it: with its settings, its price and who pays. ok
@@ -44,11 +42,7 @@ func (f *Flow) ownModel(ctx context.Context, user int64, lang, prompt string, d 
 	if d.video() {
 		id = st.DefaultVideo
 	}
-	if id == "" || id == d.model.ID {
-		return entry{}, false
-	}
-	if _, was := free.Former(id); was {
-		// Set when it was the free model: framy's choice is the free one now.
+	if id == "" || (id == d.model.ID && d.pay == payKey) {
 		return entry{}, false
 	}
 	models, err := f.cfg.Store.Catalog(ctx)
@@ -70,8 +64,8 @@ func (f *Flow) ownModel(ctx context.Context, user int64, lang, prompt string, d 
 		return entry{}, false
 	}
 	providers := append([]string{d.offer.Provider}, providerOrder...)
-	p := pickOf(lang, prompt, d, models[i], have, providers, f.freeLeft(ctx, user, d.offer.Kind), f.wordsOpen())
-	if p.why != "" || (!p.free && !p.key) {
+	p := pickOf(lang, prompt, d, models[i], have, providers)
+	if p.why != "" || !p.key {
 		return entry{}, false
 	}
 	return p, true
@@ -79,9 +73,9 @@ func (f *Flow) ownModel(ctx context.Context, user int64, lang, prompt string, d 
 
 // workingKeys are the providers the person has a key for that no run has
 // found wanting: not refused, and not out of credits, billing or
-// verification. A default on such a key would take the place of a free run
-// that works with a run that fails, so the default waits until the site's
-// Re-check or a run clears the status.
+// verification. A default on such a key would open the run on a key that
+// fails, so the default waits until the site's Re-check or a run clears the
+// status, and framy's own pick stands meanwhile.
 func (f *Flow) workingKeys(ctx context.Context, user int64) (map[string]bool, error) {
 	have := map[string]bool{}
 	if f.cfg.Keys == nil {
@@ -106,27 +100,28 @@ func (f *Flow) workingKeys(ctx context.Context, user int64) (map[string]bool, er
 	return have, nil
 }
 
-// onOwn moves the draft to the entry ownModel gave.
+// onOwn moves the draft to the entry ownModel or keyEntry gave, on the
+// person's key.
 func (d *draft) onOwn(e entry) {
 	d.model, d.offer, d.settings, d.estimate = e.model, e.offer, e.settings, e.estimate
 	d.pay = payKey
-	if e.free {
-		d.pay = payFree
-	}
 }
 
-// ownFor is ownModel for a preview that turns into the other kind (Make a
-// video, Make an image): the run's photos on the free plan given, which is
-// where the press goes when the person has no default the run can take.
-func (f *Flow) ownFor(ctx context.Context, run db.ChatRun, model catalog.Model, offer catalog.Offer, settings map[string]any) (entry, bool, error) {
+// ownFor is onKey for a preview that turns into the other kind (Make a
+// video, Make an image): the run's photos on the person's default model of
+// kind, else on framy's pick among the models their keys run. ok is false
+// when no key of theirs runs one.
+func (f *Flow) ownFor(ctx context.Context, run db.ChatRun, kind catalog.Kind) (entry, bool, error) {
 	inputs, err := f.cfg.Files.JobInputs(ctx, run.JobID)
 	if err != nil {
 		return entry{}, false, err
 	}
-	d := draft{model: model, offer: offer, pay: payFree, settings: settings, taken: run.Taken, many: severalResults(run)}
+	d := draft{offer: catalog.Offer{Kind: kind}, taken: run.Taken, many: severalResults(run)}
 	d.images = imagesOf(inputs)
-	e, ok := f.ownModel(ctx, run.UserID, run.Lang, run.Prompt, d)
-	return e, ok, nil
+	if e, ok := f.ownModel(ctx, run.UserID, run.Lang, run.Prompt, d); ok {
+		return e, true, nil
+	}
+	return f.keyEntry(ctx, run.UserID, run.Lang, run.Prompt, d)
 }
 
 // imagesOf are the sizes of the pictures among a run's files.

@@ -68,7 +68,7 @@ func liveVideoJob(id int64) jobs.Job {
 	of := liveVideoOffer()
 	return jobs.Job{
 		ID: id, UserID: 1, OfferID: of.ID, ModelID: of.ModelID, Provider: of.Provider, Kind: catalog.Video,
-		Prompt: "A red apple on a wooden table, soft daylight, slow push in", Free: true, Offer: of,
+		Prompt: "A red apple on a wooden table, soft daylight, slow push in", Offer: of,
 		Settings: map[string]any{"resolution": "480p", "duration": 1},
 	}
 }
@@ -168,6 +168,11 @@ func TestLiveVideoPollOfAJobThatDoesNotExist(t *testing.T) {
 	t.Logf("poll of a missing job: %v (classified: %v)", err, errors.As(err, &pe))
 }
 
+// signatureHeader is where OpenRouter signs a delivery with the
+// workspace's secret, which the hook no longer checks; the test notes
+// whether it came.
+const signatureHeader = "X-OpenRouter-Signature"
+
 // liveReceiver is Deliveries in memory, and a window on what arrived.
 type liveReceiver struct {
 	mu      sync.Mutex
@@ -184,7 +189,7 @@ type liveDelivery struct {
 }
 
 func (l *liveReceiver) Job(context.Context, int64) (HookJob, error) {
-	return HookJob{Free: true, Waiting: true}, nil
+	return HookJob{Waiting: true}, nil
 }
 
 func (l *liveReceiver) Record(context.Context, int64, []string) (bool, bool, error) {
@@ -228,22 +233,15 @@ func (s *statusRecorder) WriteHeader(code int) {
 
 // About $0.02. Submits one video with a callback_url on the tunnel, and waits
 // for the delivery: whether OpenRouter takes the URL for this key, whether a
-// webhook comes, and whether its signature checks out against the secret.
+// webhook comes, and what it carries. The hook checks the path's MAC only:
+// a signature is the workspace's, and framy runs nothing on its own
+// workspace since 10 December 2026.
 func TestLiveVideoCallback(t *testing.T) {
 	key := liveKey(t)
 	origin := os.Getenv("OPENROUTER_TEST_CALLBACK_ORIGIN")
 	if origin == "" {
 		t.Skip("set OPENROUTER_TEST_CALLBACK_ORIGIN to the https origin of a tunnel to OPENROUTER_TEST_CALLBACK_LISTEN")
 	}
-	var secret []byte
-	if path := os.Getenv("OPENROUTER_TEST_WEBHOOK_SECRET_FILE"); path != "" {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatalf("read the webhook secret file: %v", err)
-		}
-		secret = []byte(strings.TrimSpace(string(raw)))
-	}
-
 	pathSecret := make([]byte, 32)
 	if _, err := rand.Read(pathSecret); err != nil {
 		t.Fatal(err)
@@ -254,7 +252,7 @@ func TestLiveVideoCallback(t *testing.T) {
 	}
 	recv := &liveReceiver{arrived: make(chan struct{}, 8)}
 	mux := http.NewServeMux()
-	mux.Handle(HookPattern, recv.shape(&Hook{Callbacks: cb, Deliveries: recv, SigningSecret: secret}))
+	mux.Handle(HookPattern, recv.shape(&Hook{Callbacks: cb, Deliveries: recv}))
 	ln, err := net.Listen("tcp", env("OPENROUTER_TEST_CALLBACK_LISTEN", "127.0.0.1:8099"))
 	if err != nil {
 		t.Fatal(err)
@@ -285,16 +283,9 @@ func TestLiveVideoCallback(t *testing.T) {
 		switch {
 		case d.status == http.StatusNotFound:
 			t.Errorf("delivery %d: the path did not pass the MAC check", i+1)
-		case d.status == http.StatusUnauthorized:
-			t.Errorf("delivery %d: the signature did not match the secret: the format or the secret is not what the adapter assumes", i+1)
-		case len(secret) > 0 && d.status == http.StatusNoContent && !d.signed:
-			t.Errorf("delivery %d: no signature header", i+1)
 		}
 	}
 	recv.mu.Unlock()
-	if len(secret) == 0 {
-		t.Log("no webhook secret was given, so the signature was not checked")
-	}
 
 	// And the video itself, to leave nothing running.
 	checkVideo(t, awaitVideo(t, p, j, 10*time.Minute))

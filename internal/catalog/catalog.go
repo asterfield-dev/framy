@@ -341,7 +341,7 @@ type Route struct {
 // FreeVariant is an image or a voice model's ":free" id at OpenRouter: the
 // same model, served by the same upstream, at a price of zero and under
 // OpenRouter's limits on free models, counted per account (docs/design.md,
-// Free tier). An image's is not on the Images API, so it runs through chat
+// Who pays). An image's is not on the Images API, so it runs through chat
 // completions, and it takes one image a request. A model OpenRouter lists
 // only as its free id has a variant on every route and no price
 // (Upstream.FreeOnly).
@@ -906,7 +906,6 @@ type Model struct {
 	Maker       string
 	Description string
 	Featured    bool
-	Free        bool
 	Traits      Traits
 	Hidden      string
 	Offers      []Offer

@@ -12,7 +12,7 @@ import (
 
 func setBase(t *testing.T) {
 	t.Helper()
-	for _, k := range []string{"TELEGRAM_BOT_TOKEN", "TELEGRAM_BOT_TOKEN_FILE", "DATABASE_URL", "DATABASE_URL_FILE", "TELEGRAM_API_BASE", "AUTO_MIGRATE", "HTTP_ADDR", "METRICS_ADDR", "LOG_LEVEL", "OPENROUTER_API_BASE", "FAL_API_BASE", "FAL_QUEUE_BASE", "CATALOG_SYNC_INTERVAL", "FX_SYNC", "JOBS_STOP_GRACE", "OPENROUTER_API_KEY", "OPENROUTER_API_KEY_FILE",
+	for _, k := range []string{"TELEGRAM_BOT_TOKEN", "TELEGRAM_BOT_TOKEN_FILE", "DATABASE_URL", "DATABASE_URL_FILE", "TELEGRAM_API_BASE", "AUTO_MIGRATE", "HTTP_ADDR", "METRICS_ADDR", "LOG_LEVEL", "OPENROUTER_API_BASE", "FAL_API_BASE", "FAL_QUEUE_BASE", "CATALOG_SYNC_INTERVAL", "FX_SYNC", "JOBS_STOP_GRACE",
 		"R2_ACCESS_KEY_ID", "R2_ACCESS_KEY_ID_FILE", "R2_SECRET_ACCESS_KEY", "R2_SECRET_ACCESS_KEY_FILE", "R2_ENDPOINT", "R2_ACCOUNT_ID", "R2_BUCKET", "R2_PREFIX",
 		"R2_INCOMING_BUCKET", "R2_INCOMING_ACCESS_KEY_ID", "R2_INCOMING_ACCESS_KEY_ID_FILE", "R2_INCOMING_SECRET_ACCESS_KEY", "R2_INCOMING_SECRET_ACCESS_KEY_FILE",
 		"WORK_DIR", "FFMPEG", "FFPROBE", "OPERATOR_CHAT_ID", "BOT_API_FILES_DIR", "BOT_API_BOT_DIR", "FRAMY_STACK", "FRAMY_KEK_ALLOW_LOOSE", "CLI_DIR"} {
@@ -31,7 +31,7 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	if cfg.TelegramAPIBase != DefaultTelegramAPIBase || cfg.HTTPAddr != ":8080" || cfg.MetricsAddr != ":9090" || !cfg.AutoMigrate || cfg.LogLevel != slog.LevelInfo ||
 		cfg.OpenRouterAPIBase != DefaultOpenRouterAPIBase || cfg.FalAPIBase != "https://api.fal.ai" || cfg.FalQueueBase != "https://queue.fal.run" || cfg.CatalogEvery != time.Hour || cfg.JobsStopGrace != 330*time.Second ||
-		cfg.OpenRouterKey != "" || cfg.R2.Enabled() || cfg.R2.Bucket != "framy" || cfg.FFmpeg != "ffmpeg" || cfg.FFprobe != "ffprobe" ||
+		cfg.R2.Enabled() || cfg.R2.Bucket != "framy" || cfg.FFmpeg != "ffmpeg" || cfg.FFprobe != "ffprobe" ||
 		cfg.WorkDir != filepath.Join(os.TempDir(), "framy") || cfg.OperatorChatID != 0 || !cfg.FXSync || !cfg.Primary() || cfg.KEKAllowLoose || cfg.CLIDir != DefaultCLIDir {
 		t.Fatalf("defaults = %+v", cfg)
 	}
@@ -161,15 +161,6 @@ func TestLoadReadsSecretsFromFiles(t *testing.T) {
 	if cfg.TelegramBotToken != "456:def" {
 		t.Fatal("token from file was not read and trimmed")
 	}
-
-	key := filepath.Join(dir, "openrouter-key")
-	if err := os.WriteFile(key, []byte("sk-or-v1-abc\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("OPENROUTER_API_KEY_FILE", key)
-	if cfg, err = Load(); err != nil || cfg.OpenRouterKey != "sk-or-v1-abc" {
-		t.Fatalf("framy's OpenRouter key from a file: %v", err)
-	}
 }
 
 func TestLoadRejects(t *testing.T) {
@@ -294,27 +285,6 @@ func TestCatalogSyncCanBeTurnedOff(t *testing.T) {
 	}
 	if cfg.CatalogEvery != 0 {
 		t.Fatalf("CatalogEvery = %v", cfg.CatalogEvery)
-	}
-}
-
-func TestLoadFreeDailyBudget(t *testing.T) {
-	setBase(t)
-	t.Setenv("FREE_DAILY_BUDGET_USD", "")
-	cfg, err := Load()
-	if err != nil || cfg.FreeDailyBudgetUSD != 1 {
-		t.Fatalf("the default = %v, %v; the owner set $1 a day", cfg.FreeDailyBudgetUSD, err)
-	}
-	for value, want := range map[string]float64{"2.5": 2.5, "0": 0, " 0.75 ": 0.75} {
-		t.Setenv("FREE_DAILY_BUDGET_USD", value)
-		if cfg, err := Load(); err != nil || cfg.FreeDailyBudgetUSD != want {
-			t.Errorf("FREE_DAILY_BUDGET_USD=%q = %v, %v; want %v", value, cfg.FreeDailyBudgetUSD, err, want)
-		}
-	}
-	for _, bad := range []string{"-1", "a lot", "NaN", "Inf", "$1"} {
-		t.Setenv("FREE_DAILY_BUDGET_USD", bad)
-		if _, err := Load(); err == nil {
-			t.Errorf("FREE_DAILY_BUDGET_USD=%q was accepted", bad)
-		}
 	}
 }
 

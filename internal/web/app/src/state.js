@@ -1,8 +1,8 @@
 // What the composer holds and the rules that follow from it: which model and
 // payment, the settings a run goes with, which files go, and what the one
 // button does now.
-import { C, freePlan, pays, offerOf, settings as settingsOf, photoLimit, needsImage, needsSound, needsVideo, takesVideo, takesAudio, framesOf, refsOf, refClipsOf, soundsOf, PNAME, textLimit, textless, takesSource, gateFlows, OPTIONAL } from "./catalog.js";
-import { t, lang, fmtTime, fmtAt, fmtNum, fmtSecs } from "./i18n.js";
+import { C, pays, offerOf, settings as settingsOf, photoLimit, needsImage, needsSound, needsVideo, takesVideo, takesAudio, framesOf, refsOf, refClipsOf, soundsOf, PNAME, textLimit, textless, takesSource, gateFlows, OPTIONAL } from "./catalog.js";
+import { t, lang, fmtNum, fmtSecs } from "./i18n.js";
 import { known, need, priced, knownTotal } from "./price.js";
 
 export const S = {
@@ -25,7 +25,7 @@ export const S = {
   cut: null, cont: null,
   more: false, allRatios: false,
   sort: "maker", info: null, hover: null, detVar: {}, lastVar: {},
-  run: null, showJob: false, busy: false, closed: { image: 0, video: 0, speech: 0 }, closedWords: 0, pickedImage: false,
+  run: null, showJob: false, busy: false,
   // The view the page shows: "create" (the composer) or "library".
   view: "create",
   // A voice of the person's (mine.js): mine is GET /api/voices once read,
@@ -59,7 +59,7 @@ export const wanted = () => { const fr = scopeFr(); return fr ? frWanted(fr) : S
 export const M = () => { const fr = scopeFr(); return fr ? frModel(fr) : common(); };
 export function setModelHere(id) {
   const fr = scopeFr();
-  if (fr) { fr.own.model = id; delete fr.own.pay; } else { S.model[S.kind] = id; if (S.kind === "image") S.pickedImage = true; }
+  if (fr) { fr.own.model = id; delete fr.own.pay; } else { S.model[S.kind] = id; }
   const f = C.famOf[id];
   if (f) S.lastVar[f.idx] = id;
 }
@@ -99,21 +99,20 @@ export function ownBits(fr) {
   const o = fr.own, m = frModel(fr), pay = frPay(fr), bits = [];
   if (o.model) bits.push({ k: "model", m });
   if (o.pay) bits.push({ k: "pay", pay });
-  if (pay !== "free") { const s = settings(m, pay, frWanted(fr)); for (const k of Object.keys(o.wanted)) if (k in s) bits.push({ k, v: s[k] }); }
+  const s = settings(m, pay, frWanted(fr));
+  for (const k of Object.keys(o.wanted)) if (k in s) bits.push({ k, v: s[k] });
   return bits;
 }
 export const hasOwn = (fr) => ownBits(fr).length > 0;
-// The frames of one press: each with its model, payment and settings; a free
-// frame past what is left of the allowance is short.
+// The frames of one press: each with its model, payment and settings.
 export function plan() {
-  let free = S.signed ? freeLeft(S.kind) : Infinity;
   return FR().map((fr, i) => {
     const m = frModel(fr), pay = frPay(fr), set = settings(m, pay, frWanted(fr));
-    return { fr, i, m, pay, set, short: pay === "free" && !unmetered(m) && free-- <= 0 };
+    return { fr, i, m, pay, set };
   });
 }
-// The runs a press pays for: its frames that are not free, as POST /api/quote prices them.
-export const paidItems = (P = plan()) => P.filter((it) => it.pay !== "free").map((it) => runItem(it.m, it.pay, it.set));
+// The runs a press pays for, every frame of it, as POST /api/quote prices them.
+export const paidItems = (P = plan()) => P.map((it) => runItem(it.m, it.pay, it.set));
 export const images = () => S.files.filter((f) => f.kind === "image");
 export const clips = () => S.files.filter((f) => f.kind === "video");
 export const clip = () => clips()[0];
@@ -145,7 +144,6 @@ export function placeFiles() {
 // An end frame with no start frame becomes the start.
 export function settleSlots() {
   if (!inSlot("start").length) for (const f of inSlot("end").slice(0, 1)) f.slot = "start";
-  followPhotos();
 }
 // A video model that cannot take what is in the slots is not offered.
 export function refuses(m) {
@@ -160,15 +158,8 @@ export function refuses(m) {
   return sources().length > 0 && !takesVideo(m);
 }
 
-// The model of an image from words while its free variant is open
-// (docs/design.md, Free tier): the catalog lists the plan only then.
-const wordsModel = () => C.models.find((m) => m.kind === "image" && C.famOf[m.id] && freePlan(m)?.unmetered)?.id || "";
-// framy's own choice for a kind: for an image without photos the free model
-// from words, else the first recommended model the picker shows.
-export function autoModel(k) {
-  if (k === "image" && !images().length) { const w = wordsModel(); if (w) return w; }
-  return recModel(k);
-}
+// framy's own choice for a kind: the first recommended model the picker shows.
+export const autoModel = (k) => recModel(k);
 function recModel(k) {
   const recs = (C.recommend[k] || []).filter((id) => C.byId[id] && C.famOf[id]);
   // Without a suggestion, a current model its maker is not closing, else any.
@@ -194,42 +185,14 @@ export const voiceLang = () => {
 export function followLanguage(was) {
   if (S.model.speech === was) S.model.speech = recModel("speech");
 }
-// The image model the page chose follows the photos: the free model from
-// words goes to framy's choice when a photo comes, and back when the last
-// one leaves. A model the person picked, or made their default, stays.
-function followPhotos() {
-  if (S.pickedImage || ownDefault("image")) return;
-  const w = wordsModel(), cur = S.model.image;
-  if (!w) return;
-  if (images().length && cur === w) S.model.image = recModel("image");
-  else if (!images().length && cur === recModel("image")) S.model.image = w;
-}
 export function initModels() {
   for (const k of KINDS) S.model[k] = autoModel(k);
 }
 // The person's default models, where they are still in the catalog; one that
-// left it gives way to framy's choice, and so does a model the free allowance
-// ran before (MAI-Image 2.6 Flash), which was the free one when it was set.
-export const ownDefault = (k) => { const id = S.me?.default_models?.[k]; return id && C.byId[id] && C.famOf[id] && !C.free?.former?.includes(id) ? id : ""; };
+// left it gives way to framy's choice.
+export const ownDefault = (k) => { const id = S.me?.default_models?.[k]; return id && C.byId[id] && C.famOf[id] ? id : ""; };
 export function useDefaults() {
   for (const k of ["image", "video"]) { const id = ownDefault(k); if (id) S.model[k] = id; }
-}
-
-/* The free allowance, from /api/me. */
-const meter = (kind) => S.me?.free?.[kind === "video" ? "videos" : "images"];
-const allowance = (kind) => C.free?.[kind === "video" ? "videos" : "images"];
-export function freeLeft(kind) {
-  if (S.closed[kind] > Date.now()) return 0;
-  const m = meter(kind);
-  return m ? m.left : allowance(kind)?.limit ?? 0;
-}
-export const freeLimit = (kind) => meter(kind)?.limit ?? allowance(kind)?.limit ?? 0;
-export const freesAt = (kind) => { const at = meter(kind)?.frees_at; return at ? Date.parse(at) : 0; };
-// What free is for a model: so many runs a day, or not counted.
-export const freeTerms = (m) => (freePlan(m)?.unmetered ? t("pay.unmetered") : freePer(m.kind));
-export function freePer(kind) {
-  const w = (meter(kind) || allowance(kind))?.window_seconds || 86400, n = freeLimit(kind);
-  return t(w >= 604800 ? "free.per_week" : "free.per_day", { n });
 }
 
 /* Keys: a connection to the provider that is not known to be broken. */
@@ -249,34 +212,11 @@ export function syncFlows() {
   return true;
 }
 
-// A free plan takes photos, or one clip for an edit; never both.
-const freeTakes = (p) => (p.start_frame ? 1 : p.max_inputs ?? 0);
-export const fitsFree = (m) => {
-  const p = freePlan(m);
-  if (!p) return false;
-  const edit = needsVideo(m), n = edit ? clips().length : images().length;
-  if (edit ? images().length : clips().length) return false;
-  // A free run takes no sound.
-  if (sounds().length) return false;
-  // A free video from a picture takes it as the start frame only.
-  if (p.start_frame && S.kind === "video" && images().some((f) => slotOf(f) !== "start")) return false;
-  return n <= freeTakes(p) && n >= (p.min_inputs || 0) && !(S.cont && S.cont.model === m.id);
-};
-// The free allowance can pay now: for anyone signed out, and for a person
-// while runs are left and the tier is open.
-export const freeNow = (kind) => !S.signed || freeLeft(kind) > 0;
-// A plan without a count (a free variant of the model, docs/design.md, Free
-// tier) takes no run of the allowance: it pays while OpenRouter's daily
-// requests for free models last, whatever the allowance has left.
-export const unmetered = (m) => !!freePlan(m)?.unmetered && !(S.closedWords > Date.now());
-const freeCan = (m) => (freePlan(m)?.unmetered ? unmetered(m) : freeNow(m.kind));
-// The key to connect for a model when none of its keys works: the one its free
-// runs go through (framy's OpenRouter key pays for them), else its first.
-export const keyToConnect = (m) => freePlan(m)?.offer.provider || m.offers[0].provider;
-// A payment chosen for a model still holds: free only while it can pay, since
-// a choice made then (or a run brought back) must not leave the button dead.
-const holds = (m, p) => !!p && pays(m).includes(p) && (p !== "free" || freeCan(m));
-// The payment of a model: the frame's own, else the one chosen, else free while it lasts, else a working key, else what the model has.
+// The key to connect for a model when none of its keys works: its first.
+export const keyToConnect = (m) => m.offers[0].provider;
+// A payment chosen for a model still holds while the model has it.
+const holds = (m, p) => !!p && pays(m).includes(p);
+// The payment of a model: the frame's own, else the one chosen, else a working key, else what the model has.
 export function payOf(m) {
   const fr = scopeFr();
   if (m && fr?.own.pay && frModel(fr) === m && holds(m, fr.own.pay)) return fr.own.pay;
@@ -286,13 +226,10 @@ function basePay(m) {
   if (!m) return "";
   const want = S.pay[m.id];
   if (holds(m, want)) return want;
-  if (freePlan(m) && fitsFree(m) && freeCan(m)) return "free";
   const keyed = m.offers.map((o) => o.provider).filter(keyOk);
-  if (keyed.length) return keyed[0];
-  // Free that cannot pay now leaves the run on the key the button connects, at its price there.
-  return freePlan(m) && freeCan(m) ? "free" : keyToConnect(m);
+  return keyed.length ? keyed[0] : keyToConnect(m);
 }
-export const usable = (m, pay) => (pay === "free" ? freeCan(m) : !S.signed || keyOk(pay));
+export const usable = (m, pay) => !S.signed || keyOk(pay);
 
 export function sourceRatio() { const i = images()[0] || clip(); return i && i.w && i.h ? i.w / i.h : null; }
 export const settings = (m, pay, w = wanted()) => withRefLengths(m, pay, withFrames(m, pay, settingsOf(m, pay, w, sourceRatio())));
@@ -338,12 +275,11 @@ export const editModel = (m, pay) => clipRun(m, pay).m;
 /* Clips. */
 export const inputsOf = (m, pay) => offerOf(m, pay)?.inputs || {};
 // The longest clip the model takes on this payment: the most of one clip and
-// of all clips together, and the free plan's own limit where it names one.
+// of all clips together.
 export function maxSecs(m0, pay) {
   const m = editModel(m0, pay);
-  const v = inputsOf(m, pay).videos, plan = pay === "free" ? freePlan(m) : null;
-  const mx = Math.min(v?.secs?.max || m.traits?.source_video?.max_seconds || Infinity, v?.total_secs || Infinity);
-  return plan?.max_source_seconds ? Math.min(mx, plan.max_source_seconds) : mx;
+  const v = inputsOf(m, pay).videos;
+  return Math.min(v?.secs?.max || m.traits?.source_video?.max_seconds || Infinity, v?.total_secs || Infinity);
 }
 export const minSecs = (m0, pay) => { const m = editModel(m0, pay); return inputsOf(m, pay).videos?.secs?.min || m.traits?.source_video?.min_seconds || 0; };
 // framy checks a clip against the model's limits to the millisecond, so only
@@ -378,12 +314,11 @@ export function needsCut(m = M(), pay = payOf(m)) {
 
 // Which attached files go into the run, and why the others stay out.
 export function route(m, pay) {
-  const max = photoLimit(m, pay), plan = pay === "free" ? freePlan(m) : null, i = inputsOf(m, pay), vi = i.videos, cap = i.files || Infinity;
+  const max = photoLimit(m, pay), i = inputsOf(m, pay), vi = i.videos, cap = i.files || Infinity;
   // In a video the pictures go by their slots, and frames go alone.
   const vid = m.kind === "video" && S.kind === "video";
-  const nf = plan ? (plan.start_frame ? 1 : 0) : i.images?.frames || 0, frames = vid && nf > 0 && framed();
-  const nr = plan ? (plan.start_frame ? 0 : Math.min(i.images?.refs || 0, plan.max_inputs ?? Infinity)) : i.images?.refs || 0;
-  const keyRefs = !!offerOf(m, "openrouter")?.inputs?.images?.refs;
+  const nf = i.images?.frames || 0, frames = vid && nf > 0 && framed();
+  const nr = i.images?.refs || 0;
   let n = 0, nv = 0, all = 0, secs = 0, na = 0, asecs = 0;
   return S.files.map((f) => {
     // A voice takes only the files put to it in its own composer, the voice
@@ -394,8 +329,7 @@ export function route(m, pay) {
     if (f.kind === "audio") {
       const ai = i.audio, mx = ai?.secs?.max || 60;
       if (frames) return { why: t("why.frames_alone") };
-      if (!ai) return { why: plan && offerOf(m, "openrouter")?.inputs?.audio ? t("why.free_no_sounds") : t("why.no_sounds") };
-      if (plan) return { why: t("why.free_no_sounds") };
+      if (!ai) return { why: t("why.no_sounds") };
       if (na >= ai.max) return { why: t("why.max_sounds", { n: ai.max }), more: true };
       if (f.secs && f.secs > mx + SLACK) return { why: t("why.clip_long", { n: fmtNum(mx) }) };
       if (f.secs && ai.secs?.min && f.secs < ai.secs.min - SLACK) return { why: t("why.clip_short", { n: fmtNum(ai.secs.min) }) };
@@ -409,9 +343,9 @@ export function route(m, pay) {
       const s = slotOf(f);
       if (s === "ref" && frames) return { why: t("why.frames_alone") };
       if (all >= cap) return { why: t("why.max_files", { n: cap }) };
-      if (s === "start" && !nf) return { why: plan ? t("why.free_no_photos") : t("why.no_frames") };
+      if (s === "start" && !nf) return { why: t("why.no_frames") };
       if (s === "end" && nf < 2) return { why: t("why.no_end") };
-      if (s === "ref" && !nr) return { why: plan && keyRefs ? t(plan.start_frame ? "why.free_start" : "why.free_no_photos") : t("why.no_refs") };
+      if (s === "ref" && !nr) return { why: t("why.no_refs") };
       if (s === "ref" && n >= nr) return { why: t("why.max_photos", { n: nr }), more: true };
       if (s === "ref") n++;
       all++;
@@ -421,7 +355,6 @@ export function route(m, pay) {
       if (frames) return { why: t("why.frames_alone") };
       if (vid && f.slot === "ref" && vi?.role !== "reference") return { why: t("why.no_ref_clips") };
       if (!vi) return { why: t("why.no_clips") };
-      if (plan && !needsVideo(m)) return { why: t("why.free_no_clips") };
       if (nv >= vi.max) return { why: vi.max > 1 ? t("why.max_clips", { n: vi.max }) : t("why.one_clip"), more: true };
       // A voice tool's clip (Dubbing's) goes whole, within the minute the server takes up: no part is picked.
       const len = lenOf(f), mx = m.kind === "speech" ? Math.min(maxSecs(m, pay), UPLOAD_MAX_S) : maxSecs(m, pay);
@@ -433,7 +366,7 @@ export function route(m, pay) {
       nv++; all++; secs += Math.min(len || 0, mx);
       return { go: true, tag: f.secs ? fmtSecs(Math.min(len, mx)) : "" };
     }
-    if (!max) return { why: plan && offerOf(m, "openrouter")?.inputs?.images ? t("why.free_no_photos") : t("why.no_photos") };
+    if (!max) return { why: t("why.no_photos") };
     if (n >= max) return { why: t("why.max_photos", { n: max }), more: true };
     if (all >= cap) return { why: t("why.max_files", { n: cap }) };
     n++; all++;
@@ -444,9 +377,9 @@ export function route(m, pay) {
 const rank = (f) => (S.kind === "video" && f.kind === "image" ? SLOTS[f.slot] ?? 2 : 2);
 export const going = (m, pay) => { const r = route(m, pay); return S.files.filter((f, i) => r[i]?.go).sort((a, b) => rank(a) - rank(b)); };
 // Which of a video's first pictures are frames: frame_images, sent as the
-// slots say. A free run's plan sets it on the server.
+// slots say.
 function withFrames(m, pay, set) {
-  if (pay === "free" || m.kind !== "video" || S.kind !== "video" || !offerOf(m, pay)?.params?.frame_images) return set;
+  if (m.kind !== "video" || S.kind !== "video" || !offerOf(m, pay)?.params?.frame_images) return set;
   const r = route(m, pay), on = (s) => S.files.some((f, i) => r[i]?.go && f.kind === "image" && slotOf(f) === s);
   const list = on("start") ? (on("end") ? ["first_frame", "last_frame"] : ["first_frame"]) : [];
   return list.length ? { ...set, frame_images: list } : set;
@@ -455,8 +388,7 @@ function withFrames(m, pay, set) {
 // The lengths a video can have with the files going into it, where the
 // model makes fewer with them than it lists: Veo 3.1 from reference images
 // at 8 s only, Omni 1.2 from frames, on a clip or going on from its own
-// video at 3 to 10 s. null when any listed length goes. A free run goes as
-// its plan says.
+// video at 3 to 10 s. null when any listed length goes.
 export function refLengths(m, pay) {
   const all = lengthLists(m, pay).map((l) => l.d);
   return all.length ? all.reduce((a, d) => a.filter((x) => d.some((y) => +y === +x))) : null;
@@ -464,7 +396,7 @@ export function refLengths(m, pay) {
 // Which files keep a length out: "refs", "frames" or "clip", else null.
 export const lengthWhy = (m, pay, x) => lengthLists(m, pay).find((l) => !l.d.some((y) => +y === +x))?.why || null;
 function lengthLists(m, pay) {
-  if (pay === "free" || m.kind !== "video" || S.kind !== "video") return [];
+  if (m.kind !== "video" || S.kind !== "video") return [];
   const ins = inputsOf(m, pay), r = route(m, pay), has = new Set();
   S.files.forEach((f, i) => { if (r[i]?.go) has.add(f.kind + ":" + slotOf(f)); });
   const lists = [];
@@ -499,7 +431,7 @@ export function runItem(m0 = M(), pay = payOf(m0), set0 = settings(m0, pay)) {
     if (f.upload && !cut) inputs.push(f.upload);
     else files.push(cut ? { ...f.meta, seconds: S.cut.seconds } : f.meta);
   }
-  const o = offerOf(m, pay), it = { offer: o.id, pay: S.signed ? (pay === "free" ? "free" : "key") : "", settings: set, files };
+  const o = offerOf(m, pay), it = { offer: o.id, pay: S.signed ? "key" : "", settings: set, files };
   if (inputs.length) it.inputs = inputs;
   if (contFits(m, pay)) it.continues = S.cont.job;
   // A voice's clip, the voice of the person's to clone, goes into its quote as any reference does.
@@ -622,11 +554,9 @@ export function next(prompt) {
   if (!S.signed) return { label: t(S.mini ? "go.create" : "go.signin"), act: "signin", on: true };
   if (!S.online) return { label: t("go.offline"), on: false };
   if (S.busy) return { label: t("go.starting"), on: false, busy: true };
-  // A free frame is there only while free can pay (holds, basePay); one past what is left is short.
-  const fi = items.find((it) => it.pay === "free"), k = fi?.m.kind;
-  if (fi && items.some((it) => it.short)) return { label: t("go.free_only", { n: freeLeft(k) }), on: false, why: freesAt(k) ? t("bar.free_back", { at: fmtAt(freesAt(k)) }) : "" };
-  const nokey = items.find((it) => it.pay !== "free" && !keyOk(it.pay));
-  if (nokey) return keyStep(nokey.pay, nokey.m);
+  // framy pays for no run: a frame whose key is missing or broken asks for it first.
+  const nokey = items.find((it) => !keyOk(it.pay));
+  if (nokey) return keyStep(nokey.pay);
   for (const it of items) {
     const r = route(it.m, it.pay);
     if (needsVideo(it.m) && !contFits(it.m, it.pay) && !S.files.some((f, i) => f.kind === "video" && r[i]?.go)) return { label: t("go.need_clip"), on: false };
@@ -646,7 +576,7 @@ export function next(prompt) {
   if (voice && items.some((it) => ownVoice(it.m, it.pay)) && !(S.word && S.mine?.version)) return { label: t("go.word"), on: false, why: t("bar.word") };
   for (const it of items) {
     const q = known(runItem(it.m, it.pay, it.set));
-    if (q?.refusal?.error === "no_connection" || q?.refusal?.error === "connection_invalid") return keyStep(offerOf(it.m, it.pay).provider, it.m);
+    if (q?.refusal?.error === "no_connection" || q?.refusal?.error === "connection_invalid") return keyStep(offerOf(it.m, it.pay).provider);
     if (q?.refusal) return { label: refusalLabel(q.refusal, it.m), on: false };
   }
   // A run on a key starts at the price the bar shows, so not before the bar shows one.
@@ -657,23 +587,11 @@ export function next(prompt) {
 // Why the Mini App has to be opened again, and that it has to.
 export const reopenText = () => t(S.expired === "init_data_expired" ? "auth.mini_expired" : "auth.mini_failed");
 // A key is missing or stopped working: the button opens the settings at it.
-// When it is there because free cannot pay now, the line under the price
-// says when free is back.
-const keyStep = (p, m) => ({ label: t(connection(p) ? "go.rekey" : "go.connect", { provider: PNAME[p] || p }), icon: "key", act: "key", provider: p, on: true, why: freeBack(m) });
-function freeBack(m) {
-  if (!S.signed || !m || !freePlan(m) || !fitsFree(m) || freeCan(m)) return "";
-  const k = m.kind;
-  if (freePlan(m).unmetered) return S.closedWords > Date.now() ? t("go.free_closed", { time: fmtTime(S.closedWords) }) : "";
-  if (S.closed[k] > Date.now()) return t("go.free_closed", { time: fmtTime(S.closed[k]) });
-  return freesAt(k) ? t("bar.free_back", { at: fmtAt(freesAt(k)) }) : "";
-}
+const keyStep = (p) => ({ label: t(connection(p) ? "go.rekey" : "go.connect", { provider: PNAME[p] || p }), icon: "key", act: "key", provider: p, on: true });
 export function refusalLabel(r, m) {
   switch (r.error) {
-    case "free_limit": return t("go.free_out");
-    case "free_closed": return t("go.free_closed", { time: fmtTime(Date.parse(r.until) || Date.now()) });
     case "no_connection": case "connection_invalid": return t("go.connect", { provider: PNAME[offerOf(m, payOf(m)).provider] || "" });
     case "wrong_inputs": case "unknown_input": return t("go.files_dont_fit");
-    case "not_free": return t("go.not_free");
     case "cannot_continue": return t("go.cannot_continue");
     default: return t("go.cant");
   }

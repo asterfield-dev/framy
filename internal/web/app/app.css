@@ -229,9 +229,6 @@ textarea#prompt::placeholder {color: var(--muted);}
 .seg > button:has(> small) {flex-direction: row; gap: 0 6px; white-space: nowrap;}
 .seg.stack > button {flex-direction: column; gap: 1px; white-space: normal; text-align: center; line-height: 1.15;}
 .mvars > .seg > button {min-height: 44px;}
-.seg small .free {display: inline-flex; align-items: center; gap: 4px; vertical-align: -2px;}
-.seg small .free .ic {width: 14px; height: 14px;}
-.seg:not(.stack) small .free .fw {display: none;}
 .sets .ratios {display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));}
 .sets .ratios.one {grid-template-columns: repeat(var(--n), minmax(0, 1fr));}
 .sets .ratios.one.lead {grid-template-columns: fit-content(40%) repeat(var(--m), minmax(0, 1fr));}
@@ -242,7 +239,6 @@ textarea#prompt::placeholder {color: var(--muted);}
   .how {padding-top: 4px;}
   .composer {gap: 12px;}
 }
-.fixedline {font-size: 15px; color: var(--soft); line-height: 1.5;}
 .ratios {display: flex; flex-wrap: wrap; gap: var(--gap);}
 .rt {width: 60px; height: 64px; display: grid; grid-template-rows: 24px auto; place-items: center; align-content: center; gap: 6px; background: var(--deep); font-size: 12px; font-weight: 600; line-height: 1;}
 .rt small {font-size: 10px; color: var(--muted); font-weight: 500;}
@@ -277,8 +273,8 @@ input[type="range"]::-moz-range-thumb {width: 20px; height: 20px; background: va
 .odo > .whole {position: absolute; inset-inline-start: 0; top: 0; white-space: pre; pointer-events: none;}
 #pcap s.was {color: var(--muted);}
 #pcap b.off {color: var(--ink); font-weight: 700;}
-/* What the price means wraps rather than ends in an ellipsis: how many free runs a sign-in gives,
-   or when the next one comes, is why the line is there. */
+/* What the price means wraps rather than ends in an ellipsis: why the button waits, or what the price is of,
+   is why the line is there. */
 #pcap {font-size: 14px; color: var(--muted); min-height: 1.4em; text-wrap: pretty;}
 .go .kbd {font-size: 12px; font-weight: 500; color: var(--line); margin-inline-start: 2px; direction: ltr; unicode-bidi: isolate;}
 .go:disabled .kbd {color: inherit;}
@@ -1056,7 +1052,7 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 .chip .lg.s, .chip .lgi {width: 16px; height: 16px;}
 .chip .lg.s {color: inherit;}
 .chip .ic {width: 12px; height: 12px;}
-.chip.warn, .chip.own {background: var(--ink); color: var(--field);}
+.chip.own {background: var(--ink); color: var(--field);}
 .chip:not(.own):not(.warn) {background: rgba(0, 96, 110, .72); color: var(--soft); font-weight: 500;}
 .ghost .frm {position: absolute; left: 50%; top: 8px; transform: translateX(-50%); width: 32px; height: 32px; display: grid; place-items: center; background: var(--field); opacity: 0; transition: opacity var(--dur-xs);}
 .ghost .frm .ic {width: 12px; height: 12px;}
@@ -1162,7 +1158,7 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
   .pseg > i, .dots > i.on {background-color: Highlight;}
   .timeline .ph {background-color: CanvasText;}
   .toast {border: 2px solid;}
-  .tip, .scopetip, .ownmark, .chip.own, .chip.warn, .srow .l .here {border: 1px solid;}
+  .tip, .scopetip, .ownmark, .chip.own, .srow .l .here {border: 1px solid;}
   .srow.bad {border-inline-start: 3px solid;}
   .kform input[aria-invalid="true"] {border-width: 2px;}
 }

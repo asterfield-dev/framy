@@ -198,8 +198,6 @@ var (
 	FXFallbacks    = registerCounter("framy_fx_fallbacks_total", "Rate syncs that took currency-api because the NBU failed.")
 	FXSyncFailures = registerCounter("framy_fx_sync_failures_total", "Rate syncs that saved nothing; the last saved rates stay.")
 
-	FreeRefused        = registerVec("framy_free_refused_total", "Free runs refused, by reason: image_limit, video_limit, budget, key, free_requests, not_free.", "reason")
-	FreeClosed         = registerVec("framy_free_closed_total", "Times a fuse closed the free tier for a UTC day, by fuse: budget, key.", "fuse")
 	KeyDecryptFailures = registerCounter("framy_key_decrypt_failures_total", "Stored keys that could not be decrypted: a lost or wrong KEK, or a row that was tampered with.")
 	KeysInChat         = registerCounter("framy_keys_in_chat_total", "Messages to framy that looked like a key: direct messages, commands and guest messages. None of them is kept or sent to a model.")
 
@@ -217,16 +215,16 @@ var (
 	StreamsOpened    = registerCounter("framy_sse_streams_total", "Job event streams opened.")
 	StreamsRefused   = registerCounter("framy_sse_streams_refused_total", "Job event streams refused because the person held the most allowed.")
 	EventsReconnects = registerCounter("framy_sse_listener_reconnects_total", "Times the job event listener lost its connection and made it again.")
-	OpenRouterHooks  = registerVec("framy_openrouter_hooks_total", "OpenRouter video webhooks, by result: woken, duplicate, ignored, bad_path, bad_signature, error.", "result")
-	FalHooks         = registerVec("framy_fal_hooks_total", "fal.ai queue webhooks, by result: woken, duplicate, ignored, bad_path, bad_signature, error.", "result")
+	OpenRouterHooks  = registerVec("framy_openrouter_hooks_total", "OpenRouter video webhooks, by result: woken, duplicate, ignored, bad_path, error.", "result")
+	FalHooks         = registerVec("framy_fal_hooks_total", "fal.ai queue webhooks, by result: woken, duplicate, ignored, bad_path, error.", "result")
 	StreamsOpen      = registerGauge("framy_sse_streams_open", "Job event streams open now.")
 	Busy             = registerVec("framy_busy_total", "Requests answered 503 busy, by what was full: photo_slots, photo_person, clip_queue, clip_person, clip_slots.", "what")
 	AgentRequests    = registerVec("framy_agent_requests_total", "Requests to the agent API, by route: meta, fields, models, model, quote, start (POST runs), runs_list (GET runs), run, cancel, events, status.", "route")
-	AgentRuns        = registerAmounts("framy_agent_runs_total", "Runs the agent API started, by kind (image, video, or speech) and payer: free, openrouter, openai, gemini, xai, alibaba, elevenlabs or fal.", "kind", "payer")
+	AgentRuns        = registerAmounts("framy_agent_runs_total", "Runs the agent API started, by kind (image, video, or speech) and payer: openrouter, openai, gemini, xai, alibaba, elevenlabs or fal.", "kind", "payer")
 
 	// The jobs: what they cost, how long they took, why they failed, and
 	// how many wait.
-	JobCost     = registerAmounts("framy_job_cost_usd_total", "What the providers billed for the jobs that ended, in USD, by provider, model and payer: free (framy's key) or key (the person's).", "provider", "model", "payer")
+	JobCost     = registerAmounts("framy_job_cost_usd_total", "What the providers billed for the jobs that ended, in USD, by provider, model and payer: key, the person's own (framy pays for no run).", "provider", "model", "payer")
 	JobDuration = registerHistogram("framy_job_duration_seconds", "Seconds from the queue to the result of the jobs done, by kind: image or video.", "kind",
 		5, 10, 20, 30, 60, 120, 300, 600, 1200, 3600)
 	JobFailures = registerVec("framy_job_failures_total", "Jobs that ended without a result, by reason: the error class, such as moderation, provider, timeout or money.", "reason")

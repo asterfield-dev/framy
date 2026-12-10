@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/i18n"
 )
 
@@ -94,7 +93,6 @@ type catalogJSON struct {
 	// Recommend lists by situation the models the picker suggests first,
 	// best first: image, many_photos, video, video_edit and speech.
 	Recommend map[string][]string `json:"recommend"`
-	Free      freeJSON            `json:"free"`
 	// GIFSheet are the limits of the sheet a GIF of GPT Image 2.6 is drawn
 	// on (catalog.GIFFits), for the composer to offer the frame sizes that
 	// fit as the server checks them.
@@ -122,7 +120,6 @@ type catalogModelJSON struct {
 	// framy has none.
 	Note     string `json:"note,omitempty"`
 	Featured bool   `json:"featured"`
-	Free     bool   `json:"free"`
 	// Family is the model's place in the picker's rows; absent for a model
 	// that is a row of its own.
 	Family *catalog.Family `json:"family,omitempty"`
@@ -188,41 +185,6 @@ type catalogOfferJSON struct {
 	TextLimit int `json:"text_limit,omitempty"`
 }
 
-// freeJSON is the free allowance: how many runs of each kind a window
-// allows, and how each free model runs.
-type freeJSON struct {
-	Images windowJSON     `json:"images"`
-	Videos windowJSON     `json:"videos"`
-	Plans  []freePlanJSON `json:"plans"`
-	// Former are the models the allowance ran before (free.FormerModels): a
-	// default model set to one counts as none, so the composer opens on the
-	// free model as it did.
-	Former []string `json:"former"`
-}
-
-type windowJSON struct {
-	Limit         int   `json:"limit"`
-	WindowSeconds int64 `json:"window_seconds"`
-}
-
-// freePlanJSON is one model of the allowance. Settings are locked to these
-// values; StartFrame says the run's one optional photo is the video's first
-// frame, and MaxSourceSeconds is the longest clip a free edit takes.
-type freePlanJSON struct {
-	Offer            string         `json:"offer"`
-	Kind             string         `json:"kind"`
-	MinInputs        int            `json:"min_inputs"`
-	MaxInputs        int            `json:"max_inputs"`
-	Settings         map[string]any `json:"settings"`
-	StartFrame       bool           `json:"start_frame,omitempty"`
-	MaxSourceSeconds float64        `json:"max_source_seconds,omitempty"`
-	// Unmetered: the plan runs on the model's free variant and takes no
-	// slot of the person's (free.Plan.Unmetered). It is listed only while
-	// it runs. Open are the settings the person may set on it.
-	Unmetered bool     `json:"unmetered,omitempty"`
-	Open      []string `json:"open,omitempty"`
-}
-
 // catalogRoute is GET /api/catalog: every model the picker may show, for
 // anyone. Prices are not here: they follow the settings, and come from
 // POST /api/quote. The notes are in the person's language.
@@ -234,16 +196,15 @@ func (a *API) catalogRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lang := a.language(ctx, r, a.anyone(r))
-	writeJSON(w, http.StatusOK, catalogBody(models, lang, a.catalog.typicalSeconds(), a.wordsOpen(), synced, a.now()))
+	writeJSON(w, http.StatusOK, catalogBody(models, lang, a.catalog.typicalSeconds(), synced))
 }
 
 // catalogBody is the answer of GET /api/catalog for the models read, in
-// lang: typical are the seconds a run of an offer takes, words whether
-// framy's account has free requests left today, and synced when the
-// catalog was read from the sources.
-func catalogBody(models []catalog.Model, lang string, typical map[string]int, words bool, synced, now time.Time) catalogJSON {
+// lang: typical are the seconds a run of an offer takes, and synced when
+// the catalog was read from the sources.
+func catalogBody(models []catalog.Model, lang string, typical map[string]int, synced time.Time) catalogJSON {
 	out := catalogJSON{
-		Models: make([]catalogModelJSON, 0, len(models)), Recommend: recommendJSON(models), Free: freeAllowanceJSON(models, words, now),
+		Models: make([]catalogModelJSON, 0, len(models)), Recommend: recommendJSON(models),
 		GIFSheet: gifSheetJSON{
 			MinPixels: catalog.GIFSheetMinPixels, MaxPixels: catalog.GIFSheetMaxPixels,
 			MaxSide: catalog.GIFSheetMaxSide, MaxRatio: catalog.GIFSheetMaxRatio,
@@ -256,7 +217,7 @@ func catalogBody(models []catalog.Model, lang string, typical map[string]int, wo
 	for _, m := range models {
 		mj := catalogModelJSON{
 			ID: m.ID, Kind: string(m.Kind), Name: m.Name, Maker: m.Maker, Mark: m.Traits.Mark, Description: m.Description,
-			Note: noteOf(lang, m.ID), Featured: m.Featured, Free: m.Free,
+			Note: noteOf(lang, m.ID), Featured: m.Featured,
 			Family: m.Traits.Family, FastOf: m.Traits.FastOf, Fast: m.Traits.Fast,
 			EditOf: m.Traits.EditOf, Edit: m.Traits.Edit, ExtendOf: m.Traits.ExtendOf, Extend: m.Traits.Extend,
 			Traits: traitsJSON{
@@ -365,58 +326,6 @@ func sharedDiscount(routes []catalog.Route) float64 {
 		return 0
 	}
 	return d
-}
-
-// freeAllowanceJSON is the allowance as the site reads it. An unmetered
-// plan is listed only while its free variant takes a run of its plan and
-// framy's account has free requests left (words), so the site falls back to
-// the metered plans by itself.
-func freeAllowanceJSON(models []catalog.Model, words bool, now time.Time) freeJSON {
-	out := freeJSON{
-		Images: windowJSON{Limit: free.ImagesPerWindow, WindowSeconds: int64(free.ImageWindow.Seconds())},
-		Videos: windowJSON{Limit: free.VideosPerWindow, WindowSeconds: int64(free.VideoWindow.Seconds())},
-		Former: free.FormerModels(),
-	}
-	for _, p := range free.Plans() {
-		if p.Unmetered && !(words && unmeteredRuns(models, p, now)) {
-			continue
-		}
-		pj := freePlanJSON{
-			Offer: p.Offer, Kind: string(p.Kind), MinInputs: p.MinInputs, MaxInputs: p.MaxInputs,
-			Settings: p.Settings(), StartFrame: p.StartFrame(), MaxSourceSeconds: p.MaxSourceSeconds,
-			Unmetered: p.Unmetered,
-		}
-		for _, name := range []string{"aspect_ratio", "resolution"} {
-			if p.Open(name) {
-				pj.Open = append(pj.Open, name)
-			}
-		}
-		out.Plans = append(out.Plans, pj)
-	}
-	return out
-}
-
-// unmeteredRuns reports whether the catalog lists the plan's offer with a
-// free variant that takes the plan's run.
-func unmeteredRuns(models []catalog.Model, p free.Plan, now time.Time) bool {
-	for _, m := range models {
-		for _, of := range m.Offers {
-			if of.ID == p.Offer {
-				_, ok := of.FreeRoute(now, p.MaxInputs, 1)
-				return ok
-			}
-		}
-	}
-	return false
-}
-
-// wordsOpen reports whether framy's account still has free requests today
-// (free.Allowance.Words); true without an allowance that says.
-func (a *API) wordsOpen() bool {
-	if w, ok := a.cfg.Allowance.(interface{ Words() bool }); ok {
-		return w.Words()
-	}
-	return true
 }
 
 func nonNilStrings(s []string) []string {

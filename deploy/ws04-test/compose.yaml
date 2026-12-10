@@ -42,23 +42,17 @@
 # production rewraps them, so a new line goes into production's file first
 # and is copied here once production has restarted, docs/design.md, Keys at
 # rest; like production's, it must stay out of the host's backup of this
-# directory), r2-access-key-id, r2-secret-access-key, openrouter-key,
-# hook-path-secret
+# directory), r2-access-key-id, r2-secret-access-key, hook-path-secret
 # (head -c 32 /dev/urandom | base64), and telegram-login-client-id and
 # telegram-login-client-secret: the OpenID Connect client of @framytest_bot
 # in BotFather (Login Widget, with the redirect URI
-# https://framy-test.ws04.cc/auth/callback and RS256), and
-# openrouter-webhook-secret: the webhook signing secret of the OpenRouter
-# workspace that openrouter-key belongs to (Workspace settings, Webhooks).
+# https://framy-test.ws04.cc/auth/callback and RS256).
 #
 # The site is https://framy-test.ws04.cc: the ws04-management tunnel routes
 # it to framy-test-bot:8080 over the external network management, and
 # TRUSTED_PROXIES is the address of cloudflared alone, as production's.
 # /metrics answers on 127.0.0.1:9090 inside the container only.
 # No port is published to the host.
-#
-# openrouter-key is framy's own key, the same one production pays the free
-# allowance with, and the daily budget is counted once over both bots.
 name: framy-test
 
 services:
@@ -108,11 +102,9 @@ services:
       R2_INCOMING_BUCKET: ${R2_INCOMING_BUCKET:-}
       R2_INCOMING_ACCESS_KEY_ID_FILE: /run/secrets/r2-incoming-access-key-id
       R2_INCOMING_SECRET_ACCESS_KEY_FILE: /run/secrets/r2-incoming-secret-access-key
-      OPENROUTER_API_KEY_FILE: /run/secrets/openrouter-key
       SITE_URL: https://framy-test.ws04.cc
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:?TRUSTED_PROXIES must be the address of cloudflared on management}
       HOOK_PATH_SECRET_FILE: /run/secrets/hook-path-secret
-      OPENROUTER_WEBHOOK_SECRET_FILE: /run/secrets/openrouter-webhook-secret
       TELEGRAM_LOGIN_CLIENT_ID_FILE: /run/secrets/telegram-login-client-id
       TELEGRAM_LOGIN_CLIENT_SECRET_FILE: /run/secrets/telegram-login-client-secret
       WORK_DIR: /var/lib/framy/work

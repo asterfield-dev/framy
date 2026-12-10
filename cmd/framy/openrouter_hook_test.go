@@ -15,9 +15,8 @@ import (
 )
 
 var hooksOn = config.Hooks{
-	PublicURL:        "https://framy.example",
-	PathSecret:       strings.Repeat("p4th-secret-", 4),
-	OpenRouterSecret: "whsec-test",
+	PublicURL:  "https://framy.example",
+	PathSecret: strings.Repeat("p4th-secret-", 4),
 }
 
 func TestCallbacksFollowTheConfig(t *testing.T) {
@@ -55,18 +54,6 @@ func TestTheHookIsOnlyMountedWhenCallbacksAre(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "callbacks are off") {
 		t.Errorf("nothing said that callbacks are off:\n%s", logs)
-	}
-}
-
-func TestAWarningSaysWhenFreeRunsWebhooksCannotBeChecked(t *testing.T) {
-	cfg := hooksOn
-	cfg.OpenRouterSecret = ""
-	_, logs := hookServer(t, cfg)
-	if !strings.Contains(logs.String(), "OPENROUTER_WEBHOOK_SECRET") || !strings.Contains(logs.String(), "level=WARN") {
-		t.Errorf("no warning:\n%s", logs)
-	}
-	if _, quiet := hookServer(t, hooksOn); strings.Contains(quiet.String(), "WARN") {
-		t.Errorf("a warning with the secret set:\n%s", quiet)
 	}
 }
 

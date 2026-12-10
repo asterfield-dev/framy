@@ -96,10 +96,9 @@ func newFakeCatalog() *fakeCatalog {
 	c.add(&agentapi.Card{
 		ModelInfo: agentapi.ModelInfo{
 			ID: "google/gemini-nano-banana-2.1", ShortID: "gemini-nano-banana-2.1", Kind: "image", Name: "Nano Banana 2.1", Maker: "Google",
-			Price: est("about", 0.033624, "about $0.034"), Free: true, CardVersion: "banana-1",
+			Price: est("about", 0.033624, "about $0.034"), CardVersion: "banana-1",
 		},
 		Pay: []agentapi.PaySource{
-			{Source: "free", Connected: true, Locks: map[string]any{"res": "1K"}},
 			{Source: "gemini", Offer: "gemini:gemini-nano-banana-2.1"},
 		},
 		Inputs: []agentapi.CardInput{{Role: "ref", Media: "image", Max: 14}, {Role: "ref", Media: "video", Max: 1, MaxSecs: 60, MaxBytes: 50_000_000, Note: "only with --pay gemini"}},
@@ -226,7 +225,7 @@ func (f *fake) handleModels(w http.ResponseWriter, r *http.Request) {
 		if f.cat.nulls {
 			s.Roles, s.FieldNames = nil, nil
 		}
-		keep := (q.Get("kind") == "" || s.Kind == q.Get("kind")) && (q.Get("free") != "true" || s.Free)
+		keep := (q.Get("kind") == "" || s.Kind == q.Get("kind"))
 		if maxUSD >= 0 && (s.Price == nil || s.Price.Kind == "unknown" || s.Price.MaxUSD > maxUSD) {
 			keep = false
 		}

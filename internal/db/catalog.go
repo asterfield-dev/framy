@@ -112,19 +112,19 @@ func (s *Store) SaveCatalog(ctx context.Context, snap catalog.Snapshot, now time
 			return catalog.Saved{}, err
 		}
 		batch.Queue(`
-			INSERT INTO catalog_model (id, kind, name, maker, description, featured, free, traits, hidden, created_at, updated_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
+			INSERT INTO catalog_model (id, kind, name, maker, description, featured, traits, hidden, created_at, updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
 			ON CONFLICT (id) DO UPDATE SET
 				kind = EXCLUDED.kind, name = EXCLUDED.name, maker = EXCLUDED.maker,
-				description = EXCLUDED.description, featured = EXCLUDED.featured, free = EXCLUDED.free,
+				description = EXCLUDED.description, featured = EXCLUDED.featured,
 				traits = EXCLUDED.traits, hidden = EXCLUDED.hidden,
 				updated_at = EXCLUDED.updated_at, disabled_at = NULL
 			WHERE (catalog_model.kind, catalog_model.name, catalog_model.maker, catalog_model.description,
-			       catalog_model.featured, catalog_model.free, catalog_model.traits, catalog_model.hidden,
+			       catalog_model.featured, catalog_model.traits, catalog_model.hidden,
 			       catalog_model.disabled_at)
 			  IS DISTINCT FROM (EXCLUDED.kind, EXCLUDED.name, EXCLUDED.maker, EXCLUDED.description,
-			       EXCLUDED.featured, EXCLUDED.free, EXCLUDED.traits, EXCLUDED.hidden, NULL::timestamptz)`,
-			m.ID, string(m.Kind), m.Name, m.Maker, m.Description, m.Featured, m.Free, traits, nullString(m.Hidden), now)
+			       EXCLUDED.featured, EXCLUDED.traits, EXCLUDED.hidden, NULL::timestamptz)`,
+			m.ID, string(m.Kind), m.Name, m.Maker, m.Description, m.Featured, traits, nullString(m.Hidden), now)
 	}
 	for _, of := range offers {
 		params, err := json.Marshal(nonNil(of.Params))
@@ -271,7 +271,7 @@ func (s *Store) TypicalSeconds(ctx context.Context) (map[string]int, error) {
 // featured first, each with its offers that are on and not hidden.
 func (s *Store) Catalog(ctx context.Context) ([]catalog.Model, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT m.id, m.kind, m.name, m.maker, m.description, m.featured, m.free, m.traits,
+		SELECT m.id, m.kind, m.name, m.maker, m.description, m.featured, m.traits,
 		       o.id, o.provider, o.provider_model_id, o.name, o.input_modalities, o.params, o.routes, o.expires_on
 		FROM catalog_model m
 		JOIN catalog_offer o ON o.model_id = m.id AND o.disabled_at IS NULL AND o.hidden IS NULL
@@ -291,7 +291,7 @@ func (s *Store) Catalog(ctx context.Context) ([]catalog.Model, error) {
 			params, routes []byte
 			expires        *time.Time
 		)
-		if err := rows.Scan(&m.ID, &kind, &m.Name, &m.Maker, &m.Description, &m.Featured, &m.Free, &traits,
+		if err := rows.Scan(&m.ID, &kind, &m.Name, &m.Maker, &m.Description, &m.Featured, &traits,
 			&of.ID, &of.Provider, &of.ProviderModelID, &of.Name, &of.InputModalities, &params, &routes, &expires); err != nil {
 			return nil, err
 		}

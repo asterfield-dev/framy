@@ -3,28 +3,9 @@ package catalog
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 	"testing"
 )
-
-// fakePlan is a free plan as free.Plan has one: settings it fixes, the ones
-// it leaves open, and a start frame named as one.
-type fakePlan struct {
-	fixed      map[string]any
-	open       []string
-	startFrame bool
-}
-
-func (p fakePlan) SettingsFor(inputs int) map[string]any {
-	out := maps.Clone(p.fixed)
-	if p.startFrame && inputs == 1 {
-		out[framesParam] = []string{firstFrame}
-	}
-	return out
-}
-
-func (p fakePlan) Open(name string) bool { return slices.Contains(p.open, name) }
 
 func offerOf(t *testing.T, m Model, provider string) Offer {
 	t.Helper()
@@ -185,8 +166,7 @@ func TestResolveTheFiles(t *testing.T) {
 	}
 }
 
-// fast moves the run to the fast model's offer, as one of its fields; a
-// free run stays on its plan's model.
+// fast moves the run to the fast model's offer, as one of its fields.
 func TestResolveFast(t *testing.T) {
 	snap, v := fixtureSnapshot(t)
 	wan := modelByID(t, snap, "alibaba/wan-3.0")
@@ -202,81 +182,12 @@ func TestResolveFast(t *testing.T) {
 	if err != nil || r.Model.ID != wan.ID || resolved(r)["fast"] != "false=default" {
 		t.Fatalf("not fast: %v, %v", err, resolved(r))
 	}
-	_, err = v.Resolve(snap.Models, wan, of, Run{Fields: map[string]any{"fast": true}, Free: fakePlan{}})
-	if fe := fieldError(t, err); fe.Code != CodeNotFree || fe.Field != "fast" {
-		t.Fatalf("free and fast: %+v", fe)
-	}
 	_, err = v.Resolve(nil, wan, of, Run{Fields: map[string]any{"fast": true}})
 	if fe := fieldError(t, err); fe.Code != CodeUnsupportedField || fe.Field != "fast" {
 		t.Fatalf("fast with no fast model: %+v", fe)
 	}
 	if _, err := v.Settings(wan, of, map[string]any{"fast": true}, RunFiles{}); fieldError(t, err).Code != CodeBadValue {
 		t.Fatalf("Settings with fast on: %v", err)
-	}
-}
-
-// A free run takes its plan's settings and refuses a field the plan locks;
-// what the plan leaves out is not sent, and a job makes one result.
-func TestResolveAFreeRun(t *testing.T) {
-	snap, v := fixtureSnapshot(t)
-	heygen := modelByID(t, snap, "heygen/heygen-video-1")
-	of := offerOf(t, heygen, OpenRouter)
-	plan := fakePlan{fixed: map[string]any{"duration": 5, "resolution": "768p"}, startFrame: true}
-	start := RunFile{Role: RoleStart, Media: "image", Width: 1024, Height: 1024}
-
-	r, err := v.Resolve(snap.Models, heygen, of, Run{Files: []RunFile{start}, Free: plan, Fields: map[string]any{"count": 2.0}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := resolved(r)
-	if got["duration"] != "5=free_plan" || got["res"] != "768p=free_plan" || !slices.Equal(r.Jobs, []int{1, 1}) {
-		t.Fatalf("free HeyGen: %v, jobs %v", got, r.Jobs)
-	}
-	if _, set := r.Settings["aspect_ratio"]; set || !slices.Contains(r.Unused, "aspect") {
-		t.Fatalf("free settings %v, unused %v", r.Settings, r.Unused)
-	}
-	for _, tc := range []struct {
-		fields  map[string]any
-		field   string
-		allowed string
-	}{
-		{map[string]any{"duration": 8.0}, "duration", "[5]"},
-		{map[string]any{"aspect": "16:9"}, "aspect", "[]"},
-	} {
-		_, err := v.Resolve(snap.Models, heygen, of, Run{Fields: tc.fields, Free: plan})
-		if fe := fieldError(t, err); fe.Code != CodeNotFree || fe.Field != tc.field || fmt.Sprint(fe.Allowed) != tc.allowed {
-			t.Fatalf("%v: %+v", tc.fields, fe)
-		}
-	}
-	if _, err := v.Resolve(snap.Models, heygen, of, Run{Fields: map[string]any{"duration": 5.0}, Free: plan}); err != nil {
-		t.Fatalf("the locked value itself: %v", err)
-	}
-	if _, err := v.Resolve(snap.Models, heygen, of, Run{Continues: "job-1", Free: plan}); fieldError(t, err).Code != CodeCannotContinue {
-		t.Fatalf("a free continuation: %v", err)
-	}
-
-	// A plan that fixes n fixes the results of a job, never count, the
-	// results of the run: count is the default's or the agent's.
-	mai := modelByID(t, snap, "microsoft/mai-image-2.6-flash")
-	maiOf := offerOf(t, mai, OpenRouter)
-	nPlan := fakePlan{fixed: map[string]any{"n": 1}}
-	for _, tc := range []struct {
-		fields map[string]any
-		want   string
-	}{
-		{nil, "1=default"},
-		{map[string]any{"count": 3.0}, "3=you"},
-	} {
-		r, err := v.Resolve(snap.Models, mai, maiOf, Run{Fields: tc.fields, Free: nPlan})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := resolved(r)["count"]; got != tc.want {
-			t.Errorf("free MAI, %v: count %q, want %q", tc.fields, got, tc.want)
-		}
-	}
-	if got := resolved(r)["count"]; got != "2=you" {
-		t.Errorf("free HeyGen: count %q", got)
 	}
 }
 

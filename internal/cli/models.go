@@ -20,8 +20,8 @@ import (
 
 var modelsCmd = &Command{
 	Name:    "models",
-	Summary: "The models, one line each: price at the defaults, typical time, free, payable; filtered and sorted",
-	Usage:   "framy models [--kind image|video|speech] [--can start,end,sound] [--language uk] [--free] [--max-usd 0.10] [--sort price|time|name]",
+	Summary: "The models, one line each: price at the defaults, typical time, payable; filtered and sorted",
+	Usage:   "framy models [--kind image|video|speech] [--can start,end,sound] [--language uk] [--max-usd 0.10] [--sort price|time|name]",
 	Example: "framy models --kind video --can start,end --sort price",
 	Repeat:  true,
 	Setup: func(fs *flag.FlagSet) Runner {
@@ -56,7 +56,6 @@ var modelsCmd = &Command{
 type modelFilter struct {
 	kind   string
 	can    string
-	free   bool
 	maxUSD string
 	lang   string
 }
@@ -65,7 +64,6 @@ func addModelFilter(fs *flag.FlagSet) *modelFilter {
 	var m modelFilter
 	fs.StringVar(&m.kind, "kind", "", "image, video or speech")
 	fs.StringVar(&m.can, "can", "", "roles and fields a model must have, by name and comma-separated: start,end,sound (framy fields lists them)")
-	fs.BoolVar(&m.free, "free", false, "only models on the free allowance")
 	fs.StringVar(&m.maxUSD, "max-usd", "", "only models whose run at the defaults costs at most this many dollars; a model whose price is unknown is left out")
 	fs.StringVar(&m.lang, "language", "", "only voices that speak this language, by its tag (uk, be, pt-BR); a voice whose maker lists no languages stays")
 	return &m
@@ -91,9 +89,6 @@ func (m *modelFilter) query() (url.Values, error) {
 			}
 		}
 		q.Set("can", strings.Join(names, ","))
-	}
-	if m.free {
-		q.Set("free", "true")
 	}
 	if m.lang != "" {
 		q.Set("language", m.lang)
@@ -157,7 +152,7 @@ func modelName(m agentapi.ModelInfo) string { return orDefault(m.ShortID, m.ID) 
 var pickCmd = &Command{
 	Name:    "pick",
 	Summary: "Models that fit a need, best first, each with a reason from the list's data",
-	Usage:   "framy pick [--kind image|video|speech] [--can start,end,sound] [--language uk] [--max-usd 0.50] [--fast] [--free] [--limit 5]",
+	Usage:   "framy pick [--kind image|video|speech] [--can start,end,sound] [--language uk] [--max-usd 0.50] [--fast] [--limit 5]",
 	Example: "framy pick --kind video --can start,end --max-usd 1",
 	Repeat:  true,
 	Setup: func(fs *flag.FlagSet) Runner {
@@ -189,8 +184,7 @@ type pickOut agentapi.Picks
 // pick ranks the models that fit. With fast, the shortest typical time
 // comes first, and an unknown time last. Otherwise, and among equal times,
 // those that are current and that the person can pay for now come first,
-// then the catalog's suggestions, the free allowance's models and the
-// cheapest. The server's order (its suggestions first) settles the rest.
+// then the catalog's suggestions and the cheapest. The server's order (its suggestions first) settles the rest.
 func pick(models []agentapi.ModelSummary, fast bool, limit int) pickOut {
 	ranked := slices.Clone(models)
 	order := make(map[string]int, len(models))
@@ -209,22 +203,21 @@ func pick(models []agentapi.ModelSummary, fast bool, limit int) pickOut {
 			cmp.Compare(staleness(a.ModelInfo), staleness(b.ModelInfo)),
 			cmp.Compare(payRank(a.Payable), payRank(b.Payable)),
 			-cmp.Compare(boolRank(a.Suggested), boolRank(b.Suggested)),
-			-cmp.Compare(boolRank(a.Free), boolRank(b.Free)),
 			lastUnknown(pa, pb, pka, pkb),
 			cmp.Compare(order[a.ID], order[b.ID]),
 		)
 	})
 
 	// The cheapest and the fastest of all that fit, when they can be told,
-	// and the cheapest current model a key pays for: the free allowance
-	// runs out, and that model must not hide behind the suggestions. An
-	// outdated or deprecated one keeps its place at the end.
+	// and the cheapest current model: it must not hide behind the
+	// suggestions. An outdated or deprecated one keeps its place at the
+	// end.
 	cheapest, fastest, cheapestKey := math.Inf(1), math.Inf(1), math.Inf(1)
 	keyAt := -1
 	for i, m := range ranked {
 		if p, ok := knownPrice(m.Price); ok {
 			cheapest = min(cheapest, p)
-			if onKey(m) && staleness(m.ModelInfo) == 0 && p < cheapestKey {
+			if staleness(m.ModelInfo) == 0 && p < cheapestKey {
 				cheapestKey, keyAt = p, i
 			}
 		}
@@ -258,8 +251,8 @@ func pick(models []agentapi.ModelSummary, fast bool, limit int) pickOut {
 		}
 		if p, ok := knownPrice(m.Price); ok && several && p == cheapest {
 			why = append(why, "cheapest that fits")
-		} else if ok && several && onKey(m) && staleness(m.ModelInfo) == 0 && p == cheapestKey {
-			why = append(why, "cheapest that fits on a key")
+		} else if ok && several && staleness(m.ModelInfo) == 0 && p == cheapestKey {
+			why = append(why, "cheapest current that fits")
 		}
 		if !fast && isFastest {
 			why = append(why, "fastest that fits")
@@ -267,8 +260,6 @@ func pick(models []agentapi.ModelSummary, fast bool, limit int) pickOut {
 		for _, mark := range modelMarks(m.ModelInfo) {
 			switch mark {
 			case "suggested":
-			case freeMark:
-				why = append(why, freeReason(m))
 			default:
 				why = append(why, mark)
 			}
@@ -297,31 +288,6 @@ func (p pickOut) writeText(w io.Writer) {
 		fmt.Fprintf(w, "\n%d more fit; --limit %d shows them all.\n", more, p.Fit)
 	}
 	fmt.Fprintf(w, "\nnext: %s\n", p.Next)
-}
-
-// onKey reports whether a model of the list is priced as a key pays for
-// it, not as the free allowance: a model of the allowance with no slot
-// left is a key's too.
-func onKey(m agentapi.ModelSummary) bool {
-	return m.Price != nil && m.Price.Label != "free"
-}
-
-// freeReason is the mark of a model on the free allowance, with what keeps
-// a run on it: the fields it does not let a run set send the run to a key.
-func freeReason(m agentapi.ModelSummary) string {
-	var fixed []string
-	for _, f := range m.FieldNames {
-		if !slices.Contains(m.FreeFields, f) {
-			fixed = append(fixed, "--"+f)
-		}
-	}
-	switch {
-	case len(fixed) == 0:
-		return freeMark
-	case len(m.FreeFields) == 0:
-		return freeMark + " if no field is set"
-	}
-	return freeMark + " unless " + orList(fixed) + " is set"
 }
 
 // staleness puts current models first, then outdated ones, then the

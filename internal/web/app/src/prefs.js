@@ -1,8 +1,8 @@
-// The settings: the person's keys, what is left free, the default models,
+// The settings: the person's keys, the default models,
 // the DM, the currency, the language and the account. Each change goes to
 // the server first; the sheet shows what it said.
 import { $, $$, h, ic, keepFocus } from "./dom.js";
-import { t, lang, fmtNum, fmtIn, fmtInSecs, fmtTime, fmtCurrency, fmtDay, fmtAt } from "./i18n.js";
+import { t, lang, fmtNum, fmtInSecs, fmtCurrency, fmtDay, fmtAt } from "./i18n.js";
 import { api } from "./api.js";
 import { S, connection, autoModel, ownDefault, reopenText } from "./state.js";
 import { C, PNAME, provMark, vname } from "./catalog.js";
@@ -104,7 +104,7 @@ function update(fn) {
   if (!body || $("#prefs").hidden) { fn?.(); return; }
   morph(body, () => { fn?.(); renderPrefs(); }, MORPH);
 }
-// The keys or the free counts changed: the rest of the page follows.
+// The keys changed: the rest of the page follows.
 const meChanged = () => window.dispatchEvent(new Event("framy:me"));
 export const prefsOpen = () => !!$("#prefs") && !$("#prefs").hidden;
 
@@ -329,16 +329,6 @@ function sheetRow(k, mark, title, sub, ...btns) {
   const bs = btns.filter(Boolean);
   return h("div", { class: "srow" + (bs.some((b) => !b.classList.contains("tog")) ? " btns" : ""), "data-k": "p-" + k },
     mark, h("div", { class: "l" }, h("b", {}, title), h("span", {}, sub)), ...bs);
-}
-
-/* What is left free. */
-function freeRow(kind) {
-  const m = S.me?.free?.[kind === "video" ? "videos" : "images"];
-  if (!m) return null;
-  let sub = t(m.window_seconds >= 604800 ? "prefs.left_week" : "prefs.left_day", { left: m.left, limit: m.limit });
-  if (S.closed[kind] > Date.now()) sub += " · " + t("prefs.closed_until", { time: fmtTime(S.closed[kind]) });
-  else if (!m.left && m.frees_at) sub += " · " + t("prefs.next", { when: fmtIn(Date.parse(m.frees_at)) });
-  return sheetRow("free-" + kind, ic(kind), t(kind === "video" ? "prefs.free_videos" : "prefs.free_images"), sub);
 }
 
 /* The models the composer opens on, and the DM: PATCH /api/me. */
@@ -570,14 +560,12 @@ function drawPrefs() {
   const sel = h("select", { class: "pick", "aria-label": t("prefs.lang_row"), disabled: S.busy, onchange: (e) => setLanguage(e.target.value) },
     [["", t("prefs.lang_auto")], ...LANGS].map(([c, n]) => h("option", { value: c, selected: c === lang0, lang: c || null }, n)));
   const accSub = ACC === "busy" ? t("prefs.deleting") : ACC === "fail" ? warn(t("prefs.delete_failed")) : t("prefs.delete_sub");
-  const free = [freeRow("image"), freeRow("video")].filter(Boolean);
   const defs = [defRow("image"), defRow("video")].filter(Boolean);
   // replaceChildren, unlike h, would write a null as the text "null".
   body.replaceChildren(...[
     h("div", { class: "group", "data-k": "g-keys" }, t("prefs.keys")),
     ...PROVIDERS.flatMap(keyRows),
     h("p", { class: "note", "data-k": "n-keys" }, t("prefs.keys_note")),
-    free.length ? h("div", { class: "group", "data-k": "g-free" }, t("prefs.free")) : null, ...free,
     defs.length ? h("div", { class: "group", "data-k": "g-def" }, t("prefs.models")) : null, ...defs,
     defs.length ? h("p", { class: "note", "data-k": "n-def" }, t("prefs.models_note")) : null,
     h("div", { class: "group", "data-k": "g-tg" }, t("prefs.telegram")),

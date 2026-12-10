@@ -99,7 +99,7 @@ func liveOffer(t *testing.T, model string) catalog.Offer {
 func liveJob(of catalog.Offer, prompt string, inputs ...jobs.Input) jobs.Job {
 	return jobs.Job{
 		ID: 1, UserID: 1, OfferID: of.ID, ModelID: of.ModelID, Provider: of.Provider, Kind: catalog.Image,
-		Prompt: prompt, Settings: map[string]any{}, Free: true, Offer: of, Inputs: inputs,
+		Prompt: prompt, Settings: map[string]any{}, Offer: of, Inputs: inputs,
 	}
 }
 

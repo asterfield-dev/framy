@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/keys"
 )
@@ -44,7 +43,7 @@ func veo() catalog.Model {
 	}
 }
 
-// heygen is the free video model: 5 s at 768p, $0.036 a second listed.
+// heygen is HeyGen Video: $0.036 a second listed at 768p.
 func heygen() catalog.Model {
 	of := catalog.Offer{
 		ID: heygenOff, ModelID: "heygen/heygen-video-1", Provider: catalog.OpenRouter, ProviderModelID: "heygen/heygen-video-1",
@@ -60,7 +59,7 @@ func heygen() catalog.Model {
 		}, Discount: 0.5}},
 	}
 	return catalog.Model{
-		ID: of.ModelID, Kind: catalog.Video, Name: "HeyGen Video", Maker: "HeyGen", Free: true, Offers: []catalog.Offer{of},
+		ID: of.ModelID, Kind: catalog.Video, Name: "HeyGen Video", Maker: "HeyGen", Offers: []catalog.Offer{of},
 		Traits: catalog.Traits{
 			References: &catalog.References{Image: 9, Video: 3, Audio: 3, Files: 15},
 			Price:      &catalog.PriceHints{Long: &catalog.LongRate{AfterSeconds: 15, Undiscounted: true}},
@@ -68,15 +67,13 @@ func heygen() catalog.Model {
 	}
 }
 
-// quoteRig has an image model, MAI on the allowance, one that charges for
+// quoteRig has an image model, MAI, one that charges for
 // each reference, one at 15% off and HeyGen.
 func quoteRig(t *testing.T, opts ...func(*rigOptions)) *rig {
 	t.Helper()
 	r := newRig(t, opts...)
 	r.store.offers[testOffer] = image(testOffer, catalog.OpenRouter)
-	mai := image(maiOffer, catalog.OpenRouter)
-	mai.Free = true
-	r.store.offers[maiOffer] = mai
+	r.store.offers[maiOffer] = image(maiOffer, catalog.OpenRouter)
 	refs := image(refsOffer, catalog.OpenRouter)
 	refs.Offers[0].Routes[0].Prices = append(refs.Offers[0].Routes[0].Prices, catalog.Price{Billable: "input_image", Unit: "image", CostUSD: 0.01})
 	r.store.offers[refsOffer] = refs
@@ -273,7 +270,7 @@ func TestTheCatalogIsForAnyone(t *testing.T) {
 		t.Errorf("the price hints went out: %v", traits)
 	}
 	hg := byID["heygen/heygen-video-1"]
-	if hg["free"] != true || hg["kind"] != "video" {
+	if _, ok := hg["free"]; ok || hg["kind"] != "video" {
 		t.Errorf("heygen = %v", hg)
 	}
 	of := hg["offers"].([]any)[0].(map[string]any)
@@ -301,45 +298,9 @@ func TestTheCatalogIsForAnyone(t *testing.T) {
 	if _, ok := hg["deprecated"]; ok {
 		t.Errorf("heygen is deprecated: %v", hg)
 	}
-	fr := out["free"].(map[string]any)
-	if fr["images"].(map[string]any)["limit"] != 5.0 || fr["videos"].(map[string]any)["window_seconds"] != float64(7*24*3600) {
-		t.Errorf("free = %v", fr)
-	}
-	if f, ok := fr["former"].([]any); !ok || len(f) != 1 || f[0] != "microsoft/mai-image-2.6-flash" {
-		t.Errorf("former = %v", fr["former"])
-	}
-	plans := fr["plans"].([]any)
-	// The catalog here lists no free variant, so the unmetered plan is left
-	// out and the site goes on the metered ones.
-	metered := 0
-	for _, p := range free.Plans() {
-		if !p.Unmetered {
-			metered++
-		}
-	}
-	if len(plans) != metered {
-		t.Fatalf("plans = %v", plans)
-	}
-	edits := 0
-	for _, p := range plans {
-		p := p.(map[string]any)
-		if p["offer"] == heygenOff && (p["start_frame"] != true || p["settings"].(map[string]any)["resolution"] != "768p") {
-			t.Errorf("heygen plan = %v", p)
-		}
-		// The free edit says how long a clip it takes, so the clip editor
-		// can cut one that fits; the other plans take no clip.
-		switch secs, ok := p["max_source_seconds"]; {
-		case p["offer"] == free.VideoEdit.Offer:
-			edits++
-			if secs != 5.0 {
-				t.Errorf("free edit plan = %v", p)
-			}
-		case ok:
-			t.Errorf("a plan without a clip says max_source_seconds: %v", p)
-		}
-	}
-	if edits != 1 {
-		t.Errorf("%d free edit plans", edits)
+	// framy has no free allowance: the catalog says nothing of one.
+	if _, ok := out["free"]; ok {
+		t.Errorf("free = %v", out["free"])
 	}
 }
 
@@ -413,12 +374,17 @@ func TestAQuotePricesEveryItem(t *testing.T) {
 	if e := estimate(t, it[5]); e["kind"] != "up_to" || e["label"] != "$1.50" || e["discount"] != nil || e["list_label"] != nil {
 		t.Errorf("heygen past 15 s = %v", e)
 	}
-	// Nobody is signed in: no refusals, whatever the payer.
-	_, m = quoteOf(t, r, 0, fmt.Sprintf(`{"items":[{"offer":%q,"pay":"key"},{"offer":%q,"pay":"free"}]}`, testOffer, testOffer))
+	// Nobody is signed in: no refusals.
+	_, m = quoteOf(t, r, 0, fmt.Sprintf(`{"items":[{"offer":%q,"pay":"key"},{"offer":%q}]}`, testOffer, testOffer))
 	for _, item := range items(t, m) {
 		if item["refusal"] != nil {
 			t.Errorf("a refusal for nobody: %v", item)
 		}
+	}
+	// pay free, the free allowance framy had until 10 December 2026, is
+	// refused for anybody.
+	if code, m := quoteOf(t, r, 0, fmt.Sprintf(`{"items":[{"offer":%q,"pay":"free"}]}`, testOffer)); code != http.StatusUnprocessableEntity || m["error"] != codeFreeGone || m["field"] != "items[0].pay" {
+		t.Errorf("free: %d %v", code, m)
 	}
 }
 
@@ -441,8 +407,7 @@ func TestAQuoteIsInThePersonsCurrency(t *testing.T) {
 }
 
 func TestAQuoteSaysWhatWouldStopTheRun(t *testing.T) {
-	allow := &fakeAllowance{}
-	r := quoteRig(t, withAllowance(allow))
+	r := quoteRig(t)
 
 	// No connection to the provider, then one.
 	_, m := quoteOf(t, r, alice, `{"items":[{"offer":"`+testOffer+`","pay":"key"}]}`)
@@ -456,59 +421,15 @@ func TestAQuoteSaysWhatWouldStopTheRun(t *testing.T) {
 		t.Errorf("refused with a connection: %v", ref)
 	}
 
-	// A free run gets the allowance's settings and is asked about with the
-	// files it would take.
-	_, m = quoteOf(t, r, alice, `{"items":[{"offer":"`+heygenOff+`","pay":"free","inputs":[50]}]}`)
-	item := items(t, m)[0]
-	set := item["settings"].(map[string]any)
-	if set["resolution"] != "768p" || set["duration"] != 5.0 || fmt.Sprint(set["frame_images"]) != "[first_frame]" || item["refusal"] != nil {
-		t.Errorf("free heygen = %v", item)
-	}
-	if len(allow.asked) != 1 || allow.asked[0].Inputs != 1 || allow.asked[0].UserID != alice || !near(allow.asked[0].EstimateUSD, 0.09) {
-		t.Errorf("asked %+v", allow.asked)
-	}
-	if allow.asked[0].Kind != catalog.Video {
-		t.Errorf("kind %q", allow.asked[0].Kind)
-	}
-
-	// The limit, as POST /api/jobs would say it.
-	frees := time.Date(2026, 11, 4, 8, 0, 0, 0, time.UTC)
-	allow.check = &free.LimitError{Kind: catalog.Video, Limit: 1, Window: 7 * 24 * time.Hour, FreesAt: frees}
-	_, m = quoteOf(t, r, alice, `{"items":[{"offer":"`+heygenOff+`","pay":"free"}]}`)
-	ref = items(t, m)[0]["refusal"].(map[string]any)
-	if ref["error"] != codeFreeLimit || ref["status"] != 429.0 || ref["frees_at"] != "2026-11-04T08:00:00Z" {
-		t.Errorf("limit = %v", ref)
-	}
-	// An error that is no refusal is not hidden as one.
-	allow.check = errors.New("connection reset")
-	if code, _ := quoteOf(t, r, alice, `{"items":[{"offer":"`+heygenOff+`","pay":"free"}]}`); code != http.StatusInternalServerError {
-		t.Errorf("%d", code)
-	}
-	allow.check = nil
-
-	// A model off the allowance, and a file that is not hers.
-	_, m = quoteOf(t, r, alice, fmt.Sprintf(`{"items":[{"offer":%q,"pay":"free"},{"offer":%q,"pay":"key","inputs":[51]}]}`, testOffer, testOffer))
-	it := items(t, m)
-	if it[0]["refusal"].(map[string]any)["error"] != codeNotFree || it[1]["refusal"].(map[string]any)["error"] != codeUnknownInput {
+	// A file that is not hers.
+	_, m = quoteOf(t, r, alice, fmt.Sprintf(`{"items":[{"offer":%q,"pay":"key","inputs":[51]}]}`, testOffer))
+	if it := items(t, m); it[0]["refusal"].(map[string]any)["error"] != codeUnknownInput {
 		t.Errorf("%v", it)
-	}
-	// The free model before 1 December 2026 is named with the one in its
-	// place, as POST /api/jobs names them.
-	const was = "openrouter:microsoft/mai-image-2.6-flash"
-	before := quoteRig(t)
-	before.store.offers[was] = image(was, catalog.OpenRouter)
-	_, m = quoteOf(t, before, alice, `{"items":[{"offer":"`+was+`","pay":"free"}]}`)
-	if ref := items(t, m)[0]["refusal"].(map[string]any); ref["error"] != codeNotFree || ref["model"] != "microsoft/mai-image-2.6-flash" || ref["now"] != "microsoft/mai-image-2.7-flash" || ref["model_name"] != "Test" {
-		t.Errorf("2.6 Flash = %v", ref)
 	}
 	// Her own file counts in the price.
 	_, m = quoteOf(t, r, alice, `{"items":[{"offer":"`+refsOffer+`","pay":"key","inputs":[50]}]}`)
 	if e := estimate(t, items(t, m)[0]); !near(e["usd"].(float64), 0.05) {
 		t.Errorf("%v", e)
-	}
-	// Only the free runs on a model of the allowance were asked about.
-	if len(allow.asked) != 3 {
-		t.Errorf("asked %d times", len(allow.asked))
 	}
 }
 
@@ -545,7 +466,7 @@ func TestAPhotoIsPricedAtTheSizeItWillHave(t *testing.T) {
 }
 
 // A quote says the settings the run would go with: framy's defaults on a
-// key, the shape following the first file, and the plan's alone when free.
+// key, the shape following the first file.
 func TestAQuoteGoesWithTheDefaults(t *testing.T) {
 	r := quoteRig(t)
 	r.store.offers[testOffer] = withParams(r.store.offers[testOffer])
@@ -553,7 +474,7 @@ func TestAQuoteGoesWithTheDefaults(t *testing.T) {
 		{"offer":"`+testOffer+`","pay":"key"},
 		{"offer":"`+testOffer+`","files":[{"content_type":"image/jpeg","width":900,"height":1600}]},
 		{"offer":"`+testOffer+`","settings":{"aspect_ratio":"16:9"},"files":[{"content_type":"image/jpeg","width":900,"height":1600}]},
-		{"offer":"`+heygenOff+`","pay":"free"}]}`)
+		{"offer":"`+heygenOff+`","pay":"key"}]}`)
 	if status != http.StatusOK {
 		t.Fatalf("%d %v", status, out)
 	}

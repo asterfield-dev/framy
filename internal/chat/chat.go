@@ -31,7 +31,6 @@ import (
 	"github.com/asterfield-dev/framy/internal/anim"
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
 	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/jobs"
@@ -135,11 +134,6 @@ type Clips interface {
 	GIFVideo(ctx context.Context, dir string) (media.Video, error)
 }
 
-// Allowance says how much of the free tier a person has left: *free.Allowance.
-type Allowance interface {
-	Usage(ctx context.Context, userID int64) (free.Usage, error)
-}
-
 // Connections lists a person's own keys: *keys.Service. A nil *keys.Service
 // answers keys.ErrDisabled, which is no key.
 type Connections interface {
@@ -160,15 +154,14 @@ type Work interface {
 
 // Config is what the flow needs. Every field but Log and Keys is required.
 type Config struct {
-	Telegram  Telegram
-	Store     Store
-	Queue     Queue
-	Files     Files
-	Allowance Allowance
-	Keys      Connections
-	Renderer  Renderer
-	Clips     Clips
-	Work      Work
+	Telegram Telegram
+	Store    Store
+	Queue    Queue
+	Files    Files
+	Keys     Connections
+	Renderer Renderer
+	Clips    Clips
+	Work     Work
 	// Outbox makes directories on the volume framy shares with a local Bot
 	// API server, at the server's own path (BOT_API_FILES_DIR): a result
 	// written there is sent by its path, which the server reads from its
@@ -284,8 +277,6 @@ func New(cfg Config) (*Flow, error) {
 		return nil, errors.New("chat: no Queue")
 	case cfg.Files == nil:
 		return nil, errors.New("chat: no Files")
-	case cfg.Allowance == nil:
-		return nil, errors.New("chat: no Allowance")
 	case cfg.Renderer == nil:
 		return nil, errors.New("chat: no Renderer")
 	case cfg.Clips == nil:
@@ -503,7 +494,8 @@ const (
 	actVideo = "v"
 	actImage = "i"
 	// actKeyClip takes as much of the clip as the model does, on the
-	// person's key; actFreeClip its first seconds, on the free video.
+	// person's key. actFreeClip took its first seconds, on the free
+	// allowance framy had; an old button of it is told that is gone.
 	actKeyClip  = "k"
 	actFreeClip = "f"
 	// actAnimate, on an image result, makes the image the start frame of a
@@ -759,62 +751,6 @@ func (e *tooBigError) Error() string {
 func (e *tooBigError) Is(target error) bool { return target == errTooBig }
 
 func t(lang, key string, pairs ...string) string { return i18n.T(i18n.Resolve(lang), key, pairs...) }
-
-// limitText says the free allowance of the run's kind is used up and how
-// long until the next free run, for an alert, which takes no formatting.
-func (f *Flow) limitText(lang string, e *free.LimitError) string {
-	return t(lang, limitKey(e), "limit", strconv.Itoa(e.Limit), "wait", waitText(lang, e.FreesAt.Sub(f.now())))
-}
-
-// limitMessage is limitText for a message: the date and the time of the next
-// free run, which Telegram shows in the reader's own time zone, in place of
-// the wait.
-func (f *Flow) limitMessage(lang string, e *free.LimitError) string {
-	if e.FreesAt.IsZero() {
-		return f.limitText(lang, e)
-	}
-	return t(lang, limitKey(e)+"_at", "limit", strconv.Itoa(e.Limit), "at", timeHTML(e.FreesAt))
-}
-
-func limitKey(e *free.LimitError) string {
-	if e.Kind == catalog.Video {
-		return "edit.limit"
-	}
-	return "run.limit"
-}
-
-// timeHTML is at as a date_time entity: the date and the time in the
-// reader's own time zone and format, and in UTC on a client too old for it.
-// It is rounded up to the minute, as waitText rounds, so it never shows a
-// free run before it is there.
-func timeHTML(at time.Time) string {
-	if m := at.Truncate(time.Minute); m.Before(at) {
-		at = m.Add(time.Minute)
-	}
-	return fmt.Sprintf(`<tg-time unix="%d" format="dt">%s</tg-time>`, at.Unix(), at.UTC().Format("2006-01-02 15:04 UTC"))
-}
-
-// closedText says the free tier is paused for runs of the kind.
-func closedText(lang string, kind catalog.Kind) string {
-	if kind == catalog.Video {
-		return t(lang, "edit.closed")
-	}
-	return t(lang, "run.closed")
-}
-
-// waitText is a wait in minutes, in hours and minutes, or past a day in days
-// and hours, rounded up, so it never promises a free run before it is there.
-func waitText(lang string, d time.Duration) string {
-	m := max(int((d+time.Minute-1)/time.Minute), 1)
-	switch {
-	case m < 60:
-		return t(lang, "run.wait_m", "m", strconv.Itoa(m))
-	case m < 24*60:
-		return t(lang, "run.wait_hm", "h", strconv.Itoa(m/60), "m", strconv.Itoa(m%60))
-	}
-	h := (m + 59) / 60
-	return t(lang, "run.wait_dh", "d", strconv.Itoa(h/24), "h", strconv.Itoa(h%24))
-}
 
 // reply answers the command with text. In a group only its sender sees it
 // where the preview would go to them alone: the command was ephemeral, or

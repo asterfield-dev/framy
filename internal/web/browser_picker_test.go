@@ -303,7 +303,7 @@ func TestBrowserPickerKeyboard(t *testing.T) {
 	if got["pillName"] != "FLUX "+got["pill"].(string) {
 		t.Errorf("the variant %q is named %q, want its whole name", got["pill"], got["pillName"])
 	}
-	if s, _ := got["pillSaid"].(string); !regexp.MustCompile(`\$\d|^Free$`).MatchString(s) {
+	if s, _ := got["pillSaid"].(string); !regexp.MustCompile(`\$\d`).MatchString(s) {
 		t.Errorf("the variant %q is described as %q, want its price", got["pill"], s)
 	}
 	if got["chosen"] != got["pill"] {
@@ -327,7 +327,7 @@ func TestBrowserPickerKeyboard(t *testing.T) {
 	if old["none"] == true {
 		t.Fatal("no outdated variant in the list by price")
 	}
-	if s, _ := old["said"].(string); !strings.HasPrefix(s, old["title"].(string)+" | ") || !regexp.MustCompile(`\$\d|Free$`).MatchString(s) {
+	if s, _ := old["said"].(string); !strings.HasPrefix(s, old["title"].(string)+" | ") || !regexp.MustCompile(`\$\d`).MatchString(s) {
 		t.Errorf("an outdated variant is described as %q, want %q and its price", s, old["title"])
 	}
 	js[bool](t, ctx, pageHelpers+pickerHelpers+`famRow("FLUX").querySelector(".fhit").focus(); return true;`)

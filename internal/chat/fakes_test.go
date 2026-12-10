@@ -23,7 +23,6 @@ import (
 	"github.com/asterfield-dev/framy/internal/anim"
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
@@ -518,7 +517,10 @@ func (f *fakeTelegram) reset() {
 
 // fakeJob is a job as the fake queue keeps it.
 type fakeJob struct {
-	n      jobs.New
+	n jobs.New
+	// free: a draft of the free allowance framy had until 10 December 2026,
+	// left from before; Generate refuses it, and Revise puts it on a key.
+	free   bool
 	status jobs.Status
 	class  jobs.Class
 	// deleted: the person deleted the job, on the site or with the account.
@@ -816,7 +818,7 @@ func (s *fakeStore) read(jobID int64) (db.ChatRun, error) {
 	}
 	out := *r
 	if j := s.jobs[jobID]; j != nil {
-		out.UserID, out.Prompt, out.Free, out.Status, out.ErrorClass = j.n.UserID, j.n.Prompt, j.n.Free, string(j.status), string(j.class)
+		out.UserID, out.Prompt, out.Free, out.Status, out.ErrorClass = j.n.UserID, j.n.Prompt, j.free, string(j.status), string(j.class)
 		out.Finished = j.finished
 		out.Kind = string(j.n.Offer.Kind)
 		m, _, _ := s.offer(j.n.Offer.ID)
@@ -974,7 +976,7 @@ func (s *fakeStore) setStatus(jobID int64, st jobs.Status, class jobs.Class) {
 	}
 }
 
-// fakeQueue makes jobs in the fake store; refuse fails a free draft.
+// fakeQueue makes jobs in the fake store; refuse fails Draft.
 type fakeQueue struct {
 	store     *fakeStore
 	next      int64
@@ -983,14 +985,17 @@ type fakeQueue struct {
 	cancelErr error
 	cancelled []int64
 	revised   []jobs.New
+	// reviseErr fails Revise once revisedOK revisions went through.
+	reviseErr error
+	revisedOK int
 	// repromptErr fails Reprompt.
 	repromptErr error
 }
 
-// Revise changes a draft as the queue does; refuse fails a free one.
+// Revise changes a draft as the queue does: a revision is never free.
 func (q *fakeQueue) Revise(_ context.Context, id int64, n jobs.New) error {
-	if n.Free && q.refuse != nil {
-		return q.refuse
+	if q.reviseErr != nil && len(q.revised) >= q.revisedOK {
+		return q.reviseErr
 	}
 	q.store.mu.Lock()
 	defer q.store.mu.Unlock()
@@ -999,7 +1004,7 @@ func (q *fakeQueue) Revise(_ context.Context, id int64, n jobs.New) error {
 		return jobs.ErrNotDraft
 	}
 	q.revised = append(q.revised, n)
-	j.n.Offer, j.n.Settings, j.n.Free, j.n.Estimate, j.n.FX = n.Offer, n.Settings, n.Free, n.Estimate, n.FX
+	j.n.Offer, j.n.Settings, j.n.Estimate, j.n.FX, j.free = n.Offer, n.Settings, n.Estimate, n.FX, false
 	if n.Inputs != nil {
 		j.n.Inputs = n.Inputs
 	}
@@ -1022,7 +1027,7 @@ func (q *fakeQueue) Reprompt(_ context.Context, id int64, prompt string, estimat
 }
 
 func (q *fakeQueue) Draft(_ context.Context, n jobs.New) (int64, bool, error) {
-	if n.Free && q.refuse != nil {
+	if q.refuse != nil {
 		return 0, false, q.refuse
 	}
 	q.store.mu.Lock()
@@ -1045,6 +1050,9 @@ func (q *fakeQueue) Generate(_ context.Context, id int64) error {
 	j := q.store.jobs[id]
 	if j.status != jobs.Draft {
 		return jobs.ErrNotDraft
+	}
+	if j.free {
+		return jobs.ErrFreeDraft
 	}
 	j.status = jobs.Queued
 	return nil
@@ -1183,20 +1191,6 @@ func (f *fakeFiles) Open(_ context.Context, a storage.Asset) (io.ReadCloser, err
 	return io.NopCloser(strings.NewReader("result")), nil
 }
 
-// fakeAllowance has left free images; videosUsed is the free videos used.
-type fakeAllowance struct{ left, videosUsed int }
-
-func (a fakeAllowance) Usage(context.Context, int64) (free.Usage, error) {
-	u := free.Usage{
-		Images: free.Meter{Limit: free.ImagesPerWindow, Used: free.ImagesPerWindow - a.left},
-		Videos: free.Meter{Limit: free.VideosPerWindow, Used: a.videosUsed, Window: free.VideoWindow},
-	}
-	if a.videosUsed >= free.VideosPerWindow {
-		u.Videos.FreesAt = clock.Add(50 * time.Hour)
-	}
-	return u, nil
-}
-
 // fakeClips reads every clip as seconds long at 1280×720, and makes a
 // result fit for Telegram by copying it.
 type fakeClips struct {
@@ -1280,6 +1274,53 @@ func (c *fakeClips) GIFVideo(_ context.Context, dir string) (media.Video, error)
 	return media.Video{Path: out, ContentType: "video/mp4", Width: 1024, Height: 1024, Seconds: 1.8, Bytes: int64(len(clip))},
 		os.WriteFile(out, clip, 0o600)
 }
+
+// The models of the harness's catalog (harnessCatalog).
+const (
+	maiOffer    = "openrouter:microsoft/mai-image-2.7-flash"
+	kleinOffer  = "openrouter:black-forest-labs/flux-3-image-klein"
+	heygenOffer = "openrouter:heygen/heygen-video-1"
+)
+
+// harnessCatalog is what a harness starts with: MAI-Image 2.7 Flash, the
+// pick for an image, which takes 5 photos; FLUX 3 Image Klein, which takes
+// 10, the pick for an album; and HeyGen Video, the pick for a video, which
+// takes a start frame. All on OpenRouter, priced.
+func harnessCatalog() []catalog.Model {
+	image := func(model string, n float64, usd float64) catalog.Offer {
+		return catalog.Offer{
+			ID: catalog.OfferID(catalog.OpenRouter, model), ModelID: model, Provider: catalog.OpenRouter, ProviderModelID: model,
+			Kind: catalog.Image, InputModalities: []string{"text", "image"},
+			Params: map[string]catalog.Param{"input_references": {Type: catalog.Range, Min: ptr(0.0), Max: ptr(n)}},
+			Routes: []catalog.Route{{Prices: []catalog.Price{{Billable: "output_image", Unit: "image", CostUSD: usd}}}},
+		}
+	}
+	heygen := catalog.Offer{
+		ID: heygenOffer, ModelID: "heygen/heygen-video-1", Provider: catalog.OpenRouter, ProviderModelID: "heygen/heygen-video-1",
+		Kind: catalog.Video, InputModalities: []string{"text", "image"},
+		Params: map[string]catalog.Param{
+			"duration":     {Type: catalog.Enum, Values: []any{5.0, 10.0}},
+			"resolution":   {Type: catalog.Enum, Values: []any{"480p", "768p"}},
+			"frame_images": {Type: catalog.Enum, Values: []any{"first_frame"}},
+		},
+		Routes: []catalog.Route{{SKUs: map[string]string{"duration_seconds": "0.036"}}},
+	}
+	return []catalog.Model{
+		{ID: "microsoft/mai-image-2.7-flash", Kind: catalog.Image, Name: "MAI Image 2.7 Flash", Maker: "Microsoft AI", Featured: true,
+			Offers: []catalog.Offer{image("microsoft/mai-image-2.7-flash", 5, 0.0195)},
+			Traits: catalog.Traits{Recommend: map[string]int{catalog.ForImage: 1}}},
+		{ID: "black-forest-labs/flux-3-image-klein", Kind: catalog.Image, Name: "FLUX 3 Image Klein", Maker: "Black Forest Labs", Featured: true,
+			Offers: []catalog.Offer{image("black-forest-labs/flux-3-image-klein", 10, 0.014)},
+			Traits: catalog.Traits{Recommend: map[string]int{catalog.ForManyPhotos: 1}}},
+		{ID: "heygen/heygen-video-1", Kind: catalog.Video, Name: "HeyGen Video", Maker: "HeyGen", Featured: true,
+			Offers: []catalog.Offer{heygen}, Traits: catalog.Traits{Recommend: map[string]int{catalog.ForVideo: 1}}},
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// keyedOpenRouter is the key a harness starts with.
+var keyedOpenRouter = fakeKeys{conns: []keys.Connection{{Provider: catalog.OpenRouter, Status: keys.Valid}}}
 
 type fakeKeys struct{ conns []keys.Connection }
 
@@ -1370,6 +1411,7 @@ type harness struct {
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	store := newStore()
+	store.models = harnessCatalog()
 	clips := &fakeClips{seconds: 4}
 	h := &harness{
 		tg: newTelegram(), store: store, queue: &fakeQueue{store: store},
@@ -1377,7 +1419,7 @@ func newHarness(t *testing.T) *harness {
 		renderer: &fakeRenderer{dir: t.TempDir()}, clips: clips, now: clock,
 	}
 	f, err := New(Config{
-		Telegram: h.tg, Store: store, Queue: h.queue, Files: h.files, Allowance: fakeAllowance{left: 5},
+		Telegram: h.tg, Store: store, Queue: h.queue, Files: h.files, Keys: keyedOpenRouter,
 		Renderer: h.renderer, Clips: clips, Work: media.Work{Root: t.TempDir()}, Username: "framyin_bot",
 	})
 	if err != nil {

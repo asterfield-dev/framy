@@ -41,7 +41,7 @@ var agentNeeds = []need{
 var agentCommands = []command{
 	{"framy login", "Sign in through the browser: it prints a link that the person confirms"},
 	{"framy logout", "Sign out"},
-	{"framy status", "Who is signed in, what is left of the free allowance and when it frees, the connected keys with their spending"},
+	{"framy status", "Who is signed in, and the connected keys with their spending"},
 	{"framy fields", "The vocabulary of fields, with meanings"},
 	{"framy models", "The model list, with filters"},
 	{"framy model <id>", "A model's card"},
@@ -68,7 +68,7 @@ var agentCommands = []command{
 
 // agentSteps is the pipeline an agent follows, in the words of the skill.
 var agentSteps = []string{
-	"`framy status`: who is signed in, what is left of the free allowance, which keys are connected.",
+	"`framy status`: who is signed in and which keys are connected.",
 	"`framy pick` or `framy models`: the models that fit the job.",
 	"`framy model <id>`: the model's card, with every input, field, value, default and price. A run on a model whose card was not shown is refused until it is.",
 	"`--dry-run`: the plan, its price and who pays, without running.",
@@ -119,7 +119,7 @@ func (a *App) agentsPage(site string) ([]byte, error) {
 func llmsText(site string) string {
 	var b strings.Builder
 	b.WriteString("# framy\n\n")
-	b.WriteString("> framy makes images, videos and speech with AI models from the command line, for AI agents: it knows every model's inputs, fields and price before a run, the free allowance and the person's own keys.\n\n")
+	b.WriteString("> framy makes images, videos and speech with AI models from the command line, for AI agents: it knows every model's inputs, fields and price before a run, and runs each on the person's own key.\n\n")
 	fmt.Fprintf(&b, "An agent runs the `framy` CLI. The person signs in once, by confirming in their browser the link that `framy login` prints. The site, %s, is where they sign in, connect their keys and see every run.\n\n", site)
 	b.WriteString("## Install\n\n")
 	fmt.Fprintf(&b, "- macOS and Linux: `%s`\n", agentapi.InstallShCommand(site))

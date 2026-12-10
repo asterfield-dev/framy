@@ -21,7 +21,6 @@ import (
 	"github.com/asterfield-dev/framy/internal/anim"
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
@@ -86,11 +85,8 @@ var providerOrder = []string{catalog.OpenRouter, catalog.OpenAI, catalog.Gemini,
 type choice struct {
 	model catalog.Model
 	offer catalog.Offer
-	// free: framy's key runs it on the free tier; key: the person's does.
-	free, key bool
-	// unmetered: the free run goes to the model's free variant and takes
-	// no slot of the person's (free.Plan.Unmetered).
-	unmetered bool
+	// key: a key of the person's runs it.
+	key bool
 }
 
 // modelHash names a model in a button's data, which is at most 64 bytes.
@@ -139,30 +135,9 @@ func (f *Flow) stateOf(ctx context.Context, run db.ChatRun) (state, error) {
 	if s.quote, err = f.quote(ctx, run.UserID, run.Lang); err != nil {
 		return state{}, err
 	}
-	s.pay, s.hasKey = payKey, true
-	if !run.Free && !s.clip {
-		return s, nil
-	}
-	u, err := f.cfg.Allowance.Usage(ctx, run.UserID)
-	if err != nil {
-		f.log.Warn("free usage unread", "user", run.UserID, "error", err)
-	}
-	if !run.Free {
-		// An edit on the key may go back to the free video.
-		s.freeLeft = u.Videos.Limit > 0 && u.Videos.Left() > 0
-		return s, nil
-	}
-	s.pay, s.usage = payFree, u.Images
-	if s.video() {
-		s.usage = u.Videos
-	}
-	s.hasKey = false
-	if s.clip && s.clipSeconds > free.VideoEdit.MaxSourceSeconds+clipSlack {
-		// The preview offers the clip on the key, marked when there is none.
-		if s.hasKey, err = f.hasKey(ctx, run.UserID, offer.Provider); err != nil {
-			return state{}, err
-		}
-	}
+	// A draft of the free allowance framy had (run.Free) is never drawn
+	// again: every press on it but No is told it is gone (freeGone).
+	s.pay = payKey
 	return s, nil
 }
 
@@ -202,8 +177,8 @@ func (f *Flow) keyProviders(ctx context.Context, user int64) (map[string]bool, e
 }
 
 // choices are the image models the keyboard's panel lists for a run that
-// takes taken photos: the free ones first, then the featured, of those the
-// site lists. A model whose offers cannot take the photos is left out.
+// takes taken photos: the featured ones the site lists. A model whose
+// offers cannot take the photos is left out.
 func (f *Flow) choices(ctx context.Context, run db.ChatRun, current catalog.Offer) ([]choice, error) {
 	models, err := f.cfg.Store.Catalog(ctx)
 	if err != nil {
@@ -213,7 +188,6 @@ func (f *Flow) choices(ctx context.Context, run db.ChatRun, current catalog.Offe
 	if err != nil {
 		return nil, err
 	}
-	left := f.freeLeft(ctx, run.UserID, catalog.Image)
 	order := append([]string{current.Provider}, providerOrder...)
 	rank := func(provider string) int {
 		if i := slices.Index(order, provider); i >= 0 {
@@ -227,11 +201,7 @@ func (f *Flow) choices(ctx context.Context, run db.ChatRun, current catalog.Offe
 	}
 	var out []choice
 	for _, m := range models {
-		if !listed(m, catalog.Image, byID) || (!m.Free && !m.Featured) {
-			continue
-		}
-		if c, ok := f.freeChoice(m, run.Taken, have); ok && (left || c.unmetered) {
-			out = append(out, c)
+		if !listed(m, catalog.Image, byID) || !m.Featured {
 			continue
 		}
 		offers := slices.Clone(m.Offers)
@@ -244,7 +214,6 @@ func (f *Flow) choices(ctx context.Context, run db.ChatRun, current catalog.Offe
 		})
 		out = append(out, choice{model: m, offer: offers[0], key: have[offers[0].Provider]})
 	}
-	slices.SortStableFunc(out, func(a, b choice) int { return cmp.Compare(boolRank(!a.free), boolRank(!b.free)) })
 	return out, nil
 }
 
@@ -258,42 +227,6 @@ func boolRank(b bool) int {
 		return 1
 	}
 	return 0
-}
-
-// freeLeft tells whether the person has a free run of kind left, which is
-// when a list says a free model is free: past it the model goes, and is
-// priced, as their key would run it. A meter that cannot be read says yes,
-// as the list did before; the free tier still checks the pick.
-func (f *Flow) freeLeft(ctx context.Context, user int64, kind catalog.Kind) bool {
-	u, err := f.cfg.Allowance.Usage(ctx, user)
-	if err != nil {
-		f.log.Warn("free usage unread", "user", user, "error", err)
-		return true
-	}
-	m := u.Images
-	if kind == catalog.Video {
-		m = u.Videos
-	}
-	return m.Limit == 0 || m.Left() > 0
-}
-
-// freeChoice is a free model on its plan, when the plan takes the photos.
-// An unmetered plan is one only while its free variant runs.
-func (f *Flow) freeChoice(m catalog.Model, taken int, have map[string]bool) (choice, bool) {
-	if !m.Free {
-		return choice{}, false
-	}
-	for _, o := range m.Offers {
-		plan, ok := free.PlanOf(o.ID)
-		if !ok || taken < plan.MinInputs || taken > plan.MaxInputs {
-			continue
-		}
-		if plan.Unmetered && !(f.wordsOpen() && unmeteredTakes(o, taken)) {
-			continue
-		}
-		return choice{model: m, offer: o, free: true, unmetered: plan.Unmetered, key: have[o.Provider]}, true
-	}
-	return choice{}, false
 }
 
 // takesPhotos tells whether an offer takes n reference images, as its
@@ -399,9 +332,6 @@ func (f *Flow) view(ctx context.Context, cq *tg.CallbackQuery, run db.ChatRun, o
 	answer := func(text string) error { return f.cfg.Telegram.AnswerCallbackQuery(ctx, cq.ID, text) }
 	if run.Stage != db.StagePreview {
 		return answer("")
-	}
-	if v == viewSettings && run.Free {
-		return f.cfg.Telegram.AnswerCallbackQueryAlert(ctx, cq.ID, t(run.Lang, "panel.free_fixed"))
 	}
 	s, err := f.stateOf(ctx, run)
 	if err != nil {
@@ -513,7 +443,7 @@ func (f *Flow) pickModel(ctx context.Context, cq *tg.CallbackQuery, run db.ChatR
 	case p.why != "":
 		return f.cfg.Telegram.AnswerCallbackQueryAlert(ctx, cq.ID, p.why)
 	}
-	return f.revise(ctx, cq, run, on, p.model, p.offer, p.settings, p.free, false, viewMain)
+	return f.revise(ctx, cq, run, on, p.model, p.offer, p.settings, viewMain)
 }
 
 // carried are the settings that go to another model: those it takes. n
@@ -536,9 +466,6 @@ func (f *Flow) pickSetting(ctx context.Context, cq *tg.CallbackQuery, run db.Cha
 	answer := func(text string) error { return f.cfg.Telegram.AnswerCallbackQuery(ctx, cq.ID, text) }
 	if run.Stage != db.StagePreview || run.ClipFileID != "" {
 		return answer("")
-	}
-	if run.Free {
-		return f.cfg.Telegram.AnswerCallbackQueryAlert(ctx, cq.ID, t(run.Lang, "panel.free_fixed"))
 	}
 	model, offer, err := f.cfg.Store.Offer(ctx, run.OfferID)
 	if err != nil {
@@ -568,7 +495,7 @@ func (f *Flow) pickSetting(ctx context.Context, cq *tg.CallbackQuery, run db.Cha
 	// picture goes back to a picture's size.
 	catalog.Fill(offer, settings, 0)
 	catalog.FitGIF(offer, settings)
-	return f.revise(ctx, cq, run, on, model, offer, settings, false, false, viewSettings)
+	return f.revise(ctx, cq, run, on, model, offer, settings, viewSettings)
 }
 
 // settingData is the data of a setting's button: the setting's name and a
@@ -617,14 +544,9 @@ func settingPick(o catalog.Offer, many bool, pick string) (name string, v any, o
 	return sets[pi].name, sets[pi].values[vi], true
 }
 
-// revise moves the draft to the offer and settings given, on the free tier
-// when free says so and the tier allows it, on the person's key otherwise,
-// and draws the card again. With anyKey, a free run the tier refuses and no
-// key of the model's provider runs goes on a model of its kind that another
-// key of the person's runs (keyEntry), as a command's would: Make a video
-// and Make an image ask for a kind, not for the free model. A pick of the
-// free model itself is told why it cannot run instead.
-func (f *Flow) revise(ctx context.Context, cq *tg.CallbackQuery, run db.ChatRun, on place, model catalog.Model, offer catalog.Offer, settings map[string]any, onFree, anyKey bool, v view) error {
+// revise moves the draft to the offer and settings given, on the person's
+// key, and draws the card again.
+func (f *Flow) revise(ctx context.Context, cq *tg.CallbackQuery, run db.ChatRun, on place, model catalog.Model, offer catalog.Offer, settings map[string]any, v view) error {
 	inputs, err := f.cfg.Files.JobInputs(ctx, run.JobID)
 	if err != nil {
 		_ = f.cfg.Telegram.AnswerCallbackQuery(ctx, cq.ID, "")
@@ -636,46 +558,11 @@ func (f *Flow) revise(ctx context.Context, cq *tg.CallbackQuery, run db.ChatRun,
 		_ = f.cfg.Telegram.AnswerCallbackQuery(ctx, cq.ID, "")
 		return err
 	}
-	n := jobs.New{UserID: run.UserID, Offer: offer, Prompt: run.Prompt, Settings: settings, Free: onFree, Estimate: &est}
+	n := jobs.New{UserID: run.UserID, Offer: offer, Prompt: run.Prompt, Settings: settings, Estimate: &est}
 	if q.Code != fx.USD {
 		n.FX = &q
 	}
 	err = f.cfg.Queue.Revise(ctx, run.JobID, n)
-	var (
-		limit  *free.LimitError
-		closed *free.ClosedError
-	)
-	if onFree && (errors.As(err, &limit) || errors.As(err, &closed)) {
-		has, kerr := f.hasKey(ctx, run.UserID, offer.Provider)
-		if kerr != nil {
-			_ = f.cfg.Telegram.AnswerCallbackQuery(ctx, cq.ID, "")
-			return kerr
-		}
-		if !has && anyKey {
-			d := draft{model: model, offer: offer, pay: payFree, settings: settings, taken: run.Taken, quote: q, many: severalResults(run)}
-			for _, a := range inputs {
-				d.images = append(d.images, price.Image{Width: a.Width, Height: a.Height})
-			}
-			e, ok, kerr := f.keyEntry(ctx, run.UserID, run.Lang, run.Prompt, d)
-			if kerr != nil {
-				_ = f.cfg.Telegram.AnswerCallbackQuery(ctx, cq.ID, "")
-				return kerr
-			}
-			if ok {
-				est = e.estimate
-				n.Offer, n.Settings, has = e.offer, e.settings, true
-			}
-		}
-		if !has {
-			text := closedText(run.Lang, offer.Kind)
-			if limit != nil {
-				text = f.limitText(run.Lang, limit)
-			}
-			return f.cfg.Telegram.AnswerCallbackQueryAlert(ctx, cq.ID, text)
-		}
-		n.Free = false
-		err = f.cfg.Queue.Revise(ctx, run.JobID, n)
-	}
 	switch {
 	case errors.Is(err, jobs.ErrNotDraft):
 		_ = f.cfg.Telegram.AnswerCallbackQueryAlert(ctx, cq.ID, expiredText(run))
@@ -736,7 +623,7 @@ func (f *Flow) putBack(ctx context.Context, run db.ChatRun, on place, v view, in
 		}
 		settings := wholeNumbers(run.Settings)
 		est := price.Of(model, offer, requestOf(run.Prompt, settings, inputs))
-		n := jobs.New{UserID: run.UserID, Offer: offer, Prompt: run.Prompt, Settings: settings, Free: run.Free, Estimate: &est}
+		n := jobs.New{UserID: run.UserID, Offer: offer, Prompt: run.Prompt, Settings: settings, Estimate: &est}
 		if files {
 			for _, a := range inputs {
 				n.Inputs = append(n.Inputs, a.ID)

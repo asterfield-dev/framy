@@ -1,11 +1,11 @@
 // The catalog as the composer sees it: GET /api/catalog grouped into
-// families, the free plans by offer, what each model takes, and the settings
+// families, what each model takes, and the settings
 // a person can change. Prices are not here: they come from POST /api/quote.
 import { h, ic } from "./dom.js";
 import { t, has, fmtNum, fmtIsoDay, lang } from "./i18n.js";
 import LOGOS from "assets:logos";
 
-export const C = { models: [], byId: {}, FAM: [], famOf: {}, varOf: {}, plans: {}, free: {}, recommend: {}, src: null, flows: false };
+export const C = { models: [], byId: {}, FAM: [], famOf: {}, varOf: {}, recommend: {}, src: null, flows: false };
 
 // The providers as people see them, the same names the bot and the chat use
 // (catalog.ProviderName): Google's is AI Studio, where its key is made.
@@ -33,9 +33,8 @@ export function gateFlows(open) {
 export function loadCatalog(cat) {
   C.src = cat;
   const models = (cat.models || []).map((m) => gated(m, C.flows)).filter(Boolean);
-  Object.assign(C, { models, byId: {}, FAM: [], famOf: {}, varOf: {}, plans: {}, free: cat.free || {}, recommend: cat.recommend || {}, gifSheet: cat.gif_sheet || null });
+  Object.assign(C, { models, byId: {}, FAM: [], famOf: {}, varOf: {}, recommend: cat.recommend || {}, gifSheet: cat.gif_sheet || null });
   for (const m of models) C.byId[m.id] = m;
-  for (const p of cat.free?.plans || []) C.plans[p.offer] = p;
   const byKey = {};
   models.forEach((m, i) => {
     // A fast mode of a model is a switch in that model's settings, not a variant of its own.
@@ -97,10 +96,9 @@ export function provMark(p) {
   const i = maskOf(slug); i.className = "lgi"; return i;
 }
 
-/* Offers and payment. A payment is "free" or a provider whose key runs the offer. */
-export const freePlan = (m) => { for (const o of m.offers) if (C.plans[o.id]) return { ...C.plans[o.id], offer: o }; return null; };
-export const pays = (m) => (freePlan(m) ? ["free"] : []).concat(m.offers.map((o) => o.provider));
-export const offerOf = (m, pay) => (pay === "free" ? freePlan(m)?.offer : m.offers.find((o) => o.provider === pay)) || m.offers[0];
+/* Offers and payment. A payment is a provider whose key runs the offer: framy pays for no run. */
+export const pays = (m) => m.offers.map((o) => o.provider);
+export const offerOf = (m, pay) => m.offers.find((o) => o.provider === pay) || m.offers[0];
 
 /* What a model takes, from offers[].inputs. */
 const anyIn = (m, f) => m.offers.some((o) => f(o.inputs || {}));
@@ -129,10 +127,7 @@ const keepsLength = (m) => !!m.traits?.source_video?.keeps_length;
 // How many photos go into one run of this model and payment, and as what.
 export function photoLimit(m, pay) {
   const im = offerOf(m, pay)?.inputs?.images;
-  let n = !im ? 0 : m.kind === "video" ? Math.max(im.frames || 0, im.refs || 0) : im.refs || im.max || 0;
-  const plan = pay === "free" ? freePlan(m) : null;
-  if (plan) n = Math.min(n, plan.start_frame ? 1 : plan.max_inputs ?? n);
-  return n;
+  return !im ? 0 : m.kind === "video" ? Math.max(im.frames || 0, im.refs || 0) : im.refs || im.max || 0;
 }
 
 /* Settings. Only the ones a person decides go on the form; the rest keep the offer's default. */
@@ -456,13 +451,10 @@ function fitSize(o, out, src, want) {
   return gifSizeFor(list, want !== undefined && (has(p.values) || has(p.gif_values)) ? want : out.size);
 }
 // The settings a run goes with: what the person chose where the offer has it, else the default.
-// Free runs go as the plan fixes them, the rest at the default; a setting the
-// plan leaves open (the shape of a free variant's image) is the person's.
 export function settings(m, pay, wanted, src) {
-  const o = offerOf(m, pay), plan = pay === "free" ? freePlan(m) : null, out = {};
+  const o = offerOf(m, pay), out = {};
   if (!o) return out;
   for (const name of fieldsOf(o)) {
-    if (plan && !(plan.open || []).includes(name)) { if (name in (plan.settings || {})) out[name] = plan.settings[name]; continue; }
     if (OPEN.has(name)) { const v = openVal(name, wanted[name]); if (v !== undefined) out[name] = v; continue; }
     if (OPTIONAL.has(name) || ownWay(o, name)) { const v = pickVal(o.params[name], wanted[name]); if (v !== undefined) out[name] = v; continue; }
     // A voice that is free text (Fish's library) goes as chosen, and without a choice the model reads with its own.
@@ -471,25 +463,22 @@ export function settings(m, pay, wanted, src) {
     const w = pickVal(o.params[name], wanted[name]);
     out[name] = w !== undefined ? w : defOf(o, name, src);
   }
-  if (!plan && "size" in out && o.params.size.gif_values) out.size = fitSize(o, out, src, wanted.size);
+  if ("size" in out && o.params.size.gif_values) out.size = fitSize(o, out, src, wanted.size);
   // What goes only with another goes while it does: a GIF has no background, a picture no frames.
-  if (!plan) {
-    for (const name of Object.keys(out)) if (!applies(o, name, out)) delete out[name];
-    for (const name of Object.keys(out)) {
-      const p = o.params[name];
-      if (p?.type === "enum" && p.needs && !allows(o, name, out[name], out)) {
-        const valid = p.values.filter((x) => allows(o, name, x, out));
-        if (valid.length) {
-          const curNum = Number(out[name]);
-          out[name] = Number.isFinite(curNum) && valid.every((x) => Number.isFinite(Number(x)))
-            ? valid.reduce((a, b) => (Math.abs(Number(b) - curNum) < Math.abs(Number(a) - curNum) ? b : a))
-            : valid[0];
-        }
+  for (const name of Object.keys(out)) if (!applies(o, name, out)) delete out[name];
+  for (const name of Object.keys(out)) {
+    const p = o.params[name];
+    if (p?.type === "enum" && p.needs && !allows(o, name, out[name], out)) {
+      const valid = p.values.filter((x) => allows(o, name, x, out));
+      if (valid.length) {
+        const curNum = Number(out[name]);
+        out[name] = Number.isFinite(curNum) && valid.every((x) => Number.isFinite(Number(x)))
+          ? valid.reduce((a, b) => (Math.abs(Number(b) - curNum) < Math.abs(Number(a) - curNum) ? b : a))
+          : valid[0];
       }
     }
   }
-  if (plan) Object.assign(out, plan.settings || {});
-  else if (m.fast && C.byId[m.fast]?.offers.some((x) => x.provider === pay)) out.fast = wanted.fast === true;
+  if (m.fast && C.byId[m.fast]?.offers.some((x) => x.provider === pay)) out.fast = wanted.fast === true;
   return out;
 }
 
@@ -511,7 +500,6 @@ export function durRangeOf(ms) {
 }
 export function facts(list, max = 4) {
   const ms = [].concat(list), offers = ms.flatMap((m) => m.offers), f = [];
-  if (ms.some(freePlan)) f.push(["ticket", t("fact.free"), "hi"]);
   if (ms[0].kind === "speech") {
     const tool = ms.every((m) => textless(m, m.offers[0].provider));
     if (tool) {

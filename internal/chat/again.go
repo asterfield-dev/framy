@@ -22,10 +22,10 @@ import (
 // on the error card (docs/design.md, `/img` and `/edit` in a group): the
 // press makes a new draft of the run, with its prompt, its files, its model
 // and its settings, and a preview that replies to the message pressed. In a
-// group the preview goes to the requester alone, as Animate's does. Who
-// pays is asked again: a free run goes free while the tier has a slot and on
-// the person's key past it (another provider's key runs a model of its own,
-// see keyEntry), and a run on the key needs the key still there.
+// group the preview goes to the requester alone, as Animate's does. The run
+// goes on the person's key, which must still be there; a run of the free
+// allowance framy had goes on their default model or framy's pick among the
+// models their keys run (onKey).
 // Nothing runs until Generate, so the preview shows the price first.
 
 // originalOnce is how long a result's file goes out once: a second press
@@ -70,16 +70,28 @@ func (f *Flow) again(ctx context.Context, cq *tg.CallbackQuery, run db.ChatRun, 
 		d.settings[soundSetting] = false
 		d.estimate = price.Of(d.model, d.offer, requestOf(run.Prompt, d.settings, s.inputs))
 	}
-	if d.pay != payFree {
-		has, err := f.hasKey(ctx, run.UserID, d.offer.Provider)
+	has, err := f.hasKey(ctx, run.UserID, d.offer.Provider)
+	if err != nil {
+		_ = answer("")
+		return err
+	}
+	switch {
+	case !has && run.Free:
+		// A run of the free allowance framy had goes on a key of theirs:
+		// the same model where their key of its provider runs it, else
+		// their default or framy's pick.
+		r, err := f.rehome(ctx, run, &d)
 		if err != nil {
 			_ = answer("")
 			return err
 		}
-		if !has {
-			return alert("run.need_key", "provider", catalog.ProviderName(d.offer.Provider))
+		if r.text != "" {
+			return f.cfg.Telegram.AnswerCallbackQueryAlert(ctx, cq.ID, r.text)
 		}
+	case !has:
+		return alert("run.need_key", "provider", catalog.ProviderName(d.offer.Provider))
 	}
+	d.pay = payKey
 	// The preview answers the message pressed as a command would be answered.
 	pressed := run.ResultMessageID
 	if from == db.StageFailed {
@@ -94,29 +106,17 @@ func (f *Flow) again(ctx context.Context, cq *tg.CallbackQuery, run db.ChatRun, 
 		ids[i] = a.ID
 	}
 	// The press is the update: a replayed one makes no second draft.
-	refused, err := f.queueDraft(ctx, run.Lang, newJob(m, stackKey(f.cfg.Stack, "tg:cb:"+cq.ID), run.Prompt, ids, &d), &d, true)
+	err = f.queueDraft(ctx, newJob(m, stackKey(f.cfg.Stack, "tg:cb:"+cq.ID), run.Prompt, ids, &d), &d)
 	switch {
 	case errors.Is(err, jobs.ErrNoInput):
 		return alert("result.gone")
 	case err != nil:
 		_ = answer("")
 		return err
-	case refused.text != "":
-		return f.cfg.Telegram.AnswerCallbackQueryAlert(ctx, cq.ID, refused.text)
 	case d.id == 0:
 		return answer("")
 	}
 	f.madeBy(run.JobID, action)
-	if d.pay == payFree {
-		u, err := f.cfg.Allowance.Usage(ctx, run.UserID)
-		if err != nil {
-			f.log.Warn("free usage unread", "user", run.UserID, "error", err)
-		}
-		d.usage = u.Images
-		if d.video() {
-			d.usage = u.Videos
-		}
-	}
 	fail := func(err error) error {
 		_ = answer("")
 		f.cancel(ctx, d.id)
@@ -215,8 +215,8 @@ func runProvider(run db.ChatRun) string {
 // a failed run has it (internal/web/app/src/errors.js): another try, another
 // model, or the same run without its sound. A key out of credits gets a link
 // to its provider's billing and another try for after it; a refused key
-// needs the site, which the card's line says. Past framy's own key a free
-// run goes again on the person's, which the new preview shows. An edit of a
+// needs the site, which the card's line says. A run of the free allowance
+// framy had goes again on the person's key, which the new preview shows. An edit of a
 // clip keeps its model, and a run of the site has no card in the chat.
 func failureKeyboard(run db.ChatRun) *tg.InlineKeyboardMarkup {
 	if guest(run) || !fromChat(run) {
@@ -253,4 +253,29 @@ func failureKeyboard(run db.ChatRun) *tg.InlineKeyboardMarkup {
 		return nil
 	}
 	return &tg.InlineKeyboardMarkup{InlineKeyboard: inPairs(row)}
+}
+
+// rehome puts a run of the free allowance framy had on a model a key of the
+// person's runs: an edit of a clip on editOffer's, anything else on onKey's.
+func (f *Flow) rehome(ctx context.Context, run db.ChatRun, d *draft) (refusal, error) {
+	if !d.clip {
+		seed := draft{offer: catalog.Offer{Kind: d.offer.Kind}, taken: d.taken, images: d.images, many: d.many, quote: d.quote}
+		r, err := f.onKey(ctx, run.UserID, run.Lang, run.Prompt, &seed)
+		if r.text != "" || err != nil {
+			return r, err
+		}
+		d.model, d.offer, d.settings, d.estimate = seed.model, seed.offer, seed.settings, seed.estimate
+		return refusal{}, nil
+	}
+	model, offer, r, err := f.editOffer(ctx, run.UserID, run.Lang)
+	if r.text != "" || err != nil {
+		return r, err
+	}
+	inputs, err := f.cfg.Files.JobInputs(ctx, run.JobID)
+	if err != nil {
+		return refusal{}, err
+	}
+	d.model, d.offer, d.settings = model, offer, keySettings(model, offer, nil, 1, nil)
+	d.estimate = price.Of(model, offer, requestOf(run.Prompt, d.settings, inputs))
+	return refusal{}, nil
 }

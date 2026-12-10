@@ -123,11 +123,11 @@ func TestBrowserVideoSlots(t *testing.T) {
 	if s["empty"] != "start:0+ ref:0+" || s["loose"] != false || s["ghost"] != false {
 		t.Errorf("empty slots: %v, plain add button %v, the hidden hint left on the switch %v", s["empty"], s["loose"], s["ghost"])
 	}
-	// One picture in Start runs free on HeyGen: its plan sets frame_images on the server.
-	if s["start"] != "start:1 end:0+" || s["m1"] != "HeyGen Video" || s["pay1"] != "free" {
+	// One picture in Start stays on the composer's video model, on the person's key.
+	if s["start"] != "start:1 end:0+" || s["m1"] != "FLUX Video 3.1" || s["pay1"] != "key" {
 		t.Errorf("Start: %v on %v paid %v", s["start"], s["m1"], s["pay1"])
 	}
-	// HeyGen takes no last frame: the composer moves to a model that does.
+	// FLUX Video 3.1 takes no last frame: the composer moves to a model that does.
 	if s["both"] != "start:1 end:1" || s["m2"] != "Seedance 2.5 Flash" || s["f2"] != `["first_frame","last_frame"]` {
 		t.Errorf("Start and End: %v on %v, frames %v", s["both"], s["m2"], s["f2"])
 	}
@@ -181,7 +181,7 @@ func omniPicksTheLength(cat map[string]any) {
 }
 
 // TestBrowserVideoSounds checks a sound in References: it turns a start
-// frame into a reference, goes on a key (a free run takes none), hides the
+// frame into a reference, goes on a key as every run does, hides the
 // models that take no sound, and goes up as a clip does, by the bucket and
 // POST /api/videos, its id joining the run's inputs.
 func TestBrowserVideoSounds(t *testing.T) {
@@ -273,7 +273,7 @@ func TestBrowserVideoSounds(t *testing.T) {
 	for (let i = 0; i < 80 && !__sent.length; i++) await wait(100);
 	const j = __sent[0];
 	return { job: j ? { inputs: j.inputs, offer: j.offer, frames: j.settings.frame_images || null } : null };`))
-	if s["groups"] != "ref:2+" || s["model"] != "HeyGen Video" || s["pay"] != "key" || s["frames"] != "null" {
+	if s["groups"] != "ref:2+" || s["model"] != "FLUX Video 3.1" || s["pay"] != "key" || s["frames"] != "null" {
 		t.Errorf("a sound beside a start frame: %v on %v paid %v, frames %v", s["groups"], s["model"], s["pay"], s["frames"])
 	}
 	if snd, _ := s["sound"].(map[string]any); snd == nil || snd["content_type"] != "audio/wav" || snd["seconds"] != float64(3) {
@@ -287,7 +287,7 @@ func TestBrowserVideoSounds(t *testing.T) {
 		t.Errorf("models offered for a sound: %v", l)
 	}
 	job, _ := s["job"].(map[string]any)
-	if fmt.Sprint(job["inputs"]) != "[64 900]" || job["offer"] != "openrouter:heygen/heygen-video-1" || job["frames"] != nil || put.Load() != 1 || took.Load() != 1 {
+	if fmt.Sprint(job["inputs"]) != "[64 900]" || job["offer"] != "openrouter:black-forest-labs/flux-3-1-video" || job["frames"] != nil || put.Load() != 1 || took.Load() != 1 {
 		t.Errorf("the run with a sound: %v, put %d, taken %d", job, put.Load(), took.Load())
 	}
 	noErrors(t, ctx)
@@ -636,7 +636,7 @@ func TestBrowserCutterRTL(t *testing.T) {
 	const dt = new DataTransfer();
 	dt.items.add(new File([b], "loop.webm", { type: "video/webm" }));
 	document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
-	// The free run takes no clip; the key does.
+	// On the OpenRouter key.
 	(await until(() => document.querySelector('#how [data-seg="pay"] [data-v="openrouter"]')))?.click();
 	const link = await until(() => document.querySelector('#files [data-k="f-cut"] .link-t'));
 	if (!link) return { link: false };

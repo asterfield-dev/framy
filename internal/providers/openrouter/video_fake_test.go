@@ -212,7 +212,7 @@ func videoJobOf(settings map[string]any, inputs ...jobs.Input) jobs.Job {
 	of := videoOffer()
 	return jobs.Job{
 		ID: 7, UserID: 1001, OfferID: of.ID, ModelID: of.ModelID, Provider: of.Provider, Kind: catalog.Video,
-		Prompt: "a fox in the snow", Settings: settings, Free: true, Offer: of, Inputs: inputs,
+		Prompt: "a fox in the snow", Settings: settings, Offer: of, Inputs: inputs,
 	}
 }
 

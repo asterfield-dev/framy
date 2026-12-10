@@ -19,7 +19,6 @@ import (
 	"github.com/asterfield-dev/framy/internal/anim"
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
 	"github.com/asterfield-dev/framy/internal/price"
 )
@@ -153,14 +152,13 @@ func (f *Flow) listing(ctx context.Context, user int64, lang, prompt string, d d
 		return m.Name
 	}
 	providers := append([]string{d.offer.Provider}, providerOrder...)
-	left := f.freeLeft(ctx, user, d.offer.Kind)
 	l := listing{current: name(d.model), currentID: d.model.ID, quote: d.quote}
 	byMaker := map[string]int{}
 	for _, m := range models {
 		if !listed(m, d.offer.Kind, byID) {
 			continue
 		}
-		p := pickOf(lang, prompt, d, m, have, providers, left, f.wordsOpen())
+		p := pickOf(lang, prompt, d, m, have, providers)
 		p.name = name(m)
 		i, ok := byMaker[m.Maker]
 		if !ok {
@@ -181,39 +179,16 @@ func (f *Flow) listing(ctx context.Context, user int64, lang, prompt string, d d
 	return l, nil
 }
 
-// pickOf is how the run would go on m: the run as it is for its own model;
-// on the free tier when m is free, its plan takes the run's photos and the
-// person has a free run of the kind left, or the plan is unmetered and its
-// free variant runs the run while framy's account has free requests left
-// (words); else on the person's key, the
-// offers ranked by providers. The settings that go to another model are
-// framy's defaults with what the run set and the model takes, and a video's
-// photo is its first frame where the model has frames.
-func pickOf(lang, prompt string, d draft, m catalog.Model, have map[string]bool, providers []string, freeLeft, words bool) entry {
-	if m.ID == d.model.ID {
+// pickOf is how the run would go on m: the run as it is for its own model
+// once it is on a key, else on the person's key, the offers ranked by
+// providers. The settings that go to another model are framy's defaults
+// with what the run set and the model takes, and a video's photo is its
+// first frame where the model has frames.
+func pickOf(lang, prompt string, d draft, m catalog.Model, have map[string]bool, providers []string) entry {
+	if m.ID == d.model.ID && d.pay == payKey {
 		return entry{
-			choice:   choice{model: m, offer: d.offer, free: d.pay == payFree, key: d.pay != payFree},
+			choice:   choice{model: m, offer: d.offer, key: true},
 			settings: d.settings, estimate: d.estimate,
-		}
-	}
-	if m.Free {
-		for _, o := range m.Offers {
-			plan, ok := free.PlanOf(o.ID)
-			if !ok || d.taken < plan.MinInputs || d.taken > plan.MaxInputs || misfit(lang, m, o, d.taken) != "" {
-				continue
-			}
-			if !plan.Unmetered && !freeLeft {
-				continue
-			}
-			s := plan.SettingsFor(d.taken)
-			e := price.Of(m, o, priceRequest(prompt, s, d.images, nil))
-			if plan.Unmetered && !(words && e.Free) {
-				continue
-			}
-			return entry{
-				choice:   choice{model: m, offer: o, free: true, unmetered: plan.Unmetered, key: have[o.Provider]},
-				settings: s, estimate: e,
-			}
 		}
 	}
 	offers := slices.Clone(m.Offers)
@@ -516,7 +491,7 @@ func richPreview(lang, prompt string, jobID int64, d draft, l listing, labelDraw
 		b.WriteString("<p>" + note + "</p>")
 	}
 	if !labelDrawn {
-		b.WriteString("<p>" + priceLine(lang, d.pay, d.offer.Provider, d.usage, d.estimate, d.quote) + "</p>")
+		b.WriteString("<p>" + priceLine(lang, d.offer.Provider, d.estimate, d.quote) + "</p>")
 	}
 	b.WriteString(richModels(lang, jobID, l, open == openModels))
 	b.WriteString(richSettings(lang, jobID, d, open == openSettings))
@@ -578,13 +553,10 @@ func richModels(lang string, jobID int64, l listing, open bool) string {
 }
 
 // pickLabel is what a model's button says after its name: why the run
-// cannot take it, "free", or the price in the person's currency.
+// cannot take it, or the price in the person's currency.
 func (l listing) pickLabel(lang string, p entry) string {
-	switch {
-	case p.why != "":
+	if p.why != "" {
 		return p.why
-	case p.free:
-		return t(lang, "card.free")
 	}
 	usd, local, _ := cardPrice(lang, p.estimate, l.quote)
 	return cmp.Or(local, usd)
@@ -602,12 +574,12 @@ func labelled(name string) bool {
 }
 
 // richSettings are the run's settings, each a row of its values with the
-// current one marked, and in the title the values the run has. A free run
-// has its settings fixed, and an edit of a clip none to change. A setting
+// current one marked, and in the title the values the run has. An edit of
+// a clip has none to change. A setting
 // that goes only with another shows while it does: a GIF's frames on a GIF,
 // a background on a picture. The title names the format only for a GIF.
 func richSettings(lang string, jobID int64, d draft, open bool) string {
-	if d.pay == payFree || d.clip {
+	if d.clip {
 		return ""
 	}
 	sets := settingsOf(d.offer, d.many)
@@ -661,11 +633,9 @@ func details(open bool) string {
 // settings are in the message.
 func richKeyboard(lang string, jobID int64, d draft) *tg.InlineKeyboardMarkup {
 	gen := t(lang, "run.generate")
-	if d.pay != payFree {
-		usd, local, _ := cardPrice(lang, d.estimate, d.quote)
-		if p := cmp.Or(local, usd); p != "" {
-			gen += " · " + p
-		}
+	usd, local, _ := cardPrice(lang, d.estimate, d.quote)
+	if p := cmp.Or(local, usd); p != "" {
+		gen += " · " + p
 	}
 	rows := [][]tg.InlineKeyboardButton{{
 		button(gen, callback(jobID, actGenerate), "success"),
@@ -681,7 +651,7 @@ func richKeyboard(lang string, jobID int64, d draft) *tg.InlineKeyboardMarkup {
 		more = button(c.label(lang), callback(jobID, c.action), "")
 	case d.video():
 		more = button(t(lang, "run.as_image"), callback(jobID, actImage), "")
-	case d.taken <= free.VideoHeyGen.MaxInputs:
+	case d.taken <= maxStartFrames:
 		more = button(t(lang, "run.as_video"), callback(jobID, actVideo), "")
 	default:
 		return &tg.InlineKeyboardMarkup{InlineKeyboard: rows}

@@ -11,8 +11,7 @@ import (
 
 // Defaults are the values framy gives the settings of an offer that nobody
 // chose. The composer shows them picked, a quote prices them, and a run on a
-// person's key goes with them, so what is priced is what is sent. A free run
-// goes with its plan's settings only.
+// person's key goes with them, so what is priced is what is sent.
 //
 // shape is the width over the height of the first file the run takes, 0
 // when it takes none: the result then keeps that shape.

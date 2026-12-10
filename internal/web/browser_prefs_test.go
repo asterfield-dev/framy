@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -119,10 +118,6 @@ func (f *fakePrefs) me() map[string]any {
 		"user_id": 1, "name": "Ada", "language": f.language, "language_chosen": f.langPick,
 		"currency": cur, "currency_chosen": f.currency != "", "currency_auto": "UAH", "connections": list,
 		"default_models": maps.Clone(f.defaults), "deliver_to_telegram": f.deliver,
-		"free": map[string]any{
-			"images": map[string]any{"used": 5, "limit": 5, "left": 0, "window_seconds": 86400, "frees_at": time.Now().Add(3 * time.Hour).UTC()},
-			"videos": map[string]any{"used": 0, "limit": 1, "left": 1, "window_seconds": 604800},
-		},
 		"storage":   map[string]any{"files": 12, "bytes": 31457280},
 		"photo_url": f.photo,
 	}
@@ -440,7 +435,7 @@ func TestBrowserPrefs(t *testing.T) {
 	await until(() => !sheet().hidden && rowOf("gemini"));
 	await wait(500);
 	return { or: rowText("openrouter"), oa: rowText("openai"), ge: rowText("gemini"), xa: rowText("xai"), al: rowText("alibaba"), el: rowText("elevenlabs"), fa: rowText("fal"), groups: [...document.querySelectorAll("#prefs .group")].map((g) => g.textContent),
-	  out: !!btn(sheet(), "Sign out"), who: note("p-out"), store: note("p-store"), free: note("p-free-image") };`)
+	  out: !!btn(sheet(), "Sign out"), who: note("p-out"), store: note("p-store") };`)
 	// Each says what the key needs to make anything, which the check on save
 	// cannot see: credits, or a project with billing.
 	if fmt.Sprint(s["or"]) != "map[bad:false btns:[Connect] sub:Sign in through OpenRouter and pay with its credits. Have a key? Paste it]" ||
@@ -450,9 +445,9 @@ func TestBrowserPrefs(t *testing.T) {
 		fmt.Sprint(s["al"]) != "map[bad:false btns:[Key] sub:Token Plan subscription (uses plan credits)]" ||
 		fmt.Sprint(s["el"]) != "map[bad:false btns:[Key] sub:Voices on any plan; images and videos on Pro or above]" ||
 		!i18n.Has("web.key.fal_sub") || fmt.Sprint(s["fa"]) != "map[bad:false btns:[Key] sub:"+i18n.T("en", "web.key.fal_sub")+"]" ||
-		fmt.Sprint(s["groups"]) != "[Model keys Free Default models Telegram Currency Language Devices and agents Account]" ||
+		fmt.Sprint(s["groups"]) != "[Model keys Default models Telegram Currency Language Devices and agents Account]" ||
 		s["out"] != true || s["who"] != "AAdaA sign-in lasts 30 days after your last visitSign out everywhere" ||
-		s["store"] != "Files stored: 1230 MB · images, videos and uploads" || !strings.HasPrefix(s["free"].(string), "Images0 of 5 left in any 24 hours · next free one in 3 hours") {
+		s["store"] != "Files stored: 1230 MB · images, videos and uploads" {
 		t.Errorf("settings: %v", s)
 	}
 
@@ -912,23 +907,20 @@ func TestBrowserPrefsSignOutLate(t *testing.T) {
 	noErrors(t, ctx)
 }
 
-// TestBrowserFreeUsedUp opens the composer of a person with no key whose
-// free pictures are used up. The button connects OpenRouter instead of
-// standing grey, the price is the run's on that key rather than "Free", and
-// when free runs are back reads to its end under it; on a phone it runs
-// under the button, across the dock. Free is no choice in Pay with, and the week's
-// free video still goes free.
-func TestBrowserFreeUsedUp(t *testing.T) {
+// TestBrowserNoKey opens the composer of a person with no key: framy pays
+// for no run, so the button connects OpenRouter instead of standing grey,
+// and the price is the run's on that key. On a phone the button leads to
+// OpenRouter's row as well, and a video goes the same way.
+func TestBrowserNoKey(t *testing.T) {
 	f := &fakePrefs{}
 	ts := fakeSite(t, f.mount)
 	ctx := browser(t, ts.URL, 390, 844, true)
 	s := prefs(t, ctx, `
-	const p = document.querySelector("#prompt"), go = document.querySelector("#go"), pc = document.querySelector("#pcap");
+	const p = document.querySelector("#prompt"), go = document.querySelector("#go");
 	p.value = "a fox in the snow"; p.dispatchEvent(new Event("input"));
 	await until(() => /Connect/.test(go.textContent) && /\$/.test(document.querySelector("#podo").dataset.t));
 	await wait(400);
-	const out = { go: go.firstChild.nextSibling.textContent, on: !go.disabled, price: document.querySelector("#podo").dataset.t, cap: pc.textContent,
-	  cut: pc.scrollWidth > pc.clientWidth + 1 || pc.scrollHeight > pc.clientHeight + 1, under: pc.getBoundingClientRect().top >= go.getBoundingClientRect().bottom - 1 };
+	const out = { go: go.firstChild.nextSibling.textContent, on: !go.disabled, price: document.querySelector("#podo").dataset.t };
 	go.click();
 	await until(() => !sheet().hidden);
 	await wait(400);
@@ -937,32 +929,18 @@ func TestBrowserFreeUsedUp(t *testing.T) {
 	document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 	await until(() => sheet().hidden);
 	document.querySelectorAll("#kind > button")[1].click();
-	await until(() => /Create/.test(go.textContent));
+	await until(() => /Connect/.test(go.textContent));
 	await wait(400);
-	out.video = [go.firstChild.nextSibling.textContent, document.querySelector("#podo").dataset.t];
+	out.video = go.firstChild.nextSibling.textContent;
 	return out;`)
-	if s["go"] != "Connect OpenRouter" || s["on"] != true || !strings.HasPrefix(fmt.Sprint(s["price"]), "≈ $") ||
-		!regexp.MustCompile(`^Next free run: (?:[A-Z][a-z]+ \d{1,2} at )?\d{1,2}:\d\d [AP]M$`).MatchString(fmt.Sprint(s["cap"])) || s["cut"] != false || s["under"] != true {
-		t.Errorf("free used up on a phone: %v", s)
+	if s["go"] != "Connect OpenRouter" || s["on"] != true || !strings.HasPrefix(fmt.Sprint(s["price"]), "≈ $") {
+		t.Errorf("no key on a phone: %v", s)
 	}
 	if s["focus"] != "Connect" || s["inRow"] != true {
 		t.Errorf("the button leads to OpenRouter's row: %v", s)
 	}
-	if fmt.Sprint(s["video"]) != "[Create Free]" {
-		t.Errorf("the free video: %v", s["video"])
-	}
-
-	// Pay with has Free used up and not to be picked, and OpenRouter picked.
-	ctx = browser(t, ts.URL, 1440, 900, false)
-	s = prefs(t, ctx, `
-	await until(() => document.querySelector('#how [data-seg="pay"] [data-v="free"]'));
-	const seg = (v) => document.querySelector('#how [data-seg="pay"] [data-v="' + v + '"]');
-	seg("free").click();
-	await wait(300);
-	return { free: [seg("free").disabled, seg("free").getAttribute("aria-checked"), seg("free").textContent], key: seg("openrouter").getAttribute("aria-checked"),
-	  go: document.querySelector("#go").firstChild.nextSibling.textContent };`)
-	if fmt.Sprint(s["free"]) != "[true false FreeUsed up]" || s["key"] != "true" || s["go"] != "Connect OpenRouter" {
-		t.Errorf("pay with: %v", s)
+	if s["video"] != "Connect OpenRouter" {
+		t.Errorf("a video with no key: %v", s["video"])
 	}
 	noErrors(t, ctx)
 }
@@ -1013,8 +991,8 @@ func TestBrowserPrefsLanguage(t *testing.T) {
 }
 
 // TestBrowserPrefsBelarusian checks the settings and the composer in
-// Belarusian, whose data Chromium's Intl lacks: when the next free run comes,
-// the names of the currencies and the numbers are Belarusian, not English.
+// Belarusian, whose data Chromium's Intl lacks: the names of the currencies
+// and the numbers are Belarusian, not English.
 func TestBrowserPrefsBelarusian(t *testing.T) {
 	f := &fakePrefs{}
 	ts := fakeSite(t, f.mount)
@@ -1022,19 +1000,14 @@ func TestBrowserPrefsBelarusian(t *testing.T) {
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	ready(t, ctx)
 	s := prefs(t, ctx, `
-	const back = document.querySelector("#composer").innerText;
 	document.querySelector("#meBtn").click();
 	await until(() => !sheet().hidden && rowOf("gemini"));
 	await wait(300);
-	return { lang: document.documentElement.lang, back, free: note("p-free-image"), store: note("p-store"), text: sheet().innerText };`)
-	month := `(студзеня|лютага|сакавіка|красавіка|мая|чэрвеня|ліпеня|жніўня|верасня|кастрычніка|лістапада|снежня)`
+	return { lang: document.documentElement.lang, store: note("p-store"), text: sheet().innerText };`)
 	text := fmt.Sprint(s["text"])
-	if s["lang"] != "be" || !strings.Contains(fmt.Sprint(s["free"]), "праз 3 гадзіны") || !strings.Contains(fmt.Sprint(s["store"]), "30") ||
+	if s["lang"] != "be" || !strings.Contains(fmt.Sprint(s["store"]), "30") ||
 		!strings.Contains(text, "долар ЗША") || !strings.Contains(text, "беларускі рубель") || strings.Contains(text, "Dollar") {
 		t.Errorf("settings in Belarusian: %v", s)
-	}
-	if !regexp.MustCompile(`(?:\d{1,2} ` + month + ` у )?\d{1,2}:\d\d`).MatchString(fmt.Sprint(s["back"])) {
-		t.Errorf("when the next free run comes, in Belarusian: %q", s["back"])
 	}
 	noErrors(t, ctx)
 }
@@ -1151,9 +1124,9 @@ func TestBrowserPrefsDefaults(t *testing.T) {
 		}
 	})
 
-	// The next visit opens on the person's models. A default on MAI-Image
-	// 2.6 Flash, the free model when it was set, gives way to the free one
-	// now, though the catalog still lists 2.6 Flash (#64).
+	// The next visit opens on the person's models, MAI-Image 2.6 Flash among
+	// them: the catalog still lists it, and since 10 December 2026 no model
+	// is framy's free one to give way to.
 	f.with(func() { f.defaults["video"], f.defaults["image"] = "google/veo-3.1", "microsoft/mai-image-2.6-flash" })
 	prefs(t, ctx, leave+`setTimeout(() => location.reload(), 50); return {};`)
 	reloaded(t, ctx)
@@ -1162,7 +1135,7 @@ func TestBrowserPrefsDefaults(t *testing.T) {
 	document.querySelectorAll("#kind > button")[1].click();
 	await wait(700);
 	return { image, video: name() };`)
-	if s["image"] != "MAI-Image 2.7 Flash" || s["video"] != "Veo 3.1" {
+	if s["image"] != "MAI-Image 2.6 Flash" || s["video"] != "Veo 3.1" {
 		t.Errorf("opens on: %v", s)
 	}
 	noErrors(t, ctx)

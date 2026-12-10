@@ -34,9 +34,9 @@ import (
 // runs with what the plan showed, wait. Nothing is uploaded: the inputs are
 // the files the run had, by id.
 //
-// The payer is the run's own (a run paid by OpenAI is made again at OpenAI,
-// a free one with the free allowance, which may be spent now) unless --pay
-// names one: the CLI never moves a run to another payer by itself. The
+// The payer is the run's own (a run paid by OpenAI is made again at OpenAI;
+// a run of the free allowance framy had until 10 December 2026 goes to
+// auto, on the person's keys) unless --pay names one: the CLI never moves a run to another payer by itself. The
 // results are not sent to Telegram unless --deliver says so, whatever the
 // first run did.
 //
@@ -112,7 +112,7 @@ func addRepeatFlags(fs *flag.FlagSet, vary bool) *repeatOpts {
 	if vary {
 		fs.IntVar(&o.count, "count", 1, fmt.Sprintf("how many runs, each with a seed of its own: 1 to %d for a picture, 1 to %d for a clip", agentapi.MaxCountImages, agentapi.MaxCountVideos))
 	}
-	fs.Var(&o.pay, "pay", "who pays, a `source`: auto, free, openrouter, openai, gemini, xai, alibaba, elevenlabs or fal (default: the run's own payer)")
+	fs.Var(&o.pay, "pay", "who pays, a `source`: auto, openrouter, openai, gemini, xai, alibaba, elevenlabs or fal (default: the run's own payer)")
 	fs.BoolVar(&o.deliver, "deliver", false, "send the results to your Telegram chat with framy as well, unless you turned those messages off")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "plan it and print the plan and its price (and the card, when this machine has not shown it); nothing runs")
 	fs.BoolVar(&o.noWait, "no-wait", false, "end once the runs started, with their ids; framy wait waits for them and downloads their files")
@@ -293,8 +293,7 @@ type varyKey struct {
 // samePayer checks that n runs side by side are paid as one is: the quote
 // of n results at once, in parts of the most the model takes at once, has
 // the payer of one result. Where one would be paid by another source than
-// all of them (the free allowance with fewer slots than runs), the agent
-// chooses, never the CLI. A model that takes no count has nothing to
+// all of them, the agent chooses, never the CLI. A model that takes no count has nothing to
 // quote; each run is shown its payer all the same, and POST runs refuses
 // the one that would change.
 func (x *Exec) samePayer(ctx context.Context, c *client.Client, first agentapi.RunRequest, n int, one agentapi.Plan) error {
@@ -416,14 +415,22 @@ func (x *Exec) repeatSource(ctx context.Context, c *client.Client, arg string) (
 	if err != nil {
 		return agentapi.RunRequest{}, err
 	}
-	return requestOfSidecar(s), nil
+	req := requestOfSidecar(s)
+	req.Pay = payerOfRun(req.Pay, nil)
+	return req, nil
 }
 
 // payerOfRun is the payer a run is made again with: the one that paid for
 // it, when its request left it to auto and a charge says who that was, so a
 // run paid by OpenAI is made again at OpenAI and not wherever auto picks
-// now. A request that named its payer keeps it.
+// now. A request that named its payer keeps it. A run of the free
+// allowance framy had until 10 December 2026 is made again by auto, on the
+// person's keys: neither its request's pay free nor its charge's source
+// free can pay now.
 func payerOfRun(pay string, ch *agentapi.Charge) string {
+	if strings.EqualFold(pay, agentapi.PayFreeGone) {
+		pay = agentapi.PayAuto
+	}
 	if pay != "" && pay != agentapi.PayAuto || ch == nil {
 		return pay
 	}

@@ -18,7 +18,7 @@ func TestStatus(t *testing.T) {
 	r := h.run("status")
 	var out statusOut
 	r.data(t, &out)
-	if out.Server != h.f.srv.URL || out.UserID != 42 || out.FreeImages.Left != 3 || len(out.Connections) != 2 ||
+	if out.Server != h.f.srv.URL || out.UserID != 42 || len(out.Connections) != 2 ||
 		out.Connections[0].LeftUSD == nil || *out.Connections[0].LeftUSD != 8.77 {
 		t.Errorf("status %+v", out)
 	}
@@ -30,8 +30,6 @@ func TestStatus(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Ada (id 42) on " + h.f.srv.URL,
-		"free images  3 of 5 left",
-		"free videos  0 of 1 left, the next frees at 3 Dec 09:00 UTC",
 		"openrouter ...x7Qk  valid  spent $1.23, $0.4 in 30 days, $8.77 left",
 		"openai     ...ab12  verified  spent $0.041, $0.041 in 30 days, the provider does not say what is left",
 		"files 12 (5.0 MB)",
@@ -71,10 +69,14 @@ func TestStatus(t *testing.T) {
 		t.Errorf("a scoped key's line claims a plan: %q", line)
 	}
 
-	// A server that counts no free runs or files says nothing of them.
-	h.f.status.FreeImages, h.f.status.FreeVideos, h.f.status.Files, h.f.status.Bytes = nil, nil, nil, nil
+	// A server that counts no files says nothing of them, and nothing of
+	// free runs, which framy has none of.
+	h.f.status.Files, h.f.status.Bytes = nil, nil
 	r = h.run("status")
-	for _, want := range []string{"free images  not counted on this server", "files not counted on this server"} {
+	if strings.Contains(r.stdout, "free images") || strings.Contains(r.stdout, "free videos") {
+		t.Errorf("status speaks of free runs:\n%s", r.stdout)
+	}
+	for _, want := range []string{"files not counted on this server"} {
 		if !strings.Contains(r.stdout, want) {
 			t.Errorf("text lacks %q:\n%s", want, r.stdout)
 		}
@@ -282,7 +284,7 @@ func TestConfig(t *testing.T) {
 	}
 
 	e := h.run("config", "set", "pay", "paypal").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
-	if allowed, _ := e["allowed"].([]any); len(allowed) != 9 || e["field"] != "pay" {
+	if allowed, _ := e["allowed"].([]any); len(allowed) != 8 || e["field"] != "pay" {
 		t.Errorf("error %v", e)
 	}
 	e = h.run("config", "set", "sheet_frames", "40").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
@@ -320,8 +322,8 @@ func TestConfig(t *testing.T) {
 	if list.Settings[0].Key != "pay" || list.Settings[0].Value != "auto" || !strings.Contains(list.Settings[0].Problem, "bitcoin") {
 		t.Errorf("list %+v", list.Settings[0])
 	}
-	h.run("config", "set", "pay", "free").data(t, &s)
-	if b, _ := os.ReadFile(h.paths.Settings()); !strings.Contains(string(b), `"pay": "free"`) || strings.Contains(string(b), "bitcoin") {
+	h.run("config", "set", "pay", "openai").data(t, &s)
+	if b, _ := os.ReadFile(h.paths.Settings()); !strings.Contains(string(b), `"pay": "openai"`) || strings.Contains(string(b), "bitcoin") {
 		t.Errorf("repaired %s", b)
 	}
 	if err := os.WriteFile(h.paths.Settings(), []byte(`not json`), 0o644); err != nil {
@@ -419,9 +421,9 @@ func TestParseArgs(t *testing.T) {
 		pos  string
 		json bool
 	}{
-		{[]string{"set", "pay", "free"}, "set pay free", false},
-		{[]string{"set", "--json", "pay", "free"}, "set pay free", true},
-		{[]string{"set", "pay", "free", "--json"}, "set pay free", true},
+		{[]string{"set", "pay", "openai"}, "set pay openai", false},
+		{[]string{"set", "--json", "pay", "openai"}, "set pay openai", true},
+		{[]string{"set", "pay", "openai", "--json"}, "set pay openai", true},
 		{[]string{"--json", "--", "set", "--json"}, "set --json", true},
 	} {
 		fs := flag.NewFlagSet("config", flag.ContinueOnError)

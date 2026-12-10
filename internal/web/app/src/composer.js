@@ -4,9 +4,9 @@
 import { $, $$, h, ic, isPhone, inFlow, MAC, keepFocus } from "./dom.js";
 import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll, follow, EASE, SPRING, OUT, motion, DUR } from "./motion.js";
 import { t, fmtNum, fmtIn, fmtSecs, fmtList, spaced } from "./i18n.js";
-import { C, PNAME, vname, famLogo, lg, provMark, freePlan, pays, offerOf, facts, factEl, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
+import { C, PNAME, vname, famLogo, lg, provMark, pays, offerOf, facts, factEl, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
   label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, OPEN, SEED_MAX, GIF, applies, waitsFor, needsOf, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf, makesGif, ownWay, ownValues } from "./catalog.js";
-import { S, M, images, clip, going, payOf, usable, keyOk, connection, freeLeft, freeLimit, freesAt, freePer, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
+import { S, M, images, clip, going, payOf, usable, keyOk, connection, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
   maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths, lengthWhy, editModel, clipModes, clipMode,
   FR, MAXFR, scopeFr, newFrame, common, wanted, setModelHere, setPayHere, setWantedHere, tidy, ownBits, hasOwn, plan, paidItems, cutLimits, cutNeeded, renewFiles, renewRefused,
   KINDS, SAID_MS, limitOf, textLen, keeps, mineOf, customOf, cloning, sourceSound, ownVoice, frt, picksVoice, textCap } from "./state.js";
@@ -439,7 +439,7 @@ function ownMark(fr, reset) {
   return h("button", { type: "button", class: "ownmark", title: t("fr.back_all"), onclick: () => act(() => { reset(); render(); }) }, frt("only", { n: FR().indexOf(fr) + 1 }), ic("close"));
 }
 export const miniShape = (r, k = 18) => h("span", { class: "shp", style: { width: Math.max(4, r >= 1 ? k : k * r) + "px", height: Math.max(4, r >= 1 ? k / r : k) + "px" } });
-const bitText = (b, set) => (b.k === "model" ? vname(b.m) : b.k === "pay" ? (b.pay === "free" ? t("pay.free") : PNAME[b.pay] || b.pay) : show(b.k, b.v, set));
+const bitText = (b, set) => (b.k === "model" ? vname(b.m) : b.k === "pay" ? PNAME[b.pay] || b.pay : show(b.k, b.v, set));
 function framesSec() {
   const P = plan(), sel = S.scope[S.kind], n = P.length, max = MAXFR[S.kind];
   const lab = h("span", { class: "lab" }, ic("stack"), h("span", { class: "lt" }, frt("label")), h("span", { class: "labr" }, h("span", { class: "right fcount" }, framesCount(P))));
@@ -452,12 +452,12 @@ function framesSec() {
   const add = h("button", { type: "button", class: "addfr", disabled: n >= max, "aria-label": frt("add"), title: n >= max ? t("fr.max", { n: max }) : frt("add"), onclick: () => addFrame() }, ic("plus"));
   return h("div", { class: "sec", "data-k": "h-frames" }, lab, h("div", { class: "frames" }, seg, add), framesNote(P, true));
 }
-// How many models, and once framy has said it, how many requests the press is:
-// the paid frames as framy groups them, and each free one on its own.
+// How many models, and once framy has said it, how many requests the press is,
+// as framy groups the frames.
 function framesCount(P = plan()) {
   if (P.length < 2) return "";
-  const models = new Set(P.map((it) => it.m.id)).size, paid = paidItems(P), kt = paid.length ? knownTotal(paid) : { jobs: [] };
-  const jobs = kt ? kt.jobs.length + P.filter((it) => it.pay === "free").length : 0;
+  const models = new Set(P.map((it) => it.m.id)).size, kt = knownTotal(paidItems(P));
+  const jobs = kt ? kt.jobs.length : 0;
   return [models > 1 ? t("fr.models", { n: fmtNum(models) }) : "", jobs ? t("fr.requests", { n: fmtNum(jobs) }) : ""].filter(Boolean).join(" · ");
 }
 // What the frames have of their own, and the way back to one setup for all.
@@ -499,11 +499,10 @@ export function removeFrame(fr) {
   act(() => { S.frames[S.kind] = FR().filter((x) => x !== fr); if (S.scope[S.kind] === fr.id) S.scope[S.kind] = null; render(); });
 }
 
-// The price beside a choice: free is the ticket, a key's price is the quote.
-const freeTag = () => h("span", { class: "free", title: t("pay.free") }, ic("ticket"), h("span", { class: "fw" }, t("pay.free_short")));
+// The price beside a choice: the quote on the key it would go on.
 function priceNow(m) {
   const p = payOf(m);
-  return p === "free" ? freeTag() : priceEl(altItem(m, p, settings(m, p)));
+  return priceEl(altItem(m, p, settings(m, p)));
 }
 
 /* Variants in the card: a row of them with their prices, or for Recraft three axes. */
@@ -552,21 +551,18 @@ function pickVar(x) {
 }
 
 function paySec(m, pay) {
-  const ps = pays(m), kind = m.kind;
+  const ps = pays(m);
   const sub = (p) => {
-    if (p === "free" && freePlan(m).unmetered) return t("pay.unmetered");
-    if (p === "free") return S.signed ? (freeLeft(kind) > 0 ? t("pay.left", { n: freeLeft(kind) }) : t("pay.ran_out")) : freePer(kind);
     if (S.signed && !keyOk(p)) return connection(p) ? t("pay.key_bad") : t("pay.key_needed");
     return priceEl(altItem(m, p, settings(m, p)));
   };
-  const name = (p) => (p === "free" ? [ic("ticket"), t("pay.free")] : [provMark(p), PNAME[p] || p]);
+  const name = (p) => [provMark(p), PNAME[p] || p];
   const fr = scopeFr(), lab = h("span", { class: "lab" }, ic("coin"), t("pay.label"), fr?.own.pay ? h("span", { class: "labr" }, ownMark(fr, () => delete fr.own.pay)) : null);
   if (ps.length === 1 && usable(m, ps[0]) && !fr?.own.pay) return null;
   if (ps.length === 1) return h("div", { class: "paysec", "data-k": "h-pay" }, h("div", { class: "sec row" }, lab, h("div", { class: "pay1" }, name(ps[0]), h("small", {}, sub(ps[0])))));
   return h("div", { class: "paysec", "data-k": "h-pay" }, h("div", { class: "sec row" }, lab,
     h("div", { class: "seg", role: "radiogroup", "aria-label": t("pay.label"), "data-seg": "pay", "data-dur": DUR.m }, ps.map((p) =>
-      // Free that cannot pay now is not a choice: a run on it could not go.
-      opt({ key: "pay", v: p, on: pay === p, cls: usable(m, p) ? "" : "off", disabled: p === "free" && !usable(m, p), title: p === "free" ? (freePlan(m).unmetered ? t("pay.unmetered") : freePer(kind)) : connection(p) ? t("pay.your_key", { last4: connection(p).last4 }) : null,
+      opt({ key: "pay", v: p, on: pay === p, cls: usable(m, p) ? "" : "off", title: connection(p) ? t("pay.your_key", { last4: connection(p).last4 }) : null,
         pick: () => act(() => { setPayHere(m, p); render(); }) }, h("span", { class: "row" }, name(p)), h("small", {}, sub(p)))))));
 }
 
@@ -590,23 +586,11 @@ const LISTED = new Set(["language", "audio_filter", "audio_space", "camera_motio
 const unpriced = new Map(); // offer id -> Set of names found not to change the price
 function settingsBlock(m, pay) {
   const o = offerOf(m, pay), s = settings(m, pay), box = h("div", { class: "sets", "data-k": "h-sets" });
-  // A free variant's image takes its shape from the person; the rest is the plan's.
-  const open = pay === "free" ? freePlan(m).open || [] : null;
-  if (pay === "free" && !open.length) {
-    const plan = freePlan(m), fixed = plan.settings || {};
-    const parts = Object.entries(fixed).filter(([k]) => k !== "n").map(([k, v]) => (k === "duration" ? t("free.clip", { len: show(k, v) }) : show(k, v)));
-    const rest = fieldsOf(o).filter((x) => !(x in fixed));
-    if (rest.includes("aspect_ratio") || rest.includes("size")) parts.push(t("free.model_picks"));
-    const keyed = m.offers.find((x) => keyOk(x.provider)) || m.offers[0];
-    box.append(h("p", { class: "fixedline", "data-k": "h-fixed" }, t("free.line", { what: parts.length ? fmtList(parts) : t("free.defaults") }) + " ",
-      rest.length && pays(m).length > 1 ? h("button", { type: "button", class: "link-t", onclick: () => act(() => { setPayHere(m, keyed.provider); render(); }) }, t("free.tune")) : null));
-    return box;
-  }
   // A setting that goes only with another stays in sight while it does not, saying with what
   // (waitWhy). A GIF's frames are the GIF's own form, which its format switch opens.
   // A voice cloned from a clip names no voice of the model's.
   const clones = cloning(m, pay), hasImg = images().length > 0, waits = (x) => !GIF_FORM.has(x) && !!waitWhy(m, pay, o, s, x);
-  const names = (open ? fieldsOf(o).filter((x) => open.includes(x)) : [...fieldsOf(o).filter((x) => applies(o, x, s) || waits(x)), ...("fast" in s || waits("fast") ? ["fast"] : [])])
+  const names = [...fieldsOf(o).filter((x) => applies(o, x, s) || waits(x)), ...("fast" in s || waits("fast") ? ["fast"] : [])]
     // A voice's one format or a single resolution is no choice.
     .filter((x) => (x !== "response_format" && x !== "resolution") || (o.params[x].values || []).length > 1)
     // Edit precision applies only when editing an attached picture.
@@ -651,8 +635,8 @@ const GIF_FORM = new Set(["frame_count", "frame_duration_ms"]);
 // is some providers' only.
 function waitWhy(m, pay, o, s, name) {
   if (name === "fast") {
-    if ("fast" in s || !m.fast || pay === "free") return null;
-    const ps = pays(m).filter((p) => p !== "free" && C.byId[m.fast]?.offers.some((x) => x.provider === p));
+    if ("fast" in s || !m.fast) return null;
+    const ps = pays(m).filter((p) => C.byId[m.fast]?.offers.some((x) => x.provider === p));
     return ps.length ? t("set.only_at", { v: label("fast"), list: fmtList(ps.map((p) => PNAME[p] || p)) }) : null;
   }
   if (o.id === "fal:ideogram/v4.6" && images().length && s.edit_precision === "high" && (name === "aspect_ratio" || name === "background"))
@@ -909,7 +893,7 @@ function fieldBits(name, v, src) {
   const bits = [], fr = scopeFr(), right = (x) => h("span", { class: "right" }, x);
   if (fr && name in fr.own.wanted) bits.push(ownMark(fr, () => delete fr.own.wanted[name]));
   else if (!fr && FR().length > 1) {
-    const by = plan().filter((it) => name in it.fr.own.wanted && it.pay !== "free" && name in it.set).map((it) => it.i + 1);
+    const by = plan().filter((it) => name in it.fr.own.wanted && name in it.set).map((it) => it.i + 1);
     if (by.length) bits.push(right(t("fr.differ", { list: fmtList(by) })));
   }
   if (!src) return bits;
@@ -1042,14 +1026,14 @@ export function renderBar() {
   const nx = next($("#prompt").value), kind = m.kind;
   // One frame is its run's price; several are the server's sum of them.
   const P = plan(), paid = paidItems(P), one = P.length < 2, qs = one ? paid.map((it) => need(it) || priced(it)) : [];
-  const tot = one ? null : needTotal(paid), free = !paid.length;
-  const ready = one ? qs.every(Boolean) : free || !!tot, e = free || !ready ? null : one ? qs[0].estimate : tot.total;
-  const unknown = !free && (!e || e.kind === "unknown");
-  const text = free ? t("bar.free") : !ready ? "…" : unknown ? t("price.unknown") : priceText(e);
-  const val = free ? 0 : unknown ? 1e9 : e.usd;
+  const tot = one ? null : needTotal(paid);
+  const ready = one ? qs.every(Boolean) : !!tot, e = !ready ? null : one ? qs[0].estimate : tot.total;
+  const unknown = !e || e.kind === "unknown";
+  const text = !ready ? "…" : unknown ? t("price.unknown") : priceText(e);
+  const val = unknown ? 1e9 : e.usd;
   const el = $("#pnum");
   // A price in another currency keeps its dollars behind it, for a mouse, a finger and the keyboard alike.
-  hint(el, !free && !unknown && e.currency && e.currency !== "USD" ? usd(e.kind === "up_to" ? e.max_usd : e.usd) : "");
+  hint(el, !unknown && e.currency && e.currency !== "USD" ? usd(e.kind === "up_to" ? e.max_usd : e.usd) : "");
   const odo = $("#podo");
   if (odo.dataset.t !== text) roll(odo, text, lastVal == null ? 1 : val >= lastVal ? 1 : -1);
   // A price on its way is no price: a screen reader hears the next one, not "…" or the last model's.
@@ -1059,14 +1043,14 @@ export function renderBar() {
   const cap = $("#pcap"), was = cap.textContent;
   let parts;
   if (nx.why) parts = [nx.why];
-  else if (free && P.every((it) => it.pay !== "free" || freePlan(it.m).unmetered)) parts = [t("bar.free_unmetered")];
-  else if (free) parts = [S.signed ? t("bar.free_left", { left: freeLeft(kind), limit: freeLimit(kind) }) : freePer(kind)];
   // Before a voice has its text, the bar's price is of a thousand characters, and says so;
   // an audio tool without a file is priced per minute.
   else if (kind === "speech" && textless(m, payOf(m)) && !going(m, payOf(m)).length) parts = [t("bar.per_min")];
   else if (kind === "speech" && !S.said && !textless(m, payOf(m))) parts = [t("bar.per_1k")];
   else if (unknown && ready) parts = [t("bar.unknown")];
   else if (e && e.discount && e.list_label) parts = [h("s", { class: "was" }, priceText({ ...e, label: e.list_label })), " ", h("b", { class: "off" }, "−" + fmtNum(Math.round(e.discount * 100)) + "%")];
+  // Signed out, the line says who pays: framy pays for no run.
+  else if (!S.signed) parts = [t("bar.own_key")];
   else parts = [""];
   cap.replaceChildren(...parts);
   if (was !== cap.textContent && !cap.getAnimations().length) anim(cap, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.s, delay: 120, fill: "backwards" });

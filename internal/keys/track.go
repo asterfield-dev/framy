@@ -14,8 +14,9 @@ import (
 // Track wraps an adapter so that what a run shows about the person's key is
 // written down: a generation that succeeded makes the connection Verified; a
 // failure sets the connection's last error class, and its status when the
-// failure proves something (StatusHinter, or a Money error). Free runs use no
-// key of the person's and are passed through. A nil *Service returns the
+// failure proves something (StatusHinter, or a Money error). A run of the
+// former free allowance (job.free) uses no key of the person's and is passed
+// through. A nil *Service returns the
 // adapter as it is.
 //
 // Which connection a run used is noted by JobKey in the call's context, so a

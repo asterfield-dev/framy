@@ -5,7 +5,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/i18n"
 )
 
@@ -27,7 +26,7 @@ func TestAMentionIsACommandByName(t *testing.T) {
 	if err := h.flow.byName(ctx, videoReply("@framytest_bot make it night"), "make it night"); err != nil {
 		t.Fatal(err)
 	}
-	if job := h.store.jobs[1]; job == nil || job.n.Offer.ID != free.VideoEdit.Offer || job.n.Prompt != "make it night" {
+	if job := h.store.jobs[1]; job == nil || job.n.Offer.ID != fluxEditOffer || job.n.Prompt != "make it night" {
 		t.Fatalf("video: job %+v", job)
 	}
 

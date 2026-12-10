@@ -17,8 +17,8 @@ these counts as a vulnerability:
 - a way to read a stored key, or more of it than its last four characters;
 - a way to make a run on somebody else's key or connection;
 - a way to open another person's private input or result;
-- a way to spend the free allowance past its limits, or framy's own key outside
-  the free allowance.
+- a way to make framy pay for a run: since 10 December 2026 every run goes on
+  the person's own key, and framy has none that pays.
 
 Report it privately through GitHub:
 [Security → Report a vulnerability](https://github.com/asterfield-dev/framy/security/advisories/new)

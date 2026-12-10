@@ -244,7 +244,7 @@ func TestBrowserArrowsSaveTheLastCurrency(t *testing.T) {
 // moved it, so a press changed the part from the wrong end. Each edge is a
 // stop for Tab instead.
 func TestBrowserClipEdgesKeepTheirArrows(t *testing.T) {
-	// Signed in with a key: a free run takes no clip.
+	// Signed in with a key, which every run goes on.
 	f := &fakePrefs{}
 	ts := fakeSite(t, func(srv *Server) {
 		f.mount(srv)
@@ -349,7 +349,7 @@ func TestBrowserKeyboardChoices(t *testing.T) {
 	keys(t, ctx, `#kind [data-v=image]`, kb.Enter)
 	at("kind=image on")
 
-	// The free run takes no settings; on the key they show, and the focus stays on the key.
+	// Picking the key keeps the focus on it, and the settings stay.
 	keys(t, ctx, `#how [data-seg=pay] [data-v=openrouter]`, " ")
 	at("pay=openrouter on")
 	tile := js[string](t, ctx, `const b = [...document.querySelectorAll("#how .ratios > .rt[data-v]")].find((b) => b.getAttribute("aria-checked") !== "true"); return b ? b.dataset.v : "";`)

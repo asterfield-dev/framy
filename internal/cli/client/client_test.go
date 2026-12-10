@@ -238,7 +238,7 @@ func TestAnAnswerThatIsNotFramysIsCodedByStatus(t *testing.T) {
 		case "/array":
 			writeJSON(w, http.StatusTooManyRequests, []string{"busy"})
 		case "/odd-key":
-			writeJSON(w, http.StatusPaymentRequired, map[string]any{"error": "free_limit", "message": "no slot left", "frees_at": 1700000000})
+			writeJSON(w, http.StatusPaymentRequired, map[string]any{"error": "no_payer", "message": "no key can pay", "max": "odd"})
 		case "/unauthorized":
 			w.WriteHeader(http.StatusUnauthorized)
 		}
@@ -253,7 +253,7 @@ func TestAnAnswerThatIsNotFramysIsCodedByStatus(t *testing.T) {
 		{http.MethodPost, "/cloudflare", "unavailable", 1},
 		{http.MethodGet, "/no-code", "unavailable", defaultAttempts},
 		{http.MethodPost, "/array", agentapi.ErrRateLimited, defaultAttempts},
-		{http.MethodPost, "/odd-key", "free_limit", 1},
+		{http.MethodPost, "/odd-key", "no_payer", 1},
 		{http.MethodGet, "/unauthorized", "sign_in", 1},
 	} {
 		calls.Store(0)
@@ -264,7 +264,7 @@ func TestAnAnswerThatIsNotFramysIsCodedByStatus(t *testing.T) {
 			t.Errorf("%s %s: %v after %d calls; want %s after %d", tc.method, tc.path, err, calls.Load(), tc.code, tc.calls)
 			continue
 		}
-		if code := agentapi.ExitCode(e.Code); tc.code != "free_limit" && tc.code != "sign_in" && code != agentapi.ExitUnavailable {
+		if code := agentapi.ExitCode(e.Code); tc.code != "no_payer" && tc.code != "sign_in" && code != agentapi.ExitUnavailable {
 			t.Errorf("%s: exit %d", tc.code, code)
 		}
 	}
@@ -447,7 +447,7 @@ func TestFramysOwn429IsAnAnswer(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		w.Header().Set("Retry-After", "40")
-		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "free_limit", "message": "no free slot left"})
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "no_payer", "message": "no key can pay"})
 	}))
 	defer srv.Close()
 	s := &sleeps{}
@@ -456,7 +456,7 @@ func TestFramysOwn429IsAnAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = c.Do(context.Background(), Request{Auth: Bearer, Method: http.MethodGet, Path: "/x"}, nil)
-	if !IsCode(err, agentapi.ErrFreeLimit) || calls.Load() != 1 || len(s.d) != 0 {
+	if !IsCode(err, agentapi.ErrNoPayer) || calls.Load() != 1 || len(s.d) != 0 {
 		t.Fatalf("err %v after %d calls, waits %v", err, calls.Load(), s.d)
 	}
 }

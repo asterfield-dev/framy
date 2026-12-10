@@ -94,6 +94,7 @@ func newStack(t *testing.T, o rigOptions) *stack {
 	}
 
 	r := &stack{t: t, pool: pool, f: newFakeOR(t), sink: &sink{kept: map[int64][]jobs.Result{}}, logs: &syncBuffer{}, cb: testCallbacks()}
+	r.f.key = personKey
 	if o.noCallbacks {
 		r.cb = Callbacks{}
 	}
@@ -104,13 +105,8 @@ func newStack(t *testing.T, o rigOptions) *stack {
 		Title:     "framy",
 		Callbacks: r.cb,
 		MaxVideo:  o.maxVideo,
-		// A free run is paid with framy's key, any other with the person's.
-		Key: func(_ context.Context, j jobs.Job) (string, error) {
-			if j.Free {
-				return fakeKey, nil
-			}
-			return personKey, nil
-		},
+		// Every run is paid with the person's key.
+		Key: func(context.Context, jobs.Job) (string, error) { return personKey, nil },
 	})
 	q, err := jobs.NewQueue(pool, jobs.Config{
 		Providers: map[string]jobs.Provider{"openrouter": adapter},
@@ -136,10 +132,9 @@ func newStack(t *testing.T, o rigOptions) *stack {
 
 	mux := http.NewServeMux()
 	mux.Handle(HookPattern, &Hook{
-		Callbacks:     r.cb,
-		Deliveries:    &HookStore{Pool: pool, Wake: q.PollNowTx},
-		SigningSecret: signingSecret,
-		Log:           log,
+		Callbacks:  r.cb,
+		Deliveries: &HookStore{Pool: pool, Wake: q.PollNowTx},
+		Log:        log,
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -148,7 +143,7 @@ func newStack(t *testing.T, o rigOptions) *stack {
 	// Whatever the test did, no key and no callback path reached a log.
 	t.Cleanup(func() {
 		logs := r.logs.String()
-		for _, secret := range []string{fakeKey, personKey, string(signingSecret), string(r.cb.Secret), "hooks/or/", "X-Amz-Signature"} {
+		for _, secret := range []string{fakeKey, personKey, string(r.cb.Secret), "hooks/or/", "X-Amz-Signature"} {
 			if secret != "" && strings.Contains(logs, secret) {
 				t.Errorf("the log has %q in it:\n%s", secret, logs)
 			}
@@ -158,11 +153,11 @@ func newStack(t *testing.T, o rigOptions) *stack {
 }
 
 // enqueue starts a video job.
-func (r *stack) enqueue(free bool, settings map[string]any) int64 {
+func (r *stack) enqueue(settings map[string]any) int64 {
 	r.t.Helper()
 	id, created, err := r.q.Enqueue(context.Background(), jobs.New{
 		UserID: person, Surface: jobs.DM, ChatID: person, Offer: videoOffer(),
-		Prompt: "a fox in the snow", Settings: settings, Free: free,
+		Prompt: "a fox in the snow", Settings: settings,
 	})
 	if err != nil || !created {
 		r.t.Fatalf("enqueue: %d %v %v", id, created, err)
@@ -255,14 +250,9 @@ func (r *stack) callbackPath(id int64) string {
 	return u.Path
 }
 
-// signedHeaders are the headers of a delivery signed by OpenRouter's
-// workspace of framy's own key.
-func signedHeaders(secret []byte, at time.Time, body, idem string) map[string]string {
-	h := map[string]string{"X-OpenRouter-Signature": sign(secret, at, body)}
-	if idem != "" {
-		h["X-OpenRouter-Idempotency-Key"] = idem
-	}
-	return h
+// idemHeader are the headers of a delivery: its idempotency key.
+func idemHeader(idem string) map[string]string {
+	return map[string]string{"X-OpenRouter-Idempotency-Key": idem}
 }
 
 func (r *stack) settled(id int64) jobs.Job {
@@ -287,7 +277,7 @@ var longPoll = rigOptions{pollEvery: 10 * time.Minute}
 // poll is ten minutes away.
 func TestAVideoFinishesWhenTheWebhookArrives(t *testing.T) {
 	r := newStack(t, longPoll)
-	id := r.enqueue(true, map[string]any{"resolution": "768p", "duration": 5})
+	id := r.enqueue(map[string]any{"resolution": "768p", "duration": 5})
 	r.asleep(id)
 
 	sent := r.f.lastSubmit()
@@ -303,7 +293,7 @@ func TestAVideoFinishesWhenTheWebhookArrives(t *testing.T) {
 
 	r.f.complete(0.036)
 	body := fmt.Sprintf(`{"id":%q,"status":"completed"}`, r.f.id)
-	if code := r.post(r.callbackPath(id), body, signedHeaders(signingSecret, time.Now(), body, "evt-1")); code != http.StatusNoContent {
+	if code := r.post(r.callbackPath(id), body, idemHeader("evt-1")); code != http.StatusNoContent {
 		t.Fatalf("the webhook was answered %d", code)
 	}
 
@@ -323,13 +313,13 @@ func TestAVideoFinishesWhenTheWebhookArrives(t *testing.T) {
 	submitAuth, pollAuth, downloadAuth := r.f.authorizations()
 	for what, auths := range map[string][]string{"poll": pollAuth, "download": downloadAuth, "submit": submitAuth} {
 		for _, a := range auths {
-			if a != "Bearer "+fakeKey {
+			if a != "Bearer "+personKey {
 				t.Errorf("the %s carried %q", what, a)
 			}
 		}
 	}
-	if r.deliveries() != 2 {
-		t.Errorf("%d deliveries remembered, want the idempotency key and the signature", r.deliveries())
+	if r.deliveries() != 1 {
+		t.Errorf("%d deliveries remembered, want the idempotency key", r.deliveries())
 	}
 }
 
@@ -337,7 +327,7 @@ func TestAVideoFinishesWhenTheWebhookArrives(t *testing.T) {
 // 150 ms) does everything.
 func TestAVideoFinishesByPollingAlone(t *testing.T) {
 	r := newStack(t, rigOptions{pollEvery: 150 * time.Millisecond, noCallbacks: true})
-	id := r.enqueue(true, map[string]any{"duration": 5})
+	id := r.enqueue(map[string]any{"duration": 5})
 
 	waitFor(t, "two polls that find it running", func() bool { return r.polls() >= 2 })
 	if j := r.job(id); j.Status != jobs.Running {
@@ -361,7 +351,7 @@ func TestAVideoFinishesByPollingAlone(t *testing.T) {
 
 func TestAForgedExpiredOrReplayedWebhookWakesNothing(t *testing.T) {
 	r := newStack(t, longPoll)
-	id := r.enqueue(true, nil)
+	id := r.enqueue(nil)
 	r.asleep(id)
 	path := r.callbackPath(id)
 	body := fmt.Sprintf(`{"id":%q,"status":"in_progress"}`, r.f.id)
@@ -382,15 +372,8 @@ func TestAForgedExpiredOrReplayedWebhookWakesNothing(t *testing.T) {
 		header map[string]string
 		want   int
 	}{
-		"a signature of another secret":      {path, signedHeaders([]byte("another-secret"), time.Now(), body, "f1"), http.StatusUnauthorized},
-		"a signature from ten minutes ago":   {path, signedHeaders(signingSecret, time.Now().Add(-10*time.Minute), body, "f2"), http.StatusUnauthorized},
-		"a signature from ten minutes ahead": {path, signedHeaders(signingSecret, time.Now().Add(10*time.Minute), body, "f3"), http.StatusUnauthorized},
-		"no signature":                       {path, map[string]string{"X-OpenRouter-Idempotency-Key": "f4"}, http.StatusUnauthorized},
-		"a body that was changed": {path, func() map[string]string {
-			return signedHeaders(signingSecret, time.Now(), `{"status":"failed"}`, "f5")
-		}(), http.StatusUnauthorized},
-		"a path with the wrong mac": {"/hooks/or/" + fmt.Sprint(id) + "/" + strings.Repeat("A", 43), signedHeaders(signingSecret, time.Now(), body, "f6"), http.StatusNotFound},
-		"the mac of another job":    {"/hooks/or/" + fmt.Sprint(id) + "/" + r.cb.MAC(id+1), signedHeaders(signingSecret, time.Now(), body, "f7"), http.StatusNotFound},
+		"a path with the wrong mac": {"/hooks/or/" + fmt.Sprint(id) + "/" + strings.Repeat("A", 43), idemHeader("f6"), http.StatusNotFound},
+		"the mac of another job":    {"/hooks/or/" + fmt.Sprint(id) + "/" + r.cb.MAC(id+1), idemHeader("f7"), http.StatusNotFound},
 	} {
 		if code := r.post(tc.path, body, tc.header); code != tc.want {
 			t.Errorf("%s: answered %d, want %d", name, code, tc.want)
@@ -400,20 +383,18 @@ func TestAForgedExpiredOrReplayedWebhookWakesNothing(t *testing.T) {
 
 	// One good delivery brings one poll forward; OpenRouter says it is still
 	// running, so the job sleeps again.
-	good := signedHeaders(signingSecret, time.Now(), body, "evt-1")
+	good := idemHeader("evt-1")
 	if code := r.post(path, body, good); code != http.StatusNoContent {
 		t.Fatalf("the good webhook was answered %d", code)
 	}
 	waitFor(t, "the poll the webhook brought forward", func() bool { return r.polls() == 1 && r.riverState(id) == "scheduled" })
-	if r.deliveries() != 2 {
+	if r.deliveries() != 1 {
 		t.Fatalf("%d deliveries remembered", r.deliveries())
 	}
 
-	// The same delivery again, or OpenRouter's retry of it with a new
-	// timestamp, or a replay under another idempotency key, does nothing.
-	retry := signedHeaders(signingSecret, time.Now().Add(2*time.Second), body, "evt-1")
-	other := map[string]string{"X-OpenRouter-Signature": good["X-OpenRouter-Signature"], "X-OpenRouter-Idempotency-Key": "evt-replay"}
-	for name, h := range map[string]map[string]string{"the same request": good, "a retry": retry, "the same signature, another key": other} {
+	// The same delivery again, or OpenRouter's retry of it, does nothing.
+	retry := idemHeader("evt-1")
+	for name, h := range map[string]map[string]string{"the same request": good, "a retry": retry} {
 		if code := r.post(path, body, h); code != http.StatusNoContent {
 			t.Errorf("%s was answered %d: the sender must stop", name, code)
 		}
@@ -425,7 +406,7 @@ func TestAForgedExpiredOrReplayedWebhookWakesNothing(t *testing.T) {
 
 	// A new event is a new poll.
 	next := `{"id":"` + r.f.id + `","status":"in_progress","progress":50}`
-	if code := r.post(path, next, signedHeaders(signingSecret, time.Now(), next, "evt-2")); code != http.StatusNoContent {
+	if code := r.post(path, next, idemHeader("evt-2")); code != http.StatusNoContent {
 		t.Fatalf("the next webhook was answered %d", code)
 	}
 	waitFor(t, "the second poll", func() bool { return r.polls() == 2 && r.riverState(id) == "scheduled" })
@@ -434,16 +415,15 @@ func TestAForgedExpiredOrReplayedWebhookWakesNothing(t *testing.T) {
 	}
 }
 
-// On a person's own key the webhook is only a signal: what it says is not
-// believed, and the run is re-read with the person's key.
+// The webhook is only a signal: what it says is not believed, and the run
+// is re-read with the person's key.
 func TestAPersonsWebhookOnlyTriggersAReread(t *testing.T) {
 	r := newStack(t, longPoll)
-	r.f.key = personKey
-	id := r.enqueue(false, nil)
+	id := r.enqueue(nil)
 	r.asleep(id)
 	path := r.callbackPath(id)
 
-	// A webhook that claims the run is done, and carries no signature at all.
+	// A webhook that claims the run is done.
 	lie := fmt.Sprintf(`{"id":%q,"status":"completed","usage":{"cost":0}}`, r.f.id)
 	if code := r.post(path, lie, map[string]string{"X-OpenRouter-Idempotency-Key": "p-1"}); code != http.StatusNoContent {
 		t.Fatalf("answered %d", code)
@@ -465,8 +445,7 @@ func TestAPersonsWebhookOnlyTriggersAReread(t *testing.T) {
 	if j.Status != jobs.Done || j.ActualUSD == nil || *j.ActualUSD != 0.07 || len(r.kept(id)) != 1 {
 		t.Fatalf("%s %s, actual %v, %d kept", j.Status, j.Error, j.ActualUSD, len(r.kept(id)))
 	}
-	// Every call of the run was on the person's key; framy's own was never
-	// used for them.
+	// Every call of the run was on the person's key.
 	submitAuth, pollAuth, downloadAuth := r.f.authorizations()
 	every := append(append(submitAuth, pollAuth...), downloadAuth...)
 	for _, a := range every {
@@ -507,7 +486,7 @@ func TestACrashBetweenSubmitAndSaveDoesNotPayTwice(t *testing.T) {
 	})
 	r.f.complete(0.036)
 
-	id := r.enqueue(true, nil)
+	id := r.enqueue(nil)
 	// River tries again after a second or so.
 	j := r.settled(id)
 	if j.Status != jobs.Failed || j.ErrorClass != jobs.Interrupted || j.ProviderJobID != "" || j.ActualUSD != nil || j.Submits != 1 {
@@ -597,7 +576,7 @@ func TestVideoFailuresThroughTheQueue(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newStack(t, rigOptions{pollEvery: 100 * time.Millisecond, noCallbacks: true, maxVideo: 1 << 20})
 			tc.setup(r)
-			id := r.enqueue(true, nil)
+			id := r.enqueue(nil)
 			j := r.settled(id)
 			if j.Status != jobs.Failed || j.ErrorClass != tc.class || j.Submits != tc.submits {
 				t.Fatalf("%s %s (%s), %d submits", j.Status, j.ErrorClass, j.Error, j.Submits)
@@ -651,7 +630,7 @@ func TestARateLimitedRequestIsSentAgainAndPaidOnce(t *testing.T) {
 		w.WriteHeader(http.StatusAccepted)
 		fmt.Fprintf(w, `{"id":%q,"status":"pending"}`, r.f.id)
 	}
-	id := r.enqueue(true, nil)
+	id := r.enqueue(nil)
 	j := r.settled(id)
 	if j.Status != jobs.Done || j.Submits != 2 || j.ActualUSD == nil || *j.ActualUSD != 0.036 {
 		t.Fatalf("%s %s, %d submits, actual %v", j.Status, j.Error, j.Submits, j.ActualUSD)
@@ -664,7 +643,7 @@ func TestARateLimitedRequestIsSentAgainAndPaidOnce(t *testing.T) {
 func TestTheHooksTableRemembersADeliveryOnceAndForgetsOldOnes(t *testing.T) {
 	r := newStack(t, longPoll)
 	ctx := context.Background()
-	id := r.enqueue(true, nil)
+	id := r.enqueue(nil)
 	r.asleep(id)
 	store := &HookStore{Pool: r.pool, Wake: r.q.PollNowTx}
 
@@ -703,7 +682,7 @@ func TestTheHooksTableRemembersADeliveryOnceAndForgetsOldOnes(t *testing.T) {
 	}
 }
 
-func TestTheHooksStoreKnowsWhoPaysAndWhoWaits(t *testing.T) {
+func TestTheHooksStoreKnowsWhoWaits(t *testing.T) {
 	r := newStack(t, longPoll)
 	ctx := context.Background()
 	store := &HookStore{Pool: r.pool, Wake: r.q.PollNowTx}
@@ -711,23 +690,23 @@ func TestTheHooksStoreKnowsWhoPaysAndWhoWaits(t *testing.T) {
 	if _, err := store.Job(ctx, 987654); err != ErrNoJob {
 		t.Errorf("a job that does not exist: %v", err)
 	}
-	freeID := r.enqueue(true, nil)
-	r.asleep(freeID)
-	if j, err := store.Job(ctx, freeID); err != nil || !j.Free || !j.Waiting {
-		t.Errorf("a free run in the background: %+v, %v", j, err)
+	runID := r.enqueue(nil)
+	r.asleep(runID)
+	if j, err := store.Job(ctx, runID); err != nil || !j.Waiting {
+		t.Errorf("a run in the background: %+v, %v", j, err)
 	}
 	// A run that ended is not waiting.
-	if _, err := r.pool.Exec(ctx, `UPDATE framy.job SET status = 'failed', finished_at = now() WHERE id = $1`, freeID); err != nil {
+	if _, err := r.pool.Exec(ctx, `UPDATE framy.job SET status = 'failed', finished_at = now() WHERE id = $1`, runID); err != nil {
 		t.Fatal(err)
 	}
-	if j, err := store.Job(ctx, freeID); err != nil || j.Waiting {
+	if j, err := store.Job(ctx, runID); err != nil || j.Waiting {
 		t.Errorf("an ended run: %+v, %v", j, err)
 	}
 	// A run whose id is not saved yet is not waiting either.
-	if _, err := r.pool.Exec(ctx, `UPDATE framy.job SET status = 'running', finished_at = NULL, provider_job_id = NULL WHERE id = $1`, freeID); err != nil {
+	if _, err := r.pool.Exec(ctx, `UPDATE framy.job SET status = 'running', finished_at = NULL, provider_job_id = NULL WHERE id = $1`, runID); err != nil {
 		t.Fatal(err)
 	}
-	if j, err := store.Job(ctx, freeID); err != nil || j.Waiting {
+	if j, err := store.Job(ctx, runID); err != nil || j.Waiting {
 		t.Errorf("a run with no provider id: %+v, %v", j, err)
 	}
 }
