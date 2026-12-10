@@ -125,6 +125,28 @@ func TestAuditPricingFixes(t *testing.T) {
 		approx("seedream fal 4 outputs 1 ref", e.USD, 4*(0.0525+0.012), 1e-6)
 	})
 
+	t.Run("Seedream 5.0 Pro fal bills references after the first, per output", func(t *testing.T) {
+		m, of := find("bytedance-seed/seedream-5-0-pro", "fal:bytedance/seedream/v5/pro/us")
+		one := Of(m, of, Request{
+			Settings: map[string]any{"resolution": "1.5K", "n": 2},
+			Images:   []Image{{Width: 1024, Height: 1024}},
+		})
+		approx("seedream 5.0 pro fal 2 outputs 1 ref", one.USD, 2*0.0675, 1e-6)
+		three := Of(m, of, Request{
+			Settings: map[string]any{"resolution": "2K", "n": 2},
+			Images:   []Image{{Width: 1024, Height: 1024}, {Width: 1024, Height: 1024}, {Width: 1024, Height: 1024}},
+		})
+		approx("seedream 5.0 pro fal 2 outputs 3 refs", three.USD, 2*(0.135+2*0.0045), 1e-6)
+	})
+
+	t.Run("MiniMax H3 Image on fal is priced by tokens", func(t *testing.T) {
+		m, of := find("minimax/minimax-h3-image", "fal:minimax/h3-image")
+		e := Of(m, of, Request{Settings: map[string]any{"resolution": "4K"}})
+		if e.Kind == Unknown || e.USD < 18103*0.0000038-1e-9 {
+			t.Errorf("4K: %s $%.6f, want at least the output tokens' $%.6f", e.Kind, e.USD, 18103*0.0000038)
+		}
+	})
+
 	t.Run("Ideogram 4.6 edit_precision high does not override quality low", func(t *testing.T) {
 		m, of := find("ideogram/ideogram-4.6", "fal:ideogram/v4.6")
 		eLow := Of(m, of, Request{

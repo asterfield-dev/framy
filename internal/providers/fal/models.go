@@ -17,9 +17,10 @@ import (
 // from GET https://api.fal.ai/v1/models/pricing?endpoint_id=<id>: 66 offers
 // on 115 endpoints. Krea 3, Qwen-Audio 3.1 TTS and Seed Audio 1.5 Video
 // Dubbing were read on 8 December 2026, their prices and units from their
-// model pages. A price is only the
-// fallback of a run's cost; the pricing API's answer at the time of the run
-// wins.
+// model pages; Nano Banana 3, Seedream 5.0 Pro (US), MiniMax H3 Image and
+// Recraft Remove Background on 10 December 2026, the same way. A price is
+// only the fallback of a run's cost; the pricing API's answer at the time
+// of the run wins.
 var specs = map[string]offerSpec{
 	// ---- Pictures ----
 
@@ -33,6 +34,23 @@ var specs = map[string]offerSpec{
 		ImageField: "image_urls",
 		VideoField: "video_url",
 		Rename:     map[string]string{"google_search": "enable_web_search", "n": "num_images"},
+	},
+	"google/nano-banana-3": {
+		Modes: map[mode]modeSpec{
+			T2I: {Endpoint: "google/nano-banana-3", UnitPrice: 1.0},
+			I2I: {Endpoint: "google/nano-banana-3/edit", UnitPrice: 1.0},
+		},
+		ImageField: "image_urls",
+		VideoField: "video_url",
+		Rename:     map[string]string{"google_search": "enable_web_search", "image_search": "enable_image_search", "n": "num_images"},
+	},
+	"google/nano-banana-3/upsample": {
+		Modes:       map[mode]modeSpec{I2I: {Endpoint: "google/nano-banana-3/upsample", UnitPrice: 1.0}},
+		PromptField: "-",
+		ImageField:  "image_urls",
+	},
+	"google/nano-banana-3/svg-layering": {
+		Modes: map[mode]modeSpec{T2I: {Endpoint: "google/nano-banana-3/svg-layering", UnitPrice: 1.0}},
 	},
 	"krea/v3/text-to-image":         krea(T2I, "krea/v3/text-to-image"),
 	"krea/v3/edit":                  krea(I2I, "krea/v3/edit"),
@@ -48,6 +66,18 @@ var specs = map[string]offerSpec{
 		Fixed:      map[string]any{"watermark": false},
 		Adjust:     seedreamSize,
 	},
+	"bytedance/seedream/v5/pro/us": {
+		Modes: map[mode]modeSpec{
+			T2I: {Endpoint: "bytedance/seedream/v5/pro/us/text-to-image", UnitPrice: 0.0675},
+			I2I: {Endpoint: "bytedance/seedream/v5/pro/us/edit", UnitPrice: 0.0675},
+		},
+		ImageField: "image_urls",
+		Rename:     map[string]string{"aspect_ratio": "-", "resolution": "-", "n": "num_images"},
+		Fixed:      map[string]any{"watermark": false},
+		Adjust:     seedreamProSize,
+	},
+	"minimax/h3-image":              h3Image("minimax/h3-image"),
+	"minimax/h3-image/highspeed":    h3Image("minimax/h3-image/highspeed"),
 	"microsoft/mai-image-2.7":       maiImage("microsoft/mai-image-2.7"),
 	"microsoft/mai-image-2.7/flash": maiImage("microsoft/mai-image-2.7/flash"),
 	"xai/grok-imagine-image/v2.0": {
@@ -143,6 +173,11 @@ var specs = map[string]offerSpec{
 		PromptField: "-",
 		ImageField:  "image_url",
 		Rename:      map[string]string{"image_creativity": "creativity"},
+	},
+	"recraft/remove-background": {
+		Modes:       map[mode]modeSpec{I2I: {Endpoint: "recraft/remove-background", UnitPrice: 0.01}},
+		PromptField: "-",
+		ImageField:  "image_url",
 	},
 	"recraft/vectorize/pro": {
 		Modes:       map[mode]modeSpec{I2I: {Endpoint: "recraft/vectorize/pro", UnitPrice: 0.04}},
@@ -771,6 +806,60 @@ func seedreamSize(r *request) error {
 	width := math.Sqrt(area * w / h)
 	height := width * h / w
 	r.body["image_size"] = map[string]any{"width": round16(width), "height": round16(height)}
+	return nil
+}
+
+// seedreamProSize writes Seedream 5.0 Pro's image_size: auto_<res> for the
+// model's own shape, else the aspect ratio at the resolution's area with
+// its sides rounded down to multiples of 16. fal.ai bills a picture by its
+// area, $0.0675 up to 1536x1536 and $0.135 up to 2048x2048, so rounding up
+// could cross into the dearer tier.
+func seedreamProSize(r *request) error {
+	res := cmp.Or(r.setting("resolution"), "2K")
+	side, ok := map[string]float64{"1K": 1024, "1.5K": 1536, "2K": 2048}[res]
+	if !ok {
+		return refused("%s has no resolution %s", r.of.ID, res)
+	}
+	aspect := r.setting("aspect_ratio")
+	if aspect == "" || aspect == "auto" {
+		r.body["image_size"] = "auto_" + res
+		return nil
+	}
+	return sizeDown16(r, side, aspect)
+}
+
+// h3Image is MiniMax H3 Image and its Highspeed twin. fal.ai bills both on
+// MiniMax's tokens in units of a dollar, as it does Nano Banana's (its
+// pricing API names no unit for them; the model pages give the token
+// rates, 10 December 2026).
+func h3Image(app string) offerSpec {
+	return offerSpec{
+		Modes: map[mode]modeSpec{
+			T2I: {Endpoint: app + "/text-to-image", UnitPrice: 1.0},
+			I2I: {Endpoint: app + "/edit", UnitPrice: 1.0},
+		},
+		ImageField: "image_urls",
+		Rename:     map[string]string{"aspect_ratio": "-", "resolution": "-", "n": "num_images"},
+		Adjust: func(r *request) error {
+			res := cmp.Or(r.setting("resolution"), "2K")
+			side, ok := map[string]float64{"1K": 1024, "2K": 2048, "4K": 4096}[res]
+			if !ok {
+				return refused("%s has no resolution %s", r.of.ID, res)
+			}
+			return sizeDown16(r, side, cmp.Or(r.setting("aspect_ratio"), "1:1"))
+		},
+	}
+}
+
+// sizeDown16 writes image_size as the aspect ratio at side x side pixels,
+// each side rounded down to a multiple of 16.
+func sizeDown16(r *request, side float64, aspect string) error {
+	w, h, ok := ratio(aspect)
+	if !ok {
+		return refused("%s cannot read aspect ratio %s", r.of.ID, aspect)
+	}
+	down16 := func(x float64) int { return int(x/16+1e-9) * 16 }
+	r.body["image_size"] = map[string]any{"width": down16(side * math.Sqrt(w/h)), "height": down16(side * math.Sqrt(h/w))}
 	return nil
 }
 

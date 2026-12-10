@@ -3,14 +3,15 @@
 # fal.ai, written by hand from fal.ai's OpenAPI schemas and its
 # /v1/models/pricing, as of 7 December 2026; Krea 3, Qwen-Audio 3.1 TTS
 # and Seed Audio 1.5 Video Dubbing from their schemas and model pages on 8
-# December. fal.ai hosts other makers'
+# December; Nano Banana 3, Seedream 5.0 Pro, MiniMax H3 Image and Recraft
+# Remove Background from theirs on 10 December. fal.ai hosts other makers'
 # models: an offer here is one model, and fal.ai's several endpoints of it
 # (text to video, image to video, reference to video, edit) are one offer
 # whose request picks the endpoint from the inputs (internal/providers/fal).
 provider: fal
 
 models:
-  # ---- Images (26 offers) ----
+  # ---- Images (33 offers) ----
 
   - id: blackforestlabs/flux-3.1
     kind: image
@@ -65,6 +66,42 @@ models:
       thinking_level: {type: enum, default: medium, values: [minimal, medium, high]}
       google_search: {type: boolean, default: false}
       system_prompt: {type: text}
+      output_format: {type: enum, default: png, values: [png, jpeg, webp]}
+      n: {type: range, min: 1, max: 4}
+      seed: {type: range, min: 0, max: 2147483647}
+      input_references: {type: range, min: 0, max: 14}
+    pricing:
+      - {billable: input_text, unit: token, cost_usd: 0.000001764}
+      - {billable: input_image, unit: token, cost_usd: 0.000001764}
+      - {billable: input_video, unit: token, cost_usd: 0.000001764}
+      - {billable: output_text, unit: token, cost_usd: 0.000008823}
+      - {billable: output_image, unit: token, cost_usd: 0.000035294}
+
+  # Nano Banana 3 (the OpenAPI schemas of google/nano-banana-3 and its /edit,
+  # and their model pages on fal.ai, read 10 December 2026): 2.1's rates,
+  # $1.764 a million tokens of text and pictures in, $8.823 of text and
+  # thinking out, $35.294 of picture out, and up to 8K. The edit endpoint
+  # takes the clip as 2.1's does, so fal.ai's /video-to-image is not used.
+  # A transparent background needs a PNG (the schema's background field).
+  - id: google/nano-banana-3
+    kind: image
+    name: Nano Banana 3
+    input_modalities: [text, image, video]
+    supported_parameters:
+      resolution: {type: enum, default: 1K, values: [1K, 2K, 4K, 8K]}
+      aspect_ratio:
+        type: enum
+        default: auto
+        values: [auto, "21:9", "16:9", "3:2", "4:3", "5:4", "1:1", "4:5", "3:4", "2:3", "9:16", "4:1", "1:4", "8:1", "1:8"]
+      thinking_level: {type: enum, default: medium, values: [minimal, medium, high]}
+      google_search: {type: boolean, default: false}
+      image_search: {type: boolean, default: false}
+      system_prompt: {type: text}
+      background:
+        type: enum
+        default: auto
+        values: [auto, opaque, transparent]
+        needs: {transparent: {output_format: [png]}}
       output_format: {type: enum, default: png, values: [png, jpeg, webp]}
       n: {type: range, min: 1, max: 4}
       seed: {type: range, min: 0, max: 2147483647}
@@ -192,6 +229,75 @@ models:
       - {billable: output_image, unit: image, variant: 1k, cost_usd: 0.03}
       - {billable: output_image, unit: image, variant: 1.5k, cost_usd: 0.03}
       - {billable: output_image, unit: image, variant: 2k, cost_usd: 0.0525}
+
+  # Seedream 5.0 Pro on fal.ai's US endpoints (bytedance/seedream/v5/pro/us/
+  # text-to-image and /edit, out on 14 November 2026; their schemas and
+  # model pages read 10 December 2026): $0.0675 a picture up to 1536x1536,
+  # $0.135 up to 2048x2048, and $0.0045 a picture made for each reference
+  # after the first. framy always sends the size, with its sides rounded
+  # down to multiples of 16, so a picture is never larger than the one
+  # priced.
+  - id: bytedance/seedream/v5/pro/us
+    kind: image
+    name: Seedream 5.0 Pro
+    input_modalities: [text, image]
+    supported_parameters:
+      resolution: {type: enum, default: 2K, values: [1K, 1.5K, 2K]}
+      aspect_ratio:
+        type: enum
+        default: auto
+        values: [auto, "1:1", "1:2", "2:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "9:19.5", "19.5:9", "9:20", "20:9", "9:21", "21:9"]
+      output_format: {type: enum, default: jpeg, values: [jpeg, png]}
+      n: {type: range, min: 1, max: 6}
+      input_references: {type: range, min: 0, max: 10}
+    pricing:
+      - {billable: input_image, unit: image, cost_usd: 0.0045}
+      - {billable: output_image, unit: image, variant: 1k, cost_usd: 0.0675}
+      - {billable: output_image, unit: image, variant: 1.5k, cost_usd: 0.0675}
+      - {billable: output_image, unit: image, variant: 2k, cost_usd: 0.135}
+
+  # MiniMax H3 Image and its Highspeed twin (minimax/h3-image/text-to-image
+  # and /edit, out on 10 November 2026; their schemas and model pages read
+  # 10 December 2026), billed on MiniMax's tokens: $2.30 a million of text
+  # in, $1.50 of pictures in and $3.80 of picture out, Highspeed $2.30,
+  # $3.00 and $7.60. fal.ai takes a size, not a resolution: framy sends the
+  # width and height of the ratio at the resolution's area, its sides
+  # rounded down to multiples of 16, within the 1:3 to 3:1 the endpoints
+  # take. fal.ai's own auto keeps the first picture's shape at 2K only, so
+  # it is not offered; framy starts an edit on the shape of its picture.
+  # fal.ai expands the prompt by default and bills the expansion as text in.
+  - id: minimax/h3-image
+    kind: image
+    name: H3 Image
+    input_modalities: [text, image]
+    supported_parameters:
+      resolution: {type: enum, default: 2K, values: [1K, 2K, 4K]}
+      aspect_ratio: &h3_aspect
+        type: enum
+        default: "1:1"
+        values: ["1:1", "1:2", "1:3", "2:1", "2:3", "3:1", "2.35:1", "3:2", "3:4", "4:3", "4:5", "5:2", "5:4", "5:7", "7:5", "9:16", "16:9", "9:19.5", "19.5:9", "9:20", "20:9", "9:21", "21:9"]
+      output_format: {type: enum, default: png, values: [png, jpeg, webp]}
+      n: {type: range, min: 1, max: 10}
+      input_references: {type: range, min: 0, max: 16}
+    pricing:
+      - {billable: input_text, unit: token, cost_usd: 0.0000023}
+      - {billable: input_image, unit: token, cost_usd: 0.0000015}
+      - {billable: output_image, unit: token, cost_usd: 0.0000038}
+
+  - id: minimax/h3-image/highspeed
+    kind: image
+    name: H3 Image Highspeed
+    input_modalities: [text, image]
+    supported_parameters:
+      resolution: {type: enum, default: 2K, values: [1K, 2K, 4K]}
+      aspect_ratio: *h3_aspect
+      output_format: {type: enum, default: png, values: [png, jpeg, webp]}
+      n: {type: range, min: 1, max: 10}
+      input_references: {type: range, min: 0, max: 16}
+    pricing:
+      - {billable: input_text, unit: token, cost_usd: 0.0000023}
+      - {billable: input_image, unit: token, cost_usd: 0.000003}
+      - {billable: output_image, unit: token, cost_usd: 0.0000076}
 
   - id: microsoft/mai-image-2.7
     kind: image
@@ -458,6 +564,57 @@ models:
       - {billable: output_image, unit: image, variant: 1k, cost_usd: 0.03}
       - {billable: output_image, unit: image, variant: 1.5k, cost_usd: 0.03}
       - {billable: output_image, unit: image, variant: 2k, cost_usd: 0.0405}
+
+  # Recraft Remove Background (recraft/remove-background, out on 9 December
+  # 2026; its schema and model page read 10 December 2026): $0.01 a
+  # picture.
+  - id: recraft/remove-background
+    kind: image
+    name: Recraft Remove Background
+    description: Remove the background of a photo or an illustration and keep the subject on transparency, as PNG or lossless WebP.
+    input_modalities: [image]
+    supported_parameters:
+      output_format: {type: enum, default: webp, values: [webp, png]}
+      input_references: {type: range, min: 1, max: 1}
+    pricing:
+      - {billable: output_image, unit: image, cost_usd: 0.01}
+
+  # Nano Banana 3's upscale and layered SVG on fal.ai (google/nano-banana-3/
+  # upsample and /svg-layering; schemas and model pages read 10 December
+  # 2026), at the rates of Nano Banana 3 above. Upsample takes up to 14
+  # pictures and makes one of each; one a run, as on Google, keeps the
+  # estimate right. SVG Layering answers with the SVG and a PNG preview;
+  # framy keeps the SVG.
+  - id: google/nano-banana-3/upsample
+    kind: image
+    name: Nano Banana 3 Upscale
+    input_modalities: [image]
+    supported_parameters:
+      resolution: {type: enum, default: 2K, values: [2K, 4K, 8K]}
+      output_format: {type: enum, default: png, values: [png, jpeg, webp]}
+      input_references: {type: range, min: 1, max: 1}
+    pricing:
+      - {billable: input_image, unit: token, cost_usd: 0.000001764}
+      - {billable: output_text, unit: token, cost_usd: 0.000008823}
+      - {billable: output_image, unit: token, cost_usd: 0.000035294}
+
+  - id: google/nano-banana-3/svg-layering
+    kind: image
+    name: Nano Banana 3 SVG
+    input_modalities: [text]
+    supported_parameters:
+      resolution: {type: enum, default: 1K, values: [1K, 2K]}
+      aspect_ratio:
+        type: enum
+        default: auto
+        values: [auto, "21:9", "16:9", "3:2", "4:3", "5:4", "1:1", "4:5", "3:4", "2:3", "9:16", "4:1", "1:4", "8:1", "1:8"]
+      thinking_level: {type: enum, default: medium, values: [minimal, medium, high]}
+      system_prompt: {type: text}
+      seed: {type: range, min: 0, max: 2147483647}
+    pricing:
+      - {billable: input_text, unit: token, cost_usd: 0.000001764}
+      - {billable: output_text, unit: token, cost_usd: 0.000008823}
+      - {billable: output_image, unit: token, cost_usd: 0.000035294}
 
   # ---- Videos (39 offers) ----
 

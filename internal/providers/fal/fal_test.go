@@ -497,6 +497,19 @@ func TestABlackedOutPictureIsLeftOutAndTheOthersKept(t *testing.T) {
 	}
 }
 
+func TestALayeredSVGIsKeptAndItsPreviewLeftOut(t *testing.T) {
+	f := newFake(t)
+	f.result = func(w http.ResponseWriter) {
+		w.Write([]byte(`{"svg":{"url":"https://v3.fal.media/a.svg","content_type":"image/svg+xml"},"preview_image":{"url":"https://v3.fal.media/a.png"},"usage":{}}`))
+	}
+	j := fluxJob(nil)
+	j.ProviderJobID = "google/nano-banana-3/svg-layering|req-1"
+	out, err := f.provider(Callbacks{}).Poll(context.Background(), j)
+	if err != nil || out.Err != nil || len(out.Results) != 1 || out.Results[0].URL != "https://v3.fal.media/a.svg" || out.Results[0].ContentType != "image/svg+xml" {
+		t.Errorf("outcome %+v, %v", out, err)
+	}
+}
+
 func TestTroubleAskingIsNotTheRunsEnding(t *testing.T) {
 	for name, tc := range map[string]struct {
 		status int

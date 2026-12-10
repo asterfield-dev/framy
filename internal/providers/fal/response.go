@@ -44,6 +44,9 @@ type result struct {
 	AudioFile *file   `json:"audio_file"`
 	AudioURL  any     `json:"audio_url"`
 	Layers    []layer `json:"layers"`
+	// SVG is the layered SVG of Nano Banana 3's SVG Layering, which comes
+	// beside a PNG preview framy leaves out.
+	SVG *file `json:"svg"`
 	// HasNSFW is fal's safety checker's word on each picture, where the
 	// model runs it: a flagged picture comes back black.
 	HasNSFW []bool `json:"has_nsfw_concepts"`
@@ -77,6 +80,9 @@ func outcomeOf(data []byte, spec offerSpec, kind catalog.Kind) jobs.Outcome {
 		}
 		if r.Image != nil {
 			files = append(files, *r.Image)
+		}
+		if r.SVG != nil {
+			files = append(files, *r.SVG)
 		}
 		// A layered picture is its base picture and its layers; layers alone
 		// are the result where nothing else came.
