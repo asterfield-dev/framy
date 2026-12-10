@@ -832,6 +832,10 @@ func seedreamProSize(r *request) error {
 // MiniMax's tokens in units of a dollar, as it does Nano Banana's (its
 // pricing API names no unit for them; the model pages give the token
 // rates, 10 December 2026).
+// h3Image's UnitPrice of $1 is that of fal.ai's other models billed in
+// tokens (Nano Banana, GPT Image): its pages give H3 Image's token rates but
+// no unit price (10 December 2026), and the pricing API, which needs a key,
+// was not asked. The API's answer wins at run time.
 func h3Image(app string) offerSpec {
 	return offerSpec{
 		Modes: map[mode]modeSpec{
