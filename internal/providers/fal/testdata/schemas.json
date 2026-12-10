@@ -3394,6 +3394,125 @@
   "unit": "units",
   "unit_price": 0.03
  },
+ "bytedance/seedream/v5/pro/us/edit": {
+  "fields": {
+   "background": {
+    "enum": [
+     "opaque",
+     "transparent"
+    ],
+    "type": "string"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "enhance_prompt_mode": {
+    "enum": [
+     "standard",
+     "fast"
+    ],
+    "type": "string"
+   },
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "square",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9",
+     "auto_1K",
+     "auto_1.5K",
+     "auto_2K"
+    ],
+    "type": "size"
+   },
+   "image_urls": {
+    "type": "array"
+   },
+   "num_images": {
+    "max": 6.0,
+    "min": 1.0,
+    "type": "integer"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   },
+   "watermark": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "prompt",
+   "image_urls"
+  ],
+  "unit": "units",
+  "unit_price": 0.0675
+ },
+ "bytedance/seedream/v5/pro/us/text-to-image": {
+  "fields": {
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "enhance_prompt_mode": {
+    "enum": [
+     "standard",
+     "fast"
+    ],
+    "type": "string"
+   },
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "square",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9",
+     "auto_1K",
+     "auto_1.5K",
+     "auto_2K"
+    ],
+    "type": "size"
+   },
+   "num_images": {
+    "max": 6.0,
+    "min": 1.0,
+    "type": "integer"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   },
+   "watermark": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "units",
+  "unit_price": 0.0675
+ },
  "elevenlabs/tts/eleven-v4": {
   "fields": {
    "apply_text_normalization": {
@@ -5016,6 +5135,330 @@
   ],
   "unit": "units",
   "unit_price": 1
+ },
+ "google/nano-banana-3": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "21:9",
+     "16:9",
+     "3:2",
+     "4:3",
+     "5:4",
+     "1:1",
+     "4:5",
+     "3:4",
+     "2:3",
+     "9:16",
+     "4:1",
+     "1:4",
+     "8:1",
+     "1:8"
+    ],
+    "type": "string"
+   },
+   "background": {
+    "enum": [
+     "auto",
+     "transparent",
+     "opaque"
+    ],
+    "type": "string"
+   },
+   "enable_image_search": {
+    "type": "boolean"
+   },
+   "enable_web_search": {
+    "type": "boolean"
+   },
+   "limit_generations": {
+    "type": "boolean"
+   },
+   "num_images": {
+    "max": 4.0,
+    "min": 1.0,
+    "type": "integer"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png",
+     "webp"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K",
+     "8K"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "enum": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6"
+    ],
+    "type": "string"
+   },
+   "seed": {
+    "type": "integer"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   },
+   "system_prompt": {
+    "type": "string"
+   },
+   "thinking_level": {
+    "enum": [
+     "minimal",
+     "medium",
+     "high"
+    ],
+    "type": "string"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "units",
+  "unit_price": 1.0
+ },
+ "google/nano-banana-3/edit": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "21:9",
+     "16:9",
+     "3:2",
+     "4:3",
+     "5:4",
+     "1:1",
+     "4:5",
+     "3:4",
+     "2:3",
+     "9:16",
+     "4:1",
+     "1:4",
+     "8:1",
+     "1:8"
+    ],
+    "type": "string"
+   },
+   "background": {
+    "enum": [
+     "auto",
+     "transparent",
+     "opaque"
+    ],
+    "type": "string"
+   },
+   "enable_image_search": {
+    "type": "boolean"
+   },
+   "enable_web_search": {
+    "type": "boolean"
+   },
+   "image_urls": {
+    "type": "array"
+   },
+   "limit_generations": {
+    "type": "boolean"
+   },
+   "mask_url": {
+    "type": "string"
+   },
+   "num_images": {
+    "max": 4.0,
+    "min": 1.0,
+    "type": "integer"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png",
+     "webp"
+    ],
+    "type": "string"
+   },
+   "pdf_url": {
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K",
+     "8K"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "enum": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6"
+    ],
+    "type": "string"
+   },
+   "seed": {
+    "type": "integer"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   },
+   "system_prompt": {
+    "type": "string"
+   },
+   "thinking_level": {
+    "enum": [
+     "minimal",
+     "medium",
+     "high"
+    ],
+    "type": "string"
+   },
+   "video_url": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "units",
+  "unit_price": 1.0
+ },
+ "google/nano-banana-3/svg-layering": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "21:9",
+     "16:9",
+     "3:2",
+     "4:3",
+     "5:4",
+     "1:1",
+     "4:5",
+     "3:4",
+     "2:3",
+     "9:16",
+     "4:1",
+     "1:4",
+     "8:1",
+     "1:8"
+    ],
+    "type": "string"
+   },
+   "image_urls": {
+    "type": "array"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K",
+     "8K"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "enum": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6"
+    ],
+    "type": "string"
+   },
+   "seed": {
+    "type": "integer"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   },
+   "system_prompt": {
+    "type": "string"
+   },
+   "thinking_level": {
+    "enum": [
+     "minimal",
+     "medium",
+     "high"
+    ],
+    "type": "string"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "units",
+  "unit_price": 1.0
+ },
+ "google/nano-banana-3/upsample": {
+  "fields": {
+   "image_urls": {
+    "type": "array"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png",
+     "webp"
+    ],
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "2K",
+     "4K",
+     "8K"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "enum": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6"
+    ],
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "image_urls"
+  ],
+  "unit": "units",
+  "unit_price": 1.0
  },
  "heygen/heygen-video/image-to-video": {
   "fields": {
@@ -6779,6 +7222,188 @@
   "unit": "dollars",
   "unit_price": 1.0
  },
+ "minimax/h3-image/edit": {
+  "fields": {
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "square",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9",
+     "auto"
+    ],
+    "type": "size"
+   },
+   "image_urls": {
+    "type": "array"
+   },
+   "loras": {
+    "type": "array"
+   },
+   "num_images": {
+    "max": 10.0,
+    "min": 1.0,
+    "type": "integer"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png",
+     "webp",
+     "jpg"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "prompt",
+   "image_urls"
+  ],
+  "unit": "units",
+  "unit_price": 1.0
+ },
+ "minimax/h3-image/highspeed/edit": {
+  "fields": {
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "square",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9",
+     "auto"
+    ],
+    "type": "size"
+   },
+   "image_urls": {
+    "type": "array"
+   },
+   "num_images": {
+    "max": 10.0,
+    "min": 1.0,
+    "type": "integer"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png",
+     "webp",
+     "jpg"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "prompt",
+   "image_urls"
+  ],
+  "unit": "units",
+  "unit_price": 1.0
+ },
+ "minimax/h3-image/highspeed/text-to-image": {
+  "fields": {
+   "enable_prompt_expansion": {
+    "type": "boolean"
+   },
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "square",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9"
+    ],
+    "type": "size"
+   },
+   "num_images": {
+    "max": 10.0,
+    "min": 1.0,
+    "type": "integer"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png",
+     "webp",
+     "jpg"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "units",
+  "unit_price": 1.0
+ },
+ "minimax/h3-image/text-to-image": {
+  "fields": {
+   "enable_prompt_expansion": {
+    "type": "boolean"
+   },
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "square",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9"
+    ],
+    "type": "size"
+   },
+   "loras": {
+    "type": "array"
+   },
+   "num_images": {
+    "max": 10.0,
+    "min": 1.0,
+    "type": "integer"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png",
+     "webp",
+     "jpg"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "units",
+  "unit_price": 1.0
+ },
  "minimax/h3-max-turbo/image-to-video": {
   "fields": {
    "duration": {
@@ -7772,6 +8397,31 @@
   ],
   "unit": "seconds",
   "unit_price": 0.009
+ },
+ "recraft/remove-background": {
+  "fields": {
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "image_url": {
+    "type": "string"
+   },
+   "output_format": {
+    "enum": [
+     "webp",
+     "png"
+    ],
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "image_url"
+  ],
+  "unit": "images",
+  "unit_price": 0.01
  },
  "recraft/v4.1/flash/v2/text-to-image": {
   "fields": {

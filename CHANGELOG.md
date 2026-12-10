@@ -11,6 +11,34 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Added
+
+- **Nano Banana 3 on fal.ai** (`fal:google/nano-banana-3`, a second route of
+  `google/gemini-nano-banana-3`): text-to-image and edit up to 8K, 14
+  references, a video as context, Google Search and Image Search, transparent
+  background (PNG only), at fal.ai's token rates ($1.764 per million input
+  tokens, $8.823 text and thinking output, $35.294 image output; model page,
+  10 December 2026).
+- **Nano Banana 3 Upscale and SVG on fal.ai**
+  (`fal:google/nano-banana-3/upsample` for
+  `google/gemini-nano-banana-3-upscale`, 2K, 4K or 8K;
+  `fal:google/nano-banana-3/svg-layering` for `google/gemini-nano-banana-3-svg`,
+  1K or 2K, keeping the SVG and leaving out fal.ai's PNG preview), at the same
+  rates.
+- **Seedream 5.0 Pro on fal.ai** (`fal:bytedance/seedream/v5/pro/us`, fal.ai's
+  US endpoints, for `bytedance-seed/seedream-5-0-pro`): $0.0675 a picture up to
+  1536x1536 and $0.135 up to 2048x2048, plus $0.0045 per picture for each
+  reference after the first (model page, 10 December 2026). The size is
+  always sent, rounded down so a picture never crosses into the dearer tier.
+- **MiniMax H3 Image and H3 Image Highspeed on fal.ai**
+  (`fal:minimax/h3-image`, `fal:minimax/h3-image/highspeed`): 1K to 4K, 16
+  references, up to 10 pictures a run, billed on MiniMax's tokens ($2.30 per
+  million input text tokens, $1.50 input image, $3.80 output image; Highspeed
+  $2.30, $3.00 and $7.60; model pages, 10 December 2026).
+- **Recraft Remove Background** (`recraft/recraft-remove-background`, fal.ai
+  `recraft/remove-background`, out on 9 December 2026): one picture to a
+  transparent PNG or lossless WebP, $0.01 a picture.
+
 ## v0.1.0-alpha.29 - 2026-12-08
 
 ### Added

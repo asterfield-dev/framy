@@ -250,6 +250,12 @@ func (c *calc) quantity(billable, unit string) (lo, hi float64, ok bool) {
 		if c.of.ID == "fal:bytedance/seedream/v5.5" {
 			return refs * n, refs * n, true
 		}
+		// fal Seedream 5.0 Pro bills each reference after the first, per
+		// output image (its model page, 10 December 2026).
+		if c.of.ID == "fal:bytedance/seedream/v5/pro/us" {
+			extra := max(refs-1, 0)
+			return extra * n, extra * n, true
+		}
 		return refs, refs, true
 	case inputReference + "/" + unitRequest:
 		if refs > 0 {

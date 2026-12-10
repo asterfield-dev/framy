@@ -252,12 +252,13 @@ models:
   # model in OpenRouter's /api/v1/models, the same as Google's own.
   # Nano Banana 3 came to Google and OpenRouter on 8 December 2026
   # (aistudio.google.com/docs/changelog; openrouter.ai/api/v1/images/models,
-  # read that day). fal.ai has google/nano-banana-3 too, but publishes no
-  # token price for it: its pages say a unit costs $1 and nothing else (8
-  # December 2026), so no estimate could be named and it is not offered.
+  # read that day), and fal.ai's google/nano-banana-3 the same day. fal.ai's
+  # pages named no token price at first (8 December 2026); as of 10 December
+  # 2026 they give 2.1's: $1.764 a million tokens in, $8.823 of text and
+  # thinking out, $35.294 of picture out (fal.ai/models/google/nano-banana-3).
   google/gemini-nano-banana-3:
     family: {id: nano-banana, gen: "3", tier: flash, label: "3"}
-    offers: [gemini:gemini-nano-banana-3]
+    offers: [gemini:gemini-nano-banana-3, fal:google/nano-banana-3]
     featured: true
     # Video-to-image on the direct offer: one clip beside the prompt, sent
     # inline. Google names no length; 60 s is framy's own bound, so the
@@ -280,7 +281,7 @@ models:
   # or 2.1 outdated in the nano-banana family.
   google/gemini-nano-banana-3-upscale:
     name: Nano Banana 3 Upscale
-    offers: [gemini:gemini-nano-banana-3-upscale]
+    offers: [gemini:gemini-nano-banana-3-upscale, fal:google/nano-banana-3/upsample]
     price:
       tokens:
         output_image: {2K: 1680, 4K: 3780, 8K: 11340}
@@ -290,7 +291,7 @@ models:
   # an SVG; these are its preview's, and the SVG's own tokens come on top.
   google/gemini-nano-banana-3-svg:
     name: Nano Banana 3 SVG
-    offers: [gemini:gemini-nano-banana-3-svg]
+    offers: [gemini:gemini-nano-banana-3-svg, fal:google/nano-banana-3/svg-layering]
     effort: {parameter: thinking_level, values: [minimal, medium, high]}
     price:
       tokens:
@@ -539,7 +540,7 @@ models:
   # megapixel at every aspect ratio and 2K about four, so 2K is that line.
   bytedance-seed/seedream-5-0-pro:
     family: {id: seedream, gen: "5", tier: pro, label: 5.0 Pro}
-    offers: [elevenlabs:bytedance-seedream-5-pro]
+    offers: [elevenlabs:bytedance-seedream-5-pro, fal:bytedance/seedream/v5/pro/us]
     featured: true
     references: {image: 10}
     price:
@@ -708,6 +709,7 @@ models:
   minimax/minimax-h3-image:
     name: H3 Image
     family: {id: h3-image, gen: "3", tier: std, label: H3 Image}
+    offers: [fal:minimax/h3-image]
     featured: true
     price:
       tokens: {output_image: {1K: 5734, 2K: 6139, 4K: 18103}}
@@ -719,6 +721,7 @@ models:
   minimax/minimax-h3-image-highspeed:
     name: H3 Image Highspeed
     fast_of: minimax/minimax-h3-image
+    offers: [fal:minimax/h3-image/highspeed]
     price:
       tokens: {output_image: {1K: 4643, 2K: 4766, 4K: 17106}}
       input_tokens_per_mp: 3020
@@ -1196,6 +1199,11 @@ models:
     name: Recraft Vectorize Pro
     maker: Recraft
     offers: [fal:recraft/vectorize/pro]
+
+  recraft/recraft-remove-background:
+    name: Recraft Remove Background
+    maker: Recraft
+    offers: [fal:recraft/remove-background]
 
   topaz/upscale-image:
     name: Topaz Upscale Image

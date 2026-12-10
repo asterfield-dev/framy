@@ -46,9 +46,9 @@ func TestTheTableHasEveryOfferAndEndpoint(t *testing.T) {
 			}
 		}
 	}
-	// As of 8 December 2026: 76 offers on 134 endpoints.
-	if len(specs) != 76 || len(endpoints) != 134 {
-		t.Errorf("%d offers on %d endpoints, want 76 on 134", len(specs), len(endpoints))
+	// As of 10 December 2026: 83 offers on 145 endpoints.
+	if len(specs) != 83 || len(endpoints) != 145 {
+		t.Errorf("%d offers on %d endpoints, want 83 on 145", len(specs), len(endpoints))
 	}
 }
 
@@ -226,6 +226,35 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 			settings: map[string]any{"art_style": "hard_flash", "resolution": "2K", "aspect_ratio": "1:1"}, inputs: []jobs.Input{picture},
 			endpoint: "bria/fibo-2/edit",
 			want:     map[string]any{"instruction": "a fox in snow", "prompt": absent, "style": absent, "resolution": absent, "aspect_ratio": "1:1", "image_urls": []string{picture.URL}}},
+		{name: "Nano Banana 3 searches pictures under fal's name", pmid: "google/nano-banana-3", kind: catalog.Image,
+			settings: map[string]any{"resolution": "8K", "image_search": true, "google_search": true, "background": "transparent", "n": float64(2)},
+			endpoint: "google/nano-banana-3",
+			want: map[string]any{"resolution": "8K", "enable_image_search": true, "enable_web_search": true, "background": "transparent", "num_images": 2,
+				"image_search": absent, "google_search": absent}},
+		{name: "Nano Banana 3 reads a clip on its edit endpoint", pmid: "google/nano-banana-3", kind: catalog.Image,
+			inputs: []jobs.Input{clip}, endpoint: "google/nano-banana-3/edit",
+			want: map[string]any{"video_url": clip.URL, "prompt": "a fox in snow"}},
+		{name: "Nano Banana 3 Upscale sends no words", pmid: "google/nano-banana-3/upsample", kind: catalog.Image, prompt: str(""),
+			settings: map[string]any{"resolution": "4K"}, inputs: []jobs.Input{picture}, endpoint: "google/nano-banana-3/upsample",
+			want: map[string]any{"image_urls": []string{picture.URL}, "resolution": "4K", "prompt": absent}},
+		{name: "Nano Banana 3 SVG draws from words", pmid: "google/nano-banana-3/svg-layering", kind: catalog.Image,
+			settings: map[string]any{"resolution": "2K", "aspect_ratio": "3:4"}, endpoint: "google/nano-banana-3/svg-layering",
+			want: map[string]any{"prompt": "a fox in snow", "resolution": "2K", "aspect_ratio": "3:4"}},
+		{name: "Seedream 5.0 Pro keeps its own shape at a resolution", pmid: "bytedance/seedream/v5/pro/us", kind: catalog.Image,
+			settings: map[string]any{"resolution": "1.5K", "aspect_ratio": "auto", "n": float64(2)}, endpoint: "bytedance/seedream/v5/pro/us/text-to-image",
+			want: map[string]any{"image_size": "auto_1.5K", "num_images": 2, "watermark": false, "resolution": absent, "aspect_ratio": absent}},
+		{name: "Seedream 5.0 Pro never goes over the area priced", pmid: "bytedance/seedream/v5/pro/us", kind: catalog.Image,
+			settings: map[string]any{"resolution": "2K", "aspect_ratio": "16:9"}, inputs: []jobs.Input{picture}, endpoint: "bytedance/seedream/v5/pro/us/edit",
+			want: map[string]any{"image_size": map[string]any{"width": 2720, "height": 1536}, "image_urls": []string{picture.URL}}},
+		{name: "H3 Image writes the size of the ratio at the resolution", pmid: "minimax/h3-image", kind: catalog.Image,
+			settings: map[string]any{"resolution": "4K", "aspect_ratio": "3:1", "n": float64(3)}, endpoint: "minimax/h3-image/text-to-image",
+			want: map[string]any{"image_size": map[string]any{"width": 7088, "height": 2352}, "num_images": 3, "resolution": absent, "aspect_ratio": absent}},
+		{name: "H3 Image Highspeed edits at 1K", pmid: "minimax/h3-image/highspeed", kind: catalog.Image,
+			settings: map[string]any{"resolution": "1K", "aspect_ratio": "1:1"}, inputs: []jobs.Input{picture}, endpoint: "minimax/h3-image/highspeed/edit",
+			want: map[string]any{"image_size": map[string]any{"width": 1024, "height": 1024}, "image_urls": []string{picture.URL}}},
+		{name: "Recraft Remove Background takes a picture without words", pmid: "recraft/remove-background", kind: catalog.Image, prompt: str(""),
+			settings: map[string]any{"output_format": "png"}, inputs: []jobs.Input{picture}, endpoint: "recraft/remove-background",
+			want: map[string]any{"image_url": picture.URL, "output_format": "png", "prompt": absent}},
 		{name: "RMBG takes a picture without words", pmid: "bria/rmbg-3", kind: catalog.Image, prompt: str(""),
 			inputs: []jobs.Input{picture}, endpoint: "bria/rmbg-3",
 			want: map[string]any{"image_url": picture.URL, "prompt": absent}},
