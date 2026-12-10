@@ -656,6 +656,10 @@ type PriceHints struct {
 	// ClipMinSeconds: a reference clip is billed as at least this long, as
 	// Seedance 2.0 Mini billed a 2 s clip as 3 s.
 	ClipMinSeconds float64 `json:"clip_min_seconds,omitempty" yaml:"clip_min_seconds"`
+	// FreeClips: the reference clips are not billed beside the output, as
+	// FLUX 3.1 Video and Magi 2 on fal.ai bill the seconds made only. It
+	// says why. Without it a clip's seconds are taken as billed.
+	FreeClips string `json:"free_clips,omitempty" yaml:"free_clips"`
 	// Unlisted are lines the provider bills that OpenRouter's listing of the
 	// model leaves out, as the model's own page on OpenRouter states them:
 	// FLUX.2 Pro's input megapixels. The estimate adds each to a route that
