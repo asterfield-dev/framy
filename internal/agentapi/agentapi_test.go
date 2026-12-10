@@ -22,7 +22,7 @@ func TestNamesAreUnique(t *testing.T) {
 		FieldStability, FieldSimilarity, FieldStyle, FieldSpeakerBoost, FieldTextNorm,
 		FieldAudioFilter, FieldAudioSpace, FieldAudioBG, FieldAudioDistance, FieldAudioReverb,
 		FieldAudioPan, FieldRemoveNoise, FieldSourceLanguage, FieldCloneStrength, FieldKeyterms,
-		FieldEnhancePrompt, FieldVisualGuidance, FieldAudioGuidance,
+		FieldVisualGuidance, FieldAudioGuidance,
 		RoleRef, RoleStart, RoleEnd, RoleSource,
 	}
 	seen := map[string]bool{}

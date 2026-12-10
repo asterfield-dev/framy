@@ -392,7 +392,7 @@ func TestARunFalCannotTakeIsRefusedBeforeTheKeyIsAskedFor(t *testing.T) {
 		}(),
 		"a last frame alone":           wanJob(map[string]any{"frame_images": []any{"last_frame"}}, picture),
 		"more frames than files":       wanJob(map[string]any{"frame_images": []any{"first_frame", "last_frame"}}, picture),
-		"references to a frames model": job("kling/v4", catalog.Video, nil, nil, picture),
+		"references to a frames model": job("lightricks/ltx-2.5/pro", catalog.Video, nil, nil, picture),
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := p.Submit(context.Background(), j)
@@ -493,6 +493,19 @@ func TestABlackedOutPictureIsLeftOutAndTheOthersKept(t *testing.T) {
 	j.ProviderJobID = "google/nano-banana-2.1|req-1"
 	out, err := f.provider(Callbacks{}).Poll(context.Background(), j)
 	if err != nil || out.Err != nil || len(out.Results) != 1 || out.Results[0].URL != "https://v3.fal.media/b.png" || out.Lost == nil {
+		t.Errorf("outcome %+v, %v", out, err)
+	}
+}
+
+func TestALayeredSVGIsKeptAndItsPreviewLeftOut(t *testing.T) {
+	f := newFake(t)
+	f.result = func(w http.ResponseWriter) {
+		w.Write([]byte(`{"svg":{"url":"https://v3.fal.media/a.svg","content_type":"image/svg+xml"},"preview_image":{"url":"https://v3.fal.media/a.png"},"usage":{}}`))
+	}
+	j := fluxJob(nil)
+	j.ProviderJobID = "google/nano-banana-3/svg-layering|req-1"
+	out, err := f.provider(Callbacks{}).Poll(context.Background(), j)
+	if err != nil || out.Err != nil || len(out.Results) != 1 || out.Results[0].URL != "https://v3.fal.media/a.svg" || out.Results[0].ContentType != "image/svg+xml" {
 		t.Errorf("outcome %+v, %v", out, err)
 	}
 }

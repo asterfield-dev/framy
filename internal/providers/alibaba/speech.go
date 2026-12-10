@@ -56,7 +56,8 @@ func speechRequest(j jobs.Job, model string) (call, error) {
 	}
 	voice := "longanlingxin"
 	format := "mp3"
-	params := map[string]any{
+	input := map[string]any{
+		"text":   j.Prompt,
 		"voice":  voice,
 		"format": format,
 	}
@@ -75,28 +76,27 @@ func speechRequest(j jobs.Job, model string) (call, error) {
 				return call{}, refused("voice %q is not a usable Alibaba voice id", s)
 			}
 			voice = s
-			params["voice"] = s
+			input["voice"] = s
 		case "response_format":
 			format = fmt.Sprint(v)
-			params["format"] = format
+			input["format"] = format
 		case "speed":
 			rate, _ := floatNumber(v)
-			params["rate"] = rate
+			input["rate"] = rate
 		case "instructions":
 			if s := strings.TrimSpace(fmt.Sprint(v)); s != "" {
-				params["instruction"] = s
+				input["instruction"] = s
 			}
 		default:
 			return call{}, refused("framy cannot send %s to Alibaba yet", name)
 		}
 	}
 	if j.Voice != nil && j.Voice.ProviderVoiceID != "" {
-		params["voice"] = j.Voice.ProviderVoiceID
+		input["voice"] = j.Voice.ProviderVoiceID
 	}
 	body := map[string]any{
-		"model":      model,
-		"input":      map[string]any{"text": j.Prompt},
-		"parameters": params,
+		"model": model,
+		"input": input,
 	}
 	return call{
 		kind:   catalog.Speech,

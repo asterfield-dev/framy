@@ -35,7 +35,12 @@ families:
   flux: {name: FLUX}
   gpt-image: {name: GPT Image}
   mai: {name: MAI-Image}
-  nano-banana: {name: Nano Banana}
+  # Nano Banana 3 is better and no dearer than every older variant: $30 a
+  # million output tokens, as 2.1 and 2 Lite, against $60 for 2 and $120
+  # for Pro (OpenRouter's endpoints, 10 December 2026), and Artificial
+  # Analysis ranks it above Pro. Only 3 is current (owner, 10 December
+  # 2026).
+  nano-banana: {name: Nano Banana, newest_only: true}
   recraft: {name: Recraft, default: recraft/recraft-v4.1}
   h3-image: {name: H3 Image}
   riverflow: {name: Riverflow}
@@ -54,6 +59,7 @@ families:
   happyhorse: {name: HappyHorse}
   kling: {name: Kling}
   kling-video-edit: {name: Kling Video Edit}
+  ltx: {name: LTX}
   ideogram: {name: Ideogram}
   # Voices.
   eleven: {name: Eleven}
@@ -67,6 +73,7 @@ families:
   qwen-audio-tts: {name: Qwen-Audio TTS}
   seed-audio: {name: Seed Audio}
   minimax-speech: {name: MiniMax Speech}
+  assemblyai-tts: {name: AssemblyAI TTS}
 
 # The tiers of a family's variants, least first.
 tiers: [mini, lite, turbo, klein, fast, flash, flare, medium, en, std, plus, flex, large, quality, sunburst, pro, max]
@@ -75,12 +82,13 @@ tiers: [mini, lite, turbo, klein, fast, flash, flare, medium, en, std, plus, fle
 # than five photos, a video, a video made from an attached one, and a voice.
 recommend:
   # GPT Image 2.6 Flare replaced 2.5 Flare (owner, 6 November), and MAI 2.7
-  # Flash replaced 2.6 Flash (owner, 1 December).
-  image: [microsoft/mai-image-2.7-flash, google/gemini-nano-banana-2.1, openai/gpt-image-2.6-flare]
+  # Flash replaced 2.6 Flash (owner, 1 December). Nano Banana 3 replaced 2.1,
+  # here and for many photos (owner, 8 December 2026).
+  image: [microsoft/mai-image-2.7-flash, google/gemini-nano-banana-3, openai/gpt-image-2.6-flare]
   # FLUX 3 Klein stays first: FLUX 3.1's fast mode is cheaper at 1K
   # ($0.0075 against $0.009) only while BFL's launch discount lasts, to 17
   # December 2026 (4 December 2026).
-  many_photos: [black-forest-labs/flux-3-image-klein, google/gemini-nano-banana-2.1, openai/gpt-image-2.6-flare]
+  many_photos: [black-forest-labs/flux-3-image-klein, google/gemini-nano-banana-3, openai/gpt-image-2.6-flare]
   # Seedance 2.0 Mini replaced Veo 3.1 Fast (owner, 28 October), when Google
   # seemed to be closing it. It is not: Vertex keeps it to May 2027 at least.
   # Kling 3.0 Pro has had no live endpoint on OpenRouter since 24 November
@@ -111,6 +119,8 @@ hide:
     why: OpenAI shut gpt-image-1 down on 23 October 2026 and gpt-image-1-mini and gpt-image-1.5 on 1 December 2026 (OpenAI's deprecations page, read 4 December 2026; OpenRouter lists none of them in its Images API on that day)
   - match: openrouter/auto*
     why: a router, not a model
+  - match: "*/*:batch"
+    why: OpenRouter's batch id of a model framy runs at once; its Images API lists none of them, only /models does (as of 8 December 2026)
   - match: tencent/hy-world-2.1-panorama
     why: OpenRouter prices it at $1.60 a million output tokens, but no source says how many tokens a panorama takes, so its price is known only after the run (as of 4 December 2026); the site is to list it once Tencent or a run gives the count
   # Hidden by name so that it stays so if OpenRouter's speech list ever
@@ -242,13 +252,59 @@ models:
   # 1120 at the default; a second of video takes a frame, 70 tokens up to
   # medium and by default, 280 at high, and its sound 32 by Google's token
   # guide (25 by the media resolution guide; the larger is kept).
-  # OpenRouter's Images API lists only the output of 2.1, 3.1 Flash and Lite,
+  # OpenRouter's Images API lists only the output of 3, 2.1, 3.1 Flash and Lite,
   # and no text: price.unlisted adds the prompt and completion rates of the
   # model in OpenRouter's /api/v1/models, the same as Google's own.
+  # Nano Banana 3 came to Google and OpenRouter on 8 December 2026
+  # (aistudio.google.com/docs/changelog; openrouter.ai/api/v1/images/models,
+  # read that day), and fal.ai's google/nano-banana-3 the same day. fal.ai's
+  # pages named no token price at first (8 December 2026); as of 10 December
+  # 2026 they give 2.1's: $1.764 a million tokens in, $8.823 of text and
+  # thinking out, $35.294 of picture out (fal.ai/models/google/nano-banana-3).
+  google/gemini-nano-banana-3:
+    family: {id: nano-banana, gen: "3", tier: flash, label: "3"}
+    offers: [gemini:gemini-nano-banana-3, fal:google/nano-banana-3]
+    featured: true
+    # Video-to-image on the direct offer: one clip beside the prompt, sent
+    # inline. Google names no length; 60 s is framy's own bound, so the
+    # tokens of the clip stay a few cents.
+    references: {video: 1, video_clip: {max_seconds: 60, max_mb: 50}}
+    # Only the direct offer has thinking_level.
+    effort: {parameter: thinking_level, values: [minimal, medium, high]}
+    price:
+      tokens:
+        output_image: {1K: 1120, 2K: 1680, 4K: 3780, 8K: 11340}
+        input_image: {"*": 1120, low: 280, medium: 560, high: 1120, ultra_high: 2240}
+        input_video: {"*": 102, low: 102, medium: 102, high: 312, ultra_high: 312}
+      unlisted:
+        - {billable: input_text, unit: token, cost_usd: 0.0000015}
+        - {billable: input_image, unit: token, cost_usd: 0.0000015}
+        - {billable: output_text, unit: token, cost_usd: 0.0000075}
+
+  # Nano Banana 3's upscale mode (direct Gemini API only, no prompt, no aspect
+  # ratio, 2K, 4K or 8K). Kept as its own row so it does not mark Nano Banana 3
+  # or 2.1 outdated in the nano-banana family.
+  google/gemini-nano-banana-3-upscale:
+    name: Nano Banana 3 Upscale
+    offers: [gemini:gemini-nano-banana-3-upscale, fal:google/nano-banana-3/upsample]
+    price:
+      tokens:
+        output_image: {2K: 1680, 4K: 3780, 8K: 11340}
+        input_image: {"*": 1120, low: 280, medium: 560, high: 1120, ultra_high: 2240}
+
+  # Layers came to Google on 8 December 2026. Google names no token count for
+  # an SVG; these are its preview's, and the SVG's own tokens come on top.
+  google/gemini-nano-banana-3-svg:
+    name: Nano Banana 3 SVG
+    offers: [gemini:gemini-nano-banana-3-svg, fal:google/nano-banana-3/svg-layering]
+    effort: {parameter: thinking_level, values: [minimal, medium, high]}
+    price:
+      tokens:
+        output_image: {1K: 1120, 2K: 1680}
+
   google/gemini-nano-banana-2.1:
     family: {id: nano-banana, gen: "2.1", tier: flash, label: "2.1"}
     offers: [gemini:gemini-nano-banana-2.1, fal:google/nano-banana-2.1]
-    featured: true
     # Video-to-image on the direct offer: one clip beside the prompt, sent
     # inline. Google names no length; 60 s is framy's own bound, so the
     # tokens of the clip stay a few cents.
@@ -269,11 +325,12 @@ models:
 
   # Deprecated on 6 October 2026 with no shutdown day (Google's deprecations
   # page, aistudio.google.com/docs/deprecations, read again on 1 December
-  # 2026: still none; set shuts_down when one appears).
+  # 2026: still none; set shuts_down when one appears). On 8 December 2026
+  # the page names gemini-nano-banana-3 as its replacement.
   google/gemini-3.1-flash-image:
     name: Nano Banana 2
     family: {id: nano-banana, gen: "2", tier: flash, label: "2"}
-    deprecated: {successor: google/gemini-nano-banana-2.1}
+    deprecated: {successor: google/gemini-nano-banana-3}
     offers: [gemini:gemini-3.1-flash-image, elevenlabs:gemini-3.1-flash-image]
     effort: {parameter: thinking_level, values: [minimal, high]}
     # Video-to-image on the direct offer: one clip beside the prompt, sent
@@ -313,7 +370,6 @@ models:
     name: Nano Banana Pro
     family: {id: nano-banana, gen: "1", tier: pro, label: Pro}
     offers: [gemini:gemini-3-pro-image, elevenlabs:gemini-3-pro-image]
-    featured: true
     price:
       tokens:
         output_image: {1K: 1120, 2K: 1120, 4K: 2000}
@@ -350,9 +406,10 @@ models:
   # They outdate 2.6 and 2.6 Flash.
   microsoft/mai-image-2.7:
     family: {id: mai, gen: "2.7", tier: std, label: "2.7"}
+    offers: [fal:microsoft/mai-image-2.7]
     featured: true
     price:
-      tokens: {output_image: {"*": 1024}}
+      tokens: {output_image: {1K: 1024, 2K: 4096, "*": 1024}}
       input_tokens_per_mp: 1100
 
   # The free image model and the first suggestion (owner, 1 December 2026,
@@ -364,17 +421,28 @@ models:
     offers: [fal:microsoft/mai-image-2.7/flash]
     free: true
     price:
-      tokens: {output_image: {"*": 1024}}
+      tokens: {output_image: {1K: 1024, 2K: 4096, "*": 1024}}
       input_tokens_per_mp: 1100
 
+  # Microsoft retires 2.6 and 2.6 Flash on 1 May 2027 and names no
+  # replacement
+  # (learn.microsoft.com/en-us/azure/foundry/concepts/model-lifecycle-retirement,
+  # read 8 December 2026). framy names 2.7, which had taken their place: a
+  # deprecated model gives way only to a named successor.
   microsoft/mai-image-2.6:
     family: {id: mai, gen: "2.6", tier: std, label: "2.6"}
+    deprecated: {shuts_down: "2027-05-01", successor: microsoft/mai-image-2.7}
+    passthrough:
+      web_grounding: {type: boolean, default: false}
     price:
       tokens: {output_image: {"*": 1024}}
       input_tokens_per_mp: 1100
 
   microsoft/mai-image-2.6-flash:
     family: {id: mai, gen: "2.6", tier: flash, label: 2.6 Flash}
+    deprecated: {shuts_down: "2027-05-01", successor: microsoft/mai-image-2.7-flash}
+    passthrough:
+      web_grounding: {type: boolean, default: false}
     price:
       tokens: {output_image: {"*": 1024}}
       input_tokens_per_mp: 1100
@@ -404,12 +472,26 @@ models:
   # high for $0.02 more (high_thinking_surcharge). ultra is left out: Krea
   # gives it on its Max plan only, at 2K, for $0.20 more (krea.ai/docs, read
   # 1 December 2026), and OpenRouter lists no price for it.
+  # fal.ai's krea/v3/edit is K3 Edit under Krea's other name: one to eight
+  # pictures, the same thinking modes and the same regions (its OpenAPI
+  # schema and OpenRouter's pass-throughs, 8 December 2026).
   krea/k3-edit:
+    offers: [fal:krea/v3/edit]
     passthrough:
       thinking_mode: {type: enum, values: [fast, high], default: fast}
+      regional_edit: {type: enum, values: [false, true], default: false}
     effort: {parameter: thinking_mode, values: [fast, high]}
     price:
       variants: {high_thinking_surcharge: {thinking_mode: high}}
+
+  # Krea 3 from words alone, which OpenRouter does not carry (its Images API
+  # list, 8 December 2026). No family yet: Krea 2's variants are a line of
+  # their own.
+  krea/krea-3:
+    name: Krea 3
+    maker: Krea
+    offers: [fal:krea/v3/text-to-image]
+    effort: {parameter: thinking_mode, values: [fast, high]}
 
   sourceful/riverflow-v2-pro:
     family: {id: riverflow, gen: "2", tier: pro, label: 2 Pro}
@@ -427,6 +509,7 @@ models:
         input_font: font files, which framy does not send yet
   sourceful/riverflow-v2.5-fast:
     family: {id: riverflow, gen: "2.5", tier: fast, label: 2.5 Fast}
+    exclude: {output_format: [jpeg]}
     price:
       from: the price grows with reasoning, resolution and the image's complexity
 
@@ -461,7 +544,7 @@ models:
   # megapixel at every aspect ratio and 2K about four, so 2K is that line.
   bytedance-seed/seedream-5-0-pro:
     family: {id: seedream, gen: "5", tier: pro, label: 5.0 Pro}
-    offers: [elevenlabs:bytedance-seedream-5-pro]
+    offers: [elevenlabs:bytedance-seedream-5-pro, fal:bytedance/seedream/v5/pro/us]
     featured: true
     references: {image: 10}
     price:
@@ -481,6 +564,7 @@ models:
 
   # SVG output.
   recraft/recraft-v4.1-vector:
+    offers: [fal:fal-ai/recraft/v4.1/vector]
     family: {id: recraft, gen: "4.1", tier: std, label: V4.1 Vector, line: base, format: vector}
     featured: true
 
@@ -519,8 +603,10 @@ models:
   black-forest-labs/flux.2-klein-4b:
     family: {id: flux, gen: "2", tier: klein, label: 2 Klein 4B}
   recraft/recraft-v4.1:
+    offers: [fal:fal-ai/recraft/v4.1]
     family: {id: recraft, gen: "4.1", tier: std, label: V4.1, line: base, format: raster, keep: "the full model; V4.1 Flash V2 is an update of its fast tier only (4 December 2026)"}
   recraft/recraft-v4.1-pro:
+    offers: [fal:fal-ai/recraft/v4.1/pro]
     family: {id: recraft, gen: "4.1", tier: pro, label: V4.1 Pro, line: base, format: raster}
   recraft/recraft-v4.1-flash:
     family: {id: recraft, gen: "4.1", tier: flash, label: V4.1 Flash, line: base, format: raster}
@@ -540,6 +626,7 @@ models:
     family: {id: recraft, gen: "4.1.1", tier: flash, label: V4.1 Flash V2, line: base, format: raster}
     free: true
   recraft/recraft-v4.1-pro-vector:
+    offers: [fal:fal-ai/recraft/v4.1/pro/vector]
     family: {id: recraft, gen: "4.1", tier: pro, label: V4.1 Pro Vector, line: base, format: vector}
   recraft/recraft-v4.1-utility:
     family: {id: recraft, gen: "4.1", tier: std, label: V4.1 Utility, line: utility, format: raster}
@@ -547,12 +634,20 @@ models:
     family: {id: recraft, gen: "4.1", tier: pro, label: V4.1 Utility Pro, line: utility, format: raster}
   recraft/recraft-v4-styles:
     family: {id: recraft, gen: "4", tier: std, label: V4 Styles, line: styles, format: raster}
+    passthrough:
+      random_seed: {type: range, min: 0, max: 2147483647}
   recraft/recraft-v4-styles-pro:
     family: {id: recraft, gen: "4", tier: pro, label: V4 Styles Pro, line: styles, format: raster}
+    passthrough:
+      random_seed: {type: range, min: 0, max: 2147483647}
   recraft/recraft-v4-styles-vector:
     family: {id: recraft, gen: "4", tier: std, label: V4 Styles Vector, line: styles, format: vector}
+    passthrough:
+      random_seed: {type: range, min: 0, max: 2147483647}
   recraft/recraft-v4-styles-pro-vector:
     family: {id: recraft, gen: "4", tier: pro, label: V4 Styles Pro Vector, line: styles, format: vector}
+    passthrough:
+      random_seed: {type: range, min: 0, max: 2147483647}
   recraft/recraft-v4:
     family: {id: recraft, gen: "4", tier: std, label: V4, line: base, format: raster}
   recraft/recraft-v4-pro:
@@ -593,6 +688,7 @@ models:
   x-ai/grok-imagine-image-2.0:
     family: {id: grok-image, gen: "2", tier: std, label: "2.0"}
     offers: [xai:grok-imagine-image-2.0, fal:xai/grok-imagine-image/v2.0]
+    exclude: {quality: [auto]}
   # On SpaceXSI only, at half of 2.0's lowest price. OpenRouter does not
   # carry it, so its id is framy's; superseded by 2.0, so it is outdated.
   x-ai/grok-imagine-image:
@@ -617,6 +713,7 @@ models:
   minimax/minimax-h3-image:
     name: H3 Image
     family: {id: h3-image, gen: "3", tier: std, label: H3 Image}
+    offers: [fal:minimax/h3-image]
     featured: true
     price:
       tokens: {output_image: {1K: 5734, 2K: 6139, 4K: 18103}}
@@ -628,6 +725,7 @@ models:
   minimax/minimax-h3-image-highspeed:
     name: H3 Image Highspeed
     fast_of: minimax/minimax-h3-image
+    offers: [fal:minimax/h3-image/highspeed]
     price:
       tokens: {output_image: {1K: 4643, 2K: 4766, 4K: 17106}}
       input_tokens_per_mp: 3020
@@ -720,6 +818,8 @@ models:
   bytedance/seedance-2.5:
     family: {id: seedance, gen: "2.5", tier: std, label: "2.5"}
     offers: [elevenlabs:bytedance-seedance-v2.5, fal:bytedance/seedance-2.5/us]
+    passthrough:
+      output_format: {type: enum, values: [mp4, mov], default: mp4}
     featured: true
     faces: rejected
     references:
@@ -744,6 +844,8 @@ models:
   bytedance/seedance-2.5-flash:
     family: {id: seedance, gen: "2.5", tier: flash, label: 2.5 Flash}
     offers: [fal:bytedance/seedance-2.5/flash]
+    passthrough:
+      output_format: {type: enum, values: [mp4, mov], default: mp4}
     faces: rejected
     references:
       image: 10
@@ -866,6 +968,7 @@ models:
     family: {id: gemini-omni, gen: "1.2", tier: flash, label: 1.2 Flash}
     offers: [gemini:gemini-omni-1.2-flash, fal:google/gemini-omni-flash/v1.2]
     featured: true
+    exclude: {generate_audio: [false]}
     # previous_interaction_id of the Interactions API; adds 3 to 10 s, up
     # to 30 s in all.
     continue: true
@@ -936,7 +1039,13 @@ models:
   # say so, and the estimate stays "about" until a run shows it.
   runway/aleph-2:
     featured: true
-    source_video: {required: true, min_seconds: 2, max_seconds: 30}
+    source_video: {required: true, min_seconds: 2, max_seconds: 30, max_mib: 30}
+
+  # Runway's text- and image-to-video model, on OpenRouter since 29 July
+  # 2026: 720p, 16:9 or 9:16, 2 to 10 s, a first frame and no other
+  # references, no sound, 12 cents a second (OpenRouter's /videos/models,
+  # 8 December 2026). OpenRouter's listing says all of it.
+  runway/gen-4.5: {}
 
   # Keeps the source's length, aspect ratio and sound; above 720p the source
   # is scaled down to 720p.
@@ -1042,12 +1151,6 @@ models:
 
   # Pictures only fal.ai carries (catalog/fal.yaml), as of 7 December 2026.
 
-  black-forest-labs/flux-3-1-image-fast:
-    name: FLUX 3.1 Image Fast
-    maker: Black Forest Labs
-    fast_of: black-forest-labs/flux-3-1-image
-    offers: [fal:blackforestlabs/flux-3.1/fast]
-
   ideogram/ideogram-4.6:
     name: Ideogram 4.6
     maker: Ideogram
@@ -1056,7 +1159,11 @@ models:
     featured: true
     effort: {parameter: quality, values: [minimal, low, medium, high]}
     price:
-      from: fal.ai scales billable units by quality, resolution and edit precision
+      variants:
+        minimal: {quality: minimal}
+        low: {quality: low}
+        medium: {quality: medium}
+        high: {quality: high}
 
   ideogram/ideogram-vector:
     name: Ideogram Vector
@@ -1064,23 +1171,17 @@ models:
     family: {id: ideogram, gen: "4.6", tier: std, label: Vector, format: vector}
     offers: [fal:ideogram/vector]
     effort: {parameter: quality, values: [low, medium, high]}
-    price:
-      from: fal.ai scales billable units by quality and mode
 
   kling/kling-4.0-image:
     name: Kling 4.0 Image
     maker: Kling
     offers: [fal:kling/v4/image]
     featured: true
-    price:
-      from: fal.ai scales billable units at 4K and 8K
 
   bria/fibo-2:
     name: FIBO 2.0
     maker: Bria
     offers: [fal:bria/fibo-2]
-    price:
-      from: 2K renders an additional refinement pass on fal.ai
 
   bria/rmbg-3:
     name: RMBG 3.0
@@ -1091,27 +1192,27 @@ models:
     name: Bria Upscale Exact
     maker: Bria
     offers: [fal:bria/upscale/image/exact]
-    price:
-      from: fal.ai bills by output megapixels and upscale factor
 
   kandinsky/image-sr-2:
     name: Kandinsky Image SR 2.0
     maker: Kandinsky
+    mark: huggingface
     offers: [fal:kandinsky/image-sr/v2]
-    price:
-      from: fal.ai bills by output megapixels and upscale factor
 
   recraft/recraft-vectorize-pro:
     name: Recraft Vectorize Pro
     maker: Recraft
     offers: [fal:recraft/vectorize/pro]
 
+  recraft/recraft-remove-background:
+    name: Recraft Remove Background
+    maker: Recraft
+    offers: [fal:recraft/remove-background]
+
   topaz/upscale-image:
     name: Topaz Upscale Image
     maker: Topaz
     offers: [fal:topaz/upscale/image/precision]
-    price:
-      from: fal.ai bills by output megapixels and model preset
 
   bytedance-seed/seedream-5-5-layerize:
     name: Seedream 5.5 Layerize
@@ -1121,10 +1222,14 @@ models:
     price:
       from: fal.ai bills per base image and separated layers
 
-  # Videos only fal.ai carries (catalog/fal.yaml), as of 7 December 2026.
+  # Videos added from fal.ai and Alibaba (catalog/fal.yaml, catalog/alibaba.yaml);
+  # OpenRouter added alibaba/happywan and alibaba/happywan-prime on 8 December 2026.
+  # Edit and Extend, on fal.ai alone, are spelt the same way, so that they
+  # join OpenRouter's ids if it carries them; migration 055 moved the runs
+  # made under the old happy-wan ids.
 
-  alibaba/happy-wan:
-    name: Happy Wan
+  alibaba/happywan:
+    name: HappyWan
     maker: Alibaba
     offers: [alibaba:happywan, fal:alibaba/happy-wan]
     featured: true
@@ -1134,13 +1239,11 @@ models:
       audio: 10
       video_clip: {min_seconds: 2, max_seconds: 45, total_seconds: 45, max_mb: 100}
       audio_clip: {min_seconds: 2, max_seconds: 45, total_seconds: 45, max_mb: 15}
-    price:
-      from: fal.ai scales billable seconds by resolution and audio
 
-  alibaba/happy-wan-prime:
-    name: Happy Wan Prime
+  alibaba/happywan-prime:
+    name: HappyWan Prime
     maker: Alibaba
-    fast_of: alibaba/happy-wan
+    fast_of: alibaba/happywan
     offers: [fal:alibaba/happy-wan-prime]
     references:
       image: 50
@@ -1148,11 +1251,9 @@ models:
       audio: 10
       video_clip: {min_seconds: 2, max_seconds: 45, total_seconds: 45, max_mb: 100}
       audio_clip: {min_seconds: 2, max_seconds: 45, total_seconds: 45, max_mb: 15}
-    price:
-      from: fal.ai scales billable seconds by resolution and audio
 
-  alibaba/happy-wan-edit:
-    name: Happy Wan Edit
+  alibaba/happywan-edit:
+    name: HappyWan Edit
     maker: Alibaba
     offers: [fal:alibaba/happy-wan-edit]
     source_video: {required: true, min_seconds: 2, max_seconds: 45, max_mib: 100, keeps_length: true}
@@ -1160,24 +1261,20 @@ models:
       image: 50
       audio: 10
       audio_clip: {min_seconds: 2, max_seconds: 45, total_seconds: 45, max_mb: 15}
-    price:
-      from: fal.ai scales billable seconds by resolution and bills both input and output video
 
-  alibaba/happy-wan-edit-prime:
-    name: Happy Wan Edit Prime
+  alibaba/happywan-edit-prime:
+    name: HappyWan Edit Prime
     maker: Alibaba
-    fast_of: alibaba/happy-wan-edit
+    fast_of: alibaba/happywan-edit
     offers: [fal:alibaba/happy-wan-edit-prime]
     source_video: {required: true, min_seconds: 2, max_seconds: 45, max_mib: 100, keeps_length: true}
     references:
       image: 50
       audio: 10
       audio_clip: {min_seconds: 2, max_seconds: 45, total_seconds: 45, max_mb: 15}
-    price:
-      from: fal.ai scales billable seconds by resolution and bills both input and output video
 
-  alibaba/happy-wan-extend:
-    name: Happy Wan Extend
+  alibaba/happywan-extend:
+    name: HappyWan Extend
     maker: Alibaba
     offers: [fal:alibaba/happy-wan-extend]
     source_video: {required: true, min_seconds: 2, max_seconds: 45, max_mib: 100}
@@ -1185,21 +1282,17 @@ models:
       image: 50
       audio: 10
       audio_clip: {min_seconds: 2, max_seconds: 45, total_seconds: 45, max_mb: 15}
-    price:
-      from: fal.ai scales billable seconds by resolution and bills both input and output video
 
-  alibaba/happy-wan-extend-prime:
-    name: Happy Wan Extend Prime
+  alibaba/happywan-extend-prime:
+    name: HappyWan Extend Prime
     maker: Alibaba
-    fast_of: alibaba/happy-wan-extend
+    fast_of: alibaba/happywan-extend
     offers: [fal:alibaba/happy-wan-extend-prime]
     source_video: {required: true, min_seconds: 2, max_seconds: 45, max_mib: 100}
     references:
       image: 50
       audio: 10
       audio_clip: {min_seconds: 2, max_seconds: 45, total_seconds: 45, max_mb: 15}
-    price:
-      from: fal.ai scales billable seconds by resolution and bills both input and output video
 
   kling/kling-4.0:
     name: Kling 4.0
@@ -1207,8 +1300,14 @@ models:
     family: {id: kling, gen: "4.0", tier: std, label: "4.0"}
     offers: [fal:kling/v4]
     featured: true
+    references:
+      image: 10
+      video: 5
+      video_clip: {min_seconds: 3, max_seconds: 30, total_seconds: 30, max_mb: 300}
     price:
-      from: fal.ai bills higher rates for 4K and 10-bit HDR
+      variants:
+        duration_seconds_1080p_hdr: {hdr: true}
+        duration_seconds_4k_hdr: {hdr: true}
 
   kling/kling-4.0-flash:
     name: Kling 4.0 Flash
@@ -1226,8 +1325,6 @@ models:
     maker: Kling
     family: {id: kling, gen: "3", tier: pro, label: O3 4K, keep: "native 4K O3 generation with optional audio toggle"}
     offers: [fal:fal-ai/kling-video/o3/4k]
-    price:
-      from: fal.ai bills higher rates when audio is enabled
 
   kling/kling-4.0-video-edit:
     name: Kling 4.0 Video Edit
@@ -1238,7 +1335,9 @@ models:
     references:
       image: 10
     price:
-      from: fal.ai bills higher rates for 4K and 10-bit HDR
+      variants:
+        duration_seconds_1080p_hdr: {hdr: true}
+        duration_seconds_4k_hdr: {hdr: true}
 
   kling/kling-4.0-flash-video-edit:
     name: Kling 4.0 Flash Video Edit
@@ -1252,43 +1351,38 @@ models:
   lightricks/ltx-2.5-pro:
     name: LTX 2.5 Pro
     maker: Lightricks
+    family: {id: ltx, gen: "2.5", tier: pro, label: 2.5 Pro}
     offers: [fal:lightricks/ltx-2.5/pro]
     featured: true
-    price:
-      from: fal.ai bills per compute unit based on duration, resolution and frame rate
 
   lightricks/ltx-2.5-fast:
     name: LTX 2.5 Fast
     maker: Lightricks
-    fast_of: lightricks/ltx-2.5-pro
+    family: {id: ltx, gen: "2.5", tier: fast, label: 2.5 Fast}
     offers: [fal:lightricks/ltx-2.5/fast]
-    price:
-      from: fal.ai bills per compute unit based on duration, resolution and frame rate
 
   lightricks/ltx-2.5-shot-edit:
     name: LTX 2.5 Shot Edit
     maker: Lightricks
     offers: [fal:lightricks/ltx-2.5/shot-edit]
-    source_video: {required: true, max_seconds: 10, max_mib: 200, keeps_length: true}
+    source_video: {required: true, max_seconds: 8, max_mib: 200, keeps_length: true}
     references:
-      image: 10
+      image: 1
       image_required: true
+    price:
+      from: fal.ai charges $0.17/s for source videos above 720p
 
   lightricks/ltx-2.5-upscale:
     name: LTX 2.5 Upscale
     maker: Lightricks
     offers: [fal:lightricks/ltx-2.5/upscale]
-    source_video: {required: true, max_seconds: 80, max_mib: 200, keeps_length: true}
-    price:
-      from: fal.ai scales billable units by target resolution and clip length
+    source_video: {required: true, max_seconds: 60, max_mib: 200, keeps_length: true}
 
   lightricks/ltx-2.5-reframe:
     name: LTX 2.5 Reframe
     maker: Lightricks
     offers: [fal:lightricks/ltx-2.5/reframe]
     source_video: {required: true, max_seconds: 60, max_mib: 200, keeps_length: true}
-    price:
-      from: fal.ai scales billable units by target resolution and clip length
 
   black-forest-labs/flux-3-max-video:
     name: FLUX 3 Max Video
@@ -1299,15 +1393,11 @@ models:
     effort: {parameter: reasoning_level, values: [low, high]}
     references:
       image: 10
-    price:
-      from: fal.ai scales billable seconds by resolution, audio and reasoning level
 
   pixverse/pixverse-v6-max:
     name: PixVerse V6 Max
     maker: PixVerse
     offers: [fal:pixverse/v6/max]
-    price:
-      from: fal.ai scales billable seconds by resolution and audio
 
   vidu/vidu-q4:
     name: Vidu Q4
@@ -1317,12 +1407,11 @@ models:
       image: 12
       audio: 3
       audio_clip: {min_seconds: 3, max_seconds: 12, max_mb: 50}
-    price:
-      from: fal.ai scales billable units by resolution, duration and audio
 
   kandinsky/kandinsky-6-pro:
     name: Kandinsky 6.0 Pro
     maker: Kandinsky
+    mark: huggingface
     offers: [fal:fal-ai/kandinsky6-pro]
     picks_length: {min: 5, max: 5}
 
@@ -1343,7 +1432,7 @@ models:
     name: Hailuo H3 Max Turbo
     maker: MiniMax
     mark: hailuo
-    fast_of: minimax/hailuo-3-max
+    family: {id: hailuo, gen: "3", tier: turbo, label: H3 Max Turbo}
     offers: [fal:minimax/h3-max-turbo]
     references:
       image: 9
@@ -1352,8 +1441,6 @@ models:
       files: 12
       video_clip: {min_seconds: 2, max_seconds: 15, total_seconds: 15, max_mb: 50}
       audio_clip: {min_seconds: 2, max_seconds: 15, total_seconds: 15, max_mb: 15}
-    price:
-      from: fal.ai scales billable seconds by resolution and reference mode
 
   minimax/hailuo-3-max-camera:
     name: Hailuo H3 Max Camera
@@ -1362,8 +1449,6 @@ models:
     offers: [fal:minimax/h3-max/camera-controls]
     references:
       frame_required: true
-    price:
-      from: fal.ai scales billable seconds by resolution
 
   minimax/hailuo-3-max-relight:
     name: Hailuo H3 Max Relight
@@ -1374,8 +1459,6 @@ models:
     references:
       image: 1
       image_required: true
-    price:
-      from: fal.ai scales billable units by resolution and clip length
 
   minimax/hailuo-3-max-extend:
     name: Hailuo H3 Max Extend
@@ -1387,23 +1470,86 @@ models:
       audio: 3
       audio_clip: {min_seconds: 2, max_seconds: 15, total_seconds: 15, max_mb: 15}
     price:
-      from: fal.ai scales billable seconds by resolution
+      from: fal.ai adds $0.02 per 1K reference tokens above 4,096 tokens
 
   kandinsky/video-sr-2:
     name: Kandinsky Video SR 2.0
     maker: Kandinsky
+    mark: huggingface
     offers: [fal:kandinsky/video-sr/v2]
     source_video: {required: true, max_seconds: 15, keeps_length: true}
-    price:
-      from: fal.ai bills by output resolution, upscale factor and frame count
 
   topaz/upscale-video:
     name: Topaz Upscale Video
     maker: Topaz
     offers: [fal:topaz/upscale/video/precision]
     source_video: {required: true, max_seconds: 60, keeps_length: true}
+
+  # Videos added from fal.ai on 10 December 2026; catalog/fal.yaml says
+  # what each was read from.
+
+  # References: up to 10 pictures, 5 clips and 5 sounds, each clip and
+  # sound 2 to 30 s and 30 s together. As of 10 December 2026 OpenRouter's
+  # /api/v1/videos/models does not list Magi 2.
+  sand-ai/magi-2:
+    name: Magi 2
+    maker: Sand AI
+    offers: [fal:sand-ai/magi-2]
+    references:
+      image: 10
+      video: 5
+      audio: 5
+      video_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30}
+      audio_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30}
     price:
-      from: fal.ai bills by output megapixels, frame rate and duration
+      free_clips: fal.ai bills the seconds of video made only
+
+  # Out on 9 December 2026 at OpenRouter and on fal.ai
+  # (openrouter.ai/api/v1/videos/models and fal.ai's listing, read 10
+  # December 2026). Quality low is BFL's fast mode and high its quality
+  # mode; framy starts on low, the cheaper, as with FLUX 3.1 Image. Up to 8
+  # references of all kinds together: clips of up to 50 MB, of which the
+  # first 20 s are used, and sounds of up to 60 s and 20 MB. Neither
+  # OpenRouter nor fal.ai bills a reference.
+  black-forest-labs/flux-3-1-video:
+    name: FLUX 3.1 Video
+    maker: Black Forest Labs
+    offers: [fal:blackforestlabs/flux-3.1/video]
+    effort: {parameter: quality, values: [low, high]}
+    references:
+      image: 8
+      video: 8
+      audio: 8
+      files: 8
+      video_clip: {max_mb: 50}
+      audio_clip: {max_seconds: 60, max_mb: 20}
+    price:
+      free_clips: the rates are a second of the video made, references aside
+      variants:
+        cents_per_second_output_low_720p: {quality: low}
+        cents_per_second_output_low_1080p: {quality: low}
+        cents_per_second_output_low_2k: {quality: low}
+        cents_per_second_output_low_4k: {quality: low}
+        cents_per_second_output_high_720p: {quality: high}
+        cents_per_second_output_high_1080p: {quality: high}
+        cents_per_second_output_high_2k: {quality: high}
+        cents_per_second_output_high_4k: {quality: high}
+        cents_per_second_reference_low_720p: {quality: low}
+        cents_per_second_reference_low_1080p: {quality: low}
+        cents_per_second_reference_low_2k: {quality: low}
+        cents_per_second_reference_low_4k: {quality: low}
+        cents_per_second_reference_high_720p: {quality: high}
+        cents_per_second_reference_high_1080p: {quality: high}
+        cents_per_second_reference_high_2k: {quality: high}
+        cents_per_second_reference_high_4k: {quality: high}
+
+  # A landscape or square video with speech becomes 9:16. fal.ai takes up
+  # to 10 minutes; framy takes a minute.
+  veed/veed-reframe:
+    name: VEED Reframe
+    maker: VEED
+    offers: [fal:veed/reframe]
+    source_video: {required: true, max_seconds: 60, keeps_length: true}
 
   # Voices (docs/design.md, Voice). OpenRouter's /api/v1/audio/speech/models
   # is the source; the owner's lineup is of 2 December 2026, from research
@@ -1428,9 +1574,12 @@ models:
   # v4 and v4 Turbo are the current pair; v3 and Multilingual v2 are the
   # previous generations, and v4 Turbo is the successor of v3
   # Conversational, the real-time variant, so it sits on the turbo tier.
-  # max_chars is OpenRouter's limit: ElevenLabs raised v4's to 100,000 on
-  # 1 December 2026, OpenRouter's pages still say 10,000 (both as of
-  # 4 December 2026). The language is
+  # max_chars is ElevenLabs' own: it raised v4's and v4 Turbo's to 100,000
+  # on 23 November 2026, up from 10,000 (its changelog, read 8 and
+  # 10 December 2026; the models page's table of limits lists v4 alone).
+  # OpenRouter's pages said 10,000 on 4 December, and its speech models list
+  # names no limit on 10 December 2026. Either way a run takes at most
+  # catalog.SpeechTextCap. The language is
   # provider.options.elevenlabs.language_code, else read from the text.
   # For the v4 family ElevenLabs lists 91 languages under "90+ languages,
   # including" (elevenlabs.io/docs/overview/models, read 4 December 2026;
@@ -1439,19 +1588,19 @@ models:
   # 29), but for the English ones.
   elevenlabs/eleven-v4:
     family: {id: eleven, gen: "4", tier: std, label: v4}
-    offers: [elevenlabs:eleven_v4]
+    offers: [elevenlabs:eleven_v4, fal:elevenlabs/tts/eleven-v4]
     featured: true
     speaking:
       languages: [af, am, ar, as, ast, az, be, bg, bn, bs, ca, ceb, ckb, cs, cy, da, de, el, en, es, et, fa, ff, fi, fil, fr, gl, gu, ha, he, hi, hr, hu, hy, id, is, it, ja, jv, ka, kam, kk, kn, ko, ky, lb, lg, ln, lo, lt, lv, mi, mk, ml, mn, mr, ms, mt, my, nb, ne, nl, oc, or, pa, pl, ps, pt, ro, ru, sd, sk, sl, sn, so, sr, sv, sw, ta, te, tg, th, tr, uk, ur, uz, vi, wo, yue, zh, zu]
       language_from: setting
-      max_chars: 10000
+      max_chars: 100000
   elevenlabs/eleven-v4-turbo:
     family: {id: eleven, gen: "4", tier: turbo, label: v4 Turbo}
     offers: [elevenlabs:eleven_v4_turbo, fal:elevenlabs/tts/eleven-v4-turbo]
     speaking:
       languages: [af, am, ar, as, ast, az, be, bg, bn, bs, ca, ceb, ckb, cs, cy, da, de, el, en, es, et, fa, ff, fi, fil, fr, gl, gu, ha, he, hi, hr, hu, hy, id, is, it, ja, jv, ka, kam, kk, kn, ko, ky, lb, lg, ln, lo, lt, lv, mi, mk, ml, mn, mr, ms, mt, my, nb, ne, nl, oc, or, pa, pl, ps, pt, ro, ru, sd, sk, sl, sn, so, sr, sv, sw, ta, te, tg, th, tr, uk, ur, uz, vi, wo, yue, zh, zu]
       language_from: setting
-      max_chars: 10000
+      max_chars: 100000
   elevenlabs/eleven-flash-v2.5:
     family: {id: eleven, gen: "2.5", tier: flash, label: Flash v2.5}
     offers: [elevenlabs:eleven_flash_v2_5]
@@ -1475,11 +1624,31 @@ models:
 
   # ElevenLabs direct audio tools (voice changer, voice isolator, dubbing)
   # live under speech alongside text-to-speech. max_seconds is capped at 60 s
-  # to match the server's media.DefaultMaxSeconds limit.
-  elevenlabs/voice-changer:
-    name: Voice Changer
+  # to match the server's media.DefaultMaxSeconds limit; ElevenLabs takes up
+  # to 5 minutes a clip (voice changer page, read 10 December 2026).
+  #
+  # Voice Changer v2 is ElevenLabs' newest voice changer, and v1 (both
+  # models, whose ids end in _v2 after Multilingual v2 TTS) is deprecated:
+  # it keeps working until a removal date is announced, with
+  # eleven_voice_changer_v2 in its place (elevenlabs.io/docs/overview/models,
+  # read 10 December 2026). No shutdown day yet; set shuts_down when one
+  # appears. The model ids stay as they were.
+  elevenlabs/voice-changer-v2:
+    name: Voice Changer v2
     maker: ElevenLabs
-    family: {id: eleven-sts, gen: "2", tier: std, label: Multilingual v2}
+    family: {id: eleven-sts, gen: "2", tier: std, label: v2}
+    offers: [elevenlabs:eleven_voice_changer_v2]
+    references:
+      audio: 1
+      audio_required: true
+      audio_source: true
+      audio_clip: {max_seconds: 60, max_mb: 50}
+
+  elevenlabs/voice-changer:
+    name: Voice Changer v1
+    maker: ElevenLabs
+    family: {id: eleven-sts, gen: "1", tier: std, label: v1 Multilingual}
+    deprecated: {successor: elevenlabs/voice-changer-v2}
     offers: [elevenlabs:eleven_multilingual_sts_v2]
     references:
       audio: 1
@@ -1488,9 +1657,10 @@ models:
       audio_clip: {max_seconds: 60, max_mb: 50}
 
   elevenlabs/voice-changer-en:
-    name: Voice Changer English
+    name: Voice Changer v1 English
     maker: ElevenLabs
-    family: {id: eleven-sts, gen: "2", tier: en, label: English v2, keep: "English-only speech-to-speech"}
+    family: {id: eleven-sts, gen: "1", tier: en, label: v1 English, keep: "English-only speech-to-speech"}
+    deprecated: {successor: elevenlabs/voice-changer-v2}
     offers: [elevenlabs:eleven_english_sts_v2]
     references:
       audio: 1
@@ -1540,7 +1710,7 @@ models:
       audio: 1
       audio_required: true
       audio_source: true
-      audio_clip: {max_seconds: 60, max_mb: 25}
+      audio_clip: {max_seconds: 59.6, max_mb: 25}
 
   creatify/aurora:
     name: Creatify Aurora
@@ -1787,6 +1957,7 @@ models:
   bytedance-seed/seed-audio-1-5:
     family: {id: seed-audio, gen: "1.5", tier: std, label: "1.5"}
     offers: [fal:bytedance/seed-audio-1.5/text-to-audio]
+    exclude: {voice: [Zendaya]}
     references: {audio: 3, image: 1, image_alone: true, audio_clip: {min_seconds: 2, max_seconds: 30, max_mb: 15}}
     speaking:
       languages: [ar, cs, da, de, el, en, es, fi, fil, fr, hi, hu, id, it, ja, ko, ms, nb, nl, pl, pt, ro, ru, th, tr, vi, zh]
@@ -1794,6 +1965,19 @@ models:
       max_chars: 3000
       max_seconds: 360
       model_picks_length: true
+  # Seed Audio 1.5 Video Dubbing, fal.ai only (the endpoint's OpenAPI schema
+  # and llms.txt, read 8 December 2026): MP4 or MOV of 4 to 360 s and up to
+  # 200 MB; up to six WAV or MP3 recordings of 2 to 30 s and 15 MB each,
+  # 180 s together; a text of up to 10,000 characters. framy takes clips up
+  # to a minute. fal.ai lists no languages for it.
+  bytedance-seed/seed-audio-1-5-video-dubbing:
+    name: Seed Audio 1.5 Video Dubbing
+    maker: ByteDance
+    offers: [fal:bytedance/seed-audio-1.5/video-dubbing]
+    source_video: {required: true, min_seconds: 4, max_seconds: 60, max_mib: 190}
+    references: {audio: 6, audio_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 180, max_mb: 15}}
+    speaking: {language_from: text, max_chars: 10000}
+
   bytedance-seed/seed-audio-1-0:
     family: {id: seed-audio, gen: "1", tier: std, label: "1.0"}
     references: {audio: 3, image: 1, image_alone: true, audio_clip: {max_seconds: 30, max_mb: 10}}
@@ -1806,18 +1990,19 @@ models:
 
   # Deepgram numbers neither line: Flux TTS is its latest generation and
   # Aura-2 the previous one, still served with no end (developers.deepgram.com,
-  # read 4 December 2026). The gens order them only. As of 4 December 2026
-  # OpenRouter carries 149 of Flux's voices in 10 languages (en 36, es 19,
-  # pt 18, hi 14, nl 13, de 13, fr 12, it 11, ru 9, ja 4), each voice's
-  # language the end of its id (flux-*-ru); Deepgram has 230 in 42
+  # read 4 December 2026). The gens order them only. As of 8 December 2026
+  # OpenRouter carries 239 of Flux's voices in 10 languages (en 126, es 19,
+  # pt 18, hi 14, nl 13, de 13, fr 12, it 11, ru 9, ja 4:
+  # openrouter.ai/api/v1/audio/speech/models), each voice's language the end
+  # of its id (flux-*-ru). As of 4 December 2026 Deepgram had 230 in 42
   # languages, Ukrainian (2 voices, early access) among them, not on
-  # OpenRouter. Until 2 December OpenRouter carried the 36 English ones.
+  # OpenRouter. Until 2 December OpenRouter carried 36 English ones.
   deepgram/flux-tts:
     family: {id: deepgram-tts, gen: "3", tier: std, label: Flux}
     speaking: {languages: [de, en, es, fr, hi, it, ja, nl, pt, ru], language_from: voice}
   deepgram/aura-2:
     family: {id: deepgram-tts, gen: "2", tier: std, label: Aura-2}
-    speaking: {languages: [de, en, es, fr, it, ja, nl], language_from: voice}
+    speaking: {languages: [de, en, es, fr, it, ja, nl], language_from: voice, max_chars: 2000}
 
   # Alibaba. Qwen3-TTS: nine voices, each speaking all ten languages.
   # Qwen-Audio 3.0: OpenRouter's voices speak Mandarin and English. 3.1
@@ -1861,10 +2046,22 @@ models:
     speaking: {languages: [en, zh], language_from: voice}
   qwen/qwen-audio-3.1-tts-plus:
     family: {id: qwen-audio-tts, gen: "3.1", tier: plus, label: 3.1 Plus}
+    offers: [fal:alibaba/qwen-audio-3.1-tts/plus]
     price: {units: {input_text: character_cjk2}}
     speaking: {languages: [en, zh], language_from: voice}
+  # 3.1 Next, on OpenRouter since 7 December 2026: no voices, the speaker
+  # is described in the text itself; Mandarin and English, a text of up to
+  # 3,000 characters, up to 120 s, $0.93 a million tokens in and $1.87 out
+  # (Alibaba's model page, API reference and pricing, read 8 December
+  # 2026). Neither Alibaba nor OpenRouter says how many tokens a second of
+  # its audio takes, so no price can be named before a run.
+  qwen/qwen-audio-3.1-tts-next:
+    family: {id: qwen-audio-tts, gen: "3.1", tier: std, label: 3.1 Next, line: next}
+    hide: no source says how many tokens a second of its audio takes, so its price is known only after the run (as of 8 December 2026); to be listed once Alibaba or a run gives the count
+    speaking: {languages: [en, zh], language_from: text, max_chars: 3000}
   qwen/qwen-audio-3.1-tts-flash:
     family: {id: qwen-audio-tts, gen: "3.1", tier: flash, label: 3.1 Flash}
+    offers: [fal:alibaba/qwen-audio-3.1-tts/flash]
     price: {audio_tokens_per_second: 12.5}
     speaking:
       languages: [af, ar, az, be, bg, bs, ca, ceb, crs, cs, da, de, el, en, es, et, fa, fi, fil, fr, he, hi, hr, hu, hy, id, is, it, ja, ka, kk, km, ko, la, lb, lo, lt, lv, ml, mn, ms, mt, my, nb, ne, nl, pl, pt, ro, ru, si, sk, sl, sq, sr, sv, sw, ta, te, th, tr, uk, ur, vi, zh]
@@ -1936,7 +2133,21 @@ models:
   # voices are listed. Until 4 December 2026 it was hidden for adding
   # nothing the other voices lack; framy now offers every model OpenRouter
   # carries (owner, 4 December 2026).
+  #
+  # TTS 1.1 came to OpenRouter on 7 December 2026 at the same $15 a million
+  # characters, limit and settings, and is AssemblyAI's default in every
+  # language: TTS 1 is outdated by it. It speaks 25 languages, any voice
+  # any of them (assemblyai.com/docs/tts/voices and select-the-model, read
+  # 8 December 2026). Norwegian is left out: AssemblyAI writes it "no" and
+  # framy would send "nb", which no run has tried.
+  assemblyai/assemblyai-tts-1-1:
+    family: {id: assemblyai-tts, gen: "1.1", tier: std, label: "1.1"}
+    speaking:
+      languages: [af, ar, ca, da, de, en, es, fi, fr, he, hi, it, ja, ko, nl, pt, ro, ru, sv, tr, ur, vi, yue, zh]
+      language_from: setting
+      max_chars: 5000
   assemblyai/assemblyai-tts-1:
+    family: {id: assemblyai-tts, gen: "1", tier: std, label: "1"}
     speaking: {languages: [de, en, es, fr, it, pt], language_from: setting, max_chars: 5000}
   # Open models with no mark of their own, so Hugging Face's, as Kokoro's.
   # English only (OpenRouter's speech guide, 4 December 2026). Hidden until

@@ -503,6 +503,41 @@ func TestQwenAudioThreePointOne(t *testing.T) {
 	}
 }
 
+// 3.1 Next bills its audio in tokens with no count a second from anyone: it
+// stays hidden, and the hide says why instead of a warning every sync.
+func TestQwenAudioNextIsHiddenForWantOfItsTokens(t *testing.T) {
+	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
+	next := modelByID(t, snap, "qwen/qwen-audio-3.1-tts-next")
+	if !strings.Contains(next.Hidden, "tokens a second") {
+		t.Errorf("3.1 Next hidden %q", next.Hidden)
+	}
+	if f := next.Traits.Family; f == nil || f.ID != "qwen-audio-tts" {
+		t.Errorf("3.1 Next family %+v", f)
+	}
+	for _, w := range snap.Warnings {
+		if strings.Contains(w, "qwen-audio-3.1-tts-next") {
+			t.Errorf("warning %q", w)
+		}
+	}
+}
+
+// AssemblyAI's TTS 1.1 is the next generation of TTS 1 in one family, and
+// leaves out the Norwegian framy would send as "nb".
+func TestAssemblyAITTSOnePointOne(t *testing.T) {
+	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
+	one := modelByID(t, snap, "assemblyai/assemblyai-tts-1")
+	next := modelByID(t, snap, "assemblyai/assemblyai-tts-1-1")
+	for _, m := range []Model{one, next} {
+		if f := m.Traits.Family; f == nil || f.ID != "assemblyai-tts" {
+			t.Errorf("%s family %+v", m.ID, f)
+		}
+	}
+	sp := next.Traits.Speaking
+	if sp == nil || len(sp.Languages) != 24 || slices.Contains(sp.Languages, "nb") || sp.LanguageFrom != LanguageSetting || sp.MaxChars != 5000 {
+		t.Errorf("1.1 speaking %+v", sp)
+	}
+}
+
 // Every voice the picker shows that reads text says how it takes its language,
 // and a list of languages, where it has one, is the maker's.
 func TestEveryShownVoiceSaysHowItTakesItsLanguage(t *testing.T) {

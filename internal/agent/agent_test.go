@@ -520,7 +520,7 @@ func TestMetaAndFields(t *testing.T) {
 	}
 	var f agentapi.Fields
 	h.decode("fields", false, &f)
-	if len(f.Fields) != 75 || len(f.Roles) != 4 {
+	if len(f.Fields) != 73 || len(f.Roles) != 4 {
 		t.Fatalf("%d fields, %d roles", len(f.Fields), len(f.Roles))
 	}
 	for _, d := range f.Fields {
@@ -554,14 +554,15 @@ func TestTheVocabularyIsTheContracts(t *testing.T) {
 		agentapi.FieldVoice, agentapi.FieldSecondVoice, agentapi.FieldLanguage, agentapi.FieldSpeed, agentapi.FieldDirection,
 		agentapi.FieldStability, agentapi.FieldSimilarity, agentapi.FieldStyle, agentapi.FieldSpeakerBoost, agentapi.FieldTextNorm,
 		agentapi.FieldAudioFilter, agentapi.FieldAudioSpace, agentapi.FieldAudioBG, agentapi.FieldAudioDistance,
-		agentapi.FieldAudioReverb, agentapi.FieldAudioPan, agentapi.FieldRemoveNoise, agentapi.FieldSourceLanguage,
-		agentapi.FieldCloneStrength, agentapi.FieldKeyterms, agentapi.FieldEnhancePrompt, agentapi.FieldVisualGuidance, agentapi.FieldAudioGuidance,
+		agentapi.FieldAudioReverb, agentapi.FieldAudioPan, agentapi.FieldRemoveNoise,
+		agentapi.FieldVoiceMode, agentapi.FieldAccent, agentapi.FieldAccentStrength, agentapi.FieldMelodyStrength,
+		agentapi.FieldCadenceStrength, agentapi.FieldSourceLanguage,
+		agentapi.FieldCloneStrength, agentapi.FieldKeyterms, agentapi.FieldVisualGuidance, agentapi.FieldAudioGuidance,
 		agentapi.FieldHDR, agentapi.FieldFPS, agentapi.FieldCameraMotion, agentapi.FieldEnableThinking,
-		agentapi.FieldAutoFix, agentapi.FieldDraft, agentapi.FieldCodec, agentapi.FieldBitrateMode,
+		agentapi.FieldAutoFix, agentapi.FieldCodec, agentapi.FieldBitrateMode,
 		agentapi.FieldKeepAudio, agentapi.FieldEditPrecision, agentapi.FieldEffectStrength, agentapi.FieldSystemPrompt,
-		agentapi.FieldArtStyle, agentapi.FieldReturnLastFrame, agentapi.FieldWatermark,
-		agentapi.FieldEnableTextRecognition, agentapi.FieldPromptExpansion, agentapi.FieldMultiClip,
-		agentapi.FieldShotType, agentapi.FieldExtendOutput, agentapi.FieldSteps, agentapi.FieldImageCreativity,
+		agentapi.FieldArtStyle, agentapi.FieldMultiClip,
+		agentapi.FieldExtendOutput, agentapi.FieldSteps, agentapi.FieldImageCreativity,
 		agentapi.FieldShapeStacking, agentapi.FieldPreserveAlpha, agentapi.FieldInputSharpness, agentapi.FieldMaxLayers,
 		agentapi.FieldEnhanceModel, agentapi.FieldFaceEnhancement, agentapi.FieldSubjectDetection,
 		agentapi.FieldPitch, agentapi.FieldVolume, agentapi.FieldExpressiveness,
@@ -828,10 +829,6 @@ func TestElevenLabsImageVideoGating(t *testing.T) {
 			h.decode("models/google/veo-3.1", tc.signedIn, &veo)
 			if hasSource(veo.Pay, agentapi.PayElevenLabs) != tc.wantGate {
 				t.Errorf("veo pay sources has elevenlabs = %v, want %v: %+v", hasSource(veo.Pay, agentapi.PayElevenLabs), tc.wantGate, veo.Pay)
-			}
-			hasEnhance := slices.ContainsFunc(veo.Fields, func(f agentapi.CardField) bool { return f.Name == agentapi.FieldEnhancePrompt })
-			if hasEnhance != tc.wantGate {
-				t.Errorf("veo fields has enhance_prompt = %v, want %v", hasEnhance, tc.wantGate)
 			}
 		})
 	}

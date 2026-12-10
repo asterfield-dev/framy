@@ -1,6 +1,45 @@
 {
  "data": [
   {
+   "id": "black-forest-labs/flux-3-1-video",
+   "architecture": {
+    "input_modalities": [
+     "text",
+     "image",
+     "video",
+     "audio"
+    ],
+    "output_modalities": [
+     "video"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "qwen/qwen-audio-3.1-tts-next",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ],
+    "output_modalities": [
+     "speech"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "assemblyai/assemblyai-tts-1-1",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ],
+    "output_modalities": [
+     "speech"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
    "id": "recraft/recraft-v2",
    "architecture": {
     "input_modalities": [
@@ -297,6 +336,23 @@
     "output_modalities": [
      "video"
     ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "google/gemini-nano-banana-3",
+   "architecture": {
+    "modality": "text+image->text+image",
+    "input_modalities": [
+     "image",
+     "text"
+    ],
+    "output_modalities": [
+     "image",
+     "text"
+    ],
+    "tokenizer": "Gemini",
+    "instruct_type": null
    },
    "expiration_date": null
   },

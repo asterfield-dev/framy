@@ -1799,7 +1799,7 @@ func TestBrowserVideoSettings(t *testing.T) {
 	document.querySelector("#files .thumb .rm")?.click();
 	await wait(700);
 	await press("done", () => sent.length > 0);
-	await pick("Wan", "3.0");
+	await pick("Wan 3.0", "3.0");
 	const wan = rows();
 	fast(true);
 	await wait(400);
@@ -1810,7 +1810,7 @@ func TestBrowserVideoSettings(t *testing.T) {
 	return { seedance, wan, sent, dets, hints };`)
 	// Seedance refuses real people in files, and its card says so before the run.
 	if dets, _ := s["dets"].(map[string]any); !strings.Contains(fmt.Sprint(dets["Seedance"]), "Real people in filesNot accepted") ||
-		strings.Contains(fmt.Sprint(dets["Wan"]), "people in files") {
+		strings.Contains(fmt.Sprint(dets["Wan 3.0"]), "people in files") {
 		t.Errorf("people in files: %v", dets)
 	}
 	if hints := fmt.Sprint(s["hints"]); hints != "[Does not take real people in photos or clips.]" {

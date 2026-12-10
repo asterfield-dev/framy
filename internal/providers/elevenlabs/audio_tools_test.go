@@ -70,6 +70,58 @@ func TestVoiceChangerWithAStoredVoiceAndTheEnglishModel(t *testing.T) {
 	}
 }
 
+// Voice Changer v2 is what ElevenLabs runs when no model is named, so the
+// model is always named, and its controls go only where they were moved off
+// ElevenLabs' defaults.
+func TestVoiceChangerV2(t *testing.T) {
+	f := serve(t, func(seen) reply { return audioReply("sung") })
+	j := consent(jobOf(t, "eleven_voice_changer_v2", catalog.Speech, "", map[string]any{
+		"voice": "george", "voice_changer_mode": "singing", "pitch_shift_semitones": -5.0,
+	}, dataInput("audio/mpeg", []byte("clip"))))
+	if _, err := submit(t, f.provider(""), j); err != nil {
+		t.Fatal(err)
+	}
+	fields, _, _, _, _ := f.only(t).form(t)
+	if fields["model_id"][0] != "eleven_voice_changer_v2" || fields["voice_changer_mode"][0] != "singing" || fields["pitch_shift_semitones"][0] != "-5" {
+		t.Errorf("fields = %v", fields)
+	}
+
+	f = serve(t, func(seen) reply { return audioReply("spoken") })
+	j = consent(jobOf(t, "eleven_voice_changer_v2", catalog.Speech, "", map[string]any{
+		"voice": "george", "voice_changer_mode": "speech", "target_accent": "british", "accent_strength": 0.6,
+		"melody_strength": 0.0, "cadence_strength": 0.25,
+	}, dataInput("audio/mpeg", []byte("clip"))))
+	if _, err := submit(t, f.provider(""), j); err != nil {
+		t.Fatal(err)
+	}
+	fields, _, _, _, _ = f.only(t).form(t)
+	if fields["target_accent"][0] != "british" || fields["accent_strength"][0] != "0.6" || fields["cadence_strength"][0] != "0.25" {
+		t.Errorf("fields = %v", fields)
+	}
+	for _, name := range []string{"voice_changer_mode", "melody_strength", "pitch_shift_semitones", "voice_settings"} {
+		if _, ok := fields[name]; ok {
+			t.Errorf("%s was sent at its default: %v", name, fields)
+		}
+	}
+
+	clip := dataInput("audio/mpeg", []byte("clip"))
+	for name, settings := range map[string]map[string]any{
+		"pitch in speech":       {"voice_changer_mode": "speech", "pitch_shift_semitones": 3.0},
+		"cadence in singing":    {"voice_changer_mode": "singing", "cadence_strength": 0.5},
+		"accent in singing":     {"voice_changer_mode": "singing", "target_accent": "indian"},
+		"an unknown accent":     {"target_accent": "martian"},
+		"a voice setting of v1": {"stability": 0.5},
+	} {
+		if _, err := speechPlan(consent(jobOf(t, "eleven_voice_changer_v2", catalog.Speech, "", settings, clip))); err == nil {
+			t.Errorf("%s was taken", name)
+		}
+	}
+	// v1 has none of the controls.
+	if _, err := speechPlan(consent(jobOf(t, "eleven_multilingual_sts_v2", catalog.Speech, "", map[string]any{"voice_changer_mode": "singing"}, clip))); err == nil {
+		t.Error("v1 took a control of v2")
+	}
+}
+
 func TestVoiceChangerRefusals(t *testing.T) {
 	clip := dataInput("audio/mpeg", []byte("clip"))
 	for name, j := range map[string]jobs.Job{

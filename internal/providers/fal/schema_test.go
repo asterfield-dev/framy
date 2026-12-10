@@ -14,8 +14,10 @@ import (
 
 // endpointSchema is the input of one fal.ai endpoint as its OpenAPI schema
 // gave it on 7 December 2026, with the unit price fal's pricing API gave
-// the same day (testdata/schemas.json): the fields framy may send, their
-// types and values, and the ones a request must carry.
+// the same day (testdata/schemas.json; Krea 3, Qwen-Audio 3.1 TTS and Seed
+// Audio 1.5 Video Dubbing are of 8 December, Magi 2, FLUX 3.1 Video and
+// VEED Reframe of 10 December, their prices from their model pages): the fields framy may send, their types and values, and the ones a
+// request must carry.
 type endpointSchema struct {
 	UnitPrice float64                `json:"unit_price"`
 	Unit      string                 `json:"unit"`
@@ -156,6 +158,17 @@ func TestTheTableIsFalsSchemaAndPrice(t *testing.T) {
 			}
 			if sc.UnitPrice != ms.UnitPrice {
 				t.Errorf("%s (%s): %s costs %v a unit, fal's pricing API said %v", id, m, ms.Endpoint, ms.UnitPrice, sc.UnitPrice)
+			}
+		}
+		for endpoint, price := range s.ExtraPrices {
+			table[endpoint] = true
+			sc, ok := all[endpoint]
+			if !ok {
+				t.Errorf("%s (extra): %s has no schema", id, endpoint)
+				continue
+			}
+			if sc.UnitPrice != price {
+				t.Errorf("%s (extra): %s costs %v a unit, fal's pricing API said %v", id, endpoint, price, sc.UnitPrice)
 			}
 		}
 	}

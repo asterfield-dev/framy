@@ -1,6 +1,315 @@
 {
  "data": [
   {
+   "id": "qwen/qwen-audio-3.1-tts-next",
+   "name": "Qwen: Qwen-Audio-3.1-TTS Next",
+   "description": "Qwen-Audio-3.1-TTS Next is a prompt-driven text-to-speech model from Alibaba's Qwen team. Instead of choosing from a fixed voice catalog, you describe the speaker, tone, and delivery in the input text...",
+   "created": 1796672504,
+   "input_modalities": [
+    {
+     "type": "text"
+    }
+   ],
+   "output_modalities": [
+    {
+     "type": "speech",
+     "supported_parameters": {
+      "voice": {
+       "type": "unknown"
+      },
+      "response_format": {
+       "type": "enum",
+       "values": [
+        "mp3",
+        "pcm",
+        "wav"
+       ]
+      },
+      "speed": {
+       "type": "range",
+       "min": 0.5,
+       "max": 2
+      },
+      "stream_format": {
+       "type": "enum",
+       "values": [
+        "audio"
+       ]
+      }
+     }
+    }
+   ],
+   "endpoints": [
+    {
+     "provider_name": "Alibaba Cloud Int.",
+     "provider_slug": "alibaba",
+     "input_modalities": [
+      {
+       "type": "text"
+      }
+     ],
+     "output_modalities": [
+      {
+       "type": "speech",
+       "supported_parameters": {
+        "voice": {
+         "type": "unknown"
+        },
+        "response_format": {
+         "type": "enum",
+         "values": [
+          "mp3",
+          "pcm",
+          "wav"
+         ]
+        },
+        "speed": {
+         "type": "range",
+         "min": 0.5,
+         "max": 2
+        },
+        "stream_format": {
+         "type": "enum",
+         "values": [
+          "audio"
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "assemblyai/assemblyai-tts-1-1",
+   "name": "AssemblyAI: TTS 1.1",
+   "description": "AssemblyAI TTS 1.1 is AssemblyAI's text-to-speech model with improved prosody and naturalness over TTS 1. It supports 25 languages with cross-lingual synthesis (any voice can speak any supported language) and...",
+   "created": 1796667942,
+   "input_modalities": [
+    {
+     "type": "text"
+    }
+   ],
+   "output_modalities": [
+    {
+     "type": "speech",
+     "supported_parameters": {
+      "voice": {
+       "type": "enum",
+       "values": [
+        "aai-antonioluis",
+        "aai-audrey",
+        "aai-carrie",
+        "aai-constanza",
+        "aai-corne",
+        "aai-donatien",
+        "aai-dua",
+        "aai-egemen",
+        "aai-ernest",
+        "aai-espen",
+        "aai-ewald",
+        "aai-giada",
+        "aai-gunther",
+        "aai-hailey",
+        "aai-heitung",
+        "aai-hongbin",
+        "aai-hyerim",
+        "aai-ina",
+        "aai-javierfernando",
+        "aai-jorg",
+        "aai-kanon",
+        "aai-kliment",
+        "aai-kyla",
+        "aai-magdalena",
+        "aai-malvina",
+        "aai-marlize",
+        "aai-mauritz",
+        "aai-nancy",
+        "aai-nelson",
+        "aai-oriol",
+        "aai-orla",
+        "aai-oz",
+        "aai-peter",
+        "aai-sara",
+        "aai-shubham",
+        "aai-soile",
+        "aai-steven",
+        "aai-titus",
+        "aai-troy",
+        "aai-tuan",
+        "aai-yasser"
+       ]
+      },
+      "response_format": {
+       "type": "enum",
+       "values": [
+        "mp3",
+        "pcm"
+       ]
+      },
+      "stream_format": {
+       "type": "enum",
+       "values": [
+        "audio"
+       ]
+      }
+     }
+    }
+   ],
+   "endpoints": [
+    {
+     "provider_name": "AssemblyAI",
+     "provider_slug": "assemblyai/eu-north-1",
+     "input_modalities": [
+      {
+       "type": "text"
+      }
+     ],
+     "output_modalities": [
+      {
+       "type": "speech",
+       "supported_parameters": {
+        "voice": {
+         "type": "enum",
+         "values": [
+          "aai-antonioluis",
+          "aai-audrey",
+          "aai-carrie",
+          "aai-constanza",
+          "aai-corne",
+          "aai-donatien",
+          "aai-dua",
+          "aai-egemen",
+          "aai-ernest",
+          "aai-espen",
+          "aai-ewald",
+          "aai-giada",
+          "aai-gunther",
+          "aai-hailey",
+          "aai-heitung",
+          "aai-hongbin",
+          "aai-hyerim",
+          "aai-ina",
+          "aai-javierfernando",
+          "aai-jorg",
+          "aai-kanon",
+          "aai-kliment",
+          "aai-kyla",
+          "aai-magdalena",
+          "aai-malvina",
+          "aai-marlize",
+          "aai-mauritz",
+          "aai-nancy",
+          "aai-nelson",
+          "aai-oriol",
+          "aai-orla",
+          "aai-oz",
+          "aai-peter",
+          "aai-sara",
+          "aai-shubham",
+          "aai-soile",
+          "aai-steven",
+          "aai-titus",
+          "aai-troy",
+          "aai-tuan",
+          "aai-yasser"
+         ]
+        },
+        "response_format": {
+         "type": "enum",
+         "values": [
+          "mp3",
+          "pcm"
+         ]
+        },
+        "stream_format": {
+         "type": "enum",
+         "values": [
+          "audio"
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "provider_name": "AssemblyAI",
+     "provider_slug": "assemblyai",
+     "input_modalities": [
+      {
+       "type": "text"
+      }
+     ],
+     "output_modalities": [
+      {
+       "type": "speech",
+       "supported_parameters": {
+        "voice": {
+         "type": "enum",
+         "values": [
+          "aai-antonioluis",
+          "aai-audrey",
+          "aai-carrie",
+          "aai-constanza",
+          "aai-corne",
+          "aai-donatien",
+          "aai-dua",
+          "aai-egemen",
+          "aai-ernest",
+          "aai-espen",
+          "aai-ewald",
+          "aai-giada",
+          "aai-gunther",
+          "aai-hailey",
+          "aai-heitung",
+          "aai-hongbin",
+          "aai-hyerim",
+          "aai-ina",
+          "aai-javierfernando",
+          "aai-jorg",
+          "aai-kanon",
+          "aai-kliment",
+          "aai-kyla",
+          "aai-magdalena",
+          "aai-malvina",
+          "aai-marlize",
+          "aai-mauritz",
+          "aai-nancy",
+          "aai-nelson",
+          "aai-oriol",
+          "aai-orla",
+          "aai-oz",
+          "aai-peter",
+          "aai-sara",
+          "aai-shubham",
+          "aai-soile",
+          "aai-steven",
+          "aai-titus",
+          "aai-troy",
+          "aai-tuan",
+          "aai-yasser"
+         ]
+        },
+        "response_format": {
+         "type": "enum",
+         "values": [
+          "mp3",
+          "pcm"
+         ]
+        },
+        "stream_format": {
+         "type": "enum",
+         "values": [
+          "audio"
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "bytedance-seed/seed-tts-3-0",
    "name": "ByteDance Seed: Seed-TTS 3.0",
    "description": "Seed-TTS 3.0 is ByteDance Seed's streaming text-to-speech model. It generates natural speech from plain text with support for inline audio tags, delivery instructions, and speed control across MP3, PCM, and...",

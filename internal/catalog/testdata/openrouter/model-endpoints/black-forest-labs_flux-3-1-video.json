@@ -1,0 +1,60 @@
+{
+ "data": {
+  "id": "black-forest-labs/flux-3-1-video",
+  "name": "Black Forest Labs: FLUX 3.1 Video",
+  "created": 1796831825,
+  "description": "FLUX 3.1 Video is Black Forest Labs' video generation model. It supports text-to-video, image-to-video from a first frame, and multimodal generation from up to 8 mixed image, video and audio...",
+  "architecture": {
+   "tokenizer": "Media",
+   "instruct_type": null,
+   "modality": "text+image+audio+video->video",
+   "input_modalities": [
+    "text",
+    "image",
+    "video",
+    "audio"
+   ],
+   "output_modalities": [
+    "video"
+   ]
+  },
+  "endpoints": [
+   {
+    "name": "Black Forest Labs | black-forest-labs/flux-3-1-video-20261209",
+    "model_id": "black-forest-labs/flux-3-1-video",
+    "model_name": "Black Forest Labs: FLUX 3.1 Video",
+    "context_length": 0,
+    "pricing": {
+     "prompt": "0",
+     "completion": "0",
+     "discount": 0.5
+    },
+    "provider_name": "Black Forest Labs",
+    "tag": "black-forest-labs",
+    "service_tier": null,
+    "quantization": "unknown",
+    "max_completion_tokens": 0,
+    "max_prompt_tokens": null,
+    "supported_parameters": [],
+    "supports_tool_choice": {
+     "none": true,
+     "auto": true,
+     "required": true,
+     "function": true
+    },
+    "status": 0,
+    "uptime_last_30m": null,
+    "uptime_last_5m": null,
+    "uptime_last_1d": 100,
+    "supports_implicit_caching": false,
+    "native_tools": {},
+    "supports_voice_cloning": false,
+    "supports_multiple_audio_references": false,
+    "supports_image_reference": false,
+    "supports_diarization": false,
+    "latency_last_30m": null,
+    "throughput_last_30m": null
+   }
+  ]
+ }
+}

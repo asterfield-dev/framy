@@ -367,6 +367,18 @@ func (q *Queue) poll(ctx context.Context, p Provider, j Job) error {
 		if late {
 			return q.end(ctx, j.ID, ending{status: Expired, class: Timeout, msg: "the provider did not finish within an hour"})
 		}
+		if out.Progress != nil && (out.Progress.Stage != "" || out.Progress.Percent != nil) {
+			var stage *string
+			if out.Progress.Stage != "" {
+				s := out.Progress.Stage
+				stage = &s
+			}
+			// Best effort: the job is still running and polled again shortly.
+			_, _ = q.pool.Exec(ctx, `
+				UPDATE job SET stage=$2, progress=$3, updated_at=now()
+				WHERE id=$1 AND status='running' AND (stage IS DISTINCT FROM $2 OR progress IS DISTINCT FROM $3)`,
+				j.ID, stage, out.Progress.Percent)
+		}
 		return river.JobSnooze(q.cfg.PollEvery)
 	}
 	return q.settle(ctx, j, out)
@@ -673,9 +685,10 @@ func detachFor(ctx context.Context, d time.Duration) (context.Context, context.C
 
 // keepLimit is how long copying a run's results to R2 may take: a video's
 // three minutes, and for pictures settleWrites and keepPerMiB for each MiB
-// of them, up to imageKeep, so that four 4K pictures over a home line are
-// not cut short and a small one that cannot be kept fails soon. A picture
-// that comes as a link is of a size not known before it is fetched.
+// of them, up to imageKeep, so that four 4K pictures or an 8K one over a
+// home line are not cut short and a small one that cannot be kept fails
+// soon. A picture that comes as a link is of a size not known before it is
+// fetched.
 func keepLimit(j Job, results []Result) time.Duration {
 	if j.Kind == catalog.Video {
 		return videoKeep

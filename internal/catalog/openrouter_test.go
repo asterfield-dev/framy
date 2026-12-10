@@ -21,7 +21,8 @@ import (
 // of each just the fields framy reads, the endpoints of every image model,
 // and /models/{id}/endpoints for every video model and for the free
 // variant. The speech listing (speech.json), and /models/{id}/endpoints of
-// every voice model and of the two free voice ids, are of 2 December.
+// every voice model and of the two free voice ids, are of 2 December. The
+// entries and endpoints of google/gemini-nano-banana-3 are of 8 December.
 const fixtures = "testdata/openrouter"
 
 // fixtureServer serves the fixtures; override replaces a path's answer.
@@ -111,8 +112,8 @@ func TestFetchReadsEveryCatalog(t *testing.T) {
 	for _, of := range up.Offers {
 		kinds[of.Kind]++
 	}
-	if kinds[Image] != 68 || kinds[Video] != 30 || kinds[Speech] != 44 {
-		t.Fatalf("offers by kind = %v, want 68 images, 30 videos and 44 voices", kinds)
+	if kinds[Image] != 69 || kinds[Video] != 31 || kinds[Speech] != 46 {
+		t.Fatalf("offers by kind = %v, want 69 images, 31 videos and 46 voices", kinds)
 	}
 
 	// Two upstreams since November 2026, and only AI Studio takes
@@ -272,8 +273,8 @@ func TestFetchKeepsAModelWhoseEntryDoesNotDecode(t *testing.T) {
 					t.Fatal("an offer that did not decode was passed on")
 				}
 			}
-			if len(up.Offers) != 141 {
-				t.Errorf("%d offers, want the other 141", len(up.Offers))
+			if len(up.Offers) != 145 {
+				t.Errorf("%d offers, want the other 145", len(up.Offers))
 			}
 		})
 	}
@@ -288,7 +289,7 @@ func TestFetchSkipsAnEntryWithNoID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(up.Partial) != 0 || len(up.Unreadable) != 1 || !strings.Contains(up.Unreadable[0], "entry 30") {
+	if len(up.Partial) != 0 || len(up.Unreadable) != 1 || !strings.Contains(up.Unreadable[0], "entry 31") {
 		t.Fatalf("partial %v, unreadable %q", up.Partial, up.Unreadable)
 	}
 }
@@ -303,7 +304,7 @@ func TestFetchFailsWhenMostEntriesDoNotDecode(t *testing.T) {
 			}
 			return entries
 		})})
-	if _, err := source(srv).Fetch(context.Background()); err == nil || !strings.Contains(err.Error(), "30 of 30 entries") {
+	if _, err := source(srv).Fetch(context.Background()); err == nil || !strings.Contains(err.Error(), "31 of 31 entries") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -417,9 +418,10 @@ func TestFetchReadsDiscounts(t *testing.T) {
 	if len(up.NoDiscount) != len(up.Offers)-read+1 {
 		t.Fatalf("%d offers unread, want %d", len(up.NoDiscount), len(up.Offers)-read+1)
 	}
-	// Discounts of 1 December 2026: HeyGen 50%, Wan 3.0 Prime 30%. A
+	// Discounts of 1 December 2026: HeyGen 50%, Wan 3.0 Prime 30%; FLUX
+	// 3.1 Video 50% (10 December 2026). A
 	// voice's rate has its discount in it already (TestFetchReadsTheVoices).
-	discounted := map[string]bool{"openrouter:heygen/heygen-video-1": true, "openrouter:google/gemini-3.1-flash-image": true, "openrouter:alibaba/wan-3.0-prime": true}
+	discounted := map[string]bool{"openrouter:heygen/heygen-video-1": true, "openrouter:google/gemini-3.1-flash-image": true, "openrouter:alibaba/wan-3.0-prime": true, "openrouter:black-forest-labs/flux-3-1-video": true}
 	for _, of := range up.Offers {
 		for _, r := range of.Routes {
 			if r.Discount != 0 && !discounted[of.ID] {
@@ -504,5 +506,116 @@ func TestAFreeVariantTakesOneImageFromWords(t *testing.T) {
 	of.Routes[1].Free.Inputs = []string{"image"}
 	if _, ok := of.FreeRoute(day, 3, 1); !ok {
 		t.Error("a variant that takes photos refuses three")
+	}
+}
+
+func TestSpeechParamsLeaveOutWhatFramyNeverSends(t *testing.T) {
+	got := speechParams(nil, []orSpeechModality{{Type: "speech", SupportedParameters: map[string]Param{
+		"voice":                   {Type: "unknown"},
+		"separate_tracks":         {Type: Boolean},
+		"stream_format":           {Type: Enum, Values: []any{"sse"}},
+		"timestamp_granularities": {Type: "unknown"},
+	}}})
+	if names := slices.Sorted(maps.Keys(got)); !slices.Equal(names, []string{"voice"}) {
+		t.Errorf("speech settings = %v, want the voice alone", names)
+	}
+}
+
+// A text input that takes turns (Gemini TTS, Fish other than S1, as of
+// 8 December 2026) gives the model and each such route a second voice, with
+// the voices of the first; one that does not, none.
+func TestATextOfTurnsTakesASecondVoice(t *testing.T) {
+	up, err := source(fixtureServer(t, nil)).Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	gemini := offerByID(t, up.Offers, "openrouter:google/gemini-3.8-flash-tts")
+	second, ok := gemini.Params[SecondVoiceParam]
+	if !ok || second.Type != Enum || !slices.Equal(second.Values, gemini.Params[VoiceParam].Values) || second.Required {
+		t.Errorf("Gemini's second voice = %+v, want the voices of the first, not required", second)
+	}
+	for _, r := range gemini.Routes {
+		if _, ok := r.Params[SecondVoiceParam]; !ok {
+			t.Errorf("route %s takes no second voice", r.Provider)
+		}
+	}
+	if fish := offerByID(t, up.Offers, "openrouter:fish-audio/s2.1-pro"); fish.Params[SecondVoiceParam].Type != Text {
+		t.Errorf("S2.1 Pro's second voice = %+v, want a text, as its voice", fish.Params[SecondVoiceParam])
+	}
+	if _, ok := offerByID(t, up.Offers, "openrouter:fish-audio/s1").Params[SecondVoiceParam]; ok {
+		t.Error("S1, whose text takes no turns, has a second voice")
+	}
+}
+
+// supported_tasks becomes the task setting, and required_input_modalities
+// joins the kinds of input a video model takes (OpenRouter's video models,
+// 8 December 2026).
+func TestAVideoModelsTasksAndRequiredInputs(t *testing.T) {
+	var listing struct {
+		Data []map[string]any `json:"data"`
+	}
+	raw, err := os.ReadFile(filepath.Join(fixtures, "videos.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &listing); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range listing.Data {
+		switch m["id"] {
+		case "x-ai/grok-imagine-video":
+			m["supported_tasks"] = []string{"generate", "edit", "extend"}
+			m["required_input_modalities"] = []string{}
+		case "black-forest-labs/flux-video-edit":
+			m["supported_tasks"] = []string{"edit"}
+			m["required_input_modalities"] = []string{"text", "video"}
+		case "google/veo-3.1":
+			m["supported_tasks"] = nil
+		}
+	}
+	videos, err := json.Marshal(listing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// /models leaving the video out, which the video listing still requires.
+	var models struct {
+		Data []map[string]any `json:"data"`
+	}
+	if raw, err = os.ReadFile(filepath.Join(fixtures, "models.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &models); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range models.Data {
+		if m["id"] == "black-forest-labs/flux-video-edit" {
+			m["architecture"].(map[string]any)["input_modalities"] = []string{"text"}
+		}
+	}
+	modelsJSON, err := json.Marshal(models)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := fixtureServer(t, map[string]http.HandlerFunc{
+		"/api/v1/videos/models": func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(videos) },
+		"/api/v1/models":        func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(modelsJSON) },
+	})
+	up, err := source(srv).Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	grok := offerByID(t, up.Offers, "openrouter:x-ai/grok-imagine-video")
+	if p := grok.Params["task"]; p.Type != Enum || !slices.Equal(p.Values, []any{"generate", "edit", "extend"}) || p.Default != nil {
+		t.Errorf("Grok's task = %+v, want the three tasks with no default", p)
+	}
+	edit := offerByID(t, up.Offers, "openrouter:black-forest-labs/flux-video-edit")
+	if p := edit.Params["task"]; !slices.Equal(p.Values, []any{"edit"}) {
+		t.Errorf("FLUX Video Edit's task = %+v, want edit alone", p)
+	}
+	if !slices.Equal(edit.InputModalities, []string{"text", "video"}) {
+		t.Errorf("FLUX Video Edit takes %v, and needs text and a video", edit.InputModalities)
+	}
+	if _, ok := offerByID(t, up.Offers, "openrouter:google/veo-3.1").Params["task"]; ok {
+		t.Error("Veo 3.1, which only generates, has a task")
 	}
 }

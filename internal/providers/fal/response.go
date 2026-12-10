@@ -44,7 +44,9 @@ type result struct {
 	AudioFile *file   `json:"audio_file"`
 	AudioURL  any     `json:"audio_url"`
 	Layers    []layer `json:"layers"`
-	LastFrame *file   `json:"last_frame"`
+	// SVG is the layered SVG of Nano Banana 3's SVG Layering, which comes
+	// beside a PNG preview framy leaves out.
+	SVG *file `json:"svg"`
 	// HasNSFW is fal's safety checker's word on each picture, where the
 	// model runs it: a flagged picture comes back black.
 	HasNSFW []bool `json:"has_nsfw_concepts"`
@@ -79,6 +81,9 @@ func outcomeOf(data []byte, spec offerSpec, kind catalog.Kind) jobs.Outcome {
 		if r.Image != nil {
 			files = append(files, *r.Image)
 		}
+		if r.SVG != nil {
+			files = append(files, *r.SVG)
+		}
 		// A layered picture is its base picture and its layers; layers alone
 		// are the result where nothing else came.
 		if spec.IncludeLayers || len(files) == 0 && hidden == 0 {
@@ -111,20 +116,20 @@ func outcomeOf(data []byte, spec offerSpec, kind catalog.Kind) jobs.Outcome {
 	}
 	var o jobs.Outcome
 	var lost []error
+	seenURL := map[string]bool{}
 	for i, f := range files {
+		if u := strings.TrimSpace(f.URL); u != "" {
+			if seenURL[u] {
+				continue
+			}
+			seenURL[u] = true
+		}
 		res, err := resultOf(f, want)
 		if err != nil {
 			lost = append(lost, fmt.Errorf("file %d: %w", i+1, err))
 			continue
 		}
 		o.Results = append(o.Results, res)
-	}
-	if out == outVideo && spec.IncludeLastFrame && r.LastFrame != nil {
-		if res, err := resultOf(*r.LastFrame, "image"); err == nil {
-			o.Results = append(o.Results, res)
-		} else {
-			lost = append(lost, fmt.Errorf("last frame: %w", err))
-		}
 	}
 	if hidden > 0 {
 		lost = append(lost, fmt.Errorf("fal.ai's safety checker blacked out %d of the pictures", hidden))
@@ -172,7 +177,7 @@ func contentType(given, linkPath, want string) string {
 }
 
 var byExtension = map[string]string{
-	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
+	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".svg": "image/svg+xml",
 	".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime",
 	".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".flac": "audio/flac", ".m4a": "audio/mp4",
 }

@@ -182,8 +182,9 @@ func FreeRoute(of catalog.Offer, req Request) (catalog.Route, bool) {
 		if req.Video != nil || len(req.Clips) > 0 {
 			return catalog.Route{}, false
 		}
+		voice, _ := req.Settings["voice"].(string)
 		for _, r := range of.Routes {
-			if r.Free.Live(now) && (req.Sounds == 0 || slices.Contains(r.Free.Inputs, "audio")) && (len(req.Images) == 0 || slices.Contains(r.Free.Inputs, "image")) {
+			if r.Free.Live(now) && r.Free.TakesVoice(voice) && (req.Sounds == 0 || slices.Contains(r.Free.Inputs, "audio")) && (len(req.Images) == 0 || slices.Contains(r.Free.Inputs, "image")) {
 				return r, true
 			}
 		}

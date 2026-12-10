@@ -4,7 +4,6 @@
   "kind": "image",
   "name": "Nano Banana 2.1",
   "maker": "Google",
-  "note": "Cheaper than Nano Banana Pro, up to 4K",
   "price": {
     "kind": "about",
     "usd": 0.033624,
@@ -13,7 +12,7 @@
     "label": "about $0.034"
   },
   "free": false,
-  "suggested": true,
+  "outdated_by": "google/gemini-nano-banana-3",
   "card_version": "8aa472bbc798ea46",
   "description": "Nano Banana 2.1 (Gemini Nano Banana 2.1) is Google's image generation and editing model on the Flash tier, succeeding Nano Banana 2 and Nano Banana Pro.",
   "pay": [
@@ -80,7 +79,130 @@
         "auto"
       ],
       "default": "1:1",
-      "default_from": "input"
+      "default_from": "input",
+      "pricing": true,
+      "prices": {
+        "16:9": {
+          "kind": "about",
+          "usd": 0.033624,
+          "max_usd": 0.033624,
+          "shown": 0.033624,
+          "label": "about $0.034",
+          "offer": "gemini:gemini-nano-banana-2.1"
+        },
+        "1:1": {
+          "kind": "about",
+          "usd": 0.033624,
+          "max_usd": 0.033624,
+          "shown": 0.033624,
+          "label": "about $0.034",
+          "offer": "gemini:gemini-nano-banana-2.1"
+        },
+        "1:4": {
+          "kind": "about",
+          "usd": 0.033624,
+          "max_usd": 0.033624,
+          "shown": 0.033624,
+          "label": "about $0.034",
+          "offer": "gemini:gemini-nano-banana-2.1"
+        },
+        "1:8": {
+          "kind": "about",
+          "usd": 0.033624,
+          "max_usd": 0.033624,
+          "shown": 0.033624,
+          "label": "about $0.034",
+          "offer": "gemini:gemini-nano-banana-2.1"
+        },
+        "21:9": {
+          "kind": "about",
+          "usd": 0.033624,
+          "max_usd": 0.033624,
+          "shown": 0.033624,
+          "label": "about $0.034",
+          "offer": "gemini:gemini-nano-banana-2.1"
+        },
+        "2:3": {
+          "kind": "about",
+          "usd": 0.033624,
+          "max_usd": 0.033624,
+          "shown": 0.033624,
+          "label": "about $0.034",
+          "offer": "gemini:gemini-nano-banana-2.1"
+        },
+        "3:2": {
+          "kind": "about",
+          "usd": 0.033624,
+          "max_usd": 0.033624,
+          "shown": 0.033624,
+          "label": "about $0.034",
+          "offer": "gemini:gemini-nano-banana-2.1"
+        },
+        "3:4": {
+          "kind": "about",
+          "usd": 0.033624,
+          "max_usd": 0.033624,
+          "shown": 0.033624,
+          "label": "about $0.034",
+          "offer": "gemini:gemini-nano-banana-2.1"
+        },
+        "4:1": {
+          "kind": "about",
+          "usd": 0.033624,
+          "max_usd": 0.033624,
+          "shown": 0.033624,
+          "label": "about $0.034",
+          "offer": "gemini:gemini-nano-banana-2.1"
+        },
+        "4:3": {
+          "kind": "about",
+          "usd": 0.033624,
+          "max_usd": 0.033624,
+          "shown": 0.033624,
+          "label": "about $0.034",
+          "offer": "gemini:gemini-nano-banana-2.1"
+        },
+        "4:5": {
+          "kind": "about",
+          "usd": 0.033624,
+          "max_usd": 0.033624,
+          "shown": 0.033624,
+          "label": "about $0.034",
+          "offer": "gemini:gemini-nano-banana-2.1"
+        },
+        "5:4": {
+          "kind": "about",
+          "usd": 0.033624,
+          "max_usd": 0.033624,
+          "shown": 0.033624,
+          "label": "about $0.034",
+          "offer": "gemini:gemini-nano-banana-2.1"
+        },
+        "8:1": {
+          "kind": "about",
+          "usd": 0.033624,
+          "max_usd": 0.033624,
+          "shown": 0.033624,
+          "label": "about $0.034",
+          "offer": "gemini:gemini-nano-banana-2.1"
+        },
+        "9:16": {
+          "kind": "about",
+          "usd": 0.033624,
+          "max_usd": 0.033624,
+          "shown": 0.033624,
+          "label": "about $0.034",
+          "offer": "gemini:gemini-nano-banana-2.1"
+        },
+        "auto": {
+          "kind": "about",
+          "usd": 0.039557504,
+          "max_usd": 0.039557504,
+          "shown": 0.039557504,
+          "label": "about $0.04",
+          "offer": "fal:google/nano-banana-2.1"
+        }
+      }
     },
     {
       "name": "res",
@@ -232,6 +354,33 @@
         "webp"
       ],
       "default_from": "provider",
+      "pricing": true,
+      "prices": {
+        "jpeg": {
+          "kind": "about",
+          "usd": 0.033624,
+          "max_usd": 0.033624,
+          "shown": 0.033624,
+          "label": "about $0.034",
+          "offer": "gemini:gemini-nano-banana-2.1"
+        },
+        "png": {
+          "kind": "about",
+          "usd": 0.033624,
+          "max_usd": 0.033624,
+          "shown": 0.033624,
+          "label": "about $0.034",
+          "offer": "gemini:gemini-nano-banana-2.1"
+        },
+        "webp": {
+          "kind": "about",
+          "usd": 0.039557504,
+          "max_usd": 0.039557504,
+          "shown": 0.039557504,
+          "label": "about $0.04",
+          "offer": "fal:google/nano-banana-2.1"
+        }
+      },
       "sources": [
         "gemini",
         "fal"

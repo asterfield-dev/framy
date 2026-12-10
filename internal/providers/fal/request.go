@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/jobs"
@@ -93,8 +94,8 @@ type offerSpec struct {
 	// Where the files go. ImageField takes the pictures of a picture model;
 	// a single-link field takes the first and MoreImagesField the rest.
 	// StartFrameField and EndFrameField take the frames of an I2V run.
-	// VideoField takes the clip of a V2V or Extend run, or the clip a
-	// picture model reads. AudioField takes the sound a video is made to
+	// VideoField takes the clip of a V2V or Extend run, the clip a picture
+	// model reads, or the clip a voice is performed to, which it then needs. AudioField takes the sound a video is made to
 	// (LipSync). RefImageField, RefVideoField and RefAudioField take the
 	// references: of a Ref2V run, beside the clip of a V2V or Extend run,
 	// and the picture and sound a voice reads with. "-" keeps the pictures
@@ -129,17 +130,18 @@ type offerSpec struct {
 	ImageSize map[string]any
 	// Fixed are fields every run gets unless a setting gave one.
 	Fixed map[string]any
+	// ExtraPrices holds fallback unit prices for alternate endpoints that
+	// Adjust routes to (such as FLUX 3.1 quality=low -> flux-3.1/fast).
+	ExtraPrices map[string]float64
 	// Adjust writes what a table cannot: a size from two settings,
 	// keyframes, a pair of settings the endpoint refuses.
 	Adjust func(r *request) error
 
 	// Output is what the result holds; the job's kind when empty.
 	// IncludeLayers takes the layers of a picture split into layers
-	// (layers[].url) beside it; IncludeLastFrame the last frame of a video
-	// (last_frame.url) as a picture beside it.
-	Output           outputKind
-	IncludeLayers    bool
-	IncludeLastFrame bool
+	// (layers[].url) beside it.
+	Output        outputKind
+	IncludeLayers bool
 }
 
 // unitPrice is the price of a unit of an endpoint the spec lists.
@@ -148,6 +150,9 @@ func (s offerSpec) unitPrice(endpoint string) (float64, bool) {
 		if m.Endpoint == endpoint && m.UnitPrice > 0 {
 			return m.UnitPrice, true
 		}
+	}
+	if p := s.ExtraPrices[endpoint]; p > 0 {
+		return p, true
 	}
 	return 0, false
 }
@@ -165,7 +170,7 @@ const (
 // wholeSettings are settings fal reads as integers: a value with a
 // fraction is refused rather than rounded.
 var wholeSettings = map[string]bool{
-	"n": true, "seed": true, "pitch": true, "fps": true, "max_layers": true, "image_creativity": true,
+	"n": true, "duration": true, "seed": true, "pitch": true, "fps": true, "max_layers": true, "image_creativity": true,
 	"num_inference_steps": true, "frame_count": true, "frame_duration_ms": true, "output_compression": true,
 }
 
@@ -179,6 +184,7 @@ type call struct {
 type request struct {
 	of       catalog.Offer
 	mode     mode
+	endpoint string
 	settings map[string]any
 	body     map[string]any
 	// refImages are the links of the reference pictures, in order.
@@ -207,6 +213,11 @@ func requestFor(j jobs.Job) (call, error) {
 	}
 	if err := jobs.CheckVoice(j); err != nil {
 		return call{}, err
+	}
+	if j.Kind == catalog.Speech {
+		if limit := catalog.TextLimit(catalog.Model{Kind: catalog.Speech}, of); limit > 0 && utf8.RuneCountInString(j.Prompt) > limit {
+			return call{}, refused("%s takes a text of up to %d characters", of.ID, limit)
+		}
 	}
 	if j.Voice != nil {
 		return call{}, refused("fal.ai keeps no voices; %s speaks with its own or with a sound attached", of.ID)
@@ -249,16 +260,21 @@ func requestFor(j jobs.Job) (call, error) {
 			}
 		}
 	}
+	endpoint := ms.Endpoint
 	if spec.Adjust != nil {
-		r := &request{of: of, mode: m, settings: j.Settings, body: b.body, refImages: b.refImages}
+		r := &request{of: of, mode: m, endpoint: endpoint, settings: j.Settings, body: b.body, refImages: b.refImages}
 		if r.settings == nil {
 			r.settings = map[string]any{}
 		}
 		if err := spec.Adjust(r); err != nil {
 			return call{}, err
 		}
+		endpoint = r.endpoint
+		if !validEndpoint(endpoint) {
+			return call{}, &jobs.Error{Class: jobs.Internal, Err: fmt.Errorf("the endpoint of %s is not a fal.ai endpoint id", of.ID)}
+		}
 	}
-	return call{endpoint: ms.Endpoint, body: b.body}, nil
+	return call{endpoint: endpoint, body: b.body}, nil
 }
 
 var modeWords = map[mode]string{
@@ -326,8 +342,14 @@ func (b *builder) files(kind catalog.Kind, frames []string, inputs []jobs.Input,
 		}
 		return m, b.put(field, "pictures", images)
 	case catalog.Speech:
-		if len(frames)+len(videos) > 0 {
+		if len(frames) > 0 || len(videos) > 0 && s.VideoField == "" {
 			return "", refused("%s takes no pictures or clips as frames or videos", b.of.ID)
+		}
+		if s.VideoField != "" && len(videos) == 0 {
+			return "", refused("%s needs a clip to work on", b.of.ID)
+		}
+		if err := b.put(s.VideoField, "a clip", videos); err != nil {
+			return "", err
 		}
 		if err := b.put(s.RefAudioField, "a sound to read with", audios); err != nil {
 			return "", err
@@ -461,7 +483,21 @@ func (b *builder) settings(settings map[string]any) error {
 			continue
 		}
 		if err := listed(b.of, name, v, settings); err != nil {
-			return err
+			// Accept legacy Title Case voice names (e.g. HeyGen alpha.24 jobs)
+			// beside the lowercase catalog values.
+			if name == "voice" && s.Values["voice"] != nil {
+				if raw, ok := v.(string); ok {
+					if low := strings.ToLower(raw); low != raw {
+						if _, mapped := s.Values["voice"][low]; mapped && listed(b.of, name, low, settings) == nil {
+							v = low
+							err = nil
+						}
+					}
+				}
+			}
+			if err != nil {
+				return err
+			}
 		}
 		if text, ok := v.(string); ok && strings.TrimSpace(text) == "" {
 			// A blank text, as a system prompt left empty, is no setting.
@@ -639,6 +675,9 @@ func listed(of catalog.Offer, name string, v any, settings map[string]any) error
 		}
 		for _, allowed := range values {
 			if sameValue(allowed, v) {
+				if !catalog.Allows(of, name, v, settings) {
+					return refused("%s does not allow %s = %v with the other settings", of.ID, name, v)
+				}
 				return nil
 			}
 		}

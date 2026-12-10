@@ -241,7 +241,12 @@ type imageResponse struct {
 // OpenRouter's fee, and the provider bills the run itself; OpenRouter gives
 // that bill as cost_details.upstream_inference_cost. It documents that
 // field for BYOK runs only: outside BYOK it is null, 0 or the charge again,
-// so it is read only for a BYOK run.
+// so it is read only for a BYOK run. cost_details.server_tool_cost, what a
+// server tool such as web search or the image generation tool cost, is part
+// of cost already ("Server tool usage is included in the request's overall
+// usage.cost": the server tools guide, and the usage accounting guide says
+// the same of cost and cost_details, read 8 December 2026), so it is not
+// added again.
 type usage struct {
 	Cost        *float64 `json:"cost"`
 	BYOK        bool     `json:"is_byok"`

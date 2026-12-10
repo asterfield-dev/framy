@@ -162,7 +162,7 @@ fields:
     min: 0
     max: 2147483647
     meaning: A whole number that makes a run repeatable. Without one, every run is new.
-    params: [seed]
+    params: [seed, random_seed]
 
   # Google's Veo spells it in camel case, Kling and Wan in snake case.
   - name: avoid
@@ -176,8 +176,8 @@ fields:
     flag: --search
     kinds: [image]
     type: boolean
-    meaning: Ground the picture in Google web search. The result comes with Google's search suggestions.
-    params: [google_search]
+    meaning: Ground the picture in a web search. On a Google model it is Google Search, and the result comes with Google's search suggestions.
+    params: [google_search, web_grounding]
 
   - name: image_search
     flag: --image-search
@@ -342,6 +342,44 @@ fields:
     meaning: Clean background noise from the input audio before changing the voice.
     params: [remove_background_noise]
 
+  # Voice Changer v2's controls (ElevenLabs, as of 10 December 2026).
+  - name: voice_mode
+    flag: --voice-mode
+    kinds: [speech]
+    type: enum
+    values: [speech, singing]
+    meaning: "What the voice changer hears in the recording: speech, moved into the new voice's register, or singing, which keeps the sung key."
+    params: [voice_changer_mode]
+
+  - name: accent
+    flag: --accent
+    kinds: [speech]
+    type: enum
+    values: [none, american, british, australian, canadian, indian, nigerian, scottish, south_african]
+    meaning: An accent the changed voice takes instead of its own, at accent_strength, or none for the voice's own.
+    params: [target_accent]
+
+  - name: accent_strength
+    flag: --accent-strength
+    kinds: [speech]
+    type: range
+    meaning: How far the changed voice takes on the accent, from 0 (the speaker's own) to 1 (full).
+    params: [accent_strength]
+
+  - name: melody_strength
+    flag: --melody-strength
+    kinds: [speech]
+    type: range
+    meaning: Where the intonation of the changed voice comes from, from 0 (the speaker's) to 1 (the new voice's own).
+    params: [melody_strength]
+
+  - name: cadence_strength
+    flag: --cadence-strength
+    kinds: [speech]
+    type: range
+    meaning: How far the timing moves toward the new voice's pace and pauses, from 0 (the speaker's) to 1; it changes the length of the result.
+    params: [cadence_strength]
+
   - name: source_language
     flag: --source-language
     kinds: [speech]
@@ -364,13 +402,6 @@ fields:
     type: text
     meaning: Comma-separated names, brands or terms to bias dubbing transcription and translation toward.
     params: [keyterms]
-
-  - name: enhance_prompt
-    flag: --enhance-prompt
-    kinds: [image, video]
-    type: boolean
-    meaning: Let the provider expand the prompt for richer detail and motion.
-    params: [enhance_prompt]
 
   - name: visual_guidance
     flag: --visual-guidance
@@ -424,13 +455,6 @@ fields:
     meaning: Automatically rewrite prompts that fail content policy or validation checks.
     params: [auto_fix]
 
-  - name: draft
-    flag: --draft
-    kinds: [video]
-    type: boolean
-    meaning: Generate a fast 480p draft preview instead of full resolution.
-    params: [draft]
-
   - name: codec
     flag: --codec
     kinds: [video]
@@ -460,7 +484,9 @@ fields:
     type: enum
     values: [regular, high]
     meaning: "Edit fidelity mode: regular regenerates freely, high preserves unchanged source pixels."
-    params: [edit_precision]
+    params:
+      - edit_precision
+      - {param: regional_edit, values: {regular: false, high: true}}
 
   - name: effect_strength
     flag: --effect-strength
@@ -483,48 +509,12 @@ fields:
     meaning: Visual style preset applied to the generated image or video.
     params: [art_style]
 
-  - name: return_last_frame
-    flag: --return-last-frame
-    kinds: [video]
-    type: boolean
-    meaning: Also return the final frame of the generated video as an image.
-    params: [return_last_frame]
-
-  - name: watermark
-    flag: --watermark
-    kinds: [image]
-    type: boolean
-    meaning: Whether to include the provider's visible watermark on the image.
-    params: [watermark]
-
-  - name: enable_text_recognition
-    flag: --enable-text-recognition
-    kinds: [image]
-    type: boolean
-    meaning: Include rich-text OCR metadata on separated text layers.
-    params: [enable_text_recognition]
-
-  - name: prompt_expansion
-    flag: --prompt-expansion
-    kinds: [video]
-    type: enum
-    meaning: How much effort the model spends rewriting the prompt before generating video.
-    params: [prompt_expansion_mode]
-
   - name: multi_clip
     flag: --multi-clip
     kinds: [video]
     type: boolean
     meaning: Enable multi-clip generation with dynamic camera cuts.
     params: [multi_clip]
-
-  - name: shot_type
-    flag: --shot-type
-    kinds: [video]
-    type: enum
-    values: [customize, intelligent]
-    meaning: "Multi-shot structure mode: customize follows the prompt directly, intelligent plans shots automatically."
-    params: [shot_type]
 
   - name: extend_output
     flag: --extend-output
@@ -604,8 +594,8 @@ fields:
     kinds: [speech]
     type: integer
     unit: semitones
-    meaning: Voice pitch shift in semitones from -12 (one octave down) to 12 (one octave up).
-    params: [pitch]
+    meaning: Voice pitch shift in semitones, such as -12 for one octave down or 12 for one octave up; the model's card gives its range.
+    params: [pitch, pitch_shift_semitones]
 
   - name: volume
     flag: --volume
@@ -647,4 +637,6 @@ roles:
 
 # Parameters of shown offers that are mapped to nothing on purpose: the card
 # lists them under unmapped and the sync does not log them.
-unmapped: []
+unmapped:
+  - param: task
+    why: OpenRouter's video task (generate, edit, extend); framy sends it where a model takes one task, and edit and extend are to run as models of their own

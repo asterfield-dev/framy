@@ -104,11 +104,19 @@ type ttsSpec struct {
 
 var ttsModels = map[string]ttsSpec{
 	modelV4:       {rate: 0.00008, language: true, dialogue: true, tags: true, voiceSettings: []string{"stability", "similarity_boost"}},
-	modelV4Turbo:  {rate: 0.00004, language: true, dialogue: true, tags: true, voiceSettings: []string{"stability", "similarity_boost"}},
+	modelV4Turbo:  {rate: 0.00004, language: true, tags: true, voiceSettings: []string{"stability", "similarity_boost"}},
 	modelV3:       {rate: 0.00008, language: true, dialogue: true, tags: true, voiceSettings: []string{"stability"}},
 	modelFlashV25: {rate: 0.00004, language: true, voiceSettings: []string{"stability", "similarity_boost", "speed"}},
 	modelFlashV2:  {rate: 0.00004, voiceSettings: []string{"stability", "similarity_boost", "speed"}},
 	modelMultiV2:  {rate: 0.00008, voiceSettings: []string{"stability", "similarity_boost", "style", "use_speaker_boost", "speed"}},
+}
+
+// elevenLang maps BCP 47 language tags to the ISO 639-1 codes ElevenLabs expects.
+func elevenLang(code string) string {
+	if strings.EqualFold(code, "nb") {
+		return "no"
+	}
+	return code
 }
 
 // effectSettings are the settings that make audio_effects.
@@ -126,12 +134,14 @@ type voiceRun struct {
 	effects  map[string]any
 	// noise is remove_background_noise, set only for a voice changer.
 	noise *bool
+	// changer are Voice Changer v2's controls, as set.
+	changer map[string]any
 }
 
 // readVoiceRun reads the settings of a run that takes the names in allowed:
 // the voice ones of ttsSpec.voiceSettings, and the rest of the common ones.
 func readVoiceRun(j jobs.Job, allowed []string) (voiceRun, error) {
-	r := voiceRun{format: formats["mp3"], settings: map[string]any{}}
+	r := voiceRun{format: formats["mp3"], settings: map[string]any{}, changer: map[string]any{}}
 	fx := map[string]any{}
 	err := settingsOf(j, nil, func(name string, v any) error {
 		switch name {
@@ -160,6 +170,10 @@ func readVoiceRun(j jobs.Job, allowed []string) (voiceRun, error) {
 		default:
 			if slices.Contains(effectSettings, name) {
 				fx[name] = v
+				return nil
+			}
+			if _, ok := changerDefaults[name]; ok {
+				r.changer[name] = v
 				return nil
 			}
 			if !slices.Contains(allowed, name) {
@@ -239,7 +253,7 @@ func namedVoice(of, set string) (string, error) {
 // sent for it.
 func speechPlan(j jobs.Job) (plan, error) {
 	switch j.Offer.ProviderModelID {
-	case modelSTSMulti, modelSTSEnglish:
+	case modelSTSv2, modelSTSMulti, modelSTSEnglish:
 		return convertPlan(j)
 	case modelIsolation:
 		return isolatePlan(j)
@@ -282,7 +296,7 @@ func ttsPlan(j jobs.Job, spec ttsSpec) (plan, error) {
 	pl := plan{op: opSpeak, model: of.ProviderModelID, outType: r.format.contentType, rate: spec.rate}
 	body := map[string]any{"model_id": of.ProviderModelID}
 	if r.language != "" {
-		body["language_code"] = r.language
+		body["language_code"] = elevenLang(r.language)
 	}
 	if r.seed != nil {
 		body["seed"] = *r.seed

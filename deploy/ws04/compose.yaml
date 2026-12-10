@@ -79,10 +79,10 @@ services:
     container_name: framy-bot
     restart: unless-stopped
     user: "101:101"
-    # Longer than a stop takes: runs in progress get JOBS_STOP_GRACE (3m30s)
-    # and 10 s to return once cut short, beside the servers' 20 s, so 4m
+    # Longer than a stop takes: runs in progress get JOBS_STOP_GRACE (5m30s)
+    # and 10 s to return once cut short, beside the servers' 20 s, so 6m
     # leaves 20 s before Docker's SIGKILL.
-    stop_grace_period: 4m
+    stop_grace_period: 6m
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true

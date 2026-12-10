@@ -91,7 +91,7 @@ func fixtureCatalog(t *testing.T) []catalog.Model {
 		if len(m.Offers) == 0 {
 			continue
 		}
-		slices.SortFunc(m.Offers, func(a, b catalog.Offer) int { return strings.Compare(a.ID, b.ID) })
+		catalog.SortOffers(m.Offers)
 		out = append(out, m)
 	}
 	slices.SortFunc(out, func(a, b catalog.Model) int {

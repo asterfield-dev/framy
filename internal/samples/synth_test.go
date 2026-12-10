@@ -181,8 +181,9 @@ func TestWritePlanShowsEverythingTheOwnerDecidesOn(t *testing.T) {
 // HeyGen makes raw PCM only, at a rate the speech adapter knows: its twenty
 // voices are in the plan, built from the catalog as the sync builds it, and
 // priced as the paid runs the synthesis makes, though Turbo lists a free
-// variant. fal.ai's 24 HeyGen voices, which OpenRouter does not take, are
-// left out with a reason, since the synthesis runs on OpenRouter.
+// variant. The 14 of fal.ai's 24 HeyGen voices that the 1 December OpenRouter
+// fixture does not list yet are left out with a reason, since the synthesis
+// runs on OpenRouter; the 10 shared voices use the same lowercase ids.
 func TestThePlanHasHeyGensVoicesAndWhatTheyCost(t *testing.T) {
 	snap, _ := catalogtest.Built(t)
 	p := BuildPlan(catalogtest.Shown(snap.Models), nothingHave, catalogtest.When)
@@ -191,7 +192,7 @@ func TestThePlanHasHeyGensVoicesAndWhatTheyCost(t *testing.T) {
 		if len(items) != 10 {
 			t.Fatalf("%s: %d voices in the plan, want 10; skipped %+v", model, len(items), p.Skipped)
 		}
-		if !slices.Contains(p.Skipped, Skip{Model: model, Voices: 24, Why: "voices OpenRouter does not take, only another provider"}) {
+		if !slices.Contains(p.Skipped, Skip{Model: model, Voices: 14, Why: "voices OpenRouter does not take, only another provider"}) {
 			t.Errorf("%s: fal.ai's voices are not left out: %+v", model, p.Skipped)
 		}
 		for _, it := range items {

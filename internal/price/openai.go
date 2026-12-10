@@ -59,15 +59,42 @@ func openAIInputTokens(w, h, budget int) int {
 func ceilEps(x float64) float64 { return math.Ceil(x - 1e-9) }
 
 // openAISize is the size of an OpenAI image: the chosen size on the direct
-// API; on OpenRouter, which takes an aspect ratio, 1024×1024 for a square and
-// a long side of 1536 otherwise, as 1536×1024 and OpenRouter's own 1536×864
-// for 16:9 show.
+// API; on ElevenLabs Flows, which takes resolution (1K/2K/4K) and aspect_ratio,
+// scaled to that tier up to the 4K pixel budget (8,294,400 px); on OpenRouter,
+// which takes an aspect ratio alone, 1024×1024 for a square and a long side of
+// 1536 otherwise, as 1536×1024 and OpenRouter's own 1536×864 for 16:9 show.
 func (c *calc) openAISize() (w, h int) {
 	if w, h, ok := size(c.setting("size")); ok {
 		return w, h
 	}
 	r, ok := ratio(c.setting("aspect_ratio"))
-	if !ok || r == 1 {
+	if !ok {
+		r = 1
+	}
+	switch c.resolution() {
+	case "2k":
+		if r >= 1 {
+			return 2048, round16(2048 / r)
+		}
+		return round16(2048 * r), 2048
+	case "4k":
+		// 4K caps at 3840 long side and 8,294,400 px area (3840×2160 at 16:9,
+		// 2880×2880 at 1:1).
+		const maxArea = 8_294_400.0
+		var fw, fh float64
+		if r >= 1 {
+			fw, fh = 3840, 3840/r
+		} else {
+			fw, fh = 3840*r, 3840
+		}
+		if fw*fh > maxArea {
+			scale := math.Sqrt(maxArea / (fw * fh))
+			fw *= scale
+			fh *= scale
+		}
+		return round16(fw), round16(fh)
+	}
+	if r == 1 {
 		return 1024, 1024
 	}
 	if r > 1 {

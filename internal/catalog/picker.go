@@ -57,8 +57,8 @@ func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, 
 		}
 		// A deprecated variant gives way to its successor. Otherwise a newer
 		// generation of the same tier takes a variant's place, and a plain
-		// variant gives way to the newest one of any tier, unless the
-		// overlay says why it stays.
+		// variant, or any variant of a newest_only family, gives way to the
+		// newest one of any tier, unless the overlay says why it stays.
 		by := map[int]int{}
 		for _, i := range list {
 			if d := models[i].Traits.Deprecated; d != nil {
@@ -80,7 +80,7 @@ func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, 
 					by[i] = j
 					break
 				}
-				if f.Tier == PlainTier && plain < 0 {
+				if (f.Tier == PlainTier || o.Families[id].NewestOnly) && plain < 0 {
 					plain = j
 				}
 			}

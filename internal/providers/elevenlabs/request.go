@@ -22,6 +22,7 @@ const (
 	modelFlashV2     = "eleven_flash_v2"
 	modelV3          = "eleven_v3"
 	modelMultiV2     = "eleven_multilingual_v2"
+	modelSTSv2       = "eleven_voice_changer_v2"
 	modelSTSMulti    = "eleven_multilingual_sts_v2"
 	modelSTSEnglish  = "eleven_english_sts_v2"
 	modelIsolation   = "audio-isolation"

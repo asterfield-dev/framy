@@ -29,9 +29,20 @@ const MaxSpeechChars = 10000
 var languageTag = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$`)
 
 // SpeechTextLimit is the longest text, in characters, one voice run of the
-// model takes: MaxSpeechChars, or the model's own limit where the overlay
-// knows a lower one.
+// model takes: the highest offer limit among m.Offers (or MaxSpeechChars when
+// none are attached), bounded by Speaking.MaxChars.
 func SpeechTextLimit(m Model) int {
+	if len(m.Offers) > 0 {
+		best := 0
+		for _, of := range m.Offers {
+			if n := TextLimit(m, of); n > best {
+				best = n
+			}
+		}
+		if best > 0 {
+			return best
+		}
+	}
 	if s := m.Traits.Speaking; s != nil && s.MaxChars > 0 && s.MaxChars < MaxSpeechChars {
 		return s.MaxChars
 	}

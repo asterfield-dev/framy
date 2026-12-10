@@ -193,9 +193,9 @@ func (a *API) sheetError(r *http.Request, err error) *apiError {
 	case errors.Is(err, storage.ErrTooBig):
 		return newError(http.StatusRequestEntityTooLarge, codeTooLarge, "the file is too big for a sheet")
 	case errors.Is(err, media.ErrTooLarge):
-		return newError(http.StatusRequestEntityTooLarge, codePictureTooLarge, "the picture has too many pixels; the limit is 64 megapixels")
+		return newError(http.StatusRequestEntityTooLarge, codePictureTooLarge, "the picture has too many pixels; the limit is 80 megapixels")
 	case errors.Is(err, media.ErrVideoTooLarge):
-		return newError(http.StatusRequestEntityTooLarge, codeFrameTooLarge, "the clip's frames have too many pixels; the limit is 64 megapixels")
+		return newError(http.StatusRequestEntityTooLarge, codeFrameTooLarge, "the clip's frames have too many pixels; the limit is 80 megapixels")
 	case errors.Is(err, media.ErrUnsupported), errors.Is(err, media.ErrUnsupportedVideo):
 		return newError(http.StatusUnprocessableEntity, codeUnsupportedType, "a sheet cannot show the file")
 	case errors.Is(err, media.ErrUnreadable), errors.Is(err, media.ErrUnreadableVideo):

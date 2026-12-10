@@ -5,7 +5,7 @@ import { $, $$, h, ic, isPhone, inFlow, MAC, keepFocus } from "./dom.js";
 import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll, follow, EASE, SPRING, OUT, motion, DUR } from "./motion.js";
 import { t, fmtNum, fmtIn, fmtSecs, fmtList, spaced } from "./i18n.js";
 import { C, PNAME, vname, famLogo, lg, provMark, freePlan, pays, offerOf, facts, factEl, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
-  label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, OPEN, SEED_MAX, GIF, applies, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf, makesGif, ownWay, ownValues } from "./catalog.js";
+  label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, OPEN, SEED_MAX, GIF, applies, allows, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf, makesGif, ownWay, ownValues } from "./catalog.js";
 import { S, M, images, clip, going, payOf, usable, keyOk, connection, freeLeft, freeLimit, freesAt, freePer, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
   maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths,
   FR, MAXFR, scopeFr, newFrame, common, wanted, setModelHere, setPayHere, setWantedHere, tidy, ownBits, hasOwn, plan, paidItems, cutLimits, cutNeeded, renewFiles, renewRefused,
@@ -507,17 +507,17 @@ function priceNow(m) {
 /* Variants in the card: a row of them with their prices, or for Recraft three axes. */
 const AX = [["line", "ax.line", { base: "ax.base", utility: "ax.utility", styles: "ax.styles" }], ["tier", "ax.tier", null], ["fmt", "ax.format", { raster: "ax.raster", vector: "ax.vector" }]];
 function tierOf(v) { return /pro/i.test(v.label) ? "pro" : /flash/i.test(v.label) ? "flash" : "std"; }
-function axesControl(f, cur, onPick, id, priceOf) {
+function axesControl(list, cur, onPick, id, priceOf) {
   const val = (v, k) => (k === "tier" ? tierOf(v) : v[k]);
   const names = { tier: { pro: "Pro", std: t("ax.std"), flash: "Flash" } };
   return h("div", { class: "axes" }, AX.map(([k, title, nm]) => {
-    const vals = ["base", "utility", "styles", "pro", "std", "flash", "raster", "vector"].filter((x) => f.cur.some((v) => val(v, k) === x));
+    const vals = ["base", "utility", "styles", "pro", "std", "flash", "raster", "vector"].filter((x) => list.some((v) => val(v, k) === x));
     if (vals.length < 2) return null;
     const same = (v) => AX.filter(([k2]) => k2 !== k && val(v, k2) === val(cur, k2)).length;
     const key = `${id}-${k}`;
     return h("div", { class: "axis" }, h("span", { class: "k" }, t(title)), h("div", { class: "seg", role: "radiogroup", "aria-label": t(title), "data-seg": key, "data-dur": DUR.m }, vals.map((x) => {
-      const exact = f.cur.find((v) => val(v, k) === x && same(v) === AX.length - 1);
-      const near = exact || f.cur.filter((v) => val(v, k) === x).sort((a, b) => same(b) - same(a) || a.rank - b.rank)[0];
+      const exact = list.find((v) => val(v, k) === x && same(v) === AX.length - 1);
+      const near = exact || list.filter((v) => val(v, k) === x).sort((a, b) => same(b) - same(a) || a.rank - b.rank)[0];
       return opt({ key, v: x, on: val(cur, k) === x, cls: exact ? "" : "off", title: exact ? near.label : t("ax.moves_to", { v: near.label }), pick: () => onPick(near) },
         nm ? t(nm[x]) : names.tier[x], h("small", {}, priceOf(near.m)));
     })));
@@ -529,7 +529,7 @@ function variantBlock(m) {
   // A variant that cannot take what is attached is not offered, as in the picker.
   const cur = f.cur.filter((x) => x.id === m.id || !refuses(x.m));
   const kids = [];
-  if (cur.length > 1) kids.push(f.axes ? axesControl(f, v, pickVar, "ax", priceNow)
+  if (cur.length > 1) kids.push(f.axes ? axesControl(cur, v, pickVar, "ax", priceNow)
     : h("div", { class: "seg" + (cur.length > 3 ? " wrapping" : ""), role: "radiogroup", "aria-label": t("var.label"), "data-seg": "var", "data-dur": DUR.l },
       cur.map((x) => opt({ key: "var", v: x.id, on: x.id === m.id, title: x.note ? `${x.label}: ${x.note}` : x.label, pick: () => pickVar(x) }, h("bdi", {}, x.label), h("small", {}, priceNow(x.m))))));
   const dep = deprecation(m);
@@ -571,9 +571,9 @@ function paySec(m, pay) {
 /* Settings: the ones a person decides, each as the control that fits it. */
 // Settings whose price usually depends on the value carry the price of each value; the rest do not.
 const PRICED = new Set(["resolution", "quality", "duration", "size", "generate_audio", "thinking_level", "thinking_mode", "google_search", "image_search", "upscale_factor", "creativity", "fast",
-  "hdr", "draft", "reasoning_level"]);
+  "hdr", "reasoning_level", "num_inference_steps"]);
 // Long lists of a provider's own names (languages, sounds, camera moves, styles, an upscaler's models) are picked from the system's list.
-const LISTED = new Set(["language", "audio_filter", "audio_space", "camera_motion", "art_style", "enhance_model", "prompt_expansion_mode"]);
+const LISTED = new Set(["language", "audio_filter", "audio_space", "camera_motion", "art_style", "enhance_model"]);
 const unpriced = new Map(); // offer id -> Set of names found not to change the price
 function settingsBlock(m, pay) {
   const o = offerOf(m, pay), s = settings(m, pay), box = h("div", { class: "sets", "data-k": "h-sets" });
@@ -591,10 +591,18 @@ function settingsBlock(m, pay) {
   }
   // A setting that goes only with another shows while it does: a GIF's frames, a picture's background.
   // A voice cloned from a clip names no voice of the model's; a kept voice speaks alone, with no second.
-  const clones = cloning(m, pay), custom = customOf(o);
+  const clones = cloning(m, pay), custom = customOf(o), hasImg = images().length > 0;
   const names = (open ? fieldsOf(o).filter((x) => open.includes(x)) : [...fieldsOf(o).filter((x) => applies(o, x, s)), ...("fast" in s ? ["fast"] : [])])
-    // A voice's one format is no choice (HeyGen makes raw PCM alone, which framy keeps as WAV).
-    .filter((x) => x !== "response_format" || (o.params[x].values || []).length > 1)
+    // A voice's one format or a single resolution is no choice.
+    .filter((x) => (x !== "response_format" && x !== "resolution") || (o.params[x].values || []).length > 1)
+    // Edit precision applies only when editing an attached picture.
+    .filter((x) => x !== "edit_precision" || hasImg)
+    // Kling keep_audio applies only when a clip is attached.
+    .filter((x) => !((o.id === "fal:kling/v4" || o.id === "fal:kling/v4/flash") && x === "keep_audio" && !clip()))
+    // FIBO 2.0 edit takes neither art_style nor resolution.
+    .filter((x) => !(o.id === "fal:bria/fibo-2" && hasImg && (x === "art_style" || x === "resolution")))
+    // Ideogram 4.6 high-precision edit omits aspect_ratio and background.
+    .filter((x) => !(o.id === "fal:ideogram/v4.6" && hasImg && s.edit_precision === "high" && (x === "aspect_ratio" || x === "background")))
     .filter((x) => !(clones && VOICES.has(x)) && !(custom && x === "second_voice"))
     // A model with no voice to choose has no voice field: it speaks with its one.
     .filter((x) => !VOICES.has(x) || picksVoice(o, x));
@@ -602,7 +610,7 @@ function settingsBlock(m, pay) {
   const prim = names.filter((x) => !SECONDARY.has(x)), sec = names.filter((x) => SECONDARY.has(x));
   // A model that picks the length itself (Omni) says so where the length would be.
   let picks = m.kind === "video" && !o.params.duration ? m.traits?.picks_length : null;
-  const picksRow = (p) => fieldSec("duration", label("duration"), "clock", [], h("span", { class: "picks" }, t("set.picks_length", { a: fmtNum(p.min), b: fmtNum(p.max) })));
+  const picksRow = (p) => fieldSec("duration", label("duration"), "clock", [], h("span", { class: "picks" }, p.min === p.max ? fmtSecs(p.min) : t("set.picks_length", { a: fmtNum(p.min), b: fmtNum(p.max) })));
   for (const name of prim) {
     if (picks && name === "generate_audio") { box.append(picksRow(picks)); picks = null; }
     box.append(...[].concat(settingField(m, pay, o, s, name)));
@@ -635,8 +643,10 @@ function settingField(m, pay, o, s, name) {
   if (name === "language" && o.params.language?.type === "text") return languageField(m, s);
   // With reference images, frames or a clip some models make fewer lengths: only those are offered.
   const all = o.params[name] || { type: "boolean" }, lens = name === "duration" ? refLengths(m, pay) : null;
-  const fit = lens && all.type === "enum" ? all.values.filter((x) => lens.some((y) => +y === +x)) : lens;
-  const p = lens ? { type: "enum", values: fit.length ? fit : lens } : all, v = s[name], key = "set-" + name;
+  const allowed = all.type === "enum" && all.needs ? all.values.filter((x) => allows(o, name, x, s)) : all.values;
+  const base = all.type === "enum" && all.needs ? { ...all, values: allowed.length ? allowed : all.values } : all;
+  const fit = lens && base.type === "enum" ? base.values.filter((x) => lens.some((y) => +y === +x)) : lens;
+  const p = lens ? { type: "enum", values: fit.length ? fit : lens } : base, v = s[name], key = "set-" + name;
   const set = (x) => act(() => { setWanted(name, x); render(); });
   const priced = PRICED.has(name) && !unpriced.get(o.id)?.has(name);
   const values = p.type === "enum" ? p.values : p.type === "boolean" ? [false, true] : null;

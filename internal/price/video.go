@@ -20,18 +20,22 @@ type quantity int
 
 const (
 	perSecond quantity = iota + 1
+	perInputVideoSecond
 	perVideoToken
 	perMegapixelSecond
+	perMegapixelFrame
 	perImage
 	minimum
 )
 
 var unitOf = map[quantity]string{
-	perSecond:          "second",
-	perVideoToken:      "token",
-	perMegapixelSecond: "megapixel_second",
-	perImage:           unitImage,
-	minimum:            "run",
+	perSecond:           "second",
+	perInputVideoSecond: "second",
+	perVideoToken:       "token",
+	perMegapixelSecond:  "megapixel_second",
+	perMegapixelFrame:   "megapixel_frame",
+	perImage:            unitImage,
+	minimum:             "run",
 }
 
 // sku is one parsed SKU: what it is billed by, and the settings it is for.
@@ -64,7 +68,7 @@ const (
 var (
 	modes      = []string{modeText, modeImage, modeContinue, modeVideoInput, modeReference}
 	resolution = regexp.MustCompile(`^\d+(p|k)$`)
-	filler     = map[string]bool{"cents": true, "per": true, "duration": true, "seconds": true, "second": true, "output": true, "video": true, "tokens": true, "megapixel": true}
+	filler     = map[string]bool{"cents": true, "per": true, "duration": true, "seconds": true, "second": true, "output": true, "video": true, "tokens": true, "megapixel": true, "frame": true, "frames": true}
 )
 
 var errUnknownSKU = errors.New("unknown SKU")
@@ -86,6 +90,8 @@ func parseSKU(name, value string) (sku, error) {
 	case has("minimum"):
 		s.q = minimum
 		return s, nil
+	case has("megapixel") && has("frame", "frames"):
+		s.q = perMegapixelFrame
 	case has("megapixel"):
 		s.q = perMegapixelSecond
 	case has("video") && has("tokens"):
@@ -93,6 +99,8 @@ func parseSKU(name, value string) (sku, error) {
 	case has("image", "images") && !has("duration", "second", "seconds"):
 		s.q, s.refsOnly = perImage, has("reference")
 		return s, nil
+	case has("input") && has("video") && has("second", "seconds"):
+		s.q = perInputVideoSecond
 	case has("second", "seconds"):
 		s.q = perSecond
 	default:
@@ -114,7 +122,7 @@ func parseSKU(name, value string) (sku, error) {
 	}
 	for _, p := range strings.Split(strings.Trim(rest, "_"), "_") {
 		switch {
-		case p == "" || filler[p]:
+		case p == "" || filler[p] || (s.q == perInputVideoSecond && p == "input"):
 		case resolution.MatchString(p):
 			s.res = p
 		case p == "long":
@@ -138,6 +146,9 @@ func (s sku) quals() []string {
 	}
 	if s.mode != "" {
 		q = append(q, "mode:"+s.mode)
+	}
+	for _, p := range s.open {
+		q = append(q, "open:"+p)
 	}
 	return q
 }
@@ -178,7 +189,8 @@ func (c *calc) matchSKU(s sku) (applies, contradicted bool) {
 }
 
 // audio is whether the video has sound: the toggle, or on by default where
-// the model has one, as OpenRouter defaults to the model's flag.
+// the model has one (or has only with-audio SKUs after excluding generate_audio:
+// false, as Gemini Omni 1.2 Flash on OpenRouter).
 func (c *calc) audio() string {
 	switch c.setting("generate_audio") {
 	case "true":
@@ -186,10 +198,7 @@ func (c *calc) audio() string {
 	case "false":
 		return "no"
 	}
-	if _, ok := c.of.Params["generate_audio"]; ok {
-		return "yes"
-	}
-	return ""
+	return "yes"
 }
 
 func (c *calc) inMode(mode string) bool {
@@ -200,9 +209,9 @@ func (c *calc) inMode(mode string) bool {
 	case modeImage:
 		return r.Frames > 0
 	case modeReference:
-		// HeyGen bills a reference clip at its reference rate, as job 33 of
-		// the shared schema showed.
-		return len(r.Images) > 0 || c.clipSeconds() > 0
+		// HeyGen and Hailuo bill a reference clip or audio at their reference
+		// rate, as job 33 of the shared schema showed.
+		return len(r.Images) > 0 || c.clipSeconds() > 0 || r.Sounds > 0
 	case modeContinue, modeVideoInput:
 		return r.Video != nil
 	}
@@ -263,6 +272,13 @@ func (c *calc) skus(m map[string]string) {
 	if len(m) == 0 {
 		return
 	}
+	if c.of.ID == "fal:topaz/upscale/video/precision" {
+		c.topazVideo()
+		return
+	}
+	if c.of.ID == "fal:bytedance/seedance-2.5/us" || c.of.ID == "fal:bytedance/seedance-2.5/flash" {
+		c.about()
+	}
 	groups := map[quantity][]sku{}
 	for _, name := range slices.Sorted(maps.Keys(m)) {
 		s, err := parseSKU(name, m[name])
@@ -273,7 +289,8 @@ func (c *calc) skus(m map[string]string) {
 		}
 		groups[s.q] = append(groups[s.q], s)
 	}
-	for _, q := range []quantity{perSecond, perVideoToken, perMegapixelSecond, perImage} {
+	hasInputVideoSKU := len(groups[perInputVideoSecond]) > 0
+	for _, q := range []quantity{perSecond, perInputVideoSecond, perVideoToken, perMegapixelSecond, perMegapixelFrame, perImage} {
 		rows := groups[q]
 		if len(rows) == 0 {
 			continue
@@ -285,19 +302,32 @@ func (c *calc) skus(m map[string]string) {
 		}
 		chosen, hiRate, ok := c.pickSKU(rows)
 		if !ok {
-			if q != perImage {
+			if q != perImage && (q != perInputVideoSecond || c.inputVideoSeconds() > 0) {
 				c.outputUnknown("the rate for these settings")
 			}
 			continue
 		}
-		qLo, qHi, ok := c.skuQuantity(chosen)
+		qLo, qHi, ok := c.skuQuantity(chosen, hasInputVideoSKU)
 		if !ok {
 			continue
 		}
-		if len(long) > 0 && c.pastLong(chosen, hiRate, long) {
+		if len(long) > 0 && c.pastLong(chosen, hiRate, long, hasInputVideoSKU) {
 			continue
 		}
-		c.add(chosen.name, "", unitOf[q], chosen.rate, hiRate, qLo, qHi)
+		rate, rateHi := chosen.rate, hiRate
+		if c.of.ID == "fal:fal-ai/kandinsky6-pro" && q == perSecond {
+			// Kandinsky 6.0 Pro scales linearly from 8 steps (~17.8% of 50-step
+			// rate) up to 50 steps (100%): 8 steps = $0.24/$0.25, 50 = $1.35/$1.40.
+			steps := 50.0
+			if s, ok := c.number("num_inference_steps"); ok && s > 0 {
+				steps = s
+			}
+			scale := 0.178 + (steps-8)/42*0.822
+			rate *= scale
+			rateHi *= scale
+			c.about()
+		}
+		c.add(chosen.name, "", unitOf[q], rate, rateHi, qLo, qHi)
 	}
 	for _, s := range groups[minimum] {
 		if c.lo < s.rate {
@@ -362,7 +392,7 @@ func (c *calc) pickSKU(rows []sku) (chosen sku, hiRate float64, ok bool) {
 // Whether the long rate is for the seconds past 15 or for the whole video
 // is not known, since no run over 15 s has been made: the likely price
 // takes the seconds past it, and the most is the dearer of the two.
-func (c *calc) pastLong(plain sku, plainHi float64, rows []sku) bool {
+func (c *calc) pastLong(plain sku, plainHi float64, rows []sku, hasInputVideoSKU bool) bool {
 	after := c.hints.Long.AfterSeconds
 	sLo, sHi, ok := c.seconds()
 	if !ok || sHi <= after {
@@ -379,7 +409,10 @@ func (c *calc) pastLong(plain sku, plainHi float64, rows []sku) bool {
 	if c.hints.Long.Undiscounted {
 		kept, keep = 1, 1
 	}
-	clips := c.clipSeconds()
+	clips := 0.0
+	if !hasInputVideoSKU {
+		clips = c.clipSeconds()
+	}
 	if clips > 0 {
 		c.about()
 	}
@@ -403,8 +436,61 @@ func (c *calc) pastLong(plain sku, plainHi float64, rows []sku) bool {
 	}
 	c.hi += split.plain + split.long
 	c.hiKept += kept * split.long
-	c.kind = worse(c.kind, UpTo)
+	if c.hi > c.lo+1e-9 {
+		c.kind = worse(c.kind, UpTo)
+	}
 	return true
+}
+
+// topazVideo prices Topaz Upscale Video on fal.ai: stepped output-height rates
+// at 30 fps ($0.40/min 720p, $0.80/min 1080p, $3.10/min 4K for standard models;
+// Proteus Natural $0.50/10s at 4K; Gaia 2 $0.10/10s <=1080p, $0.30/10s 4K),
+// scaled by target/source FPS / 30 and rounded up once per job to $0.10.
+func (c *calc) topazVideo() {
+	v := c.req.Video
+	if v == nil || v.Seconds <= 0 {
+		c.outputUnknown("the source video")
+		return
+	}
+	fLo, fHi := c.factor()
+	h := float64(v.Height)
+	if h <= 0 {
+		h = 720
+	}
+	fps := 30.0
+	if target, ok := c.number("fps"); ok && target > 0 {
+		fps = target
+	} else if v.FPS > 0 {
+		fps = v.FPS
+	}
+	model := c.setting("enhance_model")
+	rateFor := func(outH float64) float64 {
+		switch {
+		case outH <= 720:
+			return 0.40 / 60
+		case outH <= 1080:
+			if model == "gaia_2" {
+				return 0.40 / 60
+			}
+			return 0.80 / 60
+		default:
+			switch model {
+			case "gaia_2":
+				return 1.50 / 60
+			case "proteus_natural":
+				return 2.60 / 60
+			default:
+				return 3.10 / 60
+			}
+		}
+	}
+	costFor := func(f float64) float64 {
+		raw := rateFor(h*f) * v.Seconds * (fps / 30.0)
+		return math.Max(0.10, math.Ceil(raw*10-1e-9)/10)
+	}
+	lo, hi := costFor(fLo), costFor(fHi)
+	c.about()
+	c.add("topaz_video_upscale", "", "run", lo, hi, 1, 1)
 }
 
 // narrower reports whether a is a strict subset of b.
@@ -420,7 +506,20 @@ func narrower(a, b []string) bool {
 	return true
 }
 
-func (c *calc) skuQuantity(s sku) (lo, hi float64, ok bool) {
+// inputVideoSeconds is the length of attached video clips billed by an
+// input_video_seconds_* SKU (reference clips, or a source video where the
+// model takes one instead of references).
+func (c *calc) inputVideoSeconds() float64 {
+	if s := c.clipSeconds(); s > 0 {
+		return s
+	}
+	if c.m.Traits.SourceVideo != nil && c.req.Video != nil && c.req.Video.Seconds > 0 {
+		return math.Ceil(c.req.Video.Seconds*100-1e-6) / 100
+	}
+	return 0
+}
+
+func (c *calc) skuQuantity(s sku, hasInputVideoSKU bool) (lo, hi float64, ok bool) {
 	switch s.q {
 	case perSecond:
 		lo, hi, ok := c.seconds()
@@ -431,12 +530,21 @@ func (c *calc) skuQuantity(s sku) (lo, hi float64, ok bool) {
 		// A reference clip's seconds are billed beside the output's, at
 		// the same rate: Wan 3.0 and HeyGen through OpenRouter (jobs 47 and
 		// 33 of the shared schema, runs of the test bot), and MiniMax for
-		// Hailuo 3.
-		if s := c.clipSeconds(); s > 0 {
-			c.about()
-			lo, hi = lo+s, hi+s
+		// Hailuo 3. When the offer carries its own input_video_seconds_* SKUs
+		// (HappyWan on OpenRouter), perInputVideoSecond prices them instead.
+		if !hasInputVideoSKU && c.hints.FreeClips == "" {
+			if s := c.clipSeconds(); s > 0 {
+				c.about()
+				lo, hi = lo+s, hi+s
+			}
 		}
 		return lo, hi, true
+	case perInputVideoSecond:
+		s := c.inputVideoSeconds()
+		if s > 0 {
+			c.about()
+		}
+		return s, s, true
 	case perVideoToken:
 		// Seedance: a token is 1,024 pixels of a frame at the size the
 		// model makes, 24 frames a second and one more, rounded down to a
@@ -476,6 +584,24 @@ func (c *calc) skuQuantity(s sku) (lo, hi float64, ok bool) {
 		mp := float64(v.Width*v.Height) / (1 << 20)
 		c.about()
 		return mp * fLo * fLo * v.Seconds * rLo, mp * fHi * fHi * v.Seconds * rHi, true
+	case perMegapixelFrame:
+		// Kandinsky Video SR 2.0 bills per output megapixel-frame at 24 fps
+		// (1 + 8*k frames, capped at 361 frames for 15 s).
+		v := c.req.Video
+		if v == nil || v.Seconds <= 0 {
+			c.outputUnknown("the source video")
+			return 0, 0, false
+		}
+		fLo, fHi := c.factor()
+		rawFrames := math.Min(361, math.Max(1, math.Round(v.Seconds*24)+1))
+		frames := 1 + 8*math.Floor((rawFrames-1)/8)
+		w, h := float64(v.Width), float64(v.Height)
+		if w <= 0 || h <= 0 {
+			w, h = 1280, 720
+		}
+		mp := w * h / 1e6
+		c.about()
+		return mp * fLo * fLo * frames, mp * fHi * fHi * frames, true
 	case perImage:
 		n := float64(len(c.req.Images))
 		if !s.refsOnly {

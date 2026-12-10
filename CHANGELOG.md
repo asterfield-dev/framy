@@ -11,6 +11,295 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.30 - 2026-12-10
+
+### Added
+
+- **FLUX 3.1 Video** (`black-forest-labs/flux-3-1-video`, on OpenRouter
+  since 9 December 2026): text or a first frame, 5 to 20 s, 720p to 4K, with
+  sound. Its `quality` (low or high) is framy's Effort and picks the rate.
+  OpenRouter's video models now pass `supported_qualities` on as a `quality`
+  setting.
+- **ElevenLabs Voice Changer v2** (`elevenlabs/voice-changer-v2`,
+  `elevenlabs:eleven_voice_changer_v2`), ElevenLabs' newest voice changer,
+  which also turns a sung recording into another voice. It has ElevenLabs'
+  six controls with their defaults: `voice_mode` (`speech` or `singing`),
+  `pitch` (-24 to 24 semitones, singing only), `accent` and
+  `accent_strength`, `melody_strength` and `cadence_strength` (speech only).
+  Billed as v1, $0.002 a second of the clip (ElevenLabs' voice changer page,
+  10 December 2026).
+- **Nano Banana 3 on fal.ai** (`fal:google/nano-banana-3`, a second route of
+  `google/gemini-nano-banana-3`): text-to-image and edit up to 8K, 14
+  references, a video as context, Google Search and Image Search, transparent
+  background (PNG only), at fal.ai's token rates ($1.764 per million input
+  tokens, $8.823 text and thinking output, $35.294 image output; model page,
+  10 December 2026).
+- **Nano Banana 3 Upscale and SVG on fal.ai**
+  (`fal:google/nano-banana-3/upsample` for
+  `google/gemini-nano-banana-3-upscale`, 2K, 4K or 8K;
+  `fal:google/nano-banana-3/svg-layering` for `google/gemini-nano-banana-3-svg`,
+  1K or 2K, keeping the SVG and leaving out fal.ai's PNG preview), at the same
+  rates.
+- **Seedream 5.0 Pro on fal.ai** (`fal:bytedance/seedream/v5/pro/us`, fal.ai's
+  US endpoints, for `bytedance-seed/seedream-5-0-pro`): $0.0675 a picture up to
+  1536x1536 and $0.135 up to 2048x2048, plus $0.0045 per picture for each
+  reference after the first (model page, 10 December 2026). The size is
+  always sent, rounded down so a picture never crosses into the dearer tier.
+- **MiniMax H3 Image and H3 Image Highspeed on fal.ai**
+  (`fal:minimax/h3-image`, `fal:minimax/h3-image/highspeed`): 1K to 4K, 16
+  references, up to 10 pictures a run, billed on MiniMax's tokens ($2.30 per
+  million input text tokens, $1.50 input image, $3.80 output image; Highspeed
+  $2.30, $3.00 and $7.60; model pages, 10 December 2026).
+- **Recraft Remove Background** (`recraft/recraft-remove-background`, fal.ai
+  `recraft/remove-background`, out on 9 December 2026): one picture to a
+  transparent PNG or lossless WebP, $0.01 a picture.
+- **New fal.ai videos** (read from fal.ai's schemas and model pages on 10
+  December 2026): Magi 2 by Sand AI (`sand-ai/magi-2`: text, start and end
+  frames, or up to 10 pictures, 5 clips and 5 sounds; 1080p, 4 to 30 s,
+  $0.10/s); FLUX 3.1 Video (`black-forest-labs/flux-3-1-video` through
+  `fal:blackforestlabs/flux-3.1/video`: quality low goes to BFL's fast
+  endpoints, 720p to 4K, 5 to 20 s, up to 8 references, $0.10 to $0.44/s as
+  on OpenRouter); and VEED Reframe (`veed/veed-reframe`: a video with speech
+  turned 9:16, $0.50/min).
+- **`price.free_clips`** in the overlay: a model whose reference clips are
+  not billed beside the seconds it makes (FLUX 3.1 Video, Magi 2) is no
+  longer estimated as if they were.
+
+### Changed
+
+- **Only Nano Banana 3 is current in its family.** A family can be marked
+  `newest_only` in the overlay, and Nano Banana is: Nano Banana Pro and 2
+  Lite now show as outdated by 3, which costs the same as 2 Lite and a
+  quarter of Pro per image ($30 a million output tokens against $120) and
+  ranks above both. Pro is no longer featured. Both stay available.
+- **ElevenLabs Voice Changer v1 is deprecated**: `elevenlabs/voice-changer`
+  and `elevenlabs/voice-changer-en` are now named Voice Changer v1 and
+  Voice Changer v1 English, with Voice Changer v2 as their successor and no
+  shutdown day (ElevenLabs keeps them working until it announces one). framy
+  keeps sending their `model_id`, since a request without one now runs v2.
+- **Eleven v4 and v4 Turbo take 100,000 characters** per request at
+  ElevenLabs since 23 November 2026 (up from 10,000); the overlay says so. A
+  voice run still reads at most 10,000 characters on every model.
+
+## v0.1.0-alpha.29 - 2026-12-08
+
+### Added
+
+- **Nano Banana 3** (`google/gemini-nano-banana-3`, released 8 December 2026)
+  on OpenRouter and directly on the Gemini API (1K, 2K, 4K and 8K on Gemini,
+  14 references, video input, `thinking_level`, Google Search and Image Search
+  grounding, same token rates as 2.1; 8K is 11,340 tokens / $0.3402).
+  Replaces Nano Banana 2.1 in `recommend.image` and `recommend.many_photos`,
+  drops `featured` from 2.1, and becomes the replacement named on deprecated
+  `google/gemini-3.1-flash-image`.
+- **Transparent background on Nano Banana 3** (direct Gemini API):
+  `response_format.background` (`auto`, `opaque`, `transparent`), rejecting
+  transparent JPEG before calling Google.
+- **Nano Banana 3 Upscale** (`google/gemini-nano-banana-3-upscale`, direct
+  Gemini API): dedicated upscale offer (`image_config.task: "upscale"`) for
+  one image at 2K, 4K or 8K with no prompt and no aspect ratio.
+- **Nano Banana 3 SVG** (`google/gemini-nano-banana-3-svg`, direct Gemini
+  API): layered SVG offer (`image_config.task: "svg_layering"`) for 1K and 2K;
+  the adapter keeps the SVG and discards the flat PNG preview.
+- **OpenRouter Speech dialogues**: models whose text input declares
+  `turns: optional` (Gemini TTS and Fish except S1) expose `second_voice` and
+  send structured multi-turn `input` arrays to `/api/v1/audio/speech`.
+- **OpenRouter Videos `supported_tasks`, `required_input_modalities`,
+  `progress` and `status_detail`**: catalog sync parses video tasks and
+  required inputs, the adapter validates and sends `task` (`generate`, `edit`,
+  `extend`), and polls record `stage` and `progress` on `job` (additive
+  migration `056_job_progress.sql`) so SSE and `GET /api/jobs/{id}` report
+  live video progress.
+- **Exposed OpenRouter passthrough parameters** mapped onto existing fields:
+  `web_grounding` (`search` on MAI-Image-2.6 and 2.6 Flash), `regional_edit`
+  (`edit_precision` on Krea K3 Edit), `output_format` (`format` on Seedance
+  2.5 and 2.5 Flash) and `random_seed` (`seed` on Recraft V4 Styles).
+- **New fal.ai offers**: `alibaba/qwen-audio-3.1-tts/plus` and `/flash` as
+  second offers on Qwen-Audio 3.1 TTS Plus and Flash, `krea/v3/edit` as a
+  second offer on `krea/k3-edit`, `krea/krea-3` (`krea/v3/text-to-image`), and
+  `bytedance-seed/seed-audio-1-5-video-dubbing`
+  (`fal:bytedance/seed-audio-1.5/video-dubbing`, $0.60/min video).
+
+### Changed
+
+- **8K media and copy limits**: `media.DefaultMaxPixels` raised from 64 to
+  80 MP (covering 8192x8192), `gemini.DefaultMaxResponse` from 128 to
+  256 MiB (with `DefaultMaxFetch` 192 MiB shrinking oversized 8K PNG inputs),
+  and `imageKeep` R2 copy cap from 2 to 5 minutes.
+- **Image call timeout raised from 180 s to 300 s** (following Google's
+  guidance for Nano Banana 3 at 4K/8K with `high` thinking and upscale), with
+  `JOBS_STOP_GRACE` default raised from `3m30s` to `5m30s` and container
+  `stop_grace_period` from `4m` to `6m`.
+- **Gemini Omni frame inputs** no longer prepend deprecated `<FIRST_FRAME>` /
+  `<LAST_FRAME>` prompt tags; frames go in order and a lone first frame sets
+  `video_config.task: "image_to_video"`.
+- **MAI-Image-2.6 and 2.6 Flash** carry Microsoft's `2027-05-01` shutdown
+  date and `2.7` successors in the overlay.
+
+### Fixed
+
+- **OpenRouter speech `separate_tracks`** (on Seed Audio 1.5) is ignored
+  instead of surfacing as a free-text setting in the catalog.
+
+## v0.1.0-alpha.28 - 2026-12-08
+
+### Added
+
+- **AssemblyAI TTS 1.1** (`assemblyai/assemblyai-tts-1-1`, on OpenRouter
+  since 7 December 2026): 24 of its 25 languages, any voice speaking any of
+  them, at TTS 1's $15 a million characters and 5,000 characters a run.
+  TTS 1 and 1.1 are now one AssemblyAI TTS family, so TTS 1 shows as the
+  older generation instead of a second unrelated row. Norwegian waits for a
+  run: AssemblyAI writes it `no`, framy would send `nb`.
+- **Runway Gen-4.5** is described in the overlay (720p, 2 to 10 s, a first
+  frame, $0.12 a second), so the sync no longer warns about it.
+
+### Breaking
+
+- **HappyWan Edit and Extend take OpenRouter's spelling**:
+  `alibaba/happywan-edit`, `alibaba/happywan-edit-prime`,
+  `alibaba/happywan-extend` and `alibaba/happywan-extend-prime` replace the
+  `alibaba/happy-wan-*` ids, as `alibaba/happywan` did in alpha.27, so they
+  join OpenRouter's models if it carries them. Migration 055 moves the runs
+  made under the old ids (two runs of `alibaba/happy-wan` on production),
+  which had lost their "again" button in the library. A script or agent
+  that names an old id gets an unknown model.
+
+### Fixed
+
+- **Seven `:batch` ids of OpenRouter** (GPT Image 2.5 and 2.6, Nano Banana
+  2.1, Nano Banana 2 Lite, Grok Imagine Image 2.0) are hidden by one
+  pattern; the sync warned about each of them every hour.
+- **Qwen-Audio 3.1 TTS Next** (`qwen/qwen-audio-3.1-tts-next`, on OpenRouter
+  since 7 December 2026) is hidden until Alibaba or a run says how many
+  tokens a second of its audio takes: OpenRouter bills it in tokens, and
+  without that count the site showed it with no price before the run.
+
+## v0.1.0-alpha.27 - 2026-12-08
+
+### Changed
+
+- **HappyWan deduplicated onto OpenRouter's canonical IDs** (`alibaba/happywan`
+  and `alibaba/happywan-prime`, replacing `alibaba/happy-wan` and
+  `alibaba/happy-wan-prime`): OpenRouter, fal.ai and Alibaba Token Plan now
+  merge into one `HappyWan` card instead of showing duplicate cards.
+- **OpenRouter `input_video_seconds_*` SKU pricing:** the video price estimator
+  now parses `input_video_seconds_<res>` SKUs (used by OpenRouter's
+  `alibaba/happywan` and `alibaba/happywan-prime`) as a separate input-video
+  rate without double-counting reference clip seconds or logging unknown SKU
+  warnings.
+- **Kandinsky brand mark:** gave `kandinsky/image-sr-2`,
+  `kandinsky/kandinsky-6-pro` and `kandinsky/video-sr-2` the Hugging Face mark
+  (`mark: huggingface`), matching other open-weight models whose maker has no
+  separate mark.
+
+### Removed
+
+- **Provider-side prompt enhancement settings** (`enhance_prompt` /
+  `--enhance-prompt` and `prompt_expansion` / `--prompt-expansion`) across
+  fal.ai, ElevenLabs Flows, the site, the agent API and the CLI, ahead of
+  framy's own built-in prompt enhancement.
+- **`return_last_frame` (`--return-last-frame`)** on fal.ai's Seedance 2.5
+  offers: framy already extracts the final frame locally for any video run.
+
+## v0.1.0-alpha.25 - 2026-12-08
+
+### Added
+
+- **14 more fal.ai endpoints across 6 new offers and 5 upgraded models**
+  (as of 8 December 2026: 71 fal.ai offers on 129 endpoints):
+  - **New offers on existing models:** `fal:microsoft/mai-image-2.7`
+    (text-to-image + edit), `fal:fal-ai/recraft/v4.1`,
+    `fal:fal-ai/recraft/v4.1/pro`, `fal:fal-ai/recraft/v4.1/vector`,
+    `fal:fal-ai/recraft/v4.1/pro/vector`, and `fal:elevenlabs/tts/eleven-v4`
+    (5,000-char limit).
+  - **Upgraded video offers:** `kling/v4/reference-to-video` on `fal:kling/v4`
+    (up to 10 reference images + 5 reference videos), `first-last-frame-to-video`
+    on `fal-ai/veo3.1`, `veo3.1/fast` and `veo3.1/lite`, `reference-to-video`
+    on `fal-ai/veo3.1` and `veo3.1/fast` (up to 3 reference images, 8 s), and
+    `heygen/heygen-video/reference-to-video` on `fal:heygen/heygen-video` (up
+    to 9 images, 3 videos, 3 audio clips).
+
+### Breaking
+
+- **Removed four fal.ai settings** that had no real effect or broke pricing:
+  `--draft`, `--enable-text-recognition`, `--watermark` and `--shot-type`
+  (Seedream 5.5 and Seedream Layerize now always send `watermark: false`).
+- **Merged `black-forest-labs/flux-3-1-image-fast` into
+  `black-forest-labs/flux-3-1-image`** via `--effort low|high` (default `low`),
+  matching OpenRouter's `quality` parameter.
+- **Split LTX 2.5 Fast and Hailuo H3 Max Turbo out of `fast_of`** into
+  first-class family variants (`ltx`, `hailuo`), because their capabilities and
+  resolutions differ from Pro / H3 Max.
+
+### Fixed
+
+- **Offer sort order preserved from PostgreSQL.** `Store.Catalog` now sorts
+  each model's offers by provider rank (`catalog.SortOffers`) instead of
+  alphabetically by offer id, so direct APIs and OpenRouter come before fal.ai
+  and ElevenLabs again.
+- **Accurate pricing across all 34 audited makers:**
+  - Updated 22 fal.ai offer prices from live `fal.ai/models/...` pricing pages
+    (7 December 2026).
+  - Fixed boolean variant matching (`price.toString` for `bool`), so Kling 4.0
+    HDR and Video Edit HDR bill at HDR rates instead of SDR.
+  - Fixed Kling 4.0 Video Edit and Flash Video Edit (removed `duration` /
+    `aspect_ratio` that silently truncated clips to 5 s, and combined input +
+    output SKUs).
+  - Fixed HappyWan Edit / Extend resolution-tiered `input_video` pricing on
+    fal.ai.
+  - Fixed ElevenLabs GPT Image 2K / 4K token pricing (`openAISize` reads
+    `resolution` when `size` is absent).
+  - Added exact formulas for Kandinsky Video SR 2.0 (megapixel-frames),
+    Kandinsky Image SR 2.0 (output MiB-megapixels), Kandinsky 6.0 Pro
+    (inference steps scaling), Topaz Upscale Video (stepped output height,
+    FPS/30 and $0.10 rounding), Topaz Upscale Image and Bria Upscale Exact
+    (24 MP tiers), Bria FIBO 2.0 edit ($0.04), Ideogram 4.6 edit (`high` $0.22
+    and explicit quality variants), Ideogram Vector (`image-to-vector` $0.10
+    and high-with-refs $0.32), Seedream 5.5 fal `input_image` per output `n`,
+    MAI-Image 2.7 Flash 2K tokens (4,096), Seedance 2.5 Flash video-input SKU,
+    and MiniMax Hailuo H3 Max Turbo reference rate with audio clips.
+- **Provider request, voice and routing fixes:**
+  - OpenRouter pinned `upstreams` now always send `provider.only` (`Route.Pinned`),
+    preventing fallback to costlier upstreams on Kokoro and Orpheus.
+  - OpenRouter `FreeVariant` now checks `supported_voices`, so HeyGen Voice 1
+    Turbo voices outside the 10-voice free set route to the paid model.
+  - Alibaba `SpeechSynthesizer` now puts `voice`, `format`, `rate` and
+    `instruction` inside `input` as DashScope's HTTP API requires; HappyHorse
+    1.1 supports `first_frame` only and `aspect_ratio` on t2v/r2v (omitted on
+    i2v); HappyWan takes up to 50 image references.
+  - fal.ai deduplicates output file URLs (fixing 2x duplicate files on FIBO 2.0
+    and Seedream Layerize), adds `.svg` extension fallback, enforces integer
+    `duration`, checks `Param.Needs` in `listed()`, checks per-offer
+    `text_limit` (5,000 chars on HeyGen Voice and Eleven v4 Turbo), accepts
+    lowercase HeyGen voice ids while preserving legacy Title Case retries,
+    omits Ideogram `background: auto`, enforces Topaz `proteus_natural`/`gaia_2`
+    2x upscale, and removes `video` modality from `fal:google/gemini-omni-flash/v1.2`.
+  - ElevenLabs maps Norwegian `nb` to `no` on TTS and Dubbing, removes
+    unsupported `second_voice` dialogue from `eleven_v4_turbo`, and caps Aurora
+    2.0 audio at 59.6 s (14.375 s at 2K).
+  - Catalog limits and exclusions: Deepgram Aura-2 `max_chars: 2000`, Runway
+    Aleph 2 `max_mib: 30` and optional `aspect_ratio`, LTX 2.5 Reframe
+    opposite-orientation default, LTX 2.5 Shot Edit `max_seconds: 8` and 1
+    keyframe image, LTX 2.5 Upscale `max_seconds: 60` and frame-count guard,
+    Grok Imagine Image 2.0 `exclude: {quality: [auto]}` and removal of
+    unverified `1.5K` on fal, Sourceful Riverflow 2.5 Fast `exclude: {output_format: [jpeg]}`,
+    Seed Audio 1.5 `exclude: {voice: [Zendaya]}`, Gemini Omni 1.2 Flash
+    `exclude: {generate_audio: [false]}`, and OpenRouter speech ignores
+    `stream_format` and `timestamp_granularities`.
+- **Site, API and Telegram chat fixes:**
+  - Site `defOf` now respects `default: true` on booleans, steps `duration`
+    sliders by 1 s, picks nearest allowed value on `Param.Needs` conflicts,
+    defaults voices to the page language, hides single-value resolutions and
+    broken PCM toggles on speech offers, hides Change/Animate on SVG results
+    (API also rejects SVG inputs), hides mode-irrelevant controls on Kling
+    Flash, FIBO 2.0 and Ideogram 4.6, filters `axesControl` by compatible
+    variants, and renders fixed `5 s` instead of `5–5 s` when `picks_length`
+    min equals max.
+  - Telegram `/img` excludes textless image utilities (Vectorize Pro,
+    upscalers), and multi-photo video runs send all photos as references when
+    they exceed the model's frame slots.
+
 ## v0.1.0-alpha.24 - 2026-12-07
 
 ### Added

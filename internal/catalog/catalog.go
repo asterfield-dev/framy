@@ -328,6 +328,14 @@ type Route struct {
 	// Free is the same model on the same upstream at no price, where
 	// OpenRouter lists one: its ":free" id. A run it can take goes there.
 	Free *FreeVariant `json:"free,omitempty"`
+	// Pinned: the overlay's upstreams narrowed this OpenRouter offer to a
+	// subset of upstreams, so the adapter still pins provider.only even when
+	// every remaining route takes the request.
+	Pinned bool `json:"pinned,omitempty"`
+	// TextLimit is the offer's own character limit on a voice text, where a
+	// hand-written descriptor caps it below the model's (fal HeyGen Voice 1
+	// and Eleven v4 Turbo cap text at 5,000 characters).
+	TextLimit int `json:"text_limit,omitempty"`
 }
 
 // FreeVariant is an image or a voice model's ":free" id at OpenRouter: the
@@ -346,6 +354,19 @@ type FreeVariant struct {
 	// Until is OpenRouter's expiration_date, YYYY-MM-DD: from that day the
 	// id is gone. Empty when OpenRouter gave none.
 	Until string `json:"until,omitempty"`
+	// Voices are the voices the free variant speaks, where OpenRouter lists
+	// them on /models (heygen/heygen-voice-1-turbo:free lists 10 of the 24
+	// voices of its paid model). Empty when none are listed.
+	Voices []string `json:"voices,omitempty"`
+}
+
+// TakesVoice reports whether the free variant speaks with voice: any voice
+// when it publishes no list of its own or none was asked, else a listed one.
+func (f *FreeVariant) TakesVoice(voice string) bool {
+	if f == nil || len(f.Voices) == 0 || voice == "" {
+		return true
+	}
+	return slices.Contains(f.Voices, voice)
 }
 
 // Live reports whether the variant still runs at now.
@@ -635,6 +656,10 @@ type PriceHints struct {
 	// ClipMinSeconds: a reference clip is billed as at least this long, as
 	// Seedance 2.0 Mini billed a 2 s clip as 3 s.
 	ClipMinSeconds float64 `json:"clip_min_seconds,omitempty" yaml:"clip_min_seconds"`
+	// FreeClips: the reference clips are not billed beside the output, as
+	// FLUX 3.1 Video and Magi 2 on fal.ai bill the seconds made only. It
+	// says why. Without it a clip's seconds are taken as billed.
+	FreeClips string `json:"free_clips,omitempty" yaml:"free_clips"`
 	// Unlisted are lines the provider bills that OpenRouter's listing of the
 	// model leaves out, as the model's own page on OpenRouter states them:
 	// FLUX.2 Pro's input megapixels. The estimate adds each to a route that
@@ -779,6 +804,11 @@ func TextLimit(m Model, of Offer) int {
 	limit := SpeechTextCap
 	if sp := m.Traits.Speaking; sp != nil && sp.MaxChars > 0 {
 		limit = min(limit, sp.MaxChars)
+	}
+	for _, r := range of.Routes {
+		if r.TextLimit > 0 {
+			limit = min(limit, r.TextLimit)
+		}
 	}
 	return limit
 }

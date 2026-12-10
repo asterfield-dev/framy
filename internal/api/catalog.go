@@ -4,6 +4,7 @@ package api
 import (
 	"cmp"
 	"context"
+	"maps"
 	"net/http"
 	"slices"
 	"sync"
@@ -263,12 +264,9 @@ func catalogBody(models []catalog.Model, lang string, typical map[string]int, wo
 		for _, of := range m.Offers {
 			oj := catalogOfferJSON{
 				ID: of.ID, Provider: of.Provider, ProviderModelID: of.ProviderModelID,
-				InputModalities: nonNilStrings(of.InputModalities), Params: of.Params, Defaults: catalog.Defaults(of, 0),
+				InputModalities: nonNilStrings(of.InputModalities), Params: siteParams(of), Defaults: catalog.Defaults(of, 0),
 				Discount: sharedDiscount(of.Routes), Inputs: catalog.InputsOf(m, of), TypicalSeconds: typical[of.ID],
 				TextLimit: catalog.TextLimit(m, of),
-			}
-			if oj.Params == nil {
-				oj.Params = map[string]catalog.Param{}
 			}
 			if of.ExpiresOn != nil {
 				oj.ExpiresOn = of.ExpiresOn.Format(time.DateOnly)
@@ -277,6 +275,36 @@ func catalogBody(models []catalog.Model, lang string, typical map[string]int, wo
 		}
 		out.Models = append(out.Models, mj)
 	}
+	return out
+}
+
+// siteParams returns the offer's parameters for the website: a copy without
+// raw "pcm" in response_format on speech offers that also produce mp3 or wav
+// (most OpenRouter speech routes do not know the PCM sample rate, so the site
+// hides PCM when another format is available, matching catalog.Vocabulary).
+func siteParams(of catalog.Offer) map[string]catalog.Param {
+	if of.Params == nil {
+		return map[string]catalog.Param{}
+	}
+	if of.Kind != catalog.Speech {
+		return of.Params
+	}
+	p, ok := of.Params["response_format"]
+	if !ok || p.Type != catalog.Enum || !slices.Contains(p.Values, any("pcm")) {
+		return of.Params
+	}
+	var kept []any
+	for _, v := range p.Values {
+		if v != "pcm" {
+			kept = append(kept, v)
+		}
+	}
+	if len(kept) == 0 {
+		return of.Params
+	}
+	out := maps.Clone(of.Params)
+	p.Values = kept
+	out["response_format"] = p
 	return out
 }
 

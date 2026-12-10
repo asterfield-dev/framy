@@ -266,6 +266,9 @@ func (a *API) prepare(r *http.Request, user int64, req createRequest, conns *con
 	if aerr := checkInputs(m, offer, files); aerr != nil {
 		return prepared{}, aerr, nil
 	}
+	if aerr := checkOfferInputs(offer, settings, inputs, nil); aerr != nil {
+		return prepared{}, aerr, nil
+	}
 	// A voice run that speaks with a voice of the person's (one they keep, or
 	// one cloned from a clip) gets no voice of the model's by default: the
 	// providers refuse one beside it, and voiceOf refuses one the request
@@ -641,6 +644,81 @@ func checkInputs(m catalog.Model, offer catalog.Offer, c catalog.Count) *apiErro
 	in := catalog.InputsOf(m, offer)
 	if err := in.Check(m.Kind, c); err != nil {
 		return newError(http.StatusUnprocessableEntity, codeWrongInputs, err.Error()).with("inputs", in)
+	}
+	return nil
+}
+
+// checkOfferInputs enforces media-type and per-offer constraints that depend
+// on the run's settings (SVG cannot be used as an input image; Aurora 2.0 at
+// 2K caps audio at 14.375 s; LTX 2.5 Upscale caps frame count by resolution).
+func checkOfferInputs(offer catalog.Offer, settings map[string]any, inputs []InputAsset, files []fileMeta) *apiError {
+	for i, in := range inputs {
+		if strings.EqualFold(in.ContentType, "image/svg+xml") {
+			return newError(http.StatusUnprocessableEntity, codeWrongInputs,
+				fmt.Sprintf("input %d is an SVG vector; providers only take raster images (PNG, JPEG, WebP)", i+1)).with("input", in.ID)
+		}
+	}
+	for _, f := range files {
+		if strings.EqualFold(f.ContentType, "image/svg+xml") {
+			return newError(http.StatusUnprocessableEntity, codeWrongInputs,
+				"SVG vectors cannot be used as an input; providers only take raster images (PNG, JPEG, WebP)")
+		}
+	}
+	if offer.ID == "elevenlabs:creatify-aurora-2" && strings.EqualFold(fmt.Sprint(settings["resolution"]), "2K") {
+		const aurora2KMaxSecs = 14.375
+		for _, in := range inputs {
+			if strings.HasPrefix(in.ContentType, "audio/") && in.Seconds > aurora2KMaxSecs {
+				return newError(http.StatusUnprocessableEntity, codeWrongInputs,
+					fmt.Sprintf("Aurora 2.0 at 2K takes audio up to 14.375 s, and the clip is %.1f s", in.Seconds))
+			}
+		}
+		for _, f := range files {
+			if strings.HasPrefix(f.ContentType, "audio/") && f.Seconds > aurora2KMaxSecs {
+				return newError(http.StatusUnprocessableEntity, codeWrongInputs,
+					fmt.Sprintf("Aurora 2.0 at 2K takes audio up to 14.375 s, and the clip is %.1f s", f.Seconds))
+			}
+		}
+	}
+	if offer.ID == "fal:lightricks/ltx-2.5/upscale" {
+		res := strings.ToUpper(fmt.Sprint(settings["resolution"]))
+		maxFrames := 2401
+		switch res {
+		case "4K":
+			maxFrames = 601
+		case "8K":
+			maxFrames = 241
+		}
+		checkVideo := func(secs, fps float64) *apiError {
+			if secs <= 0 {
+				return nil
+			}
+			if fps <= 0 {
+				fps = 24
+			}
+			if frames := int(secs*fps + 0.5); frames > maxFrames {
+				label := res
+				if label == "" {
+					label = "1080p"
+				}
+				return newError(http.StatusUnprocessableEntity, codeWrongInputs,
+					fmt.Sprintf("LTX 2.5 Upscale at %s takes at most %d frames, and this clip has about %d", label, maxFrames, frames))
+			}
+			return nil
+		}
+		for _, in := range inputs {
+			if strings.HasPrefix(in.ContentType, "video/") {
+				if err := checkVideo(in.Seconds, in.FPS); err != nil {
+					return err
+				}
+			}
+		}
+		for _, f := range files {
+			if strings.HasPrefix(f.ContentType, "video/") {
+				if err := checkVideo(f.Seconds, f.FPS); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	return nil
 }

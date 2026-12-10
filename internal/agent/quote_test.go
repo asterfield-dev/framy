@@ -973,7 +973,13 @@ func TestCardPriceIsQuotePrice(t *testing.T) {
 		quote := func(o offerView, fields map[string]any, extra ...catalog.RunFile) agentapi.Estimate {
 			fields = withRequired(o.om, fields, nil)
 			req := agentapi.RunRequest{Model: vw.m.ID, Prompt: prompt, Pay: o.source, Fields: fields}
-			for _, f := range append(catalog.Needed(vw.m, o.of), extra...) {
+			all := catalog.Needed(vw.m, o.of)
+			for _, f := range extra {
+				if !slices.ContainsFunc(all, func(g catalog.RunFile) bool { return g.Role == f.Role && g.Media == f.Media }) {
+					all = append(all, f)
+				}
+			}
+			for _, f := range all {
 				req.Inputs = append(req.Inputs, agentapi.Input{Role: f.Role, Meta: meta(f)})
 			}
 			code, body := w.do(http.MethodPost, agentapi.PathPrefix+"quote", agentapi.QuoteRequest{RunRequest: req})

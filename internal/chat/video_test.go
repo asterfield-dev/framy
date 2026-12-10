@@ -242,7 +242,7 @@ func TestEditAnswersWhatItCannotTake(t *testing.T) {
 		{"over the model's cap", videoReply("/edit rain"), CommandVideo, "rain", func(h *harness) { h.files.clipBytes = 51 << 20 }, "This file is too big: it can be up to 50 MB."},
 		{"a frame over the pixels", videoReply("/edit rain"), CommandVideo, "rain", func(h *harness) {
 			h.files.fail = fmt.Errorf("%w: 9000×9000", media.ErrVideoTooLarge)
-		}, "A frame of this video is over 64 megapixels. Lower the resolution and send it again."},
+		}, "A frame of this video is over 80 megapixels. Lower the resolution and send it again."},
 		{"over Telegram's cap", videoReply("/edit rain"), CommandVideo, "rain", func(h *harness) {
 			h.tg.fail["getFile"] = &tg.APIError{ErrorCode: 400, Description: "Bad Request: file is too big"}
 		}, i18n.T("en", "run.too_big")},

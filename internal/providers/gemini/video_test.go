@@ -207,7 +207,11 @@ func TestAnAnswerWithoutAnIdIsNotSentAgain(t *testing.T) {
 	}
 }
 
-func TestFramesAreNamedInThePrompt(t *testing.T) {
+// Frames go first, the first before the last, and the prompt as it was
+// written: the tags framy once put before it are deprecated. A first frame
+// alone locks the run to image_to_video, which two frames, as in Google's
+// own example, go without.
+func TestFramesGoInOrderWithoutTags(t *testing.T) {
 	first := jobs.Input{ContentType: "image/png", URL: "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte("first"))}
 	last := jobs.Input{ContentType: "image/jpeg", URL: "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString([]byte("last"))}
 
@@ -228,8 +232,11 @@ func TestFramesAreNamedInThePrompt(t *testing.T) {
 		}
 	}
 	text := input[2].(map[string]any)
-	if text["type"] != "text" || text["text"] != "<FIRST_FRAME> <LAST_FRAME> a paper boat on a rainy street" {
-		t.Errorf("text %v: the tags bind the pictures to their roles", text)
+	if text["type"] != "text" || text["text"] != "a paper boat on a rainy street" {
+		t.Errorf("text %v: the prompt goes as it was written", text)
+	}
+	if gc, has := g.body["generation_config"]; has {
+		t.Errorf("generation_config %v: two frames go without a task", gc)
 	}
 
 	// A first frame alone.
@@ -237,8 +244,21 @@ func TestFramesAreNamedInThePrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	input, _ = g.body["input"].([]any)
-	if text := input[len(input)-1].(map[string]any); text["text"] != "<FIRST_FRAME> a paper boat on a rainy street" {
-		t.Errorf("text %v", text)
+	if text := input[len(input)-1].(map[string]any); len(input) != 2 || text["text"] != "a paper boat on a rainy street" {
+		t.Errorf("input %v", input)
+	}
+	gc, _ := g.body["generation_config"].(map[string]any)
+	if vc, _ := gc["video_config"].(map[string]any); vc["task"] != "image_to_video" {
+		t.Errorf("generation_config %v: a first frame alone is image_to_video", g.body["generation_config"])
+	}
+
+	// A first frame and a reference: Omni reads their roles from the
+	// prompt, and no task limits the files.
+	if _, err := p.Submit(context.Background(), omniJob(t, map[string]any{"frame_images": []any{"first_frame"}}, first, last)); err != nil {
+		t.Fatal(err)
+	}
+	if gc, has := g.body["generation_config"]; has {
+		t.Errorf("generation_config %v with a reference beside the frame", gc)
 	}
 
 	// Without frames the pictures go untagged, and Omni decides.
@@ -248,6 +268,9 @@ func TestFramesAreNamedInThePrompt(t *testing.T) {
 	input, _ = g.body["input"].([]any)
 	if text := input[len(input)-1].(map[string]any); text["text"] != "a paper boat on a rainy street" {
 		t.Errorf("text %v", text)
+	}
+	if gc, has := g.body["generation_config"]; has {
+		t.Errorf("generation_config %v: without frames Omni picks the mode", gc)
 	}
 
 	posts := g.posts

@@ -14,7 +14,7 @@
     "list_usd": 0.7
   },
   "free": false,
-  "card_version": "eb7147cccceb2642",
+  "card_version": "6b62c9c275552fc9",
   "description": "Wan 3.0 Prime is a fast-mode variant of Wan 3.0 from Alibaba. It supports text-to-video and first-frame image-to-video generation.",
   "pay": [
     {
@@ -27,7 +27,6 @@
       "offer": "fal:alibaba/wan-3.0-prime",
       "connected": false,
       "only": [
-        "enhance_prompt",
         "enable_thinking"
       ]
     },
@@ -607,18 +606,6 @@
       ],
       "default": true,
       "default_from": "default"
-    },
-    {
-      "name": "enhance_prompt",
-      "type": "boolean",
-      "values": [
-        false,
-        true
-      ],
-      "default_from": "provider",
-      "sources": [
-        "fal"
-      ]
     },
     {
       "name": "enable_thinking",

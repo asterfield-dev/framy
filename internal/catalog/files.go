@@ -49,7 +49,10 @@ type Overlay struct {
 	// one company two ways, and the picker groups models by maker.
 	Makers map[string]string `yaml:"makers"`
 	// Families names the picker's families. Default is the variant a family
-	// opens on, when that is not its first featured one.
+	// opens on, when that is not its first featured one. NewestOnly makes
+	// every variant give way to the newest generation of any tier, as a
+	// plain variant does, for a family whose newest model is better and no
+	// dearer than every older one; family.keep still keeps a variant.
 	Families map[string]FamilyInfo `yaml:"families"`
 	// Tiers orders the tiers of a family's variants, least first.
 	Tiers []string `yaml:"tiers"`
@@ -62,8 +65,9 @@ type Overlay struct {
 }
 
 type FamilyInfo struct {
-	Name    string `yaml:"name"`
-	Default string `yaml:"default"`
+	Name       string `yaml:"name"`
+	Default    string `yaml:"default"`
+	NewestOnly bool   `yaml:"newest_only"`
 }
 
 type HideRule struct {
@@ -180,6 +184,7 @@ type descriptor struct {
 	Passthrough         []string          `yaml:"passthrough"`
 	Pricing             []descriptorPrice `yaml:"pricing"`
 	SKUs                map[string]string `yaml:"skus"`
+	TextLimit           int               `yaml:"text_limit"`
 }
 
 // descriptorPrice is a line of a descriptor's pricing: today's rate, and the
@@ -330,6 +335,9 @@ func (d descriptorFile) offers(file string) ([]Offer, error) {
 				return nil, fmt.Errorf("%s: model %s: sku %q needs a positive number, as OpenRouter writes one", file, m.ID, name)
 			}
 		}
+		if m.TextLimit < 0 {
+			return nil, fmt.Errorf("%s: model %s: text_limit cannot be negative", file, m.ID)
+		}
 		out = append(out, Offer{
 			ID:              OfferID(d.Provider, m.ID),
 			Provider:        d.Provider,
@@ -345,6 +353,7 @@ func (d descriptorFile) offers(file string) ([]Offer, error) {
 				Prices:      prices,
 				Schedule:    schedule,
 				SKUs:        m.SKUs,
+				TextLimit:   m.TextLimit,
 			}},
 		})
 	}
@@ -718,7 +727,7 @@ func (h *PriceHints) validate() error {
 	if h == nil {
 		return nil
 	}
-	if len(h.Tokens) == 0 && len(h.OpenAITokens) == 0 && len(h.OpenAITokenFactor) == 0 && h.OpenAIInputPatches == 0 && h.InputTokensPerMP == 0 && len(h.Variants) == 0 && len(h.Skip) == 0 && h.From == "" && h.FreeImages == 0 && len(h.Sizes) == 0 && h.ClipMinSeconds == 0 && len(h.Unlisted) == 0 && h.Long == nil && len(h.Units) == 0 && h.AudioTokensPerSecond == 0 {
+	if len(h.Tokens) == 0 && len(h.OpenAITokens) == 0 && len(h.OpenAITokenFactor) == 0 && h.OpenAIInputPatches == 0 && h.InputTokensPerMP == 0 && len(h.Variants) == 0 && len(h.Skip) == 0 && h.From == "" && h.FreeImages == 0 && len(h.Sizes) == 0 && h.ClipMinSeconds == 0 && h.FreeClips == "" && len(h.Unlisted) == 0 && h.Long == nil && len(h.Units) == 0 && h.AudioTokensPerSecond == 0 {
 		return errors.New("price says nothing")
 	}
 	for billable, unit := range h.Units {

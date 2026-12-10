@@ -13,7 +13,7 @@
     "label": "$2.40"
   },
   "free": false,
-  "card_version": "739675ee1097d410",
+  "card_version": "0c442885880ace1a",
   "description": "Google's state-of-the-art video generation model, built for maximum visual fidelity in final production cuts.",
   "pay": [
     {
@@ -35,8 +35,7 @@
       "role": "ref",
       "media": "image",
       "min": 0,
-      "max": 3,
-      "note": "only with --pay openrouter"
+      "max": 3
     },
     {
       "role": "start",
@@ -48,8 +47,7 @@
       "role": "end",
       "media": "image",
       "min": 0,
-      "max": 1,
-      "note": "only with --pay openrouter"
+      "max": 1
     }
   ],
   "fields": [
@@ -222,9 +220,9 @@
     }
   ],
   "rules": [
-    "With --pay openrouter and a picture as --ref, --duration is 8.",
-    "With --pay openrouter, --start and --end do not go with --ref.",
-    "With --pay openrouter, --end needs --start.",
+    "With a picture as --ref, --duration is 8.",
+    "--start and --end do not go with --ref.",
+    "--end needs --start.",
     "With --pay openrouter, --aspect is 16:9 or 9:16.",
     "Without --aspect, aspect follows the shape of the first input.",
     "Each result of --count is a job of its own, charged on its own."

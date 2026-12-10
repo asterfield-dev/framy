@@ -177,10 +177,14 @@ One vocabulary for every model **(owner)**: one name means one thing everywhere,
 | `audio_reverb` | `--audio-reverb` | Amount of room reverb on the speech, 0 to 1 | `audio_reverb` |
 | `audio_pan` | `--audio-pan` | Stereo pan of the speech, -1 (left) to 1 (right) | `audio_pan` |
 | `remove_noise` | `--remove-noise` | Remove background noise from the input audio before transforming it | `remove_background_noise` |
+| `voice_mode` | `--voice-mode` | What the voice changer hears: `speech` or `singing`, which keeps the sung key (ElevenLabs Voice Changer v2) | `voice_changer_mode` |
+| `accent` | `--accent` | An accent the changed voice takes instead of its own, such as `british`, or `none` (ElevenLabs Voice Changer v2, speech only) | `target_accent` |
+| `accent_strength` | `--accent-strength` | How far the changed voice takes on the accent, 0 to 1 (ElevenLabs Voice Changer v2, speech only) | `accent_strength` |
+| `melody_strength` | `--melody-strength` | Intonation from the speaker (0) or the new voice (1) (ElevenLabs Voice Changer v2, speech only) | `melody_strength` |
+| `cadence_strength` | `--cadence-strength` | Timing from the speaker (0) or the new voice (1); changes the length (ElevenLabs Voice Changer v2, speech only) | `cadence_strength` |
 | `source_language` | `--source-language` | Source language of a recording to dub, a BCP 47 tag; leave it out to detect it automatically | `source_language` |
 | `clone_strength` | `--clone-strength` | How closely dubbed speakers keep the original voices when dubbing, a whole number from 0 (freer delivery) to 10 (closest match) | `cloning_strength` |
 | `keyterms` | `--keyterms` | Comma-separated names, brands or terms to bias a dubbing's transcription and translation toward (dubbing only) | `keyterms` |
-| `enhance_prompt` | `--enhance-prompt` | Let the provider expand the prompt for richer detail and motion, on a picture or a video | `enhance_prompt` |
 | `visual_guidance` | `--visual-guidance` | How closely the video follows its visual conditioning or the prompt (Creatify Aurora 1.0, 0 to 5; the guidance scale of fal.ai's video models) | `guidance_scale` |
 | `audio_guidance` | `--audio-guidance` | How strongly lip-sync mouth movement follows the driving sound, 0 to 5 (Creatify Aurora 1.0) | `audio_guidance_scale` |
 | `hdr` | `--hdr` | 10-bit HDR video instead of SDR, where the model makes it (1080p and 4K on Kling 4.0) (fal.ai) | `hdr` |
@@ -188,7 +192,6 @@ One vocabulary for every model **(owner)**: one name means one thing everywhere,
 | `camera_motion` | `--camera-motion` | A camera movement preset, such as `dolly_in` or `pan_right` (fal.ai) | `camera_motion` |
 | `enable_thinking` | `--enable-thinking` | Let the model reason before it makes the video (fal.ai) | `enable_thinking` |
 | `auto_fix` | `--auto-fix` | Let the provider rewrite a prompt its content or validation checks refuse (fal.ai) | `auto_fix` |
-| `draft` | `--draft` | A fast 480p draft instead of the full resolution (fal.ai) | `draft` |
 | `codec` | `--codec` | The video codec: `auto`, `h264` or `h265` (fal.ai) | `codec` |
 | `bitrate_mode` | `--bitrate-mode` | The video's bitrate: `standard` or `high` (fal.ai) | `bitrate_mode` |
 | `keep_audio` | `--keep-audio` | Keep the sound of the source or reference video instead of making new sound (fal.ai) | `keep_audio` |
@@ -196,12 +199,7 @@ One vocabulary for every model **(owner)**: one name means one thing everywhere,
 | `effect_strength` | `--effect-strength` | How strongly a keyframe edit is applied to the source video, 0.5 to 1.5 (fal.ai) | `effect_strength` |
 | `system_prompt` | `--system-prompt` | A system instruction that steers the model's style across the request (fal.ai) | `system_prompt` |
 | `art_style` | `--art-style` | A style preset for the picture or the video (fal.ai) | `art_style` |
-| `return_last_frame` | `--return-last-frame` | Return the video's last frame as a picture besides the video (fal.ai) | `return_last_frame` |
-| `watermark` | `--watermark` | Whether the provider puts its visible watermark on the picture (fal.ai) | `watermark` |
-| `enable_text_recognition` | `--enable-text-recognition` | Read the text of separated text layers into their metadata (fal.ai) | `enable_text_recognition` |
-| `prompt_expansion` | `--prompt-expansion` | How much the model rewrites the prompt before it makes the video (fal.ai) | `prompt_expansion_mode` |
 | `multi_clip` | `--multi-clip` | Several clips with cuts of the camera in one video (fal.ai) | `multi_clip` |
-| `shot_type` | `--shot-type` | `customize` follows the prompt's shots, `intelligent` plans them (fal.ai) | `shot_type` |
 | `extend_output` | `--extend-output` | `extended` returns the clip with the new footage, `continuation` only the new part (fal.ai) | `extend_output` |
 | `steps` | `--steps` | How many denoising steps the model takes (fal.ai) | `num_inference_steps` |
 | `image_creativity` | `--image-creativity` | How much detail an upscaler may invent, 0 (faithful) to 8 (creative) (fal.ai) | `image_creativity` |
@@ -212,7 +210,7 @@ One vocabulary for every model **(owner)**: one name means one thing everywhere,
 | `enhance_model` | `--enhance-model` | The upscaler's enhancement model preset (fal.ai) | `enhance_model` |
 | `face_enhancement` | `--face-enhancement` | Restore and enhance faces while upscaling (fal.ai) | `face_enhancement` |
 | `subject_detection` | `--subject-detection` | What an enhancement works on: `all`, `foreground` or `background` (fal.ai) | `subject_detection` |
-| `pitch` | `--pitch` | The voice's pitch in semitones, -12 to 12 (fal.ai) | `pitch` |
+| `pitch` | `--pitch` | The voice's pitch in semitones: -12 to 12 on fal.ai's voices, -24 to 24 on ElevenLabs Voice Changer v2 in singing | `pitch`, `pitch_shift_semitones` |
 | `volume` | `--volume` | The loudness of the sound, 0.5 to 2, 1 being normal (fal.ai) | `volume` |
 | `expressiveness` | `--expressiveness` | How expressive the voice is, 0 to 1 (fal.ai) | `expressiveness_boost` |
 
@@ -278,7 +276,7 @@ The owner wants an agent to know every field of a model before it uses it **(own
 
 `--pay auto` by default, or exactly one source: `free`, `openrouter`, `openai`, `gemini`, `xai`, `alibaba`, `elevenlabs`, `fal` **(owner)**. The source decides the offer: `openai` runs the model at OpenAI itself, with the fields only OpenAI's own API has; `openrouter` runs it through OpenRouter. `xai` is SpaceXSI, which people see under that name; its API still lives at `api.x.ai`, so the contract, the CLI and the logs call it `xai`, as `gemini` is AI Studio. `alibaba` is Alibaba Cloud Model Studio's Token Plan (`sk-sp-…`), auto-detecting the key's regional server (`token-plan.<region>.maas.aliyuncs.com`) and pricing runs at Alibaba International's reference USD rates from reported usage units. `elevenlabs` is ElevenLabs: speech (text to speech, Voice Changer, Voice Isolator, Dubbing) runs on a valid ElevenLabs key whose permissions allow it (as of 6 December 2026, per the check recorded in `catalog/elevenlabs.yaml`, ElevenLabs answers Dubbing and cloning with `paid_plan_required` on a plan that lacks them, and a key limited to some endpoints refuses the rest; `GET status` shows the tier and capabilities the check read, and a plan or permission the provider refuses is `paid_plan_required` or `key_forbidden` at the run). ElevenLabs Flows image and video offers (and the gated-only Creatify Aurora models) need a Pro plan or above and the Image & Video permission on the key. Without such a key, ElevenLabs image and video offers are hidden from shared model cards and from `auto`, and the gated-only models (`creatify/aurora`, `creatify/aurora-2`) are left out of `GET models` and answer 404 `unknown_model` on `GET models/{id}`. A quote or run that names `pay: elevenlabs` for them, or runs a gated-only model, is `402 no_connection` when the person has no ElevenLabs key (connect one first), and `403 paid_plan_required` (exit 4, `ExitMoney`) when the key is there without the plan or the Image & Video permission: upgrade, then press Check in settings. ElevenLabs bills subscription credits, and Flows reports no credit or dollar figure, so the dollar prices of its image and video offers are reference USD equivalents from the makers' and OpenRouter's rates (read 6 December 2026), as Alibaba Token Plan's are, and the plan labels them so (`reference USD equivalent; ElevenLabs bills credits`). A run on a SpaceXSI key is charged by the provider's own `usage.cost_in_usd_ticks`, and a connection of it shows in `GET status` as `provider: xai`; SpaceXSI and Alibaba Token Plan tell nobody what is left either.
 
-`fal` is fal.ai, which runs other makers' models on the person's fal.ai key (`fal_…:…`, or the older `<UUID>:…`), checked on save with `GET /v1/storage/settings` on `api.fal.ai`, a call that costs nothing and needs no balance. As of 7 December 2026, `catalog/fal.yaml` lists 66 offers on 115 of fal.ai's endpoints, read from each endpoint's OpenAPI schema and from `GET /v1/models/pricing`; one offer is one model, and the adapter picks the endpoint (text to video, image to video, reference to video, edit) from the run's inputs. Some of the models are fal.ai's alone; the rest are models framy already carried, where fal.ai is one more source on the card. Every run goes through fal.ai's queue, and fal.ai's webhook, signed with Ed25519, only brings the next poll forward. The cost after a run is fal.ai's own count of billable units (`x-fal-billable-units`) at the endpoint's price; fal.ai tells nobody what is left, as OpenAI does not. On a shared card fal.ai's offer comes after OpenRouter's, so OpenRouter wins a tie in `auto`.
+`fal` is fal.ai, which runs other makers' models on the person's fal.ai key (`fal_…:…`, or the older `<UUID>:…`), checked on save with `GET /v1/storage/settings` on `api.fal.ai`, a call that costs nothing and needs no balance. As of 8 December 2026, `catalog/fal.yaml` lists 76 offers on 134 of fal.ai's endpoints, read from each endpoint's OpenAPI schema and from `GET /v1/models/pricing`; one offer is one model, and the adapter picks the endpoint (text to video, image to video, reference to video, edit) from the run's inputs. Some of the models are fal.ai's alone; the rest are models framy already carried, where fal.ai is one more source on the card. Every run goes through fal.ai's queue, and fal.ai's webhook, signed with Ed25519, only brings the next poll forward. The cost after a run is fal.ai's own count of billable units (`x-fal-billable-units`) at the endpoint's price; fal.ai tells nobody what is left, as OpenAI does not. On a shared card fal.ai's offer comes after OpenRouter's, so OpenRouter wins a tie in `auto`.
 
 `auto` chooses in this order:
 

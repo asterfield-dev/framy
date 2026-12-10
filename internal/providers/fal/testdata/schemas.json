@@ -453,6 +453,226 @@
   "unit": "seconds",
   "unit_price": 0.025
  },
+ "alibaba/qwen-audio-3.1-tts/flash": {
+  "fields": {
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "instruction": {
+    "type": "string"
+   },
+   "language": {
+    "enum": [
+     "Auto",
+     "Chinese",
+     "English",
+     "Spanish",
+     "Russian",
+     "Italian",
+     "French",
+     "Korean",
+     "Japanese",
+     "German",
+     "Portuguese",
+     "Vietnamese",
+     "Indonesian",
+     "Arabic",
+     "Malay",
+     "Thai",
+     "Filipino",
+     "Other",
+     "Cantonese",
+     "Northeastern Chinese",
+     "Gansu",
+     "Guizhou",
+     "Henan",
+     "Hebei",
+     "Hubei",
+     "Hunan",
+     "Ningxia",
+     "Shaanxi",
+     "Shanxi",
+     "Shandong",
+     "Qingdao",
+     "Sichuan",
+     "Chongqing",
+     "Yunnan",
+     "Jiangxi",
+     "Zhejiang",
+     "Ningbo",
+     "Shanghainese"
+    ],
+    "type": "string"
+   },
+   "text": {
+    "type": "string"
+   },
+   "voice": {
+    "enum": [
+     "longanhuan_v3.1",
+     "longanlingxin_v3.1",
+     "longanfengyue_v3.1",
+     "xunanchuan_v3.1",
+     "Emily_v3.1",
+     "Luna_v3.1",
+     "Eric_v3.1",
+     "Luca_v3.1",
+     "Abby_v3.1",
+     "Annie_v3.1",
+     "Ava_v3.1",
+     "Beth_v3.1",
+     "Betty_v3.1",
+     "Cally_v3.1",
+     "Cindy_v3.1",
+     "Donna_v3.1",
+     "Andy_v3.1",
+     "Brian_v3.1",
+     "David_v3.1",
+     "qwen-audio-3.1-tts-flash-zora_bg",
+     "qwen-audio-3.1-tts-flash-linde_nl",
+     "qwen-audio-3.1-tts-flash-hajnal_hu",
+     "qwen-audio-3.1-tts-flash-senin_ro",
+     "qwen-audio-3.1-tts-flash-birk_da",
+     "qwen-audio-3.1-tts-flash-lipa_hr",
+     "qwen-audio-3.1-tts-flash-avgi_el",
+     "qwen-audio-3.1-tts-flash-jitrenka_cs",
+     "qwen-audio-3.1-tts-flash-solglimt_nn",
+     "qwen-audio-3.1-tts-flash-glimma_sv",
+     "qwen-audio-3.1-tts-flash-svar_hi",
+     "qwen-audio-3.1-tts-flash-iskra_sk",
+     "qwen-audio-3.1-tts-flash-aava_fi",
+     "qwen-audio-3.1-tts-flash-sahar_ur",
+     "qwen-audio-3.1-tts-flash-jasna_sr",
+     "qwen-audio-3.1-tts-flash-brisa_es_mx",
+     "qwen-audio-3.1-tts-flash-ausra_lt",
+     "qwen-audio-3.1-tts-flash-rasa_lv",
+     "qwen-audio-3.1-tts-flash-deniz_tr",
+     "qwen-audio-3.1-tts-flash-ava_fa",
+     "qwen-audio-3.1-tts-flash-or_he",
+     "qwen-audio-3.1-tts-flash-ayalguu_mn",
+     "qwen-audio-3.1-tts-flash-zarja_sl",
+     "qwen-audio-3.1-tts-flash-ishiq_az",
+     "qwen-audio-3.1-tts-flash-zorza_pl",
+     "qwen-audio-3.1-tts-flash-alba_ca",
+     "qwen-audio-3.1-tts-flash-romduol_km",
+     "qwen-audio-3.1-tts-flash-aurora_pt_br",
+     "qwen-audio-3.1-tts-flash-dao_lo",
+     "qwen-audio-3.1-tts-flash-tsiskari_ka",
+     "qwen-audio-3.1-tts-flash-lente_af",
+     "qwen-audio-3.1-tts-flash-kiran_ne",
+     "qwen-audio-3.1-tts-flash-zorka_be",
+     "qwen-audio-3.1-tts-flash-nilaav_ml",
+     "qwen-audio-3.1-tts-flash-staer_lb",
+     "qwen-audio-3.1-tts-flash-drita_sq",
+     "qwen-audio-3.1-tts-flash-nila_ta",
+     "qwen-audio-3.1-tts-flash-aruna_si",
+     "qwen-audio-3.1-tts-flash-vennela_te",
+     "qwen-audio-3.1-tts-flash-sade_et",
+     "qwen-audio-3.1-tts-flash-bituon_ceb",
+     "qwen-audio-3.1-tts-flash-vedrina_bs",
+     "qwen-audio-3.1-tts-flash-layaung_my",
+     "qwen-audio-3.1-tts-flash-luys_hy",
+     "qwen-audio-3.1-tts-flash-lumen_la",
+     "qwen-audio-3.1-tts-flash-birta_is",
+     "qwen-audio-3.1-tts-flash-zerniq_mt",
+     "qwen-audio-3.1-tts-flash-nuru_sw",
+     "qwen-audio-3.1-tts-flash-arai_kk",
+     "qwen-audio-3.1-tts-flash-zetwal_crs",
+     "qwen-audio-3.1-tts-flash-zoria_uk",
+     "qwen-audio-3.1-tts-flash-nagi_ja",
+     "qwen-audio-3.1-tts-flash-haneul_ko",
+     "qwen-audio-3.1-tts-flash-aube_fr",
+     "qwen-audio-3.1-tts-flash-lerche_de",
+     "qwen-audio-3.1-tts-flash-veter_ru",
+     "qwen-audio-3.1-tts-flash-rugiada_it",
+     "qwen-audio-3.1-tts-flash-albor_es",
+     "qwen-audio-3.1-tts-flash-farol_pt",
+     "qwen-audio-3.1-tts-flash-naseem_ar",
+     "qwen-audio-3.1-tts-flash-embun_id",
+     "qwen-audio-3.1-tts-flash-may_vi",
+     "qwen-audio-3.1-tts-flash-bayu_ms",
+     "qwen-audio-3.1-tts-flash-sailom_th",
+     "qwen-audio-3.1-tts-flash-hiraya_tl"
+    ],
+    "type": "string"
+   }
+  },
+  "required": [
+   "text"
+  ],
+  "unit": "units",
+  "unit_price": 1
+ },
+ "alibaba/qwen-audio-3.1-tts/plus": {
+  "fields": {
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "instruction": {
+    "type": "string"
+   },
+   "language": {
+    "enum": [
+     "Auto",
+     "Chinese",
+     "English",
+     "Spanish",
+     "Russian",
+     "Italian",
+     "French",
+     "Korean",
+     "Japanese",
+     "German",
+     "Portuguese",
+     "Vietnamese",
+     "Indonesian",
+     "Arabic",
+     "Malay",
+     "Thai",
+     "Filipino",
+     "Other",
+     "Cantonese",
+     "Northeastern Chinese",
+     "Gansu",
+     "Guizhou",
+     "Henan",
+     "Hebei",
+     "Hubei",
+     "Hunan",
+     "Ningxia",
+     "Shaanxi",
+     "Shanxi",
+     "Shandong",
+     "Qingdao",
+     "Sichuan",
+     "Chongqing",
+     "Yunnan",
+     "Jiangxi",
+     "Zhejiang",
+     "Ningbo",
+     "Shanghainese"
+    ],
+    "type": "string"
+   },
+   "text": {
+    "type": "string"
+   },
+   "voice": {
+    "enum": [
+     "longanhuan_v3.1",
+     "longanlingxin_v3.1",
+     "longanfengyue_v3.1",
+     "xunanchuan_v3.1"
+    ],
+    "type": "string"
+   }
+  },
+  "required": [
+   "text"
+  ],
+  "unit": "1000 characters",
+  "unit_price": 0.03
+ },
  "alibaba/wan-3.0-prime/image-to-video": {
   "fields": {
    "aspect_ratio": {
@@ -1156,6 +1376,143 @@
   "unit": "images",
   "unit_price": 0.015
  },
+ "blackforestlabs/flux-3.1/fast/image-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "21:9",
+     "2:1",
+     "16:9",
+     "4:3",
+     "1:1",
+     "3:4",
+     "9:16",
+     "9:21"
+    ],
+    "type": "string"
+   },
+   "duration": {
+    "enum": [
+     "auto",
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20
+    ],
+    "type": "any"
+   },
+   "image_url": {
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "720p",
+     "1080p",
+     "1440p",
+     "2160p"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "max": 4,
+    "min": 0,
+    "type": "integer"
+   }
+  },
+  "required": [
+   "prompt",
+   "image_url"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.1
+ },
+ "blackforestlabs/flux-3.1/fast/reference-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "21:9",
+     "2:1",
+     "16:9",
+     "4:3",
+     "1:1",
+     "3:4",
+     "9:16",
+     "9:21"
+    ],
+    "type": "string"
+   },
+   "audio_urls": {
+    "type": "array"
+   },
+   "duration": {
+    "enum": [
+     "auto",
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20
+    ],
+    "type": "any"
+   },
+   "image_urls": {
+    "type": "array"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "720p",
+     "1080p",
+     "1440p",
+     "2160p"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "max": 4,
+    "min": 0,
+    "type": "integer"
+   },
+   "video_urls": {
+    "type": "array"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.11
+ },
  "blackforestlabs/flux-3.1/fast/text-to-image": {
   "fields": {
    "aspect_ratio": {
@@ -1218,6 +1575,205 @@
   "unit": "images",
   "unit_price": 0.015
  },
+ "blackforestlabs/flux-3.1/fast/text-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "21:9",
+     "2:1",
+     "16:9",
+     "4:3",
+     "1:1",
+     "3:4",
+     "9:16",
+     "9:21"
+    ],
+    "type": "string"
+   },
+   "duration": {
+    "enum": [
+     "auto",
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20
+    ],
+    "type": "any"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "720p",
+     "1080p",
+     "1440p",
+     "2160p"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "max": 4,
+    "min": 0,
+    "type": "integer"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.1
+ },
+ "blackforestlabs/flux-3.1/image-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "21:9",
+     "2:1",
+     "16:9",
+     "4:3",
+     "1:1",
+     "3:4",
+     "9:16",
+     "9:21"
+    ],
+    "type": "string"
+   },
+   "duration": {
+    "enum": [
+     "auto",
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20
+    ],
+    "type": "any"
+   },
+   "image_url": {
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "720p",
+     "1080p",
+     "1440p",
+     "2160p"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "max": 4,
+    "min": 0,
+    "type": "integer"
+   }
+  },
+  "required": [
+   "prompt",
+   "image_url"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.12
+ },
+ "blackforestlabs/flux-3.1/reference-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "21:9",
+     "2:1",
+     "16:9",
+     "4:3",
+     "1:1",
+     "3:4",
+     "9:16",
+     "9:21"
+    ],
+    "type": "string"
+   },
+   "audio_urls": {
+    "type": "array"
+   },
+   "duration": {
+    "enum": [
+     "auto",
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20
+    ],
+    "type": "any"
+   },
+   "image_urls": {
+    "type": "array"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "720p",
+     "1080p",
+     "1440p",
+     "2160p"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "max": 4,
+    "min": 0,
+    "type": "integer"
+   },
+   "video_urls": {
+    "type": "array"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.13
+ },
  "blackforestlabs/flux-3.1/text-to-image": {
   "fields": {
    "aspect_ratio": {
@@ -1279,6 +1835,68 @@
   ],
   "unit": "images",
   "unit_price": 0.03
+ },
+ "blackforestlabs/flux-3.1/text-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "21:9",
+     "2:1",
+     "16:9",
+     "4:3",
+     "1:1",
+     "3:4",
+     "9:16",
+     "9:21"
+    ],
+    "type": "string"
+   },
+   "duration": {
+    "enum": [
+     "auto",
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20
+    ],
+    "type": "any"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "720p",
+     "1080p",
+     "1440p",
+     "2160p"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "max": 4,
+    "min": 0,
+    "type": "integer"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.12
  },
  "blackforestlabs/flux-3/edit-image": {
   "fields": {
@@ -1651,6 +2269,63 @@
   ],
   "unit": "minutes",
   "unit_price": 0.15
+ },
+ "bytedance/seed-audio-1.5/video-dubbing": {
+  "fields": {
+   "audio_urls": {
+    "type": "array"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "output_format": {
+    "enum": [
+     "wav",
+     "mp3",
+     "pcm",
+     "ogg_opus"
+    ],
+    "type": "string"
+   },
+   "pitch": {
+    "max": 12,
+    "min": -12,
+    "type": "integer"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "sample_rate": {
+    "enum": [
+     8000,
+     16000,
+     24000,
+     32000,
+     44100,
+     48000
+    ],
+    "type": "integer"
+   },
+   "speed": {
+    "max": 2,
+    "min": 0.5,
+    "type": "number"
+   },
+   "video_url": {
+    "type": "string"
+   },
+   "volume": {
+    "max": 2,
+    "min": 0.5,
+    "type": "number"
+   }
+  },
+  "required": [
+   "prompt",
+   "video_url"
+  ],
+  "unit": "minutes",
+  "unit_price": 0.6
  },
  "bytedance/seed-tts/v3": {
   "fields": {
@@ -3117,6 +3792,196 @@
   "unit": "units",
   "unit_price": 0.03
  },
+ "bytedance/seedream/v5/pro/us/edit": {
+  "fields": {
+   "background": {
+    "enum": [
+     "opaque",
+     "transparent"
+    ],
+    "type": "string"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "enhance_prompt_mode": {
+    "enum": [
+     "standard",
+     "fast"
+    ],
+    "type": "string"
+   },
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "square",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9",
+     "auto_1K",
+     "auto_1.5K",
+     "auto_2K"
+    ],
+    "type": "size"
+   },
+   "image_urls": {
+    "type": "array"
+   },
+   "num_images": {
+    "max": 6.0,
+    "min": 1.0,
+    "type": "integer"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   },
+   "watermark": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "prompt",
+   "image_urls"
+  ],
+  "unit": "units",
+  "unit_price": 0.0675
+ },
+ "bytedance/seedream/v5/pro/us/text-to-image": {
+  "fields": {
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "enhance_prompt_mode": {
+    "enum": [
+     "standard",
+     "fast"
+    ],
+    "type": "string"
+   },
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "square",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9",
+     "auto_1K",
+     "auto_1.5K",
+     "auto_2K"
+    ],
+    "type": "size"
+   },
+   "num_images": {
+    "max": 6.0,
+    "min": 1.0,
+    "type": "integer"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   },
+   "watermark": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "units",
+  "unit_price": 0.0675
+ },
+ "elevenlabs/tts/eleven-v4": {
+  "fields": {
+   "apply_text_normalization": {
+    "enum": [
+     "auto",
+     "on",
+     "off"
+    ],
+    "type": "string"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "language_code": {
+    "type": "string"
+   },
+   "output_format": {
+    "enum": [
+     "mp3_22050_32",
+     "mp3_44100_32",
+     "mp3_44100_64",
+     "mp3_44100_96",
+     "mp3_44100_128",
+     "mp3_44100_192",
+     "pcm_8000",
+     "pcm_16000",
+     "pcm_22050",
+     "pcm_24000",
+     "pcm_44100",
+     "pcm_48000",
+     "ulaw_8000",
+     "alaw_8000",
+     "opus_48000_32",
+     "opus_48000_64",
+     "opus_48000_96",
+     "opus_48000_128",
+     "opus_48000_192"
+    ],
+    "type": "string"
+   },
+   "seed": {
+    "max": 4294967295,
+    "min": 0,
+    "type": "integer"
+   },
+   "similarity_boost": {
+    "max": 1,
+    "min": 0,
+    "type": "number"
+   },
+   "stability": {
+    "max": 1,
+    "min": 0,
+    "type": "number"
+   },
+   "text": {
+    "type": "string"
+   },
+   "timestamps": {
+    "type": "boolean"
+   },
+   "voice": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "text"
+  ],
+  "unit": "1000 characters",
+  "unit_price": 0.08
+ },
  "elevenlabs/tts/eleven-v4-turbo": {
   "fields": {
    "apply_text_normalization": {
@@ -3395,6 +4260,134 @@
   "unit": "seconds",
   "unit_price": 0.42
  },
+ "fal-ai/recraft/v4.1/pro/text-to-image": {
+  "fields": {
+   "background_color": {
+    "type": "string"
+   },
+   "colors": {
+    "type": "array"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "square",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9"
+    ],
+    "type": "size"
+   },
+   "prompt": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "images",
+  "unit_price": 0.21
+ },
+ "fal-ai/recraft/v4.1/pro/text-to-vector": {
+  "fields": {
+   "background_color": {
+    "type": "string"
+   },
+   "colors": {
+    "type": "array"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "square",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9"
+    ],
+    "type": "size"
+   },
+   "prompt": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "images",
+  "unit_price": 0.3
+ },
+ "fal-ai/recraft/v4.1/text-to-image": {
+  "fields": {
+   "background_color": {
+    "type": "string"
+   },
+   "colors": {
+    "type": "array"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "square",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9"
+    ],
+    "type": "size"
+   },
+   "prompt": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "images",
+  "unit_price": 0.035
+ },
+ "fal-ai/recraft/v4.1/text-to-vector": {
+  "fields": {
+   "background_color": {
+    "type": "string"
+   },
+   "colors": {
+    "type": "array"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "square",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9"
+    ],
+    "type": "size"
+   },
+   "prompt": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "images",
+  "unit_price": 0.08
+ },
  "fal-ai/veo3.1": {
   "fields": {
    "aspect_ratio": {
@@ -3511,6 +4504,73 @@
   "unit": "seconds",
   "unit_price": 0.15
  },
+ "fal-ai/veo3.1/fast/first-last-frame-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "16:9",
+     "9:16"
+    ],
+    "type": "string"
+   },
+   "auto_fix": {
+    "type": "boolean"
+   },
+   "duration": {
+    "enum": [
+     "4s",
+     "6s",
+     "8s"
+    ],
+    "type": "string"
+   },
+   "first_frame_url": {
+    "type": "string"
+   },
+   "generate_audio": {
+    "type": "boolean"
+   },
+   "last_frame_url": {
+    "type": "string"
+   },
+   "negative_prompt": {
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "720p",
+     "1080p",
+     "4k"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "enum": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6"
+    ],
+    "type": "string"
+   },
+   "seed": {
+    "type": "integer"
+   }
+  },
+  "required": [
+   "first_frame_url",
+   "last_frame_url",
+   "prompt"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.15
+ },
  "fal-ai/veo3.1/fast/image-to-video": {
   "fields": {
    "aspect_ratio": {
@@ -3573,6 +4633,124 @@
   ],
   "unit": "seconds",
   "unit_price": 0.15
+ },
+ "fal-ai/veo3.1/fast/reference-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "16:9",
+     "9:16"
+    ],
+    "type": "string"
+   },
+   "auto_fix": {
+    "type": "boolean"
+   },
+   "duration": {
+    "type": "string"
+   },
+   "generate_audio": {
+    "type": "boolean"
+   },
+   "image_urls": {
+    "type": "array"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "720p",
+     "1080p",
+     "4k"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "enum": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6"
+    ],
+    "type": "string"
+   }
+  },
+  "required": [
+   "image_urls",
+   "prompt"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.15
+ },
+ "fal-ai/veo3.1/first-last-frame-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "16:9",
+     "9:16"
+    ],
+    "type": "string"
+   },
+   "auto_fix": {
+    "type": "boolean"
+   },
+   "duration": {
+    "enum": [
+     "4s",
+     "6s",
+     "8s"
+    ],
+    "type": "string"
+   },
+   "first_frame_url": {
+    "type": "string"
+   },
+   "generate_audio": {
+    "type": "boolean"
+   },
+   "last_frame_url": {
+    "type": "string"
+   },
+   "negative_prompt": {
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "720p",
+     "1080p",
+     "4k"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "enum": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6"
+    ],
+    "type": "string"
+   },
+   "seed": {
+    "type": "integer"
+   }
+  },
+  "required": [
+   "first_frame_url",
+   "last_frame_url",
+   "prompt"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.4
  },
  "fal-ai/veo3.1/image-to-video": {
   "fields": {
@@ -3694,6 +4872,72 @@
   "unit": "seconds",
   "unit_price": 0.05
  },
+ "fal-ai/veo3.1/lite/first-last-frame-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "16:9",
+     "9:16"
+    ],
+    "type": "string"
+   },
+   "auto_fix": {
+    "type": "boolean"
+   },
+   "duration": {
+    "enum": [
+     "4s",
+     "6s",
+     "8s"
+    ],
+    "type": "string"
+   },
+   "first_frame_url": {
+    "type": "string"
+   },
+   "generate_audio": {
+    "type": "boolean"
+   },
+   "last_frame_url": {
+    "type": "string"
+   },
+   "negative_prompt": {
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "720p",
+     "1080p"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "enum": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6"
+    ],
+    "type": "string"
+   },
+   "seed": {
+    "type": "integer"
+   }
+  },
+  "required": [
+   "first_frame_url",
+   "last_frame_url",
+   "prompt"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.05
+ },
  "fal-ai/veo3.1/lite/image-to-video": {
   "fields": {
    "aspect_ratio": {
@@ -3755,6 +4999,57 @@
   ],
   "unit": "seconds",
   "unit_price": 0.05
+ },
+ "fal-ai/veo3.1/reference-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "16:9",
+     "9:16"
+    ],
+    "type": "string"
+   },
+   "auto_fix": {
+    "type": "boolean"
+   },
+   "duration": {
+    "type": "string"
+   },
+   "generate_audio": {
+    "type": "boolean"
+   },
+   "image_urls": {
+    "type": "array"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "720p",
+     "1080p",
+     "4k"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "enum": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6"
+    ],
+    "type": "string"
+   }
+  },
+  "required": [
+   "image_urls",
+   "prompt"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.4
  },
  "fal-ai/vidu/q4/image-to-video": {
   "fields": {
@@ -4239,6 +5534,330 @@
   "unit": "units",
   "unit_price": 1
  },
+ "google/nano-banana-3": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "21:9",
+     "16:9",
+     "3:2",
+     "4:3",
+     "5:4",
+     "1:1",
+     "4:5",
+     "3:4",
+     "2:3",
+     "9:16",
+     "4:1",
+     "1:4",
+     "8:1",
+     "1:8"
+    ],
+    "type": "string"
+   },
+   "background": {
+    "enum": [
+     "auto",
+     "transparent",
+     "opaque"
+    ],
+    "type": "string"
+   },
+   "enable_image_search": {
+    "type": "boolean"
+   },
+   "enable_web_search": {
+    "type": "boolean"
+   },
+   "limit_generations": {
+    "type": "boolean"
+   },
+   "num_images": {
+    "max": 4.0,
+    "min": 1.0,
+    "type": "integer"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png",
+     "webp"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K",
+     "8K"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "enum": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6"
+    ],
+    "type": "string"
+   },
+   "seed": {
+    "type": "integer"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   },
+   "system_prompt": {
+    "type": "string"
+   },
+   "thinking_level": {
+    "enum": [
+     "minimal",
+     "medium",
+     "high"
+    ],
+    "type": "string"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "units",
+  "unit_price": 1.0
+ },
+ "google/nano-banana-3/edit": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "21:9",
+     "16:9",
+     "3:2",
+     "4:3",
+     "5:4",
+     "1:1",
+     "4:5",
+     "3:4",
+     "2:3",
+     "9:16",
+     "4:1",
+     "1:4",
+     "8:1",
+     "1:8"
+    ],
+    "type": "string"
+   },
+   "background": {
+    "enum": [
+     "auto",
+     "transparent",
+     "opaque"
+    ],
+    "type": "string"
+   },
+   "enable_image_search": {
+    "type": "boolean"
+   },
+   "enable_web_search": {
+    "type": "boolean"
+   },
+   "image_urls": {
+    "type": "array"
+   },
+   "limit_generations": {
+    "type": "boolean"
+   },
+   "mask_url": {
+    "type": "string"
+   },
+   "num_images": {
+    "max": 4.0,
+    "min": 1.0,
+    "type": "integer"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png",
+     "webp"
+    ],
+    "type": "string"
+   },
+   "pdf_url": {
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K",
+     "8K"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "enum": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6"
+    ],
+    "type": "string"
+   },
+   "seed": {
+    "type": "integer"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   },
+   "system_prompt": {
+    "type": "string"
+   },
+   "thinking_level": {
+    "enum": [
+     "minimal",
+     "medium",
+     "high"
+    ],
+    "type": "string"
+   },
+   "video_url": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "units",
+  "unit_price": 1.0
+ },
+ "google/nano-banana-3/svg-layering": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "21:9",
+     "16:9",
+     "3:2",
+     "4:3",
+     "5:4",
+     "1:1",
+     "4:5",
+     "3:4",
+     "2:3",
+     "9:16",
+     "4:1",
+     "1:4",
+     "8:1",
+     "1:8"
+    ],
+    "type": "string"
+   },
+   "image_urls": {
+    "type": "array"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K",
+     "8K"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "enum": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6"
+    ],
+    "type": "string"
+   },
+   "seed": {
+    "type": "integer"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   },
+   "system_prompt": {
+    "type": "string"
+   },
+   "thinking_level": {
+    "enum": [
+     "minimal",
+     "medium",
+     "high"
+    ],
+    "type": "string"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "units",
+  "unit_price": 1.0
+ },
+ "google/nano-banana-3/upsample": {
+  "fields": {
+   "image_urls": {
+    "type": "array"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png",
+     "webp"
+    ],
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "2K",
+     "4K",
+     "8K"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "enum": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6"
+    ],
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "image_urls"
+  ],
+  "unit": "units",
+  "unit_price": 1.0
+ },
  "heygen/heygen-video/image-to-video": {
   "fields": {
    "duration": {
@@ -4280,6 +5899,70 @@
   "required": [
    "prompt",
    "image_url"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.02
+ },
+ "heygen/heygen-video/reference-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "adaptive",
+     "21:9",
+     "16:9",
+     "4:3",
+     "1:1",
+     "3:4",
+     "9:16"
+    ],
+    "type": "string"
+   },
+   "duration": {
+    "max": 30,
+    "min": 5,
+    "type": "integer"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "prompt_enhancement": {
+    "enum": [
+     "turbo",
+     "quality",
+     "ultraquality",
+     "disabled"
+    ],
+    "type": "string"
+   },
+   "reference_audio_urls": {
+    "type": "array"
+   },
+   "reference_image_urls": {
+    "type": "array"
+   },
+   "reference_video_urls": {
+    "type": "array"
+   },
+   "resolution": {
+    "enum": [
+     "480p",
+     "768p",
+     "1080p",
+     "2k"
+    ],
+    "type": "string"
+   },
+   "seed": {
+    "max": 4294967295,
+    "min": 0,
+    "type": "integer"
+   }
+  },
+  "required": [
+   "prompt"
   ],
   "unit": "seconds",
   "unit_price": 0.02
@@ -5037,6 +6720,71 @@
   "unit": "seconds",
   "unit_price": 0.157
  },
+ "kling/v4/reference-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "16:9",
+     "9:16",
+     "1:1",
+     "4:3",
+     "3:4",
+     "21:9"
+    ],
+    "type": "string"
+   },
+   "duration": {
+    "max": 30,
+    "min": 3,
+    "type": "integer"
+   },
+   "elements": {
+    "type": "array"
+   },
+   "end_image_url": {
+    "type": "string"
+   },
+   "hdr": {
+    "type": "boolean"
+   },
+   "image_urls": {
+    "type": "array"
+   },
+   "keep_audio": {
+    "type": "boolean"
+   },
+   "middle_image_urls": {
+    "type": "array"
+   },
+   "multi_prompt": {
+    "type": "array"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "720p",
+     "1080p",
+     "4k"
+    ],
+    "type": "string"
+   },
+   "start_image_url": {
+    "type": "string"
+   },
+   "video_urls": {
+    "type": "array"
+   },
+   "voice_ids": {
+    "type": "array"
+   }
+  },
+  "required": [],
+  "unit": "seconds",
+  "unit_price": 0.157
+ },
  "kling/v4/text-to-image": {
   "fields": {
    "aspect_ratio": {
@@ -5194,6 +6942,116 @@
   ],
   "unit": "seconds",
   "unit_price": 0.157
+ },
+ "krea/v3/edit": {
+  "fields": {
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "square",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9",
+     "auto"
+    ],
+    "type": "size"
+   },
+   "image_urls": {
+    "type": "array"
+   },
+   "negative_prompt": {
+    "type": "string"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "reasoning_level": {
+    "enum": [
+     "medium",
+     "high",
+     "ultra"
+    ],
+    "type": "string"
+   },
+   "regional_edit": {
+    "type": "boolean"
+   },
+   "regions": {
+    "type": "array"
+   },
+   "seed": {
+    "type": "integer"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "image_urls"
+  ],
+  "unit": "megapixels",
+  "unit_price": 0.025
+ },
+ "krea/v3/text-to-image": {
+  "fields": {
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "square",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9",
+     "auto"
+    ],
+    "type": "size"
+   },
+   "negative_prompt": {
+    "type": "string"
+   },
+   "output_format": {
+    "enum": [
+     "png",
+     "jpeg"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "reasoning_level": {
+    "enum": [
+     "medium",
+     "high"
+    ],
+    "type": "string"
+   },
+   "seed": {
+    "type": "integer"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "megapixels",
+  "unit_price": 0.025
  },
  "lightricks/ltx-2.5/image-to-video/fast": {
   "fields": {
@@ -5558,6 +7416,59 @@
   "unit": "units",
   "unit_price": 0.08
  },
+ "microsoft/mai-image-2.7/edit": {
+  "fields": {
+   "background": {
+    "enum": [
+     "opaque",
+     "transparent"
+    ],
+    "type": "string"
+   },
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "portrait_4_3",
+     "landscape_4_3",
+     "portrait_3_2",
+     "landscape_3_2",
+     "portrait_16_9",
+     "landscape_16_9"
+    ],
+    "type": "size"
+   },
+   "image_urls": {
+    "type": "array"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png",
+     "webp"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K"
+    ],
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "image_urls",
+   "prompt"
+  ],
+  "unit": "dollars",
+  "unit_price": 1.0
+ },
  "microsoft/mai-image-2.7/flash/edit": {
   "fields": {
    "background": {
@@ -5659,6 +7570,237 @@
   ],
   "unit": "units",
   "unit_price": 1
+ },
+ "microsoft/mai-image-2.7/text-to-image": {
+  "fields": {
+   "background": {
+    "enum": [
+     "opaque",
+     "transparent"
+    ],
+    "type": "string"
+   },
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "portrait_4_3",
+     "landscape_4_3",
+     "portrait_3_2",
+     "landscape_3_2",
+     "portrait_16_9",
+     "landscape_16_9"
+    ],
+    "type": "size"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png",
+     "webp"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K"
+    ],
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "dollars",
+  "unit_price": 1.0
+ },
+ "minimax/h3-image/edit": {
+  "fields": {
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "square",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9",
+     "auto"
+    ],
+    "type": "size"
+   },
+   "image_urls": {
+    "type": "array"
+   },
+   "loras": {
+    "type": "array"
+   },
+   "num_images": {
+    "max": 10.0,
+    "min": 1.0,
+    "type": "integer"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png",
+     "webp",
+     "jpg"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "prompt",
+   "image_urls"
+  ],
+  "unit": "units",
+  "unit_price": 1.0
+ },
+ "minimax/h3-image/highspeed/edit": {
+  "fields": {
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "square",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9",
+     "auto"
+    ],
+    "type": "size"
+   },
+   "image_urls": {
+    "type": "array"
+   },
+   "num_images": {
+    "max": 10.0,
+    "min": 1.0,
+    "type": "integer"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png",
+     "webp",
+     "jpg"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "prompt",
+   "image_urls"
+  ],
+  "unit": "units",
+  "unit_price": 1.0
+ },
+ "minimax/h3-image/highspeed/text-to-image": {
+  "fields": {
+   "enable_prompt_expansion": {
+    "type": "boolean"
+   },
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "square",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9"
+    ],
+    "type": "size"
+   },
+   "num_images": {
+    "max": 10.0,
+    "min": 1.0,
+    "type": "integer"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png",
+     "webp",
+     "jpg"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "units",
+  "unit_price": 1.0
+ },
+ "minimax/h3-image/text-to-image": {
+  "fields": {
+   "enable_prompt_expansion": {
+    "type": "boolean"
+   },
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "square",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9"
+    ],
+    "type": "size"
+   },
+   "loras": {
+    "type": "array"
+   },
+   "num_images": {
+    "max": 10.0,
+    "min": 1.0,
+    "type": "integer"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png",
+     "webp",
+     "jpg"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "units",
+  "unit_price": 1.0
  },
  "minimax/h3-max-turbo/image-to-video": {
   "fields": {
@@ -6654,6 +8796,31 @@
   "unit": "seconds",
   "unit_price": 0.009
  },
+ "recraft/remove-background": {
+  "fields": {
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "image_url": {
+    "type": "string"
+   },
+   "output_format": {
+    "enum": [
+     "webp",
+     "png"
+    ],
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "image_url"
+  ],
+  "unit": "images",
+  "unit_price": 0.01
+ },
  "recraft/v4.1/flash/v2/text-to-image": {
   "fields": {
    "background_color": {
@@ -6707,6 +8874,145 @@
   ],
   "unit": "images",
   "unit_price": 0.04
+ },
+ "sand-ai/magi-2/image-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "21:9",
+     "16:9",
+     "4:3",
+     "1:1",
+     "3:4",
+     "9:16"
+    ],
+    "type": "string"
+   },
+   "duration": {
+    "max": 30,
+    "min": 4,
+    "type": "integer"
+   },
+   "enable_prompt_expansion": {
+    "type": "boolean"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "end_image_url": {
+    "type": "string"
+   },
+   "generate_audio": {
+    "type": "boolean"
+   },
+   "image_url": {
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "seed": {
+    "max": 4294967295,
+    "min": 0,
+    "type": "integer"
+   }
+  },
+  "required": [
+   "image_url"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.1
+ },
+ "sand-ai/magi-2/reference-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "21:9",
+     "16:9",
+     "4:3",
+     "1:1",
+     "3:4",
+     "9:16"
+    ],
+    "type": "string"
+   },
+   "duration": {
+    "max": 30,
+    "min": 4,
+    "type": "integer"
+   },
+   "enable_prompt_expansion": {
+    "type": "boolean"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "generate_audio": {
+    "type": "boolean"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "reference_audio_urls": {
+    "type": "array"
+   },
+   "reference_image_urls": {
+    "type": "array"
+   },
+   "reference_video_urls": {
+    "type": "array"
+   },
+   "seed": {
+    "max": 4294967295,
+    "min": 0,
+    "type": "integer"
+   }
+  },
+  "required": [],
+  "unit": "seconds",
+  "unit_price": 0.1
+ },
+ "sand-ai/magi-2/text-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "21:9",
+     "16:9",
+     "4:3",
+     "1:1",
+     "3:4",
+     "9:16"
+    ],
+    "type": "string"
+   },
+   "duration": {
+    "max": 30,
+    "min": 4,
+    "type": "integer"
+   },
+   "enable_prompt_expansion": {
+    "type": "boolean"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "generate_audio": {
+    "type": "boolean"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "seed": {
+    "max": 4294967295,
+    "min": 0,
+    "type": "integer"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.1
  },
  "topaz/upscale/image/precision": {
   "fields": {
@@ -6861,6 +9167,31 @@
   ],
   "unit": "units",
   "unit_price": 0.01
+ },
+ "veed/reframe": {
+  "fields": {
+   "accent_color": {
+    "type": "string"
+   },
+   "captions": {
+    "enum": [
+     "none",
+     "clean",
+     "boxed",
+     "highlight",
+     "pill"
+    ],
+    "type": "string"
+   },
+   "video_url": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "video_url"
+  ],
+  "unit": "minutes",
+  "unit_price": 0.5
  },
  "xai/grok-imagine-image/v2.0/edit": {
   "fields": {

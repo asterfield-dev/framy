@@ -24,9 +24,11 @@ import (
 )
 
 const (
-	// DefaultMaxPixels is the largest picture framy takes, about 64 MP: an
-	// iPhone's 48 MP fits, a decompression bomb does not.
-	DefaultMaxPixels = 64_000_000
+	// DefaultMaxPixels is the largest picture framy takes, 80 MP: an
+	// iPhone's 48 MP fits, and so does an 8K result of Nano Banana 3
+	// (8192×8192 is 67.1 MP, 10880×6120 is 66.6 MP), which framy thumbnails
+	// and takes back as an input; a decompression bomb does not.
+	DefaultMaxPixels = 80_000_000
 	// DefaultLongSide is the long side of a normalized picture.
 	DefaultLongSide = 2048
 	DefaultTimeout  = time.Minute

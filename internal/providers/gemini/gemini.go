@@ -49,8 +49,9 @@ const (
 	// silently.
 	DefaultRevision = "2026-05-20"
 	// DefaultMaxResponse bounds an image's answer: a 4K PNG is about 30 MB in
-	// base64.
-	DefaultMaxResponse = 128 << 20
+	// base64, an 8K one of Nano Banana 3 four times that, and an upscale
+	// answers with one picture for each of its inputs.
+	DefaultMaxResponse = 256 << 20
 	// DefaultMaxVideo bounds a finished video, which is held in memory while
 	// it is copied, the same 128 MiB as OpenRouter's (docs/design.md, Jobs):
 	// ten seconds of Omni at 4K is well under it. A video comes inline in
@@ -65,6 +66,10 @@ const (
 	// to edit is up to 10 s.
 	DefaultMaxInput  = 48 << 20
 	DefaultMaxInputs = 60 << 20
+	// DefaultMaxFetch bounds a picture fetched to be shrunk: one above
+	// MaxInput, such as an 8K PNG of Nano Banana 3, is made the size of an
+	// upload before it is sent.
+	DefaultMaxFetch = 192 << 20
 	// DefaultFetchTimeout bounds the download of one reference.
 	DefaultFetchTimeout = 60 * time.Second
 )
@@ -95,10 +100,14 @@ type Config struct {
 	// MaxInput and MaxInputs bound one reference and all of them, in bytes
 	// before base64; the defaults when zero.
 	MaxInput, MaxInputs int64
+	// MaxFetch bounds a picture fetched to be shrunk, DefaultMaxFetch when
+	// zero. Without Shrink a picture is fetched up to MaxInput.
+	MaxFetch int64
 	// Shrink makes a picture the size of an upload: the long side at most
-	// 2048 px, as JPEG, or PNG when it has alpha. When the files of a run
-	// come to more than MaxInputs, the largest pictures are shrunk until
-	// they fit. Without it such a run is refused before it is paid.
+	// 2048 px, as JPEG, or PNG when it has alpha. A picture over MaxInput
+	// is shrunk at once, and when the files of a run come to more than
+	// MaxInputs, the largest pictures are shrunk until they fit. Without
+	// it such a run is refused before it is paid.
 	Shrink func(ctx context.Context, data []byte) ([]byte, string, error)
 }
 
@@ -136,6 +145,9 @@ func New(cfg Config) *Provider {
 	}
 	if cfg.MaxInputs <= 0 {
 		cfg.MaxInputs = DefaultMaxInputs
+	}
+	if cfg.MaxFetch <= 0 {
+		cfg.MaxFetch = DefaultMaxFetch
 	}
 	return &Provider{cfg: cfg}
 }
@@ -218,8 +230,9 @@ type file struct {
 // timeout that may have been paid.
 //
 // Results taken as inputs come as their models made them, so a few 4K PNGs
-// are over what a request carries inline. Then the largest pictures are made
-// the size of an upload, one at a time, until the files fit: the model reads
+// are over what a request carries inline, and an 8K one alone may be over
+// MaxInput. Such a picture is made the size of an upload at once, and then
+// the largest pictures, one at a time, until the files fit: the model reads
 // a picture at its own resolution anyway (media_resolution), and an upload
 // is already that size. A run whose files fit is sent as it was.
 func (p *Provider) fetchAll(ctx context.Context, inputs []jobs.Input) ([]file, error) {
@@ -230,8 +243,14 @@ func (p *Provider) fetchAll(ctx context.Context, inputs []jobs.Input) ([]file, e
 		if err != nil {
 			return nil, err
 		}
-		files = append(files, file{contentType: in.ContentType, data: data})
-		if total += int64(len(data)); total > p.cfg.MaxInputs {
+		f := file{contentType: in.ContentType, data: data}
+		if int64(len(data)) > p.cfg.MaxInput {
+			if f, err = p.shrinkOne(ctx, f, i); err != nil {
+				return nil, err
+			}
+		}
+		files = append(files, f)
+		if total += int64(len(f.data)); total > p.cfg.MaxInputs {
 			if total, err = p.shrink(ctx, files, total); err != nil {
 				return nil, err
 			}
@@ -271,7 +290,33 @@ func (p *Provider) shrink(ctx context.Context, files []file, total int64) (int64
 	return total, nil
 }
 
+// shrinkOne makes the picture f, input i, which is over MaxInput, the size
+// of an upload, or refuses the run.
+func (p *Provider) shrinkOne(ctx context.Context, f file, i int) (file, error) {
+	if p.cfg.Shrink == nil {
+		return file{}, refused("input %d is larger than %d MiB", i+1, p.cfg.MaxInput>>20)
+	}
+	data, contentType, err := p.cfg.Shrink(ctx, f.data)
+	switch {
+	case ctx.Err() != nil:
+		return file{}, fmt.Errorf("shrink input %d: %w", i+1, ctx.Err())
+	case err != nil || len(data) == 0 || int64(len(data)) > p.cfg.MaxInput:
+		return file{}, refused("input %d is larger than %d MiB, and framy could not make it smaller", i+1, p.cfg.MaxInput>>20)
+	}
+	return file{contentType: contentType, data: data, shrunk: true}, nil
+}
+
+// fetchLimit is the most input in may be: MaxFetch for a picture framy can
+// shrink, MaxInput for anything else.
+func (p *Provider) fetchLimit(in jobs.Input) int64 {
+	if p.cfg.Shrink != nil && imageTypes[in.ContentType] {
+		return max(p.cfg.MaxFetch, p.cfg.MaxInput)
+	}
+	return p.cfg.MaxInput
+}
+
 func (p *Provider) fetch(ctx context.Context, in jobs.Input, i int) ([]byte, error) {
+	limit := p.fetchLimit(in)
 	if rest, ok := strings.CutPrefix(in.URL, "data:"); ok {
 		// A data URL, as the tests and the live check make.
 		_, b64, found := strings.Cut(rest, ",")
@@ -279,8 +324,8 @@ func (p *Provider) fetch(ctx context.Context, in jobs.Input, i int) ([]byte, err
 		if !found || err != nil || len(data) == 0 {
 			return nil, &jobs.Error{Class: jobs.Storage, Err: fmt.Errorf("input %d is a broken data URL", i+1)}
 		}
-		if int64(len(data)) > p.cfg.MaxInput {
-			return nil, refused("input %d is larger than %d MiB", i+1, p.cfg.MaxInput>>20)
+		if int64(len(data)) > limit {
+			return nil, refused("input %d is larger than %d MiB", i+1, limit>>20)
 		}
 		return data, nil
 	}
@@ -301,12 +346,12 @@ func (p *Provider) fetch(ctx context.Context, in jobs.Input, i int) ([]byte, err
 	case resp.StatusCode != http.StatusOK:
 		return nil, &jobs.Error{Class: jobs.Storage, Err: fmt.Errorf("input %d is gone or its link expired: storage answered %d", i+1, resp.StatusCode)}
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, p.cfg.MaxInput+1))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	switch {
 	case err != nil:
 		return nil, &jobs.Error{Class: jobs.Unavailable, Err: fmt.Errorf("fetch input %d before anything was sent: %w", i+1, withoutURL(err))}
-	case int64(len(data)) > p.cfg.MaxInput:
-		return nil, refused("input %d is larger than %d MiB", i+1, p.cfg.MaxInput>>20)
+	case int64(len(data)) > limit:
+		return nil, refused("input %d is larger than %d MiB", i+1, limit>>20)
 	case len(data) == 0:
 		return nil, &jobs.Error{Class: jobs.Storage, Err: fmt.Errorf("input %d is empty", i+1)}
 	}

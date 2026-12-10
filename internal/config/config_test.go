@@ -30,7 +30,7 @@ func TestLoadDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.TelegramAPIBase != DefaultTelegramAPIBase || cfg.HTTPAddr != ":8080" || cfg.MetricsAddr != ":9090" || !cfg.AutoMigrate || cfg.LogLevel != slog.LevelInfo ||
-		cfg.OpenRouterAPIBase != DefaultOpenRouterAPIBase || cfg.FalAPIBase != "https://api.fal.ai" || cfg.FalQueueBase != "https://queue.fal.run" || cfg.CatalogEvery != time.Hour || cfg.JobsStopGrace != 210*time.Second ||
+		cfg.OpenRouterAPIBase != DefaultOpenRouterAPIBase || cfg.FalAPIBase != "https://api.fal.ai" || cfg.FalQueueBase != "https://queue.fal.run" || cfg.CatalogEvery != time.Hour || cfg.JobsStopGrace != 330*time.Second ||
 		cfg.OpenRouterKey != "" || cfg.R2.Enabled() || cfg.R2.Bucket != "framy" || cfg.FFmpeg != "ffmpeg" || cfg.FFprobe != "ffprobe" ||
 		cfg.WorkDir != filepath.Join(os.TempDir(), "framy") || cfg.OperatorChatID != 0 || !cfg.FXSync || !cfg.Primary() || cfg.KEKAllowLoose || cfg.CLIDir != DefaultCLIDir {
 		t.Fatalf("defaults = %+v", cfg)

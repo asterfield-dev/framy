@@ -447,7 +447,7 @@ func TestAPhotoOverALimitSaysTheLimit(t *testing.T) {
 	}{
 		{"over the bytes", big, nil, "This file is too big: it can be up to 50 MB."},
 		{"over the pixels", photoReply("/img x"), func(h *harness) { h.files.fail = fmt.Errorf("%w: 9000×9000", media.ErrTooLarge) },
-			"This photo is over 64 megapixels. Make it smaller and send it again."},
+			"This photo is over 80 megapixels. Make it smaller and send it again."},
 	} {
 		h := newHarness(t)
 		if c.setup != nil {

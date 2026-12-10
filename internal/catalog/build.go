@@ -86,12 +86,7 @@ func BuildAfter(prior []Model, up Upstream, files Files, now time.Time) Snapshot
 
 	for _, id := range slices.Sorted(maps.Keys(byModel)) {
 		offers := byModel[id]
-		slices.SortFunc(offers, func(a, b Offer) int {
-			if c := cmp.Compare(offerProviderRank(a.Provider), offerProviderRank(b.Provider)); c != 0 {
-				return c
-			}
-			return strings.Compare(a.ID, b.ID)
-		})
+		SortOffers(offers)
 		kind := offers[0].Kind
 		offers = slices.DeleteFunc(offers, func(of Offer) bool {
 			if of.Kind != kind {
@@ -394,6 +389,19 @@ func createdOf(m Model) time.Time {
 	return out
 }
 
+// SortOffers orders a model's offers: the underlying makers' direct
+// USD-billed APIs first, then OpenRouter, SpaceXSI and fal.ai, then
+// credit-billed / gated aggregators (Alibaba Token Plan and ElevenLabs),
+// breaking ties by offer id.
+func SortOffers(offers []Offer) {
+	slices.SortFunc(offers, func(a, b Offer) int {
+		if c := cmp.Compare(offerProviderRank(a.Provider), offerProviderRank(b.Provider)); c != 0 {
+			return c
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+}
+
 // offerProviderRank orders a model's offers: the underlying makers' direct
 // USD-billed APIs first, then OpenRouter, SpaceXSI and fal.ai, then
 // credit-billed / gated aggregators (Alibaba Token Plan and ElevenLabs).
@@ -515,6 +523,9 @@ func keepsUpstream(keep []string, tag string) bool {
 func applyOverlay(offer Offer, ov ModelOverlay) Offer {
 	if len(ov.Upstreams) > 0 && offer.Provider == OpenRouter {
 		offer.Routes = slices.DeleteFunc(slices.Clone(offer.Routes), func(r Route) bool { return !keepsUpstream(ov.Upstreams, r.Provider) })
+		for i := range offer.Routes {
+			offer.Routes[i].Pinned = true
+		}
 	}
 	if h := ov.Price; h != nil && len(h.Units) > 0 && offer.Kind == Speech {
 		offer.Routes = slices.Clone(offer.Routes)
@@ -561,6 +572,13 @@ func applyOverlay(offer Offer, ov ModelOverlay) Offer {
 					}
 				}
 				params[name] = p
+				continue
+			}
+			if p.Type == Boolean {
+				// Excluding either side of a boolean leaves no choice to toggle.
+				if slices.ContainsFunc(drop, func(x any) bool { _, ok := x.(bool); return ok }) {
+					delete(params, name)
+				}
 				continue
 			}
 			if p = p.without(drop); len(p.Values) == 0 {
@@ -869,7 +887,8 @@ func checkSpeech(model string, kind Kind, ov ModelOverlay, offers []Offer, warn 
 			}
 		}
 	}
-	if bills(OutputAudio, UnitToken) && (h == nil || h.AudioTokensPerSecond <= 0) {
+	// A model the overlay hides for want of the count says so in its hide.
+	if bills(OutputAudio, UnitToken) && (h == nil || h.AudioTokensPerSecond <= 0) && ov.Hide == "" {
 		warn("model %s: bills the audio in tokens; say how many a second takes in price.audio_tokens_per_second", model)
 	}
 }
