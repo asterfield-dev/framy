@@ -60,6 +60,7 @@ families:
   kling: {name: Kling}
   kling-video-edit: {name: Kling Video Edit}
   ltx: {name: LTX}
+  flux-video: {name: FLUX Video, default: black-forest-labs/flux-3-1-video}
   ideogram: {name: Ideogram}
   # Voices.
   eleven: {name: Eleven}
@@ -1063,7 +1064,11 @@ models:
   # (bfl.ai/pricing) is 21, 27, 31 and 45 cents for HD, FHD, QHD and UHD:
   # OpenRouter's 2K and 4K match it, its 720p and 1080p are about twice as
   # high. Both still so as of 4 December 2026 (docs/research/makers.md).
-  black-forest-labs/flux-3-video: {}
+  # Outdated by FLUX 3.1 Video since 9 December 2026, which costs less at
+  # 720p and 1080p (10 and 20 cents a second at low against 17 and 29) and
+  # takes clips and sounds as references.
+  black-forest-labs/flux-3-video:
+    family: {id: flux-video, gen: "3", tier: std, label: "3"}
 
   # A source up to 20 s, 50 MB and 2560x1440.
   black-forest-labs/flux-video-upscale:
@@ -1389,6 +1394,7 @@ models:
     maker: Black Forest Labs
     mark: flux
     offers: [fal:blackforestlabs/flux-3-max/video]
+    family: {id: flux-video, gen: "3", tier: max, label: 3 Max}
     featured: true
     effort: {parameter: reasoning_level, values: [low, high]}
     references:
@@ -1514,6 +1520,7 @@ models:
   black-forest-labs/flux-3-1-video:
     name: FLUX 3.1 Video
     maker: Black Forest Labs
+    family: {id: flux-video, gen: "3.1", tier: std, label: "3.1"}
     offers: [fal:blackforestlabs/flux-3.1/video]
     effort: {parameter: quality, values: [low, high]}
     references:

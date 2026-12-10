@@ -11,6 +11,13 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Changed
+
+- **FLUX Video is one family in the picker**: FLUX 3.1 Video, which it
+  opens on, FLUX 3 Max Video and FLUX 3 Video, now shown as outdated by 3.1
+  (cheaper at 720p and 1080p, and takes clips and sounds as references). In
+  alpha.30 FLUX 3 and 3.1 Video stood side by side as two unrelated rows.
+
 ### Fixed
 
 - **Sand AI and VEED** have their marks in the model picker instead of
