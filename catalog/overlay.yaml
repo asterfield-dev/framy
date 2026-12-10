@@ -1125,17 +1125,20 @@ models:
     family: {id: grok-video, gen: "1", tier: std, label: "1.0", keep: "through OpenRouter it takes 7 reference images, where 1.5 takes a first and a last frame only (through SpaceXSI 1.5 takes 14)"}
     offers: [xai:grok-imagine-video]
     references: {image: 7, image_durations: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
-  # Video 1.0's edit and extension, on SpaceXSI only: models of their own in
-  # the picker, as the other editors are, each at its own endpoint. An edit
+  # Video 1.0's edit and extension, on SpaceXSI only, each at its own
+  # endpoint: Video 1.0 itself in the picker, run when a clip is attached to
+  # edit or to extend (owner, 10 December 2026: one model, one place). An edit
   # keeps the source's length, up to 8.7 s at SpaceXSI (framy takes 8, the
   # whole seconds it can check); an extension adds 2 to 10 s to a source of
   # 2 to 15 s and brings back the whole clip, which may be billed whole.
   x-ai/grok-imagine-video-edit:
     name: Grok Imagine Video Edit
+    edit_of: x-ai/grok-imagine-video
     offers: [xai:grok-imagine-video/edits]
     source_video: {required: true, max_seconds: 8, keeps_length: true}
   x-ai/grok-imagine-video-extend:
     name: Grok Imagine Video Extend
+    extend_of: x-ai/grok-imagine-video
     offers: [xai:grok-imagine-video/extensions]
     source_video: {required: true, min_seconds: 2, max_seconds: 15, durations: [2, 3, 4, 5, 6, 7, 8, 9, 10]}
   # Up to 12 files: a reference video imitates motion and camera or is the
@@ -1270,9 +1273,14 @@ models:
       video_clip: {min_seconds: 2, max_seconds: 45, total_seconds: 45, max_mb: 100}
       audio_clip: {min_seconds: 2, max_seconds: 45, total_seconds: 45, max_mb: 15}
 
+  # HappyWan itself on a clip of the person's, at fal.ai's own endpoints
+  # (owner, 10 December 2026: one model, one place). The site runs Edit or
+  # Extend when a clip is attached to HappyWan, as the person picks; on
+  # OpenRouter HappyWan does both as its own task.
   alibaba/happywan-edit:
     name: HappyWan Edit
     maker: Alibaba
+    edit_of: alibaba/happywan
     offers: [fal:alibaba/happy-wan-edit]
     source_video: {required: true, min_seconds: 2, max_seconds: 45, max_mib: 100, keeps_length: true}
     references:
@@ -1294,6 +1302,7 @@ models:
   alibaba/happywan-extend:
     name: HappyWan Extend
     maker: Alibaba
+    extend_of: alibaba/happywan
     offers: [fal:alibaba/happy-wan-extend]
     source_video: {required: true, min_seconds: 2, max_seconds: 45, max_mib: 100}
     references:
@@ -1485,9 +1494,11 @@ models:
       image: 1
       image_required: true
 
+  # Hailuo H3 Max itself going on from a clip (one model, one place).
   minimax/hailuo-3-max-extend:
     name: Hailuo H3 Max Extend
     maker: MiniMax
+    extend_of: minimax/hailuo-3-max
     mark: hailuo
     offers: [fal:minimax/h3-max/extend-video]
     source_video: {required: true, min_seconds: 1.625, max_seconds: 60, max_mib: 50}

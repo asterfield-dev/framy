@@ -448,6 +448,7 @@ func describe(id string, kind Kind, offers []Offer, ov ModelOverlay, makerNames 
 			Faces:       ov.Faces,
 			FastOf:      ov.FastOf,
 			EditOf:      ov.EditOf,
+			ExtendOf:    ov.ExtendOf,
 			Deprecated:  ov.Deprecated,
 			ShortID:     cmp.Or(ov.ShortID, defaultShortID(id)),
 			Mark:        ov.Mark,

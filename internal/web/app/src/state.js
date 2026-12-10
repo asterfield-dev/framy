@@ -299,22 +299,41 @@ export const settings = (m, pay, w = wanted()) => withRefLengths(m, pay, withFra
 // The Fast switch is the site's own, never a setting the server sees: on, the
 // run goes to the model's fast mode (Wan 3.0 Prime for Wan 3.0) with the
 // settings that fit it.
-export function fastOf(m, pay, set) {
-  const e = editModel(m, pay);
-  if (e !== m) { const { fast, ...rest } = set; return { m: e, set: settings(e, pay, { ...wanted(), ...rest }) }; }
-  if (!("fast" in set)) return { m, set };
+export function fastOf(m0, pay, set0) {
+  // A clip to edit or extend runs the model's edit or extend first (clipRun), and its Fast after.
+  const c = clipRun(m0, pay), task = c.task ? { task: c.task } : {};
+  let m = m0, set = set0;
+  if (c.m !== m0) { const { fast, ...rest } = set0; m = c.m; set = settings(m, pay, { ...wanted(), ...rest }); }
+  if (!("fast" in set)) return { m, set: { ...set, ...task } };
   const { fast, ...rest } = set, f = fast ? C.byId[m.fast] : null;
-  return f ? { m: f, set: settings(f, pay, { ...wanted(), ...rest }) } : { m, set: rest };
+  return f ? { m: f, set: { ...settings(f, pay, { ...wanted(), ...rest }), ...task } } : { m, set: { ...rest, ...task } };
 }
 
-// One model, one place in the picker (owner, 10 December 2026): a model whose
-// maker edits a clip at another endpoint (Kling 4.0 and Kling 4.0 Video Edit)
-// runs that edit when a clip to edit is attached, one not put among the
-// references. The edit is the model's own, so the picker never shows it.
-export function editModel(m, pay) {
-  const e = m?.edit && C.byId[m.edit];
-  return e && m.kind === "video" && S.kind === "video" && sources().length && offerOf(e, pay) ? e : m;
+/* One model, one place in the picker (owner, 10 December 2026). A clip
+   attached to a video model as the one to work on, not among the references,
+   is edited or extended by that model, as the person picks, edit by default:
+   at the maker's own endpoint where it has one (Kling 4.0 Video Edit,
+   HappyWan Extend: edit_of and extend_of in the overlay), else as the task
+   of the model's own offer (HappyWan and Gemini Omni on OpenRouter). Those
+   endpoints are the model's own, so the picker never shows them. */
+const CLIP_MODES = ["edit", "extend"];
+export function clipModes(m, pay) {
+  if (!m || m.kind !== "video" || S.kind !== "video") return [];
+  // A task goes only where the offer takes a clip at all.
+  const o = offerOf(m, pay), tasks = o?.inputs?.videos ? o.params.task?.values || [] : [], out = [];
+  for (const k of CLIP_MODES) {
+    const e = m[k] && C.byId[m[k]];
+    if (e && offerOf(e, pay)) out.push({ k, m: e });
+    else if (tasks.includes(k)) out.push({ k, m, task: k });
+  }
+  return out;
 }
+export const clipMode = (m, pay) => { const ms = clipModes(m, pay); return ms.find((x) => x.k === wanted().clip_mode) || ms[0] || null; };
+export function clipRun(m, pay) {
+  const c = sources().length ? clipMode(m, pay) : null;
+  return c ? { m: c.m, task: c.task || "" } : { m, task: "" };
+}
+export const editModel = (m, pay) => clipRun(m, pay).m;
 
 /* Clips. */
 export const inputsOf = (m, pay) => offerOf(m, pay)?.inputs || {};

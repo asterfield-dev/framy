@@ -776,3 +776,90 @@ func TestBrowserAClipToEditRunsTheModelsEdit(t *testing.T) {
 	}
 	noErrors(t, ctx)
 }
+
+// TestBrowserAClipIsEditedOrExtended checks the choice a clip to work on
+// brings where the model both edits and extends: Edit at first, then
+// Extend; at the maker's own endpoints (HappyWan Edit and Extend on
+// fal.ai), or as the task of the model's own offer (Grok Imagine Video on
+// OpenRouter, given the task here). Kling 4.0 only edits, so it asks
+// nothing.
+func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
+	runs := &fakeRuns{}
+	ts := fakeSiteWith(t, runs.mount, func(cat map[string]any) {
+		for _, m := range cat["models"].([]any) {
+			if m := m.(map[string]any); m["id"] == "google/gemini-omni-1.2-flash" {
+				for _, of := range m["offers"].([]any) {
+					if of := of.(map[string]any); of["provider"] == "openrouter" {
+						of["params"].(map[string]any)["task"] = map[string]any{"type": "enum", "values": []any{"generate", "edit", "extend"}}
+					}
+				}
+			}
+		}
+	})
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
+	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
+	window.__quotes = [];
+	const fetch0 = window.fetch;
+	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) __quotes.push(JSON.parse(o.body)); return fetch0(u, o); };
+	const ran = () => { const it = own(); return it ? it.offer + (it.settings?.task ? " task=" + it.settings.task : "") : ""; };
+	const modes = () => [...(document.querySelector('#how [data-seg="set-clip_mode"]')?.querySelectorAll(":scope > button") || [])].map((b) => b.textContent.trim() + (b.getAttribute("aria-checked") === "true" ? "*" : "")).join(",");
+	const clipFile = () => new File([Uint8Array.from(atob(`+jsString(loopWebM)+`), (c) => c.charCodeAt(0))], "loop.webm", { type: "video/webm" });
+	async function choose(row, pill) {
+	  document.querySelector("#how .mhead").click();
+	  await wait(700);
+	  const r = [...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === row);
+	  (pill ? [...r.querySelectorAll(".pill")].find((b) => b.textContent.trim() === pill) : r.querySelector(".fhit")).click();
+	  await until(() => document.querySelector("#picker").hidden);
+	  await wait(500);
+	}
+	async function pay(p) { document.querySelector('#how [data-seg="pay"] [data-v="' + p + '"]')?.click(); await wait(900); }
+	async function mode(k) { [...document.querySelectorAll('#how [data-seg="set-clip_mode"] button')].find((b) => b.dataset.v === k)?.click(); await wait(900); }
+	document.querySelectorAll("#kind > button")[1].click();
+	await wait(700);
+	const out = {};
+	await choose("HappyWan");
+	const dt = new DataTransfer();
+	dt.items.add(clipFile());
+	document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
+	await until(() => document.querySelector('#files .thumb'));
+	await pay("fal");
+	out.hwModes = modes(); out.hwEdit = ran();
+	await mode("extend");
+	out.hwExtend = ran(); out.hwModes2 = modes();
+	// With a clip only 1.0 of the row takes one, so the row is 1.0; the choice stays Extend.
+	await choose("Grok Imagine Video");
+	await pay("xai");
+	out.grokExtend = ran();
+	await mode("edit");
+	out.grokEdit = ran();
+	await choose("Gemini Omni");
+	await pay("openrouter");
+	out.omniEdit = ran(); out.omniModes = modes();
+	await mode("extend");
+	out.omniExtend = ran(); out.omniLength = String(own()?.settings?.duration ?? "none");
+	await pay("gemini");
+	out.omniGemini = ran(); out.omniGeminiModes = modes();
+	await choose("Kling");
+	out.kling = ran(); out.klingModes = modes();
+	return out;`)
+	want := map[string]string{
+		"hwModes": "Edit*,Extend", "hwEdit": "fal:alibaba/happy-wan-edit", "hwExtend": "fal:alibaba/happy-wan-extend", "hwModes2": "Edit,Extend*",
+		"grokExtend": "xai:grok-imagine-video/extensions", "grokEdit": "xai:grok-imagine-video/edits",
+		"omniEdit": "openrouter:google/gemini-omni-1.2-flash task=edit", "omniModes": "Edit*,Extend",
+		"omniExtend": "openrouter:google/gemini-omni-1.2-flash task=extend",
+		// Through AI Studio Omni edits the clip as it always has, and asks nothing.
+		"omniGemini": "gemini:gemini-omni-1.2-flash", "omniGeminiModes": "",
+		"kling": "fal:kling/v4/video-to-video/edit", "klingModes": "",
+	}
+	for k, v := range want {
+		if fmt.Sprint(s[k]) != v {
+			t.Errorf("%s = %v, want %v (all: %v)", k, s[k], v, s)
+		}
+	}
+	// OpenRouter's Omni takes an attached clip with a task only with the length it adds.
+	if s["omniLength"] == "none" {
+		t.Errorf("Omni extends a clip on OpenRouter with no length: %v", s)
+	}
+	noErrors(t, ctx)
+}

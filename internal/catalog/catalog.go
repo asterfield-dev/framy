@@ -736,11 +736,14 @@ type Traits struct {
 	Fast string `json:"fast,omitempty"`
 	// EditOf: the model is the same maker's model run on a clip of the
 	// person's, at its own endpoint and price (Kling 4.0 Video Edit for
-	// Kling 4.0). The picker shows only that model; the site runs this one
-	// when a clip to edit is attached. Edit is the other way round, which
-	// Build fills.
-	EditOf string `json:"edit_of,omitempty"`
-	Edit   string `json:"edit,omitempty"`
+	// Kling 4.0); ExtendOf the same for a clip it goes on from (HappyWan
+	// Extend for HappyWan). The picker shows only that model; the site runs
+	// this one when a clip to edit or extend is attached. Edit and Extend
+	// are the other way round, which Build fills.
+	EditOf   string `json:"edit_of,omitempty"`
+	Edit     string `json:"edit,omitempty"`
+	ExtendOf string `json:"extend_of,omitempty"`
+	Extend   string `json:"extend,omitempty"`
 	// Recommend is where the picker suggests the model first, by situation,
 	// 1 for the first suggestion. Build fills it from the overlay.
 	Recommend map[string]int `json:"recommend,omitempty"`

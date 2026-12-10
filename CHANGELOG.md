@@ -23,6 +23,12 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   Kling 4.0 or 4.0 Flash to edit runs the maker's edit endpoint, at its
   price and with its settings, while a clip among the references stays a
   reference (`edit_of` in the overlay).
+- **Edit or extend a clip.** A model that does both asks what to do with
+  the clip attached to work on, Edit by default: HappyWan (its Edit and
+  Extend on fal.ai), Grok Imagine Video (its Edit and Extend on SpaceXSI)
+  and Gemini Omni on OpenRouter (its own task). Hailuo H3 Max goes on from
+  a clip through H3 Max Extend. Those endpoints are no longer models of
+  their own in the picker (`extend_of` in the overlay).
 - **Sound is a switch** in a video's settings, as Fast is, instead of two
   buttons.
 - **Veo 3.1, Fast and Lite stand in the Gemini Omni row**, outdated by

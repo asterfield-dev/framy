@@ -154,22 +154,30 @@ func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, 
 	}
 
 	for i := range models {
-		target := models[i].Traits.EditOf
-		if target == "" || !shown(models[i]) {
-			continue
-		}
-		j, ok := index[target]
-		switch {
-		case !ok:
-			warn("model %s: edit_of %s, which is in no source", models[i].ID, target)
-		case models[j].Kind != models[i].Kind:
-			warn("model %s: edit_of %s, which is a %s model", models[i].ID, target, models[j].Kind)
-		case !shown(models[j]):
-			warn("model %s: edit_of %s, which is hidden", models[i].ID, target)
-		case models[j].Traits.Edit != "":
-			warn("model %s: edit_of %s, which has the edit %s already", models[i].ID, target, models[j].Traits.Edit)
-		default:
-			models[j].Traits.Edit = models[i].ID
+		tr := &models[i].Traits
+		for _, c := range []struct {
+			what, target string
+			slot         func(*Traits) *string
+		}{
+			{"edit", tr.EditOf, func(t *Traits) *string { return &t.Edit }},
+			{"extend", tr.ExtendOf, func(t *Traits) *string { return &t.Extend }},
+		} {
+			if c.target == "" || !shown(models[i]) {
+				continue
+			}
+			j, ok := index[c.target]
+			switch {
+			case !ok:
+				warn("model %s: %s_of %s, which is in no source", models[i].ID, c.what, c.target)
+			case models[j].Kind != models[i].Kind:
+				warn("model %s: %s_of %s, which is a %s model", models[i].ID, c.what, c.target, models[j].Kind)
+			case !shown(models[j]):
+				warn("model %s: %s_of %s, which is hidden", models[i].ID, c.what, c.target)
+			case *c.slot(&models[j].Traits) != "":
+				warn("model %s: %s_of %s, which has the %s %s already", models[i].ID, c.what, c.target, c.what, *c.slot(&models[j].Traits))
+			default:
+				*c.slot(&models[j].Traits) = models[i].ID
+			}
 		}
 	}
 

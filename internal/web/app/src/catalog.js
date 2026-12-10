@@ -104,7 +104,8 @@ export const offerOf = (m, pay) => (pay === "free" ? freePlan(m)?.offer : m.offe
 
 /* What a model takes, from offers[].inputs. */
 const anyIn = (m, f) => m.offers.some((o) => f(o.inputs || {}));
-export const takesVideo = (m) => anyIn(m, (i) => !!i.videos);
+// A model whose maker edits or extends a clip at another endpoint takes one too (state.js, clipModes).
+export const takesVideo = (m) => anyIn(m, (i) => !!i.videos) || !!(m.edit && C.byId[m.edit]) || !!(m.extend && C.byId[m.extend]);
 export const takesAudio = (m) => anyIn(m, (i) => !!i.audio);
 export const refVideo = (m) => anyIn(m, (i) => i.videos?.role === "reference");
 export const needsVideo = (m) => m.offers.every((o) => (o.inputs?.videos?.min || 0) >= 1);

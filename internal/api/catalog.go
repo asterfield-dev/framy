@@ -131,9 +131,12 @@ type catalogModelJSON struct {
 	FastOf string `json:"fast_of,omitempty"`
 	Fast   string `json:"fast,omitempty"`
 	// EditOf: the model is another's edit of a clip, run in its place when
-	// a clip to edit is attached; Edit names a model's edit.
-	EditOf string `json:"edit_of,omitempty"`
-	Edit   string `json:"edit,omitempty"`
+	// a clip to edit is attached; Edit names a model's edit. ExtendOf and
+	// Extend are the same for extending a clip.
+	EditOf   string `json:"edit_of,omitempty"`
+	Edit     string `json:"edit,omitempty"`
+	ExtendOf string `json:"extend_of,omitempty"`
+	Extend   string `json:"extend,omitempty"`
 	// Deprecated: the maker said the model goes away, on ShutsDown when it
 	// gave a day, in favour of Successor when it named one.
 	Deprecated bool               `json:"deprecated,omitempty"`
@@ -255,7 +258,7 @@ func catalogBody(models []catalog.Model, lang string, typical map[string]int, wo
 			ID: m.ID, Kind: string(m.Kind), Name: m.Name, Maker: m.Maker, Mark: m.Traits.Mark, Description: m.Description,
 			Note: noteOf(lang, m.ID), Featured: m.Featured, Free: m.Free,
 			Family: m.Traits.Family, FastOf: m.Traits.FastOf, Fast: m.Traits.Fast,
-			EditOf: m.Traits.EditOf, Edit: m.Traits.Edit,
+			EditOf: m.Traits.EditOf, Edit: m.Traits.Edit, ExtendOf: m.Traits.ExtendOf, Extend: m.Traits.Extend,
 			Traits: traitsJSON{
 				Effort: m.Traits.Effort, References: m.Traits.References, SourceVideo: m.Traits.SourceVideo,
 				PicksLength: m.Traits.PicksLength, Continue: m.Traits.Continue, Faces: m.Traits.Faces,

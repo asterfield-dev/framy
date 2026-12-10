@@ -142,8 +142,10 @@ type ModelOverlay struct {
 	Family *Family `yaml:"family"`
 	// FastOf makes the model a faster mode of another, shown as its switch.
 	FastOf string `yaml:"fast_of"`
-	// EditOf makes the model the edit of a clip by another, run through it.
-	EditOf string `yaml:"edit_of"`
+	// EditOf makes the model the edit of a clip by another, run through it;
+	// ExtendOf the same for extending a clip.
+	EditOf   string `yaml:"edit_of"`
+	ExtendOf string `yaml:"extend_of"`
 	// Deprecated: the maker said the model goes away.
 	Deprecated *Deprecation `yaml:"deprecated"`
 	// ShortID names the model for agents where the part of its id after the
@@ -642,16 +644,22 @@ func (o Overlay) validatePicker() error {
 				return fmt.Errorf("overlay: model %s: fast_of %s, which is a fast mode too", id, m.FastOf)
 			}
 		}
-		if m.EditOf != "" {
+		for _, c := range []struct{ what, of string }{{"edit", m.EditOf}, {"extend", m.ExtendOf}} {
+			if c.of == "" {
+				continue
+			}
+			base := o.Models[c.of]
 			switch {
-			case m.EditOf == id:
-				return fmt.Errorf("overlay: model %s is an edit of itself", id)
+			case c.of == id:
+				return fmt.Errorf("overlay: model %s is an %s of itself", id, c.what)
+			case m.EditOf != "" && m.ExtendOf != "":
+				return fmt.Errorf("overlay: model %s is both an edit and an extend", id)
 			case m.Family != nil || m.FastOf != "":
-				return fmt.Errorf("overlay: model %s: an edit is shown on its model, so it has no family or fast_of", id)
+				return fmt.Errorf("overlay: model %s: an %s is shown on its model, so it has no family or fast_of", id, c.what)
 			case m.Featured || m.Free:
-				return fmt.Errorf("overlay: model %s: an edit is neither featured nor free", id)
-			case o.Models[m.EditOf].EditOf != "":
-				return fmt.Errorf("overlay: model %s: edit_of %s, which is an edit too", id, m.EditOf)
+				return fmt.Errorf("overlay: model %s: an %s is neither featured nor free", id, c.what)
+			case base.EditOf != "" || base.ExtendOf != "":
+				return fmt.Errorf("overlay: model %s: %s_of %s, which is an edit or extend too", id, c.what, c.of)
 			}
 		}
 	}
@@ -668,8 +676,8 @@ func (o Overlay) validatePicker() error {
 				return fmt.Errorf("overlay: recommend %s lists %s twice", sit, id)
 			case o.Models[id].FastOf != "":
 				return fmt.Errorf("overlay: recommend %s: %s is a fast mode, suggested through its model", sit, id)
-			case o.Models[id].EditOf != "":
-				return fmt.Errorf("overlay: recommend %s: %s is an edit, suggested through its model", sit, id)
+			case o.Models[id].EditOf != "" || o.Models[id].ExtendOf != "":
+				return fmt.Errorf("overlay: recommend %s: %s is an edit or extend, suggested through its model", sit, id)
 			}
 			seen[id] = true
 		}
