@@ -11,6 +11,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.30 - 2026-12-10
+
 ### Added
 
 - **FLUX 3.1 Video** (`black-forest-labs/flux-3-1-video`, on OpenRouter
