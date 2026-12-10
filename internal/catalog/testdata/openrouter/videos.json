@@ -1,6 +1,162 @@
 {
  "data": [
   {
+   "id": "black-forest-labs/flux-3-1-video",
+   "canonical_slug": "black-forest-labs/flux-3-1-video-20261209",
+   "hugging_face_id": null,
+   "name": "Black Forest Labs: FLUX 3.1 Video",
+   "created": 1796831825,
+   "description": "FLUX 3.1 Video is Black Forest Labs' video generation model. It supports text-to-video, image-to-video from a first frame, and multimodal generation from up to 8 mixed image, video and audio...",
+   "supported_resolutions": [
+    "720p",
+    "1080p",
+    "2K",
+    "4K"
+   ],
+   "supported_qualities": [
+    "low",
+    "high"
+   ],
+   "supported_aspect_ratios": [
+    "21:9",
+    "16:9",
+    "4:3",
+    "1:1",
+    "3:4",
+    "9:16",
+    "2:1",
+    "9:21"
+   ],
+   "supported_sizes": null,
+   "supported_durations": [
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
+   ],
+   "supported_frame_images": [
+    "first_frame"
+   ],
+   "supported_tasks": null,
+   "upscale_factor": null,
+   "creativity": null,
+   "generate_audio": true,
+   "seed": false,
+   "pricing_skus": {
+    "cents_per_second_output_low_2k": "26",
+    "cents_per_second_output_low_4k": "39",
+    "cents_per_second_output_high_2k": "28",
+    "cents_per_second_output_high_4k": "41",
+    "cents_per_second_output_low_720p": "10",
+    "cents_per_second_output_high_720p": "12",
+    "cents_per_second_output_low_1080p": "20",
+    "cents_per_second_reference_low_2k": "28",
+    "cents_per_second_reference_low_4k": "42",
+    "cents_per_second_output_high_1080p": "22",
+    "cents_per_second_reference_high_2k": "30",
+    "cents_per_second_reference_high_4k": "44",
+    "cents_per_second_reference_low_720p": "11",
+    "cents_per_second_reference_high_720p": "13",
+    "cents_per_second_reference_low_1080p": "21",
+    "cents_per_second_reference_high_1080p": "23"
+   },
+   "allowed_passthrough_parameters": [],
+   "required_input_modalities": [
+    "text"
+   ],
+   "input_modalities": [
+    {
+     "type": "text"
+    },
+    {
+     "type": "image",
+     "supported_inputs": {
+      "role": {
+       "type": "enum",
+       "values": [
+        "first_frame"
+       ]
+      }
+     }
+    },
+    {
+     "type": "video"
+    },
+    {
+     "type": "audio"
+    }
+   ],
+   "output_modalities": [
+    {
+     "type": "video",
+     "supported_parameters": {
+      "resolution": {
+       "type": "enum",
+       "values": [
+        "720p",
+        "1080p",
+        "2K",
+        "4K"
+       ]
+      },
+      "quality": {
+       "type": "enum",
+       "values": [
+        "low",
+        "high"
+       ]
+      },
+      "aspect_ratio": {
+       "type": "enum",
+       "values": [
+        "21:9",
+        "16:9",
+        "4:3",
+        "1:1",
+        "3:4",
+        "9:16",
+        "2:1",
+        "9:21"
+       ]
+      },
+      "duration": {
+       "type": "enum",
+       "values": [
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
    "id": "heygen/heygen-avatar-6-turbo",
    "canonical_slug": "heygen/heygen-avatar-6-turbo-20261117",
    "hugging_face_id": null,

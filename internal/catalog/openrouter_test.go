@@ -112,8 +112,8 @@ func TestFetchReadsEveryCatalog(t *testing.T) {
 	for _, of := range up.Offers {
 		kinds[of.Kind]++
 	}
-	if kinds[Image] != 69 || kinds[Video] != 30 || kinds[Speech] != 46 {
-		t.Fatalf("offers by kind = %v, want 69 images, 30 videos and 46 voices", kinds)
+	if kinds[Image] != 69 || kinds[Video] != 31 || kinds[Speech] != 46 {
+		t.Fatalf("offers by kind = %v, want 69 images, 31 videos and 46 voices", kinds)
 	}
 
 	// Two upstreams since November 2026, and only AI Studio takes
@@ -273,8 +273,8 @@ func TestFetchKeepsAModelWhoseEntryDoesNotDecode(t *testing.T) {
 					t.Fatal("an offer that did not decode was passed on")
 				}
 			}
-			if len(up.Offers) != 144 {
-				t.Errorf("%d offers, want the other 144", len(up.Offers))
+			if len(up.Offers) != 145 {
+				t.Errorf("%d offers, want the other 145", len(up.Offers))
 			}
 		})
 	}
@@ -289,7 +289,7 @@ func TestFetchSkipsAnEntryWithNoID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(up.Partial) != 0 || len(up.Unreadable) != 1 || !strings.Contains(up.Unreadable[0], "entry 30") {
+	if len(up.Partial) != 0 || len(up.Unreadable) != 1 || !strings.Contains(up.Unreadable[0], "entry 31") {
 		t.Fatalf("partial %v, unreadable %q", up.Partial, up.Unreadable)
 	}
 }
@@ -304,7 +304,7 @@ func TestFetchFailsWhenMostEntriesDoNotDecode(t *testing.T) {
 			}
 			return entries
 		})})
-	if _, err := source(srv).Fetch(context.Background()); err == nil || !strings.Contains(err.Error(), "30 of 30 entries") {
+	if _, err := source(srv).Fetch(context.Background()); err == nil || !strings.Contains(err.Error(), "31 of 31 entries") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -418,9 +418,10 @@ func TestFetchReadsDiscounts(t *testing.T) {
 	if len(up.NoDiscount) != len(up.Offers)-read+1 {
 		t.Fatalf("%d offers unread, want %d", len(up.NoDiscount), len(up.Offers)-read+1)
 	}
-	// Discounts of 1 December 2026: HeyGen 50%, Wan 3.0 Prime 30%. A
+	// Discounts of 1 December 2026: HeyGen 50%, Wan 3.0 Prime 30%; FLUX
+	// 3.1 Video 50% (10 December 2026). A
 	// voice's rate has its discount in it already (TestFetchReadsTheVoices).
-	discounted := map[string]bool{"openrouter:heygen/heygen-video-1": true, "openrouter:google/gemini-3.1-flash-image": true, "openrouter:alibaba/wan-3.0-prime": true}
+	discounted := map[string]bool{"openrouter:heygen/heygen-video-1": true, "openrouter:google/gemini-3.1-flash-image": true, "openrouter:alibaba/wan-3.0-prime": true, "openrouter:black-forest-labs/flux-3-1-video": true}
 	for _, of := range up.Offers {
 		for _, r := range of.Routes {
 			if r.Discount != 0 && !discounted[of.ID] {

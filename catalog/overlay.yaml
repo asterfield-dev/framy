@@ -35,7 +35,12 @@ families:
   flux: {name: FLUX}
   gpt-image: {name: GPT Image}
   mai: {name: MAI-Image}
-  nano-banana: {name: Nano Banana}
+  # Nano Banana 3 is better and no dearer than every older variant: $30 a
+  # million output tokens, as 2.1 and 2 Lite, against $60 for 2 and $120
+  # for Pro (OpenRouter's endpoints, 10 December 2026), and Artificial
+  # Analysis ranks it above Pro. Only 3 is current (owner, 10 December
+  # 2026).
+  nano-banana: {name: Nano Banana, newest_only: true}
   recraft: {name: Recraft, default: recraft/recraft-v4.1}
   h3-image: {name: H3 Image}
   riverflow: {name: Riverflow}
@@ -364,7 +369,6 @@ models:
     name: Nano Banana Pro
     family: {id: nano-banana, gen: "1", tier: pro, label: Pro}
     offers: [gemini:gemini-3-pro-image, elevenlabs:gemini-3-pro-image]
-    featured: true
     price:
       tokens:
         output_image: {1K: 1120, 2K: 1120, 4K: 2000}
@@ -1057,6 +1061,34 @@ models:
   # OpenRouter's 2K and 4K match it, its 720p and 1080p are about twice as
   # high. Both still so as of 4 December 2026 (docs/research/makers.md).
   black-forest-labs/flux-3-video: {}
+
+  # FLUX 3.1 Video, on OpenRouter since 9 December 2026: text, a first
+  # frame, sound, 5 to 20 s, 720p to 4K. OpenRouter's quality (low or high)
+  # picks the rate, as on FLUX 3.1 Image, and its endpoint has 50% off (both
+  # as of 10 December 2026). It takes up to 8 pictures, clips and sounds
+  # together by its description, which framy does not send until a source
+  # gives the bounds of each; the reference SKUs stay for then.
+  black-forest-labs/flux-3-1-video:
+    name: FLUX 3.1 Video
+    effort: {parameter: quality, values: [low, high]}
+    price:
+      variants:
+        cents_per_second_output_low_720p: {quality: low}
+        cents_per_second_output_low_1080p: {quality: low}
+        cents_per_second_output_low_2k: {quality: low}
+        cents_per_second_output_low_4k: {quality: low}
+        cents_per_second_output_high_720p: {quality: high}
+        cents_per_second_output_high_1080p: {quality: high}
+        cents_per_second_output_high_2k: {quality: high}
+        cents_per_second_output_high_4k: {quality: high}
+        cents_per_second_reference_low_720p: {quality: low}
+        cents_per_second_reference_low_1080p: {quality: low}
+        cents_per_second_reference_low_2k: {quality: low}
+        cents_per_second_reference_low_4k: {quality: low}
+        cents_per_second_reference_high_720p: {quality: high}
+        cents_per_second_reference_high_1080p: {quality: high}
+        cents_per_second_reference_high_2k: {quality: high}
+        cents_per_second_reference_high_4k: {quality: high}
 
   # A source up to 20 s, 50 MB and 2560x1440.
   black-forest-labs/flux-video-upscale:

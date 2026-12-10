@@ -63,6 +63,10 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		"recraft/recraft-v3": "recraft/recraft-v4.1",
 		"recraft/recraft-v2": "recraft/recraft-v4.1",
 		"minimax/hailuo-2.3": "minimax/hailuo-3",
+		// Nano Banana is newest_only: 3 outdates Pro and 2 Lite, of other
+		// tiers (owner, 10 December 2026).
+		"google/gemini-3-pro-image":          "google/gemini-nano-banana-3",
+		"google/gemini-3.1-flash-lite-image": "google/gemini-nano-banana-3",
 	} {
 		if got := family(id).OutdatedBy; got != by {
 			t.Errorf("%s outdated by %q, want %s", id, got, by)
@@ -75,11 +79,11 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		t.Errorf("omni 1.1 family = %+v; 1.2 takes its place", f)
 	}
 	// A newer generation of another tier leaves a variant current: 2.1
-	// Flash does not outdate Pro, nor V4.1 the V4 Styles line, nor
+	// does not outdate FLUX.2 Pro, nor V4.1 the V4 Styles line, nor
 	// Seedance 2.5 Flash 2.0 Fast. A variant the overlay keeps stays current
 	// too.
 	for _, id := range []string{
-		"google/gemini-3-pro-image", "google/gemini-3.1-flash-lite-image", "black-forest-labs/flux.2-pro",
+		"black-forest-labs/flux.2-pro",
 		"recraft/recraft-v4-styles", "bytedance/seedance-2.0", "qwen/qwen-image-2.1-pro",
 		"x-ai/grok-imagine-video", "bytedance/seedance-2.0-fast", "bytedance/seedance-2.0-mini",
 	} {
@@ -220,6 +224,34 @@ func TestThePickerFollowsDeprecations(t *testing.T) {
 	}
 	if len(warnings) != 1 || !strings.Contains(warnings[0], "shuts down on 2027-01-01") {
 		t.Errorf("warnings = %q", warnings)
+	}
+}
+
+// In a newest_only family every variant gives way to the newest generation,
+// whatever its tier, as a plain one does elsewhere; a kept one stays.
+func TestThePickerKeepsOnlyTheNewestOfANewestOnlyFamily(t *testing.T) {
+	model := func(id, fam, gen, tier string) Model {
+		return Model{ID: id, Kind: Image, Offers: []Offer{{ID: "openrouter:" + id}},
+			Traits: Traits{Family: &Family{ID: fam, Gen: gen, Tier: tier, Label: gen}}}
+	}
+	models := []Model{
+		model("a/x-1-pro", "x", "1", "pro"),
+		model("a/x-2-lite", "x", "2", "lite"),
+		model("a/x-2-mini", "x", "2", "mini"),
+		model("a/x-3", "x", "3", "flash"),
+		model("a/y-1-pro", "y", "1", "pro"),
+		model("a/y-2", "y", "2", "flash"),
+	}
+	models[2].Traits.Family.Keep = "the cheapest"
+	o := Overlay{
+		Families: map[string]FamilyInfo{"x": {Name: "X", NewestOnly: true}, "y": {Name: "Y"}},
+		Tiers:    []string{"mini", "lite", "flash", "pro"},
+	}
+	arrange(models, o, nil, func(string, ...any) {})
+	for i, want := range []string{"a/x-3", "a/x-3", "", "", "", ""} {
+		if got := models[i].Traits.Family.OutdatedBy; got != want {
+			t.Errorf("%s outdated by %q, want %q", models[i].ID, got, want)
+		}
 	}
 }
 

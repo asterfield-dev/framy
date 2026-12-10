@@ -11,6 +11,22 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Added
+
+- **FLUX 3.1 Video** (`black-forest-labs/flux-3-1-video`, on OpenRouter
+  since 9 December 2026): text or a first frame, 5 to 20 s, 720p to 4K, with
+  sound. Its `quality` (low or high) is framy's Effort and picks the rate.
+  OpenRouter's video models now pass `supported_qualities` on as a `quality`
+  setting.
+
+### Changed
+
+- **Only Nano Banana 3 is current in its family.** A family can be marked
+  `newest_only` in the overlay, and Nano Banana is: Nano Banana Pro and 2
+  Lite now show as outdated by 3, which costs the same as 2 Lite and a
+  quarter of Pro per image ($30 a million output tokens against $120) and
+  ranks above both. Pro is no longer featured. Both stay available.
+
 ## v0.1.0-alpha.29 - 2026-12-08
 
 ### Added

@@ -277,6 +277,7 @@ type orVideoModel struct {
 	Description          string            `json:"description"`
 	Created              int64             `json:"created"`
 	Resolutions          []string          `json:"supported_resolutions"`
+	Qualities            []string          `json:"supported_qualities"`
 	AspectRatios         []string          `json:"supported_aspect_ratios"`
 	Sizes                []string          `json:"supported_sizes"`
 	Durations            []float64         `json:"supported_durations"`
@@ -597,6 +598,9 @@ func (m orVideoModel) params() map[string]Param {
 		}
 	}
 	enum("resolution", m.Resolutions)
+	// FLUX 3.1 Video's low and high (OpenRouter, 10 December 2026), which
+	// pick the rate as on FLUX 3.1 Image.
+	enum("quality", m.Qualities)
 	enum("aspect_ratio", m.AspectRatios)
 	enum("size", m.Sizes)
 	enum("frame_images", m.FrameImages)

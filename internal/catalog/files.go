@@ -49,7 +49,10 @@ type Overlay struct {
 	// one company two ways, and the picker groups models by maker.
 	Makers map[string]string `yaml:"makers"`
 	// Families names the picker's families. Default is the variant a family
-	// opens on, when that is not its first featured one.
+	// opens on, when that is not its first featured one. NewestOnly makes
+	// every variant give way to the newest generation of any tier, as a
+	// plain variant does, for a family whose newest model is better and no
+	// dearer than every older one; family.keep still keeps a variant.
 	Families map[string]FamilyInfo `yaml:"families"`
 	// Tiers orders the tiers of a family's variants, least first.
 	Tiers []string `yaml:"tiers"`
@@ -62,8 +65,9 @@ type Overlay struct {
 }
 
 type FamilyInfo struct {
-	Name    string `yaml:"name"`
-	Default string `yaml:"default"`
+	Name       string `yaml:"name"`
+	Default    string `yaml:"default"`
+	NewestOnly bool   `yaml:"newest_only"`
 }
 
 type HideRule struct {

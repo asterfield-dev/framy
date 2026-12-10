@@ -283,6 +283,10 @@ func TestEstimates(t *testing.T) {
 		{"hailuo 3 with a reference clip", "openrouter:minimax/hailuo-3", Request{Settings: set{"duration": 5}, Video: &Video{Seconds: 2, Width: 1280, Height: 720}}, 7 * 0.13, 0, About},
 		{"flux 3 video at 1080p", "openrouter:black-forest-labs/flux-3-video", Request{Settings: set{"resolution": "1080p", "duration": 5}}, 1.45, 0, Exact},
 		{"flux 3 video continuing a clip", "openrouter:black-forest-labs/flux-3-video", Request{Settings: set{"resolution": "1080p", "duration": 5}, Video: clip}, 2.65, 0, Exact},
+		// quality picks FLUX 3.1 Video's rate, as listed: the route's
+		// discount is applied elsewhere (TestFetchReadsDiscounts).
+		{"flux 3.1 video low at 720p", "openrouter:black-forest-labs/flux-3-1-video", Request{Settings: set{"resolution": "720p", "quality": "low", "duration": 5}}, 0.50, 0, Exact},
+		{"flux 3.1 video high at 4K", "openrouter:black-forest-labs/flux-3-1-video", Request{Settings: set{"resolution": "4K", "quality": "high", "duration": 10}}, 4.10, 0, Exact},
 
 		{"aleph's minimum", "openrouter:runway/aleph-2", Request{Video: &Video{Seconds: 1, Width: 1280, Height: 720}}, 0.56, 0, About},
 		{"aleph on 5 s", "openrouter:runway/aleph-2", Request{Video: clip}, 1.40, 0, About},
