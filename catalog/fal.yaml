@@ -3,8 +3,9 @@
 # fal.ai, written by hand from fal.ai's OpenAPI schemas and its
 # /v1/models/pricing, as of 7 December 2026; Krea 3, Qwen-Audio 3.1 TTS
 # and Seed Audio 1.5 Video Dubbing from their schemas and model pages on 8
-# December; Nano Banana 3, Seedream 5.0 Pro, MiniMax H3 Image and Recraft
-# Remove Background from theirs on 10 December. fal.ai hosts other makers'
+# December; Nano Banana 3, Seedream 5.0 Pro, MiniMax H3 Image, Recraft
+# Remove Background, Magi 2, FLUX 3.1 Video and VEED Reframe from theirs on
+# 10 December. fal.ai hosts other makers'
 # models: an offer here is one model, and fal.ai's several endpoints of it
 # (text to video, image to video, reference to video, edit) are one offer
 # whose request picks the endpoint from the inputs (internal/providers/fal).
@@ -616,7 +617,7 @@ models:
       - {billable: output_text, unit: token, cost_usd: 0.000008823}
       - {billable: output_image, unit: token, cost_usd: 0.000035294}
 
-  # ---- Videos (39 offers) ----
+  # ---- Videos (42 offers) ----
 
   - id: alibaba/happy-wan
     kind: video
@@ -1293,6 +1294,78 @@ models:
       duration_seconds_768p: "0.02"
       duration_seconds_1080p: "0.06"
       duration_seconds_2k: "0.06"
+
+  # Magi 2 by Sand AI (the OpenAPI schemas and llms.txt of
+  # sand-ai/magi-2/text-to-video, image-to-video and reference-to-video on
+  # fal.ai, read 10 December 2026; out on fal.ai on 30 November): 1080p
+  # only, 4 to 30 s, $0.10 a second of video made, at every endpoint.
+  - id: sand-ai/magi-2
+    kind: video
+    name: Magi 2
+    description: 1080p video from text, start and end frames, or up to 10 reference images, 5 clips and 5 sounds, 4 to 30 seconds with optional sound.
+    input_modalities: [text, image, video, audio]
+    supported_parameters:
+      duration: {type: range, default: 5, min: 4, max: 30}
+      aspect_ratio: {type: enum, default: "16:9", values: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]}
+      generate_audio: {type: boolean, default: true}
+      seed: {type: range, min: 0, max: 2147483647}
+      frame_images: {type: enum, values: [first_frame, last_frame]}
+      input_references: {type: range, min: 0, max: 10}
+    skus:
+      duration_seconds: "0.10"
+
+  # FLUX 3.1 Video (the OpenAPI schemas and llms.txt of
+  # blackforestlabs/flux-3.1/{,fast/}{text,image,reference}-to-video on
+  # fal.ai, read 10 December 2026; out on fal.ai on 9 December). Quality
+  # low is BFL's fast mode, its own endpoints, as OpenRouter's quality is;
+  # the rates are OpenRouter's to the cent (openrouter.ai/api/v1/videos/models,
+  # read 10 December 2026), under OpenRouter's SKU names.
+  # Up to 8 references of all kinds; fal.ai bills none of them. Always
+  # with sound. Duration auto is left out: the model would pick the length,
+  # and the price.
+  - id: blackforestlabs/flux-3.1/video
+    kind: video
+    name: FLUX 3.1 Video
+    description: Video with sound from text, a start frame, or up to 8 reference images, clips and sounds, 5 to 20 seconds at 720p to 4K.
+    input_modalities: [text, image, video, audio]
+    supported_parameters:
+      duration: {type: enum, default: 5, values: [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]}
+      resolution: {type: enum, default: 720p, values: [720p, 1080p, 2K, 4K]}
+      aspect_ratio: {type: enum, default: auto, values: [auto, "21:9", "2:1", "16:9", "4:3", "1:1", "3:4", "9:16", "9:21"]}
+      quality: {type: enum, default: low, values: [low, high]}
+      frame_images: {type: enum, values: [first_frame]}
+      input_references: {type: range, min: 0, max: 8}
+    skus:
+      cents_per_second_output_low_720p: "10"
+      cents_per_second_output_low_1080p: "20"
+      cents_per_second_output_low_2k: "26"
+      cents_per_second_output_low_4k: "39"
+      cents_per_second_output_high_720p: "12"
+      cents_per_second_output_high_1080p: "22"
+      cents_per_second_output_high_2k: "28"
+      cents_per_second_output_high_4k: "41"
+      cents_per_second_reference_low_720p: "11"
+      cents_per_second_reference_low_1080p: "21"
+      cents_per_second_reference_low_2k: "28"
+      cents_per_second_reference_low_4k: "42"
+      cents_per_second_reference_high_720p: "13"
+      cents_per_second_reference_high_1080p: "23"
+      cents_per_second_reference_high_2k: "30"
+      cents_per_second_reference_high_4k: "44"
+
+  # VEED Reframe (the OpenAPI schema and llms.txt of veed/reframe on
+  # fal.ai, read 10 December 2026; out on 2 December): a landscape, square
+  # or 4:5 video with a sound track becomes 9:16, following the speaker.
+  # $0.50 a minute; the page does not say how a part of a minute is billed,
+  # so the rate here is a second's share, rounded up. Captions are left out.
+  - id: veed/reframe
+    kind: video
+    name: VEED Reframe
+    description: Turn a landscape or square video with speech into a vertical 9:16 video that follows the action shot by shot.
+    input_modalities: [video]
+    supported_parameters: {}
+    skus:
+      duration_seconds: "0.00834"
 
   # ---- Speech (11 offers) ----
 

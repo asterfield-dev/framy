@@ -46,9 +46,9 @@ func TestTheTableHasEveryOfferAndEndpoint(t *testing.T) {
 			}
 		}
 	}
-	// As of 10 December 2026: 83 offers on 145 endpoints.
-	if len(specs) != 83 || len(endpoints) != 145 {
-		t.Errorf("%d offers on %d endpoints, want 83 on 145", len(specs), len(endpoints))
+	// As of 10 December 2026: 86 offers on 155 endpoints.
+	if len(specs) != 86 || len(endpoints) != 155 {
+		t.Errorf("%d offers on %d endpoints, want 86 on 155", len(specs), len(endpoints))
 	}
 }
 
@@ -123,6 +123,26 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 			settings: map[string]any{"quality": "low"},
 			inputs:   []jobs.Input{picture, picture2}, endpoint: "blackforestlabs/flux-3.1/fast/edit-image",
 			want: map[string]any{"image_urls": []string{picture.URL, picture2.URL}, "quality": absent}},
+		{name: "FLUX 3.1 Video low quality goes to Fast and writes 4K as 2160p", pmid: "blackforestlabs/flux-3.1/video", kind: catalog.Video,
+			settings: map[string]any{"quality": "low", "resolution": "4K", "duration": float64(8)},
+			endpoint: "blackforestlabs/flux-3.1/fast/text-to-video",
+			want:     map[string]any{"resolution": "2160p", "duration": 8, "quality": absent}},
+		{name: "FLUX 3.1 Video high quality stays on its own endpoints", pmid: "blackforestlabs/flux-3.1/video", kind: catalog.Video,
+			settings: map[string]any{"quality": "high", "resolution": "2K"}, inputs: []jobs.Input{picture, clip, sound},
+			endpoint: "blackforestlabs/flux-3.1/reference-to-video",
+			want: map[string]any{"resolution": "1440p", "image_urls": []string{picture.URL}, "video_urls": []string{clip.URL},
+				"audio_urls": []string{sound.URL}, "quality": absent}},
+		{name: "FLUX 3.1 Video animates a start frame", pmid: "blackforestlabs/flux-3.1/video", kind: catalog.Video,
+			settings: map[string]any{"frame_images": frames("first_frame")}, inputs: []jobs.Input{picture},
+			endpoint: "blackforestlabs/flux-3.1/fast/image-to-video",
+			want:     map[string]any{"image_url": picture.URL, "frame_images": absent}},
+		{name: "Magi 2 takes start and end frames", pmid: "sand-ai/magi-2", kind: catalog.Video,
+			settings: map[string]any{"frame_images": frames("first_frame", "last_frame"), "generate_audio": false},
+			inputs:   []jobs.Input{picture, picture2}, endpoint: "sand-ai/magi-2/image-to-video",
+			want: map[string]any{"image_url": picture.URL, "end_image_url": picture2.URL, "generate_audio": false}},
+		{name: "VEED Reframe sends the clip alone", pmid: "veed/reframe", kind: catalog.Video,
+			inputs: []jobs.Input{clip}, endpoint: "veed/reframe",
+			want: map[string]any{"video_url": clip.URL, "prompt": absent}},
 		{name: "FLUX 3 writes 768 as 768sq", pmid: "blackforestlabs/flux-3", kind: catalog.Image,
 			settings: map[string]any{"resolution": "768"}, endpoint: "blackforestlabs/flux-3/text-to-image",
 			want: map[string]any{"resolution": "768sq"}},

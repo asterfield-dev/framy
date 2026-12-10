@@ -1065,34 +1065,6 @@ models:
   # high. Both still so as of 4 December 2026 (docs/research/makers.md).
   black-forest-labs/flux-3-video: {}
 
-  # FLUX 3.1 Video, on OpenRouter since 9 December 2026: text, a first
-  # frame, sound, 5 to 20 s, 720p to 4K. OpenRouter's quality (low or high)
-  # picks the rate, as on FLUX 3.1 Image, and its endpoint has 50% off (both
-  # as of 10 December 2026). It takes up to 8 pictures, clips and sounds
-  # together by its description, which framy does not send until a source
-  # gives the bounds of each; the reference SKUs stay for then.
-  black-forest-labs/flux-3-1-video:
-    name: FLUX 3.1 Video
-    effort: {parameter: quality, values: [low, high]}
-    price:
-      variants:
-        cents_per_second_output_low_720p: {quality: low}
-        cents_per_second_output_low_1080p: {quality: low}
-        cents_per_second_output_low_2k: {quality: low}
-        cents_per_second_output_low_4k: {quality: low}
-        cents_per_second_output_high_720p: {quality: high}
-        cents_per_second_output_high_1080p: {quality: high}
-        cents_per_second_output_high_2k: {quality: high}
-        cents_per_second_output_high_4k: {quality: high}
-        cents_per_second_reference_low_720p: {quality: low}
-        cents_per_second_reference_low_1080p: {quality: low}
-        cents_per_second_reference_low_2k: {quality: low}
-        cents_per_second_reference_low_4k: {quality: low}
-        cents_per_second_reference_high_720p: {quality: high}
-        cents_per_second_reference_high_1080p: {quality: high}
-        cents_per_second_reference_high_2k: {quality: high}
-        cents_per_second_reference_high_4k: {quality: high}
-
   # A source up to 20 s, 50 MB and 2560x1440.
   black-forest-labs/flux-video-upscale:
     source_video: {required: true, max_seconds: 20, max_mib: 50, keeps_length: true}
@@ -1511,6 +1483,72 @@ models:
     name: Topaz Upscale Video
     maker: Topaz
     offers: [fal:topaz/upscale/video/precision]
+    source_video: {required: true, max_seconds: 60, keeps_length: true}
+
+  # Videos added from fal.ai on 10 December 2026; catalog/fal.yaml says
+  # what each was read from.
+
+  # References: up to 10 pictures, 5 clips and 5 sounds, each clip and
+  # sound 2 to 30 s and 30 s together. As of 10 December 2026 OpenRouter's
+  # /api/v1/videos/models does not list Magi 2.
+  sand-ai/magi-2:
+    name: Magi 2
+    maker: Sand AI
+    offers: [fal:sand-ai/magi-2]
+    references:
+      image: 10
+      video: 5
+      audio: 5
+      video_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30}
+      audio_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30}
+    price:
+      free_clips: fal.ai bills the seconds of video made only
+
+  # Out on 9 December 2026 at OpenRouter and on fal.ai
+  # (openrouter.ai/api/v1/videos/models and fal.ai's listing, read 10
+  # December 2026). Quality low is BFL's fast mode and high its quality
+  # mode; framy starts on low, the cheaper, as with FLUX 3.1 Image. Up to 8
+  # references of all kinds together: clips of up to 50 MB, of which the
+  # first 20 s are used, and sounds of up to 60 s and 20 MB. Neither
+  # OpenRouter nor fal.ai bills a reference.
+  black-forest-labs/flux-3-1-video:
+    name: FLUX 3.1 Video
+    maker: Black Forest Labs
+    offers: [fal:blackforestlabs/flux-3.1/video]
+    effort: {parameter: quality, values: [low, high]}
+    references:
+      image: 8
+      video: 8
+      audio: 8
+      files: 8
+      video_clip: {max_mb: 50}
+      audio_clip: {max_seconds: 60, max_mb: 20}
+    price:
+      free_clips: the rates are a second of the video made, references aside
+      variants:
+        cents_per_second_output_low_720p: {quality: low}
+        cents_per_second_output_low_1080p: {quality: low}
+        cents_per_second_output_low_2k: {quality: low}
+        cents_per_second_output_low_4k: {quality: low}
+        cents_per_second_output_high_720p: {quality: high}
+        cents_per_second_output_high_1080p: {quality: high}
+        cents_per_second_output_high_2k: {quality: high}
+        cents_per_second_output_high_4k: {quality: high}
+        cents_per_second_reference_low_720p: {quality: low}
+        cents_per_second_reference_low_1080p: {quality: low}
+        cents_per_second_reference_low_2k: {quality: low}
+        cents_per_second_reference_low_4k: {quality: low}
+        cents_per_second_reference_high_720p: {quality: high}
+        cents_per_second_reference_high_1080p: {quality: high}
+        cents_per_second_reference_high_2k: {quality: high}
+        cents_per_second_reference_high_4k: {quality: high}
+
+  # A landscape or square video with speech becomes 9:16. fal.ai takes up
+  # to 10 minutes; framy takes a minute.
+  veed/veed-reframe:
+    name: VEED Reframe
+    maker: VEED
+    offers: [fal:veed/reframe]
     source_video: {required: true, max_seconds: 60, keeps_length: true}
 
   # Voices (docs/design.md, Voice). OpenRouter's /api/v1/audio/speech/models

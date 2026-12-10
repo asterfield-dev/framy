@@ -532,7 +532,7 @@ func (c *calc) skuQuantity(s sku, hasInputVideoSKU bool) (lo, hi float64, ok boo
 		// 33 of the shared schema, runs of the test bot), and MiniMax for
 		// Hailuo 3. When the offer carries its own input_video_seconds_* SKUs
 		// (HappyWan on OpenRouter), perInputVideoSecond prices them instead.
-		if !hasInputVideoSKU {
+		if !hasInputVideoSKU && c.hints.FreeClips == "" {
 			if s := c.clipSeconds(); s > 0 {
 				c.about()
 				lo, hi = lo+s, hi+s

@@ -727,7 +727,7 @@ func (h *PriceHints) validate() error {
 	if h == nil {
 		return nil
 	}
-	if len(h.Tokens) == 0 && len(h.OpenAITokens) == 0 && len(h.OpenAITokenFactor) == 0 && h.OpenAIInputPatches == 0 && h.InputTokensPerMP == 0 && len(h.Variants) == 0 && len(h.Skip) == 0 && h.From == "" && h.FreeImages == 0 && len(h.Sizes) == 0 && h.ClipMinSeconds == 0 && len(h.Unlisted) == 0 && h.Long == nil && len(h.Units) == 0 && h.AudioTokensPerSecond == 0 {
+	if len(h.Tokens) == 0 && len(h.OpenAITokens) == 0 && len(h.OpenAITokenFactor) == 0 && h.OpenAIInputPatches == 0 && h.InputTokensPerMP == 0 && len(h.Variants) == 0 && len(h.Skip) == 0 && h.From == "" && h.FreeImages == 0 && len(h.Sizes) == 0 && h.ClipMinSeconds == 0 && h.FreeClips == "" && len(h.Unlisted) == 0 && h.Long == nil && len(h.Units) == 0 && h.AudioTokensPerSecond == 0 {
 		return errors.New("price says nothing")
 	}
 	for billable, unit := range h.Units {

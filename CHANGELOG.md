@@ -51,6 +51,17 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - **Recraft Remove Background** (`recraft/recraft-remove-background`, fal.ai
   `recraft/remove-background`, out on 9 December 2026): one picture to a
   transparent PNG or lossless WebP, $0.01 a picture.
+- **New fal.ai videos** (read from fal.ai's schemas and model pages on 10
+  December 2026): Magi 2 by Sand AI (`sand-ai/magi-2`: text, start and end
+  frames, or up to 10 pictures, 5 clips and 5 sounds; 1080p, 4 to 30 s,
+  $0.10/s); FLUX 3.1 Video (`black-forest-labs/flux-3-1-video` through
+  `fal:blackforestlabs/flux-3.1/video`: quality low goes to BFL's fast
+  endpoints, 720p to 4K, 5 to 20 s, up to 8 references, $0.10 to $0.44/s as
+  on OpenRouter); and VEED Reframe (`veed/veed-reframe`: a video with speech
+  turned 9:16, $0.50/min).
+- **`price.free_clips`** in the overlay: a model whose reference clips are
+  not billed beside the seconds it makes (FLUX 3.1 Video, Magi 2) is no
+  longer estimated as if they were.
 
 ### Changed
 
