@@ -11,6 +11,12 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Changed
+
+- **Eleven v4 and v4 Turbo take 100,000 characters** per request at
+  ElevenLabs since 23 November 2026 (up from 10,000); the overlay says so. A
+  voice run still reads at most 10,000 characters on every model.
+
 ## v0.1.0-alpha.29 - 2026-12-08
 
 ### Added

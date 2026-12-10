@@ -1496,10 +1496,12 @@ models:
   # v4 and v4 Turbo are the current pair; v3 and Multilingual v2 are the
   # previous generations, and v4 Turbo is the successor of v3
   # Conversational, the real-time variant, so it sits on the turbo tier.
-  # max_chars is OpenRouter's limit: ElevenLabs raised v4's and v4 Turbo's
-  # to 100,000 on 23 November 2026 (its changelog and models page, read
-  # 8 December 2026), OpenRouter's pages said 10,000 on 4 December. Either
-  # way a run takes at most catalog.SpeechTextCap. The language is
+  # max_chars is ElevenLabs' own: it raised v4's and v4 Turbo's to 100,000
+  # on 23 November 2026, up from 10,000 (its changelog, read 8 and
+  # 10 December 2026; the models page's table of limits lists v4 alone).
+  # OpenRouter's pages said 10,000 on 4 December, and its speech models list
+  # names no limit on 10 December 2026. Either way a run takes at most
+  # catalog.SpeechTextCap. The language is
   # provider.options.elevenlabs.language_code, else read from the text.
   # For the v4 family ElevenLabs lists 91 languages under "90+ languages,
   # including" (elevenlabs.io/docs/overview/models, read 4 December 2026;
@@ -1513,14 +1515,14 @@ models:
     speaking:
       languages: [af, am, ar, as, ast, az, be, bg, bn, bs, ca, ceb, ckb, cs, cy, da, de, el, en, es, et, fa, ff, fi, fil, fr, gl, gu, ha, he, hi, hr, hu, hy, id, is, it, ja, jv, ka, kam, kk, kn, ko, ky, lb, lg, ln, lo, lt, lv, mi, mk, ml, mn, mr, ms, mt, my, nb, ne, nl, oc, or, pa, pl, ps, pt, ro, ru, sd, sk, sl, sn, so, sr, sv, sw, ta, te, tg, th, tr, uk, ur, uz, vi, wo, yue, zh, zu]
       language_from: setting
-      max_chars: 10000
+      max_chars: 100000
   elevenlabs/eleven-v4-turbo:
     family: {id: eleven, gen: "4", tier: turbo, label: v4 Turbo}
     offers: [elevenlabs:eleven_v4_turbo, fal:elevenlabs/tts/eleven-v4-turbo]
     speaking:
       languages: [af, am, ar, as, ast, az, be, bg, bn, bs, ca, ceb, ckb, cs, cy, da, de, el, en, es, et, fa, ff, fi, fil, fr, gl, gu, ha, he, hi, hr, hu, hy, id, is, it, ja, jv, ka, kam, kk, kn, ko, ky, lb, lg, ln, lo, lt, lv, mi, mk, ml, mn, mr, ms, mt, my, nb, ne, nl, oc, or, pa, pl, ps, pt, ro, ru, sd, sk, sl, sn, so, sr, sv, sw, ta, te, tg, th, tr, uk, ur, uz, vi, wo, yue, zh, zu]
       language_from: setting
-      max_chars: 10000
+      max_chars: 100000
   elevenlabs/eleven-flash-v2.5:
     family: {id: eleven, gen: "2.5", tier: flash, label: Flash v2.5}
     offers: [elevenlabs:eleven_flash_v2_5]
