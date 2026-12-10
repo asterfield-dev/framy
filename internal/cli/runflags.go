@@ -117,6 +117,8 @@ var runFieldNames = []string{
 	agentapi.FieldStability, agentapi.FieldSimilarity, agentapi.FieldStyle, agentapi.FieldSpeakerBoost,
 	agentapi.FieldTextNorm, agentapi.FieldAudioFilter, agentapi.FieldAudioSpace, agentapi.FieldAudioBG,
 	agentapi.FieldAudioDistance, agentapi.FieldAudioReverb, agentapi.FieldAudioPan, agentapi.FieldRemoveNoise,
+	agentapi.FieldVoiceMode, agentapi.FieldAccent, agentapi.FieldAccentStrength, agentapi.FieldMelodyStrength,
+	agentapi.FieldCadenceStrength,
 	agentapi.FieldSourceLanguage, agentapi.FieldCloneStrength, agentapi.FieldKeyterms,
 	agentapi.FieldVisualGuidance, agentapi.FieldAudioGuidance,
 	agentapi.FieldHDR, agentapi.FieldFPS, agentapi.FieldCameraMotion, agentapi.FieldEnableThinking,

@@ -11,8 +11,24 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Added
+
+- **ElevenLabs Voice Changer v2** (`elevenlabs/voice-changer-v2`,
+  `elevenlabs:eleven_voice_changer_v2`), ElevenLabs' newest voice changer,
+  which also turns a sung recording into another voice. It has ElevenLabs'
+  six controls with their defaults: `voice_mode` (`speech` or `singing`),
+  `pitch` (-24 to 24 semitones, singing only), `accent` and
+  `accent_strength`, `melody_strength` and `cadence_strength` (speech only).
+  Billed as v1, $0.002 a second of the clip (ElevenLabs' voice changer page,
+  10 December 2026).
+
 ### Changed
 
+- **ElevenLabs Voice Changer v1 is deprecated**: `elevenlabs/voice-changer`
+  and `elevenlabs/voice-changer-en` are now named Voice Changer v1 and
+  Voice Changer v1 English, with Voice Changer v2 as their successor and no
+  shutdown day (ElevenLabs keeps them working until it announces one). framy
+  keeps sending their `model_id`, since a request without one now runs v2.
 - **Eleven v4 and v4 Turbo take 100,000 characters** per request at
   ElevenLabs since 23 November 2026 (up from 10,000); the overlay says so. A
   voice run still reads at most 10,000 characters on every model.

@@ -78,8 +78,8 @@ func TestEveryRunOfACardIsSent(t *testing.T) {
 			}
 		}
 	}
-	if len(offers) != len(ttsModels)+len(imageModels)+len(videoModels)+4 {
-		t.Errorf("the catalog shows %d ElevenLabs offers, the adapter has %d models", len(offers), len(ttsModels)+len(imageModels)+len(videoModels)+4)
+	if len(offers) != len(ttsModels)+len(imageModels)+len(videoModels)+5 {
+		t.Errorf("the catalog shows %d ElevenLabs offers, the adapter has %d models", len(offers), len(ttsModels)+len(imageModels)+len(videoModels)+5)
 	}
 	if runs < 100 {
 		t.Fatalf("only %d runs", runs)
@@ -87,5 +87,5 @@ func TestEveryRunOfACardIsSent(t *testing.T) {
 }
 
 func ownsItsFiles(model string) bool {
-	return strings.HasPrefix(model, "creatify-aurora") || strings.Contains(model, "_sts_") || model == modelIsolation
+	return strings.HasPrefix(model, "creatify-aurora") || strings.Contains(model, "_sts_") || model == modelSTSv2 || model == modelIsolation
 }

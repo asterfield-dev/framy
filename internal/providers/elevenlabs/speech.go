@@ -134,12 +134,14 @@ type voiceRun struct {
 	effects  map[string]any
 	// noise is remove_background_noise, set only for a voice changer.
 	noise *bool
+	// changer are Voice Changer v2's controls, as set.
+	changer map[string]any
 }
 
 // readVoiceRun reads the settings of a run that takes the names in allowed:
 // the voice ones of ttsSpec.voiceSettings, and the rest of the common ones.
 func readVoiceRun(j jobs.Job, allowed []string) (voiceRun, error) {
-	r := voiceRun{format: formats["mp3"], settings: map[string]any{}}
+	r := voiceRun{format: formats["mp3"], settings: map[string]any{}, changer: map[string]any{}}
 	fx := map[string]any{}
 	err := settingsOf(j, nil, func(name string, v any) error {
 		switch name {
@@ -168,6 +170,10 @@ func readVoiceRun(j jobs.Job, allowed []string) (voiceRun, error) {
 		default:
 			if slices.Contains(effectSettings, name) {
 				fx[name] = v
+				return nil
+			}
+			if _, ok := changerDefaults[name]; ok {
+				r.changer[name] = v
 				return nil
 			}
 			if !slices.Contains(allowed, name) {
@@ -247,7 +253,7 @@ func namedVoice(of, set string) (string, error) {
 // sent for it.
 func speechPlan(j jobs.Job) (plan, error) {
 	switch j.Offer.ProviderModelID {
-	case modelSTSMulti, modelSTSEnglish:
+	case modelSTSv2, modelSTSMulti, modelSTSEnglish:
 		return convertPlan(j)
 	case modelIsolation:
 		return isolatePlan(j)

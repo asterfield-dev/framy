@@ -342,6 +342,44 @@ fields:
     meaning: Clean background noise from the input audio before changing the voice.
     params: [remove_background_noise]
 
+  # Voice Changer v2's controls (ElevenLabs, as of 10 December 2026).
+  - name: voice_mode
+    flag: --voice-mode
+    kinds: [speech]
+    type: enum
+    values: [speech, singing]
+    meaning: "What the voice changer hears in the recording: speech, moved into the new voice's register, or singing, which keeps the sung key."
+    params: [voice_changer_mode]
+
+  - name: accent
+    flag: --accent
+    kinds: [speech]
+    type: enum
+    values: [none, american, british, australian, canadian, indian, nigerian, scottish, south_african]
+    meaning: An accent the changed voice takes instead of its own, at accent_strength, or none for the voice's own.
+    params: [target_accent]
+
+  - name: accent_strength
+    flag: --accent-strength
+    kinds: [speech]
+    type: range
+    meaning: How far the changed voice takes on the accent, from 0 (the speaker's own) to 1 (full).
+    params: [accent_strength]
+
+  - name: melody_strength
+    flag: --melody-strength
+    kinds: [speech]
+    type: range
+    meaning: Where the intonation of the changed voice comes from, from 0 (the speaker's) to 1 (the new voice's own).
+    params: [melody_strength]
+
+  - name: cadence_strength
+    flag: --cadence-strength
+    kinds: [speech]
+    type: range
+    meaning: How far the timing moves toward the new voice's pace and pauses, from 0 (the speaker's) to 1; it changes the length of the result.
+    params: [cadence_strength]
+
   - name: source_language
     flag: --source-language
     kinds: [speech]
@@ -556,8 +594,8 @@ fields:
     kinds: [speech]
     type: integer
     unit: semitones
-    meaning: Voice pitch shift in semitones from -12 (one octave down) to 12 (one octave up).
-    params: [pitch]
+    meaning: Voice pitch shift in semitones, such as -12 for one octave down or 12 for one octave up; the model's card gives its range.
+    params: [pitch, pitch_shift_semitones]
 
   - name: volume
     flag: --volume

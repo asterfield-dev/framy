@@ -1546,11 +1546,31 @@ models:
 
   # ElevenLabs direct audio tools (voice changer, voice isolator, dubbing)
   # live under speech alongside text-to-speech. max_seconds is capped at 60 s
-  # to match the server's media.DefaultMaxSeconds limit.
-  elevenlabs/voice-changer:
-    name: Voice Changer
+  # to match the server's media.DefaultMaxSeconds limit; ElevenLabs takes up
+  # to 5 minutes a clip (voice changer page, read 10 December 2026).
+  #
+  # Voice Changer v2 is ElevenLabs' newest voice changer, and v1 (both
+  # models, whose ids end in _v2 after Multilingual v2 TTS) is deprecated:
+  # it keeps working until a removal date is announced, with
+  # eleven_voice_changer_v2 in its place (elevenlabs.io/docs/overview/models,
+  # read 10 December 2026). No shutdown day yet; set shuts_down when one
+  # appears. The model ids stay as they were.
+  elevenlabs/voice-changer-v2:
+    name: Voice Changer v2
     maker: ElevenLabs
-    family: {id: eleven-sts, gen: "2", tier: std, label: Multilingual v2}
+    family: {id: eleven-sts, gen: "2", tier: std, label: v2}
+    offers: [elevenlabs:eleven_voice_changer_v2]
+    references:
+      audio: 1
+      audio_required: true
+      audio_source: true
+      audio_clip: {max_seconds: 60, max_mb: 50}
+
+  elevenlabs/voice-changer:
+    name: Voice Changer v1
+    maker: ElevenLabs
+    family: {id: eleven-sts, gen: "1", tier: std, label: v1 Multilingual}
+    deprecated: {successor: elevenlabs/voice-changer-v2}
     offers: [elevenlabs:eleven_multilingual_sts_v2]
     references:
       audio: 1
@@ -1559,9 +1579,10 @@ models:
       audio_clip: {max_seconds: 60, max_mb: 50}
 
   elevenlabs/voice-changer-en:
-    name: Voice Changer English
+    name: Voice Changer v1 English
     maker: ElevenLabs
-    family: {id: eleven-sts, gen: "2", tier: en, label: English v2, keep: "English-only speech-to-speech"}
+    family: {id: eleven-sts, gen: "1", tier: en, label: v1 English, keep: "English-only speech-to-speech"}
+    deprecated: {successor: elevenlabs/voice-changer-v2}
     offers: [elevenlabs:eleven_english_sts_v2]
     references:
       audio: 1

@@ -520,7 +520,7 @@ func TestMetaAndFields(t *testing.T) {
 	}
 	var f agentapi.Fields
 	h.decode("fields", false, &f)
-	if len(f.Fields) != 68 || len(f.Roles) != 4 {
+	if len(f.Fields) != 73 || len(f.Roles) != 4 {
 		t.Fatalf("%d fields, %d roles", len(f.Fields), len(f.Roles))
 	}
 	for _, d := range f.Fields {
@@ -554,7 +554,9 @@ func TestTheVocabularyIsTheContracts(t *testing.T) {
 		agentapi.FieldVoice, agentapi.FieldSecondVoice, agentapi.FieldLanguage, agentapi.FieldSpeed, agentapi.FieldDirection,
 		agentapi.FieldStability, agentapi.FieldSimilarity, agentapi.FieldStyle, agentapi.FieldSpeakerBoost, agentapi.FieldTextNorm,
 		agentapi.FieldAudioFilter, agentapi.FieldAudioSpace, agentapi.FieldAudioBG, agentapi.FieldAudioDistance,
-		agentapi.FieldAudioReverb, agentapi.FieldAudioPan, agentapi.FieldRemoveNoise, agentapi.FieldSourceLanguage,
+		agentapi.FieldAudioReverb, agentapi.FieldAudioPan, agentapi.FieldRemoveNoise,
+		agentapi.FieldVoiceMode, agentapi.FieldAccent, agentapi.FieldAccentStrength, agentapi.FieldMelodyStrength,
+		agentapi.FieldCadenceStrength, agentapi.FieldSourceLanguage,
 		agentapi.FieldCloneStrength, agentapi.FieldKeyterms, agentapi.FieldVisualGuidance, agentapi.FieldAudioGuidance,
 		agentapi.FieldHDR, agentapi.FieldFPS, agentapi.FieldCameraMotion, agentapi.FieldEnableThinking,
 		agentapi.FieldAutoFix, agentapi.FieldCodec, agentapi.FieldBitrateMode,

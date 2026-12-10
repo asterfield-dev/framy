@@ -177,6 +177,11 @@ One vocabulary for every model **(owner)**: one name means one thing everywhere,
 | `audio_reverb` | `--audio-reverb` | Amount of room reverb on the speech, 0 to 1 | `audio_reverb` |
 | `audio_pan` | `--audio-pan` | Stereo pan of the speech, -1 (left) to 1 (right) | `audio_pan` |
 | `remove_noise` | `--remove-noise` | Remove background noise from the input audio before transforming it | `remove_background_noise` |
+| `voice_mode` | `--voice-mode` | What the voice changer hears: `speech` or `singing`, which keeps the sung key (ElevenLabs Voice Changer v2) | `voice_changer_mode` |
+| `accent` | `--accent` | An accent the changed voice takes instead of its own, such as `british`, or `none` (ElevenLabs Voice Changer v2, speech only) | `target_accent` |
+| `accent_strength` | `--accent-strength` | How far the changed voice takes on the accent, 0 to 1 (ElevenLabs Voice Changer v2, speech only) | `accent_strength` |
+| `melody_strength` | `--melody-strength` | Intonation from the speaker (0) or the new voice (1) (ElevenLabs Voice Changer v2, speech only) | `melody_strength` |
+| `cadence_strength` | `--cadence-strength` | Timing from the speaker (0) or the new voice (1); changes the length (ElevenLabs Voice Changer v2, speech only) | `cadence_strength` |
 | `source_language` | `--source-language` | Source language of a recording to dub, a BCP 47 tag; leave it out to detect it automatically | `source_language` |
 | `clone_strength` | `--clone-strength` | How closely dubbed speakers keep the original voices when dubbing, a whole number from 0 (freer delivery) to 10 (closest match) | `cloning_strength` |
 | `keyterms` | `--keyterms` | Comma-separated names, brands or terms to bias a dubbing's transcription and translation toward (dubbing only) | `keyterms` |
@@ -205,7 +210,7 @@ One vocabulary for every model **(owner)**: one name means one thing everywhere,
 | `enhance_model` | `--enhance-model` | The upscaler's enhancement model preset (fal.ai) | `enhance_model` |
 | `face_enhancement` | `--face-enhancement` | Restore and enhance faces while upscaling (fal.ai) | `face_enhancement` |
 | `subject_detection` | `--subject-detection` | What an enhancement works on: `all`, `foreground` or `background` (fal.ai) | `subject_detection` |
-| `pitch` | `--pitch` | The voice's pitch in semitones, -12 to 12 (fal.ai) | `pitch` |
+| `pitch` | `--pitch` | The voice's pitch in semitones: -12 to 12 on fal.ai's voices, -24 to 24 on ElevenLabs Voice Changer v2 in singing | `pitch`, `pitch_shift_semitones` |
 | `volume` | `--volume` | The loudness of the sound, 0.5 to 2, 1 being normal (fal.ai) | `volume` |
 | `expressiveness` | `--expressiveness` | How expressive the voice is, 0 to 1 (fal.ai) | `expressiveness_boost` |
 

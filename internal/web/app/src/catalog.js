@@ -140,6 +140,8 @@ export const SHOWN = ["output_format", "frame_count", "frame_duration_ms", "aspe
   "stability", "similarity_boost", "style", "use_speaker_boost", "apply_text_normalization", "audio_filter", "audio_space", "audio_reverb", "audio_bg", "audio_distance", "audio_pan",
   // Voice Changer's noise, Dubbing's source language, how close the voices stay, and the names it should get right.
   "remove_background_noise", "source_language", "cloning_strength", "keyterms",
+  // Voice Changer v2's: speech or singing, the sung pitch, the accent, the melody and the pace it takes from the new voice.
+  "voice_changer_mode", "pitch_shift_semitones", "target_accent", "accent_strength", "melody_strength", "cadence_strength",
   // Creatify Aurora's: how closely the face follows the photo and the sound.
   "guidance_scale", "audio_guidance_scale",
   // fal.ai's: how hard a model thinks, the picture of the video (HDR, frames a second, the camera, a style),
@@ -152,6 +154,7 @@ export const SECONDARY = new Set(["background", "thinking_level", "thinking_mode
   "response_format", "speed", "instructions",
   "stability", "similarity_boost", "style", "use_speaker_boost", "apply_text_normalization", "audio_filter", "audio_space", "audio_reverb", "audio_bg", "audio_distance", "audio_pan",
   "remove_background_noise", "source_language", "cloning_strength", "keyterms", "guidance_scale", "audio_guidance_scale",
+  "pitch_shift_semitones", "target_accent", "accent_strength", "melody_strength", "cadence_strength",
   // A camera move stays in sight: on Hailuo's camera controls it is what the model is for.
   "reasoning_level", "hdr", "fps", "art_style", "enable_thinking", "auto_fix", "codec", "bitrate_mode", "keep_audio",
   "edit_precision", "effect_strength", "system_prompt",
@@ -191,6 +194,7 @@ export const SICON = { output_format: "loop", frame_count: "frames", frame_durat
   stability: "bars", similarity_boost: "layers", style: "spark", use_speaker_boost: "bolt", apply_text_normalization: "edit",
   audio_filter: "sliders", audio_space: "expand", audio_reverb: "loop", audio_bg: "grid", audio_distance: "shrink", audio_pan: "frames",
   remove_background_noise: "mute", source_language: "globe", cloning_strength: "speech", keyterms: "search",
+  voice_changer_mode: "speech", pitch_shift_semitones: "audio", target_accent: "globe", accent_strength: "bars", melody_strength: "sliders", cadence_strength: "clock",
   guidance_scale: "bars", audio_guidance_scale: "audio",
   reasoning_level: "bars", hdr: "res", fps: "frames", camera_motion: "film", art_style: "spark", enable_thinking: "spark", auto_fix: "edit",
   codec: "sliders", bitrate_mode: "bars", keep_audio: "audio", edit_precision: "sliders", effect_strength: "sliders", system_prompt: "edit",
@@ -203,8 +207,10 @@ export const SICON = { output_format: "loop", frame_count: "frames", frame_durat
 // expressiveness by a twentieth, an edit's strength and a volume by a tenth, and the counts (steps, layers,
 // frames a second, semitones, how far an upscaler invents) by one. Elsewhere by span: a half over three, else a tenth.
 const STEPS = { stability: 0.05, similarity_boost: 0.05, style: 0.05, audio_distance: 0.05, audio_reverb: 0.05, audio_pan: 0.1, guidance_scale: 0.5, audio_guidance_scale: 0.5, cloning_strength: 1,
-  input_sharpness: 0.05, expressiveness_boost: 0.05, effect_strength: 0.1, volume: 0.1, num_inference_steps: 1, image_creativity: 1, max_layers: 1, fps: 1, pitch: 1 };
-const SHARES = new Set(["stability", "similarity_boost", "style", "audio_distance", "audio_reverb", "input_sharpness", "expressiveness_boost"]);
+  input_sharpness: 0.05, expressiveness_boost: 0.05, effect_strength: 0.1, volume: 0.1, num_inference_steps: 1, image_creativity: 1, max_layers: 1, fps: 1, pitch: 1,
+  pitch_shift_semitones: 1, accent_strength: 0.05, melody_strength: 0.05, cadence_strength: 0.05 };
+const SHARES = new Set(["stability", "similarity_boost", "style", "audio_distance", "audio_reverb", "input_sharpness", "expressiveness_boost",
+  "accent_strength", "melody_strength", "cadence_strength"]);
 // Switches that read as on or off.
 const ONOFF = new Set(["use_speaker_boost", "remove_background_noise", "hdr", "enable_thinking", "auto_fix", "keep_audio",
   "multi_clip", "preserve_alpha", "face_enhancement"]);
@@ -311,7 +317,7 @@ export function show(name, v, set) {
   if (name === "keyterms" || name === "system_prompt") { const x = String(v).trim().replace(/\s+/g, " "); return x.length > 40 ? x.slice(0, 39).trimEnd() + "…" : x; }
   if (name === "response_format") return String(v).toUpperCase();
   if (name === "speed" || name === "volume") return "×" + fmtNum(+v);
-  if (name === "pitch") return fmtNum(+v, { signDisplay: "exceptZero" });
+  if (name === "pitch" || name === "pitch_shift_semitones") return fmtNum(+v, { signDisplay: "exceptZero" });
   if (name === "fps") return t("unit.fps", { n: fmtNum(+v) });
   // A share from 0 to 1 reads as a percentage; a pan as the side and how far from the middle.
   if (SHARES.has(name)) return fmtNum(Math.round(+v * 100)) + "%";
