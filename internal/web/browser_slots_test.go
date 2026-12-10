@@ -818,6 +818,12 @@ func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
 	document.querySelectorAll("#kind > button")[1].click();
 	await wait(700);
 	const out = {};
+	// The endpoints that edit or extend are not rows of the picker.
+	document.querySelector("#how .mhead").click();
+	await wait(700);
+	out.rows = [...document.querySelectorAll("#pkrows .frow .nm")].map((x) => x.textContent).filter((x) => ["HappyWan Edit", "HappyWan Extend", "Grok Imagine Video Edit", "Grok Imagine Video Extend", "Hailuo H3 Max Extend", "Kling 4.0 Video Edit", "Kling 4.0 Flash Video Edit"].includes(x)).join(",");
+	document.querySelector("#picker [data-close]").click();
+	await wait(600);
 	await choose("HappyWan");
 	const dt = new DataTransfer();
 	dt.items.add(clipFile());
@@ -844,7 +850,7 @@ func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
 	out.kling = ran(); out.klingModes = modes();
 	return out;`)
 	want := map[string]string{
-		"hwModes": "Edit*,Extend", "hwEdit": "fal:alibaba/happy-wan-edit", "hwExtend": "fal:alibaba/happy-wan-extend", "hwModes2": "Edit,Extend*",
+		"rows": "", "hwModes": "Edit*,Extend", "hwEdit": "fal:alibaba/happy-wan-edit", "hwExtend": "fal:alibaba/happy-wan-extend", "hwModes2": "Edit,Extend*",
 		"grokExtend": "xai:grok-imagine-video/extensions", "grokEdit": "xai:grok-imagine-video/edits",
 		"omniEdit": "openrouter:google/gemini-omni-1.2-flash task=edit", "omniModes": "Edit*,Extend",
 		"omniExtend": "openrouter:google/gemini-omni-1.2-flash task=extend",

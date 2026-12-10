@@ -40,8 +40,8 @@ export function loadCatalog(cat) {
   models.forEach((m, i) => {
     // A fast mode of a model is a switch in that model's settings, not a variant of its own.
     if (m.fast_of && C.byId[m.fast_of]) return;
-    // So is an edit of a clip: the model runs it when a clip to edit is attached (editModel).
-    if (m.edit_of && C.byId[m.edit_of]) return;
+    // So is an edit or an extend of a clip: the model runs it when a clip to work on is attached (clipRun).
+    if ((m.edit_of && C.byId[m.edit_of]) || (m.extend_of && C.byId[m.extend_of])) return;
     const fm = m.family || {}, key = fm.id || m.id;
     let f = byKey[key];
     if (!f) { f = byKey[key] = { key, name: fm.name || m.name, axes: !!fm.line, order: i, vars: [] }; C.FAM.push(f); }

@@ -1065,7 +1065,7 @@ func TestBrowserPrefsDefaults(t *testing.T) {
 	  tg: note("p-tg"), on: tog.getAttribute("aria-checked"), lang: sheet().querySelector("select.pick").value };`)
 	if s["oa"] != "Key …ab12 · worksThrough framy: $0.42 in all, $0.10 in 30 days" || s["ge"] != "Key …cd34 · accepted" ||
 		fmt.Sprint(s["image"]) != "map[btns:[Change] sub:MAI-Image 2.7 Flash, framy’s choice title:Images]" ||
-		fmt.Sprint(s["video"]) != "map[btns:[Change] sub:HeyGen Video, framy’s choice title:Videos]" || s["composer"] != "MAI-Image 2.7 Flash" ||
+		fmt.Sprint(s["video"]) != "map[btns:[Change] sub:FLUX Video 3.1, framy’s choice title:Videos]" || s["composer"] != "MAI-Image 2.7 Flash" ||
 		s["tg"] != "Send results to the chatWhat you make on the site also comes to your chat with framy" || s["on"] != "true" || s["lang"] != "" {
 		t.Errorf("rows: %v", s)
 	}
@@ -1139,7 +1139,7 @@ func TestBrowserPrefsDefaults(t *testing.T) {
 	await until(() => sheet().querySelector('[data-k="p-tg"] .tog').getAttribute("aria-checked") === "false");
 	await wait(300);
 	return { title, letters, marked, back, image: defRow("image").sub, tg: note("p-tg") };`)
-	if s["title"] != "Default model for videos" || fmt.Sprint(s["back"]) != "map[picker:true scrim:false video:HeyGen Video, framy’s choice]" ||
+	if s["title"] != "Default model for videos" || fmt.Sprint(s["back"]) != "map[picker:true scrim:false video:FLUX Video 3.1, framy’s choice]" ||
 		fmt.Sprint(s["letters"]) != "[]" || fmt.Sprint(s["marked"]) != "[HeyGen TBC]" ||
 		s["image"] != "MAI-Image 2.7 Flash, framy’s choice" || s["tg"] != "Send results to the chatWhat you make on the site stays on the site" {
 		t.Errorf("back, reset, switch: %v", s)

@@ -33,6 +33,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   buttons.
 - **Veo 3.1, Fast and Lite stand in the Gemini Omni row**, outdated by
   Gemini Omni 1.2 Flash, instead of a Veo row of their own.
+- **HappyHorse 1.1 and 1.0 stand in the HappyWan row**, outdated by
+  HappyWan, instead of a row of their own.
 - **A maker's tool joins its model's row** (`family.tool` in the overlay):
   an edit, an upscale or the like sits after the models, only a newer tool
   of the same name outdates it, and the row's price and free mark are its

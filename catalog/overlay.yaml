@@ -58,7 +58,10 @@ families:
   seedance: {name: Seedance}
   aurora: {name: Creatify Aurora}
   wan: {name: Wan}
-  happyhorse: {name: HappyHorse}
+  # HappyHorse stands in the HappyWan row, outdated by it (owner, 10
+  # December 2026). HappyWan's gen 2 only places it above HappyHorse 1.1;
+  # the labels keep each model's own name.
+  happywan: {name: HappyWan, default: alibaba/happywan, newest_only: true}
   kling: {name: Kling}
   ltx: {name: LTX}
   # FLUX 3.1 Video takes the place of both FLUX 3 models: it is cheaper at
@@ -1163,11 +1166,11 @@ models:
     family: {id: hailuo, gen: "2.3", tier: std, label: "2.3"}
     exclude: {duration: [10]}
   alibaba/happyhorse-1.1:
-    family: {id: happyhorse, gen: "1.1", tier: std, label: "1.1"}
+    family: {id: happywan, gen: "1.1", tier: std, label: HappyHorse 1.1}
     offers: [alibaba:happyhorse-1.1]
     references: {image: 9}
   alibaba/happyhorse-1.0:
-    family: {id: happyhorse, gen: "1", tier: std, label: "1.0"}
+    family: {id: happywan, gen: "1", tier: std, label: HappyHorse 1.0}
     references: {image: 9}
 
   # Pictures only fal.ai carries (catalog/fal.yaml), as of 7 December 2026.
@@ -1252,6 +1255,7 @@ models:
   alibaba/happywan:
     name: HappyWan
     maker: Alibaba
+    family: {id: happywan, gen: "2", tier: std, label: HappyWan}
     offers: [alibaba:happywan, fal:alibaba/happy-wan]
     featured: true
     references:

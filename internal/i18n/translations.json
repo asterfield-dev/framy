@@ -1511,24 +1511,6 @@
     "ja": "これはあなたのメニューではありません。",
     "ar": "هذه ليست قائمتك."
   },
-  "note.alibaba/happyhorse-1.1": {
-    "en": "Up to 9 reference photos, up to 1080p",
-    "ru": "До 9 фото-образцов, до 1080p",
-    "uk": "До 9 фото-зразків, до 1080p",
-    "es": "Hasta 9 fotos de referencia, hasta 1080p",
-    "fr": "Jusqu’à 9 photos de référence, jusqu’à 1080p",
-    "de": "Bis zu 9 Referenzfotos, bis zu 1080p",
-    "it": "Fino a 9 foto di riferimento, fino a 1080p",
-    "pl": "Do 9 zdjęć wzorcowych, do 1080p",
-    "cs": "Až 9 referenčních fotek, až 1080p",
-    "tr": "9 referans fotoğrafa kadar, 1080p’ye kadar",
-    "sv": "Upp till 9 referensfoton, upp till 1080p",
-    "be": "Да 9 фота-ўзораў, да 1080p",
-    "ca": "Fins a 9 fotos de referència, fins a 1080p",
-    "zh": "最多 9 张参考照片，最高 1080p",
-    "ja": "参照写真は最大 9 枚、最大 1080p",
-    "ar": "حتى 9 صور مرجعية، حتى 1080p"
-  },
   "note.alibaba/wan-2.7-image": {
     "en": "Up to 9 reference photos, up to 2K",
     "ru": "До 9 референсов, разрешение до 2K",
@@ -21256,5 +21238,23 @@
     "zh": "Google 最新视频模型：最长 15 秒，可编辑和延长视频",
     "ja": "Google の最新動画モデル：最大15秒、クリップの編集と延長に対応",
     "ar": "أحدث فيديو من Google: حتى 15 ث، يعدّل المقطع ويمدّده"
+  },
+  "note.alibaba/happywan": {
+    "en": "Up to 50 images and 10 clips as references, 2 to 45 s",
+    "ru": "До 50 картинок и 10 роликов как образцы, от 2 до 45 с",
+    "uk": "До 50 зображень і 10 роликів як зразки, від 2 до 45 с",
+    "es": "Hasta 50 imágenes y 10 clips de referencia, de 2 a 45 s",
+    "fr": "Jusqu’à 50 images et 10 clips en référence, de 2 à 45 s",
+    "de": "Bis zu 50 Bilder und 10 Clips als Referenz, 2 bis 45 s",
+    "it": "Fino a 50 immagini e 10 clip come riferimento, da 2 a 45 s",
+    "pl": "Do 50 obrazów i 10 klipów jako wzór, od 2 do 45 s",
+    "cs": "Až 50 obrázků a 10 klipů jako vzor, 2 až 45 s",
+    "tr": "Referans olarak 50 görsel ve 10 klibe kadar, 2 ila 45 sn",
+    "sv": "Upp till 50 bilder och 10 klipp som referens, 2 till 45 s",
+    "be": "Да 50 выяў і 10 ролікаў як узоры, ад 2 да 45 с",
+    "ca": "Fins a 50 imatges i 10 clips de referència, de 2 a 45 s",
+    "zh": "最多 50 张图片和 10 段视频作参考，2 至 45 秒",
+    "ja": "参照に画像50枚とクリップ10本まで、2〜45秒",
+    "ar": "حتى 50 صورة و10 مقاطع كمراجع، من 2 إلى 45 ث"
   }
 }
