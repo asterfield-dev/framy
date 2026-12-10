@@ -71,7 +71,7 @@ export const famText = (f) => (f.name + " " + f.maker + " " + f.vars.map((v) => 
 /* Marks: a model's own where it has one, else its maker's, else a monogram. */
 const MAKER_LOGO = { "Alibaba": "alibaba", "AssemblyAI": "assemblyai", "Black Forest Labs": "bfl", "ByteDance": "bytedance", "Canopy Labs": "canopylabs", "Deepgram": "deepgram", "ElevenLabs": "elevenlabs", "Fish Audio": "fishaudio",
   "Bria": "bria", "Google": "google", "HeyGen": "heygen", "Ideogram": "ideogram", "Kling": "kling", "Krea": "krea", "Lightricks": "lightricks", "Meta": "meta", "Microsoft AI": "microsoft", "MiniMax": "minimax", "Mistral": "mistral", "OpenAI": "openai", "PixVerse": "pixverse",
-  "Qwen": "qwen", "Recraft": "recraft", "Runway": "runway", "Sesame": "sesame", "Sourceful": "sourceful", "Speechify": "speechify", "TBC": "tbc", "Tencent": "tencent", "Topaz": "topaz", "Topaz Labs": "topaz", "Vidu": "vidu", "SpaceXSI": "xai" };
+  "Qwen": "qwen", "Recraft": "recraft", "Runway": "runway", "Sand AI": "sandai", "Sesame": "sesame", "Sourceful": "sourceful", "Speechify": "speechify", "TBC": "tbc", "Tencent": "tencent", "Topaz": "topaz", "Topaz Labs": "topaz", "VEED": "veed", "Vidu": "vidu", "SpaceXSI": "xai" };
 const FAMILY_LOGO = { "nano-banana": "nanobanana", "flux": "flux", "grok-image": "grok", "grok-video": "grok", "hailuo": "hailuo", "happyhorse": "happyhorse", "qwen-image": "qwen", "gemini-omni": "gemini", "seedream": "doubao", "seedance": "jimeng" };
 const PROVIDER_LOGO = { openrouter: "openrouter", openai: "openai", gemini: "aistudio", xai: "xai", alibaba: "alibaba", elevenlabs: "elevenlabs", fal: "fal" };
 export function famLogo(f) {

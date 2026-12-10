@@ -11,6 +11,11 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Fixed
+
+- **Sand AI and VEED** have their marks in the model picker instead of
+  letters (Magi 2 and VEED Reframe).
+
 ## v0.1.0-alpha.30 - 2026-12-10
 
 ### Added
