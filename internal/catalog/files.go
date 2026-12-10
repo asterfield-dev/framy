@@ -142,6 +142,8 @@ type ModelOverlay struct {
 	Family *Family `yaml:"family"`
 	// FastOf makes the model a faster mode of another, shown as its switch.
 	FastOf string `yaml:"fast_of"`
+	// EditOf makes the model the edit of a clip by another, run through it.
+	EditOf string `yaml:"edit_of"`
 	// Deprecated: the maker said the model goes away.
 	Deprecated *Deprecation `yaml:"deprecated"`
 	// ShortID names the model for agents where the part of its id after the
@@ -619,8 +621,10 @@ func (o Overlay) validatePicker() error {
 				return fmt.Errorf("overlay: model %s: tier %q is not in tiers", id, f.Tier)
 			case strings.TrimSpace(f.Label) == "":
 				return fmt.Errorf("overlay: model %s: the family needs a label", id)
-			case f.Line != "" && !word.MatchString(f.Line), f.Format != "" && !word.MatchString(f.Format):
-				return fmt.Errorf("overlay: model %s: line and format are lowercase words", id)
+			case f.Line != "" && !word.MatchString(f.Line), f.Format != "" && !word.MatchString(f.Format), f.Tool != "" && !word.MatchString(f.Tool):
+				return fmt.Errorf("overlay: model %s: line, format and tool are lowercase words", id)
+			case f.Tool != "" && o.Families[f.ID].Default == id:
+				return fmt.Errorf("overlay: model %s: a tool is not what family %s opens on", id, f.ID)
 			}
 			if !tiers[PlainTier] {
 				return fmt.Errorf("overlay: tiers must list %s, the tier of a plain variant", PlainTier)
@@ -638,6 +642,18 @@ func (o Overlay) validatePicker() error {
 				return fmt.Errorf("overlay: model %s: fast_of %s, which is a fast mode too", id, m.FastOf)
 			}
 		}
+		if m.EditOf != "" {
+			switch {
+			case m.EditOf == id:
+				return fmt.Errorf("overlay: model %s is an edit of itself", id)
+			case m.Family != nil || m.FastOf != "":
+				return fmt.Errorf("overlay: model %s: an edit is shown on its model, so it has no family or fast_of", id)
+			case m.Featured || m.Free:
+				return fmt.Errorf("overlay: model %s: an edit is neither featured nor free", id)
+			case o.Models[m.EditOf].EditOf != "":
+				return fmt.Errorf("overlay: model %s: edit_of %s, which is an edit too", id, m.EditOf)
+			}
+		}
 	}
 	for sit, ids := range o.Recommend {
 		if _, ok := situations[sit]; !ok {
@@ -652,6 +668,8 @@ func (o Overlay) validatePicker() error {
 				return fmt.Errorf("overlay: recommend %s lists %s twice", sit, id)
 			case o.Models[id].FastOf != "":
 				return fmt.Errorf("overlay: recommend %s: %s is a fast mode, suggested through its model", sit, id)
+			case o.Models[id].EditOf != "":
+				return fmt.Errorf("overlay: recommend %s: %s is an edit, suggested through its model", sit, id)
 			}
 			seen[id] = true
 		}

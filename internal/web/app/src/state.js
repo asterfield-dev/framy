@@ -300,21 +300,33 @@ export const settings = (m, pay, w = wanted()) => withRefLengths(m, pay, withFra
 // run goes to the model's fast mode (Wan 3.0 Prime for Wan 3.0) with the
 // settings that fit it.
 export function fastOf(m, pay, set) {
+  const e = editModel(m, pay);
+  if (e !== m) { const { fast, ...rest } = set; return { m: e, set: settings(e, pay, { ...wanted(), ...rest }) }; }
   if (!("fast" in set)) return { m, set };
   const { fast, ...rest } = set, f = fast ? C.byId[m.fast] : null;
   return f ? { m: f, set: settings(f, pay, { ...wanted(), ...rest }) } : { m, set: rest };
+}
+
+// One model, one place in the picker (owner, 10 December 2026): a model whose
+// maker edits a clip at another endpoint (Kling 4.0 and Kling 4.0 Video Edit)
+// runs that edit when a clip to edit is attached, one not put among the
+// references. The edit is the model's own, so the picker never shows it.
+export function editModel(m, pay) {
+  const e = m?.edit && C.byId[m.edit];
+  return e && m.kind === "video" && S.kind === "video" && sources().length && offerOf(e, pay) ? e : m;
 }
 
 /* Clips. */
 export const inputsOf = (m, pay) => offerOf(m, pay)?.inputs || {};
 // The longest clip the model takes on this payment: the most of one clip and
 // of all clips together, and the free plan's own limit where it names one.
-export function maxSecs(m, pay) {
+export function maxSecs(m0, pay) {
+  const m = editModel(m0, pay);
   const v = inputsOf(m, pay).videos, plan = pay === "free" ? freePlan(m) : null;
   const mx = Math.min(v?.secs?.max || m.traits?.source_video?.max_seconds || Infinity, v?.total_secs || Infinity);
   return plan?.max_source_seconds ? Math.min(mx, plan.max_source_seconds) : mx;
 }
-export const minSecs = (m, pay) => inputsOf(m, pay).videos?.secs?.min || m.traits?.source_video?.min_seconds || 0;
+export const minSecs = (m0, pay) => { const m = editModel(m0, pay); return inputsOf(m, pay).videos?.secs?.min || m.traits?.source_video?.min_seconds || 0; };
 // framy checks a clip against the model's limits to the millisecond, so only
 // rounding is let through here.
 const SLACK = 0.005;

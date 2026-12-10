@@ -734,6 +734,13 @@ type Traits struct {
 	// Fast is the model's faster mode: the one whose FastOf names it. Build
 	// fills it.
 	Fast string `json:"fast,omitempty"`
+	// EditOf: the model is the same maker's model run on a clip of the
+	// person's, at its own endpoint and price (Kling 4.0 Video Edit for
+	// Kling 4.0). The picker shows only that model; the site runs this one
+	// when a clip to edit is attached. Edit is the other way round, which
+	// Build fills.
+	EditOf string `json:"edit_of,omitempty"`
+	Edit   string `json:"edit,omitempty"`
 	// Recommend is where the picker suggests the model first, by situation,
 	// 1 for the first suggestion. Build fills it from the overlay.
 	Recommend map[string]int `json:"recommend,omitempty"`
@@ -841,6 +848,11 @@ type Family struct {
 	// format raster or vector.
 	Line   string `json:"line,omitempty" yaml:"line"`
 	Format string `json:"format,omitempty" yaml:"format"`
+	// Tool names what a variant does to a file of the person's rather than
+	// make one, such as edit or upscale: the maker's tool joins the row of
+	// its model, after the models, and only a newer tool of the same name
+	// outdates it.
+	Tool string `json:"tool,omitempty" yaml:"tool"`
 	// Keep says why no newer variant outdates this one: what it does that
 	// they do not, or that it came out after them.
 	Keep string `json:"-" yaml:"keep"`

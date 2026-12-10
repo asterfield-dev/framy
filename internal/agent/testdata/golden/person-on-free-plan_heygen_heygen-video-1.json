@@ -13,7 +13,6 @@
   },
   "free": true,
   "payable": true,
-  "suggested": true,
   "card_version": "6fd63526a1bf9c99",
   "description": "HeyGen Video is a general-purpose video generation model from HeyGen.",
   "pay": [

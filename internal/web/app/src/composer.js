@@ -7,7 +7,7 @@ import { t, fmtNum, fmtIn, fmtSecs, fmtList, spaced } from "./i18n.js";
 import { C, PNAME, vname, famLogo, lg, provMark, freePlan, pays, offerOf, facts, factEl, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
   label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, OPEN, SEED_MAX, GIF, applies, allows, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf, makesGif, ownWay, ownValues } from "./catalog.js";
 import { S, M, images, clip, going, payOf, usable, keyOk, connection, freeLeft, freeLimit, freesAt, freePer, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
-  maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths,
+  maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths, editModel,
   FR, MAXFR, scopeFr, newFrame, common, wanted, setModelHere, setPayHere, setWantedHere, tidy, ownBits, hasOwn, plan, paidItems, cutLimits, cutNeeded, renewFiles, renewRefused,
   KINDS, SAID_MS, limitOf, textLen, keeps, mineOf, customOf, cloning, sourceSound, ownVoice, frt, picksVoice, textCap } from "./state.js";
 import { priceEl, priceText, known, need, priced, onPrices, usd, needTotal, knownTotal } from "./price.js";
@@ -428,7 +428,7 @@ function renderHow(m, pay) {
   // The card speaks for itself; a line over it comes only to say the model is this frame's own.
   const lab = fr?.own.model ? h("span", { class: "lab" }, ic("spark"), h("span", { class: "lt" }, t("fr.model")), h("span", { class: "labr" }, ownMark(fr, () => { delete fr.own.model; delete fr.own.pay; }))) : null;
   const lead = isPhone() && MAXFR[S.kind] > 1 ? framesSec() : null;
-  $("#how").replaceChildren(...[lead, h("div", { class: "sec", "data-k": "h-model" }, lab, h("div", { class: "mcard" }, head, variantBlock(m))), paySec(m, pay), settingsBlock(m, pay)].filter(Boolean));
+  $("#how").replaceChildren(...[lead, h("div", { class: "sec", "data-k": "h-model" }, lab, h("div", { class: "mcard" }, head, variantBlock(m))), paySec(m, pay), settingsBlock(editModel(m, pay), pay)].filter(Boolean));
 }
 
 /* Frames: one press makes each of them. All changes what they share; a frame changes only itself. */
@@ -660,9 +660,8 @@ function settingField(m, pay, o, s, name) {
   else if (LISTED.has(name) && p.type === "enum" && p.values.length > 5) control = selectControl(name, p, v, set);
   else if (p.type === "enum" && (name === "quality" || name === "thinking_level" || name === "resolution") && p.values.length >= 3)
     control = stepSlider(name, ordered(p.values), v, (x) => setWanted(name, x), priceWith);
-  else if (p.type === "boolean" && name !== "generate_audio") control = toggle(name, !!v, set, priceWith(!v));
-  else if (p.type === "boolean") control = h("div", { class: "seg", role: "radiogroup", "aria-label": label(name), "data-seg": key }, [false, true].map((x) =>
-    opt({ key, v: x, on: v === x, pick: () => set(x) }, h("span", { class: "row" }, ic(x ? "audio" : "mute"), show(name, x)), priceWith(x))));
+  // Sound is a switch, as Fast is (owner, 10 December 2026).
+  else if (p.type === "boolean") control = toggle(name, !!v, set, priceWith(!v));
   else if (p.type === "enum" && p.values.length <= 5) control = h("div", { class: "seg" + (p.values.length > 4 ? " wrapping" : ""), role: "radiogroup", "aria-label": label(name), "data-seg": key },
     ordered(p.values).map((x) => opt({ key, v: x, on: String(v) === String(x), pick: () => set(x) }, show(name, x), priceWith(x))));
   else control = rangeControl(name, p, v);

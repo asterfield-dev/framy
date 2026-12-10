@@ -139,8 +139,10 @@ function perWord(f) {
   }
   return t(S.said ? "pick.per_text" : "pick.per_1k");
 }
+// A row is priced by its models: a tool of the row (an edit, an upscale) works on a clip of the person's.
 function famPrice(f, id) {
-  const free = shown(f).some((v) => freePlan(v.m)), items = shown(f).flatMap((v) => bestItems(v.m));
+  const vs = shown(f).some((v) => !v.tool) ? shown(f).filter((v) => !v.tool) : shown(f);
+  const free = vs.some((v) => freePlan(v.m)), items = vs.flatMap((v) => bestItems(v.m));
   if (free) return h("span", { class: "fprice", id }, h("b", {}, t("pay.free")), h("small", {}, minEl(items, { text: (e) => (e.kind === "unknown" ? "" : t("pick.or", { p: priceTextShort(e) })) })));
   return h("span", { class: "fprice", id }, h("b", {}, minEl(items)), h("small", {}, minEl(items, { wait: "", text: (e) => (e.kind === "unknown" ? t("pick.no_price") : (e.discount ? "−" + Math.round(e.discount * 100) + "% · " : "") + perWord(f)) })));
 }

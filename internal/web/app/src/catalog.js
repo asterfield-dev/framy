@@ -40,6 +40,8 @@ export function loadCatalog(cat) {
   models.forEach((m, i) => {
     // A fast mode of a model is a switch in that model's settings, not a variant of its own.
     if (m.fast_of && C.byId[m.fast_of]) return;
+    // So is an edit of a clip: the model runs it when a clip to edit is attached (editModel).
+    if (m.edit_of && C.byId[m.edit_of]) return;
     const fm = m.family || {}, key = fm.id || m.id;
     let f = byKey[key];
     if (!f) { f = byKey[key] = { key, name: fm.name || m.name, axes: !!fm.line, order: i, vars: [] }; C.FAM.push(f); }
@@ -47,7 +49,7 @@ export function loadCatalog(cat) {
     // is in the language the server guessed for the request, which can be another.
     f.vars.push({ id: m.id, m, gen: fm.gen || "", tier: fm.tier || "", label: fm.label || m.name,
       get note() { return has("note." + m.id) ? t("note." + m.id) : m.note || ""; },
-      line: fm.line || "", fmt: fm.format || "", rank: fm.rank ?? 0, outBy: fm.outdated_by, isDef: !!fm.default });
+      line: fm.line || "", fmt: fm.format || "", tool: fm.tool || "", rank: fm.rank ?? 0, outBy: fm.outdated_by, isDef: !!fm.default });
   });
   C.FAM.forEach((f, i) => {
     f.idx = i;
@@ -65,7 +67,8 @@ export function loadCatalog(cat) {
   });
 }
 
-export const vname = (m) => { const f = C.famOf[m.id]; return f && f.vars.length > 1 ? `${f.name} ${C.varOf[m.id].label}` : m.name; };
+// A label that begins the model's own name is that name (Veo 3.1 in the Gemini Omni row).
+export const vname = (m) => { const f = C.famOf[m.id], l = f && C.varOf[m.id].label; return f && f.vars.length > 1 && !m.name.startsWith(l) ? `${f.name} ${l}` : m.name; };
 export const famText = (f) => (f.name + " " + f.maker + " " + f.vars.map((v) => v.m.name + " " + v.label).join(" ")).toLowerCase();
 
 /* Marks: a model's own where it has one, else its maker's, else a monogram. */
@@ -519,7 +522,11 @@ export function facts(list, max = 4) {
     else if (refs) f.push(["photos", refs > 1 ? t("fact.photos", { n: refs }) : t("fact.photo_one")]);
     const d = durRangeOf(ms);
     if (d) f.push(["clock", d[0] === d[1] ? t("unit.s", { n: d[0] }) : t("fact.len", { a: d[0], b: d[1] })]);
-    else if (ms.some(keepsLength)) f.push(["clock", t("fact.len_as_clip")]);
+    else if (ms.some(keepsLength)) {
+      // The result is as long as the clip, and the clip has a limit: say the limit, not "any length".
+      const top = Math.max(0, ...ms.filter(keepsLength).map((m) => m.traits.source_video.max_seconds || 0));
+      f.push(["clock", top ? t("fact.clip_up_to", { n: fmtNum(top) }) : t("fact.len_as_clip")]);
+    }
     if (ms.some(hasAudio)) f.push(["audio", t("fact.sound")]);
     const r = resRangeOf(offers); if (r) f.push(["res", t("fact.up_to", { v: r[1] })]);
   }

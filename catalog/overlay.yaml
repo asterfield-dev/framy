@@ -49,8 +49,10 @@ families:
   krea-2: {name: Krea 2, default: krea/krea-2-medium}
   qwen-image: {name: Qwen Image}
   wan-image: {name: Wan Image}
-  gemini-omni: {name: Gemini Omni}
-  veo: {name: Veo}
+  # Veo 3.1 stands in the Gemini Omni row, outdated by Omni 1.2 Flash
+  # (owner, 10 December 2026): Google's newer video model. Veo's gen 1 only
+  # places it below Omni 1.2; its labels keep Veo's own names.
+  gemini-omni: {name: Gemini Omni, default: google/gemini-omni-1.2-flash, newest_only: true}
   grok-video: {name: Grok Imagine Video}
   hailuo: {name: Hailuo}
   seedance: {name: Seedance}
@@ -58,9 +60,11 @@ families:
   wan: {name: Wan}
   happyhorse: {name: HappyHorse}
   kling: {name: Kling}
-  kling-video-edit: {name: Kling Video Edit}
   ltx: {name: LTX}
-  flux-video: {name: FLUX Video, default: black-forest-labs/flux-3-1-video}
+  # FLUX 3.1 Video takes the place of both FLUX 3 models: it is cheaper at
+  # every resolution, has a fast mode of its own, and takes clips and sounds
+  # as references (owner, 10 December 2026).
+  flux-video: {name: FLUX Video, default: black-forest-labs/flux-3-1-video, newest_only: true}
   ideogram: {name: Ideogram}
   # Voices.
   eleven: {name: Eleven}
@@ -97,8 +101,14 @@ recommend:
   # pages of Kling 4.0, 3.0 Pro, 3.0 Std and Video O1 remain, with no
   # provider, and none is in the video list. Wan 3.0 takes its place
   # (owner, 1 December): text, first and last frame, references, sound, 2
-  # to 30 s, 40% off on OpenRouter (as of 4 December 2026).
-  video: [heygen/heygen-video-1, bytedance/seedance-2.0-mini, alibaba/wan-3.0]
+  # to 30 s, 40% off on OpenRouter (as of 4 December 2026). HappyWan takes
+  # Wan 3.0's place (owner, 10 December 2026): the same list price ($0.50
+  # for 5 s at 720p), up to 50 reference images and 10 clips against 10 and
+  # 5, 2 to 45 s, and edit and extend in the same model on OpenRouter; Wan
+  # 3.0 is cheaper only by OpenRouter's 40% off (10 December 2026).
+  # FLUX 3.1 Video takes HeyGen Video 1's place, first (owner, 10 December
+  # 2026): HeyGen was first as the free allowance's video, which is gone.
+  video: [black-forest-labs/flux-3-1-video, bytedance/seedance-2.0-mini, alibaba/happywan]
   video_edit: [black-forest-labs/flux-video-edit, runway/aleph-2, bytedance/seedance-2.5]
   # S3 Pro first, then Gemini 3.8 Flash (not Flash-Lite) and ElevenLabs v4
   # (owner, 4 December 2026). A voice opens on the first of them that
@@ -763,18 +773,16 @@ models:
   # using reference images" (Gemini API, both).
 
   google/veo-3.1:
-    family: {id: veo, gen: "3.1", tier: std, label: "3.1"}
+    family: {id: gemini-omni, gen: "1", tier: std, label: Veo 3.1}
     offers: [elevenlabs:veo-3.1-generate-001, fal:fal-ai/veo3.1]
-    featured: true
     references: {image: 3, image_durations: [8]}
     faces: adults
     passthrough:
       negativePrompt: {type: text}
 
   google/veo-3.1-fast:
-    family: {id: veo, gen: "3.1", tier: fast, label: 3.1 Fast}
+    family: {id: gemini-omni, gen: "1", tier: fast, label: Veo 3.1 Fast}
     offers: [elevenlabs:veo-3.1-fast-generate-001, fal:fal-ai/veo3.1/fast]
-    featured: true
     references: {image: 3, image_durations: [8]}
     faces: adults
     passthrough:
@@ -782,9 +790,8 @@ models:
 
   # Lite takes no reference images.
   google/veo-3.1-lite:
-    family: {id: veo, gen: "3.1", tier: lite, label: 3.1 Lite}
+    family: {id: gemini-omni, gen: "1", tier: lite, label: Veo 3.1 Lite}
     offers: [fal:fal-ai/veo3.1/lite]
-    featured: true
     faces: adults
     passthrough:
       negativePrompt: {type: text}
@@ -1051,7 +1058,12 @@ models:
   # Keeps the source's length, aspect ratio and sound; above 720p the source
   # is scaled down to 720p.
   # The free video edit, a clip up to 5 s (owner, 27 October 2026).
+  # BFL's tools join the FLUX Video row (owner, 10 December 2026). Video
+  # Edit is a model of its own, not FLUX 3.1: $0.03 a second of the clip,
+  # where 3.1 with a video reference lists $0.11 to $0.13 (OpenRouter,
+  # 10 December 2026), and it is the free allowance's edit of a clip.
   black-forest-labs/flux-video-edit:
+    family: {id: flux-video, gen: "1", tier: std, label: Edit, tool: edit}
     featured: true
     free: true
     source_video: {required: true, min_seconds: 0.7, max_seconds: 15, max_mib: 50, keeps_length: true}
@@ -1072,6 +1084,7 @@ models:
 
   # A source up to 20 s, 50 MB and 2560x1440.
   black-forest-labs/flux-video-upscale:
+    family: {id: flux-video, gen: "1", tier: std, label: Upscale, tool: upscale}
     source_video: {required: true, max_seconds: 20, max_mib: 50, keeps_length: true}
     # Black Forest Labs: creativity 0 is Precise, 1 is Creative.
     price:
@@ -1334,7 +1347,10 @@ models:
   kling/kling-4.0-video-edit:
     name: Kling 4.0 Video Edit
     maker: Kling
-    family: {id: kling-video-edit, gen: "4.0", tier: std, label: "4.0"}
+    # Kling 4.0 itself, run on a clip of the person's (owner, 10 December
+    # 2026: one model, one place): the site runs it when a clip to edit is
+    # attached to Kling 4.0.
+    edit_of: kling/kling-4.0
     offers: [fal:kling/v4/video-to-video/edit]
     source_video: {required: true, min_seconds: 3, max_seconds: 30, max_mib: 300, keeps_length: true}
     references:
@@ -1347,7 +1363,7 @@ models:
   kling/kling-4.0-flash-video-edit:
     name: Kling 4.0 Flash Video Edit
     maker: Kling
-    family: {id: kling-video-edit, gen: "4.0", tier: flash, label: 4.0 Flash}
+    edit_of: kling/kling-4.0-flash
     offers: [fal:kling/v4/flash/video-to-video]
     source_video: {required: true, min_seconds: 3, max_seconds: 20, max_mib: 300, keeps_length: true}
     references:
@@ -1394,8 +1410,11 @@ models:
     maker: Black Forest Labs
     mark: flux
     offers: [fal:blackforestlabs/flux-3-max/video]
-    family: {id: flux-video, gen: "3", tier: max, label: 3 Max}
-    featured: true
+    # FLUX 3 post-trained by fal Research with Black Forest Labs for speed:
+    # a 10 s video in about 12 s (docs.bfl.ml/flux_3/flux3_video, read 10
+    # December 2026). Max is its maker's name, so the label keeps it; the
+    # tier is fast, which is what it is.
+    family: {id: flux-video, gen: "3", tier: fast, label: 3 Max}
     effort: {parameter: reasoning_level, values: [low, high]}
     references:
       image: 10

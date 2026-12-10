@@ -4,6 +4,7 @@
   "kind": "video",
   "name": "FLUX Video Upscale",
   "maker": "Black Forest Labs",
+  "note": "Raises the resolution of a clip of yours of up to 20 s",
   "price": {
     "kind": "about",
     "usd": 0.769042969,

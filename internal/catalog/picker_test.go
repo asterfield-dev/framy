@@ -142,7 +142,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 	want := map[string][]string{
 		ForImage:      {"microsoft/mai-image-2.7-flash", "google/gemini-nano-banana-3", "openai/gpt-image-2.6-flare"},
 		ForManyPhotos: {"black-forest-labs/flux-3-image-klein", "google/gemini-nano-banana-3", "openai/gpt-image-2.6-flare"},
-		ForVideo:      {"heygen/heygen-video-1", "bytedance/seedance-2.0-mini", "alibaba/wan-3.0"},
+		ForVideo:      {"black-forest-labs/flux-3-1-video", "bytedance/seedance-2.0-mini", "alibaba/happywan"},
 		ForVideoEdit:  {"black-forest-labs/flux-video-edit", "runway/aleph-2", "bytedance/seedance-2.5"},
 		ForSpeech:     {"fish-audio/s3-pro", "google/gemini-3.8-flash-tts", "elevenlabs/eleven-v4"},
 	}
@@ -252,6 +252,36 @@ func TestThePickerKeepsOnlyTheNewestOfANewestOnlyFamily(t *testing.T) {
 		if got := models[i].Traits.Family.OutdatedBy; got != want {
 			t.Errorf("%s outdated by %q, want %q", models[i].ID, got, want)
 		}
+	}
+}
+
+// A maker's tool sits in its model's row after the models, and only a newer
+// tool of the same name outdates it.
+func TestThePickerPutsAToolInItsModelsRow(t *testing.T) {
+	model := func(id, gen, tool string) Model {
+		return Model{ID: id, Kind: Video, Offers: []Offer{{ID: "openrouter:" + id}},
+			Traits: Traits{Family: &Family{ID: "x", Gen: gen, Tier: PlainTier, Label: gen, Tool: tool}}}
+	}
+	models := []Model{
+		model("a/x-edit-1", "1", "edit"),
+		model("a/x-upscale-1", "1", "upscale"),
+		model("a/x-3", "3", ""),
+		model("a/x-2", "2", ""),
+		model("a/x-edit-2", "2", "edit"),
+	}
+	o := Overlay{Families: map[string]FamilyInfo{"x": {Name: "X", NewestOnly: true}}, Tiers: []string{PlainTier}}
+	arrange(models, o, nil, func(string, ...any) {})
+	for i, want := range []struct {
+		by   string
+		rank int
+	}{{"a/x-edit-2", 3}, {"", 4}, {"", 0}, {"a/x-3", 1}, {"", 2}} {
+		f := models[i].Traits.Family
+		if f.OutdatedBy != want.by || f.Rank != want.rank {
+			t.Errorf("%s outdated by %q at %d, want %q at %d", models[i].ID, f.OutdatedBy, f.Rank, want.by, want.rank)
+		}
+	}
+	if !models[2].Traits.Family.Default {
+		t.Error("the row does not open on its newest model")
 	}
 }
 

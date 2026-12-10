@@ -132,7 +132,7 @@ func TestBrowserVideoSlots(t *testing.T) {
 		t.Errorf("Start and End: %v on %v, frames %v", s["both"], s["m2"], s["f2"])
 	}
 	has := func(list any, word string) bool { return strings.Contains(fmt.Sprint(list), word) }
-	if l := s["list2"]; has(l, "HeyGen") || has(l, "Gen-4.5") || has(l, "Hailuo 2.3") || has(l, "Aleph") || !has(l, "Wan") || !has(l, "Veo") {
+	if l := s["list2"]; has(l, "HeyGen") || has(l, "Gen-4.5") || has(l, "Hailuo 2.3") || has(l, "Aleph") || !has(l, "Wan") || !has(l, "Gemini Omni") {
 		t.Errorf("models offered for a first and a last frame: %v", l)
 	}
 	if s["swap"] != "start:1 end:1" {
@@ -366,7 +366,7 @@ const mp4 = (n, scale, delta, type, name) => new File([
 // references gone.
 func TestBrowserReferencesSetTheLength(t *testing.T) {
 	runs := &fakeRuns{}
-	ts := fakeSite(t, func(srv *Server) {
+	ts := fakeSiteWith(t, func(srv *Server) {
 		runs.mount(srv)
 		srv.HandleFunc("POST /api/uploads", func(w http.ResponseWriter, r *http.Request) {
 			c, _, err := image.DecodeConfig(r.Body)
@@ -376,7 +376,7 @@ func TestBrowserReferencesSetTheLength(t *testing.T) {
 			}
 			writeTestJSON(w, http.StatusCreated, map[string]any{"id": c.Width, "content_type": "image/png", "bytes": 100, "width": c.Width, "height": c.Height})
 		})
-	})
+	}, veoOwnRow)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	s := js[map[string]any](t, ctx, pageHelpers+runHelpers+slotHelpers+`
 	window.__quotes = [];
@@ -443,6 +443,7 @@ func TestBrowserFramesSetTheLength(t *testing.T) {
 			writeTestJSON(w, http.StatusCreated, map[string]any{"id": c.Width, "content_type": "image/png", "bytes": 100, "width": c.Width, "height": c.Height})
 		})
 	}, func(cat map[string]any) {
+		veoOwnRow(cat)
 		for _, m := range cat["models"].([]any) {
 			if m := m.(map[string]any); m["id"] == "google/veo-3.1" {
 				for _, of := range m["offers"].([]any) {
@@ -722,6 +723,56 @@ func TestBrowserClipReadLate(t *testing.T) {
 	after, _ := s["after"].(map[string]any)
 	if before["tag"] != "" || after["tag"] != "2 s" || after["secs"] != float64(2) || s["poster"] != true {
 		t.Errorf("a clip read late: %v", s)
+	}
+	noErrors(t, ctx)
+}
+
+// TestBrowserAClipToEditRunsTheModelsEdit checks one model, one place
+// (owner, 10 December 2026): Kling 4.0 is one row of the picker, and a clip
+// attached to it as the one to edit goes to Kling 4.0 Video Edit, the same
+// model at its edit endpoint, while a clip among the references stays a
+// reference of Kling 4.0.
+func TestBrowserAClipToEditRunsTheModelsEdit(t *testing.T) {
+	runs := &fakeRuns{}
+	ts := fakeSite(t, runs.mount)
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
+	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
+	window.__quotes = [];
+	const fetch0 = window.fetch;
+	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) __quotes.push(JSON.parse(o.body)); return fetch0(u, o); };
+	const offer = () => own()?.offer || "";
+	const clipFile = () => new File([Uint8Array.from(atob(`+jsString(loopWebM)+`), (c) => c.charCodeAt(0))], "loop.webm", { type: "video/webm" });
+	document.querySelectorAll("#kind > button")[1].click();
+	await wait(700);
+	const out = {};
+	document.querySelector("#how .mhead").click();
+	await wait(600);
+	out.rows = [...document.querySelectorAll("#pkrows .frow .nm")].map((x) => x.textContent).filter((x) => x.startsWith("Kling"));
+	[...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === "Kling").querySelector(".fhit").click();
+	await until(() => document.querySelector("#picker").hidden);
+	await wait(400);
+	out.plain = offer();
+	const dt = new DataTransfer();
+	dt.items.add(clipFile());
+	document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
+	out.edit = await until(() => (offer().includes("video-to-video") ? offer() : ""), 80);
+	out.name = model();
+	// Without the clip the run is Kling 4.0's again; its price was asked already, so it is not asked again.
+	document.querySelector('#files .thumb .rm').click();
+	await wait(900);
+	await dropOn("ref", [clipFile()]);
+	await wait(1200);
+	out.ref = offer();
+	return out;`)
+	want := map[string]any{
+		"rows": []any{"Kling"}, "plain": "fal:kling/v4", "edit": "fal:kling/v4/video-to-video/edit",
+		"name": "Kling 4.0", "ref": "fal:kling/v4",
+	}
+	for k, v := range want {
+		if fmt.Sprint(s[k]) != fmt.Sprint(v) {
+			t.Errorf("%s = %v, want %v (all: %v)", k, s[k], v, s)
+		}
 	}
 	noErrors(t, ctx)
 }

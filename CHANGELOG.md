@@ -13,13 +13,33 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ### Changed
 
-- **FLUX Video is one family in the picker**: FLUX 3.1 Video, which it
-  opens on, FLUX 3 Max Video and FLUX 3 Video, now shown as outdated by 3.1
-  (cheaper at 720p and 1080p, and takes clips and sounds as references). In
-  alpha.30 FLUX 3 and 3.1 Video stood side by side as two unrelated rows.
+- **FLUX Video is one row in the picker**: FLUX 3.1 Video, which it opens
+  on, with BFL's Video Edit and Video Upscale as tools of the row. FLUX 3
+  Video and 3 Max Video are shown as outdated by 3.1 (cheaper at 720p and
+  1080p, and takes clips and sounds as references). In alpha.30 they stood
+  as four unrelated rows.
+- **One model, one place in the picker.** Kling 4.0 Video Edit and 4.0
+  Flash Video Edit are no longer models of their own: a clip attached to
+  Kling 4.0 or 4.0 Flash to edit runs the maker's edit endpoint, at its
+  price and with its settings, while a clip among the references stays a
+  reference (`edit_of` in the overlay).
+- **Sound is a switch** in a video's settings, as Fast is, instead of two
+  buttons.
+- **Veo 3.1, Fast and Lite stand in the Gemini Omni row**, outdated by
+  Gemini Omni 1.2 Flash, instead of a Veo row of their own.
+- **A maker's tool joins its model's row** (`family.tool` in the overlay):
+  an edit, an upscale or the like sits after the models, only a newer tool
+  of the same name outdates it, and the row's price and free mark are its
+  models'.
+- **Video suggestions**: FLUX 3.1 Video first in place of HeyGen Video 1,
+  and HappyWan third in place of Wan 3.0 (the same list price, more
+  references, up to 45 s).
 
 ### Fixed
 
+- **A tool that keeps the clip's length** says the longest clip it takes
+  ("Clip up to 20 s") instead of "As long as the clip", which read as any
+  length.
 - **Sand AI and VEED** have their marks in the model picker instead of
   letters (Magi 2 and VEED Reframe).
 

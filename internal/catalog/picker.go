@@ -45,6 +45,7 @@ func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, 
 		slices.SortFunc(list, func(a, b int) int {
 			fa, fb := fam(a), fam(b)
 			return cmp.Or(
+				cmp.Compare(fa.Tool, fb.Tool),
 				compareVersions(fb.Gen, fa.Gen),
 				cmp.Compare(tier[fb.Tier], tier[fa.Tier]),
 				strings.Compare(fa.Line, fb.Line),
@@ -73,7 +74,7 @@ func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, 
 			plain := -1
 			for _, j := range list {
 				f, g := fam(i), fam(j)
-				if g.Line != f.Line || g.Format != f.Format || compareVersions(g.Gen, f.Gen) <= 0 {
+				if g.Line != f.Line || g.Format != f.Format || g.Tool != f.Tool || compareVersions(g.Gen, f.Gen) <= 0 {
 					continue
 				}
 				if g.Tier == f.Tier {
@@ -149,6 +150,26 @@ func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, 
 			warn("model %s: fast_of %s, which has the fast mode %s already", models[i].ID, target, models[j].Traits.Fast)
 		default:
 			models[j].Traits.Fast = models[i].ID
+		}
+	}
+
+	for i := range models {
+		target := models[i].Traits.EditOf
+		if target == "" || !shown(models[i]) {
+			continue
+		}
+		j, ok := index[target]
+		switch {
+		case !ok:
+			warn("model %s: edit_of %s, which is in no source", models[i].ID, target)
+		case models[j].Kind != models[i].Kind:
+			warn("model %s: edit_of %s, which is a %s model", models[i].ID, target, models[j].Kind)
+		case !shown(models[j]):
+			warn("model %s: edit_of %s, which is hidden", models[i].ID, target)
+		case models[j].Traits.Edit != "":
+			warn("model %s: edit_of %s, which has the edit %s already", models[i].ID, target, models[j].Traits.Edit)
+		default:
+			models[j].Traits.Edit = models[i].ID
 		}
 	}
 
