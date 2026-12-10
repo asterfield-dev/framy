@@ -43,6 +43,9 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   Imagine Video 1.0 is shown as outdated by 1.5.
 - **Sound is a switch** in a video's settings, as Fast is, instead of two
   buttons.
+- **A transparent background is a switch** in a picture's settings,
+  instead of Auto, Opaque and Transparent: off leaves the background to the
+  model.
 - **Veo 3.1, Fast and Lite stand in the Gemini Omni row**, outdated by
   Gemini Omni 1.2 Flash, instead of a Veo row of their own.
 - **HappyHorse 1.1 and 1.0 stand in the HappyWan row**, outdated by

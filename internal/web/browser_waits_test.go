@@ -47,7 +47,7 @@ func TestBrowserWaitingSetting(t *testing.T) {
 	s := js[map[string]any](t, ctx, pageHelpers+waitingHelpers+`
 	await pick("GPT Image", "2.6 Flare");
 	await payWith("openai");
-	const picture = { bg: !!row("background")?.querySelector("[data-seg]"), frames: !!row("frame_count") };
+	const picture = { bg: !!row("background")?.querySelector(".tog"), frames: !!row("frame_count") };
 	await choose("output_format", "gif");
 	const mark = __quotes.length;
 	await wait(600);
@@ -182,6 +182,33 @@ func TestBrowserWaitingVoice(t *testing.T) {
 	await wait(900);
 	return { model: model(), before, sent: String(sent), after: !!row("audio_reverb")?.querySelector("input[type=range]"), now: String(own()?.settings?.audio_reverb) };`)
 	want := map[string]any{"model": "Eleven v4", "before": "Reverb only when Space is set", "sent": "none", "after": true, "now": "1"}
+	for k, v := range want {
+		if s[k] != v {
+			t.Errorf("%s = %v, want %v (all: %v)", k, s[k], v, s)
+		}
+	}
+	noErrors(t, ctx)
+}
+
+// TestBrowserClearBackgroundIsASwitch checks the background as a switch
+// (owner, 10 December 2026): "Transparent background", off at first with the
+// model's own background sent, on sends transparent.
+func TestBrowserClearBackgroundIsASwitch(t *testing.T) {
+	runs := &fakeRuns{openai: true}
+	ts := fakeSite(t, runs.mount)
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	s := js[map[string]any](t, ctx, pageHelpers+waitingHelpers+`
+	await pick("GPT Image", "2.6 Flare");
+	await payWith("openai");
+	const tog = () => row("background")?.querySelector(".tog");
+	const out = { label: row("background")?.querySelector(".lt")?.textContent, segs: !!row("background")?.querySelector("[data-seg]"),
+	  on0: tog()?.getAttribute("aria-checked"), sent0: own()?.settings?.background ?? "none" };
+	tog().click();
+	await wait(1200);
+	out.on1 = tog()?.getAttribute("aria-checked"); out.sent1 = own()?.settings?.background ?? "none";
+	return out;`)
+	want := map[string]any{"label": "Transparent background", "segs": false, "on0": "false", "sent0": "auto",
+		"on1": "true", "sent1": "transparent"}
 	for k, v := range want {
 		if s[k] != v {
 			t.Errorf("%s = %v, want %v (all: %v)", k, s[k], v, s)

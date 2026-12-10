@@ -714,7 +714,15 @@ function settingField(m, pay, o, s, name) {
   const priceWith = (x) => (priced && !off(x) ? h("small", {}, priceEl(altItem(m, pay, { ...s, [name]: x }))) : null);
   const src = sourceRatio();
   let control;
-  if (name === "aspect_ratio") control = ratioControl(name, p, v, set, src);
+  // A clear background is a switch (owner, 10 December 2026): on is transparent, off the
+  // model's own (auto where it has one, else opaque). Waiting for PNG or WebP, it is off and says so.
+  const clear = clearBg(name, p);
+  if (clear) {
+    const w = off("transparent");
+    control = w ? toggle(name, false, null, h("small", {}, w.say(show(name, "transparent"))))
+      : toggle(name, v === "transparent", (x) => set(x ? "transparent" : clear), priceWith(v === "transparent" ? clear : "transparent"));
+    control.setAttribute("aria-label", t("fact.transparent"));
+  } else if (name === "aspect_ratio") control = ratioControl(name, p, v, set, src);
   else if (!lens && ownWay(o, name)) control = ownControl(name, p, v, set);
   else if (LISTED.has(name) && p.type === "enum" && p.values.length > 5) control = selectControl(name, p, v, set, off);
   else if (p.type === "enum" && (name === "quality" || name === "thinking_level" || name === "resolution") && p.values.length >= 3)
@@ -725,11 +733,18 @@ function settingField(m, pay, o, s, name) {
     ordered(p.values).map((x) => opt({ key, v: x, on: String(v) === String(x), cls: off(x) ? "gap" : null, disabled: !!off(x), title: off(x)?.say(show(name, x)), pick: () => set(x) }, show(name, x), priceWith(x))));
   else control = rangeControl(name, p, v, off);
   // Dubbing's language is the one it dubs into.
-  const sec = fieldSec(name, name === "language" && textless(m, pay) ? t("set.dub_into") : label(name), SICON[name], fieldBits(name, v, src), control);
+  const sec = fieldSec(name, clear ? t("fact.transparent") : name === "language" && textless(m, pay) ? t("set.dub_into") : label(name), SICON[name], fieldBits(name, v, src), control);
   // Under the last search switch, while one is on: Google bills searches past its monthly allowance.
   if (SEARCH.includes(name) && name === fieldsOf(o).filter((x) => SEARCH.includes(x)).at(-1) && SEARCH.some((x) => s[x]))
     return [sec, h("p", { class: "snote", "data-k": "h-snote" }, t("set.search_note"))];
-  return offs.size ? [sec, ...offNote(name, p.values, off)] : sec;
+  return offs.size && !clear ? [sec, ...offNote(name, p.values, off)] : sec;
+}
+// The background a clear-background switch goes back to when off, or "" where the
+// list is not one of auto, opaque and transparent with transparent among them.
+function clearBg(name, p) {
+  const vs = p.type === "enum" ? p.values.map(String) : [];
+  if (name !== "background" || !vs.includes("transparent") || vs.length < 2 || !vs.every((x) => ["auto", "opaque", "transparent"].includes(x))) return "";
+  return p.default && p.default !== "transparent" ? String(p.default) : vs.includes("auto") ? "auto" : "opaque";
 }
 /* A voice: its name, its sample to hear, and the sheet of every voice to pick
    another after hearing it. A second voice can be none; a voice that is free
