@@ -25,10 +25,13 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   reference (`edit_of` in the overlay).
 - **Edit or extend a clip.** A model that does both asks what to do with
   the clip attached to work on, Edit by default: HappyWan (its Edit and
-  Extend on fal.ai), Grok Imagine Video (its Edit and Extend on SpaceXSI)
-  and Gemini Omni on OpenRouter (its own task). Hailuo H3 Max goes on from
+  Extend on fal.ai) and Gemini Omni on OpenRouter (its own task). Hailuo
+  H3 Max goes on from
   a clip through H3 Max Extend. Those endpoints are no longer models of
   their own in the picker (`extend_of` in the overlay).
+- **Grok Imagine Video Edit and Extend are tools of the Grok row**: 1.5
+  neither edits nor extends, so the two are pills of their own. Grok
+  Imagine Video 1.0 is shown as outdated by 1.5.
 - **Sound is a switch** in a video's settings, as Fast is, instead of two
   buttons.
 - **Veo 3.1, Fast and Lite stand in the Gemini Omni row**, outdated by
@@ -38,13 +41,19 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - **A maker's tool joins its model's row** (`family.tool` in the overlay):
   an edit, an upscale or the like sits after the models, only a newer tool
   of the same name outdates it, and the row's price and free mark are its
-  models'.
+  models'. A tool is a pill in the composer and the row's detail once the
+  row is chosen, never in the list of rows.
+- **Start or References**: a video's two empty slots have "or" between
+  them, so they no longer read as a start and an end.
 - **Video suggestions**: FLUX 3.1 Video first in place of HeyGen Video 1,
   and HappyWan third in place of Wan 3.0 (the same list price, more
   references, up to 45 s).
 
 ### Fixed
 
+- **Kling 4.0's HDR** is in sight at 720p, off and not to be pressed,
+  saying it goes with 1080p and 4K, instead of appearing only once one of
+  them is chosen.
 - **A tool that keeps the clip's length** says the longest clip it takes
   ("Clip up to 20 s") instead of "As long as the clip", which read as any
   length.

@@ -780,9 +780,9 @@ func TestBrowserAClipToEditRunsTheModelsEdit(t *testing.T) {
 // TestBrowserAClipIsEditedOrExtended checks the choice a clip to work on
 // brings where the model both edits and extends: Edit at first, then
 // Extend; at the maker's own endpoints (HappyWan Edit and Extend on
-// fal.ai), or as the task of the model's own offer (Grok Imagine Video on
+// fal.ai), or as the task of the model's own offer (Gemini Omni on
 // OpenRouter, given the task here). Kling 4.0 only edits, so it asks
-// nothing.
+// nothing; Grok's edit and extension are pills of its own row.
 func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
 	runs := &fakeRuns{}
 	ts := fakeSiteWith(t, runs.mount, func(cat map[string]any) {
@@ -821,7 +821,7 @@ func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
 	// The endpoints that edit or extend are not rows of the picker.
 	document.querySelector("#how .mhead").click();
 	await wait(700);
-	out.rows = [...document.querySelectorAll("#pkrows .frow .nm")].map((x) => x.textContent).filter((x) => ["HappyWan Edit", "HappyWan Extend", "Grok Imagine Video Edit", "Grok Imagine Video Extend", "Hailuo H3 Max Extend", "Kling 4.0 Video Edit", "Kling 4.0 Flash Video Edit"].includes(x)).join(",");
+	out.rows = [...document.querySelectorAll("#pkrows .frow .nm")].map((x) => x.textContent).filter((x) => ["HappyWan Edit", "HappyWan Extend", "Hailuo H3 Max Extend", "Kling 4.0 Video Edit", "Kling 4.0 Flash Video Edit"].includes(x)).join(",");
 	document.querySelector("#picker [data-close]").click();
 	await wait(600);
 	await choose("HappyWan");
@@ -833,17 +833,27 @@ func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
 	out.hwModes = modes(); out.hwEdit = ran();
 	await mode("extend");
 	out.hwExtend = ran(); out.hwModes2 = modes();
-	// With a clip only 1.0 of the row takes one, so the row is 1.0; the choice stays Extend.
+	// Grok's edit and extension are tools of its row: no pills in the list,
+	// pills in the composer once the row is chosen, and no choice of modes.
+	document.querySelector("#how .mhead").click();
+	await wait(700);
+	out.grokPills = [...([...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "Grok Imagine Video")?.querySelectorAll(".pill") || [])].map((b) => b.textContent.trim()).join(",");
+	document.querySelector("#picker [data-close]").click();
+	await wait(600);
 	await choose("Grok Imagine Video");
 	await pay("xai");
+	out.grokEdit = ran(); out.grokModes = modes();
+	out.grokVars = [...document.querySelectorAll('#how [data-seg="var"] > button')].map((b) => b.querySelector("bdi").textContent).join(",");
+	[...document.querySelectorAll('#how [data-seg="var"] > button')].find((b) => b.querySelector("bdi").textContent === "Extend")?.click();
+	await wait(900);
 	out.grokExtend = ran();
-	await mode("edit");
-	out.grokEdit = ran();
 	await choose("Gemini Omni");
 	await pay("openrouter");
-	out.omniEdit = ran(); out.omniModes = modes();
-	await mode("extend");
+	// The choice of Extend made on HappyWan stays.
+	out.omniModes = modes();
 	out.omniExtend = ran(); out.omniLength = String(own()?.settings?.duration ?? "none");
+	await mode("edit");
+	out.omniEdit = ran();
 	await pay("gemini");
 	out.omniGemini = ran(); out.omniGeminiModes = modes();
 	await choose("Kling");
@@ -851,8 +861,9 @@ func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
 	return out;`)
 	want := map[string]string{
 		"rows": "", "hwModes": "Edit*,Extend", "hwEdit": "fal:alibaba/happy-wan-edit", "hwExtend": "fal:alibaba/happy-wan-extend", "hwModes2": "Edit,Extend*",
+		"grokPills": "", "grokModes": "", "grokVars": "Edit,Extend",
 		"grokExtend": "xai:grok-imagine-video/extensions", "grokEdit": "xai:grok-imagine-video/edits",
-		"omniEdit": "openrouter:google/gemini-omni-1.2-flash task=edit", "omniModes": "Edit*,Extend",
+		"omniEdit": "openrouter:google/gemini-omni-1.2-flash task=edit", "omniModes": "Edit,Extend*",
 		"omniExtend": "openrouter:google/gemini-omni-1.2-flash task=extend",
 		// Through AI Studio Omni edits the clip as it always has, and asks nothing.
 		"omniGemini": "gemini:gemini-omni-1.2-flash", "omniGeminiModes": "",
@@ -866,6 +877,37 @@ func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
 	// OpenRouter's Omni takes an attached clip with a task only with the length it adds.
 	if s["omniLength"] == "none" {
 		t.Errorf("Omni extends a clip on OpenRouter with no length: %v", s)
+	}
+	noErrors(t, ctx)
+}
+
+// TestBrowserHDRWaitsFor1080p checks that Kling 4.0's HDR, which goes at
+// 1080p and 4K only, is in sight at 720p, off, not to be pressed, and says
+// where it goes, and that the run asks for none.
+func TestBrowserHDRWaitsFor1080p(t *testing.T) {
+	runs := &fakeRuns{}
+	ts := fakeSiteWith(t, runs.mount, nil)
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
+	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
+	window.__quotes = [];
+	const fetch0 = window.fetch;
+	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) __quotes.push(JSON.parse(o.body)); return fetch0(u, o); };
+	document.querySelectorAll("#kind > button")[1].click();
+	await wait(700);
+	document.querySelector("#how .mhead").click();
+	await wait(700);
+	[...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "Kling").querySelector(".fhit").click();
+	await until(() => document.querySelector("#picker").hidden);
+	await wait(900);
+	const hdr = document.querySelector('#how .tog[aria-label="HDR"]');
+	return { model: model(), run: own()?.settings?.resolution + " " + (own()?.settings?.hdr ?? "none"),
+	  shown: !!hdr, disabled: !!hdr?.disabled, on: hdr?.getAttribute("aria-checked") ?? "", says: hdr?.querySelector("small")?.textContent ?? "" };`)
+	want := map[string]any{"model": "Kling 4.0", "run": "720p none", "shown": true, "disabled": true, "on": "false", "says": "HDR only with 1080p and 4K"}
+	for k, v := range want {
+		if s[k] != v {
+			t.Errorf("%s = %v, want %v (all: %v)", k, s[k], v, s)
+		}
 	}
 	noErrors(t, ctx)
 }

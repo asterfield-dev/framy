@@ -67,6 +67,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		// tiers (owner, 10 December 2026).
 		"google/gemini-3-pro-image":          "google/gemini-nano-banana-3",
 		"google/gemini-3.1-flash-lite-image": "google/gemini-nano-banana-3",
+		"x-ai/grok-imagine-video":            "x-ai/grok-imagine-video-1.5",
 	} {
 		if got := family(id).OutdatedBy; got != by {
 			t.Errorf("%s outdated by %q, want %s", id, got, by)
@@ -85,7 +86,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 	for _, id := range []string{
 		"black-forest-labs/flux.2-pro",
 		"recraft/recraft-v4-styles", "bytedance/seedance-2.0", "qwen/qwen-image-2.1-pro",
-		"x-ai/grok-imagine-video", "bytedance/seedance-2.0-fast", "bytedance/seedance-2.0-mini",
+		"bytedance/seedance-2.0-fast", "bytedance/seedance-2.0-mini",
 	} {
 		if by := family(id).OutdatedBy; by != "" {
 			t.Errorf("%s is outdated by %s", id, by)

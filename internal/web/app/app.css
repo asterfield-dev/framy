@@ -131,6 +131,7 @@ textarea#prompt::placeholder {color: var(--muted);}
 .fgroup > .gl {align-self: flex-start; font-size: 12px; line-height: 14px; color: var(--muted); white-space: nowrap;}
 .fgroup > .gt {display: flex; flex-wrap: wrap; gap: 6px; align-items: center;}
 .fgroup.out .gl {color: var(--soft);}
+.slotor {height: 64px; display: grid; place-items: center; font-size: 12px; color: var(--muted);}
 /* A video's slots: Start, End, References. A slot under a dragged file is outlined. */
 .fgroup.slot.over > .gt {outline: 2px solid var(--ink); outline-offset: 2px;}
 .sec .picks {font-size: 14px; color: var(--soft);}
@@ -200,6 +201,7 @@ textarea#prompt::placeholder {color: var(--muted);}
 .tog[aria-checked="true"] .knob::after {transform: translateX(16px); background: var(--field);}
 [dir="rtl"] .tog[aria-checked="true"] .knob::after {transform: translateX(-16px);}
 .tog small {font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap;}
+.tog:disabled .knob {opacity: .5;}
 .rline {display: flex; align-items: center; gap: 14px; height: 44px;}
 .rline input[type="range"] {flex: 1; min-width: 0; height: 44px;}
 .rline b {min-width: 48px; text-align: end; font-size: 16px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;}
@@ -512,6 +514,7 @@ input.search::placeholder {color: var(--muted);}
   .composer .files.nofiles .fhint {display: none;}
   .composer .thumb {flex: none; width: 52px; height: 52px;}
   .composer .addfile {flex: none; min-width: 52px; height: 52px;}
+  .composer .slotor {flex: none; height: 52px;}
   .composer .fgroup {flex: none;}
   .composer .fgroup > .gt {flex-wrap: nowrap;}
   .composer .fhint, .composer .fhint.cut {flex: 1 1 160px; padding-inline-start: 0; font-size: 13px;}

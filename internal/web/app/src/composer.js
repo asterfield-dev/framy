@@ -5,7 +5,7 @@ import { $, $$, h, ic, isPhone, inFlow, MAC, keepFocus } from "./dom.js";
 import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll, follow, EASE, SPRING, OUT, motion, DUR } from "./motion.js";
 import { t, fmtNum, fmtIn, fmtSecs, fmtList, spaced } from "./i18n.js";
 import { C, PNAME, vname, famLogo, lg, provMark, freePlan, pays, offerOf, facts, factEl, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
-  label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, OPEN, SEED_MAX, GIF, applies, allows, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf, makesGif, ownWay, ownValues } from "./catalog.js";
+  label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, OPEN, SEED_MAX, GIF, applies, waitsFor, allows, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf, makesGif, ownWay, ownValues } from "./catalog.js";
 import { S, M, images, clip, going, payOf, usable, keyOk, connection, freeLeft, freeLimit, freesAt, freePer, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
   maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths, editModel, clipModes, clipMode,
   FR, MAXFR, scopeFr, newFrame, common, wanted, setModelHere, setPayHere, setWantedHere, tidy, ownBits, hasOwn, plan, paidItems, cutLimits, cutNeeded, renewFiles, renewRefused,
@@ -377,7 +377,9 @@ function slotGroups(R, thumb, m) {
     if (frames) shown.push(["end", en]);
     if (rf.length || !frames) shown.push(["ref", rf]);
   }
-  return shown.map(([s, list]) => {
+  // Start and References while both are empty are a choice, not a start and an end.
+  const or = shown.length === 2 && shown[0][0] === "start" && shown[1][0] === "ref" && !st.length && !rf.length;
+  return shown.flatMap(([s, list], i) => {
     const kids = list.map(([f, r]) => thumb(f, r));
     if (s === "ref" || !list.length) kids.push(h("button", { type: "button", class: "addfile slotadd", "data-k": "s-add-" + s, "aria-label": t(SLOT[s] + "_add"), title: t(SLOT[s] + "_add"), onclick: () => pickInto(s) }, ic("plus")));
     const g = h("div", { class: "fgroup slot" + (list.length && list.every(([, r]) => !r.go) ? " out" : ""), "data-k": "g-" + s,
@@ -385,7 +387,7 @@ function slotGroups(R, thumb, m) {
       ondragleave: (e) => { if (!g.contains(e.relatedTarget)) g.classList.remove("over"); },
       ondrop: (e) => { g.classList.remove("over"); e.slot = s; } },
       h("span", { class: "gl" }, t(SLOT[s])), h("div", { class: "gt" }, kids));
-    return g;
+    return or && i === 1 ? [h("span", { class: "slotor", "data-k": "s-or" }, t("slot.or")), g] : [g];
   });
 }
 // A press on an empty slot picks its files: one picture for a frame, pictures, clips and sounds for References.
@@ -603,7 +605,7 @@ function settingsBlock(m, pay) {
   // A setting that goes only with another shows while it does: a GIF's frames, a picture's background.
   // A voice cloned from a clip names no voice of the model's; a kept voice speaks alone, with no second.
   const clones = cloning(m, pay), custom = customOf(o), hasImg = images().length > 0;
-  const names = (open ? fieldsOf(o).filter((x) => open.includes(x)) : [...fieldsOf(o).filter((x) => applies(o, x, s)), ...("fast" in s ? ["fast"] : [])])
+  const names = (open ? fieldsOf(o).filter((x) => open.includes(x)) : [...fieldsOf(o).filter((x) => applies(o, x, s) || waitsFor(o, x, s)), ...("fast" in s ? ["fast"] : [])])
     // A voice's one format or a single resolution is no choice.
     .filter((x) => (x !== "response_format" && x !== "resolution") || (o.params[x].values || []).length > 1)
     // Edit precision applies only when editing an attached picture.
@@ -672,7 +674,10 @@ function settingField(m, pay, o, s, name) {
   else if (p.type === "enum" && (name === "quality" || name === "thinking_level" || name === "resolution") && p.values.length >= 3)
     control = stepSlider(name, ordered(p.values), v, (x) => setWanted(name, x), priceWith);
   // Sound is a switch, as Fast is (owner, 10 December 2026).
-  else if (p.type === "boolean") control = toggle(name, !!v, set, priceWith(!v));
+  else if (p.type === "boolean" && waitsFor(o, name, s)) {
+    const w = waitsFor(o, name, s), at = fmtList(ordered(w.vals).map((x) => show(w.k, x)));
+    control = toggle(name, false, null, h("small", {}, t("set.only_at", { v: label(name), list: at })));
+  } else if (p.type === "boolean") control = toggle(name, !!v, set, priceWith(!v));
   else if (p.type === "enum" && p.values.length <= 5) control = h("div", { class: "seg" + (p.values.length > 4 ? " wrapping" : ""), role: "radiogroup", "aria-label": label(name), "data-seg": key },
     ordered(p.values).map((x) => opt({ key, v: x, on: String(v) === String(x), pick: () => set(x) }, show(name, x), priceWith(x))));
   else control = rangeControl(name, p, v);
@@ -790,8 +795,9 @@ function learnPriced(m, pay, o, s, name, values) {
 const pending = new Map();
 onPrices(() => { for (const [k, c] of [...pending]) if (c()) pending.delete(k); });
 
+// A switch with no set waits for another setting: it is there, off, and not to be pressed.
 function toggle(name, v, set, sub) {
-  return h("button", { type: "button", class: "tog", role: "switch", "aria-checked": String(v), "aria-label": label(name),
+  return h("button", { type: "button", class: "tog", role: "switch", "aria-checked": String(v), "aria-label": label(name), disabled: !set,
     onclick: (e) => { e.currentTarget.setAttribute("aria-checked", String(!v)); setTimeout(() => set(!v), 160); } },
     h("span", { class: "knob" }), h("span", { class: "tt" }, t(v ? "val.on" : "val.off")), sub);
 }

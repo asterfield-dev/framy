@@ -160,8 +160,11 @@ function recCard(m, wide) {
 // A screen reader hears the row's button with what the row shows, its facts
 // and its price, and a pill as the variant's whole name with its price.
 function famRow(f, wide) {
-  const cur = focusId(), mine = C.famOf[cur] === f, why = famFit(f), vs = shown(f), id = "pk" + f.idx;
-  const want = C.varOf[mine ? cur : S.lastVar[f.idx]] || f.def, pick = vs.includes(want) || (f.old.includes(want) && ok(want)) ? want : vs[0];
+  // A tool of the row (an edit, an extension, an upscale) is a pill once the
+  // row is chosen, in the composer and the row's detail, never in the list.
+  const cur = focusId(), mine = C.famOf[cur] === f, why = famFit(f), all = shown(f), id = "pk" + f.idx;
+  const vs = all.some((v) => !v.tool) ? all.filter((v) => !v.tool) : all;
+  const want = C.varOf[mine ? cur : S.lastVar[f.idx]] || f.def, pick = vs.includes(want) || (f.old.includes(want) && ok(want)) || (mine && all.includes(want)) ? want : vs[0];
   const sub = why ? [ic("warn"), why] : factLine(facts(vs.map((v) => v.m), 3).filter((x) => x[0] !== "ticket").map((x) => x[1]));
   const olds = S.sort === "price" || query.trim() ? oldShown(f) : [];
   // A pill's price is written when the pill gets the focus, where it is
@@ -176,7 +179,8 @@ function famRow(f, wide) {
       onclick: () => choose(v, $(`#pkrows [data-k="fam-${f.idx}"]`)), onpointermove: old ? null : hoverFam(f, wide, v.id),
       onfocus: () => { if (!say.firstChild) say.append(freePlan(v.m) ? t("pay.free") : minEl(bestItems(v.m))); show(); } }, h("bdi", {}, v.label));
   };
-  const vars = vs.length > 1 || olds.length ? h("div", { class: "fvars" }, vs.length > 1 ? vs.map((v) => pill(v, false)) : null, olds.map((v) => pill(v, true))) : null;
+  const pills = vs.filter((v) => !v.tool);
+  const vars = pills.length > 1 || olds.length ? h("div", { class: "fvars" }, pills.length > 1 ? pills.map((v) => pill(v, false)) : null, olds.map((v) => pill(v, true))) : null;
   return h("div", { class: "frow" + (why ? " dim" : ""), "aria-current": String(mine), "data-k": "fam-" + f.idx, onpointermove: hoverFam(f, wide) },
     h("button", { type: "button", class: "fhit", "aria-label": t("pick.choose_name", { name: f.title }), "aria-describedby": sub && sub.length ? `${id}-sub ${id}-pr` : `${id}-pr`,
       onclick: (e) => choose(pick, e.currentTarget.parentNode), onfocus: focusFam(f) }),

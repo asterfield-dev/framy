@@ -289,6 +289,15 @@ const soundOf = (p) => ["mp3", "wav"].find((x) => p.values.includes(x)) ?? p.val
 // background with a picture. The other's value is the one chosen, else its default.
 export const applies = (o, name, s) => Object.entries(o.params[name]?.only || {})
   .every(([k, vals]) => vals.some((x) => String(x) === String(s[k] ?? defOf(o, k))));
+// A switch that goes only with some values of a list (Kling's HDR at 1080p and
+// 4K) stays in sight at the others, turned off and not to be pressed, saying
+// which (owner, 10 December 2026). Its list and those values, else null.
+export function waitsFor(o, name, s) {
+  const p = o.params[name], only = Object.entries(p?.only || {});
+  if (p?.type !== "boolean" || only.length !== 1 || applies(o, name, s)) return null;
+  const [k, vals] = only[0];
+  return o.params[k]?.type === "enum" ? { k, vals } : null;
+}
 // A value that goes only with another setting (catalog.Param.Needs): LTX 2.5 Fast past 10 s needs <= 1080p and <= 25 fps.
 export const allows = (o, name, v, s) => Object.entries(o.params[name]?.needs?.[String(v)] || {})
   .every(([k, vals]) => vals.some((x) => String(x) === String(s[k] ?? defOf(o, k))));
