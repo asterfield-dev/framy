@@ -14,12 +14,20 @@
 #     eleven_v3, eleven_multilingual_v2).
 #   - Voice tools (kind: speech):
 #     - Voice Changer: POST /v1/voice-changer/{voice_id}
-#       (eleven_multilingual_sts_v2, eleven_english_sts_v2).
+#       (eleven_voice_changer_v2; eleven_multilingual_sts_v2 and
+#       eleven_english_sts_v2, Voice Changer v1, deprecated).
 #     - Voice Isolator: POST /v1/audio-isolation (audio-isolation).
 #     - Dubbing v2: POST /v1/dubbing/project (dubbing_v2, async).
 #   - Flows Image & Video (Pro+ plan and Image & Video / Flows key permission):
 #     - Images: POST /v1/flows/image (gpt-image-2*, gemini-3*, seedream-5*).
 #     - Videos: POST /v1/flows/video (veo-3.1*, seedance-v2*, creatify-aurora*).
+#
+# Voice Changer v2 was added on 10 December 2026 from ElevenLabs' models page
+# (elevenlabs.io/docs/overview/models.md), its voice changer page
+# (elevenlabs.io/docs/overview/capabilities/voice-changer.md) and the live
+# OpenAPI specification, all read that day. The Flows models were read again
+# from the same specification that day: no model framy has elsewhere had
+# come to /v1/flows/image or /v1/flows/video.
 #
 # ElevenLabs bills subscription credits on web plans and metered USD on API
 # plans. Flows Image & Video responses report no credit or USD figure, so the
@@ -194,12 +202,72 @@ models:
 
   # ---- Speech: Voice Tools (Voice Changer, Voice Isolator, Dubbing) ----
 
-  # Speech-to-Speech Voice Changer: transforms the voice of an audio recording
-  # while keeping emotion, timing and delivery. Reference API rate from
-  # ElevenLabs pricing (checked 6 December 2026): ~$0.12/min ($0.002/s).
+  # Voice Changer v2 (eleven_voice_changer_v2): ElevenLabs' newest voice
+  # changer and the model of a request that names none (models page, read
+  # 10 December 2026). It changes a spoken or sung recording into another
+  # voice, keeping its timing and emotion; ElevenLabs lists it as
+  # multilingual, with no list of languages. Its six controls are those of
+  # the voice changer page and the OpenAPI specification (10 December 2026),
+  # with ElevenLabs' defaults: voice_changer_mode speech or singing;
+  # pitch_shift_semitones (-24 to 24, singing only); accent_strength and
+  # target_accent (no effect in singing, so speech only here);
+  # melody_strength (unset is the speaker's contour, which 0 also is) and
+  # cadence_strength (speech only). A control with the other mode is an
+  # error at ElevenLabs. none for target_accent is framy's word for leaving
+  # it unset. voice_settings are left out: the v2 pages name only these
+  # controls. Billed as v1, 1,000 characters a minute of the clip
+  # (voice changer page, 10 December 2026), so v1's rate.
+  - id: eleven_voice_changer_v2
+    kind: speech
+    name: Voice Changer v2
+    description: Change the voice of a spoken or sung recording into another voice while keeping its timing and emotion, with controls for singing, pitch, accent, melody and cadence.
+    input_modalities: [audio]
+    supported_parameters:
+      voice: {type: text}
+      response_format: {type: enum, default: mp3, values: [mp3, wav, opus]}
+      voice_changer_mode: {type: enum, default: speech, values: [speech, singing]}
+      pitch_shift_semitones:
+        type: range
+        default: 0
+        min: -24
+        max: 24
+        only: {voice_changer_mode: [singing]}
+      accent_strength:
+        type: range
+        default: 0
+        min: 0
+        max: 1
+        only: {voice_changer_mode: [speech]}
+      target_accent:
+        type: enum
+        default: none
+        values: [none, american, british, australian, canadian, indian, nigerian, scottish, south_african]
+        only: {voice_changer_mode: [speech]}
+      melody_strength:
+        type: range
+        default: 0
+        min: 0
+        max: 1
+        only: {voice_changer_mode: [speech]}
+      cadence_strength:
+        type: range
+        default: 0
+        min: 0
+        max: 1
+        only: {voice_changer_mode: [speech]}
+      remove_background_noise: {type: boolean, default: false}
+      seed: {type: range, min: 0, max: 2147483647}
+    pricing:
+      - {billable: input_audio, unit: second, cost_usd: 0.002}
+
+  # Voice Changer v1: deprecated by ElevenLabs, working until a removal date
+  # is announced, with eleven_voice_changer_v2 in its place (models page,
+  # read 10 December 2026). framy sends model_id, so a run keeps the model
+  # it was priced for. Reference API rate from ElevenLabs pricing (checked
+  # 6 December 2026): ~$0.12/min ($0.002/s).
   - id: eleven_multilingual_sts_v2
     kind: speech
-    name: Voice Changer
+    name: Voice Changer v1
     description: Transform speech in an audio clip into another voice while keeping emotion, timing and pacing across 29 languages.
     input_modalities: [audio]
     supported_parameters:
@@ -216,7 +284,7 @@ models:
 
   - id: eleven_english_sts_v2
     kind: speech
-    name: Voice Changer English
+    name: Voice Changer v1 English
     description: English speech-to-speech voice changer preserving timing and delivery.
     input_modalities: [audio]
     supported_parameters:

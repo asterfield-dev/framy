@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -72,11 +74,18 @@ func convertPlan(j jobs.Job) (plan, error) {
 	if r.second != "" || r.language != "" || r.norm != "" || r.effects != nil {
 		return plan{}, refused("%s changes the voice of a clip and takes no such setting", of.ID)
 	}
+	controls, err := changerFields(of.ID, r.changer)
+	if err != nil {
+		return plan{}, err
+	}
 	voice, err := voiceID(of.ID, j.Voice, r.voice)
 	if err != nil {
 		return plan{}, err
 	}
+	// model_id is always sent: without it ElevenLabs runs Voice Changer v2,
+	// whatever the offer was priced as.
 	fields := []field{{"model_id", of.ProviderModelID}}
+	fields = append(fields, controls...)
 	if len(r.settings) > 0 {
 		raw, err := json.Marshal(r.settings)
 		if err != nil {
@@ -98,6 +107,60 @@ func convertPlan(j jobs.Job) (plan, error) {
 		fileField: "audio",
 		outType:   r.format.contentType,
 	}, nil
+}
+
+// changerDefaults are Voice Changer v2's controls (catalog/elevenlabs.yaml)
+// with ElevenLabs' defaults. A control at its default is left out, so a
+// request asks only for what was chosen; melody_strength's 0 is the
+// speaker's contour, which is also what ElevenLabs does with it unset, and
+// target_accent's none is framy's word for unset.
+var changerDefaults = map[string]any{
+	"voice_changer_mode":    "speech",
+	"pitch_shift_semitones": 0,
+	"accent_strength":       0,
+	"target_accent":         "none",
+	"melody_strength":       0,
+	"cadence_strength":      0,
+}
+
+// changerModes are the controls ElevenLabs takes in one mode only. It
+// refuses pitch in speech and melody or cadence in singing, and the accent
+// does nothing in singing, so a control away from its default in the other
+// mode is refused here.
+var changerModes = map[string]string{
+	"pitch_shift_semitones": "singing",
+	"accent_strength":       "speech",
+	"target_accent":         "speech",
+	"melody_strength":       "speech",
+	"cadence_strength":      "speech",
+}
+
+// changerFields are the form fields of the controls of a voice change.
+func changerFields(of string, set map[string]any) ([]field, error) {
+	mode := changerDefaults["voice_changer_mode"].(string)
+	if m := text(set["voice_changer_mode"]); m != "" {
+		mode = m
+	}
+	var out []field
+	for _, name := range slices.Sorted(maps.Keys(set)) {
+		v := set[name]
+		if sameValue(v, changerDefaults[name]) {
+			continue
+		}
+		if want, ok := changerModes[name]; ok && want != mode {
+			return nil, refused("%s takes %s in %s mode only", of, name, want)
+		}
+		if s, ok := v.(string); ok {
+			out = append(out, field{name, s})
+			continue
+		}
+		f, ok := floatNumber(v)
+		if !ok {
+			return nil, refused("%s must be a number", name)
+		}
+		out = append(out, field{name, strconv.FormatFloat(f, 'f', -1, 64)})
+	}
+	return out, nil
 }
 
 // isolatePlan builds POST /v1/audio-isolation: the clip and nothing else.
