@@ -133,6 +133,18 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 	if got := modelByID(t, snap, "minimax/hailuo-3-max").Name; got != "Hailuo H3 Max" {
 		t.Errorf("Hailuo H3 Max is named %q", got)
 	}
+	// The tools that stood as rows of their own sit in their model's row
+	// (owner, 11 December 2026: too many rows in the picker).
+	for id, fam := range map[string]string{
+		"minimax/hailuo-3-max-camera": "hailuo", "minimax/hailuo-3-max-relight": "hailuo",
+		"lightricks/ltx-2.5-shot-edit": "ltx", "lightricks/ltx-2.5-upscale": "ltx", "lightricks/ltx-2.5-reframe": "ltx",
+		"google/gemini-nano-banana-3-upscale": "nano-banana", "google/gemini-nano-banana-3-svg": "nano-banana",
+		"bytedance-seed/seedream-5-5-layerize": "seedream",
+	} {
+		if f := family(id); f.ID != fam || f.Tool == "" || f.OutdatedBy != "" || f.Default {
+			t.Errorf("%s = %+v, want a current tool of the %s row", id, f, fam)
+		}
+	}
 
 	picks := map[string][]string{}
 	for _, m := range snap.Models {

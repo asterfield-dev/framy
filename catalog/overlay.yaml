@@ -298,10 +298,11 @@ models:
         - {billable: output_text, unit: token, cost_usd: 0.0000075}
 
   # Nano Banana 3's upscale mode (direct Gemini API only, no prompt, no aspect
-  # ratio, 2K, 4K or 8K). Kept as its own row so it does not mark Nano Banana 3
-  # or 2.1 outdated in the nano-banana family.
+  # ratio, 2K, 4K or 8K). A tool of the nano-banana row, so it outdates no
+  # model there.
   google/gemini-nano-banana-3-upscale:
     name: Nano Banana 3 Upscale
+    family: {id: nano-banana, gen: "3", tier: flash, label: Upscale, tool: upscale}
     offers: [gemini:gemini-nano-banana-3-upscale, fal:google/nano-banana-3/upsample]
     price:
       tokens:
@@ -312,6 +313,7 @@ models:
   # an SVG; these are its preview's, and the SVG's own tokens come on top.
   google/gemini-nano-banana-3-svg:
     name: Nano Banana 3 SVG
+    family: {id: nano-banana, gen: "3", tier: flash, label: SVG, tool: svg}
     offers: [gemini:gemini-nano-banana-3-svg, fal:google/nano-banana-3/svg-layering]
     effort: {parameter: thinking_level, values: [minimal, medium, high]}
     price:
@@ -1236,6 +1238,7 @@ models:
     name: Seedream 5.5 Layerize
     maker: ByteDance
     mark: doubao
+    family: {id: seedream, gen: "5.5", tier: std, label: Layerize, tool: layerize}
     offers: [fal:bytedance/seedream/v5.5/layerize]
     price:
       from: fal.ai bills per base image and separated layers
@@ -1392,6 +1395,7 @@ models:
   lightricks/ltx-2.5-shot-edit:
     name: LTX 2.5 Shot Edit
     maker: Lightricks
+    family: {id: ltx, gen: "2.5", tier: std, label: Shot Edit, tool: edit}
     offers: [fal:lightricks/ltx-2.5/shot-edit]
     source_video: {required: true, max_seconds: 8, max_mib: 200, keeps_length: true}
     references:
@@ -1403,12 +1407,14 @@ models:
   lightricks/ltx-2.5-upscale:
     name: LTX 2.5 Upscale
     maker: Lightricks
+    family: {id: ltx, gen: "2.5", tier: std, label: Upscale, tool: upscale}
     offers: [fal:lightricks/ltx-2.5/upscale]
     source_video: {required: true, max_seconds: 60, max_mib: 200, keeps_length: true}
 
   lightricks/ltx-2.5-reframe:
     name: LTX 2.5 Reframe
     maker: Lightricks
+    family: {id: ltx, gen: "2.5", tier: std, label: Reframe, tool: reframe}
     offers: [fal:lightricks/ltx-2.5/reframe]
     source_video: {required: true, max_seconds: 60, max_mib: 200, keeps_length: true}
 
@@ -1478,6 +1484,7 @@ models:
     name: Hailuo H3 Max Camera
     maker: MiniMax
     mark: hailuo
+    family: {id: hailuo, gen: "3", tier: max, label: Camera, tool: camera}
     offers: [fal:minimax/h3-max/camera-controls]
     references:
       frame_required: true
@@ -1486,6 +1493,7 @@ models:
     name: Hailuo H3 Max Relight
     maker: MiniMax
     mark: hailuo
+    family: {id: hailuo, gen: "3", tier: max, label: Relight, tool: relight}
     offers: [fal:minimax/h3-max/relight]
     source_video: {required: true, min_seconds: 2.33, max_seconds: 15, keeps_length: true}
     references:
