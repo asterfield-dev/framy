@@ -2,7 +2,7 @@
 
 module github.com/asterfield-dev/framy
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/asterfield-dev/tg v0.4.0-alpha.2
@@ -23,7 +23,7 @@ require (
 )
 
 require (
-	github.com/go-jose/go-jose/v4 v4.1.4 // indirect
+	github.com/go-jose/go-jose/v4 v4.1.6 // indirect
 	github.com/go-json-experiment/json v0.0.0-20260213210345-44df1a37e875 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect

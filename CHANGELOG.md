@@ -109,6 +109,15 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - **Sand AI and VEED** have their marks in the model picker instead of
   letters (Magi 2 and VEED Reframe).
 
+### Security
+
+- **Go 1.27.5 and go-jose 4.1.6.** As of 11 December 2026 govulncheck
+  reports, for Go 1.27.4, three fixes in `net/http` and its HTTP/2
+  (GO-2026-7049, GO-2026-7051, GO-2026-7052) and one in `encoding/json`
+  (GO-2026-7038), and three in go-jose 4.1.4 (GO-2026-6810, GO-2026-6812,
+  GO-2026-6813), which sign-in reaches through go-oidc. The service and
+  its image are built with Go 1.27.5.
+
 ## v0.1.0-alpha.30 - 2026-12-10
 
 ### Added
