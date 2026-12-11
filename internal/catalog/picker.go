@@ -45,6 +45,8 @@ func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, 
 		slices.SortFunc(list, func(a, b int) int {
 			fa, fb := fam(a), fam(b)
 			return cmp.Or(
+				// The versions first, then the tools.
+				cmp.Compare(boolInt(fa.Mode != ""), boolInt(fb.Mode != "")),
 				compareVersions(fb.Gen, fa.Gen),
 				cmp.Compare(tier[fb.Tier], tier[fa.Tier]),
 				strings.Compare(fa.Line, fb.Line),
@@ -73,7 +75,7 @@ func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, 
 			plain := -1
 			for _, j := range list {
 				f, g := fam(i), fam(j)
-				if g.Line != f.Line || g.Format != f.Format || compareVersions(g.Gen, f.Gen) <= 0 {
+				if g.Mode != f.Mode || g.Line != f.Line || g.Format != f.Format || compareVersions(g.Gen, f.Gen) <= 0 {
 					continue
 				}
 				if g.Tier == f.Tier {
@@ -97,8 +99,10 @@ func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, 
 				j, ok = by[j]
 			}
 		}
-		current := func(i int) bool { return fam(i).OutdatedBy == "" && models[i].Traits.Deprecated == nil }
-		stays := func(i int) bool { return fam(i).OutdatedBy == "" }
+		current := func(i int) bool {
+			return fam(i).Mode == "" && fam(i).OutdatedBy == "" && models[i].Traits.Deprecated == nil
+		}
+		stays := func(i int) bool { return fam(i).Mode == "" && fam(i).OutdatedBy == "" }
 		def := -1
 		if want := o.Families[id].Default; want != "" {
 			if i, ok := index[want]; ok && slices.Contains(list, i) && current(i) {
@@ -217,6 +221,13 @@ func compareVersions(a, b string) int {
 		if c := cmp.Compare(x, y); c != 0 {
 			return c
 		}
+	}
+	return 0
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
 	}
 	return 0
 }

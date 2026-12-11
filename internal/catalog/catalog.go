@@ -825,7 +825,7 @@ const (
 
 // Family is a model's place among its kin, for the picker: one row per
 // family with the variants inside, the outdated ones apart. The overlay
-// gives the first six fields; Build fills the rest from the models the
+// gives the first seven fields; Build fills the rest from the models the
 // catalog shows.
 type Family struct {
 	// ID names one of the overlay's families.
@@ -841,6 +841,12 @@ type Family struct {
 	// format raster or vector.
 	Line   string `json:"line,omitempty" yaml:"line"`
 	Format string `json:"format,omitempty" yaml:"format"`
+	// Mode makes the variant a tool of the family rather than a version of
+	// it: Hailuo H3 Max's camera control, an extension of a clip, an
+	// upscale. The picker shows a family's tools inside its row, apart from
+	// its versions; a tool never outdates a version or is outdated by one,
+	// and the family never opens on one.
+	Mode string `json:"mode,omitempty" yaml:"mode"`
 	// Keep says why no newer variant outdates this one: what it does that
 	// they do not, or that it came out after them.
 	Keep string `json:"-" yaml:"keep"`

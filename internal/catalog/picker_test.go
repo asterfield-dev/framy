@@ -108,6 +108,26 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 			t.Errorf("%s opens on %v, want %s", fam, defaults, want)
 		}
 	}
+	// A tool of a family comes after its versions, outdates none of them,
+	// is outdated by none, and the row never opens on it.
+	if got, want := row("hailuo"), []string{
+		"minimax/hailuo-3-max", "minimax/hailuo-3", "minimax/hailuo-3-max-turbo", "minimax/hailuo-2.3",
+		"minimax/hailuo-3-max-camera", "minimax/hailuo-3-max-extend", "minimax/hailuo-3-max-relight",
+	}; !slices.Equal(got, want) {
+		t.Errorf("Hailuo row = %v", got)
+	}
+	for _, id := range []string{
+		"minimax/hailuo-3-max-camera", "minimax/hailuo-3-max-extend", "x-ai/grok-imagine-video-edit",
+		"google/gemini-nano-banana-3-upscale", "google/gemini-nano-banana-3-svg",
+	} {
+		if f := family(id); f.Mode == "" || f.OutdatedBy != "" || f.Default {
+			t.Errorf("%s = %+v; a current tool the row does not open on", id, f)
+		}
+	}
+	if f := family("minimax/hailuo-3-max"); !f.Default || f.OutdatedBy != "" {
+		t.Errorf("Hailuo H3 Max = %+v; the row opens on it", f)
+	}
+
 	if f := family("recraft/recraft-v4.1-pro-vector"); f.Name != "Recraft" || f.Line != "base" || f.Format != "vector" || f.Label != "V4.1 Pro Vector" {
 		t.Errorf("Recraft V4.1 Pro Vector = %+v", f)
 	}
@@ -272,7 +292,8 @@ func TestEveryNoteNamesAModel(t *testing.T) {
 // current variant of a row has one, and an outdated variant, which shows what
 // replaced it, a model alone in its family and a hidden one have none: that
 // would be a line in 16 languages nobody reads. The site shows no voice
-// yet, so the voices' notes come with their picker (#116).
+// yet, so the voices' notes come with their picker (#116). A tool of a
+// family (mode) is named by what it does, and needs none.
 func TestEveryVariantInARowHasANote(t *testing.T) {
 	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
 	inRow := func(m Model) bool {
@@ -285,7 +306,7 @@ func TestEveryVariantInARowHasANote(t *testing.T) {
 		}
 	}
 	for _, m := range snap.Models {
-		read := inRow(m) && m.Traits.Family.OutdatedBy == "" && size[m.Traits.Family.ID] > 1
+		read := inRow(m) && m.Traits.Family.Mode == "" && m.Traits.Family.OutdatedBy == "" && size[m.Traits.Family.ID] > 1
 		switch has := i18n.Has("note." + m.ID); {
 		case read && !has:
 			t.Errorf("%s has no note, and its row %s shows one beside it", m.ID, m.Traits.Family.ID)

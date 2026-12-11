@@ -47,7 +47,7 @@ export function loadCatalog(cat) {
     // is in the language the server guessed for the request, which can be another.
     f.vars.push({ id: m.id, m, gen: fm.gen || "", tier: fm.tier || "", label: fm.label || m.name,
       get note() { return has("note." + m.id) ? t("note." + m.id) : m.note || ""; },
-      line: fm.line || "", fmt: fm.format || "", rank: fm.rank ?? 0, outBy: fm.outdated_by, isDef: !!fm.default });
+      line: fm.line || "", fmt: fm.format || "", mode: fm.mode || "", rank: fm.rank ?? 0, outBy: fm.outdated_by, isDef: !!fm.default });
   });
   C.FAM.forEach((f, i) => {
     f.idx = i;
@@ -55,13 +55,17 @@ export function loadCatalog(cat) {
     f.vars.sort((a, b) => a.rank - b.rank);
     for (const v of f.vars) { C.famOf[v.id] = f; C.varOf[v.id] = v; }
     for (const v of f.vars) v.by = v.outBy && C.varOf[v.outBy] ? C.varOf[v.outBy] : undefined;
-    f.cur = f.vars.filter((v) => !v.by);
+    // A tool of the family (camera control, extension, upscale) is not a version of it:
+    // the row shows its tools apart, and never opens on one.
+    const base = f.vars.filter((v) => !v.mode);
+    f.tools = f.vars.filter((v) => v.mode && !v.by);
+    f.cur = base.filter((v) => !v.by);
     f.old = f.vars.filter((v) => v.by);
-    if (!f.cur.length) { f.cur = f.vars; f.old = []; }
+    if (!f.cur.length) { f.cur = base.length ? base : f.vars; f.old = f.old.filter((v) => !f.cur.includes(v)); if (!base.length) f.tools = []; }
     f.maker = f.vars[0].m.maker;
     f.kind = f.vars[0].m.kind;
     f.def = f.cur.find((v) => v.isDef) || f.cur[0];
-    f.title = f.cur.length > 1 || f.old.length ? f.name : f.vars[0].m.name;
+    f.title = f.cur.length > 1 || f.old.length || f.tools.length ? f.name : f.vars[0].m.name;
   });
 }
 

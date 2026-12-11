@@ -390,6 +390,9 @@ input.search::placeholder {color: var(--muted);}
 .pill[aria-pressed="true"] {background: var(--ink); color: var(--field);}
 .pill.wide {color: var(--soft);}
 .pill.old {background: transparent; outline: 1px dashed rgba(184, 212, 216, .5); outline-offset: -1px; color: var(--muted); font-weight: 500;}
+.pill:not(.tool) + .pill.tool {margin-left: 8px;}
+.pill.tool {background: transparent; outline: 1px solid rgba(184, 212, 216, .35); outline-offset: -1px; font-weight: 500;}
+.pill.tool.dim:not([aria-pressed="true"]) {color: var(--muted);}
 .pill .ic {width: 14px; height: 14px;}
 /* A model the person cannot run as things are is dimmed by its colours, not faded: its name and price
    stay readable, and the line under the name says what it needs. */

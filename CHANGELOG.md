@@ -17,6 +17,14 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   opens on, FLUX 3 Max Video and FLUX 3 Video, now shown as outdated by 3.1
   (cheaper at 720p and 1080p, and takes clips and sounds as references). In
   alpha.30 FLUX 3 and 3.1 Video stood side by side as two unrelated rows.
+- **A family's tools sit in its row**: a model can now be a tool of a
+  family (`family.mode` in the overlay), shown in the family's row after its
+  versions, in a pill of its own, dimmed with the reason when it needs a
+  photo or a clip that is not attached. A tool outdates no version, is
+  outdated by none, and the row never opens on it. Hailuo H3 Max Camera,
+  Extend and Relight, Grok Imagine Video Edit and Extend, LTX 2.5 Reframe,
+  Shot Edit and Upscale, Nano Banana 3 SVG and Upscale and Seedream 5.5
+  Layerize move into their families' rows: 11 rows fewer in the picker.
 
 ### Fixed
 

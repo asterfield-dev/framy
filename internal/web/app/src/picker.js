@@ -159,22 +159,25 @@ function recCard(m, wide) {
 // and its price, and a pill as the variant's whole name with its price.
 function famRow(f, wide) {
   const cur = focusId(), mine = C.famOf[cur] === f, why = famFit(f), vs = shown(f), id = "pk" + f.idx;
-  const want = C.varOf[mine ? cur : S.lastVar[f.idx]] || f.def, pick = vs.includes(want) || (f.old.includes(want) && ok(want)) ? want : vs[0];
+  const want = C.varOf[mine ? cur : S.lastVar[f.idx]] || f.def, pick = vs.includes(want) || ((f.old.includes(want) || f.tools.includes(want)) && ok(want)) ? want : vs[0];
+  const tools = f.tools.filter(ok);
   const sub = why ? [ic("warn"), why] : factLine(facts(vs.map((v) => v.m), 3).filter((x) => x[0] !== "ticket").map((x) => x[1]));
   const olds = S.sort === "price" || query.trim() ? oldShown(f) : [];
   // A pill's price is written when the pill gets the focus, where it is
   // heard: the picker opens without a price to keep for every variant. An
   // outdated variant says so before it, as its title says to the mouse.
   const prices = [];
-  const pill = (v, old) => {
-    const say = h("span", { id: `${id}-v${prices.length}` }), show = focusFam(f, v.id);
-    const was = old ? h("span", { id: say.id + "-old" }, t("pick.newer", { v: v.by.label })) : null;
+  // A tool that cannot take what is attached yet says why, as a dimmed row does.
+  const pill = (v, old, tool) => {
+    const say = h("span", { id: `${id}-v${prices.length}` }), show = focusFam(f, v.id), why = tool ? fit(v.m) : "";
+    const was = old ? h("span", { id: say.id + "-old" }, t("pick.newer", { v: v.by.label })) : why ? h("span", { id: say.id + "-why" }, why) : null;
     prices.push(say, was);
-    return h("button", { type: "button", class: "pill" + (old ? " old" : ""), "aria-pressed": String(v.id === cur), "aria-label": vname(v.m), "aria-describedby": was ? `${was.id} ${say.id}` : say.id, title: was?.textContent ?? null,
+    return h("button", { type: "button", class: "pill" + (old ? " old" : "") + (tool ? " tool" : "") + (why ? " dim" : ""), "aria-pressed": String(v.id === cur), "aria-label": vname(v.m), "aria-describedby": was ? `${was.id} ${say.id}` : say.id, title: was?.textContent ?? null,
       onclick: () => choose(v, $(`#pkrows [data-k="fam-${f.idx}"]`)), onpointermove: old ? null : hoverFam(f, wide, v.id),
       onfocus: () => { if (!say.firstChild) say.append(freePlan(v.m) ? t("pay.free") : minEl(bestItems(v.m))); show(); } }, h("bdi", {}, v.label));
   };
-  const vars = vs.length > 1 || olds.length ? h("div", { class: "fvars" }, vs.length > 1 ? vs.map((v) => pill(v, false)) : null, olds.map((v) => pill(v, true))) : null;
+  const vars = vs.length > 1 || olds.length || tools.length ? h("div", { class: "fvars" }, vs.length > 1 || tools.length ? vs.map((v) => pill(v, false)) : null, olds.map((v) => pill(v, true)),
+    tools.map((v) => pill(v, false, true))) : null;
   return h("div", { class: "frow" + (why ? " dim" : ""), "aria-current": String(mine), "data-k": "fam-" + f.idx, onpointermove: hoverFam(f, wide) },
     h("button", { type: "button", class: "fhit", "aria-label": t("pick.choose_name", { name: f.title }), "aria-describedby": sub && sub.length ? `${id}-sub ${id}-pr` : `${id}-pr`,
       onclick: (e) => choose(pick, e.currentTarget.parentNode), onfocus: focusFam(f) }),
@@ -267,6 +270,7 @@ function detail(f) {
     // another language; the facts and the variants' notes are in its words.
     m.description && lang === "en" ? h("p", { class: "ddesc", dir: "auto" }, m.description) : null,
     h("div", { class: "dl" }, rows.map(([i, k, v]) => h("div", {}, h("span", {}, ic(i), k), h("span", {}, v)))),
+    f.tools.length ? h("p", { class: "dold" }, t("pick.tools_in") + " ", f.tools.map((v, i) => [i ? ", " : "", h("button", { type: "button", "aria-pressed": String(v.id === sel.id), onclick: () => pickIt(v) }, h("bdi", {}, v.label))])) : null,
     f.old.length ? h("p", { class: "dold" }, t("pick.old") + " ", f.old.map((v, i) => [i ? ", " : "", h("button", { type: "button", "aria-pressed": String(v.id === sel.id), title: t("pick.newer", { v: v.by.label }), onclick: () => pickIt(v) }, h("bdi", {}, v.label))])) : null,
     h("button", { type: "button", class: "choose", disabled: isCur, onclick: (e) => choose(sel, e.currentTarget.closest(".det")) },
       isCur ? t("pick.chosen") : (many ? t("pick.choose_v", { v: sel.label }) : t("pick.choose")) + (why ? ` (${why})` : "")));

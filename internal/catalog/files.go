@@ -619,8 +619,10 @@ func (o Overlay) validatePicker() error {
 				return fmt.Errorf("overlay: model %s: tier %q is not in tiers", id, f.Tier)
 			case strings.TrimSpace(f.Label) == "":
 				return fmt.Errorf("overlay: model %s: the family needs a label", id)
-			case f.Line != "" && !word.MatchString(f.Line), f.Format != "" && !word.MatchString(f.Format):
-				return fmt.Errorf("overlay: model %s: line and format are lowercase words", id)
+			case f.Line != "" && !word.MatchString(f.Line), f.Format != "" && !word.MatchString(f.Format), f.Mode != "" && !word.MatchString(f.Mode):
+				return fmt.Errorf("overlay: model %s: line, format and mode are lowercase words", id)
+			case f.Mode != "" && o.Families[f.ID].Default == id:
+				return fmt.Errorf("overlay: model %s: a family opens on a version, not on a tool", id)
 			}
 			if !tiers[PlainTier] {
 				return fmt.Errorf("overlay: tiers must list %s, the tier of a plain variant", PlainTier)
