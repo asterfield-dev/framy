@@ -11,9 +11,7 @@ import (
 
 	"github.com/asterfield-dev/tg"
 
-	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/storage"
@@ -315,7 +313,7 @@ func TestAGuestVideoTooBigToFetchStaysInTheHistory(t *testing.T) {
 }
 
 // What a guest message cannot start gets one text answer: no prompt, a
-// video, the free tier used up without a key, no https site to fetch the
+// video, no key, no https site to fetch the
 // pictures from, with the way to the direct chat. A replayed message gets
 // none. Before, a guest message with no site was met with silence.
 func TestWhatAGuestMessageCannotStartIsSaidOnce(t *testing.T) {
@@ -345,9 +343,9 @@ func TestWhatAGuestMessageCannotStartIsSaidOnce(t *testing.T) {
 	}
 
 	h = guestHarness(t)
-	h.queue.refuse = &free.LimitError{Kind: catalog.Image, Limit: 5, Window: free.ImageWindow, FreesAt: h.now.Add(2*time.Hour + 14*time.Minute + 30*time.Second)}
-	if err := h.flow.guest(ctx, guestReply("gq-1"), "make it snow"); err != nil || text(h) != i18n.T("en", "run.limit_at", "limit", "5", "at", timeHTML(h.now.Add(2*time.Hour+15*time.Minute))) {
-		t.Errorf("no free left: %v", err)
+	h.flow.cfg.Keys = fakeKeys{}
+	if err := h.flow.guest(ctx, guestReply("gq-1"), "make it snow"); err != nil || text(h) != i18n.T("en", "run.key_first") || len(h.store.jobs) != 0 {
+		t.Errorf("no key: %v", err)
 	}
 
 	h = guestHarness(t)
@@ -412,13 +410,12 @@ func TestARefusedGuestAnswerLeavesNoRun(t *testing.T) {
 // card of the video.
 func TestAGuestRunTurnsIntoAVideoOnTheAnswer(t *testing.T) {
 	h := guestHarness(t)
-	withHeyGen(h)
 	run := h.guestRun(t, "make it snow")
 	h.tg.reset()
 	if err := h.pressInline(1, 7, actVideo, run.InlineMessageID); err != nil {
 		t.Fatal(err)
 	}
-	if job := h.store.jobs[1]; !job.n.Free || job.n.Offer.ID != free.VideoHeyGen.Offer {
+	if job := h.store.jobs[1]; job.n.Estimate == nil || job.n.Offer.ID != heygenOffer {
 		t.Fatalf("job = %+v", job.n)
 	}
 	cards := h.tg.methods("editInlineMessageText")

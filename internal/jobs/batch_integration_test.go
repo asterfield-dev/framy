@@ -7,29 +7,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"testing"
-
-	"github.com/jackc/pgx/v5"
+	"time"
 )
-
-// refuseKey admits every job but the one whose dedupe key ends with suffix.
-type refuseKey struct{ suffix string }
-
-var errRefusedFrame = errors.New("the allowance says no to this frame")
-
-func (r refuseKey) Admit(_ context.Context, _ pgx.Tx, a Admission) error {
-	if strings.HasSuffix(a.DedupeKey, r.suffix) {
-		return errRefusedFrame
-	}
-	return nil
-}
 
 func press(user int64, batch string, n int) []New {
 	ns := make([]New, n)
 	for i := range ns {
 		ns[i] = job(user, imageOffer)
-		ns[i].Free = true
 		ns[i].DedupeKey = fmt.Sprintf("web:%d:%s#%d", user, batch, i)
 		ns[i].Batch = batch
 		ns[i].BatchFrames = []int32{int32(i)}
@@ -40,12 +25,20 @@ func press(user int64, batch string, n int) []New {
 }
 
 func TestAPressIsQueuedWholeOrNotAtAll(t *testing.T) {
-	q := admitQueue(t, refuseKey{suffix: "#2"})
-	pool := testPool(t)
+	q, pool := testQueue(t, newFake())
 	ctx := context.Background()
 
-	// The third job is refused: none of the press stays.
-	if _, created, err := q.EnqueueBatch(ctx, press(alice, "refused", 3)); !errors.Is(err, errRefusedFrame) || created {
+	// The third job takes a file that is not the person's: none of the
+	// press stays.
+	var bobs int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO framy.asset (user_id, kind, object_key, content_type, bytes, sha256)
+		VALUES ($1, 'upload', $2, 'image/jpeg', 10, 'x') RETURNING id`, bob, fmt.Sprintf("u/%d/in/%d", bob, time.Now().UnixNano())).Scan(&bobs); err != nil {
+		t.Fatal(err)
+	}
+	refused := press(alice, "refused", 3)
+	refused[2].Inputs = []int64{bobs}
+	if _, created, err := q.EnqueueBatch(ctx, refused); !errors.Is(err, ErrNoInput) || created {
 		t.Fatalf("created %v, %v", created, err)
 	}
 	if n := scalar[int](t, pool, `SELECT count(*) FROM framy.job`); n != 0 {
@@ -89,8 +82,7 @@ func TestAPressIsQueuedWholeOrNotAtAll(t *testing.T) {
 // A run of the agent API is a press of surface cli, and keeps whether it
 // asked for the DM; any other job (here a chat's) keeps deliver false.
 func TestARunOfTheAgentAPIKeepsDeliver(t *testing.T) {
-	q := admitQueue(t, refuseKey{suffix: "never"})
-	pool := testPool(t)
+	q, pool := testQueue(t, newFake())
 	ctx := context.Background()
 	ns := press(alice, "agent", 2)
 	for i := range ns {

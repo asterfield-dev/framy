@@ -13,7 +13,7 @@ import (
 func hooksEnv(t *testing.T) {
 	t.Helper()
 	setBase(t)
-	for _, k := range []string{"SITE_URL", "HOOK_PATH_SECRET", "HOOK_PATH_SECRET_FILE", "OPENROUTER_WEBHOOK_SECRET", "OPENROUTER_WEBHOOK_SECRET_FILE"} {
+	for _, k := range []string{"SITE_URL", "HOOK_PATH_SECRET", "HOOK_PATH_SECRET_FILE"} {
 		t.Setenv(k, "")
 	}
 }
@@ -43,12 +43,11 @@ func TestWebhooksNeedTheSiteURLAndThePathSecret(t *testing.T) {
 	}
 	t.Setenv("SITE_URL", "https://framy.example/")
 	t.Setenv("HOOK_PATH_SECRET_FILE", file)
-	t.Setenv("OPENROUTER_WEBHOOK_SECRET", hookSecret)
 	cfg, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Hooks{PublicURL: "https://framy.example", PathSecret: pathSecret, OpenRouterSecret: hookSecret}
+	want := Hooks{PublicURL: "https://framy.example", PathSecret: pathSecret}
 	if cfg.Hooks != want || !cfg.Hooks.Enabled() {
 		t.Fatalf("hooks = %+v, want %+v", cfg.Hooks, want)
 	}
@@ -78,10 +77,9 @@ func TestWebhookSettingsThatCannotWorkAreRefusedAtStart(t *testing.T) {
 		env  map[string]string
 		want string
 	}{
-		"a path secret with an http address":   {map[string]string{"SITE_URL": "http://localhost:8080", "HOOK_PATH_SECRET": pathSecret}, "https SITE_URL"},
-		"a path secret that is short":          {map[string]string{"SITE_URL": "https://framy.example", "HOOK_PATH_SECRET": "hunter2"}, "at least 32"},
-		"a path secret with no address":        {map[string]string{"HOOK_PATH_SECRET": pathSecret}, "needs SITE_URL"},
-		"a signing secret with no path secret": {map[string]string{"SITE_URL": "https://framy.example", "OPENROUTER_WEBHOOK_SECRET": hookSecret}, "needs HOOK_PATH_SECRET"},
+		"a path secret with an http address": {map[string]string{"SITE_URL": "http://localhost:8080", "HOOK_PATH_SECRET": pathSecret}, "https SITE_URL"},
+		"a path secret that is short":        {map[string]string{"SITE_URL": "https://framy.example", "HOOK_PATH_SECRET": "hunter2"}, "at least 32"},
+		"a path secret with no address":      {map[string]string{"HOOK_PATH_SECRET": pathSecret}, "needs SITE_URL"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			hooksEnv(t)

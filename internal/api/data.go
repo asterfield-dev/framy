@@ -13,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/price"
 )
@@ -31,7 +30,8 @@ type State struct {
 	Status jobs.Status
 	Kind   catalog.Kind
 	Offer  string
-	Free   bool
+	// Free: a run of the free allowance framy had until 10 December 2026.
+	Free bool
 
 	ErrorClass jobs.Class
 	// Error is what the provider said, in its own words, or framy's line
@@ -65,7 +65,7 @@ type State struct {
 	// Deliver: a run of the agent API asked for its results in the DM.
 	// RequestDigest is the digest of its request (jobs.New); KeyLast4 the
 	// last four characters of the key the job was sent with, empty for a
-	// free run and before the job is sent.
+	// run of the former free allowance and before the job is sent.
 	Deliver       bool
 	RequestDigest string
 	KeyLast4      string
@@ -493,10 +493,10 @@ func (d pgData) Continuation(ctx context.Context, userID, id int64) (Continuatio
 }
 
 // cleared is what a deleted job keeps: its kind, offer, payer, status,
-// costs and times, which the free allowance, its budget and the per-person
-// limits count. A deleted account's job loses the payer too, once the
-// allowance is done with it (forgetAt). Everything the person wrote or got goes, the provider's own
-// words about a refusal too: they may quote the prompt or describe a photo.
+// costs and times, for the totals of what runs cost and took. A deleted
+// account's job loses the payer too (forgetAt). Everything the person wrote
+// or got goes, the provider's own words about a refusal too: they may quote
+// the prompt or describe a photo.
 const cleared = `deleted_at = now(), prompt = '', settings = '{}', error = NULL, provider_message = NULL,
 	grounding = NULL, chat_id = NULL, message_id = NULL, updated_at = now()`
 
@@ -600,22 +600,14 @@ func (d pgData) Forget(ctx context.Context, userID int64) error {
 				return fmt.Errorf("forget %d: %w", userID, err)
 			}
 		}
-		if _, err := tx.Exec(ctx, forgetAt, userID, free.VideoWindow.Seconds(), free.ImageWindow.Seconds()); err != nil {
+		if _, err := tx.Exec(ctx, forgetAt, userID); err != nil {
 			return fmt.Errorf("forget %d: %w", userID, err)
 		}
 		return nil
 	})
 }
 
-// forgetAt is when a deleted account's job stops saying whose it was. A
-// free run keeps the person's id while the allowance counts it, until it
-// leaves the window of its kind, so a person who deletes the account and
-// comes back does not get the free runs of the last day or week back; any
-// other job lets it go at once. db.Store.ForgetJobs takes the id off when
-// the time comes, within the hour.
-const forgetAt = `
-	UPDATE job SET forget_at = CASE
-		WHEN free AND queued_at IS NOT NULL
-		THEN GREATEST(now(), queued_at + make_interval(secs => CASE kind WHEN 'video' THEN $2::float8 ELSE $3::float8 END))
-		ELSE now() END
-	WHERE user_id = $1`
+// forgetAt is when a deleted account's job stops saying whose it was: at
+// once, since no allowance counts a person's runs any more.
+// db.Store.ForgetJobs takes the id off within the hour.
+const forgetAt = `UPDATE job SET forget_at = now() WHERE user_id = $1`

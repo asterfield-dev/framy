@@ -26,8 +26,6 @@ type filter struct {
 	kind string
 	// can are roles and fields the model must have.
 	can []string
-	// free is nil for any model.
-	free *bool
 	// maxUSD bounds the most a run at the defaults can cost; NaN for none.
 	maxUSD float64
 	sort   string
@@ -52,11 +50,17 @@ func parseFilter(r *http.Request, v catalog.Vocabulary) (filter, *agentapi.Error
 		return f, bad("sort", "sort is price, time or name", sortPrice, sortTime, sortName)
 	}
 	if s := q.Get("free"); s != "" {
+		// framy had a free allowance until 10 December 2026: free=true
+		// asked for its models, and no model is free now. free=false
+		// asked for all the others, which is every model.
 		b, err := strconv.ParseBool(s)
-		if err != nil {
+		switch {
+		case err != nil:
 			return f, bad("free", "free is true or false", true, false)
+		case b:
+			return f, &agentapi.Error{Code: agentapi.ErrFreeGone, Field: "free",
+				Message: "framy has no free allowance any more: every run goes on your own key; leave free out"}
 		}
-		f.free = &b
 	}
 	if s := q.Get("max_usd"); s != "" {
 		x, err := strconv.ParseFloat(s, 64)
@@ -112,10 +116,7 @@ func list(c *catalogView, p payer, f filter) agentapi.Models {
 			continue
 		}
 		s := agentapi.ModelSummary{
-			ModelInfo: vw.infoFor(p, c.typical, f.can...), Roles: vw.roles, FieldNames: make([]string, 0, len(vw.card.Fields)),
-		}
-		if s.Free {
-			s.FreeFields = slices.Clone(vw.freeOpen)
+			ModelInfo: vw.infoFor(p, c.typical), Roles: vw.roles, FieldNames: make([]string, 0, len(vw.card.Fields)),
 		}
 		if s.Roles == nil {
 			s.Roles = []string{}
@@ -151,8 +152,6 @@ func (f filter) speaks(m catalog.Model) bool {
 func (f filter) keeps(s agentapi.ModelSummary) bool {
 	switch {
 	case f.kind != "" && s.Kind != f.kind:
-		return false
-	case f.free != nil && s.Free != *f.free:
 		return false
 	case !math.IsNaN(f.maxUSD) && !withinBudget(s.Price, f.maxUSD):
 		return false

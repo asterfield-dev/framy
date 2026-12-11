@@ -11,23 +11,101 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Breaking
+
+- **The agent API and the CLI have no free allowance.** framy pays for no
+  run since 10 December 2026, so `pay: free` and `--pay free` are
+  refused with `free_gone` (HTTP 422, exit 4, field `pay`, or
+  `frames[i].pay` and `items[i].pay` in a batch and a quote), and so is
+  `GET models?free=true`; `framy models --free` is a usage error. Gone from the answers: `free_left` and
+  `free_limit` in `GET status`, a model's `free` field, and the error
+  codes `free_limit`, `free_closed` and `not_free`; `auto` no longer
+  tries a free run first. A script that named the allowance gets a code
+  that says why, and a past run framy paid still shows its charge as
+  `free`. OpenRouter's `:free` routes on the person's own key stay, as
+  does `free_daily`.
+
+### Removed
+
+- **The free allowance** (5 images a day and 1 video a week on framy's
+  OpenRouter key, with its daily budget and the fuse on the key's limit).
+  Every run, on the site, the Mini App, the chats and the agent API, goes
+  on a key the person connected, at the provider's price. A signed-out
+  visitor still sees the models and their prices, and Create asks to
+  sign in; a signed-in person without a key gets Connect in its place,
+  and the bot answers with where to connect one. A free draft or button
+  left in a chat is answered that framy has no free runs any more. Past
+  free runs still show in the library, without a price, and Again runs
+  them on the person's key. The `job.free` column stays; there is no
+  migration.
+- **Operators:** `OPENROUTER_API_KEY` (and `_FILE`),
+  `OPENROUTER_WEBHOOK_SECRET` (and `_FILE`) and `FREE_DAILY_BUDGET_USD`
+  are no longer read; remove them and their secret files from the stack.
+  The metrics `framy_free_refused_total` and `framy_free_closed_total` are
+  gone, the operator chat no longer hears of the free tier's fuses, and
+  `framy_job_cost_usd_total` has only `payer="key"`. An OpenRouter webhook
+  is checked by its path alone, as a person's always was.
+
 ### Changed
 
-- **FLUX Video is one family in the picker**: FLUX 3.1 Video, which it
-  opens on, FLUX 3 Max Video and FLUX 3 Video, now shown as outdated by 3.1
-  (cheaper at 720p and 1080p, and takes clips and sounds as references). In
-  alpha.30 FLUX 3 and 3.1 Video stood side by side as two unrelated rows.
-- **A family's tools sit in its row**: a model can now be a tool of a
-  family (`family.mode` in the overlay), shown in the family's row after its
-  versions, in a pill of its own, dimmed with the reason when it needs a
-  photo or a clip that is not attached. A tool outdates no version, is
-  outdated by none, and the row never opens on it. Hailuo H3 Max Camera,
-  Extend and Relight, Grok Imagine Video Edit and Extend, LTX 2.5 Reframe,
-  Shot Edit and Upscale, Nano Banana 3 SVG and Upscale and Seedream 5.5
-  Layerize move into their families' rows: 11 rows fewer in the picker.
+- **A setting that waits for another stays in sight.** In the image, video
+  and voice composer a setting or a value that cannot go with what else is
+  chosen is no longer hidden: it shows turned off, not to be pressed, with
+  what it goes with ("Background only with Image", "Reverb only when Space
+  is set", "Fast mode only with fal.ai"). LTX 2.5 Fast's lengths past 10 s
+  at 2K or 4K, and the lengths references, frames or a clip take away
+  (Veo 3.1, Omni 1.2, Grok Imagine Video), stay on their list or slider,
+  dashed, with a line saying why. Ideogram 4.6's ratio and background in a
+  precise edit and a second voice beside your own voice show the same way.
+- **FLUX Video is one row in the picker**: FLUX 3.1 Video, which it opens
+  on, with BFL's Video Edit and Video Upscale as tools of the row. FLUX 3
+  Video and 3 Max Video are shown as outdated by 3.1 (cheaper at 720p and
+  1080p, and takes clips and sounds as references). In alpha.30 they stood
+  as four unrelated rows.
+- **One model, one place in the picker.** Kling 4.0 Video Edit and 4.0
+  Flash Video Edit are no longer models of their own: a clip attached to
+  Kling 4.0 or 4.0 Flash to edit runs the maker's edit endpoint, at its
+  price and with its settings, while a clip among the references stays a
+  reference (`edit_of` in the overlay).
+- **Edit or extend a clip.** A model that does both asks what to do with
+  the clip attached to work on, Edit by default: HappyWan (its Edit and
+  Extend on fal.ai) and Gemini Omni on OpenRouter (its own task). Hailuo
+  H3 Max goes on from
+  a clip through H3 Max Extend. Those endpoints are no longer models of
+  their own in the picker (`extend_of` in the overlay).
+- **Grok Imagine Video Edit and Extend are tools of the Grok row**: 1.5
+  neither edits nor extends, so the two are pills of their own. Grok
+  Imagine Video 1.0 is shown as outdated by 1.5.
+- **Sound is a switch** in a video's settings, as Fast is, instead of two
+  buttons.
+- **A transparent background is a switch** in a picture's settings,
+  instead of Auto, Opaque and Transparent: off leaves the background to the
+  model.
+- **Veo 3.1, Fast and Lite stand in the Gemini Omni row**, outdated by
+  Gemini Omni 1.2 Flash, instead of a Veo row of their own.
+- **HappyHorse 1.1 and 1.0 stand in the HappyWan row**, outdated by
+  HappyWan, instead of a row of their own.
+- **A maker's tool joins its model's row** (`family.tool` in the overlay):
+  an edit, an upscale or the like sits after the models, only a newer tool
+  of the same name outdates it, and the row's price and free mark are its
+  models'. A tool is a pill in the composer and the row's detail once the
+  row is chosen, never in the list of rows.
+- **Start or References**: a video's two empty slots have "or" between
+  them, so they no longer read as a start and an end.
+- **Seedance 2.0, 2.0 Fast and 2.0 Mini are shown as outdated**, by 2.5
+  (which makes 4K too through fal.ai and ElevenLabs) and by 2.5 Flash.
+- **Video suggestions**: FLUX 3.1 Video first in place of HeyGen Video 1,
+  Seedance 2.5 Flash second in place of 2.0 Mini, and HappyWan third in place of Wan 3.0 (the same list price, more
+  references, up to 45 s).
 
 ### Fixed
 
+- **Kling 4.0's HDR** is in sight at 720p, off and not to be pressed,
+  saying it goes with 1080p and 4K, instead of appearing only once one of
+  them is chosen.
+- **A tool that keeps the clip's length** says the longest clip it takes
+  ("Clip up to 20 s") instead of "As long as the clip", which read as any
+  length.
 - **Sand AI and VEED** have their marks in the model picker instead of
   letters (Magi 2 and VEED Reframe).
 

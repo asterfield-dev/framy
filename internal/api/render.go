@@ -28,7 +28,9 @@ type jobJSON struct {
 	Status string `json:"status"`
 	Kind   string `json:"kind"`
 	Offer  string `json:"offer"`
-	Free   bool   `json:"free"`
+	// Free: the job ran on the free allowance framy had until 10 December
+	// 2026, on framy's own key. No new job is free.
+	Free bool `json:"free"`
 	// Model, Prompt and Settings are what was asked for, for the result
 	// page and Again; Surface is where: site, mini_app, group or dm.
 	Model    string         `json:"model"`

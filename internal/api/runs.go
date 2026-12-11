@@ -32,16 +32,13 @@ type RunSpec struct {
 	Offer  string
 	Prompt string
 	// Settings are the offer's own, as far as the run sets them; framy fills
-	// the rest as it does for the site (catalog.Fill, or the free plan's).
+	// the rest as it does for the site (catalog.Fill).
 	Settings map[string]any
 	// Inputs are ids of the person's files, in the order the run takes
 	// them: the frames first. Files are files not uploaded yet, by what a
 	// client read of them, for a quote only.
 	Inputs []int64
 	Files  []FileMeta
-	// Free: the free allowance pays; otherwise the person's own key at the
-	// offer's provider.
-	Free bool
 	// Continues is a job of the person's whose video the run goes on from, 0
 	// for none.
 	Continues int64
@@ -53,12 +50,9 @@ type RunSpec struct {
 }
 
 // item is the run as POST /api/quote takes it.
+// The person's own key at the offer's provider pays.
 func (s RunSpec) item() quoteItem {
-	pay := payKey
-	if s.Free {
-		pay = payFree
-	}
-	return quoteItem{Offer: s.Offer, Pay: pay, Prompt: s.Prompt, Settings: s.Settings, Inputs: s.Inputs, Files: s.Files, Continues: s.Continues, CustomVoice: s.CustomVoice}
+	return quoteItem{Offer: s.Offer, Pay: payKey, Prompt: s.Prompt, Settings: s.Settings, Inputs: s.Inputs, Files: s.Files, Continues: s.Continues, CustomVoice: s.CustomVoice}
 }
 
 // FileMeta is what a client read of a file before uploading it.
@@ -263,11 +257,7 @@ func (a *API) ContinuationOf(ctx context.Context, user, id int64) (Continuation,
 
 // create is the run as POST /api/jobs takes it.
 func (s RunSpec) create() createRequest {
-	pay := payKey
-	if s.Free {
-		pay = payFree
-	}
-	return createRequest{Offer: s.Offer, Prompt: s.Prompt, Settings: maps.Clone(s.Settings), Inputs: s.Inputs, Pay: pay, Continues: s.Continues,
+	return createRequest{Offer: s.Offer, Prompt: s.Prompt, Settings: maps.Clone(s.Settings), Inputs: s.Inputs, Pay: payKey, Continues: s.Continues,
 		CustomVoice: s.CustomVoice, VoiceConsent: s.VoiceConsent}
 }
 
@@ -325,7 +315,7 @@ func (a *API) ByKey(ctx context.Context, key string) (int64, bool, error) {
 // docs/agents.md, Runs, calls a run. key is the run's Idempotency-Key, and
 // digest the digest of its request, kept on each job; a run the key
 // started already is answered with its jobs, created false. A
-// refusal of the queue or the free allowance comes back as a *Refusal.
+// refusal of the queue comes back as a *Refusal.
 func (a *API) StartRun(ctx context.Context, user int64, key, digest string, jobsOf []Prepared, deliver bool) ([]int64, bool, error) {
 	batch, err := newBatchID()
 	if err != nil {

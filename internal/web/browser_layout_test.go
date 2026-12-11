@@ -226,9 +226,9 @@ const n = document.querySelector("#pnum").getBoundingClientRect(), g = document.
 return { text: cap.textContent, cut: cap.scrollWidth > cap.clientWidth + 1, inside: c.left >= d.left && c.right <= d.right && c.bottom <= d.bottom,
   apart: document.dir === "rtl" ? g.right <= n.left : n.right <= g.left, page: document.documentElement.scrollWidth - innerWidth };`
 
-// TestBrowserPriceLine checks the line under the price on a narrow phone: how
-// many free runs a sign-in gives, in a long language, and when the next free
-// run comes, which is only the time when it is today.
+// TestBrowserPriceLine checks the line under the price on a narrow phone:
+// who pays for a run, said to a visitor in a long language, and beside it
+// Connect for a person with no key, the price apart from the button.
 func TestBrowserPriceLine(t *testing.T) {
 	ts := fakeAPI(t)
 	for _, lang := range []string{"de", "uk", "en"} {
@@ -239,22 +239,18 @@ func TestBrowserPriceLine(t *testing.T) {
 		}
 		noErrors(t, ctx)
 	}
-	// Signed in with no key and the free images used up: the line says when the next one comes.
+	// Signed in with no key: the button connects OpenRouter, apart from the price.
 	f := &fakePrefs{}
 	ts = fakeSite(t, f.mount)
 	ctx := browserAs(t, ts.URL, 320, 568, opened{phone: true})
 	got := js[map[string]any](t, ctx, pageHelpers+`
 	const p = document.querySelector("#prompt");
 	p.value = "a fox in the snow"; p.dispatchEvent(new Event("input"));
-	await until(() => /^Next free run/.test(document.querySelector("#pcap").textContent));
+	await until(() => /Connect/.test(document.querySelector("#go").textContent));
 	await wait(400);
-	const at = Date.parse((await (await fetch("/api/me")).json()).free.images.frees_at);
-	const today = new Date(at).toDateString() === new Date().toDateString();
-	const want = new Intl.DateTimeFormat("en", today ? { hour: "numeric", minute: "2-digit" } : { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }).format(at);
-	const r = (() => {`+barWhole+`})();
-	return { ...r, want: "Next free run: " + want };`)
-	if got["text"] != got["want"] || got["cut"] != false || got["inside"] != true || got["apart"] != true {
-		t.Errorf("free runs used up: %v", got)
+	return (() => {`+barWhole+`})();`)
+	if got["cut"] != false || got["inside"] != true || got["apart"] != true {
+		t.Errorf("no key: %v", got)
 	}
 	noErrors(t, ctx)
 }
@@ -1059,7 +1055,7 @@ func TestBrowserActionRows(t *testing.T) {
 		ts := fakeSite(t, runs.mount)
 		ctx := browserAs(t, ts.URL, c.w, 844, opened{lang: c.lang, phone: true})
 		inLang(t, ctx, c.lang)
-		for _, p := range []string{"done", "done:joined", "fail:money", "refuse:free_limit", "fail:key"} {
+		for _, p := range []string{"done", "done:joined", "fail:money", "refuse:connection_invalid", "fail:key"} {
 			bad := js[[]string](t, ctx, pageHelpers+runHelpers+rowHelpers+`
 			const s = await press(`+jsString(p)+`, () => document.querySelector("#stage .jbox.done, #stage .jbox.failed"));
 			if (s.timeout) return ["no end"];

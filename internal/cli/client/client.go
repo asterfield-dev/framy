@@ -237,7 +237,7 @@ type Request struct {
 	// Idempotency-Key. GET, HEAD, PUT, DELETE and OPTIONS always may. The
 	// limiter's 429 (rate_limited) is sent again whatever the method: it
 	// refused the request before anything happened. framy's own 429s
-	// (free_limit, too_many_streams) are answers, and come back at once.
+	// (too_many_streams) are answers, and come back at once.
 	Idempotent bool
 	// Timeout bounds the whole request: every attempt and every wait
 	// between them. 0 is a minute for Do and nothing for Open; the context

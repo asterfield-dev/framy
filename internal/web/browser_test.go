@@ -125,7 +125,7 @@ func fakeQuote(w http.ResponseWriter, r *http.Request) {
 		Total    *estimate `json:"total,omitempty"`
 	}{Currency: "USD"}
 	// For a batch, the items with the same offer, payer and settings go as
-	// one job, as the server sends them, and the total is of the paid ones.
+	// one job, as the server sends them, and the total is of them all.
 	group, sum := map[string]int{}, 0.0
 	for i, it := range in.Items {
 		h := fnv.New32a()
@@ -145,10 +145,8 @@ func fakeQuote(w http.ResponseWriter, r *http.Request) {
 			group[key] = len(out.Jobs)
 			out.Jobs = append(out.Jobs, []int{i})
 		}
-		if it.Pay != "free" {
-			sum += usd
-			out.Total = &estimate{Kind: "about", USD: sum, MaxUSD: sum, Currency: "USD", Label: fmt.Sprintf("$%.3f", sum)}
-		}
+		sum += usd
+		out.Total = &estimate{Kind: "about", USD: sum, MaxUSD: sum, Currency: "USD", Label: fmt.Sprintf("$%.3f", sum)}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
@@ -511,8 +509,12 @@ const box = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.wi
 async function steady() {
   const bad = [];
   const groups = [...document.querySelectorAll("#how [data-seg]")].filter(vis);
-  for (const g of groups) {
-    const key = g.dataset.seg, bs = [...g.querySelectorAll(":scope > button")];
+  // A variant's pick draws the block anew, so each group is found again by
+  // its key when its turn comes.
+  for (const key of groups.map((g) => g.dataset.seg)) {
+    const g = document.querySelector("#how [data-seg='" + CSS.escape(key) + "']");
+    if (!vis(g)) continue;
+    const bs = [...g.querySelectorAll(":scope > button")];
     const other = bs.find((b) => b.getAttribute("aria-checked") !== "true" && !b.disabled);
     if (!other) continue;
     const before = bs.map(box);
@@ -544,9 +546,9 @@ func TestBrowserPhone(t *testing.T) {
 		got["chip"] != true || got["how"] != false || got["top"] != true {
 		t.Errorf("phone layout: %v", got)
 	}
-	// Signed out, the line under the price says the allowance whole, its
-	// window too: the button beside it already says to sign in.
-	if got["cap"] != "5 free in any 24 hours" || got["capCut"].(float64) > 0 {
+	// Signed out, the line under the price says whole who pays: the button
+	// beside it already says to sign in.
+	if got["cap"] != "Runs go on your own key, at the provider’s price" || got["capCut"].(float64) > 0 {
 		t.Errorf("the line under the price: %q, cut by %v px", got["cap"], got["capCut"])
 	}
 	// The settings open in a sheet, and choosing there keeps every control in place.
@@ -602,12 +604,12 @@ func TestBrowserDesktop(t *testing.T) {
 	if got["overflow"].(float64) > 0 || got["side"].(float64) < 24 || got["fits"] != true || got["how"] != true || got["chip"] != false || got["font"] != true {
 		t.Errorf("desktop layout: %v", got)
 	}
-	// Nobody signed in and nothing typed: the button signs in at once, and the line under the price says what that gives.
+	// Nobody signed in and nothing typed: the button signs in at once, and the line under the price says who pays.
 	// The language is guessed from the browser, and a guess is not kept.
 	bar := js[map[string]any](t, ctx, `const go = document.querySelector("#go");
 	return { go: go.textContent, on: !go.disabled, cap: document.querySelector("#pcap").textContent, prompt: document.querySelector("#prompt").value,
 	  kept: localStorage.getItem("framy.language") };`)
-	if bar["prompt"] != "" || bar["on"] != true || !strings.HasPrefix(bar["go"].(string), "Sign in to create") || bar["cap"] != "5 free in any 24 hours" || bar["kept"] != nil {
+	if bar["prompt"] != "" || bar["on"] != true || !strings.HasPrefix(bar["go"].(string), "Sign in to create") || bar["cap"] != "Runs go on your own key, at the provider’s price" || bar["kept"] != nil {
 		t.Errorf("signed out, nothing typed: %v", bar)
 	}
 	res := js[map[string]any](t, ctx, pageHelpers+`return await steady();`)
@@ -797,9 +799,10 @@ func TestBrowserSmooth(t *testing.T) {
 	};
 	await wait(2500); // the idle prefetch of the picker's prices
 	window.__long = [];
-	const kind = [...document.querySelectorAll("#kind > button")];
-	await step("video", () => kind[1].click());
-	await step("image", () => kind[0].click());
+	// The kinds are drawn again on every change: each press finds its button afresh.
+	const kind = (i) => document.querySelectorAll("#kind > button")[i];
+	await step("video", () => kind(1).click());
+	await step("image", () => kind(0).click());
 	`+tc.steps+`
 	marks.push(["end", performance.now()]);
 	const run = {};
@@ -919,9 +922,10 @@ func TestBrowserReducedMotionWalk(t *testing.T) {
 	const key = (k) => () => document.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
 	await wait(600);
 	if (__moves.length) seen.load = [...new Set(__moves)];
-	const kind = [...document.querySelectorAll("#kind > button")];
-	await step("video", () => kind[1].click());
-	await step("image", () => kind[0].click());
+	// The kinds are drawn again on every change: each press finds its button afresh.
+	const kind = (i) => document.querySelectorAll("#kind > button")[i];
+	await step("video", () => kind(1).click());
+	await step("image", () => kind(0).click());
 	const v = [...document.querySelectorAll("#how [data-seg=var] > button")].find((b) => b.getAttribute("aria-checked") !== "true");
 	if (v) await step("variant", () => v.click());
 	`+tc.sheets+`

@@ -2,12 +2,14 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -17,7 +19,6 @@ import (
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
@@ -184,11 +185,13 @@ func cutPrompt(s string) string {
 	return string([]rune(s)[:maxPrompt])
 }
 
-// Payers of a run.
-const (
-	payFree = "free"
-	payKey  = "key"
-)
+// payKey: the draft is placed on a key of the person's (onKey). framy pays
+// for no run; a draft not placed yet has no payer.
+const payKey = "key"
+
+// maxPhotos is the most photos a command takes: a Telegram album holds at
+// most 10.
+const maxPhotos = 10
 
 // draft is a job made from a command, before its preview is sent.
 type draft struct {
@@ -198,7 +201,6 @@ type draft struct {
 	offer    catalog.Offer
 	estimate price.Estimate
 	quote    fx.Quote
-	usage    free.Meter
 	settings map[string]any
 	paths    []string
 	// images are the sizes of the photos the run takes, which price it.
@@ -212,11 +214,6 @@ type draft struct {
 	source      clip
 	keptSeconds float64
 	clipSeconds float64
-	// hasKey: the person has a key for the run's provider. freeLeft: the
-	// week's free video is left, as far as the meter knows, for an edit on
-	// the key that could go free.
-	hasKey   bool
-	freeLeft bool
 	// many: the run's results may be several (severalResults), so the card
 	// offers n.
 	many bool
@@ -338,112 +335,117 @@ func (f *Flow) fail(ctx context.Context, m *tg.Message, lang string, err error) 
 	return err
 }
 
-// draft collects the photos, keeps them, prices the run and makes the job.
-// A refusal is what to answer with instead, when the run cannot start: the
-// free tier is used up and the person has no key. A zero id with no refusal
-// is a job the same command made already.
+// draft collects the photos, keeps them, prices the run and makes the job,
+// on the person's default model where it takes the run, else on framy's
+// pick among the models their keys run (onKey). A refusal is what to answer
+// with instead, when the run cannot start: no key of theirs runs it. A zero
+// id with no refusal is a job the same command made already.
 func (f *Flow) draft(ctx context.Context, m *tg.Message, src found, prompt, key, dir string) (draft, refusal, error) {
 	lang := f.langOf(ctx, m)
 	user := m.From.ID
-	var d draft
+	if r, err := f.keyless(ctx, user, lang); r.text != "" || err != nil {
+		return draft{}, r, err
+	}
+	d := draft{offer: catalog.Offer{Kind: catalog.Image}}
 	photos := src.photos
 	if src.group != "" {
 		photos, d.note = f.album(ctx, m.Chat.ID, src.group, photos)
 	}
-	if max := free.ImageKlein.MaxInputs; len(photos) > max {
+	if len(photos) > maxPhotos {
 		d.album = len(photos)
-		photos = photos[:max]
+		photos = photos[:maxPhotos]
 		d.note = noteCut
-	}
-	plan, model, offer, err := f.imagePlan(ctx, len(photos))
-	if err != nil {
-		return d, refusal{}, err
 	}
 	inputs, sizes, paths, err := f.keep(ctx, user, dir, photos)
 	if err != nil {
 		return d, refusal{}, err
 	}
-	settings := plan.SettingsFor(len(inputs))
-	d.model, d.offer, d.paths, d.taken, d.settings, d.images = model, offer, paths, len(inputs), settings, sizes
-	d.estimate = price.Of(model, offer, priceRequest(prompt, settings, sizes, nil))
+	d.paths, d.taken, d.images = paths, len(inputs), sizes
 	if d.quote, err = f.quote(ctx, user, lang); err != nil {
 		return d, refusal{}, err
 	}
-	d.pay = payFree
-	if e, ok := f.ownModel(ctx, user, lang, prompt, d); ok {
-		d.onOwn(e)
-	}
-	if r, err := f.queueDraft(ctx, lang, newJob(m, key, prompt, inputs, &d), &d, false); r.text != "" || err != nil || d.id == 0 {
+	if r, err := f.onKey(ctx, user, lang, prompt, &d); r.text != "" || err != nil {
 		return draft{}, r, err
 	}
-	if d.pay == payFree {
-		u, err := f.cfg.Allowance.Usage(ctx, user)
-		if err != nil {
-			f.log.Warn("free usage unread", "user", user, "error", err)
-		}
-		d.usage = u.Images
+	if err := f.queueDraft(ctx, newJob(m, key, prompt, inputs, &d), &d); err != nil || d.id == 0 {
+		return draft{}, refusal{}, err
 	}
 	return d, refusal{}, nil
 }
 
 // draftMotion keeps the photo, if there is one, and makes the job of a
-// video from the prompt with the photo as its start frame: on the free
-// video while the week's is left, on the person's key past it. A video
-// takes one start frame, so of more photos the first goes.
+// video from the prompt with the photo as its start frame, on a model a key
+// of the person's runs (onKey). A video takes one start frame, so of more
+// photos the first goes.
 func (f *Flow) draftMotion(ctx context.Context, m *tg.Message, src found, prompt, key, dir string) (draft, refusal, error) {
 	lang := f.langOf(ctx, m)
 	user := m.From.ID
-	plan, model, offer, err := f.videoPlan(ctx)
-	if err != nil {
-		return draft{}, refusal{}, err
+	if r, err := f.keyless(ctx, user, lang); r.text != "" || err != nil {
+		return draft{}, r, err
 	}
 	photos := src.photos
-	if len(photos) > plan.MaxInputs {
-		photos = photos[:plan.MaxInputs]
+	if len(photos) > maxStartFrames {
+		photos = photos[:maxStartFrames]
 	}
 	inputs, sizes, paths, err := f.keep(ctx, user, dir, photos)
 	if err != nil {
 		return draft{}, refusal{}, err
 	}
-	settings := plan.SettingsFor(len(inputs))
-	d := draft{model: model, offer: offer, pay: payFree, paths: paths, taken: len(inputs), settings: settings, images: sizes}
-	d.estimate = price.Of(model, offer, priceRequest(prompt, settings, sizes, nil))
+	d := draft{offer: catalog.Offer{Kind: catalog.Video}, paths: paths, taken: len(inputs), images: sizes}
 	if d.quote, err = f.quote(ctx, user, lang); err != nil {
 		return draft{}, refusal{}, err
 	}
-	if e, ok := f.ownModel(ctx, user, lang, prompt, d); ok {
-		d.onOwn(e)
-	}
-	if r, err := f.queueDraft(ctx, lang, newJob(m, key, prompt, inputs, &d), &d, false); r.text != "" || err != nil || d.id == 0 {
+	if r, err := f.onKey(ctx, user, lang, prompt, &d); r.text != "" || err != nil {
 		return draft{}, r, err
 	}
-	if d.pay == payFree {
-		u, err := f.cfg.Allowance.Usage(ctx, user)
-		if err != nil {
-			f.log.Warn("free usage unread", "user", user, "error", err)
-		}
-		d.usage = u.Videos
+	if err := f.queueDraft(ctx, newJob(m, key, prompt, inputs, &d), &d); err != nil || d.id == 0 {
+		return draft{}, refusal{}, err
 	}
 	return d, refusal{}, nil
 }
 
-// errNoVideoModel: neither free video model is in the catalog.
-var errNoVideoModel = errors.New("no free video model is offered")
+// maxStartFrames is how many photos a video from a prompt takes: one, its
+// start frame.
+const maxStartFrames = 1
 
-// videoPlan is the plan of the free video from a prompt, and its model:
-// HeyGen, or Grok Lite while the catalog does not offer HeyGen.
-func (f *Flow) videoPlan(ctx context.Context) (free.Plan, catalog.Model, catalog.Offer, error) {
-	for _, plan := range []free.Plan{free.VideoHeyGen, free.VideoGrok} {
-		model, offer, err := f.cfg.Store.Offer(ctx, plan.Offer)
-		if errors.Is(err, db.ErrNoOffer) {
-			continue
-		}
-		if err != nil {
-			return free.Plan{}, catalog.Model{}, catalog.Offer{}, fmt.Errorf("the free model %s: %w", plan.Offer, err)
-		}
-		return plan, model, offer, nil
+// keyRefusal is the answer to a run no key of the person's runs: framy
+// pays for no run, so they connect one, here OpenRouter's, whose one key
+// runs most models.
+func keyRefusal(lang, provider string) refusal {
+	return refusal{text: t(lang, "run.key_first"), connect: cmp.Or(provider, catalog.OpenRouter)}
+}
+
+// keyless refuses a run before its files are read when the person has no
+// key that runs anything: framy pays for no run.
+func (f *Flow) keyless(ctx context.Context, user int64, lang string) (refusal, error) {
+	have, err := f.keyProviders(ctx, user)
+	if err != nil {
+		return refusal{}, err
 	}
-	return free.Plan{}, catalog.Model{}, catalog.Offer{}, errNoVideoModel
+	if len(have) == 0 {
+		return keyRefusal(lang, ""), nil
+	}
+	return refusal{}, nil
+}
+
+// onKey puts the draft on the person's default model of its kind where a
+// key of theirs runs it (ownModel), else on framy's pick among the models
+// their keys run (keyEntry). With neither, the refusal says to connect a
+// key.
+func (f *Flow) onKey(ctx context.Context, user int64, lang, prompt string, d *draft) (refusal, error) {
+	if e, ok := f.ownModel(ctx, user, lang, prompt, *d); ok {
+		d.onOwn(e)
+		return refusal{}, nil
+	}
+	e, ok, err := f.keyEntry(ctx, user, lang, prompt, *d)
+	if err != nil {
+		return refusal{}, err
+	}
+	if !ok {
+		return keyRefusal(lang, ""), nil
+	}
+	d.onOwn(e)
+	return refusal{}, nil
 }
 
 // priceRequest is what a run is priced by. Its first pictures are frames,
@@ -492,7 +494,7 @@ func frameCount(settings map[string]any) int {
 	return 0
 }
 
-// newJob is the draft job of a command, as d has it: free when d.pay is.
+// newJob is the draft job of a command, as d has it.
 func newJob(m *tg.Message, key, prompt string, inputs []int64, d *draft) jobs.New {
 	surface := jobs.Group
 	switch {
@@ -503,7 +505,7 @@ func newJob(m *tg.Message, key, prompt string, inputs []int64, d *draft) jobs.Ne
 	}
 	n := jobs.New{
 		UserID: m.From.ID, Surface: surface, ChatID: m.Chat.ID, MessageID: m.MessageID, DedupeKey: key,
-		Offer: d.offer, Prompt: prompt, Settings: d.settings, Free: d.pay == payFree, Estimate: &d.estimate, Inputs: inputs,
+		Offer: d.offer, Prompt: prompt, Settings: d.settings, Estimate: &d.estimate, Inputs: inputs,
 	}
 	if d.quote.Code != fx.USD {
 		n.FX = &d.quote
@@ -511,63 +513,24 @@ func newJob(m *tg.Message, key, prompt string, inputs []int64, d *draft) jobs.Ne
 	return n
 }
 
-// queueDraft makes the job and puts its id in d. Past the free tier the
-// person's own key runs the same model, at the price the preview shows. With
-// no key for its provider but one for another, the run goes on a model that
-// key runs (keyEntry), which the preview shows with its price before
-// anything runs. With neither the reason is the answer, worded for an alert
-// when alert is true and for a message otherwise, with the provider whose
-// key would run it. A zero id with no refusal is a job the same command made
-// already.
-func (f *Flow) queueDraft(ctx context.Context, lang string, n jobs.New, d *draft, alert bool) (refusal, error) {
+// queueDraft makes the job and puts its id in d. A zero id with no error
+// is a job the same command made already.
+func (f *Flow) queueDraft(ctx context.Context, n jobs.New, d *draft) error {
 	id, created, err := f.cfg.Queue.Draft(ctx, n)
-	var (
-		limit  *free.LimitError
-		closed *free.ClosedError
-	)
-	if n.Free && (errors.As(err, &limit) || errors.As(err, &closed)) {
-		has, kerr := f.hasKey(ctx, n.UserID, n.Offer.Provider)
-		if kerr != nil {
-			return refusal{}, kerr
-		}
-		if !has {
-			e, ok, kerr := f.keyEntry(ctx, n.UserID, lang, n.Prompt, *d)
-			if kerr != nil {
-				return refusal{}, kerr
-			}
-			r := refusal{text: closedText(lang, n.Offer.Kind), connect: n.Offer.Provider}
-			switch {
-			case ok:
-				d.model, d.offer, d.settings, d.estimate = e.model, e.offer, e.settings, e.estimate
-				n.Offer, n.Settings, n.Estimate = e.offer, e.settings, &d.estimate
-			case limit != nil && alert:
-				r.text = f.limitText(lang, limit)
-			case limit != nil:
-				r.text = f.limitMessage(lang, limit)
-			}
-			if !ok {
-				return r, nil
-			}
-		}
-		// The queue just said no to the free run, whatever the meter said.
-		n.Free, d.pay, d.hasKey, d.freeLeft = false, payKey, true, false
-		id, created, err = f.cfg.Queue.Draft(ctx, n)
-	}
 	if err != nil {
-		return refusal{}, err
+		return err
 	}
 	if created {
 		d.id = id
 	}
-	return refusal{}, nil
+	return nil
 }
 
-// keyEntry is the model a run goes on past the free tier when the person
-// has no key for the free model's provider but has one for another, such as
-// OpenAI or Gemini. It is framy's own pick, as the site's composer opens on
-// one (autoModel in state.js), among the models their keys run: the first
-// the picker suggests for the run, else the first the Model list shows, on
-// the offer, the settings and the price the list would give it. ok is false
+// keyEntry is the model a run goes on when the person's default model does
+// not take it. It is framy's own pick, as the site's composer opens on one
+// (autoModel in state.js), among the models their keys run: the first the
+// picker suggests for the run, else the first the Model list shows, on the
+// offer, the settings and the price the list would give it. ok is false
 // when no key of theirs runs a model that takes the run, and for an edit of
 // a clip, which keeps its model.
 func (f *Flow) keyEntry(ctx context.Context, user int64, lang, prompt string, d draft) (e entry, ok bool, err error) {
@@ -587,8 +550,7 @@ func (f *Flow) keyEntry(ctx context.Context, user int64, lang, prompt string, d 
 	}
 	for _, g := range l.groups {
 		for _, p := range g.picks {
-			// A free model is what the free tier just refused.
-			if p.free || !p.key || p.why != "" {
+			if !p.key || p.why != "" {
 				continue
 			}
 			if !ok || place(p) < place(e) {
@@ -600,44 +562,21 @@ func (f *Flow) keyEntry(ctx context.Context, user int64, lang, prompt string, d 
 }
 
 // clipSlack is how much longer than a run takes a clip may be and still go
-// whole: a frame or so. The free plan allows as much.
+// whole: a frame or so.
 const clipSlack = 0.05
 
 // draftVideo keeps the clip a command answered and makes the job that edits
-// it on the free plan's model, FLUX Video Edit. The free allowance comes
-// first, as for images, and takes the first seconds its plan allows; past
-// it, the person's key takes as much as the model does. A refusal is the
+// it, on the edit model a key of the person's runs (editOffer). A clip
+// longer than the model takes is cut to its first seconds. A refusal is the
 // text to answer with instead.
 func (f *Flow) draftVideo(ctx context.Context, m *tg.Message, c clip, prompt, key, dir string) (draft, refusal, error) {
 	lang := f.langOf(ctx, m)
 	user := m.From.ID
-	plan := free.VideoEdit
-	model, offer, err := f.cfg.Store.Offer(ctx, plan.Offer)
-	if err != nil {
-		return draft{}, refusal{}, fmt.Errorf("the free model %s: %w", plan.Offer, err)
+	model, offer, r, err := f.editOffer(ctx, user, lang)
+	if r.text != "" || err != nil {
+		return draft{}, r, err
 	}
-	d := draft{clip: true, source: c, model: model, offer: offer, pay: payFree, settings: plan.SettingsFor(1), taken: 1}
-	// The meter tells ahead whether the week's free video is left, so the
-	// clip is cut once, to what the run that takes it allows, and a refusal
-	// downloads nothing. The queue still has the last word.
-	u, err := f.cfg.Allowance.Usage(ctx, user)
-	switch {
-	case err != nil:
-		f.log.Warn("free usage unread", "user", user, "error", err)
-	case u.Videos.Limit > 0 && u.Videos.Left() == 0:
-		has, err := f.hasKey(ctx, user, offer.Provider)
-		if err != nil {
-			return draft{}, refusal{}, err
-		}
-		if !has {
-			return draft{}, refusal{text: f.limitMessage(lang, &free.LimitError{
-				Kind: catalog.Video, Limit: u.Videos.Limit, Window: u.Videos.Window, FreesAt: u.Videos.FreesAt,
-			}), connect: offer.Provider}, nil
-		}
-		d.pay, d.hasKey = payKey, true
-	default:
-		d.freeLeft = true
-	}
+	d := draft{clip: true, source: c, model: model, offer: offer, pay: payKey, settings: keySettings(model, offer, nil, 1, nil), taken: 1}
 	src := filepath.Join(dir, media.In)
 	if err := f.download(ctx, c.fileID, c.size, f.cfg.MaxVideo, src); err != nil {
 		return draft{}, refusal{}, err
@@ -653,22 +592,13 @@ func (f *Flow) draftVideo(ctx context.Context, m *tg.Message, c clip, prompt, ke
 	if v.Seconds < limits.MinSeconds {
 		return draft{}, refusal{text: t(lang, "edit.too_short", "min", strconv.Itoa(int(math.Ceil(limits.MinSeconds))))}, nil
 	}
-	longest := plan.MaxSourceSeconds
-	if d.pay == payKey {
-		longest = float64(limits.MaxSeconds)
-	}
+	longest := float64(limits.MaxSeconds)
 	var cut *media.Cut
 	if longest > 0 && v.Seconds > longest+clipSlack {
 		cut = &media.Cut{Seconds: longest}
 		d.note = noteClipCut
 	}
 	d.clipSeconds = v.Seconds
-	if d.pay == payFree && v.Seconds > plan.MaxSourceSeconds+clipSlack {
-		// The preview offers the clip on the key, marked when there is none.
-		if d.hasKey, err = f.hasKey(ctx, user, offer.Provider); err != nil {
-			return draft{}, refusal{}, err
-		}
-	}
 	a, err := f.cfg.Files.KeepVideo(ctx, user, src, cut)
 	if err != nil {
 		return draft{}, refusal{}, err
@@ -686,18 +616,58 @@ func (f *Flow) draftVideo(ctx context.Context, m *tg.Message, c clip, prompt, ke
 	if d.quote, err = f.quote(ctx, user, lang); err != nil {
 		return draft{}, refusal{}, err
 	}
-	if r, err := f.queueDraft(ctx, lang, newJob(m, key, prompt, []int64{a.ID}, &d), &d, false); r.text != "" || err != nil || d.id == 0 {
-		return draft{}, r, err
-	}
-	if d.pay == payFree {
-		u, err := f.cfg.Allowance.Usage(ctx, user)
-		if err != nil {
-			f.log.Warn("free usage unread", "user", user, "error", err)
-		}
-		d.usage = u.Videos
+	if err := f.queueDraft(ctx, newJob(m, key, prompt, []int64{a.ID}, &d), &d); err != nil || d.id == 0 {
+		return draft{}, refusal{}, err
 	}
 	return d, refusal{}, nil
 }
+
+// editOffer is the model an edit of a clip goes on, and its offer on a key
+// of the person's: the first edit model the picker suggests (the catalog's
+// video_edit) that one of their keys runs, at the first provider of
+// providerOrder they have a key for. With none, the refusal says to connect
+// the key of the first suggestion's provider.
+func (f *Flow) editOffer(ctx context.Context, user int64, lang string) (catalog.Model, catalog.Offer, refusal, error) {
+	models, err := f.cfg.Store.Catalog(ctx)
+	if err != nil {
+		return catalog.Model{}, catalog.Offer{}, refusal{}, err
+	}
+	have, err := f.keyProviders(ctx, user)
+	if err != nil {
+		return catalog.Model{}, catalog.Offer{}, refusal{}, err
+	}
+	var editors []catalog.Model
+	for _, m := range models {
+		if m.Kind == catalog.Video && m.Traits.SourceVideo != nil && m.Traits.SourceVideo.Required && m.Traits.Recommend[catalog.ForVideoEdit] > 0 {
+			editors = append(editors, m)
+		}
+	}
+	slices.SortStableFunc(editors, func(a, b catalog.Model) int {
+		return cmp.Compare(a.Traits.Recommend[catalog.ForVideoEdit], b.Traits.Recommend[catalog.ForVideoEdit])
+	})
+	if len(editors) == 0 {
+		return catalog.Model{}, catalog.Offer{}, refusal{}, errNoEditModel
+	}
+	connect := ""
+	for _, m := range editors {
+		offers := slices.Clone(m.Offers)
+		slices.SortStableFunc(offers, func(a, b catalog.Offer) int {
+			return cmp.Compare(providerRank(providerOrder, a.Provider), providerRank(providerOrder, b.Provider))
+		})
+		for _, o := range offers {
+			if have[o.Provider] {
+				return m, o, refusal{}, nil
+			}
+		}
+		if connect == "" && len(offers) > 0 {
+			connect = offers[0].Provider
+		}
+	}
+	return catalog.Model{}, catalog.Offer{}, keyRefusal(lang, connect), nil
+}
+
+// errNoEditModel: the catalog suggests no model that edits a clip.
+var errNoEditModel = errors.New("no model that edits a clip is offered")
 
 // chatAction is what the chat sees framy doing while a run of the kind is
 // made.

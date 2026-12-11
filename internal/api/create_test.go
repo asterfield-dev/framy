@@ -10,10 +10,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
@@ -195,72 +193,32 @@ func TestAPaidRunNeedsTheProvidersConnection(t *testing.T) {
 			t.Errorf("%s: the refusal names the provider: %v", c.name, m)
 		}
 	}
-	// A free run needs none.
-	r.conns.list, r.conns.err = nil, keys.ErrDisabled
-	resp := r.post(alice, "/api/jobs", nextKey(), body("openrouter:microsoft/mai-image-2.7-flash", "free"))
-	if resp.StatusCode != http.StatusAccepted {
-		t.Errorf("free without a connection: %d", resp.StatusCode)
-	}
 }
 
-func TestAFreeRunGetsTheAllowancesSettings(t *testing.T) {
+// pay "free", the free allowance framy had until 10 December 2026, is
+// refused before the queue, with a key connected or without: framy pays
+// for no run.
+func TestAFreeRunIsGone(t *testing.T) {
 	r := jobRig(t)
 	const mai = "openrouter:microsoft/mai-image-2.7-flash"
-	resp := r.post(alice, "/api/jobs", "k1", body(mai, "free"))
-	if resp.StatusCode != http.StatusAccepted {
-		t.Fatalf("%d", resp.StatusCode)
-	}
-	n := r.queue.last()
-	if !n.Free || n.Settings["n"] != 1 {
-		t.Errorf("%+v", n)
-	}
-	// What the person set stays, for the allowance to judge.
-	withN := image(mai, catalog.OpenRouter)
-	one, four := 1.0, 4.0
-	withN.Offers[0].Params["n"] = catalog.Param{Type: catalog.Range, Min: &one, Max: &four}
-	r.store.offers[mai] = withN
-	r.post(alice, "/api/jobs", "k2", body(mai, "free", `"settings":{"n":4,"quality":null}`))
-	if n := r.queue.last(); n.Settings["n"] != float64(4) {
-		t.Errorf("a setting of the person's is overwritten: %v", n.Settings)
-	}
 	r.store.offers[mai] = image(mai, catalog.OpenRouter)
-	// An offer the allowance does not run is not free, said before the queue.
-	before := r.queue.calls()
-	resp = r.post(alice, "/api/jobs", "k3", body(testOffer, "free"))
-	m := jsonOf(t, resp)
-	if resp.StatusCode != http.StatusUnprocessableEntity || m["error"] != "not_free" || r.queue.calls() != before {
-		t.Errorf("%d %v", resp.StatusCode, m)
+	for _, conns := range [][]keys.Connection{nil, {{Provider: catalog.OpenRouter, Status: keys.Valid}}} {
+		r.conns.list = conns
+		for _, offer := range []string{mai, testOffer} {
+			resp := r.post(alice, "/api/jobs", nextKey(), body(offer, "free"))
+			m := jsonOf(t, resp)
+			if resp.StatusCode != http.StatusUnprocessableEntity || m["error"] != codeFreeGone || m["field"] != "pay" {
+				t.Errorf("%s, %d keys: %d %v", offer, len(conns), resp.StatusCode, m)
+			}
+		}
 	}
-	if m["model"] != nil || m["now"] != nil {
-		t.Errorf("a model never free is named as a former one: %v", m)
-	}
-	// A page opened before 1 December 2026 asks for a free run on MAI-Image
-	// 2.6 Flash: the answer names it and the model in its place (#64).
-	const old = "openrouter:microsoft/mai-image-2.6-flash"
-	was, now := image(old, catalog.OpenRouter), image(mai, catalog.OpenRouter)
-	was.Traits.Family = &catalog.Family{ID: "mai", Name: "MAI-Image", Label: "2.6 Flash"}
-	now.Traits.Family = &catalog.Family{ID: "mai", Name: "MAI-Image", Label: "2.7 Flash"}
-	r.store.offers[old], r.store.offers[mai] = was, now
-	resp = r.post(alice, "/api/jobs", "k5", body(old, "free"))
-	m = jsonOf(t, resp)
-	if resp.StatusCode != http.StatusUnprocessableEntity || m["error"] != "not_free" || r.queue.calls() != before ||
-		m["model"] != "microsoft/mai-image-2.6-flash" || m["model_name"] != "MAI-Image 2.6 Flash" ||
-		m["now"] != "microsoft/mai-image-2.7-flash" || m["now_name"] != "MAI-Image 2.7 Flash" {
-		t.Errorf("2.6 Flash: %d %v", resp.StatusCode, m)
-	}
-	r.store.offers[mai] = image(mai, catalog.OpenRouter)
-	// The person's own key is not touched by a free run, and a paid run does
-	// not get the allowance's settings.
-	r.post(alice, "/api/jobs", "k4", body(mai, "key"))
-	if n := r.queue.last(); n.Free || len(n.Settings) != 0 {
-		t.Errorf("%+v", n)
+	if r.queue.calls() != 0 {
+		t.Errorf("the queue was asked %d times", r.queue.calls())
 	}
 }
 
 func TestEachRefusalOfTheQueueHasItsCode(t *testing.T) {
 	r := jobRig(t)
-	freesAt := time.Now().Add(90 * time.Minute).UTC().Truncate(time.Second)
-	until := time.Now().Add(3 * time.Hour).UTC().Truncate(time.Second)
 	for _, c := range []struct {
 		name      string
 		err       error
@@ -269,10 +227,6 @@ func TestEachRefusalOfTheQueueHasItsCode(t *testing.T) {
 		retry     bool
 		fieldKeys []string
 	}{
-		{"limit", &free.LimitError{Kind: catalog.Image, Limit: 5, Window: 24 * time.Hour, FreesAt: freesAt}, 429, "free_limit", true, []string{"frees_at", "kind", "limit", "window_seconds"}},
-		{"closed until", &free.ClosedError{Fuse: free.FuseBudget, Until: until, Why: "internal words"}, 503, "free_closed", true, []string{"until"}},
-		{"closed, no time", &free.ClosedError{Fuse: free.FuseKey, Why: "internal words"}, 503, "free_closed", false, nil},
-		{"not free", &free.NotFreeError{Reason: "n is locked to 1 on the free allowance"}, 422, "not_free", false, []string{"reason"}},
 		{"wrapped no input", fmt.Errorf("enqueue: %w", jobs.ErrNoInput), 422, "unknown_input", false, nil},
 		{"anything else", fmt.Errorf("%w: password=hunter2", errBoom), 500, "internal", false, nil},
 	} {
@@ -294,12 +248,6 @@ func TestEachRefusalOfTheQueueHasItsCode(t *testing.T) {
 		if s := fmt.Sprint(m); strings.Contains(s, "hunter2") || strings.Contains(s, "internal words") {
 			t.Errorf("%s: the answer shows what only logs should: %v", c.name, m)
 		}
-	}
-	// The window and the time are the allowance's, in the answer.
-	r.queue.err = &free.LimitError{Kind: catalog.Video, Limit: 1, Window: 7 * 24 * time.Hour, FreesAt: freesAt}
-	m := jsonOf(t, r.post(alice, "/api/jobs", nextKey(), body(testOffer, "key")))
-	if m["kind"] != "video" || m["limit"] != float64(1) || m["window_seconds"] != float64(7*24*3600) || m["frees_at"] != freesAt.Format(time.RFC3339) {
-		t.Errorf("%v", m)
 	}
 }
 
@@ -336,7 +284,7 @@ func TestARepeatedRequestIsTheSameJob(t *testing.T) {
 	// The same key again, even with another body, even if the offer is gone
 	// by now: the job that key started.
 	delete(r.store.offers, testOffer)
-	again := r.post(alice, "/api/jobs", "same-key", body("openrouter:other/thing", "free"))
+	again := r.post(alice, "/api/jobs", "same-key", body("openrouter:other/thing", "key"))
 	m2 := jsonOf(t, again)
 	if again.StatusCode != http.StatusAccepted || again.Header.Get("Idempotent-Replayed") != "true" || m2["id"] != m1["id"] {
 		t.Errorf("%d %v", again.StatusCode, m2)
@@ -546,13 +494,6 @@ func TestAHigherPriceThanShownStopsTheRun(t *testing.T) {
 	} else if k := r.queue.last().Estimate.Kind; k != price.Unknown {
 		t.Errorf("unpriced: priced as %s", k)
 	}
-	// A free run costs the person nothing: what was shown is not checked, and none is needed.
-	if resp := r.post(alice, "/api/jobs", nextKey(), body("openrouter:microsoft/mai-image-2.7-flash", "free", `"shown_usd":0`)); resp.StatusCode != http.StatusAccepted {
-		t.Errorf("free: %d", resp.StatusCode)
-	}
-	if resp := r.post(alice, "/api/jobs", nextKey(), body("openrouter:microsoft/mai-image-2.7-flash", "free")); resp.StatusCode != http.StatusAccepted {
-		t.Errorf("free without a price: %d", resp.StatusCode)
-	}
 	if resp := r.post(alice, "/api/jobs", nextKey(), body(testOffer, "key", `"shown_usd":-1`)); resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("a negative price: %d", resp.StatusCode)
 	}
@@ -575,24 +516,11 @@ func TestAPriceShownInHryvniasIsComparedInHryvnias(t *testing.T) {
 	}
 }
 
-func TestAFreeVideoFromAStartFrameSaysSo(t *testing.T) {
+// A run names its frames itself, as a list.
+func TestARunNamesItsFrames(t *testing.T) {
 	r := jobRig(t)
 	r.store.offers[heygenOff] = heygen()
-	resp := r.post(alice, "/api/jobs", nextKey(), body(heygenOff, "free", `"inputs":[50]`))
-	if resp.StatusCode != http.StatusAccepted {
-		t.Fatalf("%d %v", resp.StatusCode, jsonOf(t, resp))
-	}
-	n := r.queue.last()
-	if fmt.Sprint(n.Settings["frame_images"]) != "[first_frame]" || n.Settings["resolution"] != "768p" {
-		t.Errorf("settings = %v", n.Settings)
-	}
-	// Without a photo there is no frame to name.
-	r.post(alice, "/api/jobs", nextKey(), body(heygenOff, "free"))
-	if _, ok := r.queue.last().Settings["frame_images"]; ok {
-		t.Errorf("settings = %v", r.queue.last().Settings)
-	}
-	// A paid run names its frames itself, as a list.
-	resp = r.post(alice, "/api/jobs", nextKey(), body(heygenOff, "key", `"inputs":[50]`, `"settings":{"frame_images":["first_frame"]}`))
+	resp := r.post(alice, "/api/jobs", nextKey(), body(heygenOff, "key", `"inputs":[50]`, `"settings":{"frame_images":["first_frame"]}`))
 	if resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("%d %v", resp.StatusCode, jsonOf(t, resp))
 	}
@@ -613,7 +541,7 @@ func TestTheFilesOfARunAreChecked(t *testing.T) {
 	r.conns.list = []keys.Connection{{Provider: catalog.OpenRouter, Status: keys.Valid}}
 	const grok = "openrouter:x-ai/grok-imagine-video-1.5"
 	g := heygen()
-	g.ID, g.Offers[0].ID, g.Offers[0].ProviderModelID, g.Traits.References, g.Free = "x-ai/grok-imagine-video-1.5", grok, "x-ai/grok-imagine-video-1.5", nil, false
+	g.ID, g.Offers[0].ID, g.Offers[0].ProviderModelID, g.Traits.References = "x-ai/grok-imagine-video-1.5", grok, "x-ai/grok-imagine-video-1.5", nil
 	r.store.offers[grok] = g
 	r.store.offers[heygenOff] = heygen()
 	for id := int64(60); id < 70; id++ {
@@ -703,7 +631,7 @@ func TestASoundGoesAsAReference(t *testing.T) {
 }
 
 // A setting the offer has no parameter for is refused with its name before
-// the queue, on a key and on the allowance alike: fast on Wan 3.0 once made
+// the queue: fast on Wan 3.0 once made
 // a job that only the adapter refused.
 func TestASettingTheOfferLacksIsRefused(t *testing.T) {
 	r := jobRig(t)
@@ -716,7 +644,7 @@ func TestASettingTheOfferLacksIsRefused(t *testing.T) {
 	calls := r.queue.calls()
 	for name, tc := range map[string]struct{ offer, pay, settings, setting string }{
 		"fast on a video":            {heygenOff, "key", `{"fast":false}`, "fast"},
-		"one the allowance lacks":    {heygenOff, "free", `{"quality":"high"}`, "quality"},
+		"one the offer lacks":        {heygenOff, "key", `{"quality":"high"}`, "quality"},
 		"frames on an image":         {testOffer, "key", `{"frame_images":["first_frame"]}`, "frame_images"},
 		"a known and an unknown one": {heygenOff, "key", `{"duration":5,"size":"1280x720"}`, "size"},
 	} {
@@ -769,13 +697,6 @@ func TestARunOnAKeyGoesWithTheDefaults(t *testing.T) {
 	r.post(alice, "/api/jobs", nextKey(), body(testOffer, "key", `"inputs":[52]`, `"settings":{"resolution":"2K"}`))
 	if got := r.queue.last().Settings; fmt.Sprint(got) != "map[aspect_ratio:4:3 resolution:2K]" {
 		t.Errorf("from a 4:3 photo: %v", got)
-	}
-	// A free run goes with its plan's settings and nothing else.
-	const mai = "openrouter:microsoft/mai-image-2.7-flash"
-	r.store.offers[mai] = withParams(r.store.offers[mai])
-	r.post(alice, "/api/jobs", nextKey(), body(mai, "free"))
-	if got := r.queue.last().Settings; fmt.Sprint(got) != "map[n:1]" {
-		t.Errorf("free: %v", got)
 	}
 }
 
@@ -840,8 +761,7 @@ func TestAGIFTooLargeIsRefused(t *testing.T) {
 
 // The site runs voices (#116): its catalog lists them with the longest text
 // each offer takes, and a voice runs on a key. A text over that limit and a
-// Gemini voice run that names no voice are refused before a job exists, and
-// a voice is never free.
+// Gemini voice run that names no voice are refused before a job exists.
 func TestTheSiteRunsVoices(t *testing.T) {
 	r := jobRig(t)
 	const voice = "openrouter:elevenlabs/eleven-v3"
@@ -910,7 +830,7 @@ func TestTheSiteRunsVoices(t *testing.T) {
 		t.Errorf("a dialogue: %d %v", resp.StatusCode, m)
 	}
 	calls++
-	if resp, m := run(voice, "free", "Hello there.", `{"voice":"rachel"}`); resp.StatusCode != http.StatusUnprocessableEntity || m["error"] != "not_free" {
+	if resp, m := run(voice, "free", "Hello there.", `{"voice":"rachel"}`); resp.StatusCode != http.StatusUnprocessableEntity || m["error"] != codeFreeGone {
 		t.Errorf("a free voice: %d %v", resp.StatusCode, m)
 	}
 	if got := r.queue.calls(); got != calls {

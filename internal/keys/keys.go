@@ -531,9 +531,9 @@ func (s *Service) clearImageVideo(ctx context.Context, id string) error {
 // already sent (one with a provider job id): asking costs nothing, the run is
 // likely paid, and a refusal may have been the provider's passing trouble.
 // Otherwise, and for a key that cannot be read, the answer is a jobs.Error of
-// class Key. A free run is refused here: it is paid by framy's key, and a
-// person's key must not pay for what is shown as free. The messages hold no
-// key.
+// class Key. A run of the free allowance framy had until 10 December 2026
+// (job.free) is refused here: it was shown as paid by framy, and a person's
+// key must not pay for it. The messages hold no key.
 func (s *Service) JobKey(ctx context.Context, j jobs.Job) (string, error) {
 	key, _, err := s.JobKeyAndRegion(ctx, j)
 	return key, err
@@ -547,7 +547,7 @@ func (s *Service) JobKeyAndRegion(ctx context.Context, j jobs.Job) (string, stri
 	}
 	name := providerName(j.Provider)
 	if j.Free {
-		return "", "", keyError("a free run uses no key of the person's")
+		return "", "", keyError("a run of the former free allowance uses no key of the person's")
 	}
 	r, err := s.load(ctx, j.UserID, j.Provider)
 	switch {

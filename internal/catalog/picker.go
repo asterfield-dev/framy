@@ -45,8 +45,7 @@ func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, 
 		slices.SortFunc(list, func(a, b int) int {
 			fa, fb := fam(a), fam(b)
 			return cmp.Or(
-				// The versions first, then the tools.
-				cmp.Compare(boolInt(fa.Mode != ""), boolInt(fb.Mode != "")),
+				cmp.Compare(fa.Tool, fb.Tool),
 				compareVersions(fb.Gen, fa.Gen),
 				cmp.Compare(tier[fb.Tier], tier[fa.Tier]),
 				strings.Compare(fa.Line, fb.Line),
@@ -75,7 +74,7 @@ func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, 
 			plain := -1
 			for _, j := range list {
 				f, g := fam(i), fam(j)
-				if g.Mode != f.Mode || g.Line != f.Line || g.Format != f.Format || compareVersions(g.Gen, f.Gen) <= 0 {
+				if g.Line != f.Line || g.Format != f.Format || g.Tool != f.Tool || compareVersions(g.Gen, f.Gen) <= 0 {
 					continue
 				}
 				if g.Tier == f.Tier {
@@ -99,10 +98,8 @@ func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, 
 				j, ok = by[j]
 			}
 		}
-		current := func(i int) bool {
-			return fam(i).Mode == "" && fam(i).OutdatedBy == "" && models[i].Traits.Deprecated == nil
-		}
-		stays := func(i int) bool { return fam(i).Mode == "" && fam(i).OutdatedBy == "" }
+		current := func(i int) bool { return fam(i).OutdatedBy == "" && models[i].Traits.Deprecated == nil }
+		stays := func(i int) bool { return fam(i).OutdatedBy == "" }
 		def := -1
 		if want := o.Families[id].Default; want != "" {
 			if i, ok := index[want]; ok && slices.Contains(list, i) && current(i) {
@@ -153,6 +150,34 @@ func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, 
 			warn("model %s: fast_of %s, which has the fast mode %s already", models[i].ID, target, models[j].Traits.Fast)
 		default:
 			models[j].Traits.Fast = models[i].ID
+		}
+	}
+
+	for i := range models {
+		tr := &models[i].Traits
+		for _, c := range []struct {
+			what, target string
+			slot         func(*Traits) *string
+		}{
+			{"edit", tr.EditOf, func(t *Traits) *string { return &t.Edit }},
+			{"extend", tr.ExtendOf, func(t *Traits) *string { return &t.Extend }},
+		} {
+			if c.target == "" || !shown(models[i]) {
+				continue
+			}
+			j, ok := index[c.target]
+			switch {
+			case !ok:
+				warn("model %s: %s_of %s, which is in no source", models[i].ID, c.what, c.target)
+			case models[j].Kind != models[i].Kind:
+				warn("model %s: %s_of %s, which is a %s model", models[i].ID, c.what, c.target, models[j].Kind)
+			case !shown(models[j]):
+				warn("model %s: %s_of %s, which is hidden", models[i].ID, c.what, c.target)
+			case *c.slot(&models[j].Traits) != "":
+				warn("model %s: %s_of %s, which has the %s %s already", models[i].ID, c.what, c.target, c.what, *c.slot(&models[j].Traits))
+			default:
+				*c.slot(&models[j].Traits) = models[i].ID
+			}
 		}
 	}
 
@@ -221,13 +246,6 @@ func compareVersions(a, b string) int {
 		if c := cmp.Compare(x, y); c != 0 {
 			return c
 		}
-	}
-	return 0
-}
-
-func boolInt(b bool) int {
-	if b {
-		return 1
 	}
 	return 0
 }

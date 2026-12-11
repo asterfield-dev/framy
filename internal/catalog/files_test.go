@@ -22,9 +22,6 @@ func TestEmbeddedFilesLoad(t *testing.T) {
 	if f.Overlay.HideExpiringWithinDays != 14 {
 		t.Fatalf("hide_expiring_within_days = %d, the design says 14", f.Overlay.HideExpiringWithinDays)
 	}
-	if !f.Overlay.Models["microsoft/mai-image-2.7-flash"].Free {
-		t.Fatal("mai-image-2.7-flash is the owner's free image model")
-	}
 	// OpenAI's auto values have no price before the run.
 	for _, of := range f.Offers {
 		for _, name := range []string{"quality", "size"} {
@@ -113,7 +110,7 @@ func TestLoadFilesRejects(t *testing.T) {
 		{"family opens elsewhere", map[string]string{"overlay.yaml": "families: {flux: {name: FLUX, default: a/b}}\ntiers: [std, pro]\nmodels:\n  a/b: {}\n"}, "not one of its models"},
 		{"fast mode of itself", map[string]string{"overlay.yaml": "models:\n  a/b:\n    fast_of: a/b\n"}, "of itself"},
 		{"fast mode in a family", map[string]string{"overlay.yaml": "families: {flux: {name: FLUX}}\ntiers: [std, pro]\nmodels:\n  a/b:\n    fast_of: a/c\n    family: {id: flux, gen: \"2\", tier: std, label: \"2\"}\n"}, "has no family"},
-		{"featured fast mode", map[string]string{"overlay.yaml": "models:\n  a/b:\n    fast_of: a/c\n    featured: true\n"}, "neither featured nor free"},
+		{"featured fast mode", map[string]string{"overlay.yaml": "models:\n  a/b:\n    fast_of: a/c\n    featured: true\n"}, "is not featured"},
 		{"unknown situation", map[string]string{"overlay.yaml": "recommend:\n  audio: [a/b]\n"}, "not a situation"},
 		{"suggested twice", map[string]string{"overlay.yaml": "recommend:\n  image: [a/b, a/b]\n"}, "twice"},
 		{"suggested fast mode", map[string]string{"overlay.yaml": "recommend:\n  video: [a/b]\nmodels:\n  a/b:\n    fast_of: a/c\n"}, "is a fast mode"},

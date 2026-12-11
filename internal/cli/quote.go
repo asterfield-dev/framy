@@ -196,16 +196,6 @@ func writePlanText(w io.Writer, p agentapi.Plan) {
 
 // payerText is who pays, as a plan names it.
 func payerText(p agentapi.Payer) string {
-	if p.Source == agentapi.PayFree {
-		t := "the free allowance"
-		if p.FreeLeft != nil {
-			t += fmt.Sprintf(", %d of %d left after this run", *p.FreeLeft, p.FreeLimit)
-		}
-		if p.FreesAt != nil {
-			t += ", the next frees at " + utc(*p.FreesAt)
-		}
-		return t
-	}
 	t := orDefault(p.Source, "nobody")
 	if p.Last4 != "" {
 		t += ", key ..." + p.Last4
@@ -222,8 +212,6 @@ func setByText(s string) string {
 		return "default"
 	case agentapi.SetByInput:
 		return "from the input"
-	case agentapi.SetByPlan:
-		return "locked by the free plan"
 	case agentapi.SetByProvider:
 		return "left to the provider"
 	}

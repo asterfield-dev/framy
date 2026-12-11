@@ -4,10 +4,10 @@
 import { $, $$, h, ic, isPhone, inFlow, MAC, keepFocus } from "./dom.js";
 import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll, follow, EASE, SPRING, OUT, motion, DUR } from "./motion.js";
 import { t, fmtNum, fmtIn, fmtSecs, fmtList, spaced } from "./i18n.js";
-import { C, PNAME, vname, famLogo, lg, provMark, freePlan, pays, offerOf, facts, factEl, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
-  label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, OPEN, SEED_MAX, GIF, applies, allows, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf, makesGif, ownWay, ownValues } from "./catalog.js";
-import { S, M, images, misfit, clip, going, payOf, usable, keyOk, connection, freeLeft, freeLimit, freesAt, freePer, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
-  maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths,
+import { C, PNAME, vname, famLogo, lg, provMark, pays, offerOf, facts, factEl, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
+  label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, OPEN, SEED_MAX, GIF, applies, waitsFor, needsOf, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf, makesGif, ownWay, ownValues } from "./catalog.js";
+import { S, M, images, clip, going, payOf, usable, keyOk, connection, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
+  maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths, lengthWhy, editModel, clipModes, clipMode,
   FR, MAXFR, scopeFr, newFrame, common, wanted, setModelHere, setPayHere, setWantedHere, tidy, ownBits, hasOwn, plan, paidItems, cutLimits, cutNeeded, renewFiles, renewRefused,
   KINDS, SAID_MS, limitOf, textLen, keeps, mineOf, customOf, cloning, sourceSound, ownVoice, frt, picksVoice, textCap } from "./state.js";
 import { priceEl, priceText, known, need, priced, onPrices, usd, needTotal, knownTotal } from "./price.js";
@@ -377,7 +377,9 @@ function slotGroups(R, thumb, m) {
     if (frames) shown.push(["end", en]);
     if (rf.length || !frames) shown.push(["ref", rf]);
   }
-  return shown.map(([s, list]) => {
+  // Start and References while both are empty are a choice, not a start and an end.
+  const or = shown.length === 2 && shown[0][0] === "start" && shown[1][0] === "ref" && !st.length && !rf.length;
+  return shown.flatMap(([s, list], i) => {
     const kids = list.map(([f, r]) => thumb(f, r));
     if (s === "ref" || !list.length) kids.push(h("button", { type: "button", class: "addfile slotadd", "data-k": "s-add-" + s, "aria-label": t(SLOT[s] + "_add"), title: t(SLOT[s] + "_add"), onclick: () => pickInto(s) }, ic("plus")));
     const g = h("div", { class: "fgroup slot" + (list.length && list.every(([, r]) => !r.go) ? " out" : ""), "data-k": "g-" + s,
@@ -385,7 +387,7 @@ function slotGroups(R, thumb, m) {
       ondragleave: (e) => { if (!g.contains(e.relatedTarget)) g.classList.remove("over"); },
       ondrop: (e) => { g.classList.remove("over"); e.slot = s; } },
       h("span", { class: "gl" }, t(SLOT[s])), h("div", { class: "gt" }, kids));
-    return g;
+    return or && i === 1 ? [h("span", { class: "slotor", "data-k": "s-or" }, t("slot.or")), g] : [g];
   });
 }
 // A press on an empty slot picks its files: one picture for a frame, pictures, clips and sounds for References.
@@ -428,7 +430,7 @@ function renderHow(m, pay) {
   // The card speaks for itself; a line over it comes only to say the model is this frame's own.
   const lab = fr?.own.model ? h("span", { class: "lab" }, ic("spark"), h("span", { class: "lt" }, t("fr.model")), h("span", { class: "labr" }, ownMark(fr, () => { delete fr.own.model; delete fr.own.pay; }))) : null;
   const lead = isPhone() && MAXFR[S.kind] > 1 ? framesSec() : null;
-  $("#how").replaceChildren(...[lead, h("div", { class: "sec", "data-k": "h-model" }, lab, h("div", { class: "mcard" }, head, variantBlock(m))), paySec(m, pay), settingsBlock(m, pay)].filter(Boolean));
+  $("#how").replaceChildren(...[lead, h("div", { class: "sec", "data-k": "h-model" }, lab, h("div", { class: "mcard" }, head, variantBlock(m))), paySec(m, pay), clipModeBlock(m, pay), settingsBlock(editModel(m, pay), pay)].filter(Boolean));
 }
 
 /* Frames: one press makes each of them. All changes what they share; a frame changes only itself. */
@@ -437,7 +439,7 @@ function ownMark(fr, reset) {
   return h("button", { type: "button", class: "ownmark", title: t("fr.back_all"), onclick: () => act(() => { reset(); render(); }) }, frt("only", { n: FR().indexOf(fr) + 1 }), ic("close"));
 }
 export const miniShape = (r, k = 18) => h("span", { class: "shp", style: { width: Math.max(4, r >= 1 ? k : k * r) + "px", height: Math.max(4, r >= 1 ? k / r : k) + "px" } });
-const bitText = (b, set) => (b.k === "model" ? vname(b.m) : b.k === "pay" ? (b.pay === "free" ? t("pay.free") : PNAME[b.pay] || b.pay) : show(b.k, b.v, set));
+const bitText = (b, set) => (b.k === "model" ? vname(b.m) : b.k === "pay" ? PNAME[b.pay] || b.pay : show(b.k, b.v, set));
 function framesSec() {
   const P = plan(), sel = S.scope[S.kind], n = P.length, max = MAXFR[S.kind];
   const lab = h("span", { class: "lab" }, ic("stack"), h("span", { class: "lt" }, frt("label")), h("span", { class: "labr" }, h("span", { class: "right fcount" }, framesCount(P))));
@@ -450,12 +452,12 @@ function framesSec() {
   const add = h("button", { type: "button", class: "addfr", disabled: n >= max, "aria-label": frt("add"), title: n >= max ? t("fr.max", { n: max }) : frt("add"), onclick: () => addFrame() }, ic("plus"));
   return h("div", { class: "sec", "data-k": "h-frames" }, lab, h("div", { class: "frames" }, seg, add), framesNote(P, true));
 }
-// How many models, and once framy has said it, how many requests the press is:
-// the paid frames as framy groups them, and each free one on its own.
+// How many models, and once framy has said it, how many requests the press is,
+// as framy groups the frames.
 function framesCount(P = plan()) {
   if (P.length < 2) return "";
-  const models = new Set(P.map((it) => it.m.id)).size, paid = paidItems(P), kt = paid.length ? knownTotal(paid) : { jobs: [] };
-  const jobs = kt ? kt.jobs.length + P.filter((it) => it.pay === "free").length : 0;
+  const models = new Set(P.map((it) => it.m.id)).size, kt = knownTotal(paidItems(P));
+  const jobs = kt ? kt.jobs.length : 0;
   return [models > 1 ? t("fr.models", { n: fmtNum(models) }) : "", jobs ? t("fr.requests", { n: fmtNum(jobs) }) : ""].filter(Boolean).join(" · ");
 }
 // What the frames have of their own, and the way back to one setup for all.
@@ -497,11 +499,10 @@ export function removeFrame(fr) {
   act(() => { S.frames[S.kind] = FR().filter((x) => x !== fr); if (S.scope[S.kind] === fr.id) S.scope[S.kind] = null; render(); });
 }
 
-// The price beside a choice: free is the ticket, a key's price is the quote.
-const freeTag = () => h("span", { class: "free", title: t("pay.free") }, ic("ticket"), h("span", { class: "fw" }, t("pay.free_short")));
+// The price beside a choice: the quote on the key it would go on.
 function priceNow(m) {
   const p = payOf(m);
-  return p === "free" ? freeTag() : priceEl(altItem(m, p, settings(m, p)));
+  return priceEl(altItem(m, p, settings(m, p)));
 }
 
 /* Variants in the card: a row of them with their prices, or for Recraft three axes. */
@@ -532,10 +533,6 @@ function variantBlock(m) {
   if (cur.length > 1) kids.push(f.axes ? axesControl(cur, v, pickVar, "ax", priceNow)
     : h("div", { class: "seg" + (cur.length > 3 ? " wrapping" : ""), role: "radiogroup", "aria-label": t("var.label"), "data-seg": "var", "data-dur": DUR.l },
       cur.map((x) => opt({ key: "var", v: x.id, on: x.id === m.id, title: x.note ? `${x.label}: ${x.note}` : x.label, pick: () => pickVar(x) }, h("bdi", {}, x.label), h("small", {}, priceNow(x.m))))));
-  // The family's tools, apart from its versions: a camera control, an extension, an upscale.
-  const tools = f.tools.filter((x) => x.id === m.id || !refuses(x.m));
-  if (tools.length) kids.push(h("div", { class: "seg wrapping", role: "radiogroup", "aria-label": t("pick.tools"), "data-seg": "tool", "data-dur": DUR.l },
-    tools.map((x) => opt({ key: "tool", v: x.id, on: x.id === m.id, title: misfit(x.m) || x.label, pick: () => pickVar(x) }, h("bdi", {}, x.label), h("small", {}, priceNow(x.m))))));
   const dep = deprecation(m);
   if (dep) kids.push(h("p", { class: "mnote" }, ic("clock"), h("span", {}, dep.to ? [spaced(dep.when), h("button", { type: "button", onclick: () => pickVar(C.varOf[dep.to.id] || { id: dep.to.id }) }, t("var.take", { name: dep.toName }))] : dep.text)));
   else if (v.by) kids.push(h("p", { class: "mnote" }, ic("clock"), h("span", {}, spaced(t("var.outdated", { v: v.by.label })), h("button", { type: "button", onclick: () => pickVar(v.by) }, t("var.take", { name: v.by.label })))));
@@ -554,22 +551,30 @@ function pickVar(x) {
 }
 
 function paySec(m, pay) {
-  const ps = pays(m), kind = m.kind;
+  const ps = pays(m);
   const sub = (p) => {
-    if (p === "free" && freePlan(m).unmetered) return t("pay.unmetered");
-    if (p === "free") return S.signed ? (freeLeft(kind) > 0 ? t("pay.left", { n: freeLeft(kind) }) : t("pay.ran_out")) : freePer(kind);
     if (S.signed && !keyOk(p)) return connection(p) ? t("pay.key_bad") : t("pay.key_needed");
     return priceEl(altItem(m, p, settings(m, p)));
   };
-  const name = (p) => (p === "free" ? [ic("ticket"), t("pay.free")] : [provMark(p), PNAME[p] || p]);
+  const name = (p) => [provMark(p), PNAME[p] || p];
   const fr = scopeFr(), lab = h("span", { class: "lab" }, ic("coin"), t("pay.label"), fr?.own.pay ? h("span", { class: "labr" }, ownMark(fr, () => delete fr.own.pay)) : null);
   if (ps.length === 1 && usable(m, ps[0]) && !fr?.own.pay) return null;
   if (ps.length === 1) return h("div", { class: "paysec", "data-k": "h-pay" }, h("div", { class: "sec row" }, lab, h("div", { class: "pay1" }, name(ps[0]), h("small", {}, sub(ps[0])))));
   return h("div", { class: "paysec", "data-k": "h-pay" }, h("div", { class: "sec row" }, lab,
     h("div", { class: "seg", role: "radiogroup", "aria-label": t("pay.label"), "data-seg": "pay", "data-dur": DUR.m }, ps.map((p) =>
-      // Free that cannot pay now is not a choice: a run on it could not go.
-      opt({ key: "pay", v: p, on: pay === p, cls: usable(m, p) ? "" : "off", disabled: p === "free" && !usable(m, p), title: p === "free" ? (freePlan(m).unmetered ? t("pay.unmetered") : freePer(kind)) : connection(p) ? t("pay.your_key", { last4: connection(p).last4 }) : null,
+      opt({ key: "pay", v: p, on: pay === p, cls: usable(m, p) ? "" : "off", title: connection(p) ? t("pay.your_key", { last4: connection(p).last4 }) : null,
         pick: () => act(() => { setPayHere(m, p); render(); }) }, h("span", { class: "row" }, name(p)), h("small", {}, sub(p)))))));
+}
+
+// What the model does with the clip attached to work on: edit it, the default, or go on from it.
+// Shown only where the model does both on this payment (state.js, clipModes).
+function clipModeBlock(m, pay) {
+  const ms = sources().length ? clipModes(m, pay) : [];
+  if (ms.length < 2) return null;
+  const cur = clipMode(m, pay).k, key = "set-clip_mode";
+  const control = h("div", { class: "seg", role: "radiogroup", "aria-label": t("set.clip_mode"), "data-seg": key },
+    ms.map((x) => opt({ key, v: x.k, on: x.k === cur, pick: () => act(() => { setWanted("clip_mode", x.k); render(); }) }, t("val.clip_" + x.k))));
+  return h("div", { class: "sets", "data-k": "h-clip" }, fieldSec("clip_mode", t("set.clip_mode"), "film", [], control));
 }
 
 /* Settings: the ones a person decides, each as the control that fits it. */
@@ -581,22 +586,11 @@ const LISTED = new Set(["language", "audio_filter", "audio_space", "camera_motio
 const unpriced = new Map(); // offer id -> Set of names found not to change the price
 function settingsBlock(m, pay) {
   const o = offerOf(m, pay), s = settings(m, pay), box = h("div", { class: "sets", "data-k": "h-sets" });
-  // A free variant's image takes its shape from the person; the rest is the plan's.
-  const open = pay === "free" ? freePlan(m).open || [] : null;
-  if (pay === "free" && !open.length) {
-    const plan = freePlan(m), fixed = plan.settings || {};
-    const parts = Object.entries(fixed).filter(([k]) => k !== "n").map(([k, v]) => (k === "duration" ? t("free.clip", { len: show(k, v) }) : show(k, v)));
-    const rest = fieldsOf(o).filter((x) => !(x in fixed));
-    if (rest.includes("aspect_ratio") || rest.includes("size")) parts.push(t("free.model_picks"));
-    const keyed = m.offers.find((x) => keyOk(x.provider)) || m.offers[0];
-    box.append(h("p", { class: "fixedline", "data-k": "h-fixed" }, t("free.line", { what: parts.length ? fmtList(parts) : t("free.defaults") }) + " ",
-      rest.length && pays(m).length > 1 ? h("button", { type: "button", class: "link-t", onclick: () => act(() => { setPayHere(m, keyed.provider); render(); }) }, t("free.tune")) : null));
-    return box;
-  }
-  // A setting that goes only with another shows while it does: a GIF's frames, a picture's background.
-  // A voice cloned from a clip names no voice of the model's; a kept voice speaks alone, with no second.
-  const clones = cloning(m, pay), custom = customOf(o), hasImg = images().length > 0;
-  const names = (open ? fieldsOf(o).filter((x) => open.includes(x)) : [...fieldsOf(o).filter((x) => applies(o, x, s)), ...("fast" in s ? ["fast"] : [])])
+  // A setting that goes only with another stays in sight while it does not, saying with what
+  // (waitWhy). A GIF's frames are the GIF's own form, which its format switch opens.
+  // A voice cloned from a clip names no voice of the model's.
+  const clones = cloning(m, pay), hasImg = images().length > 0, waits = (x) => !GIF_FORM.has(x) && !!waitWhy(m, pay, o, s, x);
+  const names = [...fieldsOf(o).filter((x) => applies(o, x, s) || waits(x)), ...("fast" in s || waits("fast") ? ["fast"] : [])]
     // A voice's one format or a single resolution is no choice.
     .filter((x) => (x !== "response_format" && x !== "resolution") || (o.params[x].values || []).length > 1)
     // Edit precision applies only when editing an attached picture.
@@ -605,9 +599,7 @@ function settingsBlock(m, pay) {
     .filter((x) => !((o.id === "fal:kling/v4" || o.id === "fal:kling/v4/flash") && x === "keep_audio" && !clip()))
     // FIBO 2.0 edit takes neither art_style nor resolution.
     .filter((x) => !(o.id === "fal:bria/fibo-2" && hasImg && (x === "art_style" || x === "resolution")))
-    // Ideogram 4.6 high-precision edit omits aspect_ratio and background.
-    .filter((x) => !(o.id === "fal:ideogram/v4.6" && hasImg && s.edit_precision === "high" && (x === "aspect_ratio" || x === "background")))
-    .filter((x) => !(clones && VOICES.has(x)) && !(custom && x === "second_voice"))
+    .filter((x) => !(clones && VOICES.has(x)))
     // A model with no voice to choose has no voice field: it speaks with its one.
     .filter((x) => !VOICES.has(x) || picksVoice(o, x));
   if (clones) box.append(h("p", { class: "snote clone", "data-k": "h-clone" }, ic("audio"), h("span", {}, t("voice.from_clip"))));
@@ -636,7 +628,43 @@ function toggleMore() {
   spin($("#how .morebtn .chev"), was ? 180 : 0, was ? 0 : 180);
 }
 const setWanted = setWantedHere;
+const GIF_FORM = new Set(["frame_count", "frame_duration_ms"]);
+// Why a setting waits for another, in a few words, else null: it goes only with some
+// values of another (Param.Only), Ideogram's precise edit keeps the photo's shape and
+// background (the adapter leaves both out), a voice of the person's speaks alone, and Fast
+// is some providers' only.
+function waitWhy(m, pay, o, s, name) {
+  if (name === "fast") {
+    if ("fast" in s || !m.fast) return null;
+    const ps = pays(m).filter((p) => C.byId[m.fast]?.offers.some((x) => x.provider === p));
+    return ps.length ? t("set.only_at", { v: label("fast"), list: fmtList(ps.map((p) => PNAME[p] || p)) }) : null;
+  }
+  if (o.id === "fal:ideogram/v4.6" && images().length && s.edit_precision === "high" && (name === "aspect_ratio" || name === "background"))
+    return t("set.only_regular", { v: label(name) });
+  if (name === "second_voice" && customOf(o)) return t("set.alone_own");
+  const w = waitsFor(o, name, s);
+  return w ? onlyWith(label(name), w) : null;
+}
+// "HDR only with 1080p and 4K"; where any value of the other but None goes, "Reverb only when Space is set".
+function onlyWith(v, conds) {
+  const [c] = conds;
+  if (conds.length === 1 && c.rest.length === 1 && c.rest[0] === "none") return t("set.only_set", { v, k: label(c.k) });
+  return t("set.only_at", { v, list: conds.map(({ k, vals }) => fmtList(ordered(vals).map((x) => show(k, x)))).join(", ") });
+}
+// A setting that waits: in sight, off and not to be pressed, saying for what. A switch keeps its look.
+function waitField(o, name, why) {
+  const control = name === "fast" || o.params[name]?.type === "boolean" ? toggle(name, false, null, h("small", {}, why)) : h("span", { class: "picks waits" }, why);
+  return fieldSec(name, label(name), SICON[name], [], control);
+}
+// The values of a list that cannot go now, under it: "4 s and 6 s not with references".
+function offNote(name, vals, off) {
+  const groups = new Map();
+  for (const x of ordered(vals)) { const w = off(x); if (w) { if (!groups.has(w.g)) groups.set(w.g, { say: w.say, vals: [] }); groups.get(w.g).vals.push(x); } }
+  return [...groups.values()].map((g, i) => h("p", { class: "snote", "data-k": `h-off-${name}-${i}` }, g.say(fmtList(g.vals.map((x) => show(name, x))))));
+}
 function settingField(m, pay, o, s, name) {
+  const why = GIF_FORM.has(name) ? null : waitWhy(m, pay, o, s, name);
+  if (why) return waitField(o, name, why);
   if (VOICES.has(name)) return voiceField(m, o, s, name);
   if (name === "size") return sizeFields(m, pay, o, s);
   if (name === "output_format" && makesGif(o)) return formatField(m, pay, o, s);
@@ -645,37 +673,62 @@ function settingField(m, pay, o, s, name) {
   if (OPEN.has(name)) return openField(name, s[name]);
   // A voice's language is a word of its own: a list where the model names its languages, else a code to type.
   if (name === "language" && o.params.language?.type === "text") return languageField(m, s);
-  // With reference images, frames or a clip some models make fewer lengths: only those are offered.
+  // With reference images, frames or a clip some models make fewer lengths, and a value can go only
+  // with some values of other settings (Param.Needs): the rest stay in sight, not to be pressed, and
+  // the line under the list says why (owner, 10 December 2026). A value the form cannot give is not shown.
   const all = o.params[name] || { type: "boolean" }, lens = name === "duration" ? refLengths(m, pay) : null;
-  const allowed = all.type === "enum" && all.needs ? all.values.filter((x) => allows(o, name, x, s)) : all.values;
-  const base = all.type === "enum" && all.needs ? { ...all, values: allowed.length ? allowed : all.values } : all;
-  const fit = lens && base.type === "enum" ? base.values.filter((x) => lens.some((y) => +y === +x)) : lens;
-  const p = lens ? { type: "enum", values: fit.length ? fit : lens } : base, v = s[name], key = "set-" + name;
+  const byLens = !!lens && all.type === "enum" && all.values.some((x) => lens.some((y) => +y === +x));
+  let p = lens && !byLens ? { type: "enum", values: lens } : all;
+  if (p.type === "enum" && p.needs) p = { ...p, values: p.values.filter((x) => needsOf(o, name, x, s) !== "never") };
+  const offOf = (x) => {
+    const f = byLens && lengthWhy(m, pay, x);
+    if (f) return { g: f, say: (v) => t("set.not_" + f, { v }) };
+    const w = p.needs ? needsOf(o, name, x, s) : null;
+    return w ? { g: JSON.stringify(w), say: (v) => onlyWith(v, w) } : null;
+  };
+  const offs = new Map(p.type === "enum" ? p.values.map((x) => [String(x), offOf(x)]).filter(([, w]) => w) : []);
+  if (p.type === "enum" && offs.size === p.values.length) offs.clear();
+  const off = (x) => offs.get(String(x)) || null, v = s[name], key = "set-" + name;
   const set = (x) => act(() => { setWanted(name, x); render(); });
   const priced = PRICED.has(name) && !unpriced.get(o.id)?.has(name);
   const values = p.type === "enum" ? p.values : p.type === "boolean" ? [false, true] : null;
   // Whether the values change the price is learnt from all of them, not from the few references leave.
-  if (priced && values && !lens) learnPriced(m, pay, o, s, name, values);
-  const priceWith = (x) => (priced ? h("small", {}, priceEl(altItem(m, pay, { ...s, [name]: x }))) : null);
+  // A value that cannot go now is never quoted.
+  if (priced && values && !lens) learnPriced(m, pay, o, s, name, values.filter((x) => !off(x)));
+  const priceWith = (x) => (priced && !off(x) ? h("small", {}, priceEl(altItem(m, pay, { ...s, [name]: x }))) : null);
   const src = sourceRatio();
   let control;
-  if (name === "aspect_ratio") control = ratioControl(name, p, v, set, src);
+  // A clear background is a switch (owner, 10 December 2026): on is transparent, off the
+  // model's own (auto where it has one, else opaque). Waiting for PNG or WebP, it is off and says so.
+  const clear = clearBg(name, p);
+  if (clear) {
+    const w = off("transparent");
+    control = w ? toggle(name, false, null, h("small", {}, w.say(show(name, "transparent"))))
+      : toggle(name, v === "transparent", (x) => set(x ? "transparent" : clear), priceWith(v === "transparent" ? clear : "transparent"));
+    control.setAttribute("aria-label", t("fact.transparent"));
+  } else if (name === "aspect_ratio") control = ratioControl(name, p, v, set, src);
   else if (!lens && ownWay(o, name)) control = ownControl(name, p, v, set);
-  else if (LISTED.has(name) && p.type === "enum" && p.values.length > 5) control = selectControl(name, p, v, set);
+  else if (LISTED.has(name) && p.type === "enum" && p.values.length > 5) control = selectControl(name, p, v, set, off);
   else if (p.type === "enum" && (name === "quality" || name === "thinking_level" || name === "resolution") && p.values.length >= 3)
-    control = stepSlider(name, ordered(p.values), v, (x) => setWanted(name, x), priceWith);
-  else if (p.type === "boolean" && name !== "generate_audio") control = toggle(name, !!v, set, priceWith(!v));
-  else if (p.type === "boolean") control = h("div", { class: "seg", role: "radiogroup", "aria-label": label(name), "data-seg": key }, [false, true].map((x) =>
-    opt({ key, v: x, on: v === x, pick: () => set(x) }, h("span", { class: "row" }, ic(x ? "audio" : "mute"), show(name, x)), priceWith(x))));
+    control = stepSlider(name, ordered(p.values), v, (x) => setWanted(name, x), priceWith, (x) => off(x)?.say(show(name, x)) || null, off);
+  // Sound is a switch, as Fast is (owner, 10 December 2026).
+  else if (p.type === "boolean") control = toggle(name, !!v, set, priceWith(!v));
   else if (p.type === "enum" && p.values.length <= 5) control = h("div", { class: "seg" + (p.values.length > 4 ? " wrapping" : ""), role: "radiogroup", "aria-label": label(name), "data-seg": key },
-    ordered(p.values).map((x) => opt({ key, v: x, on: String(v) === String(x), pick: () => set(x) }, show(name, x), priceWith(x))));
-  else control = rangeControl(name, p, v);
+    ordered(p.values).map((x) => opt({ key, v: x, on: String(v) === String(x), cls: off(x) ? "gap" : null, disabled: !!off(x), title: off(x)?.say(show(name, x)), pick: () => set(x) }, show(name, x), priceWith(x))));
+  else control = rangeControl(name, p, v, off);
   // Dubbing's language is the one it dubs into.
-  const sec = fieldSec(name, name === "language" && textless(m, pay) ? t("set.dub_into") : label(name), SICON[name], fieldBits(name, v, src), control);
+  const sec = fieldSec(name, clear ? t("fact.transparent") : name === "language" && textless(m, pay) ? t("set.dub_into") : label(name), SICON[name], fieldBits(name, v, src), control);
   // Under the last search switch, while one is on: Google bills searches past its monthly allowance.
   if (SEARCH.includes(name) && name === fieldsOf(o).filter((x) => SEARCH.includes(x)).at(-1) && SEARCH.some((x) => s[x]))
     return [sec, h("p", { class: "snote", "data-k": "h-snote" }, t("set.search_note"))];
-  return sec;
+  return offs.size && !clear ? [sec, ...offNote(name, p.values, off)] : sec;
+}
+// The background a clear-background switch goes back to when off, or "" where the
+// list is not one of auto, opaque and transparent with transparent among them.
+function clearBg(name, p) {
+  const vs = p.type === "enum" ? p.values.map(String) : [];
+  if (name !== "background" || !vs.includes("transparent") || vs.length < 2 || !vs.every((x) => ["auto", "opaque", "transparent"].includes(x))) return "";
+  return p.default && p.default !== "transparent" ? String(p.default) : vs.includes("auto") ? "auto" : "opaque";
 }
 /* A voice: its name, its sample to hear, and the sheet of every voice to pick
    another after hearing it. A second voice can be none; a voice that is free
@@ -708,11 +761,11 @@ function voiceField(m, o, s, name) {
   return out;
 }
 // A long list of values (the languages of SpaceXSI's voice) is the system's own list to pick from.
-function selectControl(name, p, v, set) {
+function selectControl(name, p, v, set, off = () => null) {
   // "auto" and "none" stay at the top: the rest follow in the order of their names.
   const top = (x) => x === "auto" || x === "none", first = p.values.filter(top), rest = p.values.filter((x) => !top(x)).sort((a, b) => show(name, a).localeCompare(show(name, b)));
   const sel = h("select", { "aria-label": label(name), onchange: (e) => set([...first, ...rest].find((x) => String(x) === e.target.value)) },
-    [...first, ...rest].map((x) => h("option", { value: String(x) }, show(name, x))));
+    [...first, ...rest].map((x) => h("option", { value: String(x), disabled: !!off(x) }, show(name, x))));
   sel.value = String(v);
   return h("div", { class: "sfield" }, sel, ic("chevd"));
 }
@@ -784,14 +837,17 @@ function learnPriced(m, pay, o, s, name, values) {
 const pending = new Map();
 onPrices(() => { for (const [k, c] of [...pending]) if (c()) pending.delete(k); });
 
+// A switch with no set waits for another setting: it is there, off, and not to be pressed.
 function toggle(name, v, set, sub) {
-  return h("button", { type: "button", class: "tog", role: "switch", "aria-checked": String(v), "aria-label": label(name),
+  return h("button", { type: "button", class: "tog", role: "switch", "aria-checked": String(v), "aria-label": label(name), disabled: !set,
     onclick: (e) => { e.currentTarget.setAttribute("aria-checked", String(!v)); setTimeout(() => set(!v), 160); } },
     h("span", { class: "knob" }), h("span", { class: "tt" }, t(v ? "val.on" : "val.off")), sub);
 }
+// The place of the value nearest the i-th that can go now: a slider passes over the rest.
+const nearestOk = (vals, i, off) => { let k = null; vals.forEach((x, j) => { if (!off(x) && (k === null || Math.abs(j - i) < Math.abs(k - i))) k = j; }); return k ?? i; };
 // A slider over a long list goes by the value's place in it: a screen reader
 // is told the value ("6 s"), not the place ("4").
-function rangeControl(name, p, v) {
+function rangeControl(name, p, v, off = () => null) {
   const vals = p.type === "enum" ? ordered(p.values) : null;
   const step = stepOf(name, p);
   const r = vals ? h("input", { type: "range", min: 0, max: vals.length - 1, step: 1, value: Math.max(0, vals.findIndex((x) => String(x) === String(v))), "aria-label": label(name) })
@@ -799,8 +855,14 @@ function rangeControl(name, p, v) {
   const val = () => (vals ? vals[+r.value] : +r.value);
   const cur = h("b", {}, show(name, v));
   r.setAttribute("aria-valuetext", cur.textContent);
+  // The values at the end that cannot go now are a dashed track the thumb does not reach.
+  const k = vals ? vals.findIndex((x) => off(x)) : -1;
+  if (k > 0 && vals.slice(k).every((x) => off(x))) { r.classList.add("cut"); r.style.setProperty("--cut", (k - 0.5) / (vals.length - 1)); }
   fillRange(r);
-  r.addEventListener("input", () => { setWanted(name, val()); cur.textContent = show(name, val()); r.setAttribute("aria-valuetext", cur.textContent); fillRange(r); renderBar(); });
+  r.addEventListener("input", () => {
+    if (vals && off(val())) r.value = nearestOk(vals, +r.value, off);
+    setWanted(name, val()); cur.textContent = show(name, val()); r.setAttribute("aria-valuetext", cur.textContent); fillRange(r); renderBar();
+  });
   r.addEventListener("change", () => act(() => render()));
   return h("div", { class: "rng" }, h("div", { class: "rline" }, r, cur),
     h("div", { class: "rends", "aria-hidden": "true" }, h("span", {}, show(name, vals ? vals[0] : p.min)), h("span", {}, show(name, vals ? vals[vals.length - 1] : p.max))));
@@ -809,16 +871,17 @@ const fieldSec = (name, lab, icon, bits, control) => h("div", { class: "sec row"
   h("span", { class: "lab" }, ic(icon || "sliders"), h("span", { class: "lt" }, lab), bits.length ? h("span", { class: "labr" }, bits) : null), control);
 const fillRange = (r) => r.style.setProperty("--f", (+r.value - +r.min) / (+r.max - +r.min || 1));
 // Weak to strong as a slider with named steps: the chosen one in bold, the price under each.
-function stepSlider(name, vals, v, store, sub, gapOf = () => null) {
+// A step that cannot go now (off) is in sight and not to be pressed; the slider passes over it.
+function stepSlider(name, vals, v, store, sub, gapOf = () => null, off = () => null) {
   const i0 = Math.max(0, vals.findIndex((x) => String(x) === String(v)));
   const r = h("input", { type: "range", min: 0, max: vals.length - 1, step: 1, value: i0, "aria-label": label(name), "aria-valuetext": show(name, vals[i0]) });
   const ticks = h("div", { class: "ticks", "aria-hidden": "true" }, vals.map((x, i) =>
-    h("button", { type: "button", tabindex: -1, class: (i === i0 ? "on" : "") + (gapOf(x) ? " gap" : ""), title: gapOf(x) || null, onclick: () => act(() => { store(x); render(); }) },
+    h("button", { type: "button", tabindex: -1, disabled: !!off(x), class: (i === i0 ? "on" : "") + (gapOf(x) ? " gap" : ""), title: gapOf(x) || null, onclick: () => act(() => { store(x); render(); }) },
       h("span", {}, show(name, x)), sub(x))));
   [...ticks.children].forEach((b, i) => b.style.setProperty("--i", i));
   const mark = (i) => [...ticks.children].forEach((b, k) => b.classList.toggle("on", k === i));
   fillRange(r);
-  r.addEventListener("input", () => { const x = vals[+r.value]; store(x); mark(+r.value); fillRange(r); r.setAttribute("aria-valuetext", show(name, x)); renderBar(); });
+  r.addEventListener("input", () => { if (off(vals[+r.value])) r.value = nearestOk(vals, +r.value, off); const x = vals[+r.value]; store(x); mark(+r.value); fillRange(r); r.setAttribute("aria-valuetext", show(name, x)); renderBar(); });
   r.addEventListener("change", () => act(() => render()));
   const box = h("div", { class: "steps" }, r, ticks);
   box.style.setProperty("--n", vals.length);
@@ -830,7 +893,7 @@ function fieldBits(name, v, src) {
   const bits = [], fr = scopeFr(), right = (x) => h("span", { class: "right" }, x);
   if (fr && name in fr.own.wanted) bits.push(ownMark(fr, () => delete fr.own.wanted[name]));
   else if (!fr && FR().length > 1) {
-    const by = plan().filter((it) => name in it.fr.own.wanted && it.pay !== "free" && name in it.set).map((it) => it.i + 1);
+    const by = plan().filter((it) => name in it.fr.own.wanted && name in it.set).map((it) => it.i + 1);
     if (by.length) bits.push(right(t("fr.differ", { list: fmtList(by) })));
   }
   if (!src) return bits;
@@ -963,14 +1026,14 @@ export function renderBar() {
   const nx = next($("#prompt").value), kind = m.kind;
   // One frame is its run's price; several are the server's sum of them.
   const P = plan(), paid = paidItems(P), one = P.length < 2, qs = one ? paid.map((it) => need(it) || priced(it)) : [];
-  const tot = one ? null : needTotal(paid), free = !paid.length;
-  const ready = one ? qs.every(Boolean) : free || !!tot, e = free || !ready ? null : one ? qs[0].estimate : tot.total;
-  const unknown = !free && (!e || e.kind === "unknown");
-  const text = free ? t("bar.free") : !ready ? "…" : unknown ? t("price.unknown") : priceText(e);
-  const val = free ? 0 : unknown ? 1e9 : e.usd;
+  const tot = one ? null : needTotal(paid);
+  const ready = one ? qs.every(Boolean) : !!tot, e = !ready ? null : one ? qs[0].estimate : tot.total;
+  const unknown = !e || e.kind === "unknown";
+  const text = !ready ? "…" : unknown ? t("price.unknown") : priceText(e);
+  const val = unknown ? 1e9 : e.usd;
   const el = $("#pnum");
   // A price in another currency keeps its dollars behind it, for a mouse, a finger and the keyboard alike.
-  hint(el, !free && !unknown && e.currency && e.currency !== "USD" ? usd(e.kind === "up_to" ? e.max_usd : e.usd) : "");
+  hint(el, !unknown && e.currency && e.currency !== "USD" ? usd(e.kind === "up_to" ? e.max_usd : e.usd) : "");
   const odo = $("#podo");
   if (odo.dataset.t !== text) roll(odo, text, lastVal == null ? 1 : val >= lastVal ? 1 : -1);
   // A price on its way is no price: a screen reader hears the next one, not "…" or the last model's.
@@ -980,14 +1043,14 @@ export function renderBar() {
   const cap = $("#pcap"), was = cap.textContent;
   let parts;
   if (nx.why) parts = [nx.why];
-  else if (free && P.every((it) => it.pay !== "free" || freePlan(it.m).unmetered)) parts = [t("bar.free_unmetered")];
-  else if (free) parts = [S.signed ? t("bar.free_left", { left: freeLeft(kind), limit: freeLimit(kind) }) : freePer(kind)];
   // Before a voice has its text, the bar's price is of a thousand characters, and says so;
   // an audio tool without a file is priced per minute.
   else if (kind === "speech" && textless(m, payOf(m)) && !going(m, payOf(m)).length) parts = [t("bar.per_min")];
   else if (kind === "speech" && !S.said && !textless(m, payOf(m))) parts = [t("bar.per_1k")];
   else if (unknown && ready) parts = [t("bar.unknown")];
   else if (e && e.discount && e.list_label) parts = [h("s", { class: "was" }, priceText({ ...e, label: e.list_label })), " ", h("b", { class: "off" }, "−" + fmtNum(Math.round(e.discount * 100)) + "%")];
+  // Signed out, the line says who pays: framy pays for no run.
+  else if (!S.signed) parts = [t("bar.own_key")];
   else parts = [""];
   cap.replaceChildren(...parts);
   if (was !== cap.textContent && !cap.getAnimations().length) anim(cap, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.s, delay: 120, fill: "backwards" });

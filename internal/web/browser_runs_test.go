@@ -76,8 +76,8 @@ const fakeSuggestion = `<style>
 const fakeOdd = `<div class="headline" style="display: flex; margin-right: 4px">odd</div><img src="data:," onerror="parent.__ran = true">` +
 	`<script>parent.__ran = true</script><form method="post" action="/auth/logout"><button>out</button></form><a class="bad" href="javascript:parent.__ran = true">bad</a>`
 
-// fakeRuns is the API of a signed-in person with a working OpenRouter key and
-// no free pictures left, whose jobs follow the prompt: "fail:<class>" fails
+// fakeRuns is the API of a signed-in person with a working OpenRouter key,
+// whose jobs follow the prompt: "fail:<class>" fails
 // with that class, "expired:<class>" passes the run's hour with it as the
 // last poll's, "retry" waits for a retry, "running" runs and never ends,
 // "poll" is read without the event stream, "done" makes a picture ("slow"
@@ -101,8 +101,7 @@ type fakeRuns struct {
 	gone      bool // signed out: a "stream:401" job was watched
 	expired   bool // the Mini App's launch data is refused, as an hour after Telegram signed it
 	trades    int  // how many times the launch data was traded for a token
-	// keyless: no key is connected, and a free picture is left by the meter,
-	// as when the bot took the last one since the page read it.
+	// keyless: no key is connected.
 	keyless bool
 	// openai: an OpenAI key is connected too, as a GIF of GPT Image needs.
 	openai bool
@@ -146,19 +145,14 @@ func (f *fakeRuns) mount(srv *Server) {
 			return
 		}
 		conns := []map[string]any{{"id": "c1", "provider": "openrouter", "last4": "abcd", "status": "ok"}}
-		images := map[string]any{"used": 5, "limit": 5, "left": 0, "window_seconds": 86400, "frees_at": time.Now().Add(3 * time.Hour).UTC()}
 		if keyless {
-			conns, images = []map[string]any{}, map[string]any{"used": 4, "limit": 5, "left": 1, "window_seconds": 86400}
+			conns = []map[string]any{}
 		}
 		if f.openai {
 			conns = append(conns, map[string]any{"id": "c2", "provider": "openai", "last4": "efgh", "status": "ok"})
 		}
 		writeTestJSON(w, http.StatusOK, map[string]any{
 			"user_id": 1, "name": "Ada", "language": lang, "currency": "USD", "deliver_to_telegram": !f.offDM, "connections": conns,
-			"free": map[string]any{
-				"images": images,
-				"videos": map[string]any{"used": 0, "limit": 1, "left": 1, "window_seconds": 604800},
-			},
 		})
 	})
 	srv.HandleFunc("POST /api/jobs", f.create)
@@ -309,18 +303,10 @@ func (f *fakeRuns) create(w http.ResponseWriter, r *http.Request) {
 		case "price_changed":
 			status = http.StatusConflict
 			body["estimate"] = map[string]any{"kind": "about", "usd": 0.5, "max_usd": 0.5, "currency": "USD", "label": "$0.500"}
-		case "free_closed":
-			status = http.StatusServiceUnavailable
-			body["until"] = time.Now().Add(15 * time.Minute).UTC()
-		case "free_limit":
-			status = http.StatusTooManyRequests
-			body["frees_at"] = time.Now().Add(50 * time.Hour).UTC()
-		case "key_in_prompt":
+		case "key_in_prompt", "connection_invalid":
 			body["provider"] = "openrouter"
-		case "not_free":
-			// A free run on the free model before 1 December 2026.
-			body["model"], body["model_name"] = "microsoft/mai-image-2.6-flash", "MAI-Image 2.6 Flash"
-			body["now"], body["now_name"] = "microsoft/mai-image-2.7-flash", "MAI-Image 2.7 Flash"
+		case "busy":
+			status = http.StatusTooManyRequests
 		}
 		writeTestJSON(w, status, body)
 		return
@@ -480,7 +466,7 @@ func (f *fakeRuns) batch(w http.ResponseWriter, r *http.Request) {
 		}
 		usd := 0.04 * float64(len(frames))
 		base := map[string]any{"kind": "image", "offer": fr.Offer, "model": strings.SplitN(fr.Offer, ":", 2)[1], "prompt": in.Prompt,
-			"settings": set, "free": fr.Pay == "free", "surface": "site", "batch": "b1", "frames": frames,
+			"settings": set, "free": false, "surface": "site", "batch": "b1", "frames": frames,
 			"estimate": map[string]any{"kind": "about", "usd": usd, "max_usd": usd, "currency": "USD", "label": fmt.Sprintf("$%.3f", usd)}}
 		at := func(status string, more map[string]any) map[string]any {
 			m := map[string]any{"status": status}
@@ -792,10 +778,10 @@ func TestBrowserRuns(t *testing.T) {
 
 	// Refusals before any job: what happened and what helps.
 	for code, w := range map[string][2]string{
-		"price_changed":   {"The price went up", "Create for ≈ $0.500"},
-		"free_closed":     {"Free runs paused", "On your OpenRouter key"},
-		"wrong_inputs":    {"The files do not fit", "Edit the prompt"},
-		"unknown_setting": {"Not sent", "Edit the prompt"},
+		"price_changed":      {"The price went up", "Create for ≈ $0.500"},
+		"connection_invalid": {"Needs a key", "Replace the OpenRouter key"},
+		"wrong_inputs":       {"The files do not fit", "Edit the prompt"},
+		"unknown_setting":    {"Not sent", "Edit the prompt"},
 		// A key pasted into the prompt: its settings, where it belongs.
 		"key_in_prompt": {"A key in the prompt", "Replace the OpenRouter key"},
 	} {
@@ -804,18 +790,6 @@ func TestBrowserRuns(t *testing.T) {
 		if s["label"] != w[0] || len(acts) == 0 || acts[0] != w[1] || strings.Contains(s["text"].(string), fakeMessage) || s["dots"] != true {
 			t.Errorf("refusal %s: %v", code, s)
 		}
-	}
-	// The free limit names the day and the time the next free run comes, in
-	// the browser's time zone, not how long until it.
-	s = js[map[string]any](t, ctx, pageHelpers+runHelpers+`return await press("refuse:free_limit", (s) => s.failed);`)
-	if !regexp.MustCompile(`^The free images are used up\. The next free one: [A-Z][a-z]+ \d{1,2}\D+\d{1,2}:\d\d`).MatchString(fmt.Sprint(s["why"])) {
-		t.Errorf("refusal free_limit: %v", s)
-	}
-	// A page opened before the free model changed asks for a free run on the
-	// one before: the refusal says which model is free now (#64).
-	s = js[map[string]any](t, ctx, pageHelpers+runHelpers+`return await press("refuse:not_free", (s) => s.failed);`)
-	if s["label"] != "Not free" || s["why"] != "MAI-Image 2.6 Flash is no longer free: the free model is now MAI-Image 2.7 Flash. Pick it or use a key." {
-		t.Errorf("refusal not_free: %v", s)
 	}
 
 	// Polling instead of the stream still brings the result, and says it
@@ -904,32 +878,27 @@ func TestBrowserVideoWaitSaysLeave(t *testing.T) {
 	}
 }
 
-// TestBrowserRunsNoKey checks the way on for a person with no key when the
-// free run is refused after all: where a person with a key gets the run on
-// it, the card connects OpenRouter, and so does the button while the free
-// runs are paused, with when they are back under the price.
+// TestBrowserRunsNoKey checks the way on for a person with no key: framy
+// pays for no run, so Create connects OpenRouter, the key most models run
+// on, and opens the settings at it.
 func TestBrowserRunsNoKey(t *testing.T) {
 	runs := &fakeRuns{keyless: true}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
-	s := js[map[string]any](t, ctx, pageHelpers+runHelpers+`return await press("refuse:free_limit", (s) => s.failed);`)
-	if !strings.HasPrefix(fmt.Sprint(s["acts"]), "[Connect OpenRouter Edit the prompt") {
-		t.Errorf("free limit with no key: %v", s)
-	}
-	s = js[map[string]any](t, ctx, pageHelpers+runHelpers+`
-	const s = await press("refuse:free_closed", (s) => s.failed);
+	s := js[map[string]any](t, ctx, pageHelpers+`
+	const p = document.querySelector("#prompt");
+	p.value = "a fox";
+	p.dispatchEvent(new Event("input"));
 	const go = document.querySelector("#go");
 	for (let i = 0; i < 30 && !/Connect/.test(go.textContent); i++) await wait(100);
-	s.go = [go.firstChild.nextSibling.textContent, go.disabled];
-	s.cap = document.querySelector("#pcap").textContent;
-	[...document.querySelectorAll("#stage .jacts > button")].find((b) => b.textContent.trim() === "Connect OpenRouter")?.click();
+	const s = { go: [go.firstChild.nextSibling.textContent, go.disabled] };
+	go.click();
 	for (let i = 0; i < 30 && document.querySelector("#prefs").hidden; i++) await wait(100);
 	await wait(400);
 	s.focus = document.activeElement.closest('[data-p="openrouter"]') ? document.activeElement.textContent.trim() : "";
 	return s;`)
-	if s["label"] != "Free runs paused" || !strings.HasPrefix(fmt.Sprint(s["acts"]), "[Connect OpenRouter Edit the prompt") || fmt.Sprint(s["go"]) != "[Connect OpenRouter false]" ||
-		!regexp.MustCompile(`^Free again at \d{1,2}:\d\d [AP]M$`).MatchString(fmt.Sprint(s["cap"])) || s["focus"] != "Connect" {
-		t.Errorf("free paused with no key: %v", s)
+	if fmt.Sprint(s["go"]) != "[Connect OpenRouter false]" || s["focus"] != "Connect" {
+		t.Errorf("no key: %v", s)
 	}
 	noErrors(t, ctx)
 }
@@ -1155,7 +1124,7 @@ func TestBrowserRunFrameSize(t *testing.T) {
 		s := js[map[string]any](t, ctx, pageHelpers+runHelpers+`
 	const out = {};
 	for (const [k, p, until] of [["running", "running", (s) => s.label === "Making it"], ["retry", "retry", (s) => /again/.test(s.label)], ["done", "done", (s) => s.done],
-	  ["faces", "faces", (s) => s.failed], ["money", "fail:money", (s) => s.failed], ["limit", "refuse:free_limit", (s) => s.failed]]) {
+	  ["faces", "faces", (s) => s.failed], ["money", "fail:money", (s) => s.failed], ["key", "refuse:connection_invalid", (s) => s.failed]]) {
 	  const s = await press(p, until);
 	  await wait(700);
 	  scrollTo(0, 0); await wait(50);
@@ -1187,7 +1156,7 @@ func TestBrowserRunFrameSize(t *testing.T) {
 			}
 		}
 		if size[0] == 1440 {
-			for _, k := range []string{"faces", "money", "limit"} {
+			for _, k := range []string{"faces", "money", "key"} {
 				if x := s[k].(map[string]any); x["h"] != base["h"] {
 					t.Errorf("%s on a computer: the frame shrank to %v from %v with room to spare", k, x["h"], base["h"])
 				}
@@ -1379,9 +1348,7 @@ func TestBrowserMeFails(t *testing.T) {
 				return
 			}
 			writeTestJSON(w, http.StatusOK, map[string]any{"user_id": 1, "name": "Ada", "language": "en", "currency": "USD",
-				"connections": []map[string]any{}, "free": map[string]any{
-					"images": map[string]any{"used": 0, "limit": 5, "left": 5, "window_seconds": 86400},
-					"videos": map[string]any{"used": 0, "limit": 1, "left": 1, "window_seconds": 604800}}})
+				"connections": []map[string]any{{"id": "c1", "provider": "openrouter", "last4": "abcd", "status": "ok"}}})
 		})
 	})
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -1394,7 +1361,7 @@ func TestBrowserMeFails(t *testing.T) {
 	if got["signin"] != false || got["me"] != false || got["go"] != "Offline" || got["on"] != false || !strings.HasPrefix(got["toast"].(string), "No connection to framy") {
 		t.Errorf("while framy cannot say who is here: %v", got)
 	}
-	if got["after"] != true || got["cap"] != "Free left: 5 of 5" || !strings.HasPrefix(got["goAfter"].(string), "Create") {
+	if got["after"] != true || got["cap"] != "" || !strings.HasPrefix(got["goAfter"].(string), "Create") {
 		t.Errorf("once framy answers: %v", got)
 	}
 	noErrors(t, ctx)
@@ -1787,7 +1754,7 @@ func TestBrowserVideoSettings(t *testing.T) {
 	const fast = (on) => { const b = document.querySelector("#how [data-k='h-f-fast'] button"); if (b.textContent.startsWith("On") !== on) b.click(); };
 	document.querySelectorAll("#kind > button")[1].click();
 	await wait(700);
-	await pick("Seedance", "2.0 Mini");
+	await pick("Seedance", "2.5 Flash");
 	const seedance = rows();
 	// A photo attached: the one hint under the files says the model takes no real people.
 	const cv = document.createElement("canvas"); cv.width = 64; cv.height = 36;
@@ -1826,7 +1793,7 @@ func TestBrowserVideoSettings(t *testing.T) {
 	}
 	seedance, _ := s["seedance"].([]any)
 	if count(seedance, "Ratio") != 1 || count(seedance, "Resolution") != 1 {
-		t.Errorf("Seedance 2.0 Mini: rows %v, want one Ratio and one Resolution", seedance)
+		t.Errorf("Seedance 2.5 Flash: rows %v, want one Ratio and one Resolution", seedance)
 	}
 	sent, _ := s["sent"].([]any)
 	if len(sent) != 3 {
@@ -1837,7 +1804,7 @@ func TestBrowserVideoSettings(t *testing.T) {
 		set, _ := b["settings"].(map[string]any)
 		return b["offer"].(string), set
 	}
-	if offer, set := body(0); offer != "openrouter:bytedance/seedance-2.0-mini" || set["size"] != nil || set["aspect_ratio"] == nil || set["resolution"] == nil {
+	if offer, set := body(0); offer != "openrouter:bytedance/seedance-2.5-flash" || set["size"] != nil || set["aspect_ratio"] == nil || set["resolution"] == nil {
 		t.Errorf("Seedance run: %s %v", offer, set)
 	}
 	if wan, _ := s["wan"].([]any); count(wan, "Fast mode") != 1 {
@@ -1963,7 +1930,7 @@ func TestBrowserRunSound(t *testing.T) {
 	q.dispatchEvent(new Event("input", { bubbles: true }));
 	await wait(800);
 	const row = document.querySelector("#pkrows .frow");
-	([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === "2.0 Mini") || row.querySelector(".fhit")).click();
+	([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === "2.5 Flash") || row.querySelector(".fhit")).click();
 	await wait(900);
 	const s = await press("fail:sound", (s) => s.failed);
 	[...document.querySelectorAll("#stage .jacts button")].find((b) => b.textContent.trim() === "Try without sound")?.click();
@@ -1975,7 +1942,7 @@ func TestBrowserRunSound(t *testing.T) {
 		!strings.HasPrefix(acts, "[Try without sound Edit the prompt") || !strings.HasSuffix(s["line"].(string), " · $0") {
 		t.Errorf("sound: %v", s)
 	}
-	if fmt.Sprint(s["sound"]) != "[true false]" || fmt.Sprint(s["offers"]) != "[openrouter:bytedance/seedance-2.0-mini openrouter:bytedance/seedance-2.0-mini]" {
+	if fmt.Sprint(s["sound"]) != "[true false]" || fmt.Sprint(s["offers"]) != "[openrouter:bytedance/seedance-2.5-flash openrouter:bytedance/seedance-2.5-flash]" {
 		t.Errorf("without sound: sent %v %v", s["sound"], s["offers"])
 	}
 	noErrors(t, ctx)
@@ -2032,7 +1999,7 @@ func TestBrowserUploadsGoAgain(t *testing.T) {
 	const inp = document.querySelector("#file"); inp.files = dt.files; inp.dispatchEvent(new Event("change", { bubbles: true }));
 	await wait(800);
 	// A refused press keeps the photo framy took: 500.
-	await press("refuse:free_limit", (s) => s.failed);
+	await press("refuse:connection_invalid", (s) => s.failed);
 	await settled();
 	// An hour later framy swept it, and the next price says so: the composer prices the photo as the browser read it, and Create stays.
 	gone.add(500);
@@ -2057,7 +2024,7 @@ func TestBrowserUploadsGoAgain(t *testing.T) {
 	await wait(800);
 	await settled();
 	out.photos = document.querySelectorAll("#files .thumb").length;
-	await press("refuse:free_limit", (s) => s.failed);
+	await press("refuse:connection_invalid", (s) => s.failed);
 	await settled();
 	Date.now = () => now0() + 51 * 60e3;
 	try { await press("done", (s) => s.done); } finally { Date.now = now0; }
@@ -2204,9 +2171,9 @@ func TestBrowserJoined(t *testing.T) {
 }
 
 // TestBrowserPriceBeforeCreate checks that a run on a key starts at the price
-// the bar shows, never before the bar shows one: the price beside a choice
-// stands for the run at once, Create waits while a price is on its way, and a
-// price that did not come is asked again by itself.
+// the bar shows, never before the bar shows one: Create sends the bar's
+// price, waits while a price is on its way, and a price that did not come is
+// asked again by itself.
 func TestBrowserPriceBeforeCreate(t *testing.T) {
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
@@ -2232,18 +2199,13 @@ func TestBrowserPriceBeforeCreate(t *testing.T) {
 	const usdOf = (x) => +String(x).replace(/[^\d.]/g, "");
 	const out = {};
 	await until(() => !document.querySelector("#composer .q.wait") && !go().disabled);
-	// On the free allowance, the key's tile shows its price: picked, it is the bar's at once.
-	const keyTile = document.querySelector('#how [data-seg="pay"] [data-v="openrouter"]');
-	const tilePrice = keyTile.querySelector(".usd")?.textContent || "";
+	// Create sends the price the bar shows.
 	const p = document.querySelector("#prompt");
 	p.value = "done"; p.dispatchEvent(new Event("input"));
-	holdQuotes();
-	keyTile.click();
-	await wait(200);
-	out.twin = [bar() === tilePrice, go().disabled];
+	await until(() => !go().disabled && !/…/.test(bar()));
+	const first = bar();
 	await press("done", (s) => s.done);
-	out.twinSent = [sent.length, usdOf(tilePrice) === sent[0]?.shown_usd];
-	release();
+	out.firstSent = [sent.length, Math.abs(usdOf(first) - sent[0]?.shown_usd) < 0.0011];
 	await until(() => !document.querySelector("#composer .q.wait"));
 	// A ratio no price was asked for: Create waits for it, and Ctrl+Enter too.
 	const tried = new Set([document.querySelector("#how .ratios .rt[aria-checked=true]")?.dataset.v]);
@@ -2277,51 +2239,8 @@ func TestBrowserPriceBeforeCreate(t *testing.T) {
 	out.retried = [!go().disabled, quotes - q0 >= 2, Date.now() - t0 < 4000];
 	return out;`)
 	want := map[string]string{
-		"twin": "[true false]", "twinSent": "[1 true]", "waiting": "[… true 1]", "after": "true",
+		"firstSent": "[1 true]", "waiting": "[… true 1]", "after": "true",
 		"failed": "[… true]", "retried": "[true true true]",
-	}
-	for k, w := range want {
-		if got := fmt.Sprint(s[k]); got != w {
-			t.Errorf("%s = %s, want %s", k, got, w)
-		}
-	}
-	noErrors(t, ctx)
-}
-
-// TestBrowserByKey checks the way out of a free run the allowance refused:
-// the run comes back to the composer on the person's key with its price on
-// the bar and waits for Create, which sends that price.
-func TestBrowserByKey(t *testing.T) {
-	runs := &fakeRuns{}
-	ts := fakeSite(t, runs.mount)
-	ctx := browser(t, ts.URL, 1440, 900, false)
-	s := js[map[string]any](t, ctx, pageHelpers+runHelpers+`
-	const until = async (fn, ms = 4000) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await wait(50); } return !!fn(); };
-	const sent = [], fetch0 = window.fetch;
-	window.fetch = (u, o) => { if (String(u).endsWith("/api/jobs") && o?.method === "POST") sent.push(JSON.parse(o.body)); return fetch0(u, o); };
-	const go = () => document.querySelector("#go");
-	// A video goes free while the week's one is left, as it is here.
-	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
-	const pay = () => document.querySelector('#how [data-seg="pay"] [aria-checked="true"]')?.dataset.v;
-	const was = pay();
-	const s = await press("refuse:free_closed", (s) => s.failed);
-	[...document.querySelectorAll("#stage .jacts > button")].find((b) => b.textContent.trim() === "On your OpenRouter key").click();
-	await wait(600);
-	const out = { was, first: s.acts[0], sent: sent.map((b) => b.pay).join(","), back: !document.querySelector("#stage .jwhy"),
-	  key: pay(), focus: document.activeElement === go(),
-	  prompt: document.querySelector("#prompt").value };
-	await until(() => !go().disabled && !/…/.test(document.querySelector("#podo").dataset.t));
-	const bar = document.querySelector("#podo").dataset.t;
-	const p = document.querySelector("#prompt");
-	p.value = "done"; p.dispatchEvent(new Event("input"));
-	go().click();
-	await until(() => sent.length === 2);
-	out.then = [sent[1]?.pay, Math.abs(+bar.replace(/[^\d.]/g, "") - sent[1]?.shown_usd) < 0.0011];
-	return out;`)
-	want := map[string]string{
-		"was": "free", "first": "On your OpenRouter key", "sent": "free", "back": "true", "key": "openrouter", "focus": "true",
-		"prompt": "refuse:free_closed", "then": "[key true]",
 	}
 	for k, w := range want {
 		if got := fmt.Sprint(s[k]); got != w {
@@ -2483,10 +2402,6 @@ func TestBrowserDraftAcrossSignIn(t *testing.T) {
 				"user_id": 1, "name": "Ada", "language": "en", "currency": "USD",
 				"default_models": map[string]any{"image": "google/gemini-nano-banana-2.1"},
 				"connections":    []map[string]any{{"id": "c1", "provider": "openrouter", "last4": "abcd", "status": "ok"}},
-				"free": map[string]any{
-					"images": map[string]any{"used": 0, "limit": 5, "left": 5, "window_seconds": 86400},
-					"videos": map[string]any{"used": 0, "limit": 1, "left": 1, "window_seconds": 604800},
-				},
 			})
 		})
 		// Telegram's page, signed in at once.
@@ -2514,7 +2429,7 @@ func TestBrowserDraftAcrossSignIn(t *testing.T) {
 	q.value = "Seedance"; q.dispatchEvent(new Event("input", { bubbles: true }));
 	await wait(800);
 	const row = document.querySelector("#pkrows .frow");
-	([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === "2.0 Mini") || row.querySelector(".fhit")).click();
+	([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === "2.5 Flash") || row.querySelector(".fhit")).click();
 	await wait(900);
 	[...document.querySelectorAll("#how .ratios .rt")].find((b) => b.getAttribute("aria-checked") !== "true" && !b.classList.contains("more") && !b.disabled).click();
 	await wait(500);
@@ -2650,7 +2565,7 @@ func TestBrowserVideoMotion(t *testing.T) {
 	const until = async (fn, ms = 4000) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await wait(50); } return !!fn(); };
 	document.querySelectorAll("#kind > button")[1].click();
 	await wait(700);
-	// On the key: the free video of the week is one, and a press here has two.
+	// On the OpenRouter key, the one connected.
 	[...document.querySelectorAll("#how [data-seg=pay] > button")].find((b) => /OpenRouter/.test(b.textContent))?.click();
 	await until(() => !document.querySelector("#composer .q.wait") && !document.querySelector("#go").disabled);
 	await press("done:loop", () => document.querySelector("#stage .player video"));

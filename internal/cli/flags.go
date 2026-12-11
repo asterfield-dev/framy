@@ -82,7 +82,7 @@ func (x *Exec) IsSet(name string) bool {
 }
 
 // strayBoolValue finds a flag that is true or false followed by a word
-// that is one: "--free false", which the flag package reads as --free and
+// that is one: "--sound false", which the flag package reads as --sound and
 // an argument "false". Arguments after -- are the command's own.
 func strayBoolValue(fs *flag.FlagSet, args []string) (name, value string, ok bool) {
 	for i, a := range args {
@@ -110,7 +110,7 @@ func strayBoolValue(fs *flag.FlagSet, args []string) (name, value string, ok boo
 	return "", "", false
 }
 
-// strayBoolError is the usage error of "--free false": it names the
+// strayBoolError is the usage error of "--sound false": it names the
 // flag and how to write it.
 func strayBoolError(name, value string) *Failure {
 	f := usageError("--%s takes its value after =: write --%s=%s, or --%s alone for true", name, name, value, name)

@@ -24,7 +24,6 @@ import (
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
@@ -316,7 +315,7 @@ func (q *fakeQueue) EnqueueBatch(_ context.Context, ns []jobs.New) ([]int64, boo
 func (q *fakeQueue) make(n jobs.New) int64 {
 	q.next++
 	s := q.state
-	s.ID, s.Status, s.Kind, s.Offer, s.Free = 100+q.next, jobs.Queued, n.Offer.Kind, n.Offer.ID, n.Free
+	s.ID, s.Status, s.Kind, s.Offer = 100+q.next, jobs.Queued, n.Offer.Kind, n.Offer.ID
 	s.Prompt, s.Settings, s.Batch, s.BatchFrames = n.Prompt, n.Settings, n.Batch, n.BatchFrames
 	if n.Estimate != nil {
 		s.EstimateUSD = &n.Estimate.USD
@@ -691,42 +690,6 @@ func (f *fakeFiles) Usage(context.Context, int64) (storage.Usage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.usage, nil
-}
-
-// fakeAllowance is the free allowance: Usage answers usage, and Check
-// answers check after noting what it was asked.
-type fakeAllowance struct {
-	mu       sync.Mutex
-	usage    free.Usage
-	usageErr error
-	check    error
-	asked    []jobs.Admission
-}
-
-func (f *fakeAllowance) Usage(context.Context, int64) (free.Usage, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.usage, f.usageErr
-}
-
-func (f *fakeAllowance) Check(_ context.Context, a jobs.Admission) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.asked = append(f.asked, a)
-	return f.check
-}
-
-// withAllowance gives the rig a free allowance.
-func withAllowance(a *fakeAllowance) func(*rigOptions) {
-	return func(o *rigOptions) {
-		prev := o.cfg
-		o.cfg = func(c *Config) {
-			if prev != nil {
-				prev(c)
-			}
-			c.Allowance = a
-		}
-	}
 }
 
 // fakeLinks links every file; a named one's download link carries its name,

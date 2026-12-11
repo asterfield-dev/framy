@@ -249,7 +249,7 @@ func TestTheKeyIsKeptOnlyWhileTheOutcomeIsUnknown(t *testing.T) {
 	h.f.answerStart(http.StatusServiceUnavailable)
 	h.run("start", "a dog")
 	h.f.answerStart(http.StatusPaymentRequired)
-	h.run("start", "a dog").failed(t, agentapi.ExitMoney, agentapi.ErrFreeLimit)
+	h.run("start", "a dog").failed(t, agentapi.ExitMoney, agentapi.ErrNoPayer)
 	kept(0)
 	h.f.answerStart(0)
 	h.run("start", "a dog")

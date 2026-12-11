@@ -4,6 +4,7 @@
   "kind": "video",
   "name": "FLUX Video Upscale",
   "maker": "Black Forest Labs",
+  "note": "Raises the resolution of a clip of yours of up to 20 s",
   "price": {
     "kind": "about",
     "usd": 0.769042969,
@@ -14,7 +15,6 @@
       "source": 1
     }
   },
-  "free": false,
   "card_version": "5d0e493bfb16a2fd",
   "description": "FLUX Video Upscale is a video upscaling model from Black Forest Labs.",
   "pay": [

@@ -613,7 +613,7 @@ func TestBrowserDevices(t *testing.T) {
 				!strings.Contains(sess, "btns:[End] id:"+sessAgent) || !strings.Contains(sess, "title:Claude Code on MacBook-Pro") ||
 				!strings.Contains(sess, "btns:[End] id:"+sessOther) || !strings.Contains(sess, "title:iPhone") ||
 				strings.Index(sess, sessHere) > strings.Index(sess, sessAgent) || strings.Index(sess, sessAgent) > strings.Index(sess, sessOther) ||
-				fmt.Sprint(s["groups"]) != "[Model keys Free Default models Telegram Currency Language Devices and agents Account]" ||
+				fmt.Sprint(s["groups"]) != "[Model keys Default models Telegram Currency Language Devices and agents Account]" ||
 				fmt.Sprint(s["account"]) != "[Sign out everywhere]" || s["wide"].(float64) != 0 ||
 				fmt.Sprint(s["label"]) != "[<nil> End Claude Code on MacBook-Pro End iPhone]" {
 				t.Errorf("the list: %v", s)

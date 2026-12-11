@@ -54,7 +54,7 @@ export const warmFormats = () => { fmtNum(1); fmtNum(1.5, { maximumFractionDigit
 export const fmtSecs = (s) => t("unit.s", { n: fmtNum(+s || 0, { maximumFractionDigits: 1 }) });
 // "14:30".
 export const fmtTime = (ms) => (fill ? fill.time(ms) : new Date(ms).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" }));
-// "14:30" today, "5 November, 14:30" on another day, in the browser's time zone: when a free run frees up.
+// "14:30" today, "5 November, 14:30" on another day, in the browser's time zone.
 export function fmtAt(ms) {
   const today = new Date(ms).toDateString() === new Date().toDateString();
   if (fill) return today ? fill.time(ms) : fill.at(ms);

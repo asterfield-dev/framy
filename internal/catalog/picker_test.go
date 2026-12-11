@@ -67,6 +67,11 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		// tiers (owner, 10 December 2026).
 		"google/gemini-3-pro-image":          "google/gemini-nano-banana-3",
 		"google/gemini-3.1-flash-lite-image": "google/gemini-nano-banana-3",
+		"x-ai/grok-imagine-video":            "x-ai/grok-imagine-video-1.5",
+		// Seedance 2.0 and 2.0 Fast (owner, 10 December 2026).
+		"bytedance/seedance-2.0":      "bytedance/seedance-2.5",
+		"bytedance/seedance-2.0-fast": "bytedance/seedance-2.5-flash",
+		"bytedance/seedance-2.0-mini": "bytedance/seedance-2.5-flash",
 	} {
 		if got := family(id).OutdatedBy; got != by {
 			t.Errorf("%s outdated by %q, want %s", id, got, by)
@@ -84,8 +89,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 	// too.
 	for _, id := range []string{
 		"black-forest-labs/flux.2-pro",
-		"recraft/recraft-v4-styles", "bytedance/seedance-2.0", "qwen/qwen-image-2.1-pro",
-		"x-ai/grok-imagine-video", "bytedance/seedance-2.0-fast", "bytedance/seedance-2.0-mini",
+		"recraft/recraft-v4-styles", "qwen/qwen-image-2.1-pro",
 	} {
 		if by := family(id).OutdatedBy; by != "" {
 			t.Errorf("%s is outdated by %s", id, by)
@@ -108,26 +112,6 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 			t.Errorf("%s opens on %v, want %s", fam, defaults, want)
 		}
 	}
-	// A tool of a family comes after its versions, outdates none of them,
-	// is outdated by none, and the row never opens on it.
-	if got, want := row("hailuo"), []string{
-		"minimax/hailuo-3-max", "minimax/hailuo-3", "minimax/hailuo-3-max-turbo", "minimax/hailuo-2.3",
-		"minimax/hailuo-3-max-camera", "minimax/hailuo-3-max-extend", "minimax/hailuo-3-max-relight",
-	}; !slices.Equal(got, want) {
-		t.Errorf("Hailuo row = %v", got)
-	}
-	for _, id := range []string{
-		"minimax/hailuo-3-max-camera", "minimax/hailuo-3-max-extend", "x-ai/grok-imagine-video-edit",
-		"google/gemini-nano-banana-3-upscale", "google/gemini-nano-banana-3-svg",
-	} {
-		if f := family(id); f.Mode == "" || f.OutdatedBy != "" || f.Default {
-			t.Errorf("%s = %+v; a current tool the row does not open on", id, f)
-		}
-	}
-	if f := family("minimax/hailuo-3-max"); !f.Default || f.OutdatedBy != "" {
-		t.Errorf("Hailuo H3 Max = %+v; the row opens on it", f)
-	}
-
 	if f := family("recraft/recraft-v4.1-pro-vector"); f.Name != "Recraft" || f.Line != "base" || f.Format != "vector" || f.Label != "V4.1 Pro Vector" {
 		t.Errorf("Recraft V4.1 Pro Vector = %+v", f)
 	}
@@ -162,7 +146,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 	want := map[string][]string{
 		ForImage:      {"microsoft/mai-image-2.7-flash", "google/gemini-nano-banana-3", "openai/gpt-image-2.6-flare"},
 		ForManyPhotos: {"black-forest-labs/flux-3-image-klein", "google/gemini-nano-banana-3", "openai/gpt-image-2.6-flare"},
-		ForVideo:      {"heygen/heygen-video-1", "bytedance/seedance-2.0-mini", "alibaba/wan-3.0"},
+		ForVideo:      {"black-forest-labs/flux-3-1-video", "bytedance/seedance-2.5-flash", "alibaba/happywan"},
 		ForVideoEdit:  {"black-forest-labs/flux-video-edit", "runway/aleph-2", "bytedance/seedance-2.5"},
 		ForSpeech:     {"fish-audio/s3-pro", "google/gemini-3.8-flash-tts", "elevenlabs/eleven-v4"},
 	}
@@ -275,6 +259,36 @@ func TestThePickerKeepsOnlyTheNewestOfANewestOnlyFamily(t *testing.T) {
 	}
 }
 
+// A maker's tool sits in its model's row after the models, and only a newer
+// tool of the same name outdates it.
+func TestThePickerPutsAToolInItsModelsRow(t *testing.T) {
+	model := func(id, gen, tool string) Model {
+		return Model{ID: id, Kind: Video, Offers: []Offer{{ID: "openrouter:" + id}},
+			Traits: Traits{Family: &Family{ID: "x", Gen: gen, Tier: PlainTier, Label: gen, Tool: tool}}}
+	}
+	models := []Model{
+		model("a/x-edit-1", "1", "edit"),
+		model("a/x-upscale-1", "1", "upscale"),
+		model("a/x-3", "3", ""),
+		model("a/x-2", "2", ""),
+		model("a/x-edit-2", "2", "edit"),
+	}
+	o := Overlay{Families: map[string]FamilyInfo{"x": {Name: "X", NewestOnly: true}}, Tiers: []string{PlainTier}}
+	arrange(models, o, nil, func(string, ...any) {})
+	for i, want := range []struct {
+		by   string
+		rank int
+	}{{"a/x-edit-2", 3}, {"", 4}, {"", 0}, {"a/x-3", 1}, {"", 2}} {
+		f := models[i].Traits.Family
+		if f.OutdatedBy != want.by || f.Rank != want.rank {
+			t.Errorf("%s outdated by %q at %d, want %q at %d", models[i].ID, f.OutdatedBy, f.Rank, want.by, want.rank)
+		}
+	}
+	if !models[2].Traits.Family.Default {
+		t.Error("the row does not open on its newest model")
+	}
+}
+
 // A note is keyed by its model's id, so a typo would lose it without a word.
 func TestEveryNoteNamesAModel(t *testing.T) {
 	models := embeddedFiles(t).Overlay.Models
@@ -292,8 +306,7 @@ func TestEveryNoteNamesAModel(t *testing.T) {
 // current variant of a row has one, and an outdated variant, which shows what
 // replaced it, a model alone in its family and a hidden one have none: that
 // would be a line in 16 languages nobody reads. The site shows no voice
-// yet, so the voices' notes come with their picker (#116). A tool of a
-// family (mode) is named by what it does, and needs none.
+// yet, so the voices' notes come with their picker (#116).
 func TestEveryVariantInARowHasANote(t *testing.T) {
 	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
 	inRow := func(m Model) bool {
@@ -306,7 +319,7 @@ func TestEveryVariantInARowHasANote(t *testing.T) {
 		}
 	}
 	for _, m := range snap.Models {
-		read := inRow(m) && m.Traits.Family.Mode == "" && m.Traits.Family.OutdatedBy == "" && size[m.Traits.Family.ID] > 1
+		read := inRow(m) && m.Traits.Family.OutdatedBy == "" && size[m.Traits.Family.ID] > 1
 		switch has := i18n.Has("note." + m.ID); {
 		case read && !has:
 			t.Errorf("%s has no note, and its row %s shows one beside it", m.ID, m.Traits.Family.ID)

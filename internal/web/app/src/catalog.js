@@ -1,11 +1,11 @@
 // The catalog as the composer sees it: GET /api/catalog grouped into
-// families, the free plans by offer, what each model takes, and the settings
+// families, what each model takes, and the settings
 // a person can change. Prices are not here: they come from POST /api/quote.
 import { h, ic } from "./dom.js";
 import { t, has, fmtNum, fmtIsoDay, lang } from "./i18n.js";
 import LOGOS from "assets:logos";
 
-export const C = { models: [], byId: {}, FAM: [], famOf: {}, varOf: {}, plans: {}, free: {}, recommend: {}, src: null, flows: false };
+export const C = { models: [], byId: {}, FAM: [], famOf: {}, varOf: {}, recommend: {}, src: null, flows: false };
 
 // The providers as people see them, the same names the bot and the chat use
 // (catalog.ProviderName): Google's is AI Studio, where its key is made.
@@ -33,13 +33,14 @@ export function gateFlows(open) {
 export function loadCatalog(cat) {
   C.src = cat;
   const models = (cat.models || []).map((m) => gated(m, C.flows)).filter(Boolean);
-  Object.assign(C, { models, byId: {}, FAM: [], famOf: {}, varOf: {}, plans: {}, free: cat.free || {}, recommend: cat.recommend || {}, gifSheet: cat.gif_sheet || null });
+  Object.assign(C, { models, byId: {}, FAM: [], famOf: {}, varOf: {}, recommend: cat.recommend || {}, gifSheet: cat.gif_sheet || null });
   for (const m of models) C.byId[m.id] = m;
-  for (const p of cat.free?.plans || []) C.plans[p.offer] = p;
   const byKey = {};
   models.forEach((m, i) => {
     // A fast mode of a model is a switch in that model's settings, not a variant of its own.
     if (m.fast_of && C.byId[m.fast_of]) return;
+    // So is an edit or an extend of a clip: the model runs it when a clip to work on is attached (clipRun).
+    if ((m.edit_of && C.byId[m.edit_of]) || (m.extend_of && C.byId[m.extend_of])) return;
     const fm = m.family || {}, key = fm.id || m.id;
     let f = byKey[key];
     if (!f) { f = byKey[key] = { key, name: fm.name || m.name, axes: !!fm.line, order: i, vars: [] }; C.FAM.push(f); }
@@ -47,7 +48,7 @@ export function loadCatalog(cat) {
     // is in the language the server guessed for the request, which can be another.
     f.vars.push({ id: m.id, m, gen: fm.gen || "", tier: fm.tier || "", label: fm.label || m.name,
       get note() { return has("note." + m.id) ? t("note." + m.id) : m.note || ""; },
-      line: fm.line || "", fmt: fm.format || "", mode: fm.mode || "", rank: fm.rank ?? 0, outBy: fm.outdated_by, isDef: !!fm.default });
+      line: fm.line || "", fmt: fm.format || "", tool: fm.tool || "", rank: fm.rank ?? 0, outBy: fm.outdated_by, isDef: !!fm.default });
   });
   C.FAM.forEach((f, i) => {
     f.idx = i;
@@ -55,21 +56,18 @@ export function loadCatalog(cat) {
     f.vars.sort((a, b) => a.rank - b.rank);
     for (const v of f.vars) { C.famOf[v.id] = f; C.varOf[v.id] = v; }
     for (const v of f.vars) v.by = v.outBy && C.varOf[v.outBy] ? C.varOf[v.outBy] : undefined;
-    // A tool of the family (camera control, extension, upscale) is not a version of it:
-    // the row shows its tools apart, and never opens on one.
-    const base = f.vars.filter((v) => !v.mode);
-    f.tools = f.vars.filter((v) => v.mode && !v.by);
-    f.cur = base.filter((v) => !v.by);
+    f.cur = f.vars.filter((v) => !v.by);
     f.old = f.vars.filter((v) => v.by);
-    if (!f.cur.length) { f.cur = base.length ? base : f.vars; f.old = f.old.filter((v) => !f.cur.includes(v)); if (!base.length) f.tools = []; }
+    if (!f.cur.length) { f.cur = f.vars; f.old = []; }
     f.maker = f.vars[0].m.maker;
     f.kind = f.vars[0].m.kind;
     f.def = f.cur.find((v) => v.isDef) || f.cur[0];
-    f.title = f.cur.length > 1 || f.old.length || f.tools.length ? f.name : f.vars[0].m.name;
+    f.title = f.cur.length > 1 || f.old.length ? f.name : f.vars[0].m.name;
   });
 }
 
-export const vname = (m) => { const f = C.famOf[m.id]; return f && f.vars.length > 1 ? `${f.name} ${C.varOf[m.id].label}` : m.name; };
+// A label that begins the model's own name is that name (Veo 3.1 in the Gemini Omni row).
+export const vname = (m) => { const f = C.famOf[m.id], l = f && C.varOf[m.id].label; return f && f.vars.length > 1 && !m.name.startsWith(l) ? `${f.name} ${l}` : m.name; };
 export const famText = (f) => (f.name + " " + f.maker + " " + f.vars.map((v) => v.m.name + " " + v.label).join(" ")).toLowerCase();
 
 /* Marks: a model's own where it has one, else its maker's, else a monogram. */
@@ -98,14 +96,14 @@ export function provMark(p) {
   const i = maskOf(slug); i.className = "lgi"; return i;
 }
 
-/* Offers and payment. A payment is "free" or a provider whose key runs the offer. */
-export const freePlan = (m) => { for (const o of m.offers) if (C.plans[o.id]) return { ...C.plans[o.id], offer: o }; return null; };
-export const pays = (m) => (freePlan(m) ? ["free"] : []).concat(m.offers.map((o) => o.provider));
-export const offerOf = (m, pay) => (pay === "free" ? freePlan(m)?.offer : m.offers.find((o) => o.provider === pay)) || m.offers[0];
+/* Offers and payment. A payment is a provider whose key runs the offer: framy pays for no run. */
+export const pays = (m) => m.offers.map((o) => o.provider);
+export const offerOf = (m, pay) => m.offers.find((o) => o.provider === pay) || m.offers[0];
 
 /* What a model takes, from offers[].inputs. */
 const anyIn = (m, f) => m.offers.some((o) => f(o.inputs || {}));
-export const takesVideo = (m) => anyIn(m, (i) => !!i.videos);
+// A model whose maker edits or extends a clip at another endpoint takes one too (state.js, clipModes).
+export const takesVideo = (m) => anyIn(m, (i) => !!i.videos) || !!(m.edit && C.byId[m.edit]) || !!(m.extend && C.byId[m.extend]);
 export const takesAudio = (m) => anyIn(m, (i) => !!i.audio);
 export const refVideo = (m) => anyIn(m, (i) => i.videos?.role === "reference");
 export const needsVideo = (m) => m.offers.every((o) => (o.inputs?.videos?.min || 0) >= 1);
@@ -129,10 +127,7 @@ const keepsLength = (m) => !!m.traits?.source_video?.keeps_length;
 // How many photos go into one run of this model and payment, and as what.
 export function photoLimit(m, pay) {
   const im = offerOf(m, pay)?.inputs?.images;
-  let n = !im ? 0 : m.kind === "video" ? Math.max(im.frames || 0, im.refs || 0) : im.refs || im.max || 0;
-  const plan = pay === "free" ? freePlan(m) : null;
-  if (plan) n = Math.min(n, plan.start_frame ? 1 : plan.max_inputs ?? n);
-  return n;
+  return !im ? 0 : m.kind === "video" ? Math.max(im.frames || 0, im.refs || 0) : im.refs || im.max || 0;
 }
 
 /* Settings. Only the ones a person decides go on the form; the rest keep the offer's default. */
@@ -289,6 +284,37 @@ const soundOf = (p) => ["mp3", "wav"].find((x) => p.values.includes(x)) ?? p.val
 // background with a picture. The other's value is the one chosen, else its default.
 export const applies = (o, name, s) => Object.entries(o.params[name]?.only || {})
   .every(([k, vals]) => vals.some((x) => String(x) === String(s[k] ?? defOf(o, k))));
+// What the composer offers of a setting another waits for: the form's own two
+// formats where it is Image or GIF, nothing where the setting is not on the form.
+const choosable = (o, k) => {
+  const p = o.params[k];
+  if (p?.type !== "enum" || !fieldsOf(o).includes(k)) return [];
+  return k === "output_format" && makesGif(o) ? [stillOf(o), GIF] : p.values;
+};
+// The settings a setting or a value waits for (conds: Param.Only, or a value's
+// Param.Needs) that the run does not meet now, each with the values of it the
+// composer offers; null when it is met, and "never" when the form cannot meet it.
+function unmet(o, conds, s) {
+  const out = [];
+  for (const [k, vals] of Object.entries(conds || {})) {
+    if (vals.some((x) => String(x) === String(s[k] ?? defOf(o, k)))) continue;
+    const can = choosable(o, k).filter((x) => vals.some((y) => String(y) === String(x)));
+    if (!can.length) return "never";
+    out.push({ k, vals: can, rest: choosable(o, k).filter((x) => !can.includes(x)) });
+  }
+  return out.length ? out : null;
+}
+// A setting that goes only with another (Kling's HDR at 1080p and 4K, Reverb
+// with a Space) stays in sight while it does not, turned off and not to be
+// pressed, saying with what (owner, 10 December 2026). What it waits for, else null.
+export function waitsFor(o, name, s) {
+  if (applies(o, name, s)) return null;
+  const w = unmet(o, o.params[name]?.only, s);
+  return w === "never" ? null : w;
+}
+// The same for one value of a setting (Param.Needs): a transparent background
+// waits for PNG or WebP. "never" for a value the form cannot give.
+export const needsOf = (o, name, v, s) => unmet(o, o.params[name]?.needs?.[String(v)], s);
 // A value that goes only with another setting (catalog.Param.Needs): LTX 2.5 Fast past 10 s needs <= 1080p and <= 25 fps.
 export const allows = (o, name, v, s) => Object.entries(o.params[name]?.needs?.[String(v)] || {})
   .every(([k, vals]) => vals.some((x) => String(x) === String(s[k] ?? defOf(o, k))));
@@ -425,13 +451,10 @@ function fitSize(o, out, src, want) {
   return gifSizeFor(list, want !== undefined && (has(p.values) || has(p.gif_values)) ? want : out.size);
 }
 // The settings a run goes with: what the person chose where the offer has it, else the default.
-// Free runs go as the plan fixes them, the rest at the default; a setting the
-// plan leaves open (the shape of a free variant's image) is the person's.
 export function settings(m, pay, wanted, src) {
-  const o = offerOf(m, pay), plan = pay === "free" ? freePlan(m) : null, out = {};
+  const o = offerOf(m, pay), out = {};
   if (!o) return out;
   for (const name of fieldsOf(o)) {
-    if (plan && !(plan.open || []).includes(name)) { if (name in (plan.settings || {})) out[name] = plan.settings[name]; continue; }
     if (OPEN.has(name)) { const v = openVal(name, wanted[name]); if (v !== undefined) out[name] = v; continue; }
     if (OPTIONAL.has(name) || ownWay(o, name)) { const v = pickVal(o.params[name], wanted[name]); if (v !== undefined) out[name] = v; continue; }
     // A voice that is free text (Fish's library) goes as chosen, and without a choice the model reads with its own.
@@ -440,25 +463,22 @@ export function settings(m, pay, wanted, src) {
     const w = pickVal(o.params[name], wanted[name]);
     out[name] = w !== undefined ? w : defOf(o, name, src);
   }
-  if (!plan && "size" in out && o.params.size.gif_values) out.size = fitSize(o, out, src, wanted.size);
+  if ("size" in out && o.params.size.gif_values) out.size = fitSize(o, out, src, wanted.size);
   // What goes only with another goes while it does: a GIF has no background, a picture no frames.
-  if (!plan) {
-    for (const name of Object.keys(out)) if (!applies(o, name, out)) delete out[name];
-    for (const name of Object.keys(out)) {
-      const p = o.params[name];
-      if (p?.type === "enum" && p.needs && !allows(o, name, out[name], out)) {
-        const valid = p.values.filter((x) => allows(o, name, x, out));
-        if (valid.length) {
-          const curNum = Number(out[name]);
-          out[name] = Number.isFinite(curNum) && valid.every((x) => Number.isFinite(Number(x)))
-            ? valid.reduce((a, b) => (Math.abs(Number(b) - curNum) < Math.abs(Number(a) - curNum) ? b : a))
-            : valid[0];
-        }
+  for (const name of Object.keys(out)) if (!applies(o, name, out)) delete out[name];
+  for (const name of Object.keys(out)) {
+    const p = o.params[name];
+    if (p?.type === "enum" && p.needs && !allows(o, name, out[name], out)) {
+      const valid = p.values.filter((x) => allows(o, name, x, out));
+      if (valid.length) {
+        const curNum = Number(out[name]);
+        out[name] = Number.isFinite(curNum) && valid.every((x) => Number.isFinite(Number(x)))
+          ? valid.reduce((a, b) => (Math.abs(Number(b) - curNum) < Math.abs(Number(a) - curNum) ? b : a))
+          : valid[0];
       }
     }
   }
-  if (plan) Object.assign(out, plan.settings || {});
-  else if (m.fast && C.byId[m.fast]?.offers.some((x) => x.provider === pay)) out.fast = wanted.fast === true;
+  if (m.fast && C.byId[m.fast]?.offers.some((x) => x.provider === pay)) out.fast = wanted.fast === true;
   return out;
 }
 
@@ -480,7 +500,6 @@ export function durRangeOf(ms) {
 }
 export function facts(list, max = 4) {
   const ms = [].concat(list), offers = ms.flatMap((m) => m.offers), f = [];
-  if (ms.some(freePlan)) f.push(["ticket", t("fact.free"), "hi"]);
   if (ms[0].kind === "speech") {
     const tool = ms.every((m) => textless(m, m.offers[0].provider));
     if (tool) {
@@ -523,7 +542,11 @@ export function facts(list, max = 4) {
     else if (refs) f.push(["photos", refs > 1 ? t("fact.photos", { n: refs }) : t("fact.photo_one")]);
     const d = durRangeOf(ms);
     if (d) f.push(["clock", d[0] === d[1] ? t("unit.s", { n: d[0] }) : t("fact.len", { a: d[0], b: d[1] })]);
-    else if (ms.some(keepsLength)) f.push(["clock", t("fact.len_as_clip")]);
+    else if (ms.some(keepsLength)) {
+      // The result is as long as the clip, and the clip has a limit: say the limit, not "any length".
+      const top = Math.max(0, ...ms.filter(keepsLength).map((m) => m.traits.source_video.max_seconds || 0));
+      f.push(["clock", top ? t("fact.clip_up_to", { n: fmtNum(top) }) : t("fact.len_as_clip")]);
+    }
     if (ms.some(hasAudio)) f.push(["audio", t("fact.sound")]);
     const r = resRangeOf(offers); if (r) f.push(["res", t("fact.up_to", { v: r[1] })]);
   }

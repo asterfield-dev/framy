@@ -222,8 +222,8 @@ func TestAgainPaysAsTheRunWasPaid(t *testing.T) {
 	if got := h.lastQuote(t).Pay; got != agentapi.PayOpenAI {
 		t.Errorf("quoted at %q", got)
 	}
-	h.run("again", id, "--no-wait", "--pay", "free").data(t, &agentapi.RunResult{})
-	if got := h.lastQuote(t).Pay; got != agentapi.PayFree {
+	h.run("again", id, "--no-wait", "--pay", "gemini").data(t, &agentapi.RunResult{})
+	if got := h.lastQuote(t).Pay; got != agentapi.PayGemini {
 		t.Errorf("--pay was not the last word: %q", got)
 	}
 	// A request that named its payer is made again at it, charged otherwise.
@@ -338,11 +338,11 @@ func TestAgainSendsWhatItsDryRunShowed(t *testing.T) {
 	id := ids(src)[0]
 	args := []string{"again", id, "--no-wait"}
 	dry := append(args[:len(args):len(args)], "--dry-run")
-	free := agentapi.Payer{Source: agentapi.PayFree, Offer: "free:alibaba/wan-3.0"}
-	h.f.set(func() { h.f.runs.payer = &free })
+	other := agentapi.Payer{Source: agentapi.PayAlibaba, Offer: "alibaba:wan-3.0"}
+	h.f.set(func() { h.f.runs.payer = &other })
 	var d agentapi.DryRun
 	h.run(dry...).data(t, &d)
-	if d.Plan.Payer.Source != agentapi.PayFree {
+	if d.Plan.Payer.Source != agentapi.PayAlibaba {
 		t.Fatalf("dry run payer %+v", d.Plan.Payer)
 	}
 	h.f.set(func() { h.f.runs.payer = nil })
@@ -381,9 +381,9 @@ func TestAgainSendsWhatItsDryRunShowed(t *testing.T) {
 	h.f.set(func() { h.f.runs.estimate = nil })
 	h.run(dry...).data(t, &d)
 	h.run(args...).data(t, &agentapi.RunResult{})
-	h.f.set(func() { h.f.runs.payer = &free })
+	h.f.set(func() { h.f.runs.payer = &other })
 	h.run(args...).data(t, &agentapi.RunResult{})
-	if s := h.lastStart(t).Shown; s == nil || s.Source != agentapi.PayFree {
+	if s := h.lastStart(t).Shown; s == nil || s.Source != agentapi.PayAlibaba {
 		t.Errorf("shown %+v", s)
 	}
 }
@@ -444,9 +444,9 @@ func TestAgainAfterALostAnswerIsNotHiddenByARefusal(t *testing.T) {
 	h.run("again", id, "--no-wait").failed(t, agentapi.ExitUnavailable, agentapi.ErrNetwork)
 	h.f.set(func() {
 		h.f.runs.startDrop = false
-		h.f.runs.planRefusal = &agentapi.Error{Code: agentapi.ErrFreeLimit, Message: "no free video left"}
+		h.f.runs.planRefusal = &agentapi.Error{Code: agentapi.ErrNoPayer, Message: "no key of yours can pay for this run"}
 	})
-	e := h.run("again", id, "--no-wait").failed(t, agentapi.ExitMoney, agentapi.ErrFreeLimit)
+	e := h.run("again", id, "--no-wait").failed(t, agentapi.ExitMoney, agentapi.ErrNoPayer)
 	if msg, _ := e["message"].(string); e["hint"] != "framy jobs --running" || !strings.Contains(msg, "may have started a run") {
 		t.Errorf("error %v", e)
 	}

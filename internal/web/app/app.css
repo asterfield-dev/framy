@@ -49,6 +49,8 @@ p {margin: 0;}
 .rt.gap {background: transparent; outline: 1px dashed rgba(184, 212, 216, .5); outline-offset: -1px; color: var(--muted);}
 .rt.gap .shp {border-style: dashed;}
 .seg > button:disabled {opacity: .35;}
+/* A value that waits for another setting keeps the dashed look of a gap, not the faded one of a press that cannot go. */
+.seg > button.gap:disabled {opacity: 1;}
 .seg.wrapping {flex-wrap: wrap;}
 .seg.wrapping > button {flex: 1 0 calc(33.3% - var(--gap));}
 .seg.wrapping:has(> button:nth-of-type(4):last-of-type) > button {flex-basis: calc(50% - var(--gap));}
@@ -131,9 +133,11 @@ textarea#prompt::placeholder {color: var(--muted);}
 .fgroup > .gl {align-self: flex-start; font-size: 12px; line-height: 14px; color: var(--muted); white-space: nowrap;}
 .fgroup > .gt {display: flex; flex-wrap: wrap; gap: 6px; align-items: center;}
 .fgroup.out .gl {color: var(--soft);}
+.slotor {height: 64px; display: grid; place-items: center; font-size: 12px; color: var(--muted);}
 /* A video's slots: Start, End, References. A slot under a dragged file is outlined. */
 .fgroup.slot.over > .gt {outline: 2px solid var(--ink); outline-offset: 2px;}
 .sec .picks {font-size: 14px; color: var(--soft);}
+.sec .picks.waits {color: var(--muted);}
 /* A seed and what to leave out: typed, on the ground of the prompt. */
 .ofield {display: grid; gap: 6px;}
 .ofield :is(input, textarea) {width: 100%; min-width: 0; padding: 10px 12px; background: var(--deep); color: var(--ink); line-height: 1.35;}
@@ -200,6 +204,7 @@ textarea#prompt::placeholder {color: var(--muted);}
 .tog[aria-checked="true"] .knob::after {transform: translateX(16px); background: var(--field);}
 [dir="rtl"] .tog[aria-checked="true"] .knob::after {transform: translateX(-16px);}
 .tog small {font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap;}
+.tog:disabled .knob {opacity: .5;}
 .rline {display: flex; align-items: center; gap: 14px; height: 44px;}
 .rline input[type="range"] {flex: 1; min-width: 0; height: 44px;}
 .rline b {min-width: 48px; text-align: end; font-size: 16px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;}
@@ -224,9 +229,6 @@ textarea#prompt::placeholder {color: var(--muted);}
 .seg > button:has(> small) {flex-direction: row; gap: 0 6px; white-space: nowrap;}
 .seg.stack > button {flex-direction: column; gap: 1px; white-space: normal; text-align: center; line-height: 1.15;}
 .mvars > .seg > button {min-height: 44px;}
-.seg small .free {display: inline-flex; align-items: center; gap: 4px; vertical-align: -2px;}
-.seg small .free .ic {width: 14px; height: 14px;}
-.seg:not(.stack) small .free .fw {display: none;}
 .sets .ratios {display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));}
 .sets .ratios.one {grid-template-columns: repeat(var(--n), minmax(0, 1fr));}
 .sets .ratios.one.lead {grid-template-columns: fit-content(40%) repeat(var(--m), minmax(0, 1fr));}
@@ -237,7 +239,6 @@ textarea#prompt::placeholder {color: var(--muted);}
   .how {padding-top: 4px;}
   .composer {gap: 12px;}
 }
-.fixedline {font-size: 15px; color: var(--soft); line-height: 1.5;}
 .ratios {display: flex; flex-wrap: wrap; gap: var(--gap);}
 .rt {width: 60px; height: 64px; display: grid; grid-template-rows: 24px auto; place-items: center; align-content: center; gap: 6px; background: var(--deep); font-size: 12px; font-weight: 600; line-height: 1;}
 .rt small {font-size: 10px; color: var(--muted); font-weight: 500;}
@@ -247,6 +248,9 @@ textarea#prompt::placeholder {color: var(--muted);}
 input[type="range"] {-webkit-appearance: none; appearance: none; width: 100%; height: 36px; background: transparent;}
 input[type="range"] {--fill: linear-gradient(to right, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--deep) 0);}
 [dir="rtl"] input[type="range"] {--fill: linear-gradient(to left, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--deep) 0);}
+/* Past --cut the values wait for another setting: the track is dashed there. */
+input[type="range"].cut {--fill: linear-gradient(to right, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--deep) 0 calc(10px + (100% - 20px) * var(--cut)), transparent 0), repeating-linear-gradient(to right, var(--deep) 0 4px, transparent 0 8px);}
+[dir="rtl"] input[type="range"].cut {--fill: linear-gradient(to left, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--deep) 0 calc(10px + (100% - 20px) * var(--cut)), transparent 0), repeating-linear-gradient(to left, var(--deep) 0 4px, transparent 0 8px);}
 input[type="range"]::-webkit-slider-runnable-track {height: 4px; background: var(--fill);}
 input[type="range"]::-moz-range-track {height: 4px; background: var(--fill);}
 input[type="range"]::-webkit-slider-thumb {-webkit-appearance: none; width: 20px; height: 20px; margin-top: -8px; background: var(--ink); border: 0; border-radius: 0;}
@@ -269,8 +273,8 @@ input[type="range"]::-moz-range-thumb {width: 20px; height: 20px; background: va
 .odo > .whole {position: absolute; inset-inline-start: 0; top: 0; white-space: pre; pointer-events: none;}
 #pcap s.was {color: var(--muted);}
 #pcap b.off {color: var(--ink); font-weight: 700;}
-/* What the price means wraps rather than ends in an ellipsis: how many free runs a sign-in gives,
-   or when the next one comes, is why the line is there. */
+/* What the price means wraps rather than ends in an ellipsis: why the button waits, or what the price is of,
+   is why the line is there. */
 #pcap {font-size: 14px; color: var(--muted); min-height: 1.4em; text-wrap: pretty;}
 .go .kbd {font-size: 12px; font-weight: 500; color: var(--line); margin-inline-start: 2px; direction: ltr; unicode-bidi: isolate;}
 .go:disabled .kbd {color: inherit;}
@@ -390,9 +394,6 @@ input.search::placeholder {color: var(--muted);}
 .pill[aria-pressed="true"] {background: var(--ink); color: var(--field);}
 .pill.wide {color: var(--soft);}
 .pill.old {background: transparent; outline: 1px dashed rgba(184, 212, 216, .5); outline-offset: -1px; color: var(--muted); font-weight: 500;}
-.pill:not(.tool) + .pill.tool {margin-left: 8px;}
-.pill.tool {background: transparent; outline: 1px solid rgba(184, 212, 216, .35); outline-offset: -1px; font-weight: 500;}
-.pill.tool.dim:not([aria-pressed="true"]) {color: var(--muted);}
 .pill .ic {width: 14px; height: 14px;}
 /* A model the person cannot run as things are is dimmed by its colours, not faded: its name and price
    stay readable, and the line under the name says what it needs. */
@@ -515,6 +516,7 @@ input.search::placeholder {color: var(--muted);}
   .composer .files.nofiles .fhint {display: none;}
   .composer .thumb {flex: none; width: 52px; height: 52px;}
   .composer .addfile {flex: none; min-width: 52px; height: 52px;}
+  .composer .slotor {flex: none; height: 52px;}
   .composer .fgroup {flex: none;}
   .composer .fgroup > .gt {flex-wrap: nowrap;}
   .composer .fhint, .composer .fhint.cut {flex: 1 1 160px; padding-inline-start: 0; font-size: 13px;}
@@ -1050,7 +1052,7 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 .chip .lg.s, .chip .lgi {width: 16px; height: 16px;}
 .chip .lg.s {color: inherit;}
 .chip .ic {width: 12px; height: 12px;}
-.chip.warn, .chip.own {background: var(--ink); color: var(--field);}
+.chip.own {background: var(--ink); color: var(--field);}
 .chip:not(.own):not(.warn) {background: rgba(0, 96, 110, .72); color: var(--soft); font-weight: 500;}
 .ghost .frm {position: absolute; left: 50%; top: 8px; transform: translateX(-50%); width: 32px; height: 32px; display: grid; place-items: center; background: var(--field); opacity: 0; transition: opacity var(--dur-xs);}
 .ghost .frm .ic {width: 12px; height: 12px;}
@@ -1156,7 +1158,7 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
   .pseg > i, .dots > i.on {background-color: Highlight;}
   .timeline .ph {background-color: CanvasText;}
   .toast {border: 2px solid;}
-  .tip, .scopetip, .ownmark, .chip.own, .chip.warn, .srow .l .here {border: 1px solid;}
+  .tip, .scopetip, .ownmark, .chip.own, .srow .l .here {border: 1px solid;}
   .srow.bad {border-inline-start: 3px solid;}
   .kform input[aria-invalid="true"] {border-width: 2px;}
 }

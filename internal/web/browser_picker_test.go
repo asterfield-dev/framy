@@ -54,11 +54,30 @@ const chooseFam = async (name) => {
 const toVideo = async () => { document.querySelectorAll("#kind > button")[1].click(); await wait(800); };
 `
 
-// closeVeo has Google close Veo 3.1, with Gemini Omni 1.2 in its place, for
-// the checks of a model its maker is closing: in the catalog of 1 December
-// 2026 only older variants are (GPT Image 2, Nano Banana 2), which the
-// picker folds away.
+// veoOwnRow puts Veo 3.1 back in a row of its own, as before Gemini Omni
+// 1.2 Flash outdated it (10 December 2026), for the checks that need a
+// model the picker shows with lengths of its own: 8 s from references, and
+// fewer from frames.
+func veoOwnRow(cat map[string]any) {
+	labels := map[string]string{"Veo 3.1": "3.1", "Veo 3.1 Fast": "3.1 Fast", "Veo 3.1 Lite": "3.1 Lite"}
+	for _, m := range cat["models"].([]any) {
+		if m := m.(map[string]any); strings.HasPrefix(m["id"].(string), "google/veo-3.1") {
+			f := m["family"].(map[string]any)
+			f["id"], f["name"], f["gen"], f["label"] = "veo", "Veo", "3.1", labels[f["label"].(string)]
+			delete(f, "outdated_by")
+			if m["id"] == "google/veo-3.1" {
+				f["default"] = true
+			}
+		}
+	}
+}
+
+// closeVeo has Google close Veo 3.1, in a row of its own, with Gemini Omni
+// 1.2 in its place, for the checks of a model its maker is closing: in the
+// catalog of 1 December 2026 only older variants are (GPT Image 2, Nano
+// Banana 2), which the picker folds away.
 func closeVeo(cat map[string]any) {
+	veoOwnRow(cat)
 	for _, m := range cat["models"].([]any) {
 		if m := m.(map[string]any); strings.HasPrefix(m["id"].(string), "google/veo-3.1") {
 			m["deprecated"], m["successor"] = true, "google/gemini-omni-1.2-flash"
@@ -284,7 +303,7 @@ func TestBrowserPickerKeyboard(t *testing.T) {
 	if got["pillName"] != "FLUX "+got["pill"].(string) {
 		t.Errorf("the variant %q is named %q, want its whole name", got["pill"], got["pillName"])
 	}
-	if s, _ := got["pillSaid"].(string); !regexp.MustCompile(`\$\d|^Free$`).MatchString(s) {
+	if s, _ := got["pillSaid"].(string); !regexp.MustCompile(`\$\d`).MatchString(s) {
 		t.Errorf("the variant %q is described as %q, want its price", got["pill"], s)
 	}
 	if got["chosen"] != got["pill"] {
@@ -308,7 +327,7 @@ func TestBrowserPickerKeyboard(t *testing.T) {
 	if old["none"] == true {
 		t.Fatal("no outdated variant in the list by price")
 	}
-	if s, _ := old["said"].(string); !strings.HasPrefix(s, old["title"].(string)+" | ") || !regexp.MustCompile(`\$\d|Free$`).MatchString(s) {
+	if s, _ := old["said"].(string); !strings.HasPrefix(s, old["title"].(string)+" | ") || !regexp.MustCompile(`\$\d`).MatchString(s) {
 		t.Errorf("an outdated variant is described as %q, want %q and its price", s, old["title"])
 	}
 	js[bool](t, ctx, pageHelpers+pickerHelpers+`famRow("FLUX").querySelector(".fhit").focus(); return true;`)

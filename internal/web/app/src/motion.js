@@ -286,7 +286,7 @@ export function roll(el, text, dir) {
   dir = dir || 1;
   const o = partsOf(old), oamt = o.amt, shape = (s) => s.replace(/\d/g, "");
   if (!amt || !oamt || o.pre !== p.pre || o.post !== p.post || String(o.iso) !== String(p.iso) || shape(oamt) !== shape(amt)) {
-    // "Free" and "≈ $0.04" have nothing in common: the old line leaves whole, the new one comes in whole.
+    // "…" and "≈ $0.04" have nothing in common: the old line leaves whole, the new one comes in whole.
     const g = h("span", { class: "whole" }, old);
     el.append(g);
     g.animate([{ transform: "none", opacity: 1 }, { transform: `translateY(${-dir * 60}%)`, opacity: 0 }],

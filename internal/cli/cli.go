@@ -343,7 +343,7 @@ func (x *Exec) finish(data any, err error) int {
 }
 
 // parseArgs parses flags wherever they are among the arguments, as an
-// agent tends to put them last: "framy config set pay free --json". After
+// agent tends to put them last: "framy config set pay openai --json". After
 // "--" everything is an argument.
 func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
 	var pos []string

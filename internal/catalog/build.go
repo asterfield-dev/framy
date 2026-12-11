@@ -436,7 +436,6 @@ func describe(id string, kind Kind, offers []Offer, ov ModelOverlay, makerNames 
 		Name:     ov.Name,
 		Maker:    ov.Maker,
 		Featured: ov.Featured,
-		Free:     ov.Free,
 		Offers:   offers,
 		Traits: Traits{
 			Effort:      ov.Effort,
@@ -447,6 +446,8 @@ func describe(id string, kind Kind, offers []Offer, ov ModelOverlay, makerNames 
 			Continue:    ov.Continue,
 			Faces:       ov.Faces,
 			FastOf:      ov.FastOf,
+			EditOf:      ov.EditOf,
+			ExtendOf:    ov.ExtendOf,
 			Deprecated:  ov.Deprecated,
 			ShortID:     cmp.Or(ov.ShortID, defaultShortID(id)),
 			Mark:        ov.Mark,

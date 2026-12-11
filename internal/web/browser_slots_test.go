@@ -123,29 +123,29 @@ func TestBrowserVideoSlots(t *testing.T) {
 	if s["empty"] != "start:0+ ref:0+" || s["loose"] != false || s["ghost"] != false {
 		t.Errorf("empty slots: %v, plain add button %v, the hidden hint left on the switch %v", s["empty"], s["loose"], s["ghost"])
 	}
-	// One picture in Start runs free on HeyGen: its plan sets frame_images on the server.
-	if s["start"] != "start:1 end:0+" || s["m1"] != "HeyGen Video" || s["pay1"] != "free" {
+	// One picture in Start stays on the composer's video model, on the person's key.
+	if s["start"] != "start:1 end:0+" || s["m1"] != "FLUX Video 3.1" || s["pay1"] != "key" {
 		t.Errorf("Start: %v on %v paid %v", s["start"], s["m1"], s["pay1"])
 	}
-	// HeyGen takes no last frame: the composer moves to a model that does.
-	if s["both"] != "start:1 end:1" || s["m2"] != "Seedance 2.0 Mini" || s["f2"] != `["first_frame","last_frame"]` {
+	// FLUX Video 3.1 takes no last frame: the composer moves to a model that does.
+	if s["both"] != "start:1 end:1" || s["m2"] != "Seedance 2.5 Flash" || s["f2"] != `["first_frame","last_frame"]` {
 		t.Errorf("Start and End: %v on %v, frames %v", s["both"], s["m2"], s["f2"])
 	}
 	has := func(list any, word string) bool { return strings.Contains(fmt.Sprint(list), word) }
-	if l := s["list2"]; has(l, "HeyGen") || has(l, "Gen-4.5") || has(l, "Hailuo 2.3") || has(l, "Aleph") || !has(l, "Wan") || !has(l, "Veo") {
+	if l := s["list2"]; has(l, "HeyGen") || has(l, "Gen-4.5") || has(l, "Hailuo 2.3") || has(l, "Aleph") || !has(l, "Wan") || !has(l, "Gemini Omni") {
 		t.Errorf("models offered for a first and a last frame: %v", l)
 	}
 	if s["swap"] != "start:1 end:1" {
 		t.Errorf("a new start frame: %v", s["swap"])
 	}
 	job, _ := s["job"].(map[string]any)
-	if fmt.Sprint(job["inputs"]) != "[80 48]" || fmt.Sprint(job["frames"]) != "[first_frame last_frame]" || job["offer"] != "openrouter:bytedance/seedance-2.0-mini" {
+	if fmt.Sprint(job["inputs"]) != "[80 48]" || fmt.Sprint(job["frames"]) != "[first_frame last_frame]" || job["offer"] != "openrouter:bytedance/seedance-2.5-flash" {
 		t.Errorf("the run of two frames: %v", job)
 	}
 	if s["promoted"] != "start:1 end:0+" || s["cleared"] != "start:0+ ref:0+" {
 		t.Errorf("removing frames: %v, then %v", s["promoted"], s["cleared"])
 	}
-	if s["refs"] != "ref:4+" || s["m3"] != "Seedance 2.0 Mini" || s["f3"] != "null" || s["n3"] != float64(4) {
+	if s["refs"] != "ref:4+" || s["m3"] != "Seedance 2.5 Flash" || s["f3"] != "null" || s["n3"] != float64(4) {
 		t.Errorf("References: %v on %v, frames %v, %v files", s["refs"], s["m3"], s["f3"], s["n3"])
 	}
 	if l := s["list3"]; has(l, "Veo") || has(l, "Gen-4.5") || !has(l, "HeyGen") || !has(l, "Seedance") || !has(l, "Wan") {
@@ -181,7 +181,7 @@ func omniPicksTheLength(cat map[string]any) {
 }
 
 // TestBrowserVideoSounds checks a sound in References: it turns a start
-// frame into a reference, goes on a key (a free run takes none), hides the
+// frame into a reference, goes on a key as every run does, hides the
 // models that take no sound, and goes up as a clip does, by the bucket and
 // POST /api/videos, its id joining the run's inputs.
 func TestBrowserVideoSounds(t *testing.T) {
@@ -273,7 +273,7 @@ func TestBrowserVideoSounds(t *testing.T) {
 	for (let i = 0; i < 80 && !__sent.length; i++) await wait(100);
 	const j = __sent[0];
 	return { job: j ? { inputs: j.inputs, offer: j.offer, frames: j.settings.frame_images || null } : null };`))
-	if s["groups"] != "ref:2+" || s["model"] != "HeyGen Video" || s["pay"] != "key" || s["frames"] != "null" {
+	if s["groups"] != "ref:2+" || s["model"] != "FLUX Video 3.1" || s["pay"] != "key" || s["frames"] != "null" {
 		t.Errorf("a sound beside a start frame: %v on %v paid %v, frames %v", s["groups"], s["model"], s["pay"], s["frames"])
 	}
 	if snd, _ := s["sound"].(map[string]any); snd == nil || snd["content_type"] != "audio/wav" || snd["seconds"] != float64(3) {
@@ -287,7 +287,7 @@ func TestBrowserVideoSounds(t *testing.T) {
 		t.Errorf("models offered for a sound: %v", l)
 	}
 	job, _ := s["job"].(map[string]any)
-	if fmt.Sprint(job["inputs"]) != "[64 900]" || job["offer"] != "openrouter:heygen/heygen-video-1" || job["frames"] != nil || put.Load() != 1 || took.Load() != 1 {
+	if fmt.Sprint(job["inputs"]) != "[64 900]" || job["offer"] != "openrouter:black-forest-labs/flux-3-1-video" || job["frames"] != nil || put.Load() != 1 || took.Load() != 1 {
 		t.Errorf("the run with a sound: %v, put %d, taken %d", job, put.Load(), took.Load())
 	}
 	noErrors(t, ctx)
@@ -361,12 +361,13 @@ const mp4 = (n, scale, delta, type, name) => new File([
 
 // TestBrowserReferencesSetTheLength checks a model that makes a video from
 // reference images at fewer lengths than it lists: on Veo 3.1 the length
-// offers 4, 6 and 8 s, only 8 s once pictures go as references, every quote
+// offers 4, 6 and 8 s, only 8 s can be chosen once pictures go as references
+// (4 and 6 s stay in sight, saying why), every quote
 // asks for 8 s then, and the person's own choice comes back with the
 // references gone.
 func TestBrowserReferencesSetTheLength(t *testing.T) {
 	runs := &fakeRuns{}
-	ts := fakeSite(t, func(srv *Server) {
+	ts := fakeSiteWith(t, func(srv *Server) {
 		runs.mount(srv)
 		srv.HandleFunc("POST /api/uploads", func(w http.ResponseWriter, r *http.Request) {
 			c, _, err := image.DecodeConfig(r.Body)
@@ -376,7 +377,7 @@ func TestBrowserReferencesSetTheLength(t *testing.T) {
 			}
 			writeTestJSON(w, http.StatusCreated, map[string]any{"id": c.Width, "content_type": "image/png", "bytes": 100, "width": c.Width, "height": c.Height})
 		})
-	})
+	}, veoOwnRow)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	s := js[map[string]any](t, ctx, pageHelpers+runHelpers+slotHelpers+`
 	window.__quotes = [];
@@ -386,7 +387,8 @@ func TestBrowserReferencesSetTheLength(t *testing.T) {
 	  return fetch0(u, o);
 	};
 	const out = {};
-	const lengths = () => [...document.querySelectorAll("#how [data-seg='set-duration'] > button")].map((b) => b.firstChild.textContent + (b.getAttribute("aria-checked") === "true" ? "*" : ""));
+	const lengths = () => [...document.querySelectorAll("#how [data-seg='set-duration'] > button")].map((b) => b.firstChild.textContent + (b.getAttribute("aria-checked") === "true" ? "*" : "") + (b.disabled ? "-" : ""));
+	const why = () => [...document.querySelectorAll('#how [data-k^="h-off-duration-"]')].map((x) => x.textContent).join(" / ");
 	const veo = (from) => __quotes.slice(from).flatMap((q) => q.items).filter((it) => it.offer === "openrouter:google/veo-3.1");
 	document.querySelectorAll("#kind > button")[1].click();
 	await wait(800);
@@ -403,7 +405,7 @@ func TestBrowserReferencesSetTheLength(t *testing.T) {
 	out.words = lengths();
 	const from = __quotes.length;
 	await dropOn("ref", [await png(40, 40), await png(41, 40)]);
-	out.refs = groups(); out.model2 = model(); out.withRefs = lengths();
+	out.refs = groups(); out.model2 = model(); out.withRefs = lengths(); out.why = why();
 	out.asked = [...new Set(veo(from).map((it) => it.settings?.duration))];
 	for (const b of [...document.querySelectorAll("#files .thumb .rm")]) { b.click(); await wait(300); }
 	await wait(900);
@@ -415,8 +417,9 @@ func TestBrowserReferencesSetTheLength(t *testing.T) {
 	if fmt.Sprint(s["words"]) != "[4 s* 6 s 8 s]" {
 		t.Errorf("lengths from words: %v", s["words"])
 	}
-	if fmt.Sprint(s["withRefs"]) != "[8 s*]" || fmt.Sprint(s["asked"]) != "[8]" {
-		t.Errorf("lengths with references: %v, quoted at %v", s["withRefs"], s["asked"])
+	// The lengths references take away stay in sight, not to be chosen, and are never quoted.
+	if fmt.Sprint(s["withRefs"]) != "[4 s- 6 s- 8 s*]" || s["why"] != "4 s and 6 s not with references" || fmt.Sprint(s["asked"]) != "[8]" {
+		t.Errorf("lengths with references: %v (%q), quoted at %v", s["withRefs"], s["why"], s["asked"])
 	}
 	if fmt.Sprint(s["after"]) != "[4 s* 6 s 8 s]" {
 		t.Errorf("lengths with the references gone: %v", s["after"])
@@ -427,7 +430,8 @@ func TestBrowserReferencesSetTheLength(t *testing.T) {
 // TestBrowserFramesSetTheLength checks a model that makes a video from
 // frames at fewer lengths than from words, as Gemini Omni 1.2 makes 3 to
 // 10 s from frames and 15 from words: here Veo 3.1 given frame_durations of
-// 4 and 6 s. With a start frame only those are offered, a length chosen
+// 4 and 6 s. With a start frame only those can be chosen (8 s stays in
+// sight, saying why), a length chosen
 // above them goes as the nearest, 6 s, and the choice comes back with the
 // frame gone.
 func TestBrowserFramesSetTheLength(t *testing.T) {
@@ -443,6 +447,7 @@ func TestBrowserFramesSetTheLength(t *testing.T) {
 			writeTestJSON(w, http.StatusCreated, map[string]any{"id": c.Width, "content_type": "image/png", "bytes": 100, "width": c.Width, "height": c.Height})
 		})
 	}, func(cat map[string]any) {
+		veoOwnRow(cat)
 		for _, m := range cat["models"].([]any) {
 			if m := m.(map[string]any); m["id"] == "google/veo-3.1" {
 				for _, of := range m["offers"].([]any) {
@@ -462,7 +467,8 @@ func TestBrowserFramesSetTheLength(t *testing.T) {
 	  return fetch0(u, o);
 	};
 	const out = {};
-	const lengths = () => [...document.querySelectorAll("#how [data-seg='set-duration'] > button")].map((b) => b.firstChild.textContent + (b.getAttribute("aria-checked") === "true" ? "*" : ""));
+	const lengths = () => [...document.querySelectorAll("#how [data-seg='set-duration'] > button")].map((b) => b.firstChild.textContent + (b.getAttribute("aria-checked") === "true" ? "*" : "") + (b.disabled ? "-" : ""));
+	const why = () => [...document.querySelectorAll('#how [data-k^="h-off-duration-"]')].map((x) => x.textContent).join(" / ");
 	const veo = (from) => __quotes.slice(from).flatMap((q) => q.items).filter((it) => it.offer === "openrouter:google/veo-3.1" && it.pay);
 	document.querySelectorAll("#kind > button")[1].click();
 	await wait(800);
@@ -479,7 +485,7 @@ func TestBrowserFramesSetTheLength(t *testing.T) {
 	out.words = lengths();
 	const from = __quotes.length;
 	await dropOn("start", [await png(64, 36)]);
-	out.groups = groups(); out.withFrame = lengths();
+	out.groups = groups(); out.withFrame = lengths(); out.why = why();
 	out.asked = [...new Set(veo(from).map((it) => it.settings?.duration))];
 	for (const b of [...document.querySelectorAll("#files .thumb .rm")]) { b.click(); await wait(300); }
 	await wait(900);
@@ -491,8 +497,8 @@ func TestBrowserFramesSetTheLength(t *testing.T) {
 	if fmt.Sprint(s["words"]) != "[4 s 6 s 8 s*]" {
 		t.Errorf("lengths from words: %v", s["words"])
 	}
-	if fmt.Sprint(s["withFrame"]) != "[4 s 6 s*]" || fmt.Sprint(s["asked"]) != "[6]" {
-		t.Errorf("lengths with a frame: %v, quoted at %v", s["withFrame"], s["asked"])
+	if fmt.Sprint(s["withFrame"]) != "[4 s 6 s* 8 s-]" || s["why"] != "8 s not with a start or end photo" || fmt.Sprint(s["asked"]) != "[6]" {
+		t.Errorf("lengths with a frame: %v (%q), quoted at %v", s["withFrame"], s["why"], s["asked"])
 	}
 	if fmt.Sprint(s["after"]) != "[4 s 6 s 8 s*]" {
 		t.Errorf("lengths with the frame gone: %v", s["after"])
@@ -536,7 +542,9 @@ func TestBrowserSeedAndLeaveOut(t *testing.T) {
 	const q = document.querySelector("#pksearch");
 	q.value = "Veo"; q.dispatchEvent(new Event("input", { bubbles: true }));
 	await wait(800);
-	document.querySelector("#pkrows .frow .fhit").click();
+	// Veo 3.1 stands in the Gemini Omni row, outdated: a search shows its pill.
+	const vr = document.querySelector("#pkrows .frow");
+	([...vr.querySelectorAll(".pill")].find((b) => b.textContent.trim() === "Veo 3.1") || vr.querySelector(".fhit")).click();
 	await wait(1200);
 	out.model = model();
 	out.labels = [...document.querySelectorAll("#how .ofield")].map((f) => f.closest(".sec").querySelector(".lt").textContent);
@@ -630,7 +638,7 @@ func TestBrowserCutterRTL(t *testing.T) {
 	const dt = new DataTransfer();
 	dt.items.add(new File([b], "loop.webm", { type: "video/webm" }));
 	document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
-	// The free run takes no clip; the key does.
+	// On the OpenRouter key.
 	(await until(() => document.querySelector('#how [data-seg="pay"] [data-v="openrouter"]')))?.click();
 	const link = await until(() => document.querySelector('#files [data-k="f-cut"] .link-t'));
 	if (!link) return { link: false };
@@ -722,6 +730,191 @@ func TestBrowserClipReadLate(t *testing.T) {
 	after, _ := s["after"].(map[string]any)
 	if before["tag"] != "" || after["tag"] != "2 s" || after["secs"] != float64(2) || s["poster"] != true {
 		t.Errorf("a clip read late: %v", s)
+	}
+	noErrors(t, ctx)
+}
+
+// TestBrowserAClipToEditRunsTheModelsEdit checks one model, one place
+// (owner, 10 December 2026): Kling 4.0 is one row of the picker, and a clip
+// attached to it as the one to edit goes to Kling 4.0 Video Edit, the same
+// model at its edit endpoint, while a clip among the references stays a
+// reference of Kling 4.0.
+func TestBrowserAClipToEditRunsTheModelsEdit(t *testing.T) {
+	runs := &fakeRuns{}
+	ts := fakeSite(t, runs.mount)
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
+	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
+	window.__quotes = [];
+	const fetch0 = window.fetch;
+	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) __quotes.push(JSON.parse(o.body)); return fetch0(u, o); };
+	const offer = () => own()?.offer || "";
+	const clipFile = () => new File([Uint8Array.from(atob(`+jsString(loopWebM)+`), (c) => c.charCodeAt(0))], "loop.webm", { type: "video/webm" });
+	document.querySelectorAll("#kind > button")[1].click();
+	await wait(700);
+	const out = {};
+	document.querySelector("#how .mhead").click();
+	await wait(600);
+	out.rows = [...document.querySelectorAll("#pkrows .frow .nm")].map((x) => x.textContent).filter((x) => x.startsWith("Kling"));
+	[...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === "Kling").querySelector(".fhit").click();
+	await until(() => document.querySelector("#picker").hidden);
+	await wait(400);
+	out.plain = offer();
+	const dt = new DataTransfer();
+	dt.items.add(clipFile());
+	document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
+	out.edit = await until(() => (offer().includes("video-to-video") ? offer() : ""), 80);
+	out.name = model();
+	// Without the clip the run is Kling 4.0's again; its price was asked already, so it is not asked again.
+	document.querySelector('#files .thumb .rm').click();
+	await wait(900);
+	await dropOn("ref", [clipFile()]);
+	await wait(1200);
+	out.ref = offer();
+	return out;`)
+	want := map[string]any{
+		"rows": []any{"Kling"}, "plain": "fal:kling/v4", "edit": "fal:kling/v4/video-to-video/edit",
+		"name": "Kling 4.0", "ref": "fal:kling/v4",
+	}
+	for k, v := range want {
+		if fmt.Sprint(s[k]) != fmt.Sprint(v) {
+			t.Errorf("%s = %v, want %v (all: %v)", k, s[k], v, s)
+		}
+	}
+	noErrors(t, ctx)
+}
+
+// TestBrowserAClipIsEditedOrExtended checks the choice a clip to work on
+// brings where the model both edits and extends: Edit at first, then
+// Extend; at the maker's own endpoints (HappyWan Edit and Extend on
+// fal.ai), or as the task of the model's own offer (Gemini Omni on
+// OpenRouter, given the task here). Kling 4.0 only edits, so it asks
+// nothing; Grok's edit and extension are pills of its own row.
+func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
+	runs := &fakeRuns{}
+	ts := fakeSiteWith(t, runs.mount, func(cat map[string]any) {
+		for _, m := range cat["models"].([]any) {
+			if m := m.(map[string]any); m["id"] == "google/gemini-omni-1.2-flash" {
+				for _, of := range m["offers"].([]any) {
+					if of := of.(map[string]any); of["provider"] == "openrouter" {
+						of["params"].(map[string]any)["task"] = map[string]any{"type": "enum", "values": []any{"generate", "edit", "extend"}}
+					}
+				}
+			}
+		}
+	})
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
+	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
+	window.__quotes = [];
+	const fetch0 = window.fetch;
+	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) __quotes.push(JSON.parse(o.body)); return fetch0(u, o); };
+	const ran = () => { const it = own(); return it ? it.offer + (it.settings?.task ? " task=" + it.settings.task : "") : ""; };
+	const modes = () => [...(document.querySelector('#how [data-seg="set-clip_mode"]')?.querySelectorAll(":scope > button") || [])].map((b) => b.textContent.trim() + (b.getAttribute("aria-checked") === "true" ? "*" : "")).join(",");
+	const clipFile = () => new File([Uint8Array.from(atob(`+jsString(loopWebM)+`), (c) => c.charCodeAt(0))], "loop.webm", { type: "video/webm" });
+	async function choose(row, pill) {
+	  document.querySelector("#how .mhead").click();
+	  await wait(700);
+	  const r = [...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === row);
+	  (pill ? [...r.querySelectorAll(".pill")].find((b) => b.textContent.trim() === pill) : r.querySelector(".fhit")).click();
+	  await until(() => document.querySelector("#picker").hidden);
+	  await wait(500);
+	}
+	async function pay(p) { document.querySelector('#how [data-seg="pay"] [data-v="' + p + '"]')?.click(); await wait(900); }
+	async function mode(k) { [...document.querySelectorAll('#how [data-seg="set-clip_mode"] button')].find((b) => b.dataset.v === k)?.click(); await wait(900); }
+	document.querySelectorAll("#kind > button")[1].click();
+	await wait(700);
+	const out = {};
+	// The endpoints that edit or extend are not rows of the picker.
+	document.querySelector("#how .mhead").click();
+	await wait(700);
+	out.rows = [...document.querySelectorAll("#pkrows .frow .nm")].map((x) => x.textContent).filter((x) => ["HappyWan Edit", "HappyWan Extend", "Hailuo H3 Max Extend", "Kling 4.0 Video Edit", "Kling 4.0 Flash Video Edit"].includes(x)).join(",");
+	document.querySelector("#picker [data-close]").click();
+	await wait(600);
+	await choose("HappyWan");
+	const dt = new DataTransfer();
+	dt.items.add(clipFile());
+	document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
+	await until(() => document.querySelector('#files .thumb'));
+	await pay("fal");
+	out.hwModes = modes(); out.hwEdit = ran();
+	await mode("extend");
+	out.hwExtend = ran(); out.hwModes2 = modes();
+	// Grok's edit and extension are tools of its row: no pills in the list,
+	// pills in the composer once the row is chosen, and no choice of modes.
+	document.querySelector("#how .mhead").click();
+	await wait(700);
+	out.grokPills = [...([...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "Grok Imagine Video")?.querySelectorAll(".pill") || [])].map((b) => b.textContent.trim()).join(",");
+	document.querySelector("#picker [data-close]").click();
+	await wait(600);
+	await choose("Grok Imagine Video");
+	await pay("xai");
+	out.grokEdit = ran(); out.grokModes = modes();
+	out.grokVars = [...document.querySelectorAll('#how [data-seg="var"] > button')].map((b) => b.querySelector("bdi").textContent).join(",");
+	[...document.querySelectorAll('#how [data-seg="var"] > button')].find((b) => b.querySelector("bdi").textContent === "Extend")?.click();
+	await wait(900);
+	out.grokExtend = ran();
+	await choose("Gemini Omni");
+	await pay("openrouter");
+	// The choice of Extend made on HappyWan stays.
+	out.omniModes = modes();
+	out.omniExtend = ran(); out.omniLength = String(own()?.settings?.duration ?? "none");
+	await mode("edit");
+	out.omniEdit = ran();
+	await pay("gemini");
+	out.omniGemini = ran(); out.omniGeminiModes = modes();
+	await choose("Kling");
+	out.kling = ran(); out.klingModes = modes();
+	return out;`)
+	want := map[string]string{
+		"rows": "", "hwModes": "Edit*,Extend", "hwEdit": "fal:alibaba/happy-wan-edit", "hwExtend": "fal:alibaba/happy-wan-extend", "hwModes2": "Edit,Extend*",
+		"grokPills": "", "grokModes": "", "grokVars": "Edit,Extend",
+		"grokExtend": "xai:grok-imagine-video/extensions", "grokEdit": "xai:grok-imagine-video/edits",
+		"omniEdit": "openrouter:google/gemini-omni-1.2-flash task=edit", "omniModes": "Edit,Extend*",
+		"omniExtend": "openrouter:google/gemini-omni-1.2-flash task=extend",
+		// Through AI Studio Omni edits the clip as it always has, and asks nothing.
+		"omniGemini": "gemini:gemini-omni-1.2-flash", "omniGeminiModes": "",
+		"kling": "fal:kling/v4/video-to-video/edit", "klingModes": "",
+	}
+	for k, v := range want {
+		if fmt.Sprint(s[k]) != v {
+			t.Errorf("%s = %v, want %v (all: %v)", k, s[k], v, s)
+		}
+	}
+	// OpenRouter's Omni takes an attached clip with a task only with the length it adds.
+	if s["omniLength"] == "none" {
+		t.Errorf("Omni extends a clip on OpenRouter with no length: %v", s)
+	}
+	noErrors(t, ctx)
+}
+
+// TestBrowserHDRWaitsFor1080p checks that Kling 4.0's HDR, which goes at
+// 1080p and 4K only, is in sight at 720p, off, not to be pressed, and says
+// where it goes, and that the run asks for none.
+func TestBrowserHDRWaitsFor1080p(t *testing.T) {
+	runs := &fakeRuns{}
+	ts := fakeSiteWith(t, runs.mount, nil)
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
+	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
+	window.__quotes = [];
+	const fetch0 = window.fetch;
+	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) __quotes.push(JSON.parse(o.body)); return fetch0(u, o); };
+	document.querySelectorAll("#kind > button")[1].click();
+	await wait(700);
+	document.querySelector("#how .mhead").click();
+	await wait(700);
+	[...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "Kling").querySelector(".fhit").click();
+	await until(() => document.querySelector("#picker").hidden);
+	await wait(900);
+	const hdr = document.querySelector('#how .tog[aria-label="HDR"]');
+	return { model: model(), run: own()?.settings?.resolution + " " + (own()?.settings?.hdr ?? "none"),
+	  shown: !!hdr, disabled: !!hdr?.disabled, on: hdr?.getAttribute("aria-checked") ?? "", says: hdr?.querySelector("small")?.textContent ?? "" };`)
+	want := map[string]any{"model": "Kling 4.0", "run": "720p none", "shown": true, "disabled": true, "on": "false", "says": "HDR only with 1080p and 4K"}
+	for k, v := range want {
+		if s[k] != v {
+			t.Errorf("%s = %v, want %v (all: %v)", k, s[k], v, s)
+		}
 	}
 	noErrors(t, ctx)
 }
