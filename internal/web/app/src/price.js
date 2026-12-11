@@ -29,7 +29,7 @@ const priceSettings = (s = {}) => Object.fromEntries(Object.entries(s).filter(([
 // A voice is priced by its words (bytes for Fish, a Han character as two for
 // Qwen), so its text is in the key as a short hash of it with its length.
 const hashOf = (s) => { let x = 0x811c9dc5; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 0x01000193); return (x >>> 0).toString(36) + ":" + s.length; };
-export const keyOf = (it) => JSON.stringify([it.offer, it.pay || "", priceSettings(it.settings), it.files || [], it.inputs || [], it.continues || 0, it.prompt ? hashOf(it.prompt) : 0]);
+export const keyOf = (it) => JSON.stringify([it.offer, it.pay || "", priceSettings(it.settings), it.files || [], it.inputs || [], it.continues || 0, it.prompt ? hashOf(it.prompt) : 0, it.per || 0]);
 export const known = (it) => recall(cache, keyOf(it));
 // What a run on a key costs: its own answer, else that of the same run with no
 // payer named, which the prices beside a choice ask for. The server prices the
@@ -86,7 +86,7 @@ async function flush() {
   let ok = false;
   try {
     const r = await api("/api/quote", { method: "POST", body: { items: batch.map(([, it]) => it) } });
-    (r.items || []).forEach((x, i) => { const k = batch[i]?.[0]; if (k) { remember(cache, k, x); failed.delete(k); } });
+    (r.items || []).forEach((x, i) => { const k = batch[i]?.[0]; if (k) { remember(cache, k, answer(batch[i][1], x)); failed.delete(k); } });
     ok = true;
   } catch (e) {
     // A price that did not come waits a little and is asked again while the
@@ -109,9 +109,24 @@ async function flush() {
 /* How a price reads: the server's label in the person's currency, with its kind. */
 export function priceText(e) {
   if (!e || e.kind === "unknown") return t("price.unknown");
-  const p = e.label || usd(e.usd);
+  const p = e.per_s ? t("price.per_s", { p: e.label || usd(e.usd) }) : e.label || usd(e.usd);
   return e.kind === "about" ? t("price.about", { p }) : e.kind === "up_to" ? t("price.up_to", { p }) : e.kind === "from" ? t("price.from", { p }) : p;
 }
+// A tool that keeps the length of the clip it works on is priced, before a clip is attached, per
+// second of one: the run is asked for as a 720p clip of it.per seconds (state.js, SAMPLE_CLIP), and
+// its answer divided by them here, never rounded down. Ten seconds, not one, so a charge per run
+// (Topaz's) does not read as the price of every second.
+function perSecond(x, n) {
+  const e = x?.estimate;
+  if (!e || e.kind === "unknown") return x;
+  const f = { ...e, usd: e.usd / n, max_usd: e.max_usd / n, amount: e.amount / n, max_amount: e.max_amount / n, per_s: true };
+  for (const k of ["discount", "list_usd", "list_amount", "list_label"]) delete f[k];
+  const up = e.kind === "up_to", mine = e.amount != null && e.label && /\d/.test(e.label);
+  f.label = mine ? e.label.replace(NUM, () => local(up ? f.max_amount : f.amount)) : usd(up ? f.max_usd : f.usd);
+  if (!mine) f.currency = "USD";
+  return { ...x, estimate: f };
+}
+const answer = (it, x) => (it.per ? perSecond(x, it.per) : x);
 // Dollars, never rounded down (as fx.Format, which browser_money_test.go holds this to): the hint
 // when the person's currency is another. Nothing, a negative, NaN and infinity are all "0".
 function num(a) {
@@ -150,7 +165,10 @@ export function sumOf(es) {
   if (!cur) out.currency = "USD";
   return out;
 }
-const hint = (e) => (e && e.currency && e.currency !== "USD" && e.kind !== "unknown" ? usd(e.kind === "up_to" ? e.max_usd : e.usd) : null);
+const hint = (e) => {
+  const d = e && e.currency && e.currency !== "USD" && e.kind !== "unknown" ? usd(e.kind === "up_to" ? e.max_usd : e.usd) : null;
+  return d && e.per_s ? t("price.per_s", { p: d }) : d;
+};
 
 // A price element for one run: filled now if known, else when the answer comes.
 export function priceEl(it, o = {}) {
@@ -184,9 +202,10 @@ export function needTotal(items) {
   if ((failedT.get(k)?.at || 0) > Date.now()) return null;
   askedT.add(k);
   api("/api/quote", { method: "POST", body: { items, batch: true } }).then((r) => {
-    remember(totals, k, { total: r.total || null, jobs: r.jobs || [] });
+    // A sum with a run priced per second (perSecond) is no sum of what the press costs.
+    remember(totals, k, { total: items.some((it) => it.per) ? null : r.total || null, jobs: r.jobs || [] });
     failedT.delete(k);
-    (r.items || []).forEach((x, i) => { if (items[i]) remember(cache, keyOf(items[i]), x); });
+    (r.items || []).forEach((x, i) => { if (items[i]) remember(cache, keyOf(items[i]), answer(items[i], x)); });
     for (const fn of listeners) fn();
   }, () => {
     const n = (failedT.get(k)?.n || 0) + 1, ms = backoff(n);

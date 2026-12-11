@@ -5,8 +5,8 @@ import { $, $$, h, ic, isWide, keepFocus } from "./dom.js";
 import { anim, rise, morph, opt, placeSegs, placeSeg, fly, ticker, EASE, OUT, SPRING, DUR } from "./motion.js";
 import { t, fmtNum, fmtList, byName, lang, spaced } from "./i18n.js";
 import { C, PNAME, vname, famText, famLogo, makerLogo, lg, provMark, facts, refsOf, framesOf, needsImage, needsVideo, resRangeOf, durRangeOf, union, hasAudio, deprecation, fieldsOf, label, langName, textLimit, textless, needsSound } from "./catalog.js";
-import { S, M, images, payOf, keyOk, settings, altItem, misfit, famMisfit, refuses, going } from "./state.js";
-import { minEl, lowest, need } from "./price.js";
+import { S, M, images, payOf, keyOk, settings, altItem, misfit, famMisfit, refuses, going, perClip, clips } from "./state.js";
+import { minEl, lowest, need, priceText } from "./price.js";
 import { openSheet, closeSheets } from "./ui.js";
 import { act, render, setModel } from "./composer.js";
 
@@ -131,8 +131,9 @@ function renderPicker(o = {}) {
 
 // A voice is priced by its text (or a thousand characters before there is one),
 // and an audio tool by its recording (or a minute before one is attached).
-function perWord(f) {
+function perWord(f, perS) {
   if (f.kind === "image") return t("pick.per_image");
+  if (perS) return t("pick.per_s");
   if (f.kind !== "speech") return t("pick.per_video");
   if (f.cur.every((v) => textless(v.m, v.m.offers[0].provider))) {
     return t(going(f.def.m, payOf(f.def.m)).length ? "pick.per_clip" : "pick.per_min");
@@ -140,10 +141,11 @@ function perWord(f) {
   return t(S.said ? "pick.per_text" : "pick.per_1k");
 }
 // A row is priced by its models: a tool of the row (an edit, an upscale) works on a clip of the person's.
+// A row of tools that keep the clip's length is priced per second of a clip (state.js, perClip), which its line says.
+const rowOf = (f) => (shown(f).some((v) => !v.tool) ? shown(f).filter((v) => !v.tool) : shown(f));
 function famPrice(f, id) {
-  const vs = shown(f).some((v) => !v.tool) ? shown(f).filter((v) => !v.tool) : shown(f);
-  const items = vs.flatMap((v) => bestItems(v.m));
-  return h("span", { class: "fprice", id }, h("b", {}, minEl(items)), h("small", {}, minEl(items, { wait: "", text: (e) => (e.kind === "unknown" ? t("pick.no_price") : (e.discount ? "−" + Math.round(e.discount * 100) + "% · " : "") + perWord(f)) })));
+  const vs = rowOf(f), items = vs.flatMap((v) => bestItems(v.m)), perS = f.kind === "video" && !clips().length && vs.every((v) => perClip(v.m, payOf(v.m)));
+  return h("span", { class: "fprice", id }, h("b", {}, minEl(items, perS ? { text: (e) => priceText({ ...e, per_s: false }) } : {})), h("small", {}, minEl(items, { wait: "", text: (e) => (e.kind === "unknown" ? t("pick.no_price") : (e.discount ? "−" + Math.round(e.discount * 100) + "% · " : "") + perWord(f, perS)) })));
 }
 // What a model can do, fact by fact: a line that has to wrap breaks between
 // two facts, never inside one, which left a lone "5" of "Fotos: bis zu 5".

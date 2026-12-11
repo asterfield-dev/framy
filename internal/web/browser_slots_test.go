@@ -10,6 +10,7 @@ import (
 	"image"
 	_ "image/png"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -915,6 +916,63 @@ func TestBrowserHDRWaitsFor1080p(t *testing.T) {
 		if s[k] != v {
 			t.Errorf("%s = %v, want %v (all: %v)", k, s[k], v, s)
 		}
+	}
+	noErrors(t, ctx)
+}
+
+// TestBrowserClipToolPricedPerSecond checks a tool that keeps the length of
+// the clip it works on: before a clip is attached, its price is that of ten
+// seconds of 720p divided by ten and read per second, in the composer's
+// variants and in the picker's row of a tool alone; with a clip, the price is
+// of that clip.
+func TestBrowserClipToolPricedPerSecond(t *testing.T) {
+	ts := fakeAPI(t)
+	// The picker's prices are asked for while the page is idle after it loads: the quotes are
+	// collected from the first line of the page.
+	ctx := browserInit(t, ts.URL, 1440, 900, false, `
+	window.__quotes = [];
+	const quoteFetch = window.fetch;
+	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) __quotes.push(...JSON.parse(o.body).items); return quoteFetch(u, o); };`)
+	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
+	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
+	const clipFile = () => new File([Uint8Array.from(atob(`+jsString(loopWebM)+`), (c) => c.charCodeAt(0))], "loop.webm", { type: "video/webm" });
+	const vars = () => Object.fromEntries([...document.querySelectorAll('#how [data-seg="var"] > button')].map((b) => [b.querySelector("bdi").textContent, b.querySelector("small").textContent.trim()]));
+	document.querySelectorAll("#kind > button")[1].click();
+	await wait(700);
+	const out = {};
+	document.querySelector("#how .mhead").click();
+	await until(() => /\d/.test([...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "Topaz Upscale Video")?.querySelector(".fprice b")?.textContent || ""));
+	const topaz = [...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "Topaz Upscale Video");
+	out.topaz = topaz ? [...topaz.querySelectorAll(".fprice b, .fprice small")].map((x) => x.textContent.trim()).join(" | ") : "no row";
+	[...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "FLUX Video").querySelector(".fhit").click();
+	await until(() => document.querySelector("#picker").hidden);
+	await until(() => /\d/.test(vars().Edit || "") && /\d/.test(vars()["3.1"] || ""));
+	out.before = vars();
+	out.sample = __quotes.filter((it) => it.offer.endsWith("flux-video-edit")).map((it) => JSON.stringify(it.files)).pop() || "";
+	const dt = new DataTransfer();
+	dt.items.add(clipFile());
+	document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
+	await until(() => document.querySelector("#files .thumb"));
+	await until(() => /\d$/.test(vars().Edit || ""));
+	out.after = vars();
+	return out;`)
+	before, _ := s["before"].(map[string]any)
+	after, _ := s["after"].(map[string]any)
+	perS := regexp.MustCompile(`^≈ \$0\.0\d+/s$`)
+	if e, _ := before["Edit"].(string); !perS.MatchString(e) {
+		t.Errorf("FLUX Video Edit before a clip = %q, want a price per second; all %v", e, before)
+	}
+	if v, _ := before["3.1"].(string); strings.HasSuffix(v, "/s") {
+		t.Errorf("FLUX Video 3.1 = %q, a model that makes a clip is priced per video", v)
+	}
+	if got := s["sample"]; got != `[{"content_type":"video/mp4","seconds":10,"width":1280,"height":720,"fps":24}]` {
+		t.Errorf("Edit was priced with %v, want ten seconds of 720p", got)
+	}
+	if got, _ := s["topaz"].(string); !regexp.MustCompile(`^≈ \$0\.0\d+ \| per second$`).MatchString(got) {
+		t.Errorf("the Topaz row = %q, want its price per second, said once", got)
+	}
+	if e, _ := after["Edit"].(string); e == "" || strings.HasSuffix(e, "/s") {
+		t.Errorf("FLUX Video Edit with a clip = %q, want the clip's price; all %v", e, after)
 	}
 	noErrors(t, ctx)
 }

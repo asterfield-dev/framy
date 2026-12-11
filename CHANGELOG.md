@@ -100,6 +100,11 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ### Fixed
 
+- **A tool that works on a clip has a price before one is attached**: an
+  edit, an upscale or a reframe that keeps the clip's length (FLUX Video
+  Edit and Upscale, Grok Imagine Video Edit, Topaz, LTX 2.5's tools and
+  others) shows its price per second ("$0.03/s"), worked out on ten seconds
+  of 720p, instead of "$?". With a clip attached, the price is of that clip.
 - **Kling 4.0's HDR** is in sight at 720p, off and not to be pressed,
   saying it goes with 1080p and 4K, instead of appearing only once one of
   them is chosen.

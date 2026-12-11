@@ -11411,6 +11411,24 @@
     "ja": "1分あたり",
     "ar": "للدقيقة"
   },
+  "web.pick.per_s": {
+    "en": "per second",
+    "ru": "за секунду",
+    "uk": "за секунду",
+    "es": "por segundo",
+    "fr": "par seconde",
+    "de": "pro Sekunde",
+    "it": "al secondo",
+    "pl": "za sekundę",
+    "cs": "za sekundu",
+    "tr": "saniye başına",
+    "sv": "per sekund",
+    "be": "за секунду",
+    "ca": "per segon",
+    "zh": "每秒",
+    "ja": "1 秒あたり",
+    "ar": "للثانية"
+  },
   "web.pick.per_text": {
     "en": "for your text",
     "ru": "за твой текст",
@@ -12796,6 +12814,24 @@
     "zh": "{p} 起",
     "ja": "{p} から",
     "ar": "من {p}"
+  },
+  "web.price.per_s": {
+    "en": "{p}/s",
+    "ru": "{p}/с",
+    "uk": "{p}/с",
+    "es": "{p}/s",
+    "fr": "{p}/s",
+    "de": "{p}/s",
+    "it": "{p}/s",
+    "pl": "{p}/s",
+    "cs": "{p}/s",
+    "tr": "{p}/sn",
+    "sv": "{p}/s",
+    "be": "{p}/с",
+    "ca": "{p}/s",
+    "zh": "{p}/秒",
+    "ja": "{p}/秒",
+    "ar": "{p}/ث"
   },
   "web.price.unknown": {
     "en": "$?",

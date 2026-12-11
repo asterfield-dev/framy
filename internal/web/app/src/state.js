@@ -426,7 +426,9 @@ export function runItem(m0 = M(), pay = payOf(m0), set0 = settings(m0, pay)) {
   // A voice is priced by its text: the one typed, or before there is one, a
   // thousand characters, which the bar and the picker say.
   const voice = m.kind === "speech";
+  let video = false;
   for (const f of going(m, pay)) {
+    if (f.kind === "video") video = true;
     const cut = f === clip() && S.cut;
     if (f.upload && !cut) inputs.push(f.upload);
     else files.push(cut ? { ...f.meta, seconds: S.cut.seconds } : f.meta);
@@ -442,6 +444,8 @@ export function runItem(m0 = M(), pay = payOf(m0), set0 = settings(m0, pay)) {
     it.prompt = tool ? "" : S.said || SAMPLE;
     if (tool && !files.length && !inputs.length) files.push(SAMPLE_AUDIO);
   }
+  // A tool that keeps the length of the clip it works on is priced per second of one before one is attached.
+  if (!video && perClip(m, pay)) { files.push(SAMPLE_CLIP); it.per = SAMPLE_CLIP.seconds; }
   return it;
 }
 // The same model and payment with other settings, for the prices beside a choice.
@@ -471,6 +475,10 @@ export const ownVoice = (m, pay) => m?.kind === "speech" && (!!customOf(offerOf(
 export const SAMPLE = "The quick brown fox jumps over the lazy dog. ".repeat(23).slice(0, 1000);
 // The recording length an audio tool is priced by before one is attached: one minute.
 export const SAMPLE_AUDIO = { content_type: "audio/mpeg", seconds: 60 };
+// The clip a tool that keeps its length (an edit, an upscale, a reframe) is priced by before one is
+// attached: ten seconds of 720p, its price divided by ten and shown per second (price.js, perSecond).
+export const SAMPLE_CLIP = { content_type: "video/mp4", seconds: 10, width: 1280, height: 720, fps: 24 };
+export const perClip = (m, pay) => !!m.traits?.source_video?.keeps_length && (offerOf(m, pay)?.inputs?.videos?.min || 0) >= 1;
 // How long the typing pauses before a voice's price is asked for its text.
 export const SAID_MS = 350;
 // The longest text the voice of a model and payment takes.
