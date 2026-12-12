@@ -4,8 +4,8 @@
 import { $, $$, h, ic, isWide, keepFocus } from "./dom.js";
 import { anim, rise, morph, opt, placeSegs, placeSeg, fly, ticker, EASE, OUT, SPRING, DUR } from "./motion.js";
 import { t, fmtNum, fmtList, byName, lang, spaced } from "./i18n.js";
-import { C, PNAME, vname, famText, famLogo, makerLogo, lg, provMark, facts, refsOf, framesOf, needsImage, needsVideo, resRangeOf, durRangeOf, union, hasAudio, deprecation, fieldsOf, label, langName, textLimit, textless, needsSound } from "./catalog.js";
-import { S, M, images, payOf, keyOk, settings, altItem, misfit, famMisfit, refuses, going } from "./state.js";
+import { C, PNAME, vname, homeOf, switchesOf, toolName, famText, famLogo, makerLogo, lg, provMark, facts, refsOf, framesOf, needsImage, needsVideo, resRangeOf, durRangeOf, union, hasAudio, deprecation, fieldsOf, label, langName, textLimit, textless, needsSound } from "./catalog.js";
+import { S, M, asRun, images, payOf, keyOk, settings, altItem, misfit, famMisfit, refuses, going } from "./state.js";
 import { minEl, lowest, need, priceText } from "./price.js";
 import { openSheet, closeSheets } from "./ui.js";
 import { act, render, setModel } from "./composer.js";
@@ -42,7 +42,8 @@ export function mountPicker() {
 }
 
 // The cheapest way to run a model now: by the person's working keys if they have any for it.
-function bestItems(m) {
+function bestItems(m0) {
+  const m = asRun(m0);
   const ps = m.offers.map((o) => o.provider), mine = ps.filter(keyOk);
   return (S.signed && mine.length ? mine : ps).map((p) => altItem(m, p, settings(m, p, {})));
 }
@@ -101,7 +102,7 @@ function renderPicker(o = {}) {
   const fams = C.FAM.filter((f) => f.kind === K() && (!ql || famText(f).includes(ql)) && shown(f).length);
   found = [];
   const rows = [], ghead = (k, icon, title, cnt) => h("div", { class: "ghead", "data-k": "g-" + k }, icon, title, cnt ? h("span", { class: "cnt" }, cnt) : null);
-  const count = (fs) => fmtNum(fs.reduce((a, f) => a + shown(f).length, 0));
+  const count = (fs) => fmtNum(fs.reduce((a, f) => a + rowOf(f).length, 0));
   if (!ql) {
     const many = !FOR && S.kind === "image" && images().length > 5;
     const recKey = many ? "many_photos" : K();
@@ -109,18 +110,25 @@ function renderPicker(o = {}) {
     if (rec.length) rows.push(ghead("rec", ic("spark"), many ? t("pick.rec_photos", { n: images().length }) : t("pick.rec")),
       h("div", { class: "recs", "data-k": "recs" }, rec.map((m) => recCard(m, wide))));
   }
+  // The models that only work on a file of the person's and belong to no other: after every maker.
+  const makes = fams.filter((f) => !f.util), utils = fams.filter((f) => f.util);
   if (S.sort === "price") {
     const low = new Map(fams.map((f) => [f, lowUsd(f)]));
-    const sorted = fams.slice().sort((a, b) => a.fromFile - b.fromFile || low.get(a) - low.get(b));
-    found = sorted;
+    const byPrice = (a, b) => a.fromFile - b.fromFile || low.get(a) - low.get(b), sorted = makes.sort(byPrice);
+    utils.sort(byPrice);
+    found = [...sorted];
     if (sorted.length) rows.push(ghead("all", ic("sort"), ql ? t("pick.found") : t("pick.cheap_first"), count(sorted)), ...sorted.map((f) => famRow(f, wide)));
   } else {
     if (ql && fams.length) rows.push(ghead("all", ic("search"), t("pick.found"), count(fams)));
-    for (const mk of [...new Set(fams.map((f) => f.maker))].sort(byName)) {
-      const fs = fams.filter((f) => f.maker === mk).sort((a, b) => a.fromFile - b.fromFile || a.order - b.order);
+    for (const mk of [...new Set(makes.map((f) => f.maker))].sort(byName)) {
+      const fs = makes.filter((f) => f.maker === mk).sort((a, b) => a.fromFile - b.fromFile || a.order - b.order);
       found.push(...fs);
       rows.push(ghead("m-" + mk, lg(makerLogo(mk, fs[0]), mk, "s"), mk, count(fs)), ...fs.map((f) => famRow(f, wide)));
     }
+  }
+  if (utils.length) {
+    found.push(...utils);
+    rows.push(ghead("tools", ic("sliders"), t("pick.tools_" + K()), count(utils)), ...utils.map((f) => famRow(f, wide)));
   }
   if (!fams.length) rows.push(h("div", { class: "pkempty", "data-k": "none" }, h("p", {}, t("pick.nothing", { q: query.trim() })),
     h("button", { type: "button", class: "x", onclick: clearSearch }, ic("close"), t("pick.reset"))));
@@ -140,12 +148,22 @@ function perWord(f) {
   }
   return t(S.said ? "pick.per_text" : "pick.per_1k");
 }
-// A row is priced by its models: a tool of the row (an edit, an upscale) works on a clip of the person's.
+// A row is its models, and is priced by them: a tool of the row (an edit, an upscale) works on a file of the
+// person's.
 // A price per second (state.js, perFile) has its "per second" on the line under it, not beside the figure.
-const rowOf = (f) => (shown(f).some((v) => !v.tool) ? shown(f).filter((v) => !v.tool) : shown(f));
+function rowOf(f) {
+  const all = shown(f), own = all.filter((v) => !v.tool);
+  return own.length ? own : all;
+}
 function famPrice(f, id) {
   const items = rowOf(f).flatMap((v) => bestItems(v.m));
   return h("span", { class: "fprice", id }, h("b", {}, minEl(items, { text: (e) => priceText({ ...e, per_s: false }) })), h("small", {}, minEl(items, { wait: "", text: (e) => (e.kind === "unknown" ? t("pick.no_price") : (e.discount ? "−" + Math.round(e.discount * 100) + "% · " : "") + (e.per_s ? t("pick.per_s") : perWord(f))) })));
+}
+// What the row's tools add: to a video's, that it works on a clip; to an image's, what each does.
+function does(f) {
+  const xs = f.cur.filter((v) => v.tool && !f.vers.includes(v) && !v.m.words);
+  if (f.kind !== "video") return xs.map(toolName);
+  return xs.some((v) => needsVideo(v.m)) ? [t("fact.works_clip")] : [];
 }
 // What a model can do, fact by fact: a line that has to wrap breaks between
 // two facts, never inside one, which left a lone "5" of "Fotos: bis zu 5".
@@ -153,19 +171,22 @@ const factLine = (xs) => xs.flatMap((x, i) => [i ? " · " : "", h("span", { clas
 function recCard(m, wide) {
   const f = C.famOf[m.id], why = fit(m);
   const reason = why || factLine(facts(m, 4).map((x) => x[1]).filter(Boolean).slice(0, 2));
-  return h("button", { type: "button", class: "rcard" + (why ? " dim" : ""), "aria-current": String(focusId() === m.id), onclick: (e) => choose(C.varOf[m.id], e.currentTarget), onpointermove: hoverFam(f, wide, m.id), onfocus: focusFam(f, m.id) },
+  return h("button", { type: "button", class: "rcard" + (why ? " dim" : ""), "aria-current": String(homeOf(focusId())?.id === m.id), onclick: (e) => choose(C.varOf[m.id], e.currentTarget), onpointermove: hoverFam(f, wide, m.id), onfocus: focusFam(f, m.id) },
     lg(famLogo(f), f.maker), h("span", { class: "nm" }, vname(m)), h("span", { class: "why" }, reason), h("span", { class: "pr" }, minEl(bestItems(m))));
 }
 // A family is one row: the whole row picks it, the variants are pills inside it.
 // A screen reader hears the row's button with what the row shows, its facts
 // and its price, and a pill as the variant's whole name with its price.
 function famRow(f, wide) {
-  // A tool of the row (an edit, an extension, an upscale) is a pill once the
-  // row is chosen, in the composer and the row's detail, never in the list.
-  const cur = focusId(), mine = C.famOf[cur] === f, why = famFit(f), all = shown(f), id = "pk" + f.idx;
-  const vs = all.some((v) => !v.tool) ? all.filter((v) => !v.tool) : all;
-  const want = C.varOf[mine ? cur : S.lastVar[f.idx]] || f.def, pick = vs.includes(want) || (f.old.includes(want) && ok(want)) || (mine && all.includes(want)) ? want : vs[0];
-  const sub = why ? [ic("warn"), why] : factLine(facts(vs.map((v) => v.m), 3).map((x) => x[1]));
+  // A tool of the row (an edit, an extension, an upscale) is chosen once the
+  // row is, in the composer and the row's detail, never in the list: the row
+  // says that it has them.
+  const cur = focusId(), home = homeOf(cur)?.id, mine = C.famOf[cur] === f, all = shown(f), id = "pk" + f.idx;
+  const why = f.util && !S.files.length ? "" : famFit(f), vs = rowOf(f);
+  // The row picks the model itself: a tool of it that is on goes off.
+  const want = homeOf(mine ? cur : S.lastVar[f.idx]) || f.def;
+  const pick = vs.includes(want) || (f.old.includes(want) && ok(want)) ? want : vs.includes(f.def) ? f.def : vs[0];
+  const sub = why ? [ic("warn"), why] : f.util && f.def.note ? [f.def.note] : factLine([...facts(vs.map((v) => v.m), 3).map((x) => x[1]), ...does(f)]);
   const olds = S.sort === "price" || query.trim() ? oldShown(f) : [];
   // A pill's price is written when the pill gets the focus, where it is
   // heard: the picker opens without a price to keep for every variant. An
@@ -175,11 +196,11 @@ function famRow(f, wide) {
     const say = h("span", { id: `${id}-v${prices.length}` }), show = focusFam(f, v.id);
     const was = old ? h("span", { id: say.id + "-old" }, t("pick.newer", { v: v.by.label })) : null;
     prices.push(say, was);
-    return h("button", { type: "button", class: "pill" + (old ? " old" : ""), "aria-pressed": String(v.id === cur), "aria-label": vname(v.m), "aria-describedby": was ? `${was.id} ${say.id}` : say.id, title: was?.textContent ?? null,
+    return h("button", { type: "button", class: "pill" + (old ? " old" : ""), "aria-pressed": String(v.id === home), "aria-label": vname(v.m), "aria-describedby": was ? `${was.id} ${say.id}` : say.id, title: was?.textContent ?? null,
       onclick: () => choose(v, $(`#pkrows [data-k="fam-${f.idx}"]`)), onpointermove: old ? null : hoverFam(f, wide, v.id),
       onfocus: () => { if (!say.firstChild) say.append(minEl(bestItems(v.m))); show(); } }, h("bdi", {}, v.label));
   };
-  const pills = vs.filter((v) => !v.tool);
+  const pills = all.filter((v) => !v.tool);
   const vars = pills.length > 1 || olds.length ? h("div", { class: "fvars" }, pills.length > 1 ? pills.map((v) => pill(v, false)) : null, olds.map((v) => pill(v, true))) : null;
   return h("div", { class: "frow" + (why ? " dim" : ""), "aria-current": String(mine), "data-k": "fam-" + f.idx, onpointermove: hoverFam(f, wide) },
     h("button", { type: "button", class: "fhit", "aria-label": t("pick.choose_name", { name: f.title }), "aria-describedby": sub && sub.length ? `${id}-sub ${id}-pr` : `${id}-pr`,
@@ -217,13 +238,16 @@ function choose(v, from) {
 
 function vlist(f, sel, pickIt) {
   const key = "dl-" + f.idx;
-  return h("div", { class: "vlist", role: "radiogroup", "aria-label": t("var.label"), "data-seg": key, "data-dur": DUR.m }, shown(f).map((v) =>
-    opt({ key, v: v.id, on: v.id === sel.id, cls: "vl", pick: () => pickIt(v) }, h("b", {}, h("bdi", {}, v.label)),
-      h("span", { class: "p" }, minEl(bestItems(v.m))), v.note ? h("span", { class: "n" }, h("bdi", {}, v.note)) : null)));
+  return h("div", { class: "vlist", role: "radiogroup", "aria-label": t("var.label"), "data-seg": key, "data-dur": DUR.m }, versions(f).map((v, i, vs) => [
+    v.tool && !vs[i - 1]?.tool && i ? h("span", { class: "vk", role: "presentation" }, t("var.work_" + f.kind)) : null,
+    opt({ key, v: v.id, on: v.id === sel.id, cls: "vl", pick: () => pickIt(v) }, h("b", {}, h("bdi", {}, v.tool ? toolName(v) : v.label)),
+      h("span", { class: "p" }, minEl(bestItems(v.m))), v.note ? h("span", { class: "n" }, h("bdi", {}, v.note)) : null)]));
 }
+// What the row's card lists: its versions and the tools of none of them. A switch is said as a fact of its model.
+const versions = (f) => shown(f).filter((v) => !v.base);
 function detail(f) {
   const want = S.detVar[f.idx], cur = focusId();
-  const vs = shown(f), sel0 = (want && C.famOf[want] === f && C.varOf[want]) || (C.famOf[cur] === f && C.varOf[cur]) || f.def;
+  const vs = versions(f), sel0 = (want && C.famOf[want] === f && homeOf(want)) || (C.famOf[cur] === f && homeOf(cur)) || f.def;
   const sel = ok(sel0) || !vs.length ? sel0 : vs[0], m = sel.m;
   const pickIt = (v) => { S.detVar[f.idx] = v.id; if (S.info == null) S.hover = f.idx; renderDetail(); rise($("#pkd .dl")?.children || [], { y: 4, step: 18, dur: DUR.s }); };
   const rows = [], dep = deprecation(m);
@@ -261,8 +285,10 @@ function detail(f) {
   rows.push(["key", t("det.keys"), m.offers.map((o) => h("span", { class: "prov" }, provMark(o.provider), PNAME[o.provider] || o.provider))]);
   const sets = [...new Set(m.offers.flatMap(fieldsOf))];
   if (sets.length) rows.push(["sliders", t("det.settings"), fmtList(sets.map(label))]);
-  const isCur = cur === m.id, why = fit(m), many = f.vars.length > 1;
-  const sub = [f.maker, vs.length > 1 ? t("pick.versions", { n: vs.length }) : ""].filter(Boolean).join(" · ");
+  const more = switchesOf(m.id);
+  if (more.length) rows.push(["spark", t("det.also"), fmtList(more.map(toolName))]);
+  const isCur = cur === asRun(m).id, why = fit(m), many = f.vars.length > 1;
+  const sub = [f.maker, f.vers.length > 1 ? t("pick.versions", { n: vs.filter((v) => !v.tool).length || vs.length }) : ""].filter(Boolean).join(" · ");
   return h("div", { class: "det" },
     h("div", { class: "dhead" }, lg(famLogo(f), f.maker, "l"), h("div", {}, h("h4", {}, f.title), h("div", { class: "mk" }, sub))),
     vs.length > 1 ? vlist(f, sel, pickIt) : null,

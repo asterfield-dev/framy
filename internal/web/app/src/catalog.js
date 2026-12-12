@@ -48,7 +48,7 @@ export function loadCatalog(cat) {
     // is in the language the server guessed for the request, which can be another.
     f.vars.push({ id: m.id, m, gen: fm.gen || "", tier: fm.tier || "", label: fm.label || m.name,
       get note() { return has("note." + m.id) ? t("note." + m.id) : m.note || ""; },
-      line: fm.line || "", fmt: fm.format || "", tool: fm.tool || "", rank: fm.rank ?? 0, outBy: fm.outdated_by, isDef: !!fm.default });
+      line: fm.line || "", fmt: fm.format || "", tool: fm.tool || "", of: fm.of || "", rank: fm.rank ?? 0, outBy: fm.outdated_by, isDef: !!fm.default });
   });
   C.FAM.forEach((f, i) => {
     f.idx = i;
@@ -62,17 +62,34 @@ export function loadCatalog(cat) {
     f.maker = f.vars[0].m.maker;
     f.kind = f.vars[0].m.kind;
     f.def = f.cur.find((v) => v.isDef) || f.cur[0];
+    // A tool of one model of the row (Nano Banana 3 Upscale) is a switch of that model while the model is
+    // current: v.base is the model. The rest (LTX 2.5 Upscale, of no version its maker names) are f.work,
+    // chosen beside the versions, f.vers.
+    for (const v of f.vars) { const b = v.tool && C.varOf[v.of]; v.base = b && !b.by ? b : null; }
+    // An image model whose edit of a photo is an endpoint of its own (Krea 3 and K3 Edit) is one model: it
+    // runs its edit while a photo is attached (state.js, asRun). m.photo is the edit, m.words the model.
+    for (const v of f.vars) if (v.base && v.tool === "edit" && v.m.kind === "image") { v.base.m.photo = v.m; v.m.words = v.base.m; }
+    const own = f.cur.filter((v) => !v.tool);
+    f.vers = own.length ? own : f.cur;
+    f.work = own.length ? f.cur.filter((v) => v.tool && !v.base) : [];
+    // A model that only works on a file of the person's and belongs to no model: in a group of its own.
+    f.util = f.vars.every((v) => v.m.tool);
     // Videos made only from a clip or a sound of the person's (an upscale, a photo that speaks) come after the
     // models that start from words, in a maker's rows and in the order of prices, where theirs is of a second.
-    const own = f.cur.filter((v) => !v.tool);
-    f.fromFile = Number(f.kind === "video" && (own.length ? own : f.cur).every((v) => needsVideo(v.m) || needsSound(v.m)));
-    f.title = f.cur.length > 1 || f.old.length ? f.name : f.vars[0].m.name;
+    f.fromFile = Number(f.kind === "video" && f.vers.every((v) => needsVideo(v.m) || needsSound(v.m)));
+    f.title = f.vers.length > 1 || f.old.length ? f.name : f.vers[0].m.name;
   });
 }
 
+// The tools that are switches of a model, and the model a variant stands for in its row: a switch's is its model.
+export const switchesOf = (id) => { const f = C.famOf[id]; return f ? f.cur.filter((v) => v.base?.id === id && !v.m.words) : []; };
+export const homeOf = (id) => { const v = C.varOf[id]; return v?.base || v; };
+// What a tool does, in the language of the page.
+export const toolName = (v) => (has("tool." + v.tool) ? t("tool." + v.tool) : v.label);
+
 // A label that begins the model's own name is that name (Veo 3.1 in the Gemini Omni row).
-export const vname = (m) => { const f = C.famOf[m.id], l = f && C.varOf[m.id].label; return f && f.vars.length > 1 && !m.name.startsWith(l) ? `${f.name} ${l}` : m.name; };
-export const famText = (f) => (f.name + " " + f.maker + " " + f.vars.map((v) => v.m.name + " " + v.label).join(" ")).toLowerCase();
+export const vname = (m) => { if (m.words) return vname(m.words); const f = C.famOf[m.id], l = f && C.varOf[m.id].label; return f && f.vars.length > 1 && !m.name.startsWith(l) ? `${f.name} ${l}` : m.name; };
+export const famText = (f) => (f.name + " " + f.maker + " " + f.vars.map((v) => v.m.name + " " + v.label + (v.tool || v.m.tool ? " " + toolName({ ...v, tool: v.tool || v.m.tool }) : "")).join(" ")).toLowerCase();
 
 /* Marks: a model's own where it has one, else its maker's, else a monogram. */
 const MAKER_LOGO = { "Alibaba": "alibaba", "AssemblyAI": "assemblyai", "Black Forest Labs": "bfl", "ByteDance": "bytedance", "Canopy Labs": "canopylabs", "Deepgram": "deepgram", "ElevenLabs": "elevenlabs", "Fish Audio": "fishaudio",
@@ -122,7 +139,7 @@ export const textless = (m, pay) => {
 // A voice tool that is given a sound, or a clip, to work on: no voice to read the words with.
 export const takesSource = (m, pay) => m?.kind === "speech" && ["audio", "videos"].some((k) => offerOf(m, pay)?.inputs?.[k]);
 const maxOf = (m, f) => Math.max(0, ...m.offers.map(f));
-export const refsOf = (m) => maxOf(m, (o) => o.inputs?.images?.refs || 0);
+export const refsOf = (m) => maxOf(m.photo || m, (o) => o.inputs?.images?.refs || 0);
 export const framesOf = (m) => maxOf(m, (o) => o.inputs?.images?.frames || 0);
 export const refClipsOf = (m) => maxOf(m, (o) => (o.inputs?.videos?.role === "reference" ? o.inputs.videos.max : 0));
 export const soundsOf = (m) => maxOf(m, (o) => o.inputs?.audio?.max || 0);
@@ -130,6 +147,7 @@ export const hasAudio = (m) => m.offers.some((o) => o.params.generate_audio);
 const keepsLength = (m) => !!m.traits?.source_video?.keeps_length;
 // How many photos go into one run of this model and payment, and as what.
 export function photoLimit(m, pay) {
+  if (m.photo) return photoLimit(m.photo, pay);
   const im = offerOf(m, pay)?.inputs?.images;
   return !im ? 0 : m.kind === "video" ? Math.max(im.frames || 0, im.refs || 0) : im.refs || im.max || 0;
 }
@@ -530,8 +548,8 @@ export function facts(list, max = 4) {
     return f.slice(0, max);
   }
   if (ms[0].kind === "image") {
-    const refs = Math.max(0, ...offers.map((o) => o.inputs?.images?.refs || 0));
-    if (ms.every(needsImage)) f.push(["photos", t("fact.from_photo")]);
+    const refs = Math.max(0, ...ms.map(refsOf));
+    if (ms.every((m) => needsImage(m) && !m.words)) f.push(["photos", t("fact.from_photo")]);
     else if (refs) f.push(["photos", refs > 1 ? t("fact.photos", { n: refs }) : t("fact.photo_one")]);
     const r = resRangeOf(offers); if (r) f.push(["res", r[0] === r[1] ? r[1] : t("fact.up_to", { v: r[1] })]);
     if (ms.some((m) => m.family?.format === "vector")) f.push(["vector", "SVG"]);

@@ -354,9 +354,10 @@ func freeGone(field string) *apiError {
 }
 
 // siteName is a model's name as the site writes it in a sentence: the
-// family's name and the variant's label, or the model's own.
+// family's name and the variant's label, or the model's own, which a label
+// may begin (Krea 3, and Veo 3.1 in the Gemini Omni row).
 func siteName(m catalog.Model) string {
-	if fam := m.Traits.Family; fam != nil && fam.Name != "" && fam.Label != "" {
+	if fam := m.Traits.Family; fam != nil && fam.Name != "" && fam.Label != "" && !strings.HasPrefix(m.Name, fam.Label) {
 		return fam.Name + " " + fam.Label
 	}
 	return m.Name

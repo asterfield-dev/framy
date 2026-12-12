@@ -230,8 +230,9 @@ export function fitModel() {
   const m = M();
   if (!m || S.kind !== "video" || !refuses(m)) return;
   const f = C.famOf[m.id];
-  const ids = [...(f ? f.cur.map((v) => v.id) : []), ...(clips().length ? C.recommend.video_edit || [] : []), ...(C.recommend.video || []),
-    ...C.FAM.filter((x) => x.kind === "video").flatMap((x) => x.cur.map((v) => v.id))];
+  // A tool is turned on by the person, never by a file: only an edit stands in for its model here.
+  const ids = [...(f ? [...f.vers, ...f.cur.filter((v) => v.tool === "edit")].map((v) => v.id) : []), ...(clips().length ? C.recommend.video_edit || [] : []), ...(C.recommend.video || []),
+    ...C.FAM.filter((x) => x.kind === "video" && !x.util).flatMap((x) => x.vers.map((v) => v.id))];
   const ok = ids.map((id) => C.byId[id]).filter((x) => x && C.famOf[x.id] && !refuses(x));
   const best = ok.find((x) => !misfit(x)) || ok[0];
   if (best) setModel(best.id);

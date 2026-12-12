@@ -1873,7 +1873,7 @@ func TestBrowserPlanning(t *testing.T) {
 	noErrors(t, ctx)
 }
 
-// TestBrowserThinking checks K3 Edit's effort, its thinking_mode, a
+// TestBrowserThinking checks the effort of K3 Edit, which Krea 3 runs with a photo: its thinking_mode, a
 // pass-through of Krea's route: "Thinking" with Krea's fast picked, a price
 // on each value, since high costs more, and what is picked going with the
 // quote.
@@ -1894,6 +1894,10 @@ func TestBrowserThinking(t *testing.T) {
 	await wait(800);
 	document.querySelector("#pkrows .frow .fhit").click();
 	await wait(900);
+	const c = document.createElement("canvas"); c.width = 400; c.height = 300; c.getContext("2d").fillRect(0, 0, 400, 300);
+	const dt = new DataTransfer(); dt.items.add(new File([await new Promise((r) => c.toBlob(r))], "a.png", { type: "image/png" }));
+	document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
+	await wait(1500);
 	const seg = () => document.querySelector('#how [data-seg="set-thinking_mode"]');
 	if (!seg()) return { rows: rows() };
 	const values = [...seg().querySelectorAll(":scope > button")].map((b) => b.firstChild.textContent + (b.getAttribute("aria-checked") === "true" ? "*" : ""));

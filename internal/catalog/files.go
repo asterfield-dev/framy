@@ -145,6 +145,9 @@ type ModelOverlay struct {
 	// ExtendOf the same for extending a clip.
 	EditOf   string `yaml:"edit_of"`
 	ExtendOf string `yaml:"extend_of"`
+	// Tool is what a model with no family does to a file of the person's; a
+	// tool in a family says it there.
+	Tool string `yaml:"tool"`
 	// Deprecated: the maker said the model goes away.
 	Deprecated *Deprecation `yaml:"deprecated"`
 	// ShortID names the model for agents where the part of its id after the
@@ -626,9 +629,26 @@ func (o Overlay) validatePicker() error {
 				return fmt.Errorf("overlay: model %s: line, format and tool are lowercase words", id)
 			case f.Tool != "" && o.Families[f.ID].Default == id:
 				return fmt.Errorf("overlay: model %s: a tool is not what family %s opens on", id, f.ID)
+			case f.Of != "" && f.Tool == "":
+				return fmt.Errorf("overlay: model %s: of is a tool's, and the model names no tool", id)
+			}
+			if f.Of != "" {
+				if base := o.Models[f.Of].Family; base == nil || base.ID != f.ID || base.Tool != "" {
+					return fmt.Errorf("overlay: model %s: a tool of %s, which is not a model of family %s", id, f.Of, f.ID)
+				}
 			}
 			if !tiers[PlainTier] {
 				return fmt.Errorf("overlay: tiers must list %s, the tier of a plain variant", PlainTier)
+			}
+		}
+		if m.Tool != "" {
+			switch {
+			case !word.MatchString(m.Tool):
+				return fmt.Errorf("overlay: model %s: a tool is a lowercase word", id)
+			case m.Family != nil || m.FastOf != "" || m.EditOf != "" || m.ExtendOf != "":
+				return fmt.Errorf("overlay: model %s: a tool on its own is of no model and no family", id)
+			case m.Featured:
+				return fmt.Errorf("overlay: model %s: a tool is not featured", id)
 			}
 		}
 		if m.FastOf != "" {

@@ -302,25 +302,52 @@ func TestEveryNoteNamesAModel(t *testing.T) {
 	}
 }
 
-// A note is read only beside a variant in its family's row: in the picker's
-// list of the current variants and under the composer's card. So every
-// current variant of a row has one, and an outdated variant, which shows what
-// replaced it, a model alone in its family and a hidden one have none: that
-// would be a line in 16 languages nobody reads. The site shows no voice
+// A tool of a model the picker does not show loses its model, and stands in
+// the row.
+func TestAToolOfAHiddenModelStandsInTheRow(t *testing.T) {
+	model := func(id, tool, of, hide string) Model {
+		return Model{ID: id, Kind: Image, Hidden: hide, Offers: []Offer{{ID: "openrouter:" + id}},
+			Traits: Traits{Family: &Family{ID: "x", Gen: "1", Tier: PlainTier, Label: id, Tool: tool, Of: of}}}
+	}
+	models := []Model{model("a/x", "", "", ""), model("a/y", "", "", "gone"), model("a/up", "upscale", "a/x", ""), model("a/svg", "svg", "a/y", "")}
+	warned := 0
+	arrange(models, Overlay{Families: map[string]FamilyInfo{"x": {Name: "X"}}, Tiers: []string{PlainTier}}, nil, func(string, ...any) { warned++ })
+	if up, svg := models[2].Traits.Family.Of, models[3].Traits.Family.Of; up != "a/x" || svg != "" || warned != 1 {
+		t.Errorf("of = %q and %q with %d warnings, want a/x, none and one warning", up, svg, warned)
+	}
+}
+
+// A note is read beside a variant in its family's row: in the picker's list of
+// the current variants and under the composer's card. A tool's is also read
+// under its model's switch, and in the picker's row of a tool on its own. So
+// every tool and every current variant of a row has one, and an outdated
+// variant, which shows what replaced it, a model alone in its row and a hidden
+// one have none: that would be a line in 16 languages nobody reads. The site shows no voice
 // yet, so the voices' notes come with their picker (#116).
 func TestEveryVariantInARowHasANote(t *testing.T) {
 	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
 	inRow := func(m Model) bool {
 		return m.Traits.Family != nil && shown(m) && m.Traits.FastOf == "" && m.Kind != Speech
 	}
+	// A tool says what it does wherever it stands: in its model's row, as its
+	// model's switch, or on its own. A model says what sets it apart from the
+	// other current ones of its row.
 	size := map[string]int{}
 	for _, m := range snap.Models {
-		if inRow(m) {
+		if inRow(m) && m.Traits.Family.Tool == "" && m.Traits.Family.OutdatedBy == "" {
 			size[m.Traits.Family.ID]++
 		}
 	}
 	for _, m := range snap.Models {
-		read := inRow(m) && m.Traits.Family.OutdatedBy == "" && size[m.Traits.Family.ID] > 1
+		// An image model's own edit of a photo runs by itself, with no switch to explain.
+		if f := m.Traits.Family; f != nil && f.Tool == "edit" && f.Of != "" && m.Kind == Image {
+			if i18n.Has("note." + m.ID) {
+				t.Errorf("note.%s is never shown", m.ID)
+			}
+			continue
+		}
+		read := shown(m) && m.Traits.Tool != "" ||
+			inRow(m) && m.Traits.Family.OutdatedBy == "" && (size[m.Traits.Family.ID] > 1 || m.Traits.Family.Tool != "")
 		switch has := i18n.Has("note." + m.ID); {
 		case read && !has:
 			t.Errorf("%s has no note, and its row %s shows one beside it", m.ID, m.Traits.Family.ID)

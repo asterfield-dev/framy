@@ -586,7 +586,8 @@ func TestBrowserSeedAndLeaveOut(t *testing.T) {
 	maps.Copy(s, js[map[string]any](t, ctx, help+`
 	await choose("Kandinsky", "Kandinsky 6.0 Pro");
 	out.next = [model(), seed()?.value ?? "-", avoid()?.value ?? "-"].join("|");
-	await choose("Kandinsky", "Kandinsky Video SR 2.0");
+	document.querySelector('#how [data-seg="work"] > button').click();
+	await wait(1200);
 	out.tool = [document.querySelector("#pwrap").getBoundingClientRect().height, document.querySelector("#how .ofield.seed input")?.value].join("|");
 	await choose("Kandinsky", "Kandinsky 6.0 Pro");
 	// The cross takes the seed away; what to leave out, emptied and left, is a button again.
@@ -979,7 +980,7 @@ func TestBrowserClipToolPricedPerSecond(t *testing.T) {
 	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
 	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
 	const clipFile = () => new File([Uint8Array.from(atob(`+jsString(loopWebM)+`), (c) => c.charCodeAt(0))], "loop.webm", { type: "video/webm" });
-	const vars = () => Object.fromEntries([...document.querySelectorAll('#how [data-seg="var"] > button')].map((b) => [b.querySelector("bdi").textContent, b.querySelector("small").textContent.trim()]));
+	const vars = () => Object.fromEntries([...document.querySelectorAll('#how :is([data-seg="var"], [data-seg="work"]) > button')].map((b) => [b.querySelector("bdi").textContent, b.querySelector("small").textContent.trim()]));
 	document.querySelectorAll("#kind > button")[1].click();
 	await wait(700);
 	const out = {};
@@ -1038,6 +1039,105 @@ func TestBrowserClipToolPricedPerSecond(t *testing.T) {
 	noErrors(t, ctx)
 }
 
+// TestBrowserToolsOfAModel checks where a maker's tools stand. A tool of one
+// very model is a switch of that model: on, the run goes to the tool, with the
+// model's version still chosen, one switch at a time; off, back to the model. A
+// tool of no version its maker names stands in a row of its own under the
+// versions. The picker has a row for neither, finds the model by the tool's
+// name, and keeps the tools of no model at the end, with what they do.
+func TestBrowserToolsOfAModel(t *testing.T) {
+	ts := fakeAPI(t)
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
+	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
+	const rows = () => [...document.querySelectorAll("#pkrows .frow")], nm = (r) => r.querySelector(".nm").textContent;
+	const open = async () => { document.querySelector("#how .mhead").click(); await wait(800); };
+	const choose = async (n) => { await open(); rows().find((r) => nm(r) === n).querySelector(".fhit").click(); await until(() => document.querySelector("#picker").hidden); await wait(700); };
+	const name = () => document.querySelector("#how .mname").textContent;
+	const togs = () => [...document.querySelectorAll('#how .mcard .swrow')];
+	const state = () => togs().map((b) => b.getAttribute("aria-label") + (b.getAttribute("aria-checked") === "true" ? "*" : "") + (b.disabled ? "!" + b.querySelector("small").textContent : "")).join(", ");
+	const flip = async (n) => { togs().find((b) => b.getAttribute("aria-label") === n).click(); await wait(900); };
+	const seg = (k) => [...document.querySelectorAll('#how [data-seg="' + k + '"] > button')].map((b) => b.querySelector("bdi").textContent + (b.getAttribute("aria-checked") === "true" ? "*" : "")).join(", ");
+	const out = {};
+	await open();
+	out.names = rows().map(nm).filter((x) => /Nano|Krea 3|K3|Layerize|Recraft|Upscale|RMBG/.test(x)).join(", ");
+	out.last = [...document.querySelectorAll("#pkrows .ghead")].at(-1).textContent;
+	out.topaz = rows().find((r) => nm(r) === "Topaz Upscale Image").querySelector(".fsub").textContent;
+	const q = document.querySelector("#pksearch");
+	q.value = "layers"; q.dispatchEvent(new Event("input", { bubbles: true }));
+	await wait(700);
+	out.found = rows().map(nm).join(", ");
+	document.querySelector("#picker [data-close]").click();
+	await wait(700);
+	await choose("Nano Banana");
+	out.off = [name(), state()].join(" | ");
+	await flip("Upscale");
+	out.up = [name(), state()].join(" | ");
+	await flip("Layered SVG");
+	out.svg = [name(), state()].join(" | ");
+	await flip("Layered SVG");
+	out.back = [name(), state()].join(" | ");
+	await flip("Upscale");
+	await open();
+	out.row = rows().filter((r) => r.getAttribute("aria-current") === "true").map(nm).join(", ");
+	// The row is the model itself: pressed, the switch goes off.
+	document.querySelector("#pkrows .frow[aria-current='true'] .fhit").click();
+	await wait(900);
+	out.again = [name(), state()].join(" | ");
+	// A photo: Upscale takes one, the SVG none and says so. Krea 3 edits it, with no switch.
+	const photo = async () => { const c = document.createElement("canvas"); c.width = 400; c.height = 300; c.getContext("2d").fillRect(0, 0, 400, 300);
+	  const dt = new DataTransfer(); dt.items.add(new File([await new Promise((r) => c.toBlob(r))], "a.png", { type: "image/png" }));
+	  document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt })); await until(() => document.querySelector("#files .thumb")); await wait(900); };
+	await photo();
+	out.photo = state();
+	await choose("Krea 3");
+	const pays = () => document.querySelectorAll('#how [data-seg="pay"] > button').length;
+	out.krea = [name(), state(), pays()].join(" | ");
+	document.querySelector("#files .thumb button").click();
+	await wait(900);
+	out.words = [name(), state(), pays()].join(" | ");
+	await choose("Seedream");
+	out.seedream = [seg("var"), state()].join(" | ");
+	await flip("Split into layers");
+	out.layers = [seg("var"), state()].join(" | ");
+	[...document.querySelectorAll('#how [data-seg="var"] > button')][1].click();
+	await wait(700);
+	out.older = [seg("var"), state()].join(" | ");
+	document.querySelectorAll("#kind > button")[1].click();
+	await wait(900);
+	await choose("LTX");
+	out.ltx = [name(), seg("var"), seg("work"), state()].join(" | ");
+	[...document.querySelectorAll('#how [data-seg="work"] > button')].at(-1).click();
+	await wait(900);
+	out.ltxUp = [name(), seg("var"), seg("work")].join(" | ");
+	return out;`)
+	for k, want := range map[string]string{
+		"names":    "Nano Banana, Krea 3, Recraft, Bria Upscale Exact, RMBG 3.0, Topaz Upscale Image",
+		"last":     "Photo tools4",
+		"topaz":    "Enlarges an image of yours up to 4 times without redrawing it",
+		"found":    "Seedream",
+		"off":      "Nano Banana 3 | Layered SVG, Upscale",
+		"up":       "Nano Banana 3 Upscale | Layered SVG, Upscale*",
+		"svg":      "Nano Banana 3 SVG | Layered SVG*, Upscale",
+		"back":     "Nano Banana 3 | Layered SVG, Upscale",
+		"row":      "Nano Banana",
+		"again":    "Nano Banana 3 | Layered SVG, Upscale",
+		"photo":    "Layered SVG!Takes no photos, Upscale",
+		"krea":     "Krea 3 |  | 2",
+		"words":    "Krea 3 |  | 0",
+		"seedream": "5.5*, 5.0 Pro, 5.0 Flash, 5.0 Lite | Split into layers",
+		"layers":   "5.5*, 5.0 Pro, 5.0 Flash, 5.0 Lite | Split into layers*",
+		"older":    "5.5, 5.0 Pro*, 5.0 Flash, 5.0 Lite | ",
+		"ltx":      "LTX 2.5 Pro | 2.5 Pro*, 2.5 Fast | Edit, Reframe, Upscale | ",
+		"ltxUp":    "LTX 2.5 Upscale | 2.5 Pro, 2.5 Fast | Edit, Reframe, Upscale*",
+	} {
+		if s[k] != want {
+			t.Errorf("%s = %q, want %q", k, s[k], want)
+		}
+	}
+	noErrors(t, ctx)
+}
+
 // TestBrowserNothingToChoose checks what a video model's form says where
 // there is little to set: a length that is always the same is on the card
 // and not a setting, an upscale of three factors is a slider as a resolution
@@ -1061,13 +1161,18 @@ func TestBrowserNothingToChoose(t *testing.T) {
 	await choose("Kandinsky 6.0 Pro");
 	out.length = [...document.querySelectorAll("#how .sec")].some((x) => x.textContent.includes("Length"));
 	out.card = document.querySelector("#how .mhead").textContent;
-	await choose("Kandinsky Video SR 2.0");
+	document.querySelector('#how [data-seg="work"] > button').click();
+	await wait(900);
 	out.sr = hint();
 	out.ticks = [...document.querySelectorAll("#how .steps .ticks > button > span:first-child")].map((x) => x.textContent).join(",");
 	const r = document.querySelector("#how .steps input");
 	if (r) { r.value = 2; r.dispatchEvent(new Event("input", { bubbles: true })); r.dispatchEvent(new Event("change", { bubbles: true })); await wait(500); }
 	out.on = document.querySelector("#how .steps .ticks > button.on > span")?.textContent || "";
-	await choose("Hailuo H3 Max Relight");
+	await choose("Hailuo");
+	[...document.querySelectorAll("#how [data-seg='var'] > button")].find((b) => b.querySelector("bdi").textContent === "H3 Max").click();
+	await wait(700);
+	document.querySelector('#how .swrow[aria-label="Relight"]').click();
+	await wait(900);
 	out.relight = hint();
 	return out;`)
 	if card, _ := s["card"].(string); s["length"] != false || !strings.Contains(card, "5 s") {

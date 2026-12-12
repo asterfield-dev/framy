@@ -4,9 +4,9 @@
 import { $, $$, h, ic, isPhone, inFlow, MAC, keepFocus } from "./dom.js";
 import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll, follow, EASE, SPRING, OUT, motion, DUR } from "./motion.js";
 import { t, fmtNum, fmtIn, fmtSecs, fmtList, spaced } from "./i18n.js";
-import { C, PNAME, vname, famLogo, lg, provMark, pays, offerOf, facts, factEl, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
+import { C, PNAME, vname, homeOf, switchesOf, toolName, famLogo, lg, provMark, pays, offerOf, facts, factEl, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
   label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, needsImage, OPEN, SEED_MAX, GIF, applies, waitsFor, needsOf, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf, makesGif, ownWay, ownValues } from "./catalog.js";
-import { S, M, images, clip, going, payOf, usable, keyOk, connection, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
+import { S, M, blocked, images, clip, going, payOf, usable, keyOk, connection, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
   maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths, lengthWhy, editModel, clipModes, clipMode,
   FR, MAXFR, scopeFr, newFrame, common, wanted, setModelHere, setPayHere, setWantedHere, tidy, ownBits, hasOwn, plan, paidItems, cutLimits, cutNeeded, renewFiles, renewRefused,
   KINDS, SAID_MS, limitOf, textLen, keeps, mineOf, customOf, cloning, sourceSound, ownVoice, frt, picksVoice, textCap } from "./state.js";
@@ -350,7 +350,7 @@ function renderFiles(m, pay) {
   }
   const seen = S.files.filter((f, i) => shown(i)).length;
   // What is asked of a tool that works on a file, before it has one.
-  const ask = textless(m, pay) ? t(m.kind === "video" ? (!needsVideo(m) ? "files.lip_hint" : needsImage(m) ? "files.clip_photo_hint" : "files.clip_hint") : inputsOf(m, pay).videos ? "files.dub_hint" : offerOf(m, pay)?.params?.voice ? "files.source_voice_changer" : "files.source_hint") : "";
+  const ask = textless(m, pay) ? t(m.kind === "image" ? "files.photo_hint" : m.kind === "video" ? (!needsVideo(m) ? "files.lip_hint" : needsImage(m) ? "files.clip_photo_hint" : "files.clip_hint") : inputsOf(m, pay).videos ? "files.dub_hint" : offerOf(m, pay)?.params?.voice ? "files.source_voice_changer" : "files.source_hint") : "";
   const note = why.length ? [...why, cutting ? "" : faces].filter(Boolean).join(" ") : seen ? (cutting ? "" : faces || t("files.kept")) : ask ? ask : cont || slots ? "" : t(S.kind === "speech" ? "files.voice_hint" : "files.hint");
   if (note) box.append(h("p", { class: "fhint" + (why.length ? "" : " quiet"), "data-k": "f-hint" }, note));
   // A tool without a prompt keeps its files in sight: the file is all it has to start from.
@@ -579,7 +579,8 @@ function priceNow(m) {
 /* Variants in the card: a row of them with their prices, or for Recraft three axes. */
 const AX = [["line", "ax.line", { base: "ax.base", utility: "ax.utility", styles: "ax.styles" }], ["tier", "ax.tier", null], ["fmt", "ax.format", { raster: "ax.raster", vector: "ax.vector" }]];
 function tierOf(v) { return /pro/i.test(v.label) ? "pro" : /flash/i.test(v.label) ? "flash" : "std"; }
-function axesControl(list, cur, onPick, id, priceOf) {
+// on false: none of the axes' values is chosen, as while a tool of the row is.
+function axesControl(list, cur, onPick, id, priceOf, on = true) {
   const val = (v, k) => (k === "tier" ? tierOf(v) : v[k]);
   const names = { tier: { pro: "Pro", std: t("ax.std"), flash: "Flash" } };
   return h("div", { class: "axes" }, AX.map(([k, title, nm]) => {
@@ -590,26 +591,45 @@ function axesControl(list, cur, onPick, id, priceOf) {
     return h("div", { class: "axis" }, h("span", { class: "k" }, t(title)), h("div", { class: "seg", role: "radiogroup", "aria-label": t(title), "data-seg": key, "data-dur": DUR.m }, vals.map((x) => {
       const exact = list.find((v) => val(v, k) === x && same(v) === AX.length - 1);
       const near = exact || list.filter((v) => val(v, k) === x).sort((a, b) => same(b) - same(a) || a.rank - b.rank)[0];
-      return opt({ key, v: x, on: val(cur, k) === x, cls: exact ? "" : "off", title: exact ? near.label : t("ax.moves_to", { v: near.label }), pick: () => onPick(near) },
+      return opt({ key, v: x, on: on && val(cur, k) === x, cls: exact ? "" : "off", title: exact ? near.label : t("ax.moves_to", { v: near.label }), pick: () => onPick(near) },
         nm ? t(nm[x]) : names.tier[x], h("small", {}, priceOf(near.m)));
     })));
   }));
 }
 function variantBlock(m) {
-  const f = C.famOf[m.id], v = C.varOf[m.id];
+  const f = C.famOf[m.id], v = homeOf(m.id), work = f.work.length > 0;
   if (f.vars.length < 2) return null;
-  // A variant that cannot take what is attached is not offered, as in the picker.
-  const cur = f.cur.filter((x) => x.id === m.id || !refuses(x.m));
+  // A variant that cannot take what is attached is not offered, as in the picker; beside tools it stays,
+  // saying why, so the way back from a tool is in sight.
+  const cur = f.vers.filter((x) => x === v || work || !refuses(x.m));
   const kids = [];
-  if (cur.length > 1) kids.push(f.axes ? axesControl(cur, v, pickVar, "ax", priceNow)
-    : h("div", { class: "seg" + (cur.length > 3 ? " wrapping" : ""), role: "radiogroup", "aria-label": t("var.label"), "data-seg": "var", "data-dur": DUR.l },
-      cur.map((x) => opt({ key: "var", v: x.id, on: x.id === m.id, title: x.note ? `${x.label}: ${x.note}` : x.label, pick: () => pickVar(x) }, h("bdi", {}, x.label), h("small", {}, priceNow(x.m))))));
+  const row = (xs, key, name, text) => h("div", { class: "seg" + (xs.length > 3 ? " wrapping" : ""), role: "radiogroup", "aria-label": name, "data-seg": key, "data-dur": DUR.l },
+    xs.map((x) => { const why = x === v ? "" : blocked(x.m);
+      return opt({ key, v: x.id, on: x === v, disabled: !!why, cls: why ? "gap" : null, title: x.note ? `${x.label}: ${x.note}` : x.label, pick: () => pickVar(x) }, h("bdi", {}, text(x)), h("small", {}, why || priceNow(x.m))); }));
+  const part = (name, control) => h("div", { class: "vpart" }, h("span", { class: "vk" }, name), control);
+  const vers = cur.length < 2 && !work ? null : f.axes ? axesControl(cur, v.tool ? f.def : v, pickVar, "ax", priceNow, !v.tool) : row(cur, "var", t("var.label"), (x) => x.label);
+  if (vers) kids.push(work ? part(t("var.make_" + m.kind), vers) : vers);
+  if (work) kids.push(part(t("var.work_" + m.kind), row(f.work, "work", t("var.work_" + m.kind), toolName)));
   const dep = deprecation(m);
   if (dep) kids.push(h("p", { class: "mnote" }, ic("clock"), h("span", {}, dep.to ? [spaced(dep.when), h("button", { type: "button", onclick: () => pickVar(C.varOf[dep.to.id] || { id: dep.to.id }) }, t("var.take", { name: dep.toName }))] : dep.text)));
   else if (v.by) kids.push(h("p", { class: "mnote" }, ic("clock"), h("span", {}, spaced(t("var.outdated", { v: v.by.label })), h("button", { type: "button", onclick: () => pickVar(v.by) }, t("var.take", { name: v.by.label })))));
-  else if (v.note) kids.push(h("p", { class: "mnote info" }, ic("info"), h("span", {}, f.axes ? h("b", {}, h("bdi", {}, v.label), ": ") : null, h("bdi", {}, v.note))));
+  // A switch that is on says what it does itself.
+  // A version's note sets it apart from the others, so one alone has none.
+  else if (v.note && v.id === m.id && (v.tool || f.vers.length > 1)) kids.push(h("p", { class: "mnote info" + (v.tool ? " tool" : "") }, ic("info"), h("span", {}, f.axes && !v.tool ? h("b", {}, h("bdi", {}, v.label), ": ") : null, h("bdi", {}, v.note))));
+  const sw = switchesOf(v.id);
+  if (sw.length) kids.push(h("div", { class: "swrows" }, sw.map((x) => switchRow(x, v, x.id === m.id))));
   return kids.length ? h("div", { class: "mvars" }, kids) : null;
 }
+/* What else this very model does, each a switch across the card (Nano Banana 3's Upscale): what it does,
+   its price and the knob. On, the run goes to that tool, with its own settings; off, back to the model. One
+   at a time. */
+function switchRow(x, base, on) {
+  const why = on ? "" : blocked(x.m);
+  return h("button", { type: "button", class: "swrow" + (why ? " gap" : ""), role: "switch", "data-k": "sw-" + x.tool, "aria-label": toolName(x), title: x.note, "aria-checked": String(on), disabled: !!why,
+    onclick: (e) => { e.currentTarget.setAttribute("aria-checked", String(!on)); setTimeout(() => pickVar(on ? base : x), 160); } },
+  ic(TOOL_IC[x.tool]), h("span", { class: "swt" }, h("b", {}, toolName(x)), h("small", {}, why || x.note)), why ? null : h("span", { class: "swp" }, priceNow(x.m)), h("span", { class: "knob" }));
+}
+const TOOL_IC = { upscale: "res", svg: "vector", layerize: "layers", camera: "film", relight: "spark", edit: "edit", extend: "expand", reframe: "ratio", background: "checker", vectorize: "vector" };
 // The model of what is being set up: the frame's own, or the common one.
 export const setModel = setModelHere;
 // A variant: the block slides, the name rolls in the direction of the move.

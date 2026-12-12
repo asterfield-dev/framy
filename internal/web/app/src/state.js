@@ -50,8 +50,10 @@ export const frt = (k, o, kind = S.kind) => t((kind === "speech" ? "take." : "fr
 export const KINDS = ["image", "video", "speech"];
 export const FR = () => S.frames[S.kind];
 export const scopeFr = () => FR().find((f) => f.id === S.scope[S.kind]) || null;
-export const common = () => C.byId[S.model[S.kind]];
-export const frModel = (fr) => C.byId[fr.own.model] || common();
+// An image model with an endpoint of its own for photos is that endpoint while one is attached (catalog.js, m.photo).
+export const asRun = (m) => (images().length ? m?.photo : m?.words) || m;
+export const common = () => asRun(C.byId[S.model[S.kind]]);
+export const frModel = (fr) => asRun(C.byId[fr.own.model]) || common();
 export const frPay = (fr) => { const m = frModel(fr); return holds(m, fr.own.pay) ? fr.own.pay : basePay(m); };
 export const frWanted = (fr) => ({ ...S.wanted, ...fr.own.wanted });
 // What the composer changes now: one frame's, or the common one of all.
@@ -503,6 +505,12 @@ export function misfit(m) {
   const lim = Math.max(...pays(m).map((p) => photoLimit(m, p)));
   if (n > lim) return lim ? t("misfit.max_photos", { n: lim }) : t("misfit.no_photos");
   return "";
+}
+// Why a model cannot take what is attached, "" when it can. That it still needs a file is no such reason.
+export function blocked(m) {
+  const n = images().length;
+  if (m.kind === "video" ? !refuses(m) : n <= Math.max(...pays(m).map((p) => photoLimit(m, p)))) return "";
+  return misfit(m) || t(n ? "misfit.no_photos" : "misfit.no_clips");
 }
 export const famMisfit = (f) => (f.cur.every((v) => misfit(v.m)) ? misfit(f.def.m) : "");
 

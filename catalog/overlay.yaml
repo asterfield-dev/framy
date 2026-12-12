@@ -69,6 +69,9 @@ families:
   # as references (owner, 10 December 2026).
   flux-video: {name: FLUX Video, default: black-forest-labs/flux-3-1-video, newest_only: true}
   ideogram: {name: Ideogram}
+  # One model each, and its tools.
+  krea-3: {name: Krea 3}
+  kandinsky: {name: Kandinsky}
   # Voices.
   eleven: {name: Eleven}
   eleven-sts: {name: Voice Changer}
@@ -298,10 +301,11 @@ models:
         - {billable: output_text, unit: token, cost_usd: 0.0000075}
 
   # Nano Banana 3's upscale mode (direct Gemini API only, no prompt, no aspect
-  # ratio, 2K, 4K or 8K). Kept as its own row so it does not mark Nano Banana 3
-  # or 2.1 outdated in the nano-banana family.
+  # ratio, 2K, 4K or 8K). A switch of Nano Banana 3, whose name Google and
+  # fal.ai give it.
   google/gemini-nano-banana-3-upscale:
     name: Nano Banana 3 Upscale
+    family: {id: nano-banana, gen: "3", tier: flash, label: 3 Upscale, tool: upscale, of: google/gemini-nano-banana-3}
     offers: [gemini:gemini-nano-banana-3-upscale, fal:google/nano-banana-3/upsample]
     price:
       tokens:
@@ -312,6 +316,7 @@ models:
   # an SVG; these are its preview's, and the SVG's own tokens come on top.
   google/gemini-nano-banana-3-svg:
     name: Nano Banana 3 SVG
+    family: {id: nano-banana, gen: "3", tier: flash, label: 3 SVG, tool: svg, of: google/gemini-nano-banana-3}
     offers: [gemini:gemini-nano-banana-3-svg, fal:google/nano-banana-3/svg-layering]
     effort: {parameter: thinking_level, values: [minimal, medium, high]}
     price:
@@ -486,6 +491,7 @@ models:
   # pictures, the same thinking modes and the same regions (its OpenAPI
   # schema and OpenRouter's pass-throughs, 8 December 2026).
   krea/k3-edit:
+    family: {id: krea-3, gen: "3", tier: std, label: Edit, tool: edit, of: krea/krea-3}
     offers: [fal:krea/v3/edit]
     passthrough:
       thinking_mode: {type: enum, values: [fast, high], default: fast}
@@ -495,10 +501,11 @@ models:
       variants: {high_thinking_surcharge: {thinking_mode: high}}
 
   # Krea 3 from words alone, which OpenRouter does not carry (its Images API
-  # list, 8 December 2026). No family yet: Krea 2's variants are a line of
-  # their own.
+  # list, 8 December 2026). A row of its own,
+  # with K3 Edit as its edit of a photo: Krea 2's variants are a line of their own.
   krea/krea-3:
     name: Krea 3
+    family: {id: krea-3, gen: "3", tier: std, label: Krea 3}
     maker: Krea
     offers: [fal:krea/v3/text-to-image]
     effort: {parameter: thinking_mode, values: [fast, high]}
@@ -1204,36 +1211,43 @@ models:
   bria/rmbg-3:
     name: RMBG 3.0
     maker: Bria
+    tool: background
     offers: [fal:bria/rmbg-3]
 
   bria/upscale-exact:
     name: Bria Upscale Exact
     maker: Bria
+    tool: upscale
     offers: [fal:bria/upscale/image/exact]
 
   kandinsky/image-sr-2:
     name: Kandinsky Image SR 2.0
     maker: Kandinsky
+    tool: upscale
     mark: huggingface
     offers: [fal:kandinsky/image-sr/v2]
 
   recraft/recraft-vectorize-pro:
     name: Recraft Vectorize Pro
+    family: {id: recraft, gen: "1", tier: pro, label: Vectorize Pro, tool: vectorize}
     maker: Recraft
     offers: [fal:recraft/vectorize/pro]
 
   recraft/recraft-remove-background:
     name: Recraft Remove Background
+    family: {id: recraft, gen: "1", tier: std, label: Remove Background, tool: background}
     maker: Recraft
     offers: [fal:recraft/remove-background]
 
   topaz/upscale-image:
     name: Topaz Upscale Image
     maker: Topaz
+    tool: upscale
     offers: [fal:topaz/upscale/image/precision]
 
   bytedance-seed/seedream-5-5-layerize:
     name: Seedream 5.5 Layerize
+    family: {id: seedream, gen: "5.5", tier: std, label: 5.5 Layerize, tool: layerize, of: bytedance-seed/seedream-5-5}
     maker: ByteDance
     mark: doubao
     offers: [fal:bytedance/seedream/v5.5/layerize]
@@ -1392,6 +1406,7 @@ models:
 
   lightricks/ltx-2.5-shot-edit:
     name: LTX 2.5 Shot Edit
+    family: {id: ltx, gen: "2.5", tier: std, label: 2.5 Shot Edit, tool: edit}
     maker: Lightricks
     offers: [fal:lightricks/ltx-2.5/shot-edit]
     source_video: {required: true, max_seconds: 8, max_mib: 200, keeps_length: true}
@@ -1403,12 +1418,14 @@ models:
 
   lightricks/ltx-2.5-upscale:
     name: LTX 2.5 Upscale
+    family: {id: ltx, gen: "2.5", tier: std, label: 2.5 Upscale, tool: upscale}
     maker: Lightricks
     offers: [fal:lightricks/ltx-2.5/upscale]
     source_video: {required: true, max_seconds: 60, max_mib: 200, keeps_length: true}
 
   lightricks/ltx-2.5-reframe:
     name: LTX 2.5 Reframe
+    family: {id: ltx, gen: "2.5", tier: std, label: 2.5 Reframe, tool: reframe}
     maker: Lightricks
     offers: [fal:lightricks/ltx-2.5/reframe]
     source_video: {required: true, max_seconds: 60, max_mib: 200, keeps_length: true}
@@ -1443,6 +1460,7 @@ models:
 
   kandinsky/kandinsky-6-pro:
     name: Kandinsky 6.0 Pro
+    family: {id: kandinsky, gen: "6", tier: pro, label: 6.0 Pro}
     maker: Kandinsky
     mark: huggingface
     offers: [fal:fal-ai/kandinsky6-pro]
@@ -1477,6 +1495,7 @@ models:
 
   minimax/hailuo-3-max-camera:
     name: Hailuo H3 Max Camera
+    family: {id: hailuo, gen: "3", tier: max, label: H3 Max Camera, tool: camera, of: minimax/hailuo-3-max}
     maker: MiniMax
     mark: hailuo
     offers: [fal:minimax/h3-max/camera-controls]
@@ -1485,6 +1504,7 @@ models:
 
   minimax/hailuo-3-max-relight:
     name: Hailuo H3 Max Relight
+    family: {id: hailuo, gen: "3", tier: max, label: H3 Max Relight, tool: relight, of: minimax/hailuo-3-max}
     maker: MiniMax
     mark: hailuo
     offers: [fal:minimax/h3-max/relight]
@@ -1509,6 +1529,7 @@ models:
 
   kandinsky/video-sr-2:
     name: Kandinsky Video SR 2.0
+    family: {id: kandinsky, gen: "2", tier: std, label: Video SR 2.0, tool: upscale}
     maker: Kandinsky
     mark: huggingface
     offers: [fal:kandinsky/video-sr/v2]
@@ -1517,6 +1538,7 @@ models:
   topaz/upscale-video:
     name: Topaz Upscale Video
     maker: Topaz
+    tool: upscale
     offers: [fal:topaz/upscale/video/precision]
     source_video: {required: true, max_seconds: 60, keeps_length: true}
 
@@ -1584,6 +1606,7 @@ models:
   veed/veed-reframe:
     name: VEED Reframe
     maker: VEED
+    tool: reframe
     offers: [fal:veed/reframe]
     source_video: {required: true, max_seconds: 60, keeps_length: true}
 

@@ -42,6 +42,13 @@ func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, 
 	for _, id := range slices.Sorted(maps.Keys(members)) {
 		list := members[id]
 		fam := func(i int) *Family { return models[i].Traits.Family }
+		// A tool whose model is not shown is chosen in the row itself.
+		for _, i := range list {
+			if of := fam(i).Of; of != "" && !slices.ContainsFunc(list, func(j int) bool { return models[j].ID == of }) {
+				warn("model %s: a tool of %s, which is not shown", models[i].ID, of)
+				fam(i).Of = ""
+			}
+		}
 		slices.SortFunc(list, func(a, b int) int {
 			fa, fb := fam(a), fam(b)
 			return cmp.Or(

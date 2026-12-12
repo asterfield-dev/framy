@@ -85,11 +85,20 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   Gemini Omni 1.2 Flash, instead of a Veo row of their own.
 - **HappyHorse 1.1 and 1.0 stand in the HappyWan row**, outdated by
   HappyWan, instead of a row of their own.
-- **A maker's tool joins its model's row** (`family.tool` in the overlay):
-  an edit, an upscale or the like sits after the models, only a newer tool
-  of the same name outdates it, and the row's price and free mark are its
-  models'. A tool is a pill in the composer and the row's detail once the
-  row is chosen, never in the list of rows.
+- **A maker's tools are inside its model**, not rows of the picker beside
+  it. A tool of one very model is a switch in that model's card: Nano
+  Banana 3's Upscale and Layered SVG, Seedream 5.5's Split into layers,
+  Hailuo H3 Max's Camera move and Relight (`family.of` in the overlay). Krea
+  3 edits an attached photo by itself, through K3 Edit. A tool whose version its maker does not name stands in a second
+  row of the model's card, under the versions: LTX 2.5's Edit, Reframe and
+  Upscale, FLUX Video's and Grok Imagine Video's tools, Kandinsky Video SR,
+  Recraft's Remove background and To vector (`family.tool`). The model's row
+  says that it works on a clip, and a search by the tool's name finds it.
+  Only a newer tool of the same name outdates a tool.
+- **Tools of no model stand at the end of the picker**, under "Clip tools"
+  and "Photo tools", and say what they do instead of "Needs a clip": Topaz,
+  VEED Reframe, Bria Upscale Exact, RMBG and Kandinsky Image SR (`tool` in
+  the overlay).
 - **Start or References**: a video's two empty slots have "or" between
   them, so they no longer read as a start and an end.
 - **Kling O3 4K is shown as outdated**, by 4.0, which makes 4K too and
@@ -123,7 +132,9 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   Seedance.
 - **A tool that works on a clip asks for a clip**: Kandinsky Video SR,
   Topaz, VEED Reframe and LTX 2.5's Reframe and Upscale asked for "a photo
-  and a sound, and the photo speaks it".
+  and a sound, and the photo speaks it". One that works on a photo (Topaz,
+  Recraft, Nano Banana 3 Upscale) asks for a photo, where it asked for a
+  sound.
 - **An upscale of three factors or more is a slider**, as a resolution is,
   and a length that is always the same (Kandinsky 6.0 Pro's 5 s, Hailuo
   2.3's 6 s) is on the model's card only, not a setting with nothing to set.

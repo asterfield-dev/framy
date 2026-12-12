@@ -744,6 +744,10 @@ type Traits struct {
 	Edit     string `json:"edit,omitempty"`
 	ExtendOf string `json:"extend_of,omitempty"`
 	Extend   string `json:"extend,omitempty"`
+	// Tool names what a model with no family does to a file of the person's,
+	// such as upscale: it makes nothing of its own, so the picker keeps it in
+	// a group of its own, after the makers.
+	Tool string `json:"tool,omitempty"`
 	// Recommend is where the picker suggests the model first, by situation,
 	// 1 for the first suggestion. Build fills it from the overlay.
 	Recommend map[string]int `json:"recommend,omitempty"`
@@ -856,6 +860,11 @@ type Family struct {
 	// its model, after the models, and only a newer tool of the same name
 	// outdates it.
 	Tool string `json:"tool,omitempty" yaml:"tool"`
+	// Of is the one model of the family a tool belongs to, where its maker
+	// says which (Nano Banana 3 Upscale): the site shows it as a switch of
+	// that model. A tool of no version its maker names (LTX 2.5 Upscale, of
+	// Pro or of Fast) has none, and is chosen beside the models.
+	Of string `json:"of,omitempty" yaml:"of"`
 	// Keep says why no newer variant outdates this one: what it does that
 	// they do not, or that it came out after them.
 	Keep string `json:"-" yaml:"keep"`

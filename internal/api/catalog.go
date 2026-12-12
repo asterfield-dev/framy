@@ -134,6 +134,9 @@ type catalogModelJSON struct {
 	Edit     string `json:"edit,omitempty"`
 	ExtendOf string `json:"extend_of,omitempty"`
 	Extend   string `json:"extend,omitempty"`
+	// Tool is what a model that is a tool on its own does to the person's
+	// file; one in a row says it in Family.
+	Tool string `json:"tool,omitempty"`
 	// Deprecated: the maker said the model goes away, on ShutsDown when it
 	// gave a day, in favour of Successor when it named one.
 	Deprecated bool               `json:"deprecated,omitempty"`
@@ -219,7 +222,7 @@ func catalogBody(models []catalog.Model, lang string, typical map[string]int, sy
 			ID: m.ID, Kind: string(m.Kind), Name: m.Name, Maker: m.Maker, Mark: m.Traits.Mark, Description: m.Description,
 			Note: noteOf(lang, m.ID), Featured: m.Featured,
 			Family: m.Traits.Family, FastOf: m.Traits.FastOf, Fast: m.Traits.Fast,
-			EditOf: m.Traits.EditOf, Edit: m.Traits.Edit, ExtendOf: m.Traits.ExtendOf, Extend: m.Traits.Extend,
+			EditOf: m.Traits.EditOf, Edit: m.Traits.Edit, ExtendOf: m.Traits.ExtendOf, Extend: m.Traits.Extend, Tool: m.Traits.Tool,
 			Traits: traitsJSON{
 				Effort: m.Traits.Effort, References: m.Traits.References, SourceVideo: m.Traits.SourceVideo,
 				PicksLength: m.Traits.PicksLength, Continue: m.Traits.Continue, Faces: m.Traits.Faces,
