@@ -142,7 +142,7 @@ func TestBrowserWaitingByHand(t *testing.T) {
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	s := js[map[string]any](t, ctx, pageHelpers+waitingHelpers+`
-	await pick("Ideogram", "4.6");
+	await pick("Ideogram 4.6");
 	const cv = document.createElement("canvas"); cv.width = 64; cv.height = 64;
 	const dt = new DataTransfer();
 	dt.items.add(new File([await new Promise((r) => cv.toBlob(r, "image/png"))], "p.png", { type: "image/png" }));

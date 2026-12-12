@@ -69,6 +69,7 @@ families:
   # as references (owner, 10 December 2026).
   flux-video: {name: FLUX Video, default: black-forest-labs/flux-3-1-video, newest_only: true}
   ideogram: {name: Ideogram}
+  ideogram-vector: {name: Ideogram}
   # One model each, and its tools.
   krea-3: {name: Krea 3}
   kandinsky: {name: Kandinsky}
@@ -1190,10 +1191,14 @@ models:
         medium: {quality: medium}
         high: {quality: high}
 
+  # A model of its own line, not the vector form of 4.6: Ideogram's API
+  # calls it Ideogram Vector 1 (developer.ideogram.ai, Choose a Model, read 12
+  # December 2026), and fal.ai has had it since 22 October, before 4.6. So it
+  # is a row of its own.
   ideogram/ideogram-vector:
-    name: Ideogram Vector
+    name: Ideogram Vector 1
     maker: Ideogram
-    family: {id: ideogram, gen: "4.6", tier: std, label: Vector, format: vector}
+    family: {id: ideogram-vector, gen: "1", tier: std, label: Vector 1, format: vector}
     offers: [fal:ideogram/vector]
     effort: {parameter: quality, values: [low, medium, high]}
 

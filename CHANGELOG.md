@@ -99,6 +99,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   and "Photo tools", and say what they do instead of "Needs a clip": Topaz,
   VEED Reframe, Bria Upscale Exact, RMBG and Kandinsky Image SR (`tool` in
   the overlay).
+- **Ideogram Vector 1 is a row of its own**, as it is a model of its own
+  with its own version, not the vector form of Ideogram 4.6.
 - **Start or References**: a video's two empty slots have "or" between
   them, so they no longer read as a start and an end.
 - **Kling O3 4K is shown as outdated**, by 4.0, which makes 4K too and
