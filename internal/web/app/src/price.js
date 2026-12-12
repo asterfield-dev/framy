@@ -3,7 +3,7 @@
 // A price element names its run (data-q) and is filled in place when the
 // answer comes, so a new price never rebuilds the form around it.
 import { h } from "./dom.js";
-import { t, fmtNum } from "./i18n.js";
+import { t, fmtNum, lang } from "./i18n.js";
 import { api } from "./api.js";
 
 const cache = new Map(); // key -> {estimate, refusal, settings}
@@ -76,6 +76,9 @@ addEventListener("online", () => {
   for (const fn of listeners) fn();
 });
 
+// The server writes the amounts. Signed out, it knows the browser's language only, and the page can be in
+// another: "0,25 $" stood beside the page's own "0.11 $".
+const inWords = () => ({ "Accept-Language": lang });
 async function flush() {
   timer = 0;
   const batch = [...waiting.entries()].slice(0, 200);
@@ -85,7 +88,7 @@ async function flush() {
   inflight++;
   let ok = false;
   try {
-    const r = await api("/api/quote", { method: "POST", body: { items: batch.map(([, it]) => it) } });
+    const r = await api("/api/quote", { method: "POST", headers: inWords(), body: { items: batch.map(([, it]) => it) } });
     (r.items || []).forEach((x, i) => { const k = batch[i]?.[0]; if (k) { remember(cache, k, answer(batch[i][1], x)); failed.delete(k); } });
     ok = true;
   } catch (e) {
@@ -112,8 +115,8 @@ export function priceText(e) {
   const p = e.per_s ? t("price.per_s", { p: e.label || usd(e.usd) }) : e.label || usd(e.usd);
   return e.kind === "about" ? t("price.about", { p }) : e.kind === "up_to" ? t("price.up_to", { p }) : e.kind === "from" ? t("price.from", { p }) : p;
 }
-// A tool that keeps the length of the clip it works on is priced, before a clip is attached, per
-// second of one: the run is asked for as a 720p clip of it.per seconds (state.js, SAMPLE_CLIP), and
+// A video as long as the clip or the sound it is made from is priced, before one is attached, per
+// second of it: the run is asked for with a sample of it.per seconds (state.js, perFile), and
 // its answer divided by them here, never rounded down. Ten seconds, not one, so a charge per run
 // (Topaz's) does not read as the price of every second.
 function perSecond(x, n) {
@@ -201,7 +204,7 @@ export function needTotal(items) {
   // One that did not come is asked again when the page looks for it after its wait.
   if ((failedT.get(k)?.at || 0) > Date.now()) return null;
   askedT.add(k);
-  api("/api/quote", { method: "POST", body: { items, batch: true } }).then((r) => {
+  api("/api/quote", { method: "POST", headers: inWords(), body: { items, batch: true } }).then((r) => {
     // A sum with a run priced per second (perSecond) is no sum of what the press costs.
     remember(totals, k, { total: items.some((it) => it.per) ? null : r.total || null, jobs: r.jobs || [] });
     failedT.delete(k);

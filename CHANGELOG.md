@@ -102,9 +102,24 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 - **A tool that works on a clip has a price before one is attached**: an
   edit, an upscale or a reframe that keeps the clip's length (FLUX Video
-  Edit and Upscale, Grok Imagine Video Edit, Topaz, LTX 2.5's tools and
-  others) shows its price per second ("$0.03/s"), worked out on ten seconds
+  Edit and Upscale, Grok Imagine Video Edit, Aleph 2.0, Topaz, LTX 2.5's
+  tools and others) shows its price per second ("$0.03/s"), worked out on ten seconds
   of 720p, instead of "$?". With a clip attached, the price is of that clip.
+  The same for a photo that speaks to a recording (OmniHuman v2, Creatify
+  Aurora), per second of the sound.
+- **Videos made only from a clip or a sound of yours** (OmniHuman v2, LTX
+  2.5's tools, Topaz and others) come after the models that start from
+  words, in a maker's rows and in the order of prices: OmniHuman stood over
+  Seedance.
+- **A tool that works on a clip asks for a clip**: Kandinsky Video SR,
+  Topaz, VEED Reframe and LTX 2.5's Reframe and Upscale asked for "a photo
+  and a sound, and the photo speaks it".
+- **An upscale of three factors or more is a slider**, as a resolution is,
+  and a length that is always the same (Kandinsky 6.0 Pro's 5 s, Hailuo
+  2.3's 6 s) is on the model's card only, not a setting with nothing to set.
+- **Prices are written in the page's language** for a person not signed in
+  who chose another one than their browser's: an English page of a Russian
+  browser read "0,25 $".
 - **Kling 4.0's HDR** is in sight at 720p, off and not to be pressed,
   saying it goes with 1080p and 4K, instead of appearing only once one of
   them is chosen.

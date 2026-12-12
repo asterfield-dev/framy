@@ -62,6 +62,10 @@ export function loadCatalog(cat) {
     f.maker = f.vars[0].m.maker;
     f.kind = f.vars[0].m.kind;
     f.def = f.cur.find((v) => v.isDef) || f.cur[0];
+    // Videos made only from a clip or a sound of the person's (an upscale, a photo that speaks) come after the
+    // models that start from words, in a maker's rows and in the order of prices, where theirs is of a second.
+    const own = f.cur.filter((v) => !v.tool);
+    f.fromFile = Number(f.kind === "video" && (own.length ? own : f.cur).every((v) => needsVideo(v.m) || needsSound(v.m)));
     f.title = f.cur.length > 1 || f.old.length ? f.name : f.vars[0].m.name;
   });
 }

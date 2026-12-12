@@ -5,7 +5,7 @@ import { $, $$, h, ic, isWide, keepFocus } from "./dom.js";
 import { anim, rise, morph, opt, placeSegs, placeSeg, fly, ticker, EASE, OUT, SPRING, DUR } from "./motion.js";
 import { t, fmtNum, fmtList, byName, lang, spaced } from "./i18n.js";
 import { C, PNAME, vname, famText, famLogo, makerLogo, lg, provMark, facts, refsOf, framesOf, needsImage, needsVideo, resRangeOf, durRangeOf, union, hasAudio, deprecation, fieldsOf, label, langName, textLimit, textless, needsSound } from "./catalog.js";
-import { S, M, images, payOf, keyOk, settings, altItem, misfit, famMisfit, refuses, going, perClip, clips } from "./state.js";
+import { S, M, images, payOf, keyOk, settings, altItem, misfit, famMisfit, refuses, going } from "./state.js";
 import { minEl, lowest, need, priceText } from "./price.js";
 import { openSheet, closeSheets } from "./ui.js";
 import { act, render, setModel } from "./composer.js";
@@ -110,13 +110,14 @@ function renderPicker(o = {}) {
       h("div", { class: "recs", "data-k": "recs" }, rec.map((m) => recCard(m, wide))));
   }
   if (S.sort === "price") {
-    const sorted = fams.slice().sort((a, b) => lowUsd(a) - lowUsd(b));
+    const low = new Map(fams.map((f) => [f, lowUsd(f)]));
+    const sorted = fams.slice().sort((a, b) => a.fromFile - b.fromFile || low.get(a) - low.get(b));
     found = sorted;
     if (sorted.length) rows.push(ghead("all", ic("sort"), ql ? t("pick.found") : t("pick.cheap_first"), count(sorted)), ...sorted.map((f) => famRow(f, wide)));
   } else {
     if (ql && fams.length) rows.push(ghead("all", ic("search"), t("pick.found"), count(fams)));
     for (const mk of [...new Set(fams.map((f) => f.maker))].sort(byName)) {
-      const fs = fams.filter((f) => f.maker === mk).sort((a, b) => a.order - b.order);
+      const fs = fams.filter((f) => f.maker === mk).sort((a, b) => a.fromFile - b.fromFile || a.order - b.order);
       found.push(...fs);
       rows.push(ghead("m-" + mk, lg(makerLogo(mk, fs[0]), mk, "s"), mk, count(fs)), ...fs.map((f) => famRow(f, wide)));
     }
@@ -131,9 +132,8 @@ function renderPicker(o = {}) {
 
 // A voice is priced by its text (or a thousand characters before there is one),
 // and an audio tool by its recording (or a minute before one is attached).
-function perWord(f, perS) {
+function perWord(f) {
   if (f.kind === "image") return t("pick.per_image");
-  if (perS) return t("pick.per_s");
   if (f.kind !== "speech") return t("pick.per_video");
   if (f.cur.every((v) => textless(v.m, v.m.offers[0].provider))) {
     return t(going(f.def.m, payOf(f.def.m)).length ? "pick.per_clip" : "pick.per_min");
@@ -141,11 +141,11 @@ function perWord(f, perS) {
   return t(S.said ? "pick.per_text" : "pick.per_1k");
 }
 // A row is priced by its models: a tool of the row (an edit, an upscale) works on a clip of the person's.
-// A row of tools that keep the clip's length is priced per second of a clip (state.js, perClip), which its line says.
+// A price per second (state.js, perFile) has its "per second" on the line under it, not beside the figure.
 const rowOf = (f) => (shown(f).some((v) => !v.tool) ? shown(f).filter((v) => !v.tool) : shown(f));
 function famPrice(f, id) {
-  const vs = rowOf(f), items = vs.flatMap((v) => bestItems(v.m)), perS = f.kind === "video" && !clips().length && vs.every((v) => perClip(v.m, payOf(v.m)));
-  return h("span", { class: "fprice", id }, h("b", {}, minEl(items, perS ? { text: (e) => priceText({ ...e, per_s: false }) } : {})), h("small", {}, minEl(items, { wait: "", text: (e) => (e.kind === "unknown" ? t("pick.no_price") : (e.discount ? "−" + Math.round(e.discount * 100) + "% · " : "") + perWord(f, perS)) })));
+  const items = rowOf(f).flatMap((v) => bestItems(v.m));
+  return h("span", { class: "fprice", id }, h("b", {}, minEl(items, { text: (e) => priceText({ ...e, per_s: false }) })), h("small", {}, minEl(items, { wait: "", text: (e) => (e.kind === "unknown" ? t("pick.no_price") : (e.discount ? "−" + Math.round(e.discount * 100) + "% · " : "") + (e.per_s ? t("pick.per_s") : perWord(f))) })));
 }
 // What a model can do, fact by fact: a line that has to wrap breaks between
 // two facts, never inside one, which left a lone "5" of "Fotos: bis zu 5".

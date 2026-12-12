@@ -932,7 +932,7 @@ func TestBrowserClipToolPricedPerSecond(t *testing.T) {
 	ctx := browserInit(t, ts.URL, 1440, 900, false, `
 	window.__quotes = [];
 	const quoteFetch = window.fetch;
-	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) __quotes.push(...JSON.parse(o.body).items); return quoteFetch(u, o); };`)
+	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) { __quotes.push(...JSON.parse(o.body).items); window.__quoteLang = o.headers["Accept-Language"]; } return quoteFetch(u, o); };`)
 	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
 	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
 	const clipFile = () => new File([Uint8Array.from(atob(`+jsString(loopWebM)+`), (c) => c.charCodeAt(0))], "loop.webm", { type: "video/webm" });
@@ -943,6 +943,11 @@ func TestBrowserClipToolPricedPerSecond(t *testing.T) {
 	document.querySelector("#how .mhead").click();
 	await until(() => /\d/.test([...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "Topaz Upscale Video")?.querySelector(".fprice b")?.textContent || ""));
 	const topaz = [...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "Topaz Upscale Video");
+	const line = (n) => { const r = [...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === n); return r ? [...r.querySelectorAll(".fprice b, .fprice small")].map((x) => x.textContent.trim()).join(" | ") : "no row"; };
+	await until(() => /\d/.test(line("OmniHuman v2")));
+	out.omni = line("OmniHuman v2"); out.aleph = line("Aleph 2.0"); out.lang = [window.__quoteLang, document.documentElement.lang].join();
+	const order = [...document.querySelectorAll("#pkrows .frow .nm")].map((x) => x.textContent);
+	out.after_seedance = order.indexOf("OmniHuman v2") === order.indexOf("Seedance") + 1;
 	out.topaz = topaz ? [...topaz.querySelectorAll(".fprice b, .fprice small")].map((x) => x.textContent.trim()).join(" | ") : "no row";
 	[...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "FLUX Video").querySelector(".fhit").click();
 	await until(() => document.querySelector("#picker").hidden);
@@ -971,8 +976,65 @@ func TestBrowserClipToolPricedPerSecond(t *testing.T) {
 	if got, _ := s["topaz"].(string); !regexp.MustCompile(`^≈ \$0\.0\d+ \| per second$`).MatchString(got) {
 		t.Errorf("the Topaz row = %q, want its price per second, said once", got)
 	}
+	// A photo that speaks is as long as its sound, and comes after the maker's models that start from words.
+	if got, _ := s["omni"].(string); !regexp.MustCompile(`\d \| per second$`).MatchString(got) {
+		t.Errorf("the OmniHuman row = %q, want its price per second", got)
+	}
+	if got, _ := s["aleph"].(string); !regexp.MustCompile(`\d \| per second$`).MatchString(got) {
+		t.Errorf("the Aleph row = %q, want its price per second", got)
+	}
+	if s["lang"] != "en,en" {
+		t.Errorf("the quotes asked for, and the page: %v, want the page's language", s["lang"])
+	}
+	if s["after_seedance"] != true {
+		t.Error("OmniHuman v2 is not under Seedance")
+	}
 	if e, _ := after["Edit"].(string); e == "" || strings.HasSuffix(e, "/s") {
 		t.Errorf("FLUX Video Edit with a clip = %q, want the clip's price; all %v", e, after)
+	}
+	noErrors(t, ctx)
+}
+
+// TestBrowserNothingToChoose checks what a video model's form says where
+// there is little to set: a length that is always the same is on the card
+// and not a setting, an upscale of three factors is a slider as a resolution
+// is, and a tool of a clip asks for a clip, not for a photo that speaks.
+func TestBrowserNothingToChoose(t *testing.T) {
+	ts := fakeAPI(t)
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
+	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
+	async function choose(row) {
+	  document.querySelector("#how .mhead").click();
+	  await wait(700);
+	  [...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === row).querySelector(".fhit").click();
+	  await until(() => document.querySelector("#picker").hidden);
+	  await wait(700);
+	}
+	const hint = () => document.querySelector('#files [data-k="f-hint"]')?.textContent || "";
+	document.querySelectorAll("#kind > button")[1].click();
+	await wait(700);
+	const out = {};
+	await choose("Kandinsky 6.0 Pro");
+	out.length = [...document.querySelectorAll("#how .sec")].some((x) => x.textContent.includes("Length"));
+	out.card = document.querySelector("#how .mhead").textContent;
+	await choose("Kandinsky Video SR 2.0");
+	out.sr = hint();
+	out.ticks = [...document.querySelectorAll("#how .steps .ticks > button > span:first-child")].map((x) => x.textContent).join(",");
+	const r = document.querySelector("#how .steps input");
+	if (r) { r.value = 2; r.dispatchEvent(new Event("input", { bubbles: true })); r.dispatchEvent(new Event("change", { bubbles: true })); await wait(500); }
+	out.on = document.querySelector("#how .steps .ticks > button.on > span")?.textContent || "";
+	await choose("Hailuo H3 Max Relight");
+	out.relight = hint();
+	return out;`)
+	if card, _ := s["card"].(string); s["length"] != false || !strings.Contains(card, "5 s") {
+		t.Errorf("Kandinsky 6.0 Pro: a length setting %v, card %q; want its 5 s on the card only", s["length"], card)
+	}
+	if s["sr"] != "Add a clip to work on." || s["relight"] != "Add a clip to work on and a photo to go by." {
+		t.Errorf("the hints = %q and %q", s["sr"], s["relight"])
+	}
+	if s["ticks"] != "×2,×2.25,×4" || s["on"] != "×4" {
+		t.Errorf("the upscale's slider = %q, moved to its end %q", s["ticks"], s["on"])
 	}
 	noErrors(t, ctx)
 }

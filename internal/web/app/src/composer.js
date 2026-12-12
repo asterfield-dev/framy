@@ -5,7 +5,7 @@ import { $, $$, h, ic, isPhone, inFlow, MAC, keepFocus } from "./dom.js";
 import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll, follow, EASE, SPRING, OUT, motion, DUR } from "./motion.js";
 import { t, fmtNum, fmtIn, fmtSecs, fmtList, spaced } from "./i18n.js";
 import { C, PNAME, vname, famLogo, lg, provMark, pays, offerOf, facts, factEl, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
-  label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, OPEN, SEED_MAX, GIF, applies, waitsFor, needsOf, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf, makesGif, ownWay, ownValues } from "./catalog.js";
+  label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, needsImage, OPEN, SEED_MAX, GIF, applies, waitsFor, needsOf, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf, makesGif, ownWay, ownValues } from "./catalog.js";
 import { S, M, images, clip, going, payOf, usable, keyOk, connection, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
   maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths, lengthWhy, editModel, clipModes, clipMode,
   FR, MAXFR, scopeFr, newFrame, common, wanted, setModelHere, setPayHere, setWantedHere, tidy, ownBits, hasOwn, plan, paidItems, cutLimits, cutNeeded, renewFiles, renewRefused,
@@ -346,7 +346,7 @@ function renderFiles(m, pay) {
   }
   const seen = S.files.filter((f, i) => shown(i)).length;
   // What is asked of a tool that works on a file, before it has one.
-  const ask = textless(m, pay) ? t(m.kind === "video" ? "files.lip_hint" : inputsOf(m, pay).videos ? "files.dub_hint" : offerOf(m, pay)?.params?.voice ? "files.source_voice_changer" : "files.source_hint") : "";
+  const ask = textless(m, pay) ? t(m.kind === "video" ? (!needsVideo(m) ? "files.lip_hint" : needsImage(m) ? "files.clip_photo_hint" : "files.clip_hint") : inputsOf(m, pay).videos ? "files.dub_hint" : offerOf(m, pay)?.params?.voice ? "files.source_voice_changer" : "files.source_hint") : "";
   const note = why.length ? [...why, cutting ? "" : faces].filter(Boolean).join(" ") : seen ? (cutting ? "" : faces || t("files.kept")) : ask ? ask : cont || slots ? "" : t(S.kind === "speech" ? "files.voice_hint" : "files.hint");
   if (note) box.append(h("p", { class: "fhint" + (why.length ? "" : " quiet"), "data-k": "f-hint" }, note));
   // A tool without a prompt keeps its files in sight: the file is all it has to start from.
@@ -591,8 +591,8 @@ function settingsBlock(m, pay) {
   // A voice cloned from a clip names no voice of the model's.
   const clones = cloning(m, pay), hasImg = images().length > 0, waits = (x) => !GIF_FORM.has(x) && !!waitWhy(m, pay, o, s, x);
   const names = [...fieldsOf(o).filter((x) => applies(o, x, s) || waits(x)), ...("fast" in s || waits("fast") ? ["fast"] : [])]
-    // A voice's one format or a single resolution is no choice.
-    .filter((x) => (x !== "response_format" && x !== "resolution") || (o.params[x].values || []).length > 1)
+    // A voice's one format, a single resolution or a single length is no choice: the card says the length.
+    .filter((x) => (x !== "response_format" && x !== "resolution" && !(x === "duration" && o.params[x].type === "enum")) || (o.params[x].values || []).length > 1)
     // Edit precision applies only when editing an attached picture.
     .filter((x) => x !== "edit_precision" || hasImg)
     // Kling keep_audio applies only when a clip is attached.
@@ -604,9 +604,11 @@ function settingsBlock(m, pay) {
     .filter((x) => !VOICES.has(x) || picksVoice(o, x));
   if (clones) box.append(h("p", { class: "snote clone", "data-k": "h-clone" }, ic("audio"), h("span", {}, t("voice.from_clip"))));
   const prim = names.filter((x) => !SECONDARY.has(x)), sec = names.filter((x) => SECONDARY.has(x));
-  // A model that picks the length itself (Omni) says so where the length would be.
+  // A model that picks the length itself says so where the length would be; one whose length is always
+  // the same (Kandinsky 6.0 Pro's 5 s) has it on its card only.
   let picks = m.kind === "video" && !o.params.duration ? m.traits?.picks_length : null;
-  const picksRow = (p) => fieldSec("duration", label("duration"), "clock", [], h("span", { class: "picks" }, p.min === p.max ? fmtSecs(p.min) : t("set.picks_length", { a: fmtNum(p.min), b: fmtNum(p.max) })));
+  if (picks && picks.min === picks.max) picks = null;
+  const picksRow = (p) => fieldSec("duration", label("duration"), "clock", [], h("span", { class: "picks" }, t("set.picks_length", { a: fmtNum(p.min), b: fmtNum(p.max) })));
   for (const name of prim) {
     if (picks && name === "generate_audio") { box.append(picksRow(picks)); picks = null; }
     box.append(...[].concat(settingField(m, pay, o, s, name)));
@@ -709,7 +711,7 @@ function settingField(m, pay, o, s, name) {
   } else if (name === "aspect_ratio") control = ratioControl(name, p, v, set, src);
   else if (!lens && ownWay(o, name)) control = ownControl(name, p, v, set);
   else if (LISTED.has(name) && p.type === "enum" && p.values.length > 5) control = selectControl(name, p, v, set, off);
-  else if (p.type === "enum" && (name === "quality" || name === "thinking_level" || name === "resolution") && p.values.length >= 3)
+  else if (p.type === "enum" && (name === "quality" || name === "thinking_level" || name === "resolution" || name === "upscale_factor") && p.values.length >= 3)
     control = stepSlider(name, ordered(p.values), v, (x) => setWanted(name, x), priceWith, (x) => off(x)?.say(show(name, x)) || null, off);
   // Sound is a switch, as Fast is (owner, 10 December 2026).
   else if (p.type === "boolean") control = toggle(name, !!v, set, priceWith(!v));
