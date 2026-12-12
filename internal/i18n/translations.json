@@ -1727,24 +1727,6 @@
     "ja": "4.0 より高速、720p で最大 20 秒、参照動画に対応",
     "ar": "أسرع من 4.0، بدقة 720p حتى 20 ثانية، ويقبل فيديوهات مرجعية"
   },
-  "note.kling/kling-o3-4k": {
-    "en": "Native 4K up to 15 s, sound is optional",
-    "ru": "Нативное 4K до 15 с, звук по желанию",
-    "uk": "Нативне 4K до 15 с, звук за бажанням",
-    "es": "4K nativo hasta 15 s, sonido opcional",
-    "fr": "4K natif jusqu’à 15 s, son en option",
-    "de": "Natives 4K bis 15 s, Ton optional",
-    "it": "4K nativo fino a 15 s, audio facoltativo",
-    "pl": "Natywne 4K do 15 s, dźwięk opcjonalnie",
-    "cs": "Nativní 4K až 15 s, zvuk volitelný",
-    "tr": "15 sn’ye kadar doğal 4K, ses isteğe bağlı",
-    "sv": "Äkta 4K upp till 15 s, ljud som tillval",
-    "be": "Натыўнае 4K да 15 с, гук па жаданні",
-    "ca": "4K natiu fins a 15 s, so opcional",
-    "zh": "原生 4K，最长 15 秒，声音可选",
-    "ja": "ネイティブ 4K で最大 15 秒、音声は選択式",
-    "ar": "دقة 4K أصلية حتى 15 ثانية، والصوت اختياري"
-  },
   "note.krea/krea-2-large": {
     "en": "Over twice the size of Medium, more textured",
     "ru": "Более чем вдвое крупнее Medium, фактурнее",

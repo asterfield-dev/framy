@@ -72,6 +72,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		"bytedance/seedance-2.0":      "bytedance/seedance-2.5",
 		"bytedance/seedance-2.0-fast": "bytedance/seedance-2.5-flash",
 		"bytedance/seedance-2.0-mini": "bytedance/seedance-2.5-flash",
+		"kling/kling-o3-4k":           "kling/kling-4.0",
 	} {
 		if got := family(id).OutdatedBy; got != by {
 			t.Errorf("%s outdated by %q, want %s", id, got, by)

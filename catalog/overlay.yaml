@@ -1345,10 +1345,11 @@ models:
       video: 5
       video_clip: {min_seconds: 3, max_seconds: 20, total_seconds: 20, max_mb: 300}
 
+  # Outdated by 4.0 (owner, 12 December 2026), which makes 4K too.
   kling/kling-o3-4k:
     name: Kling O3 4K
     maker: Kling
-    family: {id: kling, gen: "3", tier: pro, label: O3 4K, keep: "native 4K O3 generation with optional audio toggle"}
+    family: {id: kling, gen: "3", tier: std, label: O3 4K}
     offers: [fal:fal-ai/kling-video/o3/4k]
 
   kling/kling-4.0-video-edit:

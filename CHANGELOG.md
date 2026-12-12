@@ -92,6 +92,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   row is chosen, never in the list of rows.
 - **Start or References**: a video's two empty slots have "or" between
   them, so they no longer read as a start and an end.
+- **Kling O3 4K is shown as outdated**, by 4.0, which makes 4K too and
+  clips up to 30 s against 15.
 - **Seedance 2.0, 2.0 Fast and 2.0 Mini are shown as outdated**, by 2.5
   (which makes 4K too through fal.ai and ElevenLabs) and by 2.5 Flash.
 - **Video suggestions**: FLUX 3.1 Video first in place of HeyGen Video 1,
