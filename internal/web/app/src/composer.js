@@ -501,7 +501,7 @@ function renderHow(m, pay) {
   // The card speaks for itself; a line over it comes only to say the model is this frame's own.
   const lab = fr?.own.model ? h("span", { class: "lab" }, ic("spark"), h("span", { class: "lt" }, t("fr.model")), h("span", { class: "labr" }, ownMark(fr, () => { delete fr.own.model; delete fr.own.pay; }))) : null;
   const lead = isPhone() && MAXFR[S.kind] > 1 ? framesSec() : null;
-  $("#how").replaceChildren(...[lead, h("div", { class: "sec", "data-k": "h-model" }, lab, h("div", { class: "mcard" }, head, variantBlock(m))), paySec(m, pay), clipModeBlock(m, pay), settingsBlock(editModel(m, pay), pay)].filter(Boolean));
+  $("#how").replaceChildren(...[lead, h("div", { class: "sec", "data-k": "h-model" }, lab, h("div", { class: "mcard" }, head, variantBlock(m, pay))), paySec(m, pay), clipModeBlock(m, pay), settingsBlock(editModel(m, pay), pay)].filter(Boolean));
 }
 
 /* Frames: one press makes each of them. All changes what they share; a frame changes only itself. */
@@ -596,9 +596,9 @@ function axesControl(list, cur, onPick, id, priceOf, on = true) {
     })));
   }));
 }
-function variantBlock(m) {
-  const f = C.famOf[m.id], v = homeOf(m.id), work = f.work.length > 0;
-  if (f.vars.length < 2) return null;
+function variantBlock(m, pay) {
+  const f = C.famOf[m.id], v = homeOf(m.id), work = f.work.length > 0, gif = gifSwitch(m, pay);
+  if (f.vars.length < 2 && !gif) return null;
   // A variant that cannot take what is attached is not offered, as in the picker; beside tools it stays,
   // saying why, so the way back from a tool is in sight.
   const cur = f.vers.filter((x) => x === v || work || !refuses(x.m));
@@ -616,19 +616,19 @@ function variantBlock(m) {
   // A switch that is on says what it does itself.
   // A version's note sets it apart from the others, so one alone has none.
   else if (v.note && v.id === m.id && (v.tool || f.vers.length > 1)) kids.push(h("p", { class: "mnote info" + (v.tool ? " tool" : "") }, ic("info"), h("span", {}, f.axes && !v.tool ? h("b", {}, h("bdi", {}, v.label), ": ") : null, h("bdi", {}, v.note))));
-  const sw = switchesOf(v.id);
-  if (sw.length) kids.push(h("div", { class: "swrows" }, sw.map((x) => switchRow(x, v, x.id === m.id))));
+  const sw = [gif, ...switchesOf(v.id).map((x) => toolSwitch(x, v, x.id === m.id))].filter(Boolean);
+  if (sw.length) kids.push(h("div", { class: "swrows" }, sw));
   return kids.length ? h("div", { class: "mvars" }, kids) : null;
 }
-/* What else this very model does, each a switch across the card (Nano Banana 3's Upscale): what it does,
-   its price and the knob. On, the run goes to that tool, with its own settings; off, back to the model. One
-   at a time. */
-function switchRow(x, base, on) {
-  const why = on ? "" : blocked(x.m);
-  return h("button", { type: "button", class: "swrow" + (why ? " gap" : ""), role: "switch", "data-k": "sw-" + x.tool, "aria-label": toolName(x), title: x.note, "aria-checked": String(on), disabled: !!why,
-    onclick: (e) => { e.currentTarget.setAttribute("aria-checked", String(!on)); setTimeout(() => pickVar(on ? base : x), 160); } },
-  ic(TOOL_IC[x.tool]), h("span", { class: "swt" }, h("b", {}, toolName(x)), h("small", {}, why || x.note)), why ? null : h("span", { class: "swp" }, priceNow(x.m)), h("span", { class: "knob" }));
+/* What else this very model does, each a switch across the card (Nano Banana 3's Upscale, GPT Image's GIF):
+   what it does, its price and the knob, or why it cannot go now. */
+function switchRow({ k, icon, name, note, price, why, on, press }) {
+  return h("button", { type: "button", class: "swrow" + (why ? " gap" : ""), role: "switch", "data-k": "sw-" + k, "aria-label": name, title: note, "aria-checked": String(on), disabled: !!why,
+    onclick: (e) => { e.currentTarget.setAttribute("aria-checked", String(!on)); setTimeout(press, 160); } },
+  ic(icon), h("span", { class: "swt" }, h("b", {}, name), h("small", {}, why || note)), why ? null : h("span", { class: "swp" }, price), h("span", { class: "knob" }));
 }
+// A tool of the model: on, the run goes to it, with its own settings; off, back to the model. One at a time.
+const toolSwitch = (x, base, on) => switchRow({ k: x.tool, icon: TOOL_IC[x.tool], name: toolName(x), note: x.note, price: priceNow(x.m), why: on ? "" : blocked(x.m), on, press: () => pickVar(on ? base : x) });
 const TOOL_IC = { upscale: "res", svg: "vector", layerize: "layers", camera: "film", relight: "spark", edit: "edit", extend: "expand", reframe: "ratio", background: "checker", vectorize: "vector" };
 // The model of what is being set up: the frame's own, or the common one.
 export const setModel = setModelHere;
@@ -678,10 +678,10 @@ const unpriced = new Map(); // offer id -> Set of names found not to change the 
 function settingsBlock(m, pay) {
   const o = offerOf(m, pay), s = settings(m, pay), box = h("div", { class: "sets", "data-k": "h-sets" });
   // A setting that goes only with another stays in sight while it does not, saying with what
-  // (waitWhy). A GIF's frames are the GIF's own form, which its format switch opens.
+  // (waitWhy). A GIF's frames are the GIF's own form, which its switch in the card opens.
   // A voice cloned from a clip names no voice of the model's.
   const clones = cloning(m, pay), hasImg = images().length > 0, waits = (x) => !GIF_FORM.has(x) && !!waitWhy(m, pay, o, s, x);
-  const names = [...fieldsOf(o).filter((x) => (applies(o, x, s) || waits(x)) && (!ASIDE.has(x) || inSettings(m, pay))), ...("fast" in s || waits("fast") ? ["fast"] : [])]
+  const names = [...fieldsOf(o).filter((x) => (applies(o, x, s) || waits(x)) && (!ASIDE.has(x) || inSettings(m, pay)) && !(x === "output_format" && makesGif(o))), ...("fast" in s || waits("fast") ? ["fast"] : [])]
     // A voice's one format, a single resolution or a single length is no choice: the card says the length.
     .filter((x) => (x !== "response_format" && x !== "resolution" && !(x === "duration" && o.params[x].type === "enum")) || (o.params[x].values || []).length > 1)
     // Edit precision applies only when editing an attached picture.
@@ -735,6 +735,7 @@ function waitWhy(m, pay, o, s, name) {
   if (o.id === "fal:ideogram/v4.6" && images().length && s.edit_precision === "high" && (name === "aspect_ratio" || name === "background"))
     return t("set.only_regular", { v: label(name) });
   if (name === "second_voice" && customOf(o)) return t("set.alone_own");
+  if (makesGif(o) && s.output_format === GIF && o.params[name]?.only?.output_format) return t("gif.without");
   const w = waitsFor(o, name, s);
   return w ? onlyWith(label(name), w) : null;
 }
@@ -760,7 +761,6 @@ function settingField(m, pay, o, s, name) {
   if (why) return waitField(o, name, why);
   if (VOICES.has(name)) return voiceField(m, o, s, name);
   if (name === "size") return sizeFields(m, pay, o, s);
-  if (name === "output_format" && makesGif(o)) return formatField(m, pay, o, s);
   if (name === "frame_count") return framesField(o, s);
   if (name === "frame_duration_ms") return frameLenField(o, s);
   if (OPEN.has(name)) return openField(name, s[name]);
@@ -989,24 +989,19 @@ function fieldBits(name, v, src) {
   else if ((name === "aspect_ratio" || name === "size") && wanted()[name] === undefined) bits.push(right(t("set.near_" + of)));
   return bits;
 }
-/* A picture or a GIF (GPT Image 2.6). The GIF turns the form into one at once: its frames
-   and how long each shows come under it, with the loop they make, the background goes, and the
-   size is a frame's whose sheet of frames fits OpenAI's limits, its shape kept (settings).
-   A photo given is what the GIF brings to life, and a picture offers to. */
-function formatField(m, pay, o, s) {
-  const v = s.output_format, gif = v === GIF, still = stillOf(o), key = "set-output_format";
-  const set = (x) => act(() => {
-    setWanted("output_format", x);
-    render();
-  });
-  // Each is priced as the press makes it: what the person chose, in that format.
-  const priceWith = (x) => h("small", {}, priceEl(altItem(m, pay, settings(m, pay, { ...wanted(), output_format: x }))));
-  const seg = h("div", { class: "seg", role: "radiogroup", "aria-label": label("output_format"), "data-seg": key }, [still, GIF].map((x) =>
-    opt({ key, v: x, on: (x === GIF) === gif, pick: () => set(x) }, h("span", { class: "row" }, ic(x === GIF ? "loop" : "image"), show("output_format", x)), priceWith(x))));
-  const out = [fieldSec("output_format", label("output_format"), SICON.output_format, fieldBits("output_format", v, null), seg)];
-  if (images().length) out.push(h("p", { class: "snote", "data-k": "h-gifnote" }, gif ? t("gif.animates_photo")
-    : h("button", { type: "button", class: "link-t", onclick: () => set(GIF) }, t("gif.animate_photo"))));
-  return out;
+/* A GIF (GPT Image 2.6) is a switch of the model's card. On, it turns the form into one at once: its frames
+   and how long each shows come first, with the loop they make, the background goes, and the size is a
+   frame's whose sheet of frames fits OpenAI's limits, its shape kept (settings). A photo given is what the
+   GIF brings to life. At a provider that makes none it waits, saying who does. */
+function gifSwitch(m, pay) {
+  const ps = pays(m).filter((p) => makesGif(offerOf(m, p)));
+  if (!ps.length) return null;
+  const o = offerOf(m, pay), here = makesGif(o), on = here && settings(m, pay).output_format === GIF, p = (here ? o : offerOf(m, ps[0])).params.frame_count;
+  return switchRow({ k: "gif", icon: "loop", name: t("val.gif"), on, why: here ? "" : t("set.only_at", { v: t("val.gif"), list: fmtList(ps.map((x) => PNAME[x] || x)) }),
+    note: images().length ? t("gif.animate_photo") : t("gif.note", { a: fmtNum(p.min), b: fmtNum(p.max) }),
+    // Priced as the press makes it: what the person chose, as a GIF.
+    price: here ? priceEl(altItem(m, pay, settings(m, pay, { ...wanted(), output_format: GIF }))) : null,
+    press: () => act(() => { setWanted("output_format", on ? stillOf(o) : GIF); render(); }) });
 }
 // The frames: a slider of whole frames, and under it the loop they make, a cell a frame lit in
 // turn for as long as a frame shows. With reduced motion the cells stand still.

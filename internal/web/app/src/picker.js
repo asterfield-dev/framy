@@ -4,7 +4,7 @@
 import { $, $$, h, ic, isWide, keepFocus } from "./dom.js";
 import { anim, rise, morph, opt, placeSegs, placeSeg, fly, ticker, EASE, OUT, SPRING, DUR } from "./motion.js";
 import { t, fmtNum, fmtList, byName, lang, spaced } from "./i18n.js";
-import { C, PNAME, vname, homeOf, switchesOf, toolName, famText, famLogo, makerLogo, lg, provMark, facts, refsOf, framesOf, needsImage, needsVideo, resRangeOf, durRangeOf, union, hasAudio, deprecation, fieldsOf, label, langName, textLimit, textless, needsSound } from "./catalog.js";
+import { C, PNAME, vname, homeOf, switchesOf, toolName, makesGif, famText, famLogo, makerLogo, lg, provMark, facts, refsOf, framesOf, needsImage, needsVideo, resRangeOf, durRangeOf, union, hasAudio, deprecation, fieldsOf, label, langName, textLimit, textless, needsSound } from "./catalog.js";
 import { S, M, asRun, images, payOf, keyOk, settings, altItem, misfit, famMisfit, refuses, going } from "./state.js";
 import { minEl, lowest, need, priceText } from "./price.js";
 import { openSheet, closeSheets } from "./ui.js";
@@ -162,7 +162,7 @@ function famPrice(f, id) {
 // What the row's tools add: to a video's, that it works on a clip; to an image's, what each does.
 function does(f) {
   const xs = f.cur.filter((v) => v.tool && !f.vers.includes(v) && !v.m.words);
-  if (f.kind !== "video") return xs.map(toolName);
+  if (f.kind !== "video") return [...(f.vers.some((v) => v.m.offers.some(makesGif)) ? [t("val.gif")] : []), ...xs.map(toolName)];
   return xs.some((v) => needsVideo(v.m)) ? [t("fact.works_clip")] : [];
 }
 // What a model can do, fact by fact: a line that has to wrap breaks between
@@ -285,8 +285,8 @@ function detail(f) {
   rows.push(["key", t("det.keys"), m.offers.map((o) => h("span", { class: "prov" }, provMark(o.provider), PNAME[o.provider] || o.provider))]);
   const sets = [...new Set(m.offers.flatMap(fieldsOf))];
   if (sets.length) rows.push(["sliders", t("det.settings"), fmtList(sets.map(label))]);
-  const more = switchesOf(m.id);
-  if (more.length) rows.push(["spark", t("det.also"), fmtList(more.map(toolName))]);
+  const more = [...(m.offers.some(makesGif) ? [t("val.gif")] : []), ...switchesOf(m.id).map(toolName)];
+  if (more.length) rows.push(["spark", t("det.also"), fmtList(more)]);
   const isCur = cur === asRun(m).id, why = fit(m), many = f.vars.length > 1;
   const sub = [f.maker, f.vers.length > 1 ? t("pick.versions", { n: vs.filter((v) => !v.tool).length || vs.length }) : ""].filter(Boolean).join(" · ");
   return h("div", { class: "det" },

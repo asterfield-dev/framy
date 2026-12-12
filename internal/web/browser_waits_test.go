@@ -37,9 +37,9 @@ const since = (mark, name) => __quotes.slice(mark).flatMap((q) => q.items).filte
 
 // TestBrowserWaitingSetting checks a setting with Param.Only that is not a
 // switch: GPT Image 2.6's background goes only with a picture's format, so a
-// GIF shows it in its place, saying it goes with Image (the format's word
-// on this form), with nothing to press, and sends none.
-// A picture does not show the GIF's frames: its format switch opens them.
+// GIF shows it in its place, saying it is not in a GIF, with nothing to press,
+// and sends none. A picture does not show the GIF's frames: the GIF's switch
+// opens them.
 func TestBrowserWaitingSetting(t *testing.T) {
 	runs := &fakeRuns{openai: true}
 	ts := fakeSite(t, runs.mount)
@@ -48,13 +48,14 @@ func TestBrowserWaitingSetting(t *testing.T) {
 	await pick("GPT Image", "2.6 Flare");
 	await payWith("openai");
 	const picture = { bg: !!row("background")?.querySelector(".tog"), frames: !!row("frame_count") };
-	await choose("output_format", "gif");
+	document.querySelector('#how .swrow[data-k="sw-gif"]').click();
+	await wait(900);
 	const mark = __quotes.length;
 	await wait(600);
 	return { model: model(), picture: picture.bg + " " + picture.frames, frames: !!row("frame_count"), says: waits("background"),
 	  pressable: row("background")?.querySelectorAll("button, input, select").length ?? -1, sent: own()?.settings?.background ?? "none",
 	  quoted: since(0, "output_format").length > 0 && since(mark, "background").length === 0 };`)
-	want := map[string]any{"model": "GPT Image 2.6 Flare", "picture": "true false", "frames": true, "says": "Background only with Image",
+	want := map[string]any{"model": "GPT Image 2.6 Flare", "picture": "true false", "frames": true, "says": "Not in a GIF",
 		"pressable": float64(0), "sent": "none", "quoted": true}
 	for k, v := range want {
 		if s[k] != v {

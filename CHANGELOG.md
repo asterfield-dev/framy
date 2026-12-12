@@ -51,7 +51,7 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - **A setting that waits for another stays in sight.** In the image, video
   and voice composer a setting or a value that cannot go with what else is
   chosen is no longer hidden: it shows turned off, not to be pressed, with
-  what it goes with ("Background only with Image", "Reverb only when Space
+  what it goes with ("Not in a GIF", "Reverb only when Space
   is set", "Fast mode only with fal.ai"). LTX 2.5 Fast's lengths past 10 s
   at 2K or 4K, and the lengths references, frames or a clip take away
   (Veo 3.1, Omni 1.2, Grok Imagine Video), stay on their list or slider,
@@ -99,6 +99,9 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   and "Photo tools", and say what they do instead of "Needs a clip": Topaz,
   VEED Reframe, Bria Upscale Exact, RMBG and Kandinsky Image SR (`tool` in
   the overlay).
+- **A GIF is a switch in GPT Image's card**, with its price, in place of
+  the Format row of Image and GIF. With a photo attached it offers to
+  animate it, and paid through OpenRouter it says who makes GIFs.
 - **Ideogram Vector 1 is a row of its own**, as it is a model of its own
   with its own version, not the vector form of Ideogram 4.6.
 - **Start or References**: a video's two empty slots have "or" between

@@ -37,7 +37,8 @@ func TestBrowserGIF(t *testing.T) {
 	};
 	const rows = () => [...document.querySelectorAll("#how [data-k^='h-f-']")].filter(vis).map((r) => r.dataset.k.slice(4));
 	const last = () => quotes.flatMap((q) => q.items).filter((i) => i.offer.startsWith("openai:")).at(-1)?.settings || {};
-	const seg = () => document.querySelector('#how [data-seg="set-output_format"]');
+	const sw = () => document.querySelector('#how .swrow[data-k="sw-gif"]');
+	const on = () => sw().getAttribute("aria-checked") === "true", says = () => sw().querySelector("small").textContent;
 	const sec = (k) => document.querySelector('#how [data-k="h-f-' + k + '"]');
 	const tick = (k, text) => [...sec(k).querySelectorAll(".ticks > button")].find((b) => b.querySelector("span").textContent === text);
 	document.querySelector("#how .mhead").click();
@@ -51,27 +52,26 @@ func TestBrowserGIF(t *testing.T) {
 	await wait(900);
 	document.querySelector('#how [data-seg="pay"] [data-v="openrouter"]').click();
 	await wait(700);
-	const openrouter = rows();
+	const openrouter = rows(), none = [sw().disabled, says()].join(" ");
 	document.querySelector('#how [data-seg="pay"] [data-v="openai"]').click();
 	await wait(900);
-	const out = { openrouter, image: rows(), values: [...seg().querySelectorAll(":scope > button")].map((b) => b.querySelector(".row").textContent + (b.getAttribute("aria-checked") === "true" ? "*" : "")),
-	  prices: [...seg().querySelectorAll(":scope > button")].filter((b) => /\$/.test(b.textContent)).length };
-	// Each format is priced as its press makes the run: the price under it is
-	// the run's price once pressed.
-	const optPrice = (v) => seg().querySelector('[data-v="' + v + '"] small')?.textContent.match(/\$[\d.,]+/)?.[0] || "";
+	const out = { openrouter, none, image: rows(), off: [on(), says()].join(" ") };
+	// The switch is priced as its press makes the run: the price on it is the
+	// run's price once it is on.
+	const optPrice = () => sw().querySelector(".swp")?.textContent.match(/\$[\d.,]+/)?.[0] || "";
 	const runPrice = () => document.querySelector("#podo")?.dataset.t.match(/\$[\d.,]+/)?.[0] || "";
 	const priced = [];
 	// 2K first: 9 frames of 960x960 are the largest square sheet OpenAI draws.
 	tick("size-k", "2K").click();
 	await wait(700);
-	priced.push(["gif", optPrice("gif")]);
-	seg().querySelector('[data-v="gif"]').click();
+	priced.push(["gif", optPrice()]);
+	sw().click();
 	await wait(900);
 	priced[0].push(runPrice());
 	const strip = () => sec("frame_count").querySelectorAll(".gloop > i").length;
 	const ks = () => [...sec("size-k").querySelectorAll(".ticks > button")].map((b) => b.querySelector("span").textContent + (b.classList.contains("on") ? "*" : ""));
 	Object.assign(out, { gif: rows(), sent: last(), cells: strip(), loop: document.querySelector("#how [data-gl]").textContent, gifk: ks(),
-	  gifPrice: seg().querySelector('[data-v="gif"] small')?.textContent || "" });
+	  gifPrice: sw().querySelector(".swp")?.textContent || "", without: sec("background").querySelector(".waits, small")?.textContent || "" });
 	// Twelve frames: the loop grows as the slider moves, before any render.
 	const r = sec("frame_count").querySelector("input[type=range]");
 	r.value = 12;
@@ -87,33 +87,25 @@ func TestBrowserGIF(t *testing.T) {
 	d.dispatchEvent(new Event("change", { bubbles: true }));
 	await wait(900);
 	Object.assign(out, { faster: last(), loop2: document.querySelector("#how [data-gl]").textContent, gifk12: ks() });
-	// Back to Image, a run goes as a picture: the price of that was known, so the job tells.
-	priced.push(["png", optPrice("png")]);
-	seg().querySelector('[data-v="png"]').click();
+	// Off, a run goes as a picture.
+	sw().click();
 	await wait(900);
-	priced[1].push(runPrice());
 	out.back = rows();
-	// A photo attached: one line offers to animate it, and once it is a GIF says so.
+	// A photo attached: the switch offers to animate it.
 	const cv = document.createElement("canvas"); cv.width = 64; cv.height = 64;
 	const png = await new Promise((r) => cv.toBlob(r, "image/png"));
 	const dt = new DataTransfer(); dt.items.add(new File([png], "p.png", { type: "image/png" }));
 	const inp = document.querySelector("#file"); inp.files = dt.files; inp.dispatchEvent(new Event("change", { bubbles: true }));
 	await wait(1200);
-	const note = () => document.querySelector('#how [data-k="h-gifnote"]');
-	out.offer = note()?.textContent || "";
-	note().querySelector("button").click();
-	await wait(900);
-	out.animated = [note()?.textContent || "", seg().querySelector('[aria-checked="true"]')?.dataset.v];
+	out.offer = [on(), says()].join(" ");
 	document.querySelector("#files .thumb .rm").click();
 	await wait(700);
-	out.gone = !note();
-	seg().querySelector('[data-v="png"]').click();
-	await wait(900);
+	out.gone = says();
 	await press("done", (s) => s.done);
-	priced.push(["gif again", optPrice("gif")]);
-	seg().querySelector('[data-v="gif"]').click();
+	priced.push(["gif again", optPrice()]);
+	sw().click();
 	await wait(900);
-	priced[2].push(runPrice());
+	priced[1].push(runPrice());
 	out.priced = priced;
 	// A GIF result: it plays, Pause holds it on a canvas of its first frame, Play lets it go.
 	const s = await press("done:gif", (s) => s.done);
@@ -131,19 +123,19 @@ func TestBrowserGIF(t *testing.T) {
 	out.again = { label: pp.getAttribute("aria-label"), canvas: !!gv().querySelector("canvas"), hidden: gv()._img.style.visibility };
 	return out;`)
 
-	if got := fmt.Sprint(s["openrouter"]); strings.Contains(got, "output_format") || strings.Contains(got, "frame_count") {
-		t.Errorf("OpenRouter's offer has no GIF: rows %v", got)
+	if got := fmt.Sprint(s["openrouter"]); strings.Contains(got, "output_format") || strings.Contains(got, "frame_count") || s["none"] != "true GIF only with OpenAI and fal.ai" {
+		t.Errorf("OpenRouter's offer has no GIF: rows %v, the switch %v", got, s["none"])
 	}
-	if got := fmt.Sprint(s["image"]); !strings.Contains(got, "output_format") || !strings.Contains(got, "background") || strings.Contains(got, "frame_count") {
+	if got := fmt.Sprint(s["image"]); strings.Contains(got, "output_format") || !strings.Contains(got, "background") || strings.Contains(got, "frame_count") {
 		t.Errorf("Image on OpenAI: rows %v", got)
 	}
-	if fmt.Sprint(s["values"]) != "[Image* GIF]" || s["prices"] != float64(2) {
-		t.Errorf("Format: %v, %v prices", s["values"], s["prices"])
+	if s["off"] != "false A looping animation of 2 to 16 frames" || s["offer"] != "false Animate this photo as a GIF" || s["gone"] != "A looping animation of 2 to 16 frames" {
+		t.Errorf("the switch says %q, with a photo %q, then %q", s["off"], s["offer"], s["gone"])
 	}
-	if s["offer"] != "Animate this photo as a GIF" || fmt.Sprint(s["animated"]) != "[The GIF brings your photo to life. gif]" || s["gone"] != true {
-		t.Errorf("with a photo: offered %q, then %v, gone with it %v", s["offer"], s["animated"], s["gone"])
+	// The background stays in sight, saying it is not in a GIF, and is not sent.
+	if s["without"] != "Not in a GIF" {
+		t.Errorf("the background says %q", s["without"])
 	}
-	// The background stays in sight, saying it goes with Image, and is not sent.
 	if got := fmt.Sprint(s["gif"]); !strings.Contains(got, "frame_count") || !strings.Contains(got, "frame_duration_ms") || !strings.Contains(got, "background") {
 		t.Errorf("GIF: rows %v", got)
 	}
@@ -272,7 +264,7 @@ func TestBrowserGIFSizesAsTheServer(t *testing.T) {
 	await wait(900);
 	document.querySelector('#how [data-seg="pay"] [data-v="openai"]').click();
 	await wait(700);
-	document.querySelector('#how [data-seg="set-output_format"] [data-v="gif"]').click();
+	document.querySelector('#how .swrow[data-k="sw-gif"]').click();
 	await wait(700);
 	return true;`)
 	for n := 2; n <= 16; n++ {
