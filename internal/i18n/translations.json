@@ -15263,24 +15263,6 @@
     "ja": "ランダム",
     "ar": "عشوائي"
   },
-  "web.set.seed_hint": {
-    "en": "With the same seed, prompt and settings the result comes out close to last time. Left empty, every run is new.",
-    "ru": "С тем же сидом, запросом и настройками результат выйдет близким к прошлому. Пусто: каждый запуск новый.",
-    "uk": "З тим самим сідом, запитом і налаштуваннями результат вийде близьким до минулого. Порожньо: кожен запуск новий.",
-    "es": "Con la misma semilla, el mismo prompt y los mismos ajustes, el resultado sale parecido al anterior. Vacío: cada vez sale algo nuevo.",
-    "fr": "Avec la même graine, le même prompt et les mêmes réglages, le résultat sera proche du précédent. Vide : chaque génération est nouvelle.",
-    "de": "Mit demselben Seed, Prompt und denselben Einstellungen wird das Ergebnis dem letzten ähnlich. Leer: Jede Generierung ist neu.",
-    "it": "Con lo stesso seed, lo stesso prompt e le stesse impostazioni il risultato sarà simile al precedente. Vuoto: ogni generazione è nuova.",
-    "pl": "Z tym samym ziarnem, opisem i ustawieniami wynik będzie zbliżony do poprzedniego. Puste: każde generowanie jest nowe.",
-    "cs": "Se stejným seedem, zadáním a nastavením vyjde výsledek podobně jako minule. Prázdné: každé spuštění je nové.",
-    "tr": "Aynı tohum, istem ve ayarlarla sonuç öncekine yakın çıkar. Boş bırakılırsa her üretim yeni olur.",
-    "sv": "Med samma seed, prompt och inställningar blir resultatet likt förra gången. Tomt: varje körning blir ny.",
-    "be": "З тым жа сідам, запытам і наладамі вынік выйдзе блізкім да мінулага. Пуста: кожны запуск новы.",
-    "ca": "Amb la mateixa llavor, el mateix prompt i els mateixos ajustos, el resultat surt semblant a l’anterior. Buit: cada generació és nova.",
-    "zh": "种子、提示词和设置都相同时，结果会与上次相近。留空则每次都不同。",
-    "ja": "シード、プロンプト、設定が同じなら、前回に近い結果になります。空欄なら毎回新しくなります。",
-    "ar": "مع البذرة والطلب والإعدادات نفسها تأتي النتيجة قريبة من المرة السابقة. إذا تُرك فارغًا، يكون كل توليد جديدًا."
-  },
   "web.set.shape_stacking": {
     "en": "Shape layering",
     "ru": "Наложение фигур",

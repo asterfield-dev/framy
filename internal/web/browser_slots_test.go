@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"image"
 	_ "image/png"
+	"maps"
 	"net/http"
 	"regexp"
 	"strings"
@@ -507,14 +508,16 @@ func TestBrowserFramesSetTheLength(t *testing.T) {
 	noErrors(t, ctx)
 }
 
-// TestBrowserSeedAndLeaveOut checks the two settings a person types: a seed
-// takes only digits, what to leave out keeps its words, typing them asks for
-// no price, and the next run carries both. Left empty, neither is sent.
+// TestBrowserSeedAndLeaveOut checks the two settings a person types, at the
+// foot of the prompt: each is a button until it is pressed, a seed takes only
+// digits, what to leave out keeps its words, typing them asks for no price,
+// and the next run carries both. Emptied, each is a button again and is not
+// sent. The next model that takes them has them too, whatever its name for them.
 func TestBrowserSeedAndLeaveOut(t *testing.T) {
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
-	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
+	js[bool](t, ctx, `
 	window.__quotes = []; window.__sent = [];
 	const fetch0 = window.fetch;
 	window.fetch = (u, o) => {
@@ -523,10 +526,23 @@ func TestBrowserSeedAndLeaveOut(t *testing.T) {
 	  if (s.endsWith("/api/jobs") && o?.method === "POST") __sent.push(JSON.parse(o.body));
 	  return fetch0(u, o);
 	};
+	return true;`)
+	const help = pageHelpers + slotHelpers + `
 	const out = {};
 	const open = (it) => JSON.stringify([it?.settings?.seed ?? null, it?.settings?.negativePrompt ?? null]);
 	const type = async (el, v) => { el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); await wait(400); };
-	const seed = () => document.querySelector("#how .ofield.seed input"), avoid = () => document.querySelector("#how .ofield textarea");
+	const seed = () => document.querySelector("#pbits input"), avoid = () => document.querySelector("#pneg textarea");
+	const buttons = () => [...document.querySelectorAll("#pbits > .pattach")].map((b) => b.textContent.trim());
+	const press = async (k) => { document.querySelector('#pbits [data-b="' + k + '"]').click(); await wait(400); };
+	const choose = async (search, row) => {
+	  document.querySelector("#how .mhead").click();
+	  await wait(700);
+	  const q = document.querySelector("#pksearch");
+	  q.value = search; q.dispatchEvent(new Event("input", { bubbles: true }));
+	  await wait(800);
+	  [...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === row).querySelector(".fhit").click();
+	  await wait(1200);
+	};
 	const run = async () => {
 	  const n = __sent.length, p = document.querySelector("#prompt");
 	  p.value = "done"; p.dispatchEvent(new Event("input"));
@@ -536,6 +552,8 @@ func TestBrowserSeedAndLeaveOut(t *testing.T) {
 	  await wait(600);
 	  return open(__sent[n]);
 	};
+	`
+	s := js[map[string]any](t, ctx, help+`
 	document.querySelectorAll("#kind > button")[1].click();
 	await wait(800);
 	document.querySelector("#how .mhead").click();
@@ -548,28 +566,53 @@ func TestBrowserSeedAndLeaveOut(t *testing.T) {
 	([...vr.querySelectorAll(".pill")].find((b) => b.textContent.trim() === "Veo 3.1") || vr.querySelector(".fhit")).click();
 	await wait(1200);
 	out.model = model();
-	out.labels = [...document.querySelectorAll("#how .ofield")].map((f) => f.closest(".sec").querySelector(".lt").textContent);
+	out.labels = buttons();
+	out.settings = document.querySelectorAll("#how .ofield").length;
 	out.empty = await run();
+	await press("neg");
+	out.focus = [document.activeElement === avoid()];
 	const from = __quotes.length;
+	await type(avoid(), "text, blur");
+	await press("seed");
+	out.focus.push(document.activeElement === seed());
 	seed().value = "12a 3"; seed().dispatchEvent(new Event("input", { bubbles: true }));
 	out.typed = seed().value;
 	seed().dispatchEvent(new Event("change", { bubbles: true }));
-	await wait(400);
-	await type(avoid(), "text, blur");
-	await wait(800);
+	await wait(1200);
 	out.asked = __quotes.length - from;
 	out.kept = [seed().value, avoid().value];
 	out.run = await run();
-	// Emptied again, they go no more.
-	await type(seed(), "");
-	await type(avoid(), "  ");
-	out.cleared = await run();
 	return out;`)
+	maps.Copy(s, js[map[string]any](t, ctx, help+`
+	await choose("Kandinsky", "Kandinsky 6.0 Pro");
+	out.next = [model(), seed()?.value ?? "-", avoid()?.value ?? "-"].join("|");
+	await choose("Kandinsky", "Kandinsky Video SR 2.0");
+	out.tool = [document.querySelector("#pwrap").getBoundingClientRect().height, document.querySelector("#how .ofield.seed input")?.value].join("|");
+	await choose("Kandinsky", "Kandinsky 6.0 Pro");
+	// The cross takes the seed away; what to leave out, emptied and left, is a button again.
+	document.querySelector(".pseed .bx").click();
+	await wait(500);
+	avoid().focus();
+	await type(avoid(), "  ");
+	document.querySelector("#prompt").focus();
+	await wait(600);
+	out.back = buttons();
+	out.cleared = await run();
+	return out;`))
 	if s["model"] != "Veo 3.1" {
 		t.Fatalf("model %v", s["model"])
 	}
 	if fmt.Sprint(s["labels"]) != "[Leave out Seed]" {
 		t.Errorf("the typed settings: %v", s["labels"])
+	}
+	if fmt.Sprint(s["focus"]) != "[true true]" || s["settings"] != float64(0) || fmt.Sprint(s["back"]) != "[Leave out Seed]" {
+		t.Errorf("pressed, the fields have the focus: %v; among the settings %v; emptied, the buttons %v", s["focus"], s["settings"], s["back"])
+	}
+	if s["next"] != "Kandinsky 6.0 Pro|123|text, blur" {
+		t.Errorf("on the next model: %v, want Veo's seed and words to leave out", s["next"])
+	}
+	if s["tool"] != "0|123" {
+		t.Errorf("a tool with no prompt: the box's height and the seed among the settings %v, want 0|123", s["tool"])
 	}
 	if s["empty"] != "[null,null]" || s["cleared"] != "[null,null]" {
 		t.Errorf("empty, the run carried %v, and emptied again %v", s["empty"], s["cleared"])

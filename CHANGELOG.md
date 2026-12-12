@@ -98,6 +98,14 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   Seedance 2.5 Flash second in place of 2.0 Mini, and HappyWan third in place of Wan 3.0 (the same list price, more
   references, up to 45 s).
 
+- **The seed and what to leave out stand in the prompt's box**, at its
+  foot, not among the settings: each is a button until it is wanted. What
+  to leave out opens a second line under the words, and the seed's button
+  turns into its field, white once set. Only a model that takes one has its
+  button; what was typed stays for the next model that does. On a phone the seed is an icon, in the prompt's corner where it
+  is alone. A tool with no prompt keeps its seed in the settings. The text
+  that explained what a seed is for is gone.
+
 ### Fixed
 
 - **A tool that works on a clip has a price before one is attached**: an

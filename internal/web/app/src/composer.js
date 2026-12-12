@@ -67,7 +67,8 @@ export function mountComposer() {
     h("div", { id: "pwrap" },
       h("label", { class: "sr", for: "prompt" }, t("prompt.label")),
       h("textarea", { id: "prompt", rows: 3, maxlength: PROMPT_MAX }),
-      h("div", { class: "ptools", id: "ptools" }),
+      h("div", { id: "pneg", hidden: true }),
+      h("div", { class: "pfoot", id: "pfoot" }, h("div", { class: "ptools", id: "ptools" }), h("div", { class: "pbits", id: "pbits" })),
       // A voice's text has a limit of its offer: the count says how much of it is used.
       h("span", { class: "pcount", id: "pcount", hidden: true, "aria-live": "off" })),
     h("div", { class: "files", id: "files" }),
@@ -93,7 +94,9 @@ export function wireComposer() {
     if (!p.value && k?.text && Date.now() - k.at < 864e5) p.value = k.text;
   } catch {}
   p.addEventListener("input", () => { fitPrompt(); countText(); renderBar(); sayLater(); try { sessionStorage.setItem("framy.draft", p.value); } catch {} if (S.expired) keepPrompt(); });
-  p.addEventListener("keydown", (e) => {
+  // The whole box is the prompt's: a press between its buttons is a press on the words.
+  $("#pwrap").addEventListener("click", (e) => { if (e.target.id === "pwrap" && !p.hidden) p.focus(); });
+  $("#pwrap").addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
     e.preventDefault();
     const b = $("#go");
@@ -215,6 +218,7 @@ function draw() {
   if (voice) { S.said = $("#prompt").value.trim(); needSamples(m.id, () => { if (M()?.id === m.id) render(); }); needMine(() => { if (S.kind === "speech") render(); }); }
   $("#prompt").placeholder = voice ? t(settings(m, pay).second_voice ? "prompt.script" : "prompt.speech") : contFits(m, pay) ? t("prompt.cont") : needsVideo(m) ? t("prompt.clip") : m.kind === "video" ? t("prompt.video") : images().length ? t("prompt.photo") : t("prompt.image");
   countText();
+  renderBits(m, pay);
   renderTools(m, pay);
   renderFiles(m, pay);
   if (howShown()) { renderHow(m, pay); howStale = false; } else howStale = true;
@@ -412,11 +416,78 @@ function contEl(m, pay) {
       h("p", { class: "fhint quiet" }, fits ? t("cont.hint") : t("cont.only", { model: other ? vname(other) : "" }))));
 }
 // The prompt is as tall as its text.
-function fitPrompt() {
-  const p = $("#prompt");
-  if (!p.getClientRects().length) return;
+function fitPrompt() { for (const p of [$("#prompt"), $("#pneg textarea")]) fitWords(p); }
+function fitWords(p) {
+  if (!p?.getClientRects().length) return;
   p.style.height = "auto";
   p.style.height = p.scrollHeight + "px";
+}
+
+/* What goes with the words (owner, 12 December 2026): what to leave out and the seed stand at the foot of
+   the prompt, each a button until it is wanted. What to leave out opens a second line under the words, and
+   the seed's button turns into its field. Only a model that takes one has its button; what was typed stays
+   for the next model that does. */
+const ASIDE = new Set(["negative_prompt", "negativePrompt", "seed"]);
+// A tool with no prompt keeps its seed among the settings, and so does one frame's sheet on a phone, which
+// covers the prompt.
+const inSettings = (m, pay) => textless(m, pay) || (isPhone() && !!scopeFr());
+const opened = new Set();
+// Veo writes negativePrompt and the others negative_prompt: the words are the same ones for both.
+const twins = (name) => (name === "seed" ? ["seed"] : ["negative_prompt", "negativePrompt"]);
+let bitsAre = "";
+function renderBits(m, pay) {
+  const o = offerOf(m, pay), s = settings(m, pay), fr = scopeFr();
+  const names = textless(m, pay) ? [] : fieldsOf(o).filter((x) => ASIDE.has(x));
+  const neg = names.find((x) => x !== "seed"), seed = names.includes("seed");
+  const negOn = !!neg && (s[neg] !== undefined || opened.has("neg")), seedOn = seed && (s.seed !== undefined || opened.has("seed"));
+  // This frame's own, where the others have another.
+  const own = (name) => !!fr && name in fr.own.wanted && String(fr.own.wanted[name] ?? "") !== String(S.wanted[name] ?? "");
+  const is = JSON.stringify([neg, negOn, neg && own(neg), seed, seedOn, seed && own("seed"), fr?.id]);
+  // Drawn anew only when it changes, so a field being typed in keeps its caret.
+  if (is !== bitsAre) {
+    bitsAre = is;
+    const back = (name) => (own(name) ? ownMark(fr, () => { for (const x of twins(name)) delete fr.own.wanted[x]; }) : null);
+    const cross = (name, key) => h("button", { type: "button", class: "bx", "aria-label": t("files.remove_named", { name: label(name) }), onclick: () => {
+      opened.delete(key);
+      act(() => { for (const x of twins(name)) setWanted(x, null); render(); });
+      $(`#pbits [data-b="${key}"]`)?.focus({ preventScroll: true });
+    } }, ic("close"));
+    const open = (name, key) => h("button", { type: "button", class: "pattach", "data-b": key, "aria-label": label(name), onclick: () => {
+      opened.add(key);
+      act(() => render());
+      $(key === "seed" ? "#pbits input" : "#pneg textarea")?.focus({ preventScroll: true });
+    } }, ic(SICON[name]), h("span", {}, label(name)));
+    $("#pneg").hidden = !negOn;
+    $("#pneg").replaceChildren(...(negOn ? [ic(SICON[neg]), bitField(neg, "neg"), back(neg), cross(neg, "neg")].filter(Boolean) : []));
+    $("#pbits").replaceChildren(...[neg && !negOn ? open(neg, "neg") : null, neg && !negOn ? back(neg) : null,
+      seedOn ? h("span", { class: "pseed" }, ic(SICON.seed), bitField("seed", "seed"), cross("seed", "seed")) : seed ? open("seed", "seed") : null,
+      seed ? back("seed") : null].filter(Boolean));
+  }
+  for (const [el, v] of [[$("#pneg textarea"), neg && s[neg]], [$("#pbits input"), s.seed]])
+    if (el && el !== document.activeElement && el.value !== String(v ?? "")) el.value = v ?? "";
+  $("#pwrap").classList.toggle("bits", names.length > 0);
+  // On a phone a seed alone, not set, is an icon in the corner and takes no row of its own.
+  $("#pwrap").classList.toggle("lone", seed && !neg && !seedOn && !own("seed"));
+  $("#prompt").rows = names.length ? 2 : 3;
+}
+function bitField(name, key) {
+  const el = key === "seed"
+    ? h("input", { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 10, placeholder: t("set.seed_any"), "aria-label": label(name) })
+    : h("textarea", { rows: 1, maxlength: 330, placeholder: t("set.leave_out_hint"), "aria-label": label(name), spellcheck: "true" });
+  el.addEventListener("input", () => { const x = typed(el, key === "seed"); for (const n of twins(name)) setWanted(n, x); if (key !== "seed") fitWords(el); });
+  el.addEventListener("change", () => act(() => render()));
+  // Left empty, it is a button again: a moment later, so the press that left it lands where it was aimed.
+  el.addEventListener("blur", () => setTimeout(() => {
+    if (!el.isConnected || el.value.trim() || document.activeElement === el) return;
+    opened.delete(key);
+    act(() => render());
+  }, 200));
+  return el;
+}
+// What a field says to the settings: a seed is digits only, and nothing typed is no setting.
+function typed(el, seed) {
+  if (seed) { const d = el.value.replace(/\D+/g, ""); if (d !== el.value) el.value = d; return d === "" ? null : Math.min(+d, SEED_MAX); }
+  return el.value.trim() ? el.value : null;
 }
 
 /* The frames (on a phone), the model card, the payment, the settings. */
@@ -590,7 +661,7 @@ function settingsBlock(m, pay) {
   // (waitWhy). A GIF's frames are the GIF's own form, which its format switch opens.
   // A voice cloned from a clip names no voice of the model's.
   const clones = cloning(m, pay), hasImg = images().length > 0, waits = (x) => !GIF_FORM.has(x) && !!waitWhy(m, pay, o, s, x);
-  const names = [...fieldsOf(o).filter((x) => applies(o, x, s) || waits(x)), ...("fast" in s || waits("fast") ? ["fast"] : [])]
+  const names = [...fieldsOf(o).filter((x) => (applies(o, x, s) || waits(x)) && (!ASIDE.has(x) || inSettings(m, pay))), ...("fast" in s || waits("fast") ? ["fast"] : [])]
     // A voice's one format, a single resolution or a single length is no choice: the card says the length.
     .filter((x) => (x !== "response_format" && x !== "resolution" && !(x === "duration" && o.params[x].type === "enum")) || (o.params[x].values || []).length > 1)
     // Edit precision applies only when editing an attached picture.
@@ -793,27 +864,20 @@ function languageField(m, s) {
 }
 // A seed or what to leave out: typed, kept as it is typed, and the page drawn again only when
 // the field is left, so the field keeps the caret. Neither changes the price.
-let openN = 0;
 // What each free-text setting says in its empty field, how long it may be, and whether it is one line (a code) or a few.
 const WORDS = { instructions: { hint: "set.instructions_hint", max: 500 }, keyterms: { hint: "set.keyterms_hint", max: 500 },
   source_language: { hint: "set.source_language_hint", max: 12, line: true }, language: { hint: "set.language_hint", max: 12, line: true },
   system_prompt: { hint: "set.system_prompt_hint", max: 2000 } };
 function openField(name, v) {
-  const seed = name === "seed", hint = "ohint" + ++openN, w = WORDS[name] || { hint: "set.leave_out_hint", max: 330 };
+  const seed = name === "seed", w = WORDS[name] || { hint: "set.leave_out_hint", max: 330 };
   const el = seed
-    ? h("input", { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 10, value: v ?? "", placeholder: t("set.seed_any"), "aria-label": label(name), "aria-describedby": hint })
+    ? h("input", { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 10, value: v ?? "", placeholder: t("set.seed_any"), "aria-label": label(name) })
     : w.line ? h("input", { type: "text", autocomplete: "off", autocapitalize: "off", spellcheck: "false", dir: "ltr", maxlength: w.max, value: v ?? "", placeholder: t(w.hint), "aria-label": label(name) })
       : h("textarea", { rows: 2, maxlength: w.max, value: v ?? "", placeholder: t(w.hint), "aria-label": label(name), spellcheck: "true" });
   if (!seed) el.value = v ?? "";
-  el.addEventListener("input", () => {
-    if (seed) { const d = el.value.replace(/\D+/g, ""); if (d !== el.value) el.value = d; }
-    const x = seed ? (el.value === "" ? null : Math.min(+el.value, SEED_MAX)) : el.value.trim() ? el.value : null;
-    setWanted(name, x);
-  });
+  el.addEventListener("input", () => { const x = typed(el, seed); for (const n of ASIDE.has(name) ? twins(name) : [name]) setWanted(n, x); });
   el.addEventListener("change", () => act(() => render()));
-  const kids = [el];
-  if (seed) kids.push(h("small", { id: hint }, t("set.seed_hint")));
-  return fieldSec(name, label(name), SICON[name], [], h("div", { class: "ofield" + (seed ? " seed" : "") }, ...kids));
+  return fieldSec(name, label(name), SICON[name], [], h("div", { class: "ofield" + (seed ? " seed" : "") }, el));
 }
 // Once the prices of every value are known and all are the same, the setting stops showing them.
 function learnPriced(m, pay, o, s, name, values) {
