@@ -102,6 +102,9 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - **A GIF is a switch in GPT Image's card**, with its price, in place of
   the Format row of Image and GIF. With a photo attached it offers to
   animate it, and paid through OpenRouter it says who makes GIFs.
+- **Several shots says what it does** (PixVerse V6 Max: the clip cuts
+  between camera angles). Its art style and FIBO 2.0's are labelled
+  "Style", and one not chosen reads "No style" in place of "The model's own".
 - **Ideogram Vector 1 is a row of its own**, as it is a model of its own
   with its own version, not the vector form of Ideogram 4.6.
 - **Start or References**: a video's two empty slots have "or" between

@@ -805,7 +805,7 @@ function settingField(m, pay, o, s, name) {
   else if (p.type === "enum" && (name === "quality" || name === "thinking_level" || name === "resolution" || name === "upscale_factor") && p.values.length >= 3)
     control = stepSlider(name, ordered(p.values), v, (x) => setWanted(name, x), priceWith, (x) => off(x)?.say(show(name, x)) || null, off);
   // Sound is a switch, as Fast is (owner, 10 December 2026).
-  else if (p.type === "boolean") control = toggle(name, !!v, set, priceWith(!v));
+  else if (p.type === "boolean") control = toggle(name, !!v, set, name === "multi_clip" ? h("small", { class: "says" }, t("set.multi_clip_sub")) : priceWith(!v));
   else if (p.type === "enum" && p.values.length <= 5) control = h("div", { class: "seg" + (p.values.length > 4 ? " wrapping" : ""), role: "radiogroup", "aria-label": label(name), "data-seg": key },
     ordered(p.values).map((x) => opt({ key, v: x, on: String(v) === String(x), cls: off(x) ? "gap" : null, disabled: !!off(x), title: off(x)?.say(show(name, x)), pick: () => set(x) }, show(name, x), priceWith(x))));
   else control = rangeControl(name, p, v, off);
@@ -865,7 +865,7 @@ function selectControl(name, p, v, set, off = () => null) {
 // A setting the model has its own way for until one is chosen (catalog.ownWay): its first choice
 // leaves it to the model, and the rest are the offer's, as a list where they are many.
 function ownControl(name, p, v, set) {
-  const vals = ownValues(name, p), none = t("set.model_default"), key = "set-" + name;
+  const vals = ownValues(name, p), none = t(name === "art_style" ? "set.no_style" : "set.model_default"), key = "set-" + name;
   if (vals.length > 5) {
     const rest = vals.slice().sort((a, b) => show(name, a).localeCompare(show(name, b)));
     const sel = h("select", { "aria-label": label(name), onchange: (e) => set(e.target.value === "" ? null : rest.find((x) => String(x) === e.target.value)) },

@@ -52,7 +52,7 @@ p {margin: 0;}
 /* A value that waits for another setting keeps the dashed look of a gap, not the faded one of a press that cannot go. */
 .seg > button.gap:disabled {opacity: 1;}
 .seg.wrapping {flex-wrap: wrap;}
-.seg.wrapping > button {flex: 1 0 calc(33.3% - var(--gap));}
+.seg.wrapping > button {flex: 1 0 calc(33.3% - var(--gap)); text-align: center;}
 .seg.wrapping:has(> button:nth-of-type(4):last-of-type) > button {flex-basis: calc(50% - var(--gap));}
 .ind {position: absolute; left: 0; top: 0; z-index: 3; background: var(--ink); pointer-events: none; overflow: hidden;}
 .ind > .mirror {position: absolute; left: 0; top: 0; margin: 0;}
@@ -242,6 +242,7 @@ textarea#prompt:focus-visible {outline: none;}
 [role="switch"][aria-checked="true"] .knob {background: var(--ink);}
 [role="switch"][aria-checked="true"] .knob::after {transform: translateX(16px); background: var(--field);}
 [dir="rtl"] [role="switch"][aria-checked="true"] .knob::after {transform: translateX(-16px);}
+.tog small.says {white-space: normal; text-align: start; line-height: 1.3;}
 .tog small {font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap;}
 [role="switch"]:disabled .knob {opacity: .5;}
 .rline {display: flex; align-items: center; gap: 14px; height: 44px;}
