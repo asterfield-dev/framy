@@ -886,7 +886,7 @@ func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
 	await mode("extend");
 	out.hwExtend = ran(); out.hwModes2 = modes();
 	// Grok's edit and extension are tools of its row: no pills in the list,
-	// pills in the composer once the row is chosen, and no choice of modes.
+	// a row of their own in the composer's card, and no choice of modes.
 	document.querySelector("#how .mhead").click();
 	await wait(700);
 	out.grokPills = [...([...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "Grok Imagine Video")?.querySelectorAll(".pill") || [])].map((b) => b.textContent.trim()).join(",");
@@ -895,8 +895,8 @@ func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
 	await choose("Grok Imagine Video");
 	await pay("xai");
 	out.grokEdit = ran(); out.grokModes = modes();
-	out.grokVars = [...document.querySelectorAll('#how [data-seg="var"] > button')].map((b) => b.querySelector("bdi").textContent).join(",");
-	[...document.querySelectorAll('#how [data-seg="var"] > button')].find((b) => b.querySelector("bdi").textContent === "Extend")?.click();
+	out.grokWork = [...document.querySelectorAll('#how [data-seg="work"] > button')].map((b) => b.querySelector("bdi").textContent).join(",");
+	[...document.querySelectorAll('#how [data-seg="work"] > button')].find((b) => b.querySelector("bdi").textContent === "Extend")?.click();
 	await wait(900);
 	out.grokExtend = ran();
 	await choose("Gemini Omni");
@@ -913,7 +913,7 @@ func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
 	return out;`)
 	want := map[string]string{
 		"rows": "", "hwModes": "Edit*,Extend", "hwEdit": "fal:alibaba/happy-wan-edit", "hwExtend": "fal:alibaba/happy-wan-extend", "hwModes2": "Edit,Extend*",
-		"grokPills": "", "grokModes": "", "grokVars": "Edit,Extend",
+		"grokPills": "", "grokModes": "", "grokWork": "Edit,Extend",
 		"grokExtend": "xai:grok-imagine-video/extensions", "grokEdit": "xai:grok-imagine-video/edits",
 		"omniEdit": "openrouter:google/gemini-omni-1.2-flash task=edit", "omniModes": "Edit,Extend*",
 		"omniExtend": "openrouter:google/gemini-omni-1.2-flash task=extend",

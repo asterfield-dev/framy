@@ -716,7 +716,9 @@ func TestBrowserContrast(t *testing.T) {
 	}
 	ctx := browserAs(t, ts.URL, 1440, 900, opened{})
 	check("composer", ctx, ``)
-	check("picker", ctx, `
+	// A model is dimmed when it cannot take the photos attached.
+	check("picker", ctx, dropHelpers+`
+	await dropPhotos(3);
 	document.querySelector("#how .mhead").click();
 	await wait(900);
 	if (!document.querySelector("#pkrows .frow.dim")) throw new Error("no dimmed model in the picker");`)
