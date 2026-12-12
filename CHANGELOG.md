@@ -92,7 +92,7 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   3 edits an attached photo by itself, through K3 Edit. A tool whose version its maker does not name stands in a second
   row of the model's card, under the versions: LTX 2.5's Edit, Reframe and
   Upscale, FLUX Video's and Grok Imagine Video's tools, Kandinsky Video SR,
-  Recraft's Remove background and To vector (`family.tool`). The model's row
+  Recraft's Remove background and Convert to SVG (`family.tool`). The model's row
   says that it works on a clip, and a search by the tool's name finds it.
   Only a newer tool of the same name outdates a tool.
 - **Tools of no model stand at the end of the picker**, under "Clip tools"
