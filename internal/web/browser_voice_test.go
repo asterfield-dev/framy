@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -161,16 +162,20 @@ func TestBrowserVoice(t *testing.T) {
 	out.samples = plays.length;
 	if (plays.length >= 2) {
 	  plays[0].click(); await wait(200);
-	  const one = plays.map((b) => b.getAttribute("aria-pressed"));
+	  const on = () => plays.map((b) => b.classList.contains("on"));
+	  const one = on();
 	  plays[1].click(); await wait(200);
-	  const two = plays.map((b) => b.getAttribute("aria-pressed"));
+	  const two = on();
 	  plays[1].click(); await wait(200);
-	  const none = plays.map((b) => b.getAttribute("aria-pressed"));
+	  const none = on();
 	  out.playing = [one.slice(0, 2), two.slice(0, 2), none.slice(0, 2)];
 	}
 	out.sheetWide = wide();
 	const kore = [...sheet.querySelectorAll(".vrow .vpick")].find((b) => b.textContent.includes("Kore"));
 	kore.click();
+	await wait(300);
+	out.kept = [!sheet.hidden, sheet.querySelectorAll(".vrow.on").length, kore.getAttribute("aria-checked"), sheet.querySelector("#vdock .vn")?.textContent].join();
+	sheet.querySelector("#vdock .vgo").click();
 	await wait(900);
 	out.closed = sheet.hidden;
 	out.chosen = (await voiceField())?.querySelector(".vn")?.textContent || "";
@@ -220,6 +225,9 @@ func TestBrowserVoice(t *testing.T) {
 			}
 			if got["samples"] != float64(3) || fmt.Sprint(got["playing"]) != "[[true false] [false true] [false false]]" {
 				t.Errorf("the samples: %v, playing %v", got["samples"], got["playing"])
+			}
+			if got["kept"] != "true,1,true,Kore" {
+				t.Errorf("a voice pressed is marked and the sheet stays: %v", got["kept"])
 			}
 			if got["chosen"] != "Kore" {
 				t.Errorf("the voice chosen reads %q", got["chosen"])
@@ -348,7 +356,8 @@ func TestBrowserVoiceSmooth(t *testing.T) {
 	await step("voices", () => document.querySelector("#how .vfield .vchoose").click(), 1200);
 	await step("sample", () => document.querySelector("#voices .vrow .vplay:not(.none)").click());
 	await step("search", () => { const q = document.querySelector("#vsearch"); q.value = "ch"; q.dispatchEvent(new Event("input", { bubbles: true })); });
-	await step("voice chosen", () => document.querySelector("#voices .vrow .vpick").click());
+	await step("voice marked", () => document.querySelector("#voices .vrow .vpick").click());
+	await step("voice chosen", () => document.querySelector("#vdock .vgo").click());
 	if (phone()) await step("settings closed", esc);
 	await step("image", () => { const sel = document.querySelector("#kindsel"); if (vis(document.querySelector("#kindpick"))) { sel.value = "image"; sel.dispatchEvent(new Event("change", { bubbles: true })); } else document.querySelector("#kind > button[data-v=image]").click(); });
 	await step("library", () => document.querySelector("#top .tab[data-v=library]").click(), 1500);
@@ -503,6 +512,7 @@ func TestBrowserVoiceDefaults(t *testing.T) {
 	  (await voiceField())?.querySelector(".vchoose")?.click();
 	  await wait(900);
 	  document.querySelector("#voices .vrow .vpick")?.click();
+	  document.querySelector("#vdock .vgo")?.click();
 	  await wait(900);
 	}
 	const s = await press("fail:free_daily", (s) => s.failed);
@@ -529,4 +539,108 @@ func TestBrowserVoiceDefaults(t *testing.T) {
 		}
 		noErrors(t, ctx)
 	})
+}
+
+// TestBrowserVoicePicker sifts a library as Fish's by what its voices are
+// like: the list opens in the page's language, the language, the gender and
+// the use narrow it, a word of a tone finds its voices, the most used come
+// first, and a voice marked is kept however the sheet is closed.
+func TestBrowserVoicePicker(t *testing.T) {
+	type fact = map[string]any
+	var smps, voices []fact
+	add := func(id, name, lang, gender string, pop int, tones, uses []string) {
+		smps = append(smps, fact{"voice": id, "content_type": "audio/wav", "size_bytes": 8044, "origin": "synced", "group": "community", "name": name + " - a title", "url": "/test/voice.wav?sample=" + id})
+		voices = append(voices, fact{"voice": id, "name": name, "language": lang, "gender": gender, "tones": tones, "uses": uses, "popularity": pop})
+	}
+	for i := range 20 {
+		g, tone, use := "female", "warm", "narration"
+		if i%2 == 1 {
+			g, tone, use = "male", "deep", "ads"
+		}
+		add(fmt.Sprintf("%032x", i), fmt.Sprintf("Voice %d", i), "en-US", g, i, []string{tone, "calm"}, []string{use, "conversation"})
+	}
+	add("ru1", "Жанна", "ru", "female", 900, []string{"warm"}, []string{"narration"})
+	add("gb1", "Nigel", "en-GB", "male", 500, []string{"raspy"}, []string{"narration", "conversation"})
+	for _, tc := range []struct {
+		name  string
+		w, h  int64
+		phone bool
+	}{{"phone", 390, 844, true}, {"small phone", 320, 568, true}, {"desktop", 1440, 900, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeLibrary()
+			ts := fakeSiteWith(t, func(srv *Server) {
+				f.mount(srv)
+				srv.HandleFunc("GET /api/voice-samples", func(w http.ResponseWriter, r *http.Request) {
+					writeTestJSON(w, http.StatusOK, map[string]any{"model": r.URL.Query().Get("model"), "samples": smps, "voices": voices})
+				})
+				wav := silence()
+				srv.HandleFunc("GET /test/voice.wav", func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "audio/wav")
+					_, _ = w.Write(wav)
+				})
+			}, func(cat map[string]any) {
+				cat["recommend"].(map[string]any)["speech"] = []any{"fish-audio/s2.1-pro"}
+			})
+			ctx := browserInit(t, ts.URL, tc.w, tc.h, tc.phone, quietPlay)
+			got := js[map[string]any](t, ctx, voiceHelpers+touchHelpers+`
+	const out = {}, $q = (s) => document.querySelector(s);
+	const names = () => [...document.querySelectorAll("#vrows .vrow:not([data-k=v-none]) .vn")].map((e) => e.textContent);
+	const line = (n) => [...document.querySelectorAll("#vrows .vrow")].find((r) => r.querySelector(".vn").textContent === n)?.querySelector("small")?.textContent;
+	const find = async (v) => { const i = $q("#vsearch"); i.value = v; i.dispatchEvent(new Event("input", { bubbles: true })); await wait(150); return names(); };
+	await toVoice();
+	(await voiceField()).querySelector(".vchoose").click();
+	await wait(1000);
+	out.lang = $q("#vlang").value; out.langs = [...$q("#vlang").options].map((o) => o.textContent);
+	out.first = names().slice(0, 2); out.n = names().length;
+	out.lines = [line("Nigel"), line("Voice 19")];
+	out.uses = [...document.querySelectorAll("#vuses button")].map((b) => b.textContent);
+	out.wide = wide();
+	if (phone()) out.touch = touch();
+	$q("#vgen [data-v=male]").click(); await wait(500);
+	out.men = names().length;
+	$q("#vuses [data-k=vu-ads]").click(); await wait(200);
+	out.ads = names().length;
+	$q("#vuses [data-k=vu-ads]").click(); $q("#vgen > [data-v='']").click(); await wait(500);
+	out.raspy = await find("RÁSPY");
+	out.male = (await find("male deep")).length;
+	out.none = [(await find("angry")).length, $q("#vrows .vnote")?.textContent];
+	out.code = await find("00000003");
+	await find("");
+	const sel = $q("#vlang"); sel.value = ""; sel.dispatchEvent(new Event("change", { bubbles: true })); await wait(200);
+	out.all = names().slice(0, 2);
+	out.ru = line("Жанна");
+	[...document.querySelectorAll("#vrows .vpick")].find((b) => b.textContent.includes("Жанна")).click();
+	await wait(300);
+	out.dock = [$q("#vdock .vn").textContent, $q("#vdock .vplay").getAttribute("aria-pressed"), $q("#vrows .vrow.on .vplay").classList.contains("on")].join();
+	const body = $q("#voices .body").getBoundingClientRect(), dock = $q("#vdock").getBoundingClientRect();
+	out.room = body.height >= 120 && dock.bottom <= innerHeight + 1 && dock.top >= body.bottom - 1;
+	document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+	await wait(900);
+	out.chosen = (await voiceField()).querySelector(".vn").textContent;
+	out.like = (await voiceField()).querySelector("small")?.textContent;
+	return out;`)
+			want := map[string]any{
+				"lang": "en", "langs": []any{"All languages · 22", "English · 21", "Russian · 1"},
+				"first": []any{"Nigel", "Voice 19"}, "n": 21.0,
+				"lines": []any{"male · raspy · United Kingdom", "male · low, calm · United States"},
+				"uses":  []any{"Stories11", "Ads10"}, "wide": true,
+				"men": 11.0, "ads": 10.0, "raspy": []any{"Nigel"}, "male": 10.0,
+				"none": []any{0.0, "No voice is like that. Take a filter off."}, "code": []any{"Voice 3"},
+				"all": []any{"Жанна", "Nigel"}, "ru": "female · warm · Russian",
+				"dock": "Жанна,true,true", "room": true, "chosen": "Жанна", "like": "female · warm",
+			}
+			for k, w := range want {
+				if !reflect.DeepEqual(got[k], w) {
+					t.Errorf("%s is %v, want %v", k, got[k], w)
+				}
+			}
+			if tc.phone {
+				touched := got["touch"].(map[string]any)
+				if fmt.Sprint(touched["small"], touched["stolen"]) != "[] []" {
+					t.Errorf("under a finger: %v", touched)
+				}
+			}
+			noErrors(t, ctx)
+		})
+	}
 }

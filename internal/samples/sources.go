@@ -4,6 +4,7 @@ package samples
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"embed"
 	"encoding/json"
@@ -23,7 +24,7 @@ import (
 // so a file that is not there is "no sample" and a voice with no sample is
 // synthesized, never an error of the sync.
 //
-//go:embed data/*.tsv data/*.txt
+//go:embed data/*.tsv data/*.txt data/voices/*.tsv
 var dataFS embed.FS
 
 // Source knows where the public samples of some models are.
@@ -192,6 +193,14 @@ func (s *elevenLabs) read(ctx context.Context) error {
 			Name        string `json:"name"`
 			Description string `json:"description"`
 			PreviewURL  string `json:"preview_url"`
+			Labels      struct {
+				Gender      string `json:"gender"`
+				Age         string `json:"age"`
+				Accent      string `json:"accent"`
+				Language    string `json:"language"`
+				Descriptive string `json:"descriptive"`
+				UseCase     string `json:"use_case"`
+			} `json:"labels"`
 		} `json:"voices"`
 	}
 	if err := getJSON(ctx, s.http, s.base+"/v1/voices", &list); err != nil {
@@ -213,7 +222,9 @@ func (s *elevenLabs) read(ctx context.Context) error {
 			Group:       Official,
 			Name:        CleanText(v.Name, MaxName),
 			Description: CleanText(v.Description, MaxDescription),
+			Facts:       elevenFacts(v.Labels.Gender, v.Labels.Age, v.Labels.Descriptive, v.Labels.UseCase, v.Name),
 		}
+		inf.Facts.Language = withAccent(v.Labels.Language, v.Labels.Accent)
 		first, _, _ := strings.Cut(v.Name, " - ")
 		first = strings.ToLower(strings.TrimSpace(first))
 		if first != "" {
@@ -247,6 +258,13 @@ func (s *elevenLabs) read(ctx context.Context) error {
 				Name        string `json:"name"`
 				Description string `json:"description"`
 				PreviewURL  string `json:"preview_url"`
+				Gender      string `json:"gender"`
+				Age         string `json:"age"`
+				Language    string `json:"language"`
+				Locale      string `json:"locale"`
+				Descriptive string `json:"descriptive"`
+				UseCase     string `json:"use_case"`
+				Used        int64  `json:"usage_character_count_1y"`
 			} `json:"voices"`
 		}
 		if err := getJSON(ctx, s.http, s.base+q, &shared); err != nil {
@@ -263,7 +281,9 @@ func (s *elevenLabs) read(ctx context.Context) error {
 				Group:       Community,
 				Name:        CleanText(v.Name, MaxName),
 				Description: CleanText(v.Description, MaxDescription),
+				Facts:       elevenFacts(v.Gender, v.Age, v.Descriptive, v.UseCase, v.Name),
 			}
+			inf.Facts.Language, inf.Facts.Popularity = cmp.Or(languageTag(v.Locale), languageTag(v.Language)), v.Used
 			urls[v.VoiceID] = v.PreviewURL
 			urlsByID[v.VoiceID] = v.PreviewURL
 			info[v.VoiceID] = inf
@@ -322,7 +342,12 @@ type fishVoice struct {
 	DMCA        bool   `json:"dmca_taken_down"`
 	// Takedown is null for a voice nobody took down; any value is a reason.
 	Takedown any `json:"takedown_category"`
-	Samples  []struct {
+	// Tags are words of Fish's own list, Languages the codes of those the
+	// voice was recorded in, TaskCount the runs it was used in.
+	Tags      []string `json:"tags"`
+	Languages []string `json:"languages"`
+	TaskCount int64    `json:"task_count"`
+	Samples   []struct {
 		Audio string `json:"audio"`
 	} `json:"samples"`
 }
@@ -340,7 +365,52 @@ func (v fishVoice) admit() (string, Info) {
 	if v.Source == "licensed" {
 		group = Official
 	}
-	return v.Samples[0].Audio, Info{Group: group, Name: CleanText(v.Title, MaxName), Description: CleanText(v.Description, MaxDescription)}
+	facts := factsOf(v.Tags...)
+	if len(v.Languages) > 0 {
+		facts.Language = languageTag(v.Languages[0])
+	}
+	facts.Popularity = max(v.TaskCount, 0)
+	return v.Samples[0].Audio, Info{Group: group, Name: CleanText(v.Title, MaxName), Description: CleanText(v.Description, MaxDescription), Facts: facts}
+}
+
+// elevenFacts reads ElevenLabs' labels of a voice, and the words its title
+// has after the name ("Charlie - Deep, Confident, Energetic"): the label
+// gives one tone and the title the rest.
+func elevenFacts(gender, age, descriptive, use, title string) Facts {
+	if gender == "neutral" {
+		gender = "neutral-voice"
+	}
+	tags := []string{gender, age, use, descriptive}
+	if _, rest, ok := strings.Cut(title, " - "); ok {
+		tags = append(tags, strings.FieldsFunc(rest, func(r rune) bool { return r == ',' || r == ' ' })...)
+	}
+	return factsOf(tags...)
+}
+
+// accents are the regions of the accents ElevenLabs' premade voices have.
+var accents = map[string]string{"american": "US", "british": "GB", "australian": "AU", "irish": "IE", "indian": "IN", "canadian": "CA"}
+
+func withAccent(language, accent string) string {
+	l := languageTag(language)
+	if r := accents[accent]; l == "en" && r != "" {
+		return l + "-" + r
+	}
+	return l
+}
+
+var tagShape = regexp.MustCompile(`^([a-z]{2,3})(-[A-Z]{2}|-[0-9]{3})?$`)
+
+// languageTag is a library's code of a language as framy writes it, and ""
+// for anything that is not one.
+func languageTag(code string) string {
+	m := tagShape.FindStringSubmatch(code)
+	if m == nil {
+		return ""
+	}
+	if m[1] == "tl" {
+		return "fil" + m[2]
+	}
+	return code
 }
 
 // CleanText is a maker's text made safe to keep and show: invalid UTF-8

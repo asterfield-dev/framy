@@ -1,0 +1,241 @@
+# models: deepgram/flux-tts
+# source: https://developers.deepgram.com/docs/flux-tts/voices (13 December 2026)
+flux-aisha-en	Aisha	en	female				
+flux-alexis-en	Alexis	en-US	female				
+flux-alicia-en	Alicia	en-US	female				
+flux-alma-en	Alma	en	female				
+flux-ama-en	Ama	en	female				
+flux-aruzhan-en	Aruzhan	en	female				
+flux-ayana-en	Ayana	en	female				
+flux-bree-en	Bree	en-US	female				
+flux-brittany-en	Brittany	en-US	female				
+flux-brooke-en	Brooke	en-US	female				
+flux-bruce-en	Bruce	en-US	male				
+flux-bukola-en	Bukola	en	female				
+flux-claire-en	Claire	en-GB	female				
+flux-clark-en	Clark	en-US	male				
+flux-cliff-en	Cliff	en-US	male				
+flux-cole-en	Cole	en-US	male				
+flux-colin-en	Colin	en-GB	male				
+flux-conor-en	Conor	en-IE	male				
+flux-dawit-en	Dawit	en	male				
+flux-deepak-en	Deepak	en	male				
+flux-denise-en	Denise	en-US	female				
+flux-dennis-en	Dennis	en-US	male				
+flux-devon-en	Devon	en-US	male				
+flux-diane-en	Diane	en-US	female				
+flux-donovan-en	Donovan	en-US	male				
+flux-drew-en	Drew	en-US	male				
+flux-drita-en	Drita	en	female				
+flux-elijah-en	Elijah	en-US	male				
+flux-elise-en	Elise	en-US	female				
+flux-elmarie-en	Elmarie	en	female				
+flux-farah-en	Farah	en	female				
+flux-florence-en	Florence	en-GB	female				
+flux-gemma-en	Gemma	en-GB	female				
+flux-gina-en	Gina	en-US	female				
+flux-giorgio-en	Giorgio	en	male				
+flux-gunel-en	Gunel	en	female				
+flux-hal-en	Hal	en-CA	male				
+flux-haley-en	Haley	en-US	female				
+flux-hannah-en	Hannah	en-US	female				
+flux-hao-en	Hao	en	male				
+flux-harpreet-en	Harpreet	en	female				
+flux-harriet-en	Harriet	en-GB	female				
+flux-heather-en	Heather	en-US	female				
+flux-hendrik-en	Hendrik	en-ZA	male				
+flux-hoa-en	Hoa	en	female				
+flux-holly-en	Holly	en-US	female				
+flux-ingrid-en	Ingrid	en	female				
+flux-jack-en	Jack	en-GB	male				
+flux-jamila-en	Jamila	en	female				
+flux-jess-en	Jess	en-US	female				
+flux-jiayi-en	Jiayi	en-SG	female				
+flux-jordan-en	Jordan	en-US	male				
+flux-kai-en	Kai	en-SG	male				
+flux-kamran-en	Kamran	en	male				
+flux-karim-en	Karim	en	male				
+flux-katya-en	Katya	en	female				
+flux-kelsey-en	Kelsey	en-US	female				
+flux-kit-en	Kit	en-GB	male				
+flux-klara-en	Klara	en	female				
+flux-kofi-en	Kofi	en	male				
+flux-leon-en	Leon	en	male				
+flux-levan-en	Levan	en	male				
+flux-lorena-en	Lorena	en	female				
+flux-lucie-en	Lucie	en	female				
+flux-madhura-en	Madhura	en	female				
+flux-maeve-en	Maeve	en-IE	female				
+flux-manzi-en	Manzi	en	male				
+flux-marcelo-en	Marcelo	en-PH	male				
+flux-marcus-en	Marcus	en-US	male				
+flux-meena-en	Meena	en-IN	female				
+flux-meghan-en	Meghan	en-US	female				
+flux-mikel-en	Mikel	en	male				
+flux-miles-en	Miles	en-US	male				
+flux-modou-en	Modou	en	male				
+flux-nandini-en	Nandini	en	female				
+flux-nasreen-en	Nasreen	en-GB	female				
+flux-naveen-en	Naveen	en-IN	male				
+flux-omar-en	Omar	en	male				
+flux-paige-en	Paige	en-US	female				
+flux-pascal-en	Pascal	en	male				
+flux-priya-en	Priya	en-IN	female				
+flux-raffaele-en	Raffaele	en	male				
+flux-rajesh-en	Rajesh	en	male				
+flux-ramon-en	Ramon	en	male				
+flux-ray-en	Ray	en	male				
+flux-reza-en	Reza	en	male				
+flux-ricardo-en	Ricardo	en	male				
+flux-rina-en	Rina	en	female				
+flux-riya-en	Riya	en	female				
+flux-rohan-en	Rohan	en-IN	male				
+flux-ross-en	Ross	en-AU	male				
+flux-roya-en	Roya	en	female				
+flux-rufus-en	Rufus	en-GB	male				
+flux-rukundo-en	Rukundo	en	male				
+flux-russ-en	Russ	en-US	male				
+flux-saima-en	Saima	en	female				
+flux-sandip-en	Sandip	en	male				
+flux-sandy-en	Sandy	en-SG	female				
+flux-sasha-en	Sasha	en-US	female				
+flux-sean-en	Sean	en-GB	male				
+flux-selma-en	Selma	en	female				
+flux-sergei-en	Sergei	en	male				
+flux-sharon-en	Sharon	en-AU	female				
+flux-sienna-en	Sienna	en-US	female				
+flux-siya-en	Siya	en	male				
+flux-smriti-en	Smriti	en	female				
+flux-sora-en	Sora	en	female				
+flux-steph-en	Steph	en-GB	female				
+flux-steve-en	Steve	en-US	male				
+flux-tamara-en	Tamara	en	female				
+flux-tanner-en	Tanner	en-GB	male				
+flux-tara-en	Tara	en-US	female				
+flux-tegan-en	Tegan	en-AU	female				
+flux-tekla-en	Tekla	en	female				
+flux-thandi-en	Thandi	en	female				
+flux-tiago-en	Tiago	en	male				
+flux-tobi-en	Tobi	en	male				
+flux-vanessa-en	Vanessa	en-US	female				
+flux-wade-en	Wade	en-US	male				
+flux-warren-en	Warren	en-GB	male				
+flux-werner-en	Werner	en	male				
+flux-wes-en	Wes	en-US	male				
+flux-yared-en	Yared	en	male				
+flux-yue-en	Yue	en	female				
+flux-zoe-en	Zoe	en	female				
+flux-zoran-en	Zoran	en	male				
+flux-anouk-nl	Anouk	nl-NL	female	young	clear,professional,warm	support,narration	
+flux-bram-nl	Bram	nl-NL	male	adult	calm,clear	support,narration	
+flux-fleur-nl	Fleur	nl-NL	female	adult	clear,professional,friendly	support,narration	
+flux-irene-nl	Irene	nl-NL	female	adult	clear,calm,warm	support,narration	
+flux-luuk-nl	Luuk	nl-NL	male	adult	calm,clear,professional	support	
+flux-monique-nl	Monique	nl-NL	female	adult	clear,warm,professional	support,narration	
+flux-ruben-nl	Ruben	nl-NL	male	adult	deep,calm,clear	support,narration	
+flux-sanne-nl	Sanne	nl-NL	female	young	friendly,clear,warm	support,narration	
+flux-yvonne-nl	Yvonne	nl-NL	female	adult	clear,warm,professional	support,narration	
+flux-dirk-nl	Dirk	nl-BE	male	adult	deep,calm,clear	support,narration	
+flux-lotte-nl	Lotte	nl-BE	female	young	bright,clear,warm	support,narration	
+flux-niels-nl	Niels	nl-BE	male	adult	clear,calm,friendly	support,narration	
+flux-veerle-nl	Veerle	nl-BE	female	adult	calm,professional	support,narration	
+flux-arnaud-fr	Arnaud	fr-FR	male	adult	clear,calm	support,narration	
+flux-benoit-fr	Benoit	fr-CA	male	adult	deep,clear	support,narration	
+flux-brigitte-fr	Brigitte	fr-CA	female	adult	clear,warm	support,narration	
+flux-camille-fr	Camille	fr-FR	female	young	clear,professional	support,narration	
+flux-chloe-fr	Chloe	fr-FR	female	young	clear,professional	support,narration	
+flux-florian-fr	Florian	fr-FR	male	adult	clear,energetic	support,narration	
+flux-julien-fr	Julien	fr-FR	male	adult	clear,calm,warm	support,narration	
+flux-mathieu-fr	Mathieu	fr-FR	male				
+flux-pierre-fr	Pierre	fr-CA	male	adult	clear,warm,professional	support,narration	
+flux-thierry-fr	Thierry	fr-FR	male	adult	professional,clear	support,narration	
+flux-veronique-fr	Veronique	fr-CA	female	adult	clear,friendly	support,narration	
+flux-yasmine-fr	Yasmine	fr-DZ	female	young	clear,warm,professional	support,narration	
+flux-benjamin-de	Benjamin	de-DE	male	adult	professional,calm,clear	support,narration	
+flux-christian-de	Christian	de-AT	male	adult	clear,friendly,professional	support,narration	
+flux-janine-de	Janine	de-DE	female	adult	clear,warm,energetic	support,narration	
+flux-magdalena-de	Magdalena	de-AT	female	adult	clear,professional,warm	support,narration	
+flux-moritz-de	Moritz	de-DE	male	adult	clear,professional,calm	support,narration	
+flux-nadine-de	Nadine	de-DE	female	adult	clear,professional	support,narration	
+flux-rolf-de	Rolf	de-DE	male	adult	raspy,confident,deep	support,narration	
+flux-sonja-de	Sonja	de-DE	female	adult	clear,professional,calm	support,narration	
+flux-sven-de	Sven	de-DE	male	adult	clear,calm	support,narration	
+flux-tobias-de	Tobias	de-DE	male	adult	calm,clear,professional	support,narration	
+flux-verena-de	Verena	de-DE	female	adult	clear,professional,warm	support,narration	
+flux-leonie-de	Leonie	de-CH	female	young	clear,warm	support,narration	
+flux-yannick-de	Yannick	de-CH	male	adult	warm,clear	support,narration	
+flux-ajay-hi	Ajay	hi-IN	male	adult	clear,calm,soft	support,narration	
+flux-anjali-hi	Anjali	hi-IN	female	young	clear,warm	support	
+flux-arjun-hi	Arjun	hi-IN	male	adult	clear	support,narration	
+flux-divya-hi	Divya	hi-IN	female	young	clear,warm	support,narration	
+flux-jyoti-hi	Jyoti	hi-IN	female	young	clear	support,narration	
+flux-nikhil-hi	Nikhil	hi-IN	male	adult	calm,clear,professional	support,narration	
+flux-pallavi-hi	Pallavi	hi-IN	female	young	clear,expressive	support,narration	
+flux-prachi-hi	Prachi	hi-IN	female	young	bright,clear	support,narration	
+flux-rahul-hi	Rahul	hi-IN	male	young	clear,calm	support,narration	
+flux-rajesh-hi	Rajesh	hi-IN	male	adult	calm,deep	support,narration	
+flux-ritu-hi	Ritu	hi-IN	female	young	expressive	support,narration	
+flux-shreya-hi	Shreya	hi-IN	female	young	clear,expressive	support,narration	
+flux-sunita-hi	Sunita	hi-IN	female	young	clear,warm	support,narration	
+flux-vikram-hi	Vikram	hi-IN	male	adult	clear,calm,soft	support,narration	
+flux-angela-it	Angela	it-IT	female	young	clear,professional	support,narration	
+flux-chiara-it	Chiara	it-IT	female	young	clear,warm,professional	support,narration	
+flux-federico-it	Federico	it-IT	male	adult	clear,calm,professional	support,narration	
+flux-giorgio-it	Giorgio	it-IT	male	adult	clear,professional,calm	support,narration	
+flux-matteo-it	Matteo	it-IT	male	adult	calm,warm,clear	support,narration	
+flux-paola-it	Paola	it-IT	female	young	clear,expressive	support,narration	
+flux-rocco-it	Rocco	it-IT	male	adult	soft,clear	support,narration	
+flux-sofia-it	Sofia	it-IT	female	young	warm,clear,professional	support,narration	
+flux-stefano-it	Stefano	it-IT	male	adult	professional,clear,calm	support,narration	
+flux-vincenzo-it	Vincenzo	it-IT	male	adult	clear,calm	support,narration	
+flux-vito-it	Vito	it-IT	male	adult	clear,soft	support,narration	
+flux-ayumi-ja	Ayumi	ja-JP	female	young	bright,warm	support,narration	
+flux-hayato-ja	Hayato	ja-JP	male	young	calm,clear	support,narration	
+flux-nozomi-ja	Nozomi	ja-JP	female	young	bright,clear	support,narration	
+flux-sayaka-ja	Sayaka	ja-JP	female	young	clear,bright	support,narration	
+flux-bianca-pt	Bianca	pt-BR	female	young	clear,friendly	support,narration	
+flux-bruno-pt	Bruno	pt-BR	male	adult	clear,professional	support,narration	
+flux-claudia-pt	Claudia	pt-BR	female	young	clear,professional,warm	support,narration	
+flux-leandro-pt	Leandro	pt-BR	male	adult	clear,calm,warm	support,narration	
+flux-marcia-pt	Marcia	pt-BR	female	adult	friendly,clear	support,narration	
+flux-mariana-pt	Mariana	pt-BR	female	young	clear,professional	support,narration	
+flux-marta-pt	Marta	pt-BR	female	young	clear,professional,calm	support,narration	
+flux-mateus-pt	Mateus	pt-BR	male	adult	energetic,calm,clear	support,narration	
+flux-miguel-pt	Miguel	pt-BR	male	adult	clear,professional,calm	support,narration	
+flux-renato-pt	Renato	pt-BR	male	adult	deep,clear	support,narration	
+flux-roberto-pt	Roberto	pt-BR	male	adult	calm,clear	support,narration	
+flux-rodrigo-pt	Rodrigo	pt-BR	male	adult	clear,calm	support,narration	
+flux-artur-pt	Artur	pt-PT	male	adult	clear,professional	support,narration	
+flux-benedita-pt	Benedita	pt-PT	female	young	clear,warm	support,narration	
+flux-catarina-pt	Catarina	pt-PT	female	young	clear,professional,calm	support,narration	
+flux-hugo-pt	Hugo	pt-PT	male	adult	clear,calm,soft	support,narration	
+flux-pedro-pt	Pedro	pt-PT	male	adult	calm,clear,professional	support	
+flux-ricardo-pt	Ricardo	pt-PT	male	adult	clear,professional	support,narration	
+flux-andrei-ru	Andrei	ru-RU	male	adult	clear,calm	support,narration	
+flux-kirill-ru	Kirill	ru-RU	male	adult	calm,clear,professional	support,narration	
+flux-maxim-ru	Maxim	ru-RU	male	adult	calm,relaxed,soft	support,narration	
+flux-mikhail-ru	Mikhail	ru-RU	male	adult	calm,clear,confident	support,narration	
+flux-natalia-ru	Natalia	ru-RU	female	adult	clear,professional,energetic	support,narration	
+flux-nikolai-ru	Nikolai	ru-RU	male	adult	calm,clear,energetic	support,narration	
+flux-olga-ru	Olga	ru-RU	female	adult	clear,warm	support,narration	
+flux-polina-ru	Polina	ru-RU	female	young	clear,energetic	support,narration	
+flux-vladimir-ru	Vladimir	ru-RU	male	adult	calm,confident	support,narration	
+flux-aina-es	Aina	es-ES	female	young	professional,clear,energetic	support,narration	
+flux-alfredo-es	Alfredo	es-419	male	adult	raspy,confident,clear	support,narration	
+flux-carmen-es	Carmen	es-ES	female	adult	clear	support,narration	
+flux-cecilia-es	Cecilia	es-AR	female	young	clear,friendly,expressive	support,narration	
+flux-duvan-es	Duvan	es-CO	male	adult	clear,relaxed	support,narration	
+flux-eduardo-es	Eduardo	es-ES	male	adult	clear,relaxed,friendly	support,narration	
+flux-ernesto-es	Ernesto	es-MX	male	adult	confident,deep,clear	support,narration	
+flux-fernanda-es	Fernanda	es-MX	female	young	clear,caring	support,narration	
+flux-fiorella-es	Fiorella	es-EC	female	young	clear,caring,friendly	support,narration	
+flux-gustavo-es	Gustavo	es-MX	male	adult	clear,professional,caring	support,narration	
+flux-jaime-es	Jaime	es-ES	male	adult	clear,professional,expressive	support,narration	
+flux-martin-es	Martin	es-AR	male	adult	energetic,raspy,clear	support,narration	
+flux-mauricio-es	Mauricio	es-MX	male	adult	deep,clear,professional	support,narration	
+flux-patricia-es	Patricia	es-MX	female	adult	clear,professional,warm	support,narration	
+flux-pilar-es	Pilar	es-ES	female	adult	clear,confident,professional	support,narration	
+flux-rafael-es	Rafael	es-ES	male	adult	clear,professional	support,narration	
+flux-tomas-es	Tomas	es-CO	male	adult	clear,soft	support,narration	
+flux-valentina-es	Valentina	es-CO	female	young	clear,expressive	support,narration	
+flux-ysabel-es	Ysabel	es-VE	female	adult	clear,expressive,professional	support,narration	

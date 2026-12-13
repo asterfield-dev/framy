@@ -1,0 +1,47 @@
+# models: minimax/speech-2.8-hd minimax/speech-2.8-turbo
+# source: https://platform.minimax.io/docs/faq/system-voice-id (13 December 2026)
+English_expressive_narrator	Expressive Narrator	en			expressive	narration	
+English_radiant_girl	Radiant Girl	en	female	young	bright		
+English_magnetic_voiced_man	Magnetic-voiced Male	en	male	adult			
+English_compelling_lady1	Compelling Lady	en	female	adult	confident		
+English_Aussie_Bloke	Aussie Bloke	en-AU	male	adult			
+English_captivating_female1	Captivating Female	en	female	adult	expressive		
+English_Upbeat_Woman	Upbeat Woman	en	female	adult	bright,energetic		
+English_Trustworth_Man	Trustworthy Man	en	male	adult			
+English_CalmWoman	Calm Woman	en	female	adult	calm		
+English_UpsetGirl	Upset Girl	en	female	young	sad		
+English_Gentle-voiced_man	Gentle-voiced Man	en	male	adult	soft		
+English_Whispering_girl	Whispering girl	en	female	young	soft,breathy		
+English_Diligent_Man	Diligent Man	en	male	adult			
+English_Graceful_Lady	Graceful Lady	en	female	adult			
+English_ReservedYoungMan	Reserved Young Man	en	male	young			
+English_PlayfulGirl	Playful Girl	en	female	young	playful		
+English_ManWithDeepVoice	Man With Deep Voice	en	male	adult	deep		
+English_MaturePartner	Mature Partner	en		adult			
+English_FriendlyPerson	Friendly Guy	en	male		friendly		
+English_MatureBoss	Bossy Lady	en	female	adult	confident		
+English_Debator	Male Debater	en	male		confident		
+English_LovelyGirl	Lovely Girl	en	female	young			
+English_Steadymentor	Reliable Man	en	male		calm		
+English_Deep-VoicedGentleman	Deep-voiced Gentleman	en	male	adult	deep		
+English_Wiselady	Wise Lady	en	female				
+English_CaptivatingStoryteller	Captivating Storyteller	en			expressive	narration	
+English_DecentYoungMan	Decent Young Man	en	male	young			
+English_SentimentalLady	Sentimental Lady	en	female	adult			
+English_ImposingManner	Imposing Queen	en	female		confident		
+English_SadTeen	Teen Boy	en	male	young	sad		
+English_PassionateWarrior	Passionate Warrior	en			energetic,expressive		
+English_WiseScholar	Wise Scholar	en					
+English_Soft-spokenGirl	Soft-Spoken Girl	en	female	young	soft		
+English_SereneWoman	Serene Woman	en	female	adult	calm		
+English_ConfidentWoman	Confident Woman	en	female	adult	confident		
+English_PatientMan	Patient Man	en	male	adult	calm		
+English_Comedian	Comedian	en			playful		
+English_BossyLeader	Bossy Leader	en			confident		
+English_Strong-WilledBoy	Strong-Willed Boy	en	male	young	confident		
+English_StressedLady	Stressed Lady	en	female	adult			
+English_AssertiveQueen	Assertive Queen	en	female		confident		
+English_AnimeCharacter	Female Narrator	en	female			character,narration	
+English_Jovialman	Jovial Man	en	male	adult	bright,friendly		
+English_WhimsicalGirl	Whimsical Girl	en	female	young	playful		
+English_Kind-heartedGirl	Kind-Hearted Girl	en	female	young	caring,warm		

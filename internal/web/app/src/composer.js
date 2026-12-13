@@ -9,7 +9,7 @@ import { C, PNAME, vname, homeOf, switchesOf, MODES, modesOf, inModes, modeName,
 import { S, M, blocked, images, clip, going, payOf, usable, keyOk, connection, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
   maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths, lengthWhy, editModel, clipModes, clipMode,
   FR, MAXFR, scopeFr, newFrame, common, wanted, setModelHere, setPayHere, setWantedHere, tidy, ownBits, hasOwn, plan, paidItems, cutLimits, cutNeeded, renewFiles, renewRefused,
-  KINDS, SAID_MS, limitOf, textLen, keeps, mineOf, customOf, cloning, sourceSound, ownVoice, frt, picksVoice, textCap } from "./state.js";
+  KINDS, SAID_MS, limitOf, textLen, keeps, mineOf, customOf, cloning, sourceSound, ownVoice, frt, picksVoice, textCap, voiceLang } from "./state.js";
 import { priceEl, priceText, known, need, priced, onPrices, usd, needTotal, knownTotal } from "./price.js";
 import { renderStage, stageFrom, refit, runOver, ratioOf, syncStrip } from "./stage.js";
 import { openPicker } from "./picker.js";
@@ -18,7 +18,7 @@ import { addFiles, removeFile, fitModel, looksLikePhoto } from "./files.js";
 import { generate, signIn, closeMini, keepPrompt } from "./run.js";
 import { openCut, thumbMedia, frameEl, looksLikeClip, looksLikeSound, fmtPart } from "./clips.js";
 import { openPrefs } from "./prefs.js";
-import { needSamples, voicesOf, nameOf, sampleBtn, openVoices, coded } from "./voice.js";
+import { needSamples, voicesOf, nameOf, sampleBtn, openVoices, voiceLike } from "./voice.js";
 import { needMine, wordEl, openMine, dropMine } from "./mine.js";
 
 const FORM = { rel: true, dur: DUR.m, after: 90,
@@ -841,11 +841,11 @@ function voiceField(m, o, s, name) {
     add: () => openMine({ provider: o.provider, back, then: (x) => act(() => { S.myVoice[o.id] = x.id; render(); }) }),
     drop: (x, done) => dropMine(x, () => { act(() => render()); done(); }),
   } : null;
-  const choose = () => openVoices({ m, o, name, cur: mv ? undefined : v ?? null, pick, none: optional ? "voice.none" : p.type === "text" ? "voice.default" : null, back, mine });
+  const choose = () => openVoices({ m, o, name, cur: mv ? undefined : v ?? null, chosen: wanted()[name] === v, want: voiceLang(), pick, none: optional ? "voice.none" : p.type === "text" ? "voice.default" : null, back, mine });
   const control = h("div", { class: "vfield" },
     h("button", { type: "button", class: "vchoose", "aria-haspopup": "dialog", "aria-label": `${lab}: ${cur ? cur.name : t(optional ? "voice.none" : "voice.default")}`, onclick: choose },
       h("span", { class: "vn" }, h("bdi", {}, cur ? cur.name : t(optional ? "voice.none" : "voice.default"))),
-      cur?.mine ? h("small", {}, t("mine.yours")) : cur && cur.name !== cur.id && !coded(cur.id) ? h("small", {}, h("bdi", {}, cur.id)) : null, ic("chev")),
+      cur?.mine ? h("small", {}, t("mine.yours")) : cur && voiceLike(cur) ? h("small", {}, voiceLike(cur)) : null, ic("chev")),
     cur && !cur.mine ? sampleBtn(m, cur) : null);
   const out = [fieldSec(name, lab, SICON[name], fieldBits(name, v, null), control)];
   // With two voices the text is a script, its lines named by who speaks.

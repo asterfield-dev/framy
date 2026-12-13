@@ -224,12 +224,12 @@ const (
 func (s *Syncer) bring(ctx context.Context, t task, reads *readCache) result {
 	now := s.now()
 	if h := t.have; h != nil && h.Origin == Synced && h.SourceURL == t.url && now.Sub(h.FetchedAt) < s.Refresh {
-		if h.Info() != t.info {
+		if !h.Info().equal(t.info) {
 			// The file is fresh but the maker's list says something else of
 			// the voice (a rename, a voice that is now Fish's own): the row
 			// is brought up to date without reading the file again.
 			upd := *h
-			upd.Group, upd.Name, upd.Description = t.info.Group, t.info.Name, t.info.Description
+			upd.Group, upd.Name, upd.Description, upd.Facts = t.info.Group, t.info.Name, t.info.Description, t.info.Facts
 			if err := s.Records.Save(ctx, upd); err != nil {
 				s.Log.Error("voice samples: the row could not be written", "model", t.model, "voice", t.voice, "error", err)
 				return failed
@@ -261,7 +261,7 @@ func (s *Syncer) bring(ctx context.Context, t task, reads *readCache) result {
 	smp := Sample{
 		Model: t.model, Voice: t.voice, Origin: Synced, SourceURL: t.url,
 		Key: KeyOf(s.Prefix, checksum, ct), ContentType: ct, Size: int64(len(body)), Checksum: checksum, FetchedAt: now,
-		Group: t.info.Group, Name: t.info.Name, Description: t.info.Description,
+		Group: t.info.Group, Name: t.info.Name, Description: t.info.Description, Facts: t.info.Facts,
 	}
 	if h := t.have; h != nil && h.Checksum == checksum && h.Origin == Synced {
 		// The same bytes: only the day is new, once the object is known to be

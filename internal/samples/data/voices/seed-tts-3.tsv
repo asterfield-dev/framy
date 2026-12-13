@@ -1,0 +1,1020 @@
+# models: bytedance-seed/seed-tts-3-0
+# source: https://docs.byteplus.com/en/docs/byteplusvoice/voicelist-3-0 (13 December 2026)
+# source: https://www.volcengine.com/docs/6561/1257544 (13 December 2026)
+# source: https://docs.byteplus.com/en/docs/byteplusvoice/tts-voice-list (13 December 2026)
+# source: https://fal.ai/api/openapi/queue/openapi.json?endpoint_id=bytedance/seed-tts/v3 (13 December 2026)
+multi_male_mpho_v3_uranus_bigtts	Owen	en-US	male		expressive	narration,character	An expressive American English male lead voice with precise character portrayal, ideal for action-packed stories
+multi_male_livesteve_v3_uranus_bigtts	Mason	en-US	male		bright	ads	A bright, projecting American English male voice with an enthusiastic delivery, ideal for product promotion
+multi_male_yangguangjieshuonan_v3_uranus_bigtts	Dylan	en-US	male	adult	expressive	narration	A witty, mature male voice with an American accent and a vivid, expressive storytelling style
+multi_female_xinwenjieshuonv_v3_uranus_bigtts	Kayla	en-US	female	young	expressive	character	An enthusiastic female college student's voice with an American accent and an outgoing, expressive delivery
+multi_female_wenrouzhishijieshuonv_v3_uranus_bigtts	Megan	en-US	female		soft	support	A gentle, engaging female voice with an American accent, ideal for sharing interesting facts
+multi_male_valentino_v3_uranus_bigtts	Valentino	en-US	male		bright		A sunny, cheerful male voice with an enthusiastic, engaging delivery
+multi_female_skye_v3_uranus_bigtts	Skye	en-US	female				A thoughtful female voice with an earnest, heartfelt delivery
+multi_male_simba_p1_v3_uranus_bigtts	Simba	en-US	male	young	bright,raspy,expressive		A bright, slightly husky young American male voice with strong dramatic expressiveness
+multi_female_sharron_v3_uranus_bigtts	Sharron	en-US	female		soft,raspy,relaxed		A soft, slightly husky female voice with a relaxed, leisurely, and refined delivery
+multi_male_ryan_v3_uranus_bigtts	Ryan	en-US	male	young	deep,calm,confident	narration	A deep, resonant young American male voice with a composed, confident delivery
+multi_female_nadia_v3_uranus_bigtts	Blair	en-US	female	young	clear,soft,relaxed		A clear young American female voice with a gentle, relaxed delivery
+multi_female_myra_cmb_v3_uranus_bigtts	Sunny	en-US	female	young	clear,energetic,expressive	teaching	A crisp, lively young American female voice with an enthusiastic, expressive delivery
+multi_female_myra_v3_uranus_bigtts	Myra	en-US	female	young	energetic	teaching,narration	A sweet, lively teenage female voice with a captivating storytelling style
+multi_male_marcus_v3_uranus_bigtts	Marcus	en-US	male	adult	deep	narration	A rich, deep American male voice with a mature, engaging storytelling style
+multi_male_assistantrobertclinton_v3_uranus_bigtts	Elliot	en-US	male			conversation,support	An American English male assistant voice with a brisk, efficient delivery
+multi_female_stokie_v3_uranus_bigtts	Stokie	en	female		soft,friendly,caring		A sweet, gentle female voice with a friendly, sensitive, and reassuring tone
+multi_female_wens_v3_uranus_bigtts	Nora	en-US	female		clear,professional	ads	A light, clear American English female voice with a polished delivery, ideal for brand advertising
+multi_male_valentino_corey_v3_uranus_bigtts	Clark	en-US	male	adult	confident,calm,professional	narration	A mature, confident male voice with an American accent and a steady, powerful professional narration style
+multi_male_tim_v3_uranus_bigtts	Tim	en-US	male	young	warm,clear,soft,caring		A warm, clear young male voice with a refined, gentle, and reassuring delivery
+multi_female_scarlet_p1_v3_uranus_bigtts	Scarlet	en-US	female		soft,warm	support	A gentle, affectionate female voice with a hopeful, heartfelt tone
+multi_female_sarah_v3_uranus_bigtts	Sarah	en-US	female	young	soft,bright	support	A young American female voice with a soft, bright tone
+multi_male_russell_v3_uranus_bigtts	Russell	en	male		warm,bright,friendly		A warm, bright American male voice with an affectionate, friendly delivery
+multi_male_ronald_v3_uranus_bigtts	Ronald	en	male		deep	narration	A deep, rich British male voice with a dignified, gentlemanly tone
+multi_female_rachel_p1_v3_uranus_bigtts	Rachel	en-US	female	young	clear,bright,expressive		A clear, bright young female voice with an outgoing delivery and strong dramatic presence
+multi_male_adjeremy_v3_uranus_bigtts	Gavin	en-US	male		clear,energetic	ads	A crisp American English male voice with a lively pace, ideal for advertising
+multi_male_adnick_v3_uranus_bigtts	Colin	en-US	male			ads	A rich American English male voice with an evocative delivery, ideal for advertising
+multi_female_natasha_v3_uranus_bigtts	Natasha	en-US	female		clear,energetic,soft,friendly	conversation	A clear, lively female voice with a gentle, friendly conversational style
+multi_male_michael_kevin_v3_uranus_bigtts	Michael Kevin	en-US	male		professional,soft,bright	narration	A professional male narrator with a gentle, bright tone and a highly persuasive delivery
+multi_male_michael_v3_uranus_bigtts	Hank	en-US	male		calm,deep,relaxed		A steady, resonant male voice with a relaxed, easygoing delivery
+multi_female_mel_v3_uranus_bigtts	Mel	en-US	female		energetic,expressive	teaching,conversation	A lively American female voice with expressive intonation and a vivid dialogue style
+multi_male_knightley_v3_uranus_bigtts	Knightley	en	male	adult	deep,calm,confident	narration	A deep, resonant middle-aged American male voice with a composed, confident tone
+multi_male_kevin_v3_uranus_bigtts	Kevin	en-US	male		warm,deep,energetic	teaching	A warm, resonant American male voice with a lively, fluent delivery
+multi_female_kate_v3_uranus_bigtts	Kate	en-US	female		friendly,relaxed	conversation	A friendly, easygoing American English female voice with a natural conversational pace
+multi_male_josh_coery_v3_uranus_bigtts	Josiah	en-US	male		deep,calm	teaching	A deep, resonant male voice with a composed, dignified delivery, ideal for business content
+multi_male_josh_v3_uranus_bigtts	Josh	en-US	male	young	clear,bright,energetic,relaxed		A clear young male voice with a cheerful, energetic, and easygoing delivery
+multi_male_joker_v3_uranus_bigtts	Joker	en-US	male		warm,deep,relaxed,calm		A warm, resonant American male voice with a relaxed, unhurried pace
+multi_female_joanne_v3_uranus_bigtts	Joanne	en-US	female	young	clear,energetic	conversation	A crisp, lively young American female voice with a light, natural conversational delivery
+multi_male_jimmy_v3_uranus_bigtts	Jimmy	en-US	male	young	bright,energetic	narration	A sunny young male voice with a lively, engaging storytelling style
+multi_male_jidongchuanjiaoshi_v3_uranus_bigtts	Blaze	en-US	male		energetic		An immersive male performance voice with an impassioned, high-energy delivery
+multi_female_jenny_v3_uranus_bigtts	Jenny	en-US	female		bright,friendly		A cheerful female voice with a smiling tone and a friendly, chatty delivery
+multi_female_jane_v3_uranus_bigtts	Jane	en-US	female	young	energetic,expressive		An energetic teenage female voice with a lively, openly expressive delivery
+multi_male_jamie_v3_uranus_bigtts	Jamie	en-US	male		bright,energetic		A bright male voice with a candid, sincere tone and a witty, energetic delivery
+multi_male_jama_v3_uranus_bigtts	Jama	en-US	male		expressive	narration	An intense American English male voice with strong dramatic presence, ideal for triumphant, fast-paced fiction
+multi_male_hen_v3_uranus_bigtts	Wesley	en-US	male			ads	A rich American English male voice with an evocative delivery, ideal for brand advertising
+multi_female_hayley_v3_uranus_bigtts	Hayley	en-US	female		energetic,expressive	teaching,narration	A lively female voice with strong emotional range and an expressive storytelling style
+multi_male_hades_v3_uranus_bigtts	Beau	en-US	male	adult	relaxed,confident		A mature male voice with a relaxed, confident, and effortless delivery
+multi_male_gollum_v3_uranus_bigtts	Gollum	en-US	male			character	An exaggerated, comical male voice, ideal for distinctive, entertaining characters
+multi_male_godfather_v3_uranus_bigtts	Godfather	en-US	male	adult		narration	A mature male voice with a sincere, heartfelt storytelling style
+multi_male_glen_v3_uranus_bigtts	Theo	en-US	male		expressive	ads	An expressive American English male voice with versatile delivery, ideal for brand advertising
+multi_male_m208_v3_uranus_bigtts	Levi	en-US	male			narration	An American English male voice with a scholarly tone and carefully phrased delivery
+multi_male_audiobook207_v3_uranus_bigtts	Desmond	en-US	male				A versatile American English male voice actor with a wide range of vocal textures
+multi_female_lisa_v3_uranus_bigtts	Lisa	en-US	female		relaxed	conversation	A relaxed American English female voice with a pleasant, easy delivery
+multi_female_lisaamused_v3_uranus_bigtts	Grace	en-US	female			conversation	An American English female voice with a natural, engaging conversational style
+multi_male_audiobookakellostone_v3_uranus_bigtts	Roman	en-US	male		deep	narration	A deep, resonant American English male voice with an evocative storytelling style
+multi_male_audiobookchristo_v3_uranus_bigtts	Simon	en-US	male		expressive	narration	A rich American English male lead voice with a balanced, expressive delivery
+multi_male_audiobookjeremy_v3_uranus_bigtts	Dean	en-US	male			narration	An American English male lead voice with an engaging, immersive storytelling style
+multi_male_audiobooknick_v3_uranus_bigtts	Peter	en-US	male		expressive,energetic	narration	An expressive American English male voice with lively intonation and emotional range
+multi_male_audiobooknickpitchup_v3_uranus_bigtts	Grant	en-US	male			narration	A rich American English male lead voice with a vivid, evocative delivery
+multi_male_audiobookrobertm_v3_uranus_bigtts	Spencer	en-US	male		professional	narration	An engaging male audiobook voice with a polished pace and an appealing tone
+multi_female_doris_v3_uranus_bigtts	Doris	en-US	female		soft	support	A gentle, courteous American English female customer service voice with an attentive delivery
+multi_male_diyuwenrounan_v3_uranus_bigtts	Julian	en-US	male		friendly,relaxed	narration	A refined male voice with a sincere, friendly, and easygoing delivery
+multi_male_david_v3_uranus_bigtts	David	en-US	male	adult	deep,calm		A deep, weighty middle-aged male voice with an unhurried pace and natural pauses
+multi_female_dacey_v3_uranus_bigtts	Dacey	en-US	female	young	warm,bright,relaxed		A warm young female voice with a sunny, candid, and easygoing personality
+multi_male_csandycross_v3_uranus_bigtts	Alfie	en-GB	male		professional,soft,clear	support	A professional British English male customer service voice with a gentle, patient, and crisp delivery
+multi_male_csben_v3_uranus_bigtts	Callum	en-GB	male		friendly	support	A friendly British English male customer service voice with a natural, efficient delivery
+multi_male_cowboy_john_b_v3_uranus_bigtts	John	en-US	male	adult	energetic		A mature male voice with a Southern American accent and a bold, energetic delivery
+multi_male_chandler_p1_v3_uranus_bigtts	Leo	en-US	male		expressive		An expressive male voice with exaggerated intonation and a theatrical delivery
+multi_male_bruce_v3_uranus_bigtts	Adrian	en-US	male		calm		A composed, gentlemanly male voice with a rational, restrained delivery
+multi_female_brittney_pimintel_v3_uranus_bigtts	Zoe	en-US	female	young	bright,energetic	narration	A bright, lively teenage female voice full of energy
+multi_female_brittney_v3_uranus_bigtts	Brittney	en-US	female	adult	soft,warm		A gentle, warm female voice with a mature, intelligent tone
+multi_male_bill_jones_corey_v3_uranus_bigtts	Bill	en-US	male		calm,confident,professional		A composed, assured male voice with a polished, measured delivery
+multi_male_edureagan_v3_uranus_bigtts	Reagan	en-US	male		clear,relaxed	teaching	An American English male instructor with clear articulation and a relaxed pace
+multi_male_emompho_v3_uranus_bigtts	Mpho	en-US	male		warm,soft	conversation	A warm American English male voice with a gentle, restrained delivery, ideal for companionship
+multi_female_emosarah_v3_uranus_bigtts	Naomi	en-US	female		warm,soft,caring	conversation	A warm, soft-spoken American English female voice with an understanding, reassuring tone
+multi_female_allison_v3_uranus_bigtts	Allison	en-US	female	young	energetic,expressive		An enthusiastic female college student's voice with a lively, expressive delivery
+multi_male_alex_v3_uranus_bigtts	Alex	en-US	male		calm,neutral,soft,clear		A calm, objective male voice with a gentle, clear tone
+multi_male_alberto_v3_uranus_bigtts	Alberto	en-US	male		soft,friendly,calm		A gentle, friendly male voice with a low, calm delivery
+multi_female_tina_v3_uranus_bigtts	Alice	en-US	female		soft,clear	support	A gentle, polite American English female customer service voice with a crisp, responsive delivery
+multi_female_shannon_v3_uranus_bigtts	Shannon	en-US	female		friendly	support	A friendly American English female customer service voice with a patient, attentive delivery
+multi_female_daniadenise_v3_uranus_bigtts	Daphne	en-US	female		soft	support	A soft-spoken American English female customer service voice with a patient, attentive delivery
+multi_female_assistantcharlottepallas_v3_uranus_bigtts	Imogen	en-US	female		soft	conversation,support	A quick-witted American English female assistant voice with a gentle, natural delivery
+multi_male_eduwayne_v3_uranus_bigtts	Rupert	en-US	male		clear	teaching	An American English male instructor with a clear, structured teaching style
+multi_male_newsrobertclinton_v3_uranus_bigtts	Nigel	en-US	male			news	A poised American English male news voice with a trustworthy delivery
+multi_male_audiobookwayne_v3_uranus_bigtts	Wayne	en-US	male			narration	An American English male lead voice with a scholarly tone and carefully phrased delivery
+multi_female_livejadereese_v3_uranus_bigtts	Selina	en-US	female		bright,clear	ads	A bright, clear American English female voice with an enthusiastic delivery, ideal for product promotion
+multi_male_andyukaudiobook_v3_uranus_bigtts	Barnaby	en-GB	male			narration	A rich British English male lead voice with a vivid, evocative delivery
+multi_male_benukaudiobook_v3_uranus_bigtts	Tobias	en-GB	male		professional	narration	An engaging British English male lead voice with a polished pace and an appealing tone
+multi_female_authoritative_britishukaudiobook_v3_uranus_bigtts	Harriet	en-GB	female		soft	narration	A soft, nuanced British English female voice with an immersive delivery
+multi_female_stokieukaudiobook_v3_uranus_bigtts	Elspeth	en-GB	female		expressive	narration	An expressive British English female voice with an engaging storytelling style
+multi_male_jamaukaudiobook_v3_uranus_bigtts	Alistair	en-GB	male		calm	narration	A steady British English male lead voice with a captivating storytelling style
+multi_male_ryanukaudiobook_v3_uranus_bigtts	Declan	en-GB	male			narration	A British English male lead voice with a scholarly tone and carefully phrased delivery
+multi_male_zhubajie_v3_uranus_bigtts	猪八戒	zh	male			character	
+multi_male_zhuangzhou_v3_uranus_bigtts	庄周	zh	male			character	
+multi_female_zhixingnv_v3_uranus_bigtts	Lin Zhiya	zh	female	adult	calm,clear	teaching	A composed, articulate female voice with a mature, intelligent tone, ideal for educational and workplace content
+multi_female_yingyujiaoxue_v3_uranus_bigtts	Tina	zh	female	young	warm,deep,professional	teaching	A warm, resonant young female instructor with a patient, knowledgeable, and professional delivery
+multi_female_xiaoxue_v3_uranus_bigtts	Xiao Xue	zh	female		playful	narration	A sweet, patient female storyteller with a playful touch, perfect for children's bedtime stories
+multi_female_xiaohe_taiwan_v3_uranus_bigtts	He Xiaoyu	zh	female		calm,friendly		A steady, natural female voice with a friendly tone, suitable for a wide range of uses
+multi_female_wuzetian_v3_uranus_bigtts	Wu Zetian	zh	female		confident	character	A commanding female voice with regal authority, ideal for historical drama and political intrigue
+multi_female_wenrouxiaoya_v3_uranus_bigtts	Xiao Ya	zh	female		soft,caring	conversation	A soft, gentle female voice with a graceful delivery, ideal for comforting conversations
+multi_male_wenrouxiaoge_v3_uranus_bigtts	Chen Wen	zh	male	young	soft,clear,caring	conversation	A gentle young male voice with a clear, modest tone, ideal for comforting conversations
+multi_female_wenroushunv_v3_uranus_bigtts	Su Wan	zh	female		soft		A soft, elegant female voice with a gentle delivery and a refined, ladylike charm
+multi_female_wenroumama_v3_uranus_bigtts	Chen Rou	zh	female		caring,warm		A soothing, warm female voice with a nurturing tone, as reassuring as a caring older relative
+multi_male_wennuanahu_v3_uranus_bigtts	Ah Hu	zh	male	young	bright,warm,energetic,friendly	conversation	A sunny, warm teenage male voice with an energetic, friendly delivery, ideal for everyday conversations
+multi_female_wenjingmaomao_v3_uranus_bigtts	Maomao	zh	female	young	soft	character	A soft, sweet girl's voice with a quiet, gentle delivery, ideal for children's content and cute characters
+multi_female_vv_xi_v3_uranus_bigtts	Vivi Xi	zh	female		friendly,neutral		A friendly female voice with a neutral tone and an approachable, versatile delivery
+multi_female_tvbnv_v3_uranus_bigtts	Chan Ka	zh	female		confident,clear	narration	A confident, crisp female voice with a distinctive Hong Kong flavor and classic TV drama narration style
+multi_female_tuanzi_v3_uranus_bigtts	Tuanzi	zh	female		clear,caring,warm		A clear, soothing female voice with an even pace and warm articulation
+multi_female_tiexinnvsheng_v3_uranus_bigtts	Lin Zhixin	zh	female		soft,friendly,caring	support	A gentle, friendly female voice, as caring as a close friend, ideal for companionship and customer service
+multi_female_tianmeiyueyue_v3_uranus_bigtts	Yueyue	zh	female		soft,energetic,playful,friendly	character,conversation	A sweet, soft female voice with a lively, playful delivery, ideal for cute characters and friendly conversations
+multi_female_tianmeixiaoyuan_v3_uranus_bigtts	Xiao Yuan	zh	female		bright,professional	support	A bright, sweet female customer service voice with a patient, attentive, and professional delivery
+multi_female_tianmeitaozi_v3_uranus_bigtts	甜美桃子	zh	female				
+multi_male_tiancaitongsheng_v3_uranus_bigtts	Gu Tian	zh	male	young	bright,clear,expressive		A bright, clear boy's voice with a naturally expressive delivery, ideal for children's content and music
+multi_male_taocheng_v3_uranus_bigtts	Xiao Tian	zh	male	young	clear,warm,bright		A clear, warm young male voice with a bright, sincere, and outgoing personality
+multi_male_tangseng_v3_uranus_bigtts	Tang Sanzang	zh	male		calm,caring	character	A calm, compassionate male voice with a meditative tone, ideal for historical and spiritual content
+multi_male_sunwukong_v3_uranus_bigtts	Sun Wukong	zh	male		energetic		A lively, witty male voice with a proud streak, capturing the classic charm of the Monkey King
+multi_female_zh_sophie_v3_uranus_bigtts	Sophie	zh	female		warm		A cool, aloof female voice with a subtle warmth beneath its reserved exterior
+multi_male_silang_v3_uranus_bigtts	Shi Lang	zh	male		deep,confident	character	A deep, commanding male voice with regal authority, ideal for historical drama and political intrigue
+multi_female_shuangkuaisisi_v3_uranus_bigtts	Sisi	zh	female	young	warm,bright,friendly		A warm, candid young female voice with a sunny, approachable personality
+multi_male_shenyeboke_v3_uranus_bigtts	Ye An	zh	male		caring,expressive	narration,conversation	A soothing, emotionally expressive male voice, ideal for intimate late-night conversations
+multi_male_shaonianzixin_v3_uranus_bigtts	Zi Xin	zh	male	young	soft,friendly,bright		A fresh, youthful male voice with a gentle, friendly, and cheerful tone
+multi_female_shaoergushi_v3_uranus_bigtts	Lin Tong	zh	female		energetic,friendly,caring,warm	narration,teaching	A lively, friendly female voice with a caring teacher's warmth, ideal for children's stories
+multi_female_sajiaoxuemei_v3_uranus_bigtts	Lin Jiaojiao	zh	female	young	playful,soft	character	A sweet, playful young female voice with a soft, endearingly coy delivery
+multi_male_ruyayichen_v3_uranus_bigtts	Yi Chen	zh	male	young	deep,soft		A deep, elegant young male voice with a gentle, mature, and refined delivery
+multi_male_ruyaqingnian_v3_uranus_bigtts	Wen Yu	zh	male		warm,clear	character	A warm, articulate male voice with a modest, scholarly tone, ideal for cultural content
+multi_female_roumeinvyou_v3_uranus_bigtts	Su Rou	zh	female		soft,warm,caring		A soft, affectionate female voice with a caring, intimate delivery, ideal for companionship and romance
+multi_female_qinqienv_v3_uranus_bigtts	Chen Qing	zh	female		soft,friendly,caring,warm	support	A gentle, friendly female voice with a comforting, familiar warmth, ideal for customer service and companionship
+multi_female_qingxinnvsheng_v3_uranus_bigtts	Lin Qingxin	zh	female		confident,bright,professional		An elegant, confident female voice with a bright, gracious presence and polished professional charm
+multi_male_qingshuangnanda_v3_uranus_bigtts	Nan Da	zh	male	young	clear,bright	narration,conversation	A clear, upbeat young male voice with a college student's energy, ideal for campus stories and everyday conversations
+multi_female_qingchezizi_v3_uranus_bigtts	Zizi	zh	female	young	clear,soft,caring	conversation	A clear, gentle young female voice with an innocent tone, ideal for comforting conversations
+multi_male_qingcang_v3_uranus_bigtts	Qing Cang	zh	male			narration	A powerful, weighty male voice with an imposing presence, ideal for epic fantasy and action
+multi_female_qiaopinv_v3_uranus_bigtts	Qiao Ling	zh	female	young	energetic,playful	character	A lively, playful teenage female voice with a mischievous charm, ideal for cute characters
+multi_female_popo_v3_uranus_bigtts	Granny Chen	zh	female	old	caring,friendly,warm		A soothing older female voice with a kindly, seasoned tone, as warm and familiar as a grandmother
+multi_female_peiqi_v3_uranus_bigtts	Peppa Pig	zh	female		energetic,playful		A lively, playful female voice with an innocent, adorable charm
+multi_female_nvleishen_v3_uranus_bigtts	Jane Foster	zh	female		confident	character	A rich, commanding female voice full of strength, ideal for epic fantasy and action
+multi_male_naiqimengwa_v3_uranus_bigtts	Meng Bao	zh	male	young	soft	character	A soft, sweet little boy's voice with a tender, childlike delivery, ideal for children's content and cute characters
+multi_female_mizai_v3_uranus_bigtts	Mizai	zh	female		calm,warm		A composed, elegant female voice with a warm, understanding tone, ideal for companionship
+multi_female_mengyatou_v3_uranus_bigtts	Meng Ya	zh	female	young	energetic,playful	character	A sweet, youthful girl's voice with a lively, playful delivery, ideal for children's content and cute characters
+multi_female_meilinvyou_v3_uranus_bigtts	Mei Lin	zh	female	adult	confident		A sultry, alluring female voice with a mature, confident charm
+multi_male_m191_v3_uranus_bigtts	Yun Zhou	zh	male	adult	deep		A resonant male voice with a mature, rational, and dependable delivery
+multi_male_lubanqihao_v3_uranus_bigtts	Luban Seven	zh	male	young	playful,energetic	character	A playful, mischievous male voice that captures a game character's lively, childlike charm
+multi_male_liufei2_v3_uranus_bigtts	Liu Fei	zh	male		calm,clear		A composed, rational male voice with a clear, logical delivery
+multi_female_liuchangnv_v3_uranus_bigtts	Liu Chang	zh	female	young	warm,bright,relaxed		A warm, cheerful young female voice with a candid, easygoing personality
+multi_female_linxiao_v3_uranus_bigtts	Lin Xiao	zh	female	young	clear,calm	character	A cool, clear young male voice with a composed delivery, ideal for period drama and fantasy
+multi_female_linjianvhai_v3_uranus_bigtts	Lin Xiaomei	zh	female	young	soft,friendly		A soft, gentle young female voice with a reserved, patient, and approachable tone
+multi_male_linjiananhai_v3_uranus_bigtts	Lin Xiaojun	zh	male	young	clear,friendly,bright,caring	character	A clear, friendly young male voice with a cheerful, comforting charm
+multi_female_lingling_v3_uranus_bigtts	Lingling	zh	female		soft,friendly,caring,warm	character	A gentle, friendly female voice with a caring warmth, ideal for companionship and children's content
+multi_male_liangsangmengzai_v3_uranus_bigtts	Liang Zai	zh	male	young	bright,energetic	character	A bright, energetic boy's voice with a lively, cheerful delivery, ideal for children's content and animation
+multi_male_lanyinmianbao_v3_uranus_bigtts	Mianbao	zh	male		soft,relaxed,caring	conversation	A soft, sweet female voice with a relaxed, languid delivery, ideal for soothing conversations
+multi_male_kuailexiaodong_v3_uranus_bigtts	Xiao Dong	zh	male	young	bright,energetic		A bright, upbeat young male voice full of energy, ideal for lively everyday content
+multi_female_kefunvsheng_v3_uranus_bigtts	Nuan Yang	zh	female		bright,soft,warm	support	A cheerful, gentle customer service voice with a warm, attentive delivery
+multi_male_kailangxuezhang_v3_uranus_bigtts	Kai Yang	zh	male	young	bright,friendly	narration	A sunny, outgoing young male voice with a friendly senior student's charm, ideal for campus stories and companionship
+multi_female_kailangjiejie_v3_uranus_bigtts	Kai Xin	zh	female		bright,friendly,caring	conversation	A bright, cheerful female voice with a friendly, reassuring tone, ideal for everyday conversations
+multi_male_kailangdidi_v3_uranus_bigtts	Kai Le	zh	male	young	bright,energetic,friendly,caring		A sunny, lively young male voice with a friendly, comforting charm
+multi_female_jitangnv_v3_uranus_bigtts	Ji Xin	zh	female		soft,caring		A sweet female voice with a gentle, caring tone that conveys empathy and understanding
+multi_female_jitangmei_v3_uranus_bigtts	Ji Mei	zh	female		warm		A sweet, warm female voice with an uplifting delivery, ideal for inspirational content and emotional support
+multi_male_jieshuoxiaoming_v3_uranus_bigtts	Xiao Ming	zh	male		energetic		An energetic male sports commentator with a brisk pace and an infectious sense of excitement
+multi_female_jiaochuannv_v3_uranus_bigtts	Jiao Yin	zh	female		soft	character,narration	A soft, sweet female voice with an intimate, tender delivery, ideal for romance and emotional storytelling
+multi_male_huolixiaoge_v3_uranus_bigtts	Li Huo	zh	male	young	bright,energetic		A bright, energetic young male voice with a brisk delivery, ideal for sports and active content
+multi_female_gujie_v3_uranus_bigtts	Gu Jie	zh	female		clear,confident	character,narration	A crisp, commanding female voice with an independent spirit, ideal for workplace drama and business stories
+multi_female_gufengshaoyu_v3_uranus_bigtts	Su Yu	zh	female				A cool, melodic female voice with classical elegance, ideal for period drama and fantasy
+multi_male_guanggaojieshuo_v3_uranus_bigtts	Gu Yan	zh	male		energetic,professional	news,ads	A lively, engaging male announcer with a polished, professional delivery, ideal for advertising and marketing
+multi_female_gaolengyujie_v3_uranus_bigtts	Gao Leng	zh	female		calm,confident	narration,character	A cool, reserved female voice with a calm, confident delivery, ideal for workplace stories and bold characters
+multi_male_gaolengchenwen_v3_uranus_bigtts	Chen Jing	zh	male	adult	calm		A cool, mature male voice with a calm, restrained delivery, ideal for workplace and analytical content
+multi_female_ganmaodianyin_v3_uranus_bigtts	Yin Jie	zh	female		raspy	character	A husky, languid female voice with a distinctive electric edge, ideal for trendy, unconventional content
+multi_male_dayi_v3_uranus_bigtts	Da Yi	zh	male		calm,caring		A composed, seasoned male voice with a decisive, dependable, and reassuring tone
+multi_female_cancan_v3_uranus_bigtts	Cancan	zh	female	young	soft,caring		A gentle, soothing teenage female voice with a soft, empathetic delivery
+multi_female_huoliyingxiao_nv_v3_uranus_bigtts	Xiao Man	zh	female		soft	support	A gentle, courteous female customer service voice with an attentive delivery
+multi_female_wenroucuishou_lingling_v3_uranus_bigtts	Ling Ling	zh	female		professional	support	A patient, poised female customer service voice with a professional delivery
+multi_female_jietingkefu_wanjun_v3_uranus_bigtts	Wan Jun	zh	female		friendly,clear	support	A friendly, patient female customer service voice with a crisp, responsive delivery
+multi_female_yingxiaokefu_xiaonan_v3_uranus_bigtts	Xiao Nan	zh	female		soft,clear,professional	support	A gentle, polite female customer service voice with a crisp, professional delivery
+multi_female_yet_v3_uranus_bigtts	Ayu	id	female			support	An Indonesian female lead voice with subtle emotional depth and powerful peaks, ideal for romance
+multi_male_vito_v3_uranus_bigtts	Bayu	id	male		relaxed	narration,social	A relaxed, natural Indonesian male voice, ideal for everyday stories and lifestyle vlogs
+multi_female_sita_v3_uranus_bigtts	Citra	id	female		playful		An Indonesian female entertainment presenter with a light, playful delivery
+multi_female_rahayu_v3_uranus_bigtts	Dewi	id	female		energetic		A chatty Indonesian female entertainment presenter with a lively, engaging delivery
+multi_male_putra_v3_uranus_bigtts	Rizky	id	male		energetic		An energetic Indonesian male esports commentator with an exciting, passionate delivery
+multi_female_prisma_v3_uranus_bigtts	Prisma	id	female	young	soft	narration	A gentle, intelligent young Indonesian female voice with a fresh, natural tone
+multi_female_phulia_v3_uranus_bigtts	Phulia	id	female		energetic,bright,expressive		A lively, cheerful female voice with an expressive delivery and strong dramatic presence
+multi_male_m08_v3_uranus_bigtts	Kyle	id	male		calm,professional	narration	A rational, composed male voice with a calm, professional narration style
+multi_male_assistantsigit_v3_uranus_bigtts	Adi	id	male		clear	conversation,support	A clear, crisp Indonesian male assistant voice with a quick, responsive delivery
+multi_male_ikhwan_v3_uranus_bigtts	Arif	id	male		soft	support	A gentle Indonesian male customer service voice with a fluent, responsive delivery
+multi_male_ikbal_v3_uranus_bigtts	Ikbal	id	male	young	calm,clear,relaxed,confident		A composed, crisp young Indonesian male voice with a relaxed, confident delivery
+multi_male_han_v3_uranus_bigtts	Han	id	male		calm,clear,neutral		A calm, restrained male voice with a steady tone, clear articulation, and an objective delivery
+multi_female_f20_v3_uranus_bigtts	Chloe	id	female		energetic		A lively, energetic female voice with an elegant, graceful charm
+multi_female_audiobookaisyah_v3_uranus_bigtts	Lestari	id	female		relaxed	narration	An engaging Indonesian female lead voice with a relaxed pace and an appealing tone
+multi_male_audiobookalvinr_v3_uranus_bigtts	Bima	id	male		warm,bright,relaxed	narration	A warm, bright Indonesian male voice with a relaxed, natural pace
+multi_female_audiobookanggi_v3_uranus_bigtts	Gita	id	female		soft	narration	A gentle Indonesian female lead voice with a captivating storytelling style
+multi_female_audiobookauliya_v3_uranus_bigtts	Nabila	id	female			narration	A refined Indonesian female voice with a scholarly tone and carefully phrased delivery
+multi_male_audiobookazrulakmal_v3_uranus_bigtts	Fajar	id	male		expressive	narration	A rich Indonesian male voice with a balanced, expressive delivery
+multi_male_audiobookdimas_v3_uranus_bigtts	Hendra	id	male		calm,relaxed	narration	A composed, easygoing Indonesian male voice with an engaging storytelling style
+multi_female_audiobookdivana_v3_uranus_bigtts	Kirana	id	female		warm,expressive	narration	A warm Indonesian female voice with a balanced, expressive delivery
+multi_male_audiobookferrysanjaya_v3_uranus_bigtts	Yudi	id	male		expressive,energetic	narration	An expressive Indonesian male storyteller with lively intonation and emotional range
+multi_female_audiobooknurulhasanah_v3_uranus_bigtts	Sri	id	female		soft	narration	A soft, nuanced Indonesian female voice with an immersive delivery
+multi_female_audiobooksabila_v3_uranus_bigtts	Sabila	id	female		expressive	narration	An expressive Indonesian female voice with an engaging storytelling style
+multi_female_audiobooksherly_v3_uranus_bigtts	Melati	id	female		bright	narration	A bright, melodic Indonesian female voice with a vivid, evocative delivery
+multi_female_audiobooksiti_v3_uranus_bigtts	Siti	id	female		clear	narration	A sweet, clear Indonesian female voice with an evocative storytelling style
+multi_female_audiobookstefanis_v3_uranus_bigtts	Stefani	id	female		relaxed	narration	An engaging Indonesian female voice with a relaxed pace and an appealing tone
+multi_female_audiobooktias_v3_uranus_bigtts	Ratna	id	female		soft	narration	A gentle Indonesian female voice with a captivating storytelling style
+multi_female_csagma_v3_uranus_bigtts	Mega	id	female		clear	support	A sweet, clear Indonesian female customer service voice with a fluent, responsive delivery
+multi_female_csannisaartij_v3_uranus_bigtts	Annisa	id	female		soft	support	A gentle, courteous Indonesian female customer service voice with an attentive delivery
+multi_female_csbellatrix_v3_uranus_bigtts	Bella	id	female		soft,friendly,caring	support	A gentle, friendly Indonesian female voice with an empathetic tone
+multi_female_cscitra_v3_uranus_bigtts	Sari	id	female		friendly	support	A friendly, patient Indonesian female customer service voice with a smile in her tone
+multi_female_csdewy_v3_uranus_bigtts	Indah	id	female		soft,clear	support	A gentle, polite Indonesian female customer service voice with a crisp, responsive delivery
+multi_female_csdhara_v3_uranus_bigtts	Dhara	id	female		friendly	support	A friendly Indonesian female customer service voice with a patient, attentive delivery
+multi_male_csdimas_v3_uranus_bigtts	Aditya	id	male	young	calm	support	A composed, polite young Indonesian male customer service voice with an attentive delivery
+multi_female_cshindun_v3_uranus_bigtts	Hindun	id	female		soft	support	A soft-spoken Indonesian female customer service voice with a patient, attentive delivery
+multi_female_csputrisyahfitri_v3_uranus_bigtts	Putri	id	female		soft	support	A gentle Indonesian female customer service voice with a soft pace and a considerate delivery
+multi_female_csrina_v3_uranus_bigtts	Riris	id	female		clear	support	A sweet, clear Indonesian female customer service voice with a fluent, patient delivery
+multi_female_csrini_v3_uranus_bigtts	Rini	id	female		soft	support	A gentle, courteous Indonesian female customer service voice with an attentive delivery
+multi_male_csrohman_v3_uranus_bigtts	Umar	id	male		soft	support	An Indonesian male customer service voice with a gentle, fluent delivery
+multi_female_cssafina_v3_uranus_bigtts	Safina	id	female		professional	support	A patient, poised Indonesian female customer service voice with a professional delivery
+multi_female_csshabrina_v3_uranus_bigtts	Shabrina	id	female		friendly	support	A friendly, patient Indonesian female customer service voice with a smile in her tone
+multi_female_csshindy_v3_uranus_bigtts	Shindy	id	female		soft,clear	support	A gentle, polite Indonesian female customer service voice with a crisp, responsive delivery
+multi_male_cssigit_v3_uranus_bigtts	Sigit	id	male		caring,calm	support	A reassuring Indonesian male customer service voice with a moderate, steady pace
+multi_female_cesnaoc_v3_uranus_bigtts	Oca	id	female		friendly	support	A friendly Indonesian female customer service voice with a patient, attentive delivery
+multi_female_cesnaft_v3_uranus_bigtts	Nia	id	female		friendly	conversation	A friendly Indonesian female voice with a light, easy conversational style
+multi_female_cesna_v3_uranus_bigtts	Cesna	id	female	young	soft,warm		A gentle young Indonesian female voice with a warm, natural delivery
+multi_male_bv164narration_v3_uranus_bigtts	Ronan	id	male	adult	professional,calm,neutral	narration	A mature, professional male voice with a composed, objective delivery
+multi_male_bv164dialogue_v3_uranus_bigtts	Elian	id	male		warm,soft,expressive		A warm, refined male voice with a soft tone and a distinctive dramatic performance style
+multi_female_bv164_v3_uranus_bigtts	Crew	id	female		energetic	conversation,narration	A varied ensemble of voices with natural, lively dialogue and an immersive storytelling atmosphere
+multi_female_bv161narration_v3_uranus_bigtts	Celeste	id	female		energetic,clear,expressive	narration	A sweet, lively female lead voice with a crisp tone and an emotionally expressive narration style
+multi_female_bv161dialogue_v3_uranus_bigtts	Sylvia	id	female			conversation	A female voice with emotional range, from everyday conversation to heated arguments, and a cinematic dialogue style
+multi_female_bv161_v3_uranus_bigtts	Clara	id	female		soft,calm,clear	narration	A gentle, calm female voice with a clear, soft tone and a distinctive storytelling style
+multi_male_bv160narration_v3_uranus_bigtts	Hugo	id	male		calm	narration	A rational, composed male voice with a calm, restrained delivery and an engaging storytelling style
+multi_male_bv160dialogue_v3_uranus_bigtts	Jude	id	male		expressive		An expressive male voice with emotional range and a theatrical performance style
+multi_male_bv160_v3_uranus_bigtts	Rocco	id	male		expressive		A passionate male voice conveying anger and defiance with strong dramatic intensity
+multi_female_cstita_v3_uranus_bigtts	Tita	id	female		soft	support	A soft-spoken Indonesian female customer service voice with a patient, attentive delivery
+multi_female_csvina_v3_uranus_bigtts	Vina	id	female		soft	support	A gentle Indonesian female customer service voice with a soft pace and a considerate delivery
+multi_female_csvioannisa_v3_uranus_bigtts	Vio	id	female		clear,professional	support	A sweet, clear Indonesian female customer service voice with a fluent, professional delivery
+multi_female_csyet_v3_uranus_bigtts	Yuni	id	female		soft	support	A gentle, courteous Indonesian female voice with an attentive, service-oriented delivery
+multi_female_cszozane_v3_uranus_bigtts	Zahra	id	female		professional	support	A patient, poised Indonesian female customer service voice with a professional delivery
+multi_male_edunasrullah_v3_uranus_bigtts	Ilham	id	male		deep	narration	A deep, resonant Indonesian male voice with an evocative storytelling style
+multi_male_emoendryo_v3_uranus_bigtts	Andre	id	male		warm,calm,caring	conversation	A warm Indonesian male voice with a composed, considerate, and reassuring delivery
+multi_female_emohindunlia_v3_uranus_bigtts	Lia	id	female		soft,calm	conversation	A gentle Indonesian female voice with a soft, slow, and emotionally steady delivery
+multi_female_newskafidah_v3_uranus_bigtts	Farida	id	female		clear,professional	news	An Indonesian female news presenter with clear articulation and a polished broadcasting style
+multi_female_newsyet_v3_uranus_bigtts	Wulan	id	female		clear,professional	news	A poised, clear Indonesian female announcer with a polished news delivery
+multi_female_newsyuli_v3_uranus_bigtts	Yuli	id	female		calm,clear,professional	news	A composed Indonesian female announcer with a clear, polished delivery
+multi_female_csrosida_v3_uranus_bigtts	Rosida	id	female		professional,friendly	support	A professional Indonesian female customer service voice with a friendly, patient delivery and a smile in her tone
+multi_female_csfera_v3_uranus_bigtts	Fera	id	female		soft,clear	support	A gentle, polite Indonesian female customer service voice with a crisp, responsive delivery
+multi_male_cschris_v3_uranus_bigtts	Krisna	id	male		calm	support	A patient, composed Indonesian male voice with a moderate, natural pace
+multi_female_newscarin_v3_uranus_bigtts	Cahaya	id	female		confident,professional	news	A confident, polished Indonesian female news presenter with a well-paced delivery
+multi_female_triwahyuni_v3_uranus_bigtts	Wahyuni	id	female			narration	An Indonesian female storyteller with a scholarly tone and carefully phrased delivery
+multi_female_keziaoktaviana_v3_uranus_bigtts	Kezia	id	female		warm,expressive	narration	A warm Indonesian female lead voice with a balanced, expressive delivery
+multi_female_audiobooketta_v3_uranus_bigtts	Etta	id	female		soft	narration	A soft, nuanced Indonesian female lead voice with an immersive delivery
+multi_female_audiobookwahyu_v3_uranus_bigtts	Wahyu	id	female		expressive	narration	An expressive Indonesian female lead voice with an engaging storytelling style
+multi_male_yusukec_v3_uranus_bigtts	Kenta	ja	male		caring,calm	support	A reassuring Japanese male customer service voice with a moderate, steady pace
+multi_male_yusuke_v3_uranus_bigtts	Yusuke	ja	male	young	clear,soft,relaxed	narration	A clear, crisp young Japanese male voice with a gentle, relaxed delivery
+multi_male_yusu_v3_uranus_bigtts	Takumi	ja	male		expressive	narration,character	An expressive Japanese male voice with precise character portrayal, ideal for passionate, dramatic stories
+multi_male_oka_v3_uranus_bigtts	Oka	ja	male		warm,calm,caring	conversation	A warm, steady Japanese male voice with a caring, reassuring delivery
+multi_female_aderikoh_v3_uranus_bigtts	Saki	ja	female		clear	ads	A sweet, clear Japanese female voice with a memorable delivery, ideal for advertising
+multi_female_adkeikotagawa_v3_uranus_bigtts	Keikotagawa	ja	female		bright,expressive	ads	A bright, expressive Japanese female voice, ideal for advertising
+multi_female_admaika_v3_uranus_bigtts	Maika	ja	female		clear,professional	ads	A light, clear Japanese female voice with a polished advertising delivery
+multi_female_asmrerikoh_v3_uranus_bigtts	Erikoh	ja	female		soft,breathy	conversation	A soft, breathy Japanese female voice with an immersive delivery, ideal for ASMR
+multi_male_nanase_v3_uranus_bigtts	Nanase	ja	male		energetic		An enthusiastic Japanese male esports commentator with an energetic, engaging delivery
+multi_male_maeda_v3_uranus_bigtts	Maeda	ja	male		friendly	narration,social	An unassuming, approachable Japanese male voice, ideal for everyday stories and vlogs
+multi_female_mac_v3_uranus_bigtts	Nao	ja	female		friendly	support	A friendly, patient Japanese female customer service voice with a smile in her tone
+multi_male_m1_v3_uranus_bigtts	Hiro	ja	male		deep	narration	A deep, rich Japanese male voice with an evocative delivery, ideal for inspirational stories
+multi_female_assistanteriko_v3_uranus_bigtts	Emi	ja	female		clear	conversation,support	A clear, fresh Japanese female assistant voice with a responsive delivery
+multi_female_assistantmaika_v3_uranus_bigtts	Mana	ja	female		clear	conversation,support	A Japanese female assistant voice with a crisp, efficient delivery
+multi_male_kazuki_v3_uranus_bigtts	Keita	ja	male		expressive	narration	An intense Japanese male lead voice with emotional depth and strong dramatic presence
+multi_female_audiobookhayami_v3_uranus_bigtts	Haruka	ja	female		clear	narration	A sweet, clear Japanese female voice with an evocative storytelling style
+multi_male_cskaz_v3_uranus_bigtts	Shota	ja	male		calm	support	A steady Japanese male customer service voice with a measured, tactful delivery
+multi_female_eduerik_v3_uranus_bigtts	Kaori	ja	female		relaxed,bright,friendly		An easygoing, cheerful female voice with a relaxed, natural, and friendly delivery
+multi_female_edumaika_v3_uranus_bigtts	Mayu	ja	female		clear,professional		A crisp, professional female voice with fluent Japanese pronunciation
+multi_female_edureni_v3_uranus_bigtts	Natsuki	ja	female		clear	teaching	A Japanese female voice with a clear, structured teaching style
+multi_female_emoeriko_v3_uranus_bigtts	Rina	ja	female		soft,friendly,caring	conversation	A gentle, friendly Japanese female voice with a comforting conversational style
+multi_male_emokaz_v3_uranus_bigtts	Yuto	ja	male		warm,calm,caring	conversation	A warm, steady Japanese male voice with a reassuring tone, ideal for companionship
+multi_female_emokeikotaga_v3_uranus_bigtts	Chiaki	ja	female		soft,caring	conversation	A gentle, caring Japanese female voice with an understanding tone, ideal for companionship
+multi_female_emokokusa_v3_uranus_bigtts	Nana	ja	female		clear,soft,caring	conversation	A clear, soft Japanese female voice with a reassuring delivery
+multi_female_emokokusapitchup_v3_uranus_bigtts	Moe	ja	female		energetic,bright,clear	conversation	A sweet, lively Japanese female lead voice with a bright, crisp tone
+multi_female_emomaika_v3_uranus_bigtts	Kanon	ja	female		soft,warm	conversation	A soft-spoken Japanese female voice with a warm, understanding tone
+multi_female_emoreni_v3_uranus_bigtts	Yuka	ja	female		soft,warm,caring	conversation	A soft, warm Japanese female voice with an empathetic, understanding delivery
+multi_male_emoryanyutarooka_v3_uranus_bigtts	Ryota	ja	male		calm,caring	conversation	A composed, considerate Japanese male voice with a reassuring tone, ideal for companionship
+multi_male_emoyus_v3_uranus_bigtts	Kaito	ja	male		relaxed	conversation	An easygoing Japanese male voice with a relaxed, effortless conversational style
+multi_male_emoyusuk_v3_uranus_bigtts	Yosuke	ja	male		soft	conversation	A soft-spoken Japanese male voice with a slow, patient delivery, ideal for companionship
+multi_female_freetalkerikoh_v3_uranus_bigtts	Sakura	ja	female		relaxed,playful,friendly	conversation	A relaxed, playful Japanese female voice with an easy, friendly conversational style
+multi_female_freetalkjunko_v3_uranus_bigtts	Ami	ja	female		friendly,relaxed	conversation	A friendly, easygoing Japanese female voice with a natural pace
+multi_female_freetalkreni_v3_uranus_bigtts	Hinata	ja	female		soft,relaxed,friendly	conversation	A gentle, easygoing Japanese female voice with a friendly conversational tone
+multi_female_livemaika_v3_uranus_bigtts	Mei	ja	female		energetic,bright,expressive		An energetic Japanese female voice with a bright, outgoing, and expressive delivery
+multi_female_livereni_v3_uranus_bigtts	Nanami	ja	female		bright,clear	ads	A bright, crisp Japanese female voice with a persuasive delivery, ideal for product recommendations
+multi_female_liveryanyutarooka_v3_uranus_bigtts	Tomomi	ja	female	young	energetic		A sweet, lively Japanese teenage female voice with an engaging performance style
+multi_female_newserikoh_v3_uranus_bigtts	Yuko	ja	female		bright,calm	news,narration	A bright Japanese female news voice with a steady narration style
+multi_female_newsmack_v3_uranus_bigtts	Reiko	ja	female			news	A poised Japanese female news voice with a trustworthy delivery
+multi_female_newsreni_v3_uranus_bigtts	Miharu	ja	female		confident,professional	news	A confident, polished Japanese female news voice with a well-paced delivery
+multi_female_shirou_v3_uranus_bigtts	Shirou	ja	female	young	energetic	character	An energetic, candid young female voice with a distinctive anime and game performance style
+multi_female_minimi_v3_uranus_bigtts	Minimi	ja	female		energetic,bright,expressive		An energetic female voice with a bright, outgoing, and expressive delivery
+multi_male_bv524_v3_uranus_bigtts	Ken	ja	male		clear,professional,calm	narration,news	A crisp, professional Japanese male narrator with a calm, restrained broadcasting style
+multi_female_bv523_v3_uranus_bigtts	Lily	ja	female	young	energetic,playful		An innocent little girl's voice with a lively, playful delivery
+multi_female_bv522_v3_uranus_bigtts	Hana	ja	female		confident,professional,calm,neutral	news	A confident, professional female voice with a standard Japanese broadcasting style and a calm, objective delivery
+multi_female_bv521_v3_uranus_bigtts	Aoi	ja	female	young	energetic		A sweet, lively young Japanese female voice with an engaging performance style
+multi_female_bv520_v3_uranus_bigtts	Poppy	ja	female		energetic	character,ads	An energetic female voice with a passionate anime and advertising performance style
+multi_female_bv024_v3_uranus_bigtts	Bonnie	ja	female	young	soft,friendly,relaxed		A gentle female college student's voice with a friendly, easygoing delivery
+multi_female_eduayum_v3_uranus_bigtts	Ayumi	ja	female		clear	teaching	A patient Japanese female instructor with a clear, structured explanatory style
+multi_female_audiobooknanrii_v3_uranus_bigtts	Nanri	ja	female		expressive	narration	An expressive Japanese female voice with an engaging storytelling style
+multi_female_uje_v3_uranus_bigtts	Jiwoo	ko	female		expressive	narration	An expressive Korean female voice with dramatic range, ideal for emotionally intense romance
+multi_female_soojeong_v3_uranus_bigtts	Soyeon	ko	female			narration	A Korean female lead voice with subtle emotional depth and powerful peaks, ideal for heartbreaking romance
+multi_female_sona_v3_uranus_bigtts	Eunji	ko	female		expressive	narration	An expressive Korean female lead voice with strong dramatic presence, ideal for romance
+multi_female_son_v3_uranus_bigtts	Minji	ko	female		friendly	support	A friendly Korean female customer service voice with a patient, attentive delivery
+multi_male_shane_v3_uranus_bigtts	Shane	ko	male	adult	calm	narration	A composed, refined middle-aged male voice with a highly persuasive delivery
+multi_male_sangheec_v3_uranus_bigtts	Hyunwoo	ko	male		professional	support	A patient, attentive Korean male customer service voice with a professional delivery
+multi_male_sanghee_v3_uranus_bigtts	Jaeho	ko	male		expressive	narration,character	An expressive Korean male voice with convincing character portrayal, ideal for action-packed stories
+multi_male_m03_v3_uranus_bigtts	Minho	ko	male		professional,deep,calm	narration	A professional male narrator speaking standard Korean, with a resonant voice and a steady delivery
+multi_female_lim_v3_uranus_bigtts	Lim	ko	female		expressive	narration	An intense Korean female lead voice with emotional depth and strong dramatic presence
+multi_male_kyoung_v3_uranus_bigtts	Kyoung	ko	male		energetic		A chatty Korean male voice with a lively, engaging delivery, ideal for gossip and entertainment
+multi_female_kangyoo_v3_uranus_bigtts	Kangyoo	ko	female		soft	support	A gentle, courteous Korean female customer service voice with an attentive delivery
+multi_male_audiobook503_v3_uranus_bigtts	Seojin	ko	male		deep	narration	A deep, resonant Korean male voice with an evocative storytelling style
+multi_male_cs605_v3_uranus_bigtts	Jinwoo	ko	male	young	calm	support	A composed, polite young Korean male customer service voice with an attentive delivery
+multi_female_bv546_v3_uranus_bigtts	Momo	ko	female		energetic,expressive	character	A candid, lively female voice with an expressive anime and drama performance style
+multi_male_bv545_v3_uranus_bigtts	Jay	ko	male		bright,expressive	conversation	A bright, outgoing male voice with an expressive, natural Korean conversational style
+multi_male_kiminhwan_v3_uranus_bigtts	In-hwan	ko	male		professional	support	A courteous, poised Korean male customer service voice with a professional delivery
+multi_female_csfemale411_v3_uranus_bigtts	Haneul	ko	female		clear	support	A sweet, clear Korean female customer service voice with a fluent, responsive delivery
+multi_female_callcenteraudition_v3_uranus_bigtts	Nari	ko	female		professional	support	A patient, poised Korean female customer service voice with a professional delivery
+multi_female_eduling_v3_uranus_bigtts	Yeonhee	ko	female		soft,friendly	teaching	A gentle, friendly Korean female instructor with a patient, encouraging teaching style
+multi_female_audiobookmiae_v3_uranus_bigtts	Miae	ko	female		bright	narration	A bright, melodic Korean female lead voice with a vivid, evocative delivery
+multi_male_assistantnaim_v3_uranus_bigtts	Amir	ms	male		clear	conversation,support	A quick-witted Malay male assistant voice with a natural, crisp delivery
+multi_female_qis_v3_uranus_bigtts	Qis	ms	female	young	soft,friendly		A sweet, soft young Malay female voice with a friendly, gentle delivery
+multi_male_assistantashim_v3_uranus_bigtts	Haziq	ms	male		clear,professional	conversation,support	A clear, crisp Malay male assistant voice with a professional, sincere delivery
+multi_male_naim_v3_uranus_bigtts	Naim	ms	male	adult	calm		A refined middle-aged male voice with a calm, reserved, and measured delivery
+multi_female_hl243793_v3_uranus_bigtts	Farah	ms	female		calm,friendly		A composed, friendly Malay female voice with a calm, unhurried delivery
+multi_female_hl243650_v3_uranus_bigtts	Nurul	ms	female		warm,friendly	narration	A warm, friendly Malay female voice with an everyday storytelling style
+multi_female_hl243228_v3_uranus_bigtts	Izzah	ms	female		warm,friendly	social	A warm, approachable Malay female voice, ideal for lifestyle vlogs
+multi_female_hl242964_v3_uranus_bigtts	Aisyah	ms	female	young	soft,calm	conversation	A gentle young Malay female voice with a calm, natural conversational delivery
+multi_male_hazeem_v3_uranus_bigtts	Hazeem	ms	male	adult	calm,confident,relaxed		A rich, steady middle-aged Malay male voice with a confident, relaxed delivery
+multi_male_hashim_v3_uranus_bigtts	Hashim	ms	male		friendly,relaxed	narration	A refined Malay male voice with a sincere, friendly, and easygoing delivery
+multi_male_ham_v3_uranus_bigtts	Ham	ms	male	adult	calm,relaxed	conversation	A composed, easygoing middle-aged Malay male voice with a steady, conversational style, ideal for explanations and analysis
+multi_female_audiobooksharon_v3_uranus_bigtts	Syahira	ms	female		warm,expressive	narration	A warm Malay female voice with a balanced, expressive delivery
+multi_male_csnaim_v3_uranus_bigtts	Aiman	ms	male	young	calm	support	A composed, polite young Malay male customer service voice with an attentive delivery
+multi_female_cssuraya_v3_uranus_bigtts	Suraya	ms	female		soft	support	A gentle Malay female customer service voice with a soft pace and a considerate delivery
+multi_male_livenaim_v3_uranus_bigtts	Syafiq	ms	male		bright,energetic	ads	A bright, projecting Malay male presenter with an energetic sales pitch, ideal for product promotion
+multi_female_liveqiselias_v3_uranus_bigtts	Nadia	ms	female		bright,clear	social,ads	A bright, clear Malay female livestream voice with an enthusiastic promotional delivery
+multi_male_amry_v3_uranus_bigtts	Imran	ms	male		deep	narration	A deep, rich Malay male voice with an evocative delivery, ideal for tragic stories
+multi_female_newsqiselias_v3_uranus_bigtts	Wani	ms	female		confident,professional	news	A confident, poised Malay female announcer with a polished, well-paced delivery
+multi_female_audiobookbasira_v3_uranus_bigtts	Asira	ms	female		energetic,expressive	narration	A lively Malay female voice with expressive intonation and an engaging reading style
+multi_female_audiobookshiilla_v3_uranus_bigtts	Shiilla	ms	female			narration	A Malay female voice with a scholarly tone and carefully phrased delivery
+multi_male_audiobookhasrul_v3_uranus_bigtts	Hasrul	ms	male			narration	A Malay male lead voice with an engaging, immersive storytelling style
+multi_female_feiyiban_female501_malay_cellcente_v3_uranus_bigtts	Malay	ms	female		warm,expressive	narration	A warm Malay female storyteller with a balanced, expressive delivery
+multi_male_thanakorn_v3_uranus_bigtts	Chatri	th	male		warm	narration,character	A warm Thai male voice with a nuanced delivery and convincing character portrayal
+multi_female_tess_v3_uranus_bigtts	Tess	th	female		soft,friendly	conversation	A gentle, friendly Thai female voice with a natural, conversational tone
+multi_male_paran_v3_uranus_bigtts	Paran	th	male	young	clear,warm,energetic	narration	A clear, crisp young Thai male voice with a warm, energetic delivery
+multi_male_nopparat_v3_uranus_bigtts	Nopparat	th	male		caring,calm	support	A reassuring Thai male customer service voice with a moderate, steady pace
+multi_male_natcha_v3_uranus_bigtts	Natcha	th	male	adult	warm,friendly		A warm, unassuming Thai male voice with a mature, approachable charm
+multi_female_misa_v3_uranus_bigtts	Misa	th	female		expressive	narration	An expressive Thai female voice with strong dramatic presence, ideal for emotional lead roles
+multi_female_assistantchannap_v3_uranus_bigtts	Pim	th	female		clear,friendly	conversation	A poised, articulate Thai female voice with a polite, friendly delivery
+multi_female_audiobookchannap_v3_uranus_bigtts	Kanya	th	female		relaxed	narration	An engaging Thai female storyteller with a relaxed pace and an appealing tone
+multi_female_elle_v3_uranus_bigtts	Elle	th	female	adult	soft,calm,friendly		A mature, gentle Thai female voice with a calm, friendly delivery
+multi_female_audiobookpraew_v3_uranus_bigtts	Duang	th	female		professional,soft,calm	support	A professional, patient Thai female customer service voice with a gentle, composed delivery
+multi_female_csbusaba_v3_uranus_bigtts	Csbusaba	th	female		professional,confident,clear	support	A professional Thai female customer service voice with a confident, crisp delivery
+multi_female_cake_v3_uranus_bigtts	Cake	th	female	young	bright,energetic	narration	A bright, sweet young Thai female voice with a lively, upbeat delivery
+multi_female_bv568_suprise_v3_uranus_bigtts	Phoebe	th	female	young	energetic,playful	narration	A lively, outgoing young female voice with a playful, teasing charm
+multi_female_bv568_sad_v3_uranus_bigtts	Lydia	th	female		soft,sad	narration	A gentle, wistful female voice with an evocative storytelling tone
+multi_female_bv568_neutral_v3_uranus_bigtts	Mildred	th	female		calm,neutral		A calm, composed female voice with a neutral, impartial delivery
+multi_female_bv568_hate_v3_uranus_bigtts	Valentina	th	female		expressive		An expressive female lead voice with strong dramatic presence and a cinematic delivery
+multi_female_bv568_happy_v3_uranus_bigtts	Zara	th	female		expressive,energetic	character	An expressive female voice with a lively, dramatic delivery, suited to drama and animation
+multi_female_bv568_fear_v3_uranus_bigtts	Iris	th	female	young		narration	An innocent young female voice with a nervous, vulnerable, and sensitive tone
+multi_female_bv568_angry_v3_uranus_bigtts	Valeria	th	female		confident,expressive	teaching	A commanding female lead voice with emotional range and an openly expressive delivery
+multi_male_angpao_v3_uranus_bigtts	Angpao	th	male	adult	calm,friendly,relaxed		A steady, rich middle-aged Thai male voice with a kindly, relaxed delivery
+multi_male_jonathan_palad_v3_uranus_bigtts	Jonathan	fil	male	young	expressive	narration	An expressive young Filipino male voice with a passionate, engaging delivery
+multi_female_hervie_v3_uranus_bigtts	Hervie	fil	female		professional,confident	narration,news	A professional, confident female entertainment news presenter with an engaging delivery
+multi_male_ed_v3_uranus_bigtts	Ed	fil	male	adult	friendly,relaxed		A friendly, easygoing middle-aged male voice with a relaxed, down-to-earth delivery
+multi_female_csjeamafely_v3_uranus_bigtts	Jeamafely	fil	female		clear	support	A sweet, clear Filipino female customer service voice with a fluent, responsive delivery
+multi_female_annika_v3_uranus_bigtts	Annika	fil	female		friendly,soft	conversation	A friendly female voice with a gentle tone and a natural conversational style
+multi_male_wumg_v3_uranus_bigtts	Wumg	vi	male				A modest, patient male voice with a careful, precise delivery
+multi_female_wu_v3_uranus_bigtts	Wu	vi	female		calm		An outgoing, candid female voice with a composed, rational delivery
+multi_female_ruan_v3_uranus_bigtts	Ruan	vi	female		clear		A poised, dignified female voice with a clear, measured delivery
+multi_male_phuong_v3_uranus_bigtts	Phuong	vi	male		calm		A seasoned Vietnamese male presenter with a calm, steady delivery
+multi_female_partner_v3_uranus_bigtts	Partner	vi	female	young	expressive		An expressive young female voice full of passion and youthful energy
+multi_female_linh_v3_uranus_bigtts	Linh	vi	female		energetic,clear		A candid, energetic female voice with a crisp, straightforward delivery
+multi_female_ling_v3_uranus_bigtts	Ling	vi	female		soft,warm		A gentle, warm female voice with a thoughtful, dependable tone
+multi_male_khanh_v3_uranus_bigtts	Khanh	vi	male		clear,calm		A seasoned Vietnamese male presenter with clear articulation and a steady pace
+multi_female_hong_v3_uranus_bigtts	Hong	vi	female		expressive		A candid female voice with a Vietnamese accent and an openly expressive delivery
+multi_male_san_v3_uranus_bigtts	Duc	vi	male		expressive	narration	An emotionally expressive Vietnamese male lead voice with powerful dramatic intensity, ideal for historical drama
+multi_male_ducdung_v3_uranus_bigtts	Khoa	vi	male		calm	support	A steady Vietnamese male customer service voice with a measured, tactful delivery
+multi_female_2002083_v3_uranus_bigtts	Sana	ur-PK	female	young	warm,energetic,friendly	conversation	A warm, lively young Urdu female voice with an energetic, approachable charm
+multi_male_yilmaz_v3_uranus_bigtts	Yilmaz	tr	male		calm,professional	news	A composed, dignified Turkish male presenter with a polished broadcasting style
+multi_female_2001057_v3_uranus_bigtts	Ananya	te-IN	female	adult	calm,relaxed,warm	conversation	A composed, relaxed Telugu female voice with a mature, understanding warmth
+multi_female_1000233_v3_uranus_bigtts	Kiran	te-IN	female		soft,friendly,calm,caring	conversation	A gentle, friendly Telugu female voice with a calm, reassuring delivery
+multi_female_2002190_v3_uranus_bigtts	Aditi	mr-IN	female	adult	raspy,warm	conversation	A mature, husky Marathi female voice with a warm, understanding tone, ideal for companionship
+multi_female_2001522_v3_uranus_bigtts	Hetal	gu-IN	female		raspy,deep	conversation	A languid, smoky Gujarati female voice with a resonant, alluring tone
+multi_female_1000953_v3_uranus_bigtts	Meera	gu-IN	female		calm	conversation	A seasoned Gujarati female voice with a composed, measured, and understanding delivery
+multi_male_sven_v3_uranus_bigtts	Sven	de	male		deep,raspy		A deep, resonant male voice with a slightly husky tone
+multi_female_audiobooksammy_v3_uranus_bigtts	Sammy	de	female		bright	narration	A bright, melodic German female storyteller with a vivid, evocative delivery
+multi_female_bv081_v3_uranus_bigtts	Stella	de	female	young	neutral,calm,professional	teaching	A young female voice that is objective, composed, and professional
+multi_female_eduannie_v3_uranus_bigtts	Anke	de	female		soft,calm	teaching	A gentle German female instructor with a calm, thorough explanatory style
+multi_female_emosammy_v3_uranus_bigtts	Ingrid	de	female		soft,caring	conversation	A gentle, caring German female voice with an understanding tone, ideal for companionship
+multi_female_annie_v3_uranus_bigtts	Annie	de	female		soft,clear	teaching	A gentle German female instructor with a clear, concise teaching style
+multi_female_audiobookjessica_v3_uranus_bigtts	Jessica	de	female		bright,confident	narration	A bright, confident German female voice with a poised, outgoing delivery
+multi_male_salvador_v3_uranus_bigtts	Alvaro	es-ES	male		calm,professional	narration	A calm, restrained male narrator with a professional European Spanish delivery
+multi_female_romina_v3_uranus_bigtts	Romina	es-ES	female	young	warm,bright,friendly,energetic		A warm, bright young Spanish female voice with a friendly, energetic delivery
+multi_male_osch_v3_uranus_bigtts	Nico	es-ES	male		relaxed	conversation	A relaxed European Spanish male voice with an easy conversational style, like chatting with an old friend
+multi_male_adange_v3_uranus_bigtts	Mateo	es-ES	male		bright	ads	A bright, projecting Spanish male voice with an enthusiastic sales pitch, ideal for product promotion
+multi_male_adjuancar_v3_uranus_bigtts	Javier	es-ES	male		energetic	ads	A lively, powerful European Spanish male voice with an engaging delivery, ideal for advertising
+multi_male_adsalvad_v3_uranus_bigtts	Rafa	es-ES	male		calm	ads	A steady European Spanish male voice with a persuasive delivery, ideal for advertising
+multi_female_monica_v3_uranus_bigtts	Lucia	es-ES	female		expressive	narration	An emotionally expressive European Spanish female lead voice with powerful dramatic intensity
+multi_male_mariano_v3_uranus_bigtts	Mariano	es-ES	male	young	soft,deep,relaxed		A gentle, resonant young Spanish male voice with a relaxed, natural delivery
+multi_female_assistantmonica_v3_uranus_bigtts	Paula	es-ES	female		soft	conversation,support	A European Spanish female assistant voice with a gentle, attentive delivery
+multi_female_ht_mx_f6_v3_uranus_bigtts	Marisol	es-ES	female		energetic,friendly		A lively, enthusiastic female voice with a friendly tone and European Spanish pronunciation
+multi_male_guillem_v3_uranus_bigtts	Guillem	es-ES	male		relaxed,bright,friendly	narration	An easygoing, cheerful male voice with a relaxed, natural, and friendly delivery
+multi_male_francisc_v3_uranus_bigtts	Francisc	es-ES	male	adult	deep,calm,confident	narration	A deep, rich middle-aged Spanish male voice with a composed, authoritative delivery
+multi_male_audiobookfranciscoalfaro_v3_uranus_bigtts	Emilio	es-ES	male		expressive	narration	A rich European Spanish male voice with a balanced, expressive delivery
+multi_male_audiobooksalvad_v3_uranus_bigtts	Andres	es-ES	male			narration	A European Spanish male voice with an engaging, immersive storytelling style
+multi_male_dani_v3_uranus_bigtts	Dani	es-ES	male		warm	narration	A warm, chatty male voice with European Spanish pronunciation and a fluent, charismatic storytelling style
+multi_male_cssalvad_v3_uranus_bigtts	Tomas	es-ES	male		calm	support	A steady European Spanish male customer service voice with a measured, tactful delivery
+multi_female_bv084_v3_uranus_bigtts	Gracie	es-ES	female		clear,calm	narration	A rational, crisp female voice with a composed tone and a clear, structured narration style
+multi_male_freetalkfrancis_v3_uranus_bigtts	Pablo	es-ES	male		relaxed	conversation	An easygoing European Spanish male voice with a witty, relaxed conversational style
+multi_male_narrationsalvad_v3_uranus_bigtts	Ignacio	es-ES	male	adult	calm		A refined middle-aged Spanish male voice with a calm, reserved delivery and a full, rich tone
+multi_male_angel_v3_uranus_bigtts	Angel	es-ES	male	adult	calm,deep	narration	A steady, resonant middle-aged Spanish male voice with a composed, measured delivery
+multi_female_assistantkalacarela_v3_uranus_bigtts	Carmen	es-ES	female			conversation,support	A European Spanish female assistant voice with a brisk pace and an attentive, considerate delivery
+multi_female_es_edunoemiprado_v3_uranus_bigtts	Beatriz	es-ES	female		soft,calm	teaching	A gentle European Spanish female instructor with a calm, thorough explanatory style
+multi_male_audiobookangel_v3_uranus_bigtts	Gabriel	es-ES	male		deep	narration	A deep, resonant European Spanish male lead voice with an evocative storytelling style
+multi_female_audiobookkalacarela_v3_uranus_bigtts	Rocio	es-ES	female		expressive	narration	An expressive European Spanish female voice with an engaging storytelling style
+multi_female_livenoemiprado_v3_uranus_bigtts	Pilar	es-ES	female		energetic	ads	An energetic European Spanish female presenter with a persuasive delivery, ideal for product promotion
+multi_male_usseau_v3_uranus_bigtts	Usseau	fr	male		calm,deep		A reserved, composed male voice with a deep tone and a slow, calm delivery
+multi_male_tris_v3_uranus_bigtts	Mathieu	fr	male		expressive	narration	An expressive French male voice with an immersive delivery, ideal for tragic stories
+multi_female_segolene_v3_uranus_bigtts	Elodie	fr	female		clear,professional	narration	A French female narrator with clear articulation and a polished pace
+multi_male_nicolas_v3_uranus_bigtts	Antoine	fr	male		professional	news	A seasoned French male presenter with a poised tone and a polished news delivery
+multi_male_audiobookadeline_v3_uranus_bigtts	Julien	fr	male		expressive	narration	A rich French male voice with a balanced, expressive delivery
+multi_male_fr_m29_v3_uranus_bigtts	Maurice	fr	male	adult	confident,professional	narration	A mature French male voice with a rich tone and a confident, professional narration style
+multi_female_fr_f47_v3_uranus_bigtts	Camille	fr	female		clear,professional,calm,neutral	teaching,narration	A crisp, professional female voice with fluent French pronunciation and a calm, objective narration style
+multi_female_fr_bv078_v3_uranus_bigtts	Simone	fr	female	adult	professional,calm,neutral		A mature, professional female voice with standard French pronunciation and a calm, objective delivery
+multi_male_fr_audiobookchristo_v3_uranus_bigtts	Laurent	fr	male	adult		narration	A mature French male voice with an immersive storytelling style
+multi_male_christophe_v3_uranus_bigtts	Remi	fr	male		calm	narration,social	A calm, familiar French male voice, ideal for everyday stories and lifestyle vlogs
+multi_male_newschrist_v3_uranus_bigtts	Cedric	fr	male		clear,professional	news	A French male news voice with clear articulation and a polished broadcasting style
+multi_male_luca_v3_uranus_bigtts	Luca	it	male	adult	deep,calm	narration	A mature, resonant middle-aged Italian male voice with a composed, refined tone
+multi_male_audiobook103_v3_uranus_bigtts	Matteo	it	male		expressive	narration	A rich Italian male voice with a balanced, expressive delivery
+multi_male_enzo_v3_uranus_bigtts	Enzo	it	male		calm,confident		A composed male voice with an assured, independent, and unruffled tone
+multi_male_enzoaudiobook_v3_uranus_bigtts	Lorenzo	it	male		expressive	narration	An expressive Italian male voice with dramatic range, ideal for tragic and heroic stories
+multi_female_sophie_v3_uranus_bigtts	Ksenia	ru	female	young	energetic,friendly	conversation	A lively young female voice with a Russian accent and a friendly, conversational delivery
+multi_male_vlad_v3_uranus_bigtts	Silas	ru	male		soft		A soft-spoken male voice with a quiet, gentle, and reserved delivery
+multi_male_pavel_v3_uranus_bigtts	Pavel	ru	male	adult		narration	A middle-aged male voice with an easy, natural storytelling style
+multi_male_m11_v3_uranus_bigtts	Dmitri	ru	male			narration	An intense Russian male lead voice with emotional depth, ideal for heartbreaking drama
+multi_female_irinae_v3_uranus_bigtts	Irinae	ru	female		expressive	narration	A passionate Russian female voice with an outgoing, expressive delivery
+multi_female_audiobookolen_v3_uranus_bigtts	Oksana	ru	female		bright	narration	A bright, melodic Russian female storyteller with a vivid, evocative delivery
+multi_male_audiobooktamerl_v3_uranus_bigtts	Yuri	ru	male		professional	narration	An engaging Russian male voice with a polished pace and an appealing tone
+multi_female_cs902_v3_uranus_bigtts	Alina	ru	female		professional	support	A patient, poised Russian female customer service voice with a professional delivery
+multi_female_csirina_v3_uranus_bigtts	Irina	ru	female		friendly	support	A friendly, patient Russian female customer service voice with a smile in her tone
+multi_male_ben_v3_uranus_bigtts	Ben	ru	male		calm	narration	A steady Russian male voice with a sincere, heartfelt delivery
+multi_male_cstamer_v3_uranus_bigtts	Tamer	ru	male		calm,professional	support	A composed, professional Russian male customer service voice with a measured, tactful delivery
+multi_female_liveolena_v3_uranus_bigtts	Svetlana	ru	female			ads	An enthusiastic Russian female voice with a persuasive delivery, ideal for product promotion
+multi_female_af07_v3_uranus_bigtts	Amelia	ru	female		soft,friendly,caring	narration	A gentle, friendly female voice with an empathetic, poised delivery
+multi_male_newstamer_v3_uranus_bigtts	Grigori	ru	male		calm	news,narration	A rich Russian male announcer with a steady narration style
+multi_male_vadim_v3_uranus_bigtts	Vadim	ru	male		calm	support	A steady Russian male customer service voice with a measured, tactful delivery
+multi_female_emoserafima_v3_uranus_bigtts	Vera	ru	female		warm,soft,caring	conversation	A warm, soft-spoken Russian female voice with a reassuring tone, ideal for companionship
+multi_male_audiobookmale602_v3_uranus_bigtts	Anton	ru	male			narration	A rich Russian male lead voice with a vivid, evocative delivery
+multi_female_3012214_v3_uranus_bigtts	Amani	sw-KE	female		warm,caring	conversation	A warm, soothing Swahili female voice with a dependable, reassuring tone
+multi_female_2003758_v3_uranus_bigtts	Zuri	sw-KE	female		relaxed,warm	conversation	A relaxed Swahili female voice with a warm, understanding tone
+multi_female_1000733_v3_uranus_bigtts	Neema	sw-KE	female		soft,calm,caring	conversation	A gentle Swahili female voice with a calm pace and a soothing conversational delivery
+multi_female_1000137_v3_uranus_bigtts	Zawadi	sw-KE	female		bright,energetic,clear,friendly	conversation	A bright, lively Swahili female voice with a clear, friendly tone
+multi_male_migu_v3_uranus_bigtts	Migu	es-MX	male	adult	deep,soft,relaxed	narration	A deep, rich middle-aged Mexican male voice with a gentle, relaxed delivery
+multi_male_marcelo_v3_uranus_bigtts	Marcelo	es-MX	male	young	warm,calm,confident		A warm, refined young male voice with a composed, confident tone
+multi_female_leslie_v3_uranus_bigtts	Leslie	es-MX	female	young	soft,friendly,relaxed		A gentle, friendly young female voice with a relaxed, natural pace
+multi_male_ht_mx_m012_v3_uranus_bigtts	Derek	es-MX	male		neutral,calm,professional	teaching,narration	An objective, restrained male voice with a composed, professional narration style
+multi_female_gomez_v3_uranus_bigtts	Gomez	es-MX	female		soft,clear	support	A gentle, polite Mexican Spanish female customer service voice with a crisp, attentive delivery
+multi_male_felipe_v3_uranus_bigtts	Felipe	es-MX	male				An enthusiastic, quick-witted male voice with an engaging delivery that builds suspense
+multi_female_audiobooktania_v3_uranus_bigtts	Renata	es-MX	female		bright	narration	A bright, melodic Mexican Spanish female voice with a vivid, evocative delivery
+multi_female_bv166narrator_v3_uranus_bigtts	Freya	es-MX	female	young	expressive,energetic	narration	A distinctive, expressive young female voice with a lively narrative storytelling style
+multi_female_bv166emotion_v3_uranus_bigtts	Rosa	es-MX	female		expressive		An emotionally intense female voice with an expressive delivery and strong dramatic presence
+multi_female_bv166dialogue_v3_uranus_bigtts	Lucy	es-MX	female		playful,bright,energetic,expressive		A playful, cheerful female voice with a lively, charming, and expressive delivery
+multi_male_bv165narrator_v3_uranus_bigtts	Marcos	es-MX	male	adult	professional,deep,calm	narration	A mature, professional male voice with a deep, resonant tone and a steady delivery
+multi_male_bv165dialogue_v3_uranus_bigtts	Diego	es-MX	male		deep,expressive	narration,conversation	A charismatic, resonant male voice with an expressive Spanish film and drama dialogue style
+multi_female_bv065_v3_uranus_bigtts	Irene	es-MX	female		calm,neutral,clear	teaching	A calm, objective female voice with a crisp, well-organized delivery
+multi_female_cstania_v3_uranus_bigtts	Cstania	es-MX	female		soft	support	A gentle, courteous Mexican Spanish female customer service voice with an attentive delivery
+multi_male_leon_v3_uranus_bigtts	Leon	es-MX	male		calm	ads	A steady Mexican Spanish male voice with a persuasive delivery, ideal for advertising
+multi_female_assistantnoemiprado_v3_uranus_bigtts	Mariana	es-MX	female		clear	conversation,support	A Mexican Spanish female assistant voice with a crisp, efficient delivery
+multi_male_csmale301_v3_uranus_bigtts	Gustavo	es-MX	male		friendly	support	A friendly Mexican Spanish male customer service voice with a natural, efficient delivery
+multi_male_cs37_v3_uranus_bigtts	Cesar	es-MX	male		calm	support	A composed, polite Mexican Spanish male customer service voice with an attentive delivery
+multi_male_cs1264_v3_uranus_bigtts	Joaquin	es-MX	male		soft	support	A gentle Mexican Spanish male customer service voice with a fluent, responsive delivery
+multi_female_educationalinstitution4_v3_uranus_bigtts	Itzel	es-MX	female		soft,warm,caring	teaching	A gentle Mexican Spanish female instructor with a warm, reassuring teaching style
+multi_female_edunoemiprado_v3_uranus_bigtts	Rosario	es-MX	female		soft	teaching	A gentle Mexican Spanish female instructor with a careful, structured explanatory style
+multi_male_audiobooksamuel_v3_uranus_bigtts	Samuel	es-MX	male	adult	expressive	narration	An emotionally intense middle-aged male voice with an exaggerated, theatrical delivery
+multi_female_audiobookkaren_v3_uranus_bigtts	Karen	es-MX	female		calm,soft,warm	narration	A steady Mexican Spanish female voice with a gentle, warm tone
+multi_female_audiobookkimberly_v3_uranus_bigtts	Kimberly	es-MX	female			narration	A Mexican Spanish female lead voice with a scholarly tone and carefully phrased delivery
+multi_female_audiobookmary_v3_uranus_bigtts	Mary	es-MX	female		warm,expressive	narration	A warm Mexican Spanish female voice with a balanced, expressive delivery
+multi_female_audiobooknancy_v3_uranus_bigtts	Nancy	es-MX	female		soft	narration	A soft, nuanced Mexican Spanish female voice with an immersive delivery
+multi_male_rael_v3_uranus_bigtts	Rael	pt-BR	male	young	energetic,bright	teaching	A fresh, energetic young male voice with a sunny tone, fluent in Brazilian Portuguese
+multi_male_martins_v3_uranus_bigtts	Toby	pt-BR	male	young	bright,energetic		A sunny, cheerful young male voice full of lively energy
+multi_female_maria_v3_uranus_bigtts	Camila	pt-BR	female				A poised, dignified Brazilian Portuguese female presenter with a trustworthy tone
+multi_female_mari_v3_uranus_bigtts	Mari	pt-BR	female		bright,confident	teaching,conversation	A bright, confident female voice with an outgoing, conversational delivery
+multi_male_bv531_v3_uranus_bigtts	Arthur	pt-BR	male	adult	neutral,calm		An objective, rational middle-aged male voice with a composed, dependable tone
+multi_female_bv530_v3_uranus_bigtts	Sofia	pt-BR	female	young	soft,friendly,energetic		A gentle, friendly young female voice with a lively, natural delivery in Brazilian Portuguese
+multi_female_bv173narrator_v3_uranus_bigtts	Emma	pt-BR	female		clear,professional,calm,confident	narration	A crisp, professional female narrator with a calm, rational, and confident delivery
+multi_female_bv173emotion_v3_uranus_bigtts	Lola	pt-BR	female		expressive		A passionate female performer with an expressive delivery and strong theatrical presence
+multi_female_bv173dialogue_v3_uranus_bigtts	Elena	pt-BR	female	adult			An elegant, mature female lead voice with emotional nuance and a captivating charm
+multi_female_bv173_v3_uranus_bigtts	Diana	pt-BR	female		calm,professional,clear	narration	A composed, professional female narrator with a clear, sharp delivery
+multi_male_bv172narrator_v3_uranus_bigtts	Miles	pt-BR	male		calm,professional	narration	A calm, rational male narrator with a precise, professional delivery
+multi_male_bv172emotion_v3_uranus_bigtts	Vincent	pt-BR	male	adult	expressive	teaching	An emotionally intense middle-aged male voice with an exaggerated, theatrical delivery
+multi_male_bv172dialogue_v3_uranus_bigtts	Walter	pt-BR	male	adult	raspy,serious	conversation	A rich, husky middle-aged male voice with a serious, cinematic dialogue style
+multi_male_bv172_v3_uranus_bigtts	Sam	pt-BR	male	young	deep,raspy	conversation	A two-person dialogue pairing a young male voice with a deep, husky middle-aged voice, contrasting fast and slow delivery
+multi_female_ana_v3_uranus_bigtts	Ana	pt-BR	female		relaxed,playful		A Brazilian Portuguese female entertainment presenter with a relaxed, gossipy, and mischievous delivery
+multi_female_mich_v3_uranus_bigtts	Bruna	pt-BR	female		soft	support	A gentle Brazilian Portuguese female customer service voice with a soft pace and a considerate delivery
+multi_male_audiobookbrazilianportuguesemalevoice_v3_uranus_bigtts	Thiago	pt-BR	male			narration	A Brazilian Portuguese male storyteller with a scholarly tone and carefully phrased delivery
+multi_female_2000179_v3_uranus_bigtts	Malena	es-AR	female	adult	calm,friendly	conversation	A mature, intelligent Argentine Spanish female voice with a calm, friendly tone
+multi_male_youssef_v3_uranus_bigtts	Youssef	ar	male	adult	calm	conversation	A mature male voice with a calm, unhurried conversational style
+multi_female_rmya_v3_uranus_bigtts	Rmya	ar	female		clear	news	A poised, intelligent Arabic female news presenter with a clear, structured delivery
+multi_female_fatma_v3_uranus_bigtts	Fatma	ar	female	young	soft		A gentle young female voice with a heartfelt tone and a soft, intimate monologue style
+multi_female_dina_v3_uranus_bigtts	Dina	ar-EG	female		energetic		A lively, enthusiastic Egyptian female voice with an authentic local charm
+multi_male_emohamoo_v3_uranus_bigtts	Karim	ar	male		warm,soft,caring	conversation	A warm Arabic male voice with a gentle, reassuring delivery
+multi_female_cs612_v3_uranus_bigtts	Yasmin	ar	female		friendly	support	A friendly, patient Arabic female customer service voice with a smile in her tone
+multi_female_csrihab_v3_uranus_bigtts	Rania	ar	female		soft,clear	support	A gentle, polite Arabic female customer service voice with a crisp, responsive delivery
+owen_en	Owen	en-US	male		expressive	narration,character	An expressive American English male lead voice with precise character portrayal, ideal for action-packed stories
+mason_en	Mason	en-US	male		bright	ads	A bright, projecting American English male voice with an enthusiastic delivery, ideal for product promotion
+dylan_en	Dylan	en-US	male	adult	expressive	narration	A witty, mature male voice with an American accent and a vivid, expressive storytelling style
+kayla_en	Kayla	en-US	female	young	expressive	character	An enthusiastic female college student's voice with an American accent and an outgoing, expressive delivery
+megan_en	Megan	en-US	female		soft	support	A gentle, engaging female voice with an American accent, ideal for sharing interesting facts
+valentino_en	Valentino	en-US	male		bright		A sunny, cheerful male voice with an enthusiastic, engaging delivery
+skye_en	Skye	en-US	female				A thoughtful female voice with an earnest, heartfelt delivery
+simba_en	Simba	en-US	male	young	bright,raspy,expressive		A bright, slightly husky young American male voice with strong dramatic expressiveness
+sharron_en	Sharron	en-US	female		soft,raspy,relaxed		A soft, slightly husky female voice with a relaxed, leisurely, and refined delivery
+ryan_en	Ryan	en-US	male	young	deep,calm,confident	narration	A deep, resonant young American male voice with a composed, confident delivery
+blair_en	Blair	en-US	female	young	clear,soft,relaxed		A clear young American female voice with a gentle, relaxed delivery
+sunny_en	Sunny	en-US	female	young	clear,energetic,expressive	teaching	A crisp, lively young American female voice with an enthusiastic, expressive delivery
+myra_en	Myra	en-US	female	young	energetic	teaching,narration	A sweet, lively teenage female voice with a captivating storytelling style
+rory_en	Rory	en-US	male	young	energetic,expressive		An energetic male college student's voice with a lively, expressive delivery
+marcus_en	Marcus	en-US	male	adult	deep	narration	A rich, deep American male voice with a mature, engaging storytelling style
+elliot_en	Elliot	en-US	male			conversation,support	An American English male assistant voice with a brisk, efficient delivery
+stokie_en	Stokie	en	female		soft,friendly,caring		A sweet, gentle female voice with a friendly, sensitive, and reassuring tone
+nora_en	Nora	en-US	female		clear,professional	ads	A light, clear American English female voice with a polished delivery, ideal for brand advertising
+clark_en	Clark	en-US	male	adult	confident,calm,professional	narration	A mature, confident male voice with an American accent and a steady, powerful professional narration style
+tom_en	Tom	en-US	male		deep	narration	A deep, reserved uncle whose reciting style is full of narrative feeling
+tim_en	Tim	en-US	male	young	warm,clear,soft,caring		A warm, clear young male voice with a refined, gentle, and reassuring delivery
+scarlet_en	Scarlet	en-US	female		soft,warm	support	A gentle, affectionate female voice with a hopeful, heartfelt tone
+sarah_en	Sarah	en-US	female	young	soft,bright	support	A young American female voice with a soft, bright tone
+russell_en	Russell	en	male		warm,bright,friendly		A warm, bright American male voice with an affectionate, friendly delivery
+ronald_en	Ronald	en	male		deep	narration	A deep, rich British male voice with a dignified, gentlemanly tone
+rachel_en	Rachel	en-US	female	young	clear,bright,expressive		A clear, bright young female voice with an outgoing delivery and strong dramatic presence
+elaine_en	Elaine	en-US	female		soft,warm	narration	A gentle, soft female voice with an affectionate storytelling style, ideal for life's small joys
+gavin_en	Gavin	en-US	male		clear,energetic	ads	A crisp American English male voice with a lively pace, ideal for advertising
+colin_en	Colin	en-US	male			ads	A rich American English male voice with an evocative delivery, ideal for advertising
+natasha_en	Natasha	en-US	female		clear,energetic,soft,friendly	conversation	A clear, lively female voice with a gentle, friendly conversational style
+michael_kevin_en	Michael Kevin	en-US	male		professional,soft,bright	narration	A professional male narrator with a gentle, bright tone and a highly persuasive delivery
+chip_en	Chip	en-US	male		high,energetic	character	A high-pitched, lively cartoon male voice with an exaggerated, comical delivery
+hank_en	Hank	en-US	male		calm,deep,relaxed		A steady, resonant male voice with a relaxed, easygoing delivery
+mel_en	Mel	en-US	female		energetic,expressive	teaching,conversation	A lively American female voice with expressive intonation and a vivid dialogue style
+ivy_en	Ivy	en-US	female		soft,warm,caring	support	A gentle, soft female voice with a warm, natural tone that is soothing to the ear
+lynn_en	Lynn	en-US	female	young	soft,raspy	character	An American young female voice, soft, slow and slightly husky
+knightley_en	Knightley	en	male	adult	deep,calm,confident	narration	A deep, resonant middle-aged American male voice with a composed, confident tone
+kevin_en	Kevin	en-US	male		warm,deep,energetic	teaching	A warm, resonant American male voice with a lively, fluent delivery
+kate_en	Kate	en-US	female		friendly,relaxed	conversation	A friendly, easygoing American English female voice with a natural conversational pace
+josiah_en	Josiah	en-US	male		deep,calm	teaching	A deep, resonant male voice with a composed, dignified delivery, ideal for business content
+josh_en	Josh	en-US	male	young	clear,bright,energetic,relaxed		A clear young male voice with a cheerful, energetic, and easygoing delivery
+joker_en	Joker	en-US	male		warm,deep,relaxed,calm		A warm, resonant American male voice with a relaxed, unhurried pace
+joanne_en	Joanne	en-US	female	young	clear,energetic	conversation	A crisp, lively young American female voice with a light, natural conversational delivery
+jimmy_en	Jimmy	en-US	male	young	bright,energetic	narration	A sunny young male voice with a lively, engaging storytelling style
+blaze_en	Blaze	en-US	male		energetic		An immersive male performance voice with an impassioned, high-energy delivery
+jenny_en	Jenny	en-US	female		bright,friendly		A cheerful female voice with a smiling tone and a friendly, chatty delivery
+jane_en	Jane	en-US	female	young	energetic,expressive		An energetic teenage female voice with a lively, openly expressive delivery
+jamie_en	Jamie	en-US	male		bright,energetic		A bright male voice with a candid, sincere tone and a witty, energetic delivery
+jama_en	Jama	en-US	male		expressive	narration	An intense American English male voice with strong dramatic presence, ideal for triumphant, fast-paced fiction
+wesley_en	Wesley	en-US	male			ads	A rich American English male voice with an evocative delivery, ideal for brand advertising
+hayley_en	Hayley	en-US	female		energetic,expressive	teaching,narration	A lively female voice with strong emotional range and an expressive storytelling style
+beau_en	Beau	en-US	male	adult	relaxed,confident		A mature male voice with a relaxed, confident, and effortless delivery
+gollum_en	Gollum	en-US	male			character	An exaggerated, comical male voice, ideal for distinctive, entertaining characters
+godfather_en	Godfather	en-US	male	adult		narration	A mature male voice with a sincere, heartfelt storytelling style
+theo_en	Theo	en-US	male		expressive	ads	An expressive American English male voice with versatile delivery, ideal for brand advertising
+levi_en	Levi	en-US	male			narration	An American English male voice with a scholarly tone and carefully phrased delivery
+desmond_en	Desmond	en-US	male				A versatile American English male voice actor with a wide range of vocal textures
+felix_en	Felix	en-US	male		bright,energetic		A cheerful male voice with a lively delivery and an engaging emotional range
+holly_en	Holly	en-US	female		bright,energetic	teaching	A bright, energetic female presenter with an enthusiastic, distinctive delivery
+alfred_en	Alfred	en	male	old	deep,clear,calm		A deep, rich older male voice with clear articulation and a composed delivery
+jasper_en	Jasper	en-US	male	young	expressive		A passionate young male voice with a powerful tone and exaggerated, expressive intonation
+harrison_en	Harrison	en-US	male		calm,confident,professional		A composed, authoritative male voice with a precise, professional delivery
+lisa_en	Lisa	en-US	female		relaxed	conversation	A relaxed American English female voice with a pleasant, easy delivery
+grace_en	Grace	en-US	female			conversation	An American English female voice with a natural, engaging conversational style
+roman_en	Roman	en-US	male		deep	narration	A deep, resonant American English male voice with an evocative storytelling style
+simon_en	Simon	en-US	male		expressive	narration	A rich American English male lead voice with a balanced, expressive delivery
+dean_en	Dean	en-US	male			narration	An American English male lead voice with an engaging, immersive storytelling style
+peter_en	Peter	en-US	male		expressive,energetic	narration	An expressive American English male voice with lively intonation and emotional range
+grant_en	Grant	en-US	male			narration	A rich American English male lead voice with a vivid, evocative delivery
+spencer_en	Spencer	en-US	male		professional	narration	An engaging male audiobook voice with a polished pace and an appealing tone
+doris_en	Doris	en-US	female		soft	support	A gentle, courteous American English female customer service voice with an attentive delivery
+julian_en	Julian	en-US	male		friendly,relaxed	narration	A refined male voice with a sincere, friendly, and easygoing delivery
+orion_en	Orion	en-US	male		deep,calm,expressive		A deep, textured male voice with an unhurried pace and strong dramatic expressiveness
+david_en	David	en-US	male	adult	deep,calm		A deep, weighty middle-aged male voice with an unhurried pace and natural pauses
+dacey_en	Dacey	en-US	female	young	warm,bright,relaxed		A warm young female voice with a sunny, candid, and easygoing personality
+alfie_en	Alfie	en-GB	male		professional,soft,clear	support	A professional British English male customer service voice with a gentle, patient, and crisp delivery
+callum_en	Callum	en-GB	male		friendly	support	A friendly British English male customer service voice with a natural, efficient delivery
+john_en	John	en-US	male	adult	energetic		A mature male voice with a Southern American accent and a bold, energetic delivery
+bob_en	Bob	en-US	male	adult	deep,raspy,relaxed,calm		A deep, rich, slightly husky male voice with a mature, relaxed, and calm delivery
+leo_en	Leo	en-US	male		expressive		An expressive male voice with exaggerated intonation and a theatrical delivery
+adrian_en	Adrian	en-US	male		calm		A composed, gentlemanly male voice with a rational, restrained delivery
+zoe_en	Zoe	en-US	female	young	bright,energetic	narration	A bright, lively teenage female voice full of energy
+brittney_en	Brittney	en-US	female	adult	soft,warm		A gentle, warm female voice with a mature, intelligent tone
+bill_en	Bill	en-US	male		calm,confident,professional		A composed, assured male voice with a polished, measured delivery
+jones_en	Jones	en-US	male	adult			A witty, mature male voice with a strong rural Southern American accent
+margaret_en	Margaret	en-US	female		soft,warm,calm	narration	A gentle, earnest female voice with a warm, unhurried storytelling style
+charlotte_en	Charlotte	en-US	female		bright,clear,expressive	teaching	A bright, crisp female voice with strong expressive range
+reagan_en	Reagan	en-US	male		clear,relaxed	teaching	An American English male instructor with clear articulation and a relaxed pace
+mpho_en	Mpho	en-US	male		warm,soft	conversation	A warm American English male voice with a gentle, restrained delivery, ideal for companionship
+naomi_en	Naomi	en-US	female		warm,soft,caring	conversation	A warm, soft-spoken American English female voice with an understanding, reassuring tone
+allison_en	Allison	en-US	female	young	energetic,expressive		An enthusiastic female college student's voice with a lively, expressive delivery
+alex_en	Alex	en-US	male		calm,neutral,soft,clear		A calm, objective male voice with a gentle, clear tone
+alberto_en	Alberto	en-US	male		soft,friendly,calm		A gentle, friendly male voice with a low, calm delivery
+rowan_en	Rowan	en-US	male		relaxed		An easygoing, natural male voice with a subtly cool tone
+alice_en	Alice	en-US	female		soft,clear	support	A gentle, polite American English female customer service voice with a crisp, responsive delivery
+shannon_en	Shannon	en-US	female		friendly	support	A friendly American English female customer service voice with a patient, attentive delivery
+daphne_en	Daphne	en-US	female		soft	support	A soft-spoken American English female customer service voice with a patient, attentive delivery
+imogen_en	Imogen	en-US	female		soft	conversation,support	A quick-witted American English female assistant voice with a gentle, natural delivery
+rupert_en	Rupert	en-US	male		clear	teaching	An American English male instructor with a clear, structured teaching style
+nigel_en	Nigel	en-US	male			news	A poised American English male news voice with a trustworthy delivery
+wayne_en	Wayne	en-US	male			narration	An American English male lead voice with a scholarly tone and carefully phrased delivery
+selina_en	Selina	en-US	female		bright,clear	ads	A bright, clear American English female voice with an enthusiastic delivery, ideal for product promotion
+barnaby_en	Barnaby	en-GB	male			narration	A rich British English male lead voice with a vivid, evocative delivery
+tobias_en	Tobias	en-GB	male		professional	narration	An engaging British English male lead voice with a polished pace and an appealing tone
+harriet_en	Harriet	en-GB	female		soft	narration	A soft, nuanced British English female voice with an immersive delivery
+elspeth_en	Elspeth	en-GB	female		expressive	narration	An expressive British English female voice with an engaging storytelling style
+alistair_en	Alistair	en-GB	male		calm	narration	A steady British English male lead voice with a captivating storytelling style
+declan_en	Declan	en-GB	male			narration	A British English male lead voice with a scholarly tone and carefully phrased delivery
+pigsy_zh	Pigsy	zh					
+zhuang_zhou_zh	Zhuang Zhou	zh					
+lin_zhiya_zh	Lin Zhiya	zh	female	adult	calm,clear	teaching	A composed, articulate female voice with a mature, intelligent tone, ideal for educational and workplace content
+tina_zh	Tina	zh	female	young	warm,deep,professional	teaching	A warm, resonant young female instructor with a patient, knowledgeable, and professional delivery
+xiao_xue_zh	Xiao Xue	zh	female		playful	narration	A sweet, patient female storyteller with a playful touch, perfect for children's bedtime stories
+he_xiaoyu_zh	He Xiaoyu	zh	female		calm,friendly		A steady, natural female voice with a friendly tone, suitable for a wide range of uses
+wu_zetian_zh	Wu Zetian	zh	female		confident	character	A commanding female voice with regal authority, ideal for historical drama and political intrigue
+xiao_ya_zh	Xiao Ya	zh	female		soft,caring	conversation	A soft, gentle female voice with a graceful delivery, ideal for comforting conversations
+chen_wen_zh	Chen Wen	zh	male	young	soft,clear,caring	conversation	A gentle young male voice with a clear, modest tone, ideal for comforting conversations
+su_wan_zh	Su Wan	zh	female		soft		A soft, elegant female voice with a gentle delivery and a refined, ladylike charm
+chen_rou_zh	Chen Rou	zh	female		caring,warm		A soothing, warm female voice with a nurturing tone, as reassuring as a caring older relative
+ah_hu_zh	Ah Hu	zh	male	young	bright,warm,energetic,friendly	conversation	A sunny, warm teenage male voice with an energetic, friendly delivery, ideal for everyday conversations
+maomao_zh	Maomao	zh	female	young	soft	character	A soft, sweet girl's voice with a quiet, gentle delivery, ideal for children's content and cute characters
+vivi_xi_zh	Vivi Xi	zh	female		friendly,neutral		A friendly female voice with a neutral tone and an approachable, versatile delivery
+chan_ka_zh	Chan Ka	zh	female		confident,clear	narration	A confident, crisp female voice with a distinctive Hong Kong flavor and classic TV drama narration style
+tuanzi_zh	Tuanzi	zh	female		clear,caring,warm		A clear, soothing female voice with an even pace and warm articulation
+lin_zhixin_zh	Lin Zhixin	zh	female		soft,friendly,caring	support	A gentle, friendly female voice, as caring as a close friend, ideal for companionship and customer service
+yueyue_zh	Yueyue	zh	female		soft,energetic,playful,friendly	character,conversation	A sweet, soft female voice with a lively, playful delivery, ideal for cute characters and friendly conversations
+xiao_yuan_zh	Xiao Yuan	zh	female		bright,professional	support	A bright, sweet female customer service voice with a patient, attentive, and professional delivery
+taozi_zh	Taozi	zh					
+gu_tian_zh	Gu Tian	zh	male	young	bright,clear,expressive		A bright, clear boy's voice with a naturally expressive delivery, ideal for children's content and music
+xiao_tian_zh	Xiao Tian	zh	male	young	clear,warm,bright		A clear, warm young male voice with a bright, sincere, and outgoing personality
+tang_sanzang_zh	Tang Sanzang	zh	male		calm,caring	character	A calm, compassionate male voice with a meditative tone, ideal for historical and spiritual content
+sun_wukong_zh	Sun Wukong	zh	male		energetic		A lively, witty male voice with a proud streak, capturing the classic charm of the Monkey King
+sophie_zh	Sophie	zh	female		warm		A cool, aloof female voice with a subtle warmth beneath its reserved exterior
+shi_lang_zh	Shi Lang	zh	male		deep,confident	character	A deep, commanding male voice with regal authority, ideal for historical drama and political intrigue
+sisi_zh	Sisi	zh	female	young	warm,bright,friendly		A warm, candid young female voice with a sunny, approachable personality
+ye_an_zh	Ye An	zh	male		caring,expressive	narration,conversation	A soothing, emotionally expressive male voice, ideal for intimate late-night conversations
+zi_xin_zh	Zi Xin	zh	male	young	soft,friendly,bright		A fresh, youthful male voice with a gentle, friendly, and cheerful tone
+lin_tong_zh	Lin Tong	zh	female		energetic,friendly,caring,warm	narration,teaching	A lively, friendly female voice with a caring teacher's warmth, ideal for children's stories
+lin_jiaojiao_zh	Lin Jiaojiao	zh	female	young	playful,soft	character	A sweet, playful young female voice with a soft, endearingly coy delivery
+yi_chen_zh	Yi Chen	zh	male	young	deep,soft		A deep, elegant young male voice with a gentle, mature, and refined delivery
+wen_yu_zh	Wen Yu	zh	male		warm,clear	character	A warm, articulate male voice with a modest, scholarly tone, ideal for cultural content
+su_rou_zh	Su Rou	zh	female		soft,warm,caring		A soft, affectionate female voice with a caring, intimate delivery, ideal for companionship and romance
+chen_qing_zh	Chen Qing	zh	female		soft,friendly,caring,warm	support	A gentle, friendly female voice with a comforting, familiar warmth, ideal for customer service and companionship
+lin_qingxin_zh	Lin Qingxin	zh	female		confident,bright,professional		An elegant, confident female voice with a bright, gracious presence and polished professional charm
+nan_da_zh	Nan Da	zh	male	young	clear,bright	narration,conversation	A clear, upbeat young male voice with a college student's energy, ideal for campus stories and everyday conversations
+zizi_zh	Zizi	zh	female	young	clear,soft,caring	conversation	A clear, gentle young female voice with an innocent tone, ideal for comforting conversations
+qing_cang_zh	Qing Cang	zh	male			narration	A powerful, weighty male voice with an imposing presence, ideal for epic fantasy and action
+qiao_ling_zh	Qiao Ling	zh	female	young	energetic,playful	character	A lively, playful teenage female voice with a mischievous charm, ideal for cute characters
+granny_chen_zh	Granny Chen	zh	female	old	caring,friendly,warm		A soothing older female voice with a kindly, seasoned tone, as warm and familiar as a grandmother
+peppa_pig_zh	Peppa Pig	zh	female		energetic,playful		A lively, playful female voice with an innocent, adorable charm
+jane_foster_zh	Jane Foster	zh	female		confident	character	A rich, commanding female voice full of strength, ideal for epic fantasy and action
+meng_bao_zh	Meng Bao	zh	male	young	soft	character	A soft, sweet little boy's voice with a tender, childlike delivery, ideal for children's content and cute characters
+mizai_zh	Mizai	zh	female		calm,warm		A composed, elegant female voice with a warm, understanding tone, ideal for companionship
+meng_ya_zh	Meng Ya	zh	female	young	energetic,playful	character	A sweet, youthful girl's voice with a lively, playful delivery, ideal for children's content and cute characters
+mei_lin_zh	Mei Lin	zh	female	adult	confident		A sultry, alluring female voice with a mature, confident charm
+yun_zhou_zh	Yun Zhou	zh	male	adult	deep		A resonant male voice with a mature, rational, and dependable delivery
+luban_seven_zh	Luban Seven	zh	male	young	playful,energetic	character	A playful, mischievous male voice that captures a game character's lively, childlike charm
+liu_fei_zh	Liu Fei	zh	male		calm,clear		A composed, rational male voice with a clear, logical delivery
+liu_chang_zh	Liu Chang	zh	female	young	warm,bright,relaxed		A warm, cheerful young female voice with a candid, easygoing personality
+lin_xiao_zh	Lin Xiao	zh	female	young	clear,calm	character	A cool, clear young male voice with a composed delivery, ideal for period drama and fantasy
+lin_xiaomei_zh	Lin Xiaomei	zh	female	young	soft,friendly		A soft, gentle young female voice with a reserved, patient, and approachable tone
+lin_xiaojun_zh	Lin Xiaojun	zh	male	young	clear,friendly,bright,caring	character	A clear, friendly young male voice with a cheerful, comforting charm
+lingling_zh	Lingling	zh	female		soft,friendly,caring,warm	character	A gentle, friendly female voice with a caring warmth, ideal for companionship and children's content
+liang_zai_zh	Liang Zai	zh	male	young	bright,energetic	character	A bright, energetic boy's voice with a lively, cheerful delivery, ideal for children's content and animation
+mianbao_zh	Mianbao	zh	male		soft,relaxed,caring	conversation	A soft, sweet female voice with a relaxed, languid delivery, ideal for soothing conversations
+xiao_dong_zh	Xiao Dong	zh	male	young	bright,energetic		A bright, upbeat young male voice full of energy, ideal for lively everyday content
+nuan_yang_zh	Nuan Yang	zh	female		bright,soft,warm	support	A cheerful, gentle customer service voice with a warm, attentive delivery
+kai_yang_zh	Kai Yang	zh	male	young	bright,friendly	narration	A sunny, outgoing young male voice with a friendly senior student's charm, ideal for campus stories and companionship
+kai_xin_zh	Kai Xin	zh	female		bright,friendly,caring	conversation	A bright, cheerful female voice with a friendly, reassuring tone, ideal for everyday conversations
+kai_le_zh	Kai Le	zh	male	young	bright,energetic,friendly,caring		A sunny, lively young male voice with a friendly, comforting charm
+ji_xin_zh	Ji Xin	zh	female		soft,caring		A sweet female voice with a gentle, caring tone that conveys empathy and understanding
+ji_mei_zh	Ji Mei	zh	female		warm		A sweet, warm female voice with an uplifting delivery, ideal for inspirational content and emotional support
+xiao_ming_zh	Xiao Ming	zh	male		energetic		An energetic male sports commentator with a brisk pace and an infectious sense of excitement
+jiao_yin_zh	Jiao Yin	zh	female		soft	character,narration	A soft, sweet female voice with an intimate, tender delivery, ideal for romance and emotional storytelling
+li_huo_zh	Li Huo	zh	male	young	bright,energetic		A bright, energetic young male voice with a brisk delivery, ideal for sports and active content
+gu_jie_zh	Gu Jie	zh	female		clear,confident	character,narration	A crisp, commanding female voice with an independent spirit, ideal for workplace drama and business stories
+su_yu_zh	Su Yu	zh	female				A cool, melodic female voice with classical elegance, ideal for period drama and fantasy
+gu_yan_zh	Gu Yan	zh	male		energetic,professional	news,ads	A lively, engaging male announcer with a polished, professional delivery, ideal for advertising and marketing
+gao_leng_zh	Gao Leng	zh	female		calm,confident	narration,character	A cool, reserved female voice with a calm, confident delivery, ideal for workplace stories and bold characters
+chen_jing_zh	Chen Jing	zh	male	adult	calm		A cool, mature male voice with a calm, restrained delivery, ideal for workplace and analytical content
+yin_jie_zh	Yin Jie	zh	female		raspy	character	A husky, languid female voice with a distinctive electric edge, ideal for trendy, unconventional content
+da_yi_zh	Da Yi	zh	male		calm,caring		A composed, seasoned male voice with a decisive, dependable, and reassuring tone
+cancan_zh	Cancan	zh	female	young	soft,caring		A gentle, soothing teenage female voice with a soft, empathetic delivery
+xiao_man_zh	Xiao Man	zh	female		soft	support	A gentle, courteous female customer service voice with an attentive delivery
+ling_ling_zh	Ling Ling	zh	female		professional	support	A patient, poised female customer service voice with a professional delivery
+wan_jun_zh	Wan Jun	zh	female		friendly,clear	support	A friendly, patient female customer service voice with a crisp, responsive delivery
+xiao_nan_zh	Xiao Nan	zh	female		soft,clear,professional	support	A gentle, polite female customer service voice with a crisp, professional delivery
+ayu_id	Ayu	id	female			support	An Indonesian female lead voice with subtle emotional depth and powerful peaks, ideal for romance
+bayu_id	Bayu	id	male		relaxed	narration,social	A relaxed, natural Indonesian male voice, ideal for everyday stories and lifestyle vlogs
+citra_id	Citra	id	female		playful		An Indonesian female entertainment presenter with a light, playful delivery
+dewi_id	Dewi	id	female		energetic		A chatty Indonesian female entertainment presenter with a lively, engaging delivery
+rizky_id	Rizky	id	male		energetic		An energetic Indonesian male esports commentator with an exciting, passionate delivery
+prisma_id	Prisma	id	female	young	soft	narration	A gentle, intelligent young Indonesian female voice with a fresh, natural tone
+phulia_id	Phulia	id	female		energetic,bright,expressive		A lively, cheerful female voice with an expressive delivery and strong dramatic presence
+kyle_id	Kyle	id	male		calm,professional	narration	A rational, composed male voice with a calm, professional narration style
+adi_id	Adi	id	male		clear	conversation,support	A clear, crisp Indonesian male assistant voice with a quick, responsive delivery
+arif_id	Arif	id	male		soft	support	A gentle Indonesian male customer service voice with a fluent, responsive delivery
+ikbal_id	Ikbal	id	male	young	calm,clear,relaxed,confident		A composed, crisp young Indonesian male voice with a relaxed, confident delivery
+han_id	Han	id	male		calm,clear,neutral		A calm, restrained male voice with a steady tone, clear articulation, and an objective delivery
+chloe_id	Chloe	id	female		energetic		A lively, energetic female voice with an elegant, graceful charm
+lestari_id	Lestari	id	female		relaxed	narration	An engaging Indonesian female lead voice with a relaxed pace and an appealing tone
+bima_id	Bima	id	male		warm,bright,relaxed	narration	A warm, bright Indonesian male voice with a relaxed, natural pace
+gita_id	Gita	id	female		soft	narration	A gentle Indonesian female lead voice with a captivating storytelling style
+nabila_id	Nabila	id	female			narration	A refined Indonesian female voice with a scholarly tone and carefully phrased delivery
+fajar_id	Fajar	id	male		expressive	narration	A rich Indonesian male voice with a balanced, expressive delivery
+hendra_id	Hendra	id	male		calm,relaxed	narration	A composed, easygoing Indonesian male voice with an engaging storytelling style
+kirana_id	Kirana	id	female		warm,expressive	narration	A warm Indonesian female voice with a balanced, expressive delivery
+yudi_id	Yudi	id	male		expressive,energetic	narration	An expressive Indonesian male storyteller with lively intonation and emotional range
+sri_id	Sri	id	female		soft	narration	A soft, nuanced Indonesian female voice with an immersive delivery
+sabila_id	Sabila	id	female		expressive	narration	An expressive Indonesian female voice with an engaging storytelling style
+melati_id	Melati	id	female		bright	narration	A bright, melodic Indonesian female voice with a vivid, evocative delivery
+siti_id	Siti	id	female		clear	narration	A sweet, clear Indonesian female voice with an evocative storytelling style
+stefani_id	Stefani	id	female		relaxed	narration	An engaging Indonesian female voice with a relaxed pace and an appealing tone
+ratna_id	Ratna	id	female		soft	narration	A gentle Indonesian female voice with a captivating storytelling style
+mega_id	Mega	id	female		clear	support	A sweet, clear Indonesian female customer service voice with a fluent, responsive delivery
+annisa_id	Annisa	id	female		soft	support	A gentle, courteous Indonesian female customer service voice with an attentive delivery
+bella_id	Bella	id	female		soft,friendly,caring	support	A gentle, friendly Indonesian female voice with an empathetic tone
+sari_id	Sari	id	female		friendly	support	A friendly, patient Indonesian female customer service voice with a smile in her tone
+indah_id	Indah	id	female		soft,clear	support	A gentle, polite Indonesian female customer service voice with a crisp, responsive delivery
+dhara_id	Dhara	id	female		friendly	support	A friendly Indonesian female customer service voice with a patient, attentive delivery
+aditya_id	Aditya	id	male	young	calm	support	A composed, polite young Indonesian male customer service voice with an attentive delivery
+hindun_id	Hindun	id	female		soft	support	A soft-spoken Indonesian female customer service voice with a patient, attentive delivery
+putri_id	Putri	id	female		soft	support	A gentle Indonesian female customer service voice with a soft pace and a considerate delivery
+riris_id	Riris	id	female		clear	support	A sweet, clear Indonesian female customer service voice with a fluent, patient delivery
+rini_id	Rini	id	female		soft	support	A gentle, courteous Indonesian female customer service voice with an attentive delivery
+umar_id	Umar	id	male		soft	support	An Indonesian male customer service voice with a gentle, fluent delivery
+safina_id	Safina	id	female		professional	support	A patient, poised Indonesian female customer service voice with a professional delivery
+shabrina_id	Shabrina	id	female		friendly	support	A friendly, patient Indonesian female customer service voice with a smile in her tone
+shindy_id	Shindy	id	female		soft,clear	support	A gentle, polite Indonesian female customer service voice with a crisp, responsive delivery
+sigit_id	Sigit	id	male		caring,calm	support	A reassuring Indonesian male customer service voice with a moderate, steady pace
+oca_id	Oca	id	female		friendly	support	A friendly Indonesian female customer service voice with a patient, attentive delivery
+nia_id	Nia	id	female		friendly	conversation	A friendly Indonesian female voice with a light, easy conversational style
+cesna_id	Cesna	id	female	young	soft,warm		A gentle young Indonesian female voice with a warm, natural delivery
+ronan_id	Ronan	id	male	adult	professional,calm,neutral	narration	A mature, professional male voice with a composed, objective delivery
+elian_id	Elian	id	male		warm,soft,expressive		A warm, refined male voice with a soft tone and a distinctive dramatic performance style
+crew_id	Crew	id	female		energetic	conversation,narration	A varied ensemble of voices with natural, lively dialogue and an immersive storytelling atmosphere
+celeste_id	Celeste	id	female		energetic,clear,expressive	narration	A sweet, lively female lead voice with a crisp tone and an emotionally expressive narration style
+sylvia_id	Sylvia	id	female			conversation	A female voice with emotional range, from everyday conversation to heated arguments, and a cinematic dialogue style
+clara_id	Clara	id	female		soft,calm,clear	narration	A gentle, calm female voice with a clear, soft tone and a distinctive storytelling style
+hugo_id	Hugo	id	male		calm	narration	A rational, composed male voice with a calm, restrained delivery and an engaging storytelling style
+jude_id	Jude	id	male		expressive		An expressive male voice with emotional range and a theatrical performance style
+rocco_id	Rocco	id	male		expressive		A passionate male voice conveying anger and defiance with strong dramatic intensity
+tita_id	Tita	id	female		soft	support	A soft-spoken Indonesian female customer service voice with a patient, attentive delivery
+vina_id	Vina	id	female		soft	support	A gentle Indonesian female customer service voice with a soft pace and a considerate delivery
+vio_id	Vio	id	female		clear,professional	support	A sweet, clear Indonesian female customer service voice with a fluent, professional delivery
+yuni_id	Yuni	id	female		soft	support	A gentle, courteous Indonesian female voice with an attentive, service-oriented delivery
+zahra_id	Zahra	id	female		professional	support	A patient, poised Indonesian female customer service voice with a professional delivery
+ilham_id	Ilham	id	male		deep	narration	A deep, resonant Indonesian male voice with an evocative storytelling style
+andre_id	Andre	id	male		warm,calm,caring	conversation	A warm Indonesian male voice with a composed, considerate, and reassuring delivery
+lia_id	Lia	id	female		soft,calm	conversation	A gentle Indonesian female voice with a soft, slow, and emotionally steady delivery
+farida_id	Farida	id	female		clear,professional	news	An Indonesian female news presenter with clear articulation and a polished broadcasting style
+wulan_id	Wulan	id	female		clear,professional	news	A poised, clear Indonesian female announcer with a polished news delivery
+yuli_id	Yuli	id	female		calm,clear,professional	news	A composed Indonesian female announcer with a clear, polished delivery
+rosida_id	Rosida	id	female		professional,friendly	support	A professional Indonesian female customer service voice with a friendly, patient delivery and a smile in her tone
+fera_id	Fera	id	female		soft,clear	support	A gentle, polite Indonesian female customer service voice with a crisp, responsive delivery
+krisna_id	Krisna	id	male		calm	support	A patient, composed Indonesian male voice with a moderate, natural pace
+cahaya_id	Cahaya	id	female		confident,professional	news	A confident, polished Indonesian female news presenter with a well-paced delivery
+wahyuni_id	Wahyuni	id	female			narration	An Indonesian female storyteller with a scholarly tone and carefully phrased delivery
+kezia_id	Kezia	id	female		warm,expressive	narration	A warm Indonesian female lead voice with a balanced, expressive delivery
+etta_id	Etta	id	female		soft	narration	A soft, nuanced Indonesian female lead voice with an immersive delivery
+wahyu_id	Wahyu	id	female		expressive	narration	An expressive Indonesian female lead voice with an engaging storytelling style
+kenta_ja	Kenta	ja	male		caring,calm	support	A reassuring Japanese male customer service voice with a moderate, steady pace
+yusuke_ja	Yusuke	ja	male	young	clear,soft,relaxed	narration	A clear, crisp young Japanese male voice with a gentle, relaxed delivery
+takumi_ja	Takumi	ja	male		expressive	narration,character	An expressive Japanese male voice with precise character portrayal, ideal for passionate, dramatic stories
+oka_ja	Oka	ja	male		warm,calm,caring	conversation	A warm, steady Japanese male voice with a caring, reassuring delivery
+saki_ja	Saki	ja	female		clear	ads	A sweet, clear Japanese female voice with a memorable delivery, ideal for advertising
+keikotagawa_ja	Keikotagawa	ja	female		bright,expressive	ads	A bright, expressive Japanese female voice, ideal for advertising
+maika_ja	Maika	ja	female		clear,professional	ads	A light, clear Japanese female voice with a polished advertising delivery
+erikoh_ja	Erikoh	ja	female		soft,breathy	conversation	A soft, breathy Japanese female voice with an immersive delivery, ideal for ASMR
+nanase_ja	Nanase	ja	male		energetic		An enthusiastic Japanese male esports commentator with an energetic, engaging delivery
+maeda_ja	Maeda	ja	male		friendly	narration,social	An unassuming, approachable Japanese male voice, ideal for everyday stories and vlogs
+nao_ja	Nao	ja	female		friendly	support	A friendly, patient Japanese female customer service voice with a smile in her tone
+hiro_ja	Hiro	ja	male		deep	narration	A deep, rich Japanese male voice with an evocative delivery, ideal for inspirational stories
+emi_ja	Emi	ja	female		clear	conversation,support	A clear, fresh Japanese female assistant voice with a responsive delivery
+mana_ja	Mana	ja	female		clear	conversation,support	A Japanese female assistant voice with a crisp, efficient delivery
+keita_ja	Keita	ja	male		expressive	narration	An intense Japanese male lead voice with emotional depth and strong dramatic presence
+haruka_ja	Haruka	ja	female		clear	narration	A sweet, clear Japanese female voice with an evocative storytelling style
+shota_ja	Shota	ja	male		calm	support	A steady Japanese male customer service voice with a measured, tactful delivery
+kaori_ja	Kaori	ja	female		relaxed,bright,friendly		An easygoing, cheerful female voice with a relaxed, natural, and friendly delivery
+mayu_ja	Mayu	ja	female		clear,professional		A crisp, professional female voice with fluent Japanese pronunciation
+natsuki_ja	Natsuki	ja	female		clear	teaching	A Japanese female voice with a clear, structured teaching style
+rina_ja	Rina	ja	female		soft,friendly,caring	conversation	A gentle, friendly Japanese female voice with a comforting conversational style
+yuto_ja	Yuto	ja	male		warm,calm,caring	conversation	A warm, steady Japanese male voice with a reassuring tone, ideal for companionship
+chiaki_ja	Chiaki	ja	female		soft,caring	conversation	A gentle, caring Japanese female voice with an understanding tone, ideal for companionship
+nana_ja	Nana	ja	female		clear,soft,caring	conversation	A clear, soft Japanese female voice with a reassuring delivery
+moe_ja	Moe	ja	female		energetic,bright,clear	conversation	A sweet, lively Japanese female lead voice with a bright, crisp tone
+kanon_ja	Kanon	ja	female		soft,warm	conversation	A soft-spoken Japanese female voice with a warm, understanding tone
+yuka_ja	Yuka	ja	female		soft,warm,caring	conversation	A soft, warm Japanese female voice with an empathetic, understanding delivery
+ryota_ja	Ryota	ja	male		calm,caring	conversation	A composed, considerate Japanese male voice with a reassuring tone, ideal for companionship
+kaito_ja	Kaito	ja	male		relaxed	conversation	An easygoing Japanese male voice with a relaxed, effortless conversational style
+yosuke_ja	Yosuke	ja	male		soft	conversation	A soft-spoken Japanese male voice with a slow, patient delivery, ideal for companionship
+sakura_ja	Sakura	ja	female		relaxed,playful,friendly	conversation	A relaxed, playful Japanese female voice with an easy, friendly conversational style
+ami_ja	Ami	ja	female		friendly,relaxed	conversation	A friendly, easygoing Japanese female voice with a natural pace
+hinata_ja	Hinata	ja	female		soft,relaxed,friendly	conversation	A gentle, easygoing Japanese female voice with a friendly conversational tone
+mei_ja	Mei	ja	female		energetic,bright,expressive		An energetic Japanese female voice with a bright, outgoing, and expressive delivery
+nanami_ja	Nanami	ja	female		bright,clear	ads	A bright, crisp Japanese female voice with a persuasive delivery, ideal for product recommendations
+tomomi_ja	Tomomi	ja	female	young	energetic		A sweet, lively Japanese teenage female voice with an engaging performance style
+yuko_ja	Yuko	ja	female		bright,calm	news,narration	A bright Japanese female news voice with a steady narration style
+reiko_ja	Reiko	ja	female			news	A poised Japanese female news voice with a trustworthy delivery
+miharu_ja	Miharu	ja	female		confident,professional	news	A confident, polished Japanese female news voice with a well-paced delivery
+shirou_ja	Shirou	ja	female	young	energetic	character	An energetic, candid young female voice with a distinctive anime and game performance style
+minimi_ja	Minimi	ja	female		energetic,bright,expressive		An energetic female voice with a bright, outgoing, and expressive delivery
+ken_ja	Ken	ja	male		clear,professional,calm	narration,news	A crisp, professional Japanese male narrator with a calm, restrained broadcasting style
+lily_ja	Lily	ja	female	young	energetic,playful		An innocent little girl's voice with a lively, playful delivery
+hana_ja	Hana	ja	female		confident,professional,calm,neutral	news	A confident, professional female voice with a standard Japanese broadcasting style and a calm, objective delivery
+aoi_ja	Aoi	ja	female	young	energetic		A sweet, lively young Japanese female voice with an engaging performance style
+poppy_ja	Poppy	ja	female		energetic	character,ads	An energetic female voice with a passionate anime and advertising performance style
+bonnie_ja	Bonnie	ja	female	young	soft,friendly,relaxed		A gentle female college student's voice with a friendly, easygoing delivery
+ayumi_ja	Ayumi	ja	female		clear	teaching	A patient Japanese female instructor with a clear, structured explanatory style
+nanri_ja	Nanri	ja	female		expressive	narration	An expressive Japanese female voice with an engaging storytelling style
+jiwoo_ko	Jiwoo	ko	female		expressive	narration	An expressive Korean female voice with dramatic range, ideal for emotionally intense romance
+soyeon_ko	Soyeon	ko	female			narration	A Korean female lead voice with subtle emotional depth and powerful peaks, ideal for heartbreaking romance
+eunji_ko	Eunji	ko	female		expressive	narration	An expressive Korean female lead voice with strong dramatic presence, ideal for romance
+minji_ko	Minji	ko	female		friendly	support	A friendly Korean female customer service voice with a patient, attentive delivery
+shane_ko	Shane	ko	male	adult	calm	narration	A composed, refined middle-aged male voice with a highly persuasive delivery
+hyunwoo_ko	Hyunwoo	ko	male		professional	support	A patient, attentive Korean male customer service voice with a professional delivery
+jaeho_ko	Jaeho	ko	male		expressive	narration,character	An expressive Korean male voice with convincing character portrayal, ideal for action-packed stories
+minho_ko	Minho	ko	male		professional,deep,calm	narration	A professional male narrator speaking standard Korean, with a resonant voice and a steady delivery
+lim_ko	Lim	ko	female		expressive	narration	An intense Korean female lead voice with emotional depth and strong dramatic presence
+kyoung_ko	Kyoung	ko	male		energetic		A chatty Korean male voice with a lively, engaging delivery, ideal for gossip and entertainment
+kangyoo_ko	Kangyoo	ko	female		soft	support	A gentle, courteous Korean female customer service voice with an attentive delivery
+seojin_ko	Seojin	ko	male		deep	narration	A deep, resonant Korean male voice with an evocative storytelling style
+jinwoo_ko	Jinwoo	ko	male	young	calm	support	A composed, polite young Korean male customer service voice with an attentive delivery
+momo_ko	Momo	ko	female		energetic,expressive	character	A candid, lively female voice with an expressive anime and drama performance style
+jay_ko	Jay	ko	male		bright,expressive	conversation	A bright, outgoing male voice with an expressive, natural Korean conversational style
+in_hwan_ko	In-hwan	ko	male		professional	support	A courteous, poised Korean male customer service voice with a professional delivery
+haneul_ko	Haneul	ko	female		clear	support	A sweet, clear Korean female customer service voice with a fluent, responsive delivery
+nari_ko	Nari	ko	female		professional	support	A patient, poised Korean female customer service voice with a professional delivery
+yeonhee_ko	Yeonhee	ko	female		soft,friendly	teaching	A gentle, friendly Korean female instructor with a patient, encouraging teaching style
+miae_ko	Miae	ko	female		bright	narration	A bright, melodic Korean female lead voice with a vivid, evocative delivery
+amir_ms	Amir	ms	male		clear	conversation,support	A quick-witted Malay male assistant voice with a natural, crisp delivery
+qis_ms	Qis	ms	female	young	soft,friendly		A sweet, soft young Malay female voice with a friendly, gentle delivery
+haziq_ms	Haziq	ms	male		clear,professional	conversation,support	A clear, crisp Malay male assistant voice with a professional, sincere delivery
+naim_ms	Naim	ms	male	adult	calm		A refined middle-aged male voice with a calm, reserved, and measured delivery
+farah_ms	Farah	ms	female		calm,friendly		A composed, friendly Malay female voice with a calm, unhurried delivery
+nurul_ms	Nurul	ms	female		warm,friendly	narration	A warm, friendly Malay female voice with an everyday storytelling style
+izzah_ms	Izzah	ms	female		warm,friendly	social	A warm, approachable Malay female voice, ideal for lifestyle vlogs
+aisyah_ms	Aisyah	ms	female	young	soft,calm	conversation	A gentle young Malay female voice with a calm, natural conversational delivery
+hazeem_ms	Hazeem	ms	male	adult	calm,confident,relaxed		A rich, steady middle-aged Malay male voice with a confident, relaxed delivery
+hashim_ms	Hashim	ms	male		friendly,relaxed	narration	A refined Malay male voice with a sincere, friendly, and easygoing delivery
+ham_ms	Ham	ms	male	adult	calm,relaxed	conversation	A composed, easygoing middle-aged Malay male voice with a steady, conversational style, ideal for explanations and analysis
+syahira_ms	Syahira	ms	female		warm,expressive	narration	A warm Malay female voice with a balanced, expressive delivery
+aiman_ms	Aiman	ms	male	young	calm	support	A composed, polite young Malay male customer service voice with an attentive delivery
+suraya_ms	Suraya	ms	female		soft	support	A gentle Malay female customer service voice with a soft pace and a considerate delivery
+syafiq_ms	Syafiq	ms	male		bright,energetic	ads	A bright, projecting Malay male presenter with an energetic sales pitch, ideal for product promotion
+nadia_ms	Nadia	ms	female		bright,clear	social,ads	A bright, clear Malay female livestream voice with an enthusiastic promotional delivery
+imran_ms	Imran	ms	male		deep	narration	A deep, rich Malay male voice with an evocative delivery, ideal for tragic stories
+wani_ms	Wani	ms	female		confident,professional	news	A confident, poised Malay female announcer with a polished, well-paced delivery
+asira_ms	Asira	ms	female		energetic,expressive	narration	A lively Malay female voice with expressive intonation and an engaging reading style
+shiilla_ms	Shiilla	ms	female			narration	A Malay female voice with a scholarly tone and carefully phrased delivery
+hasrul_ms	Hasrul	ms	male			narration	A Malay male lead voice with an engaging, immersive storytelling style
+malay_ms	Malay	ms	female		warm,expressive	narration	A warm Malay female storyteller with a balanced, expressive delivery
+chatri_th	Chatri	th	male		warm	narration,character	A warm Thai male voice with a nuanced delivery and convincing character portrayal
+tess_th	Tess	th	female		soft,friendly	conversation	A gentle, friendly Thai female voice with a natural, conversational tone
+paran_th	Paran	th	male	young	clear,warm,energetic	narration	A clear, crisp young Thai male voice with a warm, energetic delivery
+nopparat_th	Nopparat	th	male		caring,calm	support	A reassuring Thai male customer service voice with a moderate, steady pace
+natcha_th	Natcha	th	male	adult	warm,friendly		A warm, unassuming Thai male voice with a mature, approachable charm
+misa_th	Misa	th	female		expressive	narration	An expressive Thai female voice with strong dramatic presence, ideal for emotional lead roles
+pim_th	Pim	th	female		clear,friendly	conversation	A poised, articulate Thai female voice with a polite, friendly delivery
+kanya_th	Kanya	th	female		relaxed	narration	An engaging Thai female storyteller with a relaxed pace and an appealing tone
+elle_th	Elle	th	female	adult	soft,calm,friendly		A mature, gentle Thai female voice with a calm, friendly delivery
+duang_th	Duang	th	female		professional,soft,calm	support	A professional, patient Thai female customer service voice with a gentle, composed delivery
+csbusaba_th	Csbusaba	th	female		professional,confident,clear	support	A professional Thai female customer service voice with a confident, crisp delivery
+cake_th	Cake	th	female	young	bright,energetic	narration	A bright, sweet young Thai female voice with a lively, upbeat delivery
+phoebe_th	Phoebe	th	female	young	energetic,playful	narration	A lively, outgoing young female voice with a playful, teasing charm
+lydia_th	Lydia	th	female		soft,sad	narration	A gentle, wistful female voice with an evocative storytelling tone
+mildred_th	Mildred	th	female		calm,neutral		A calm, composed female voice with a neutral, impartial delivery
+valentina_th	Valentina	th	female		expressive		An expressive female lead voice with strong dramatic presence and a cinematic delivery
+zara_th	Zara	th	female		expressive,energetic	character	An expressive female voice with a lively, dramatic delivery, suited to drama and animation
+iris_th	Iris	th	female	young		narration	An innocent young female voice with a nervous, vulnerable, and sensitive tone
+valeria_th	Valeria	th	female		confident,expressive	teaching	A commanding female lead voice with emotional range and an openly expressive delivery
+angpao_th	Angpao	th	male	adult	calm,friendly,relaxed		A steady, rich middle-aged Thai male voice with a kindly, relaxed delivery
+jonathan_fil	Jonathan	fil	male	young	expressive	narration	An expressive young Filipino male voice with a passionate, engaging delivery
+hervie_fil	Hervie	fil	female		professional,confident	narration,news	A professional, confident female entertainment news presenter with an engaging delivery
+ed_fil	Ed	fil	male	adult	friendly,relaxed		A friendly, easygoing middle-aged male voice with a relaxed, down-to-earth delivery
+jeamafely_fil	Jeamafely	fil	female		clear	support	A sweet, clear Filipino female customer service voice with a fluent, responsive delivery
+annika_fil	Annika	fil	female		friendly,soft	conversation	A friendly female voice with a gentle tone and a natural conversational style
+wumg_vi	Wumg	vi	male				A modest, patient male voice with a careful, precise delivery
+wu_vi	Wu	vi	female		calm		An outgoing, candid female voice with a composed, rational delivery
+ruan_vi	Ruan	vi	female		clear		A poised, dignified female voice with a clear, measured delivery
+phuong_vi	Phuong	vi	male		calm		A seasoned Vietnamese male presenter with a calm, steady delivery
+partner_vi	Partner	vi	female	young	expressive		An expressive young female voice full of passion and youthful energy
+huy_vi	Huy	vi	male		professional	support	A patient, attentive Vietnamese male customer service voice with a professional delivery
+linh_vi	Linh	vi	female		energetic,clear		A candid, energetic female voice with a crisp, straightforward delivery
+ling_vi	Ling	vi	female		soft,warm		A gentle, warm female voice with a thoughtful, dependable tone
+khanh_vi	Khanh	vi	male		clear,calm		A seasoned Vietnamese male presenter with clear articulation and a steady pace
+hong_vi	Hong	vi	female		expressive		A candid female voice with a Vietnamese accent and an openly expressive delivery
+trang_vi	Trang	vi	female		friendly	support	A friendly Vietnamese female customer service voice with a patient, attentive delivery
+ngoc_vi	Ngoc	vi	female		expressive	narration	An expressive Vietnamese female voice with dramatic range, ideal for emotionally intense romance
+duc_vi	Duc	vi	male		expressive	narration	An emotionally expressive Vietnamese male lead voice with powerful dramatic intensity, ideal for historical drama
+khoa_vi	Khoa	vi	male		calm	support	A steady Vietnamese male customer service voice with a measured, tactful delivery
+sana_ur	Sana	ur-PK	female	young	warm,energetic,friendly	conversation	A warm, lively young Urdu female voice with an energetic, approachable charm
+yilmaz_tr	Yilmaz	tr	male		calm,professional	news	A composed, dignified Turkish male presenter with a polished broadcasting style
+ananya_te	Ananya	te-IN	female	adult	calm,relaxed,warm	conversation	A composed, relaxed Telugu female voice with a mature, understanding warmth
+kiran_te	Kiran	te-IN	female		soft,friendly,calm,caring	conversation	A gentle, friendly Telugu female voice with a calm, reassuring delivery
+aditi_mr	Aditi	mr-IN	female	adult	raspy,warm	conversation	A mature, husky Marathi female voice with a warm, understanding tone, ideal for companionship
+hetal_gu	Hetal	gu-IN	female		raspy,deep	conversation	A languid, smoky Gujarati female voice with a resonant, alluring tone
+meera_gu	Meera	gu-IN	female		calm	conversation	A seasoned Gujarati female voice with a composed, measured, and understanding delivery
+sven_de	Sven	de	male		deep,raspy		A deep, resonant male voice with a slightly husky tone
+sammy_de	Sammy	de	female		bright	narration	A bright, melodic German female storyteller with a vivid, evocative delivery
+stella_de	Stella	de	female	young	neutral,calm,professional	teaching	A young female voice that is objective, composed, and professional
+anke_de	Anke	de	female		soft,calm	teaching	A gentle German female instructor with a calm, thorough explanatory style
+ingrid_de	Ingrid	de	female		soft,caring	conversation	A gentle, caring German female voice with an understanding tone, ideal for companionship
+annie_de	Annie	de	female		soft,clear	teaching	A gentle German female instructor with a clear, concise teaching style
+jessica_de	Jessica	de	female		bright,confident	narration	A bright, confident German female voice with a poised, outgoing delivery
+alvaro_es	Alvaro	es-ES	male		calm,professional	narration	A calm, restrained male narrator with a professional European Spanish delivery
+romina_es	Romina	es-ES	female	young	warm,bright,friendly,energetic		A warm, bright young Spanish female voice with a friendly, energetic delivery
+nico_es	Nico	es-ES	male		relaxed	conversation	A relaxed European Spanish male voice with an easy conversational style, like chatting with an old friend
+mateo_es	Mateo	es-ES	male		bright	ads	A bright, projecting Spanish male voice with an enthusiastic sales pitch, ideal for product promotion
+javier_es	Javier	es-ES	male		energetic	ads	A lively, powerful European Spanish male voice with an engaging delivery, ideal for advertising
+rafa_es	Rafa	es-ES	male		calm	ads	A steady European Spanish male voice with a persuasive delivery, ideal for advertising
+lucia_es	Lucia	es-ES	female		expressive	narration	An emotionally expressive European Spanish female lead voice with powerful dramatic intensity
+mariano_es	Mariano	es-ES	male	young	soft,deep,relaxed		A gentle, resonant young Spanish male voice with a relaxed, natural delivery
+paula_es	Paula	es-ES	female		soft	conversation,support	A European Spanish female assistant voice with a gentle, attentive delivery
+marisol_es	Marisol	es-ES	female		energetic,friendly		A lively, enthusiastic female voice with a friendly tone and European Spanish pronunciation
+guillem_es	Guillem	es-ES	male		relaxed,bright,friendly	narration	An easygoing, cheerful male voice with a relaxed, natural, and friendly delivery
+francisc_es	Francisc	es-ES	male	adult	deep,calm,confident	narration	A deep, rich middle-aged Spanish male voice with a composed, authoritative delivery
+emilio_es	Emilio	es-ES	male		expressive	narration	A rich European Spanish male voice with a balanced, expressive delivery
+andres_es	Andres	es-ES	male			narration	A European Spanish male voice with an engaging, immersive storytelling style
+dani_es	Dani	es-ES	male		warm	narration	A warm, chatty male voice with European Spanish pronunciation and a fluent, charismatic storytelling style
+tomas_es	Tomas	es-ES	male		calm	support	A steady European Spanish male customer service voice with a measured, tactful delivery
+gracie_es	Gracie	es-ES	female		clear,calm	narration	A rational, crisp female voice with a composed tone and a clear, structured narration style
+pablo_es	Pablo	es-ES	male		relaxed	conversation	An easygoing European Spanish male voice with a witty, relaxed conversational style
+ignacio_es	Ignacio	es-ES	male	adult	calm		A refined middle-aged Spanish male voice with a calm, reserved delivery and a full, rich tone
+angel_es	Angel	es-ES	male	adult	calm,deep	narration	A steady, resonant middle-aged Spanish male voice with a composed, measured delivery
+carmen_es	Carmen	es-ES	female			conversation,support	A European Spanish female assistant voice with a brisk pace and an attentive, considerate delivery
+beatriz_es	Beatriz	es-ES	female		soft,calm	teaching	A gentle European Spanish female instructor with a calm, thorough explanatory style
+gabriel_es	Gabriel	es-ES	male		deep	narration	A deep, resonant European Spanish male lead voice with an evocative storytelling style
+rocio_es	Rocio	es-ES	female		expressive	narration	An expressive European Spanish female voice with an engaging storytelling style
+pilar_es	Pilar	es-ES	female		energetic	ads	An energetic European Spanish female presenter with a persuasive delivery, ideal for product promotion
+usseau_fr	Usseau	fr	male		calm,deep		A reserved, composed male voice with a deep tone and a slow, calm delivery
+mathieu_fr	Mathieu	fr	male		expressive	narration	An expressive French male voice with an immersive delivery, ideal for tragic stories
+elodie_fr	Elodie	fr	female		clear,professional	narration	A French female narrator with clear articulation and a polished pace
+antoine_fr	Antoine	fr	male		professional	news	A seasoned French male presenter with a poised tone and a polished news delivery
+julien_fr	Julien	fr	male		expressive	narration	A rich French male voice with a balanced, expressive delivery
+maurice_fr	Maurice	fr	male	adult	confident,professional	narration	A mature French male voice with a rich tone and a confident, professional narration style
+camille_fr	Camille	fr	female		clear,professional,calm,neutral	teaching,narration	A crisp, professional female voice with fluent French pronunciation and a calm, objective narration style
+simone_fr	Simone	fr	female	adult	professional,calm,neutral		A mature, professional female voice with standard French pronunciation and a calm, objective delivery
+laurent_fr	Laurent	fr	male	adult		narration	A mature French male voice with an immersive storytelling style
+remi_fr	Remi	fr	male		calm	narration,social	A calm, familiar French male voice, ideal for everyday stories and lifestyle vlogs
+cedric_fr	Cedric	fr	male		clear,professional	news	A French male news voice with clear articulation and a polished broadcasting style
+luca_it	Luca	it	male	adult	deep,calm	narration	A mature, resonant middle-aged Italian male voice with a composed, refined tone
+matteo_it	Matteo	it	male		expressive	narration	A rich Italian male voice with a balanced, expressive delivery
+enzo_it	Enzo	it	male		calm,confident		A composed male voice with an assured, independent, and unruffled tone
+lorenzo_it	Lorenzo	it	male		expressive	narration	An expressive Italian male voice with dramatic range, ideal for tragic and heroic stories
+ksenia_ru	Ksenia	ru	female	young	energetic,friendly	conversation	A lively young female voice with a Russian accent and a friendly, conversational delivery
+silas_ru	Silas	ru	male		soft		A soft-spoken male voice with a quiet, gentle, and reserved delivery
+pavel_ru	Pavel	ru	male	adult		narration	A middle-aged male voice with an easy, natural storytelling style
+dmitri_ru	Dmitri	ru	male			narration	An intense Russian male lead voice with emotional depth, ideal for heartbreaking drama
+irinae_ru	Irinae	ru	female		expressive	narration	A passionate Russian female voice with an outgoing, expressive delivery
+oksana_ru	Oksana	ru	female		bright	narration	A bright, melodic Russian female storyteller with a vivid, evocative delivery
+yuri_ru	Yuri	ru	male		professional	narration	An engaging Russian male voice with a polished pace and an appealing tone
+alina_ru	Alina	ru	female		professional	support	A patient, poised Russian female customer service voice with a professional delivery
+irina_ru	Irina	ru	female		friendly	support	A friendly, patient Russian female customer service voice with a smile in her tone
+ben_ru	Ben	ru	male		calm	narration	A steady Russian male voice with a sincere, heartfelt delivery
+tamer_ru	Tamer	ru	male		calm,professional	support	A composed, professional Russian male customer service voice with a measured, tactful delivery
+svetlana_ru	Svetlana	ru	female			ads	An enthusiastic Russian female voice with a persuasive delivery, ideal for product promotion
+amelia_ru	Amelia	ru	female		soft,friendly,caring	narration	A gentle, friendly female voice with an empathetic, poised delivery
+grigori_ru	Grigori	ru	male		calm	news,narration	A rich Russian male announcer with a steady narration style
+vadim_ru	Vadim	ru	male		calm	support	A steady Russian male customer service voice with a measured, tactful delivery
+vera_ru	Vera	ru	female		warm,soft,caring	conversation	A warm, soft-spoken Russian female voice with a reassuring tone, ideal for companionship
+anton_ru	Anton	ru	male			narration	A rich Russian male lead voice with a vivid, evocative delivery
+amani_sw	Amani	sw-KE	female		warm,caring	conversation	A warm, soothing Swahili female voice with a dependable, reassuring tone
+zuri_sw	Zuri	sw-KE	female		relaxed,warm	conversation	A relaxed Swahili female voice with a warm, understanding tone
+neema_sw	Neema	sw-KE	female		soft,calm,caring	conversation	A gentle Swahili female voice with a calm pace and a soothing conversational delivery
+zawadi_sw	Zawadi	sw-KE	female		bright,energetic,clear,friendly	conversation	A bright, lively Swahili female voice with a clear, friendly tone
+migu_es_mx	Migu	es-MX	male	adult	deep,soft,relaxed	narration	A deep, rich middle-aged Mexican male voice with a gentle, relaxed delivery
+marcelo_es_mx	Marcelo	es-MX	male	young	warm,calm,confident		A warm, refined young male voice with a composed, confident tone
+leslie_es_mx	Leslie	es-MX	female	young	soft,friendly,relaxed		A gentle, friendly young female voice with a relaxed, natural pace
+derek_es_mx	Derek	es-MX	male		neutral,calm,professional	teaching,narration	An objective, restrained male voice with a composed, professional narration style
+gomez_es_mx	Gomez	es-MX	female		soft,clear	support	A gentle, polite Mexican Spanish female customer service voice with a crisp, attentive delivery
+felipe_es_mx	Felipe	es-MX	male				An enthusiastic, quick-witted male voice with an engaging delivery that builds suspense
+renata_es_mx	Renata	es-MX	female		bright	narration	A bright, melodic Mexican Spanish female voice with a vivid, evocative delivery
+freya_es_mx	Freya	es-MX	female	young	expressive,energetic	narration	A distinctive, expressive young female voice with a lively narrative storytelling style
+rosa_es_mx	Rosa	es-MX	female		expressive		An emotionally intense female voice with an expressive delivery and strong dramatic presence
+lucy_es_mx	Lucy	es-MX	female		playful,bright,energetic,expressive		A playful, cheerful female voice with a lively, charming, and expressive delivery
+marcos_es_mx	Marcos	es-MX	male	adult	professional,deep,calm	narration	A mature, professional male voice with a deep, resonant tone and a steady delivery
+diego_es_mx	Diego	es-MX	male		deep,expressive	narration,conversation	A charismatic, resonant male voice with an expressive Spanish film and drama dialogue style
+irene_es_mx	Irene	es-MX	female		calm,neutral,clear	teaching	A calm, objective female voice with a crisp, well-organized delivery
+cstania_es_mx	Cstania	es-MX	female		soft	support	A gentle, courteous Mexican Spanish female customer service voice with an attentive delivery
+leon_es_mx	Leon	es-MX	male		calm	ads	A steady Mexican Spanish male voice with a persuasive delivery, ideal for advertising
+mariana_es_mx	Mariana	es-MX	female		clear	conversation,support	A Mexican Spanish female assistant voice with a crisp, efficient delivery
+gustavo_es_mx	Gustavo	es-MX	male		friendly	support	A friendly Mexican Spanish male customer service voice with a natural, efficient delivery
+cesar_es_mx	Cesar	es-MX	male		calm	support	A composed, polite Mexican Spanish male customer service voice with an attentive delivery
+joaquin_es_mx	Joaquin	es-MX	male		soft	support	A gentle Mexican Spanish male customer service voice with a fluent, responsive delivery
+itzel_es_mx	Itzel	es-MX	female		soft,warm,caring	teaching	A gentle Mexican Spanish female instructor with a warm, reassuring teaching style
+rosario_es_mx	Rosario	es-MX	female		soft	teaching	A gentle Mexican Spanish female instructor with a careful, structured explanatory style
+samuel_es_mx	Samuel	es-MX	male	adult	expressive	narration	An emotionally intense middle-aged male voice with an exaggerated, theatrical delivery
+karen_es_mx	Karen	es-MX	female		calm,soft,warm	narration	A steady Mexican Spanish female voice with a gentle, warm tone
+kimberly_es_mx	Kimberly	es-MX	female			narration	A Mexican Spanish female lead voice with a scholarly tone and carefully phrased delivery
+mary_es_mx	Mary	es-MX	female		warm,expressive	narration	A warm Mexican Spanish female voice with a balanced, expressive delivery
+nancy_es_mx	Nancy	es-MX	female		soft	narration	A soft, nuanced Mexican Spanish female voice with an immersive delivery
+rael_pt_br	Rael	pt-BR	male	young	energetic,bright	teaching	A fresh, energetic young male voice with a sunny tone, fluent in Brazilian Portuguese
+toby_pt_br	Toby	pt-BR	male	young	bright,energetic		A sunny, cheerful young male voice full of lively energy
+camila_pt_br	Camila	pt-BR	female				A poised, dignified Brazilian Portuguese female presenter with a trustworthy tone
+mari_pt_br	Mari	pt-BR	female		bright,confident	teaching,conversation	A bright, confident female voice with an outgoing, conversational delivery
+arthur_pt_br	Arthur	pt-BR	male	adult	neutral,calm		An objective, rational middle-aged male voice with a composed, dependable tone
+sofia_pt_br	Sofia	pt-BR	female	young	soft,friendly,energetic		A gentle, friendly young female voice with a lively, natural delivery in Brazilian Portuguese
+emma_pt_br	Emma	pt-BR	female		clear,professional,calm,confident	narration	A crisp, professional female narrator with a calm, rational, and confident delivery
+lola_pt_br	Lola	pt-BR	female		expressive		A passionate female performer with an expressive delivery and strong theatrical presence
+elena_pt_br	Elena	pt-BR	female	adult			An elegant, mature female lead voice with emotional nuance and a captivating charm
+diana_pt_br	Diana	pt-BR	female		calm,professional,clear	narration	A composed, professional female narrator with a clear, sharp delivery
+miles_pt_br	Miles	pt-BR	male		calm,professional	narration	A calm, rational male narrator with a precise, professional delivery
+vincent_pt_br	Vincent	pt-BR	male	adult	expressive	teaching	An emotionally intense middle-aged male voice with an exaggerated, theatrical delivery
+walter_pt_br	Walter	pt-BR	male	adult	raspy,serious	conversation	A rich, husky middle-aged male voice with a serious, cinematic dialogue style
+sam_pt_br	Sam	pt-BR	male	young	deep,raspy	conversation	A two-person dialogue pairing a young male voice with a deep, husky middle-aged voice, contrasting fast and slow delivery
+ana_pt_br	Ana	pt-BR	female		relaxed,playful		A Brazilian Portuguese female entertainment presenter with a relaxed, gossipy, and mischievous delivery
+bruna_pt_br	Bruna	pt-BR	female		soft	support	A gentle Brazilian Portuguese female customer service voice with a soft pace and a considerate delivery
+rafael_pt_br	Rafael	pt-BR	male			narration	A Brazilian Portuguese male lead voice with subtle emotional depth and powerful peaks, ideal for stories of comradeship
+thiago_pt_br	Thiago	pt-BR	male			narration	A Brazilian Portuguese male storyteller with a scholarly tone and carefully phrased delivery
+malena_es_ar	Malena	es-AR	female	adult	calm,friendly	conversation	A mature, intelligent Argentine Spanish female voice with a calm, friendly tone
+youssef_ar	Youssef	ar	male	adult	calm	conversation	A mature male voice with a calm, unhurried conversational style
+rmya_ar	Rmya	ar	female		clear	news	A poised, intelligent Arabic female news presenter with a clear, structured delivery
+fatma_ar	Fatma	ar	female	young	soft		A gentle young female voice with a heartfelt tone and a soft, intimate monologue style
+dina_ar	Dina	ar-EG	female		energetic		A lively, enthusiastic Egyptian female voice with an authentic local charm
+karim_ar	Karim	ar	male		warm,soft,caring	conversation	A warm Arabic male voice with a gentle, reassuring delivery
+yasmin_ar	Yasmin	ar	female		friendly	support	A friendly, patient Arabic female customer service voice with a smile in her tone
+rania_ar	Rania	ar	female		soft,clear	support	A gentle, polite Arabic female customer service voice with a crisp, responsive delivery

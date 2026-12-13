@@ -1,0 +1,30 @@
+# models: x-ai/grok-voice-tts-1.0
+# source: https://docs.grok.com/developers/model-capabilities/audio/text-to-speech (13 December 2026)
+eve	Eve	en-GB			energetic,bright		Energetic and upbeat
+ara	Ara				warm,friendly		Warm and friendly
+rex	Rex				confident,clear		Confident and clear
+sal	Sal				soft,neutral		Smooth and balanced
+leo	Leo	en-GB			confident,serious,deep		Authoritative and strong
+carina	Carina				soft,caring,calm	support	Soft, empathetic, and soothing
+zagan	Zagan				confident,expressive	character,narration	Powerful, dramatic, and unmistakable
+helix	Helix				energetic,confident	conversation	Bold, dynamic, and adrenaline-fueled
+orion	Orion				deep,expressive	narration	Rich, cinematic, and resonant
+luna	Luna				soft,caring,calm	teaching,support	Gentle, patient, and deeply nurturing
+iris	Iris				friendly,bright	ads,support	Friendly, upbeat, and naturally charming
+altair	Altair				professional,clear	ads,narration	Elegant, refined, and effortlessly premium
+zenith	Zenith				confident,serious	ads	Sharp, focused, and driven
+perseus	Perseus				confident,serious	ads,narration	Strong, confident, and trustworthy
+helios	Helios				bright,energetic	support	Upbeat, energetic, and endlessly versatile
+lux	Lux				calm,serious	narration	Grounded, calm, and quietly wise
+kepler	Kepler				expressive,confident	ads,conversation	Inventive, forward-thinking, and charismatic
+rigel	Rigel	en-AU			professional,confident,calm	support	Precise, professional, and calmly confident
+cosmo	Cosmo				bright,curious,clear	teaching,conversation	Bright, curious, and easy to follow
+celeste	Celeste				caring,confident,calm	support	Compassionate, confident, and reassuring
+ursa	Ursa				friendly,warm,calm	support,conversation	Friendly, warm, and steadfast
+sirius	Sirius				playful,bright	character	Quick-witted, clever, and playful
+lumen	Lumen				warm,clear,expressive	teaching,ads	Warm, articulate, and engaging
+castor	Castor				relaxed,friendly,expressive	ads,support	Charismatic, down-to-earth, and easygoing
+naksh	Naksh	en-IN			warm,calm,caring	support	Warm, thoughtful, and wise
+atlas	Atlas				confident,serious,caring	ads,support	Confident, commanding, and reassuring
+aurora	Aurora				calm,warm,bright	support	Serene, steady, and radiant
+liora	Liora				calm,bright	support	Calm, grounded, and luminous

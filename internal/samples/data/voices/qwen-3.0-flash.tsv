@@ -1,0 +1,14 @@
+# models: qwen/qwen-audio-3.0-tts-flash
+# source: https://help.aliyun.com/zh/model-studio/qwen-audio-tts-voice-list (13 December 2026)
+loongjohn	LoongJohn	en-US	male	adult	calm,friendly	conversation,support	沉稳亲切美音
+longanhuan_v3.6	Longanhuan	zh-CN	female	adult		conversation	
+longanfengyue	Longan Fengyue	zh-CN	female	adult	friendly	conversation	自然亲切音
+longanyuanfei	Longan Yuanfei	zh-CN	female	adult		conversation	高傲妃子音
+longanlingxi	Longan Lingxi	zh-CN	female	adult		conversation	可爱甜美音
+longanxiaoxin	Longan Xiaoxin	zh-CN	female	adult	friendly,energetic	conversation	亲切活泼音
+longjielidou_v3.6	Longjielidou	zh-CN	male	young			天真男童
+longpaopao_v3.6	Longpaopao	zh-CN	female	young			软糯可爱音
+longhuohuo_v3.6	Longhuohuo	zh-CN	male	young	playful	character	顽皮少年音
+longchuanshu_v3.6	Longchuanshu	zh-CN	male	adult		character	川普大叔音
+loongmary	Loongmary	en-GB	female	adult	warm	conversation,support	温暖英音
+loongeva_v3.6	Loongeva	en-US	female	adult		conversation,support	高智美音

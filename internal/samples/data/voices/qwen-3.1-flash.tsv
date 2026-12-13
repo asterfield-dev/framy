@@ -1,0 +1,155 @@
+# models: qwen/qwen-audio-3.1-tts-flash
+# source: https://help.aliyun.com/zh/model-studio/qwen-audio-tts-voice-list (13 December 2026)
+longanhuan_v3.1	Longanhuan		female				
+longanlingxin_v3.1	Longanlingxin		female				
+longanfengyue_v3.1	Longanfengyue		female				
+xunanchuan_v3.1	Xunanchuan		male				
+yuxiaoyun_v3.1	Yu Xiaoyun	zh-CN	female		energetic,friendly	ads,support,narration	元气、亲切、自然
+qiaoxiaojiao_v3.1	Qiao Xiaojiao	zh-CN	female		bright	ads,support,narration	俏丽、可爱
+xiaxiaochen_v3.1	Xia Xiaochen	zh-CN	female		energetic,bright	ads,narration	元气、明亮
+anmingyuan_v3.1	An Mingyuan	zh-CN	male		clear	ads,narration	清亮、自然
+wenhuaiqing_v3.1	Wen Huaiqing	zh-CN	female		clear,soft	narration,support,ads	清亮、柔和
+anxiaolan_v3.1	An Xiaolan	zh-CN	female		bright,clear	support,narration,news	清甜、纯净
+xieshurou_v3.1	Xie Shurou	zh-CN	female		soft	support,narration	柔和、自然、知性
+baiqinglan_v3.1	Bai Qinglan	zh-CN	female		bright	support	明亮、清纯
+xuyuyuan_v3.1	Xu Yuyuan	zh-CN	female			ads,news,narration	知性、成熟、质感
+anruorou_v3.1	An Ruorou	zh-CN	female		breathy	narration,support	气声、知性
+wenhuaizhi_v3.1	Wen Huaizhi	zh-CN	female		calm	news,ads,support	稳重、成熟
+xiaoxingzhi_v3.1	Xiao Xingzhi	zh-CN	female		serious	news,narration,support	端庄、贵气
+guyunshu_v3.1	Gu Yunshu	zh-CN	female		calm	support,narration	成熟、稳重
+huozhuoshi_v3.1	Huo Zhuoshi	zh-CN	male		clear	ads,narration	清亮
+yeqinghe_v3.1	Ye Qinghe	zh-CN	female		friendly,soft	ads,narration,support	亲切、温柔
+yunhuanhuan_v3.1	Yun Huanhuan	zh-CN	female		high,energetic	narration,support	高亢、热情
+xuxiaoqiao_v3.1	Xu Xiaoqiao	zh-CN	female		playful	narration,support	自然、俏皮
+baianran_v3.1	Bai Anran	zh-CN	female		deep,breathy	narration	低沉、浑厚、气声
+xuyanchu_v3.1	Xu Yanchu	zh-CN	female		calm	news,narration	沉稳、磁性
+yezhiqing_v3.1	Ye Zhiqing	zh-CN	female		bright	narration,support	轻快、自然
+andi_v3.1	Andi	zh-CN	male			support	ABC口音
+anyuqing_v3.1	Anyuqing	zh-CN	female			support,narration,news	甜妹
+linxiaoling_v3.1	Linxiaoling	zh-CN	female			support	甜妹
+longfeifei_v3.1	Longfeifei	zh-CN	female			conversation	甜妹
+longjing_v3.1	Longjing	zh-CN	female		calm	news	质感、沉稳
+longqiang_v3.1	Longqiang	zh-CN	female			conversation	浪漫、风情
+longyan_v3.1	Longyan	zh-CN	female		warm,friendly	conversation	温暖、自然、亲切
+longxiaobai_v3.1	Longxiaobai	zh-CN	female			news	磁性、质感
+longyue_v3.1	Longyue	zh-CN	female		warm	narration	温暖、磁性
+longcheng_v3.1	Longcheng	zh-CN	male			conversation	智慧、磁性
+longlaotie_v3.1	Longlaotie	zh-CN	male				东北、直率
+longshao_v3.1	Longshao	zh-CN	male		energetic	conversation	积极、元气
+longshu_v3.1	Longshu	zh-CN	male		calm	news	沉稳、磁性
+longze_v3.1	Longze	zh-CN	male		warm,energetic	conversation	温暖、元气、自然
+longhao_v3.1	Longhao	zh-CN	male		sad	conversation	多情、忧郁
+longjin_v3.1	Longjin	zh-CN	male		warm	narration	优雅、温润
+longnan_v3.1	Longnan	zh-CN	male			narration	睿智
+longshuo_v3.1	Longshuo	zh-CN	male		professional	news	博才、干练
+longtian_v3.1	Longtian	zh-CN	male			conversation	磁性、理智
+longxiaocheng_v3.1	Longxiaocheng	zh-CN	male		deep	conversation	磁性、低音
+longke_v3.1	Longke	zh-CN		young			懵懂
+loongbella_v3.1	Bella		female		professional	news	干练、磁性、知性
+Emily_v3.1	Emily	en-GB	female				英式女声
+Luna_v3.1	Luna	en-GB	female				英式女声
+Eric_v3.1	Eric	en-GB	male				英式男声
+Luca_v3.1	Luca	en-GB	male				英式男声
+Abby_v3.1	Abby	en-US	female				美式女声
+Annie_v3.1	Annie	en-US	female				美式女声
+Ava_v3.1	Ava	en-US	female				美式女声
+Beth_v3.1	Beth	en-US	female				美式女声
+Betty_v3.1	Betty	en-US	female				美式女声
+Cally_v3.1	Cally	en-US	female				美式女声
+Cindy_v3.1	Cindy	en-US	female				美式女声
+Donna_v3.1	Donna	en-US	female				美式女声
+Andy_v3.1	Andy	en-US	male				美式男声
+Brian_v3.1	Brian	en-US	male				美式男声
+David_v3.1	David	en-US	male				美式男声
+longanyuanfei_v3.1	Longanyuanfei		female			conversation	高傲妃子音
+longjielidou_v3.1	Longjielidou		male	young		conversation	天真男童音
+longanlingxi_v3.1	Longanlingxi		female			conversation	可爱甜美音
+longhuohuo_v3.1	Longhuohuo		male	young	playful	character	顽皮少年音
+longyingtao_v3.1	Longyingtao		female		soft,calm	support	温柔淡定女
+longanya_v3.1	Longanya		female			conversation	高雅气质女
+longwan_v3.1	Longwan		female		soft	conversation	细腻柔声女
+longxing_v3.1	Longxing		female		soft	conversation	温婉邻家女
+longhua_v3.1	Longhua		female		energetic	conversation	元气甜美女
+longhan_v3.1	Longhan		male		warm	conversation	温暖痴情男
+longanzhi_v3.1	Longanzhi		male			conversation	睿智轻熟男
+longzhe_v3.1	Longzhe		male			conversation	呆板大暖男
+longanyang_v3.1	Longanyang		male		bright	conversation	阳光大男孩
+libai_v3.1	Li Bai		male			narration	古代诗仙男
+longling_v3.1	Longling		female	young			稚气呆板女
+longniuniu_v3.1	Longniuniu		male	young	bright	narration	阳光男童声
+longshanshan_v3.1	Longshanshan		male	young	expressive	narration	戏剧化童声
+longpaopao_v3.1	Longpaopao		female	young		conversation	飞天泡泡音
+loongstella_v3.1	Loongstella		female			news	飒爽利落女
+longyuan_v3.1	Longyuan		female		warm,caring	narration	温暖治愈女
+longmiao_v3.1	Longmiao		female		expressive	narration	抑扬顿挫女
+longsanshu_v3.1	Longsanshu		male		calm	narration	沉稳质感男
+longanli_v3.1	Longanli		female		calm	support	利落从容女
+longanwen_v3.1	Longanwen		female			support	优雅知性女
+longanlang_v3.1	Longanlang		male		clear	support	清爽利落男
+longxiaoxia_v3.1	Longxiaoxia		female		calm,confident	support	沉稳权威女
+longanchong_v3.1	Longanchong		male		energetic	ads	激情推销男
+qwen-audio-3.1-tts-flash-zora_bg	Zora	bg	male				
+qwen-audio-3.1-tts-flash-linde_nl	Linde	nl	male				
+qwen-audio-3.1-tts-flash-hajnal_hu	Hajnal	hu	female				
+qwen-audio-3.1-tts-flash-senin_ro	Senin	ro	male				
+qwen-audio-3.1-tts-flash-birk_da	Birk	da	male				
+qwen-audio-3.1-tts-flash-lipa_hr	Lipa	hr	male				
+qwen-audio-3.1-tts-flash-avgi_el	Avgi	el	male				
+qwen-audio-3.1-tts-flash-jitrenka_cs	Jitrenka	cs	male				
+qwen-audio-3.1-tts-flash-solglimt_nn	Solglimt	nb	male				
+qwen-audio-3.1-tts-flash-glimma_sv	Glimma	sv	female				
+qwen-audio-3.1-tts-flash-svar_hi	Svar	hi	male				
+qwen-audio-3.1-tts-flash-iskra_sk	Iskra	sk	female				
+qwen-audio-3.1-tts-flash-aava_fi	Aava	fi	male				
+qwen-audio-3.1-tts-flash-sahar_ur	Sahar	ur	male				
+qwen-audio-3.1-tts-flash-jasna_sr	Jasna	sr	male				
+qwen-audio-3.1-tts-flash-brisa_es_mx	Brisa	es-MX	female				
+qwen-audio-3.1-tts-flash-ausra_lt	Ausra	lt	male				
+qwen-audio-3.1-tts-flash-rasa_lv	Rasa	lv	female				
+qwen-audio-3.1-tts-flash-deniz_tr	Deniz	tr	male				
+qwen-audio-3.1-tts-flash-ava_fa	Ava	fa	male				
+qwen-audio-3.1-tts-flash-or_he	Or	he	male				
+qwen-audio-3.1-tts-flash-ayalguu_mn	Ayalguu	mn	male				
+qwen-audio-3.1-tts-flash-zarja_sl	Zarja	sl	male				
+qwen-audio-3.1-tts-flash-ishiq_az	Ishiq	az	male				
+qwen-audio-3.1-tts-flash-zorza_pl	Zorza	pl	male				
+qwen-audio-3.1-tts-flash-alba_ca	Alba	ca	male				
+qwen-audio-3.1-tts-flash-romduol_km	Romduol	km	male				
+qwen-audio-3.1-tts-flash-aurora_pt_br	Aurora	pt-BR	male				
+qwen-audio-3.1-tts-flash-dao_lo	Dao	lo	male				
+qwen-audio-3.1-tts-flash-tsiskari_ka	Tsiskari	ka	male				
+qwen-audio-3.1-tts-flash-lente_af	Lente	af	female				
+qwen-audio-3.1-tts-flash-kiran_ne	Kiran	ne	male				
+qwen-audio-3.1-tts-flash-zorka_be	Zorka	be	female				
+qwen-audio-3.1-tts-flash-nilaav_ml	Nilaav	ml	female				
+qwen-audio-3.1-tts-flash-staer_lb	Staer	lb	female				
+qwen-audio-3.1-tts-flash-drita_sq	Drita	sq	male				
+qwen-audio-3.1-tts-flash-nila_ta	Nila	ta	female				
+qwen-audio-3.1-tts-flash-aruna_si	Aruna	si	male				
+qwen-audio-3.1-tts-flash-vennela_te	Vennela	te	male				
+qwen-audio-3.1-tts-flash-sade_et	Sade	et	female				
+qwen-audio-3.1-tts-flash-bituon_ceb	Bituon	ceb	male				
+qwen-audio-3.1-tts-flash-vedrina_bs	Vedrina	bs	female				
+qwen-audio-3.1-tts-flash-layaung_my	LaYaung	my	male				
+qwen-audio-3.1-tts-flash-luys_hy	Luys	hy	female				
+qwen-audio-3.1-tts-flash-lumen_la	Lumen	la	male				
+qwen-audio-3.1-tts-flash-birta_is	Birta	is	male				
+qwen-audio-3.1-tts-flash-zerniq_mt	Zerniq	mt	female				
+qwen-audio-3.1-tts-flash-nuru_sw	Nuru	sw	female				
+qwen-audio-3.1-tts-flash-arai_kk	Arai	kk	male				
+qwen-audio-3.1-tts-flash-zetwal_crs	Zetwal	crs	female				
+qwen-audio-3.1-tts-flash-zoria_uk	Zoria	uk	male				
+qwen-audio-3.1-tts-flash-nagi_ja	Nagi	ja	male				
+qwen-audio-3.1-tts-flash-haneul_ko	Haneul	ko	male				
+qwen-audio-3.1-tts-flash-aube_fr	Aube	fr	female				
+qwen-audio-3.1-tts-flash-lerche_de	Lerche	de	female				
+qwen-audio-3.1-tts-flash-veter_ru	Veter	ru	male				
+qwen-audio-3.1-tts-flash-rugiada_it	Rugiada	it	female				
+qwen-audio-3.1-tts-flash-albor_es	Albor	es	male				
+qwen-audio-3.1-tts-flash-farol_pt	Farol	pt	male				
+qwen-audio-3.1-tts-flash-naseem_ar	Naseem	ar	male				
+qwen-audio-3.1-tts-flash-embun_id	Embun	id	male				
+qwen-audio-3.1-tts-flash-may_vi	May	vi	male				
+qwen-audio-3.1-tts-flash-bayu_ms	Bayu	ms	male				
+qwen-audio-3.1-tts-flash-sailom_th	Sailom	th	male				
+qwen-audio-3.1-tts-flash-hiraya_tl	Hiraya	fil	female				

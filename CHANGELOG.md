@@ -48,6 +48,19 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ### Changed
 
+- **A voice is found by what it is like.** The sheet of voices has a search
+  by name or by sound ("low, warm"), filters by language, gender and use,
+  and under each name what its maker says of the voice: gender, age, tone
+  and accent, in the page's language. A press plays the voice and marks it
+  without closing the sheet, so voices can be compared; Choose takes the one
+  marked. Fish's library stands with the most used first. The facts come
+  from the makers' documentation (2,200 voices) and, for Fish and
+  ElevenLabs, from their libraries; what a maker does not say is left
+  empty. `GET /api/voice-samples` answers them in `voices`, and
+  `framy voices` lists and searches them
+  (`framy voices s3-pro --search "female warm narration"`). Migration 057
+  (`057_voice_facts.sql`) adds the column `facts` to `voice_sample`; it
+  fills at the first samples sync, minutes after the start.
 - **A setting that waits for another stays in sight.** In the image, video
   and voice composer a setting or a value that cannot go with what else is
   chosen is no longer hidden: it shows turned off, not to be pressed, with

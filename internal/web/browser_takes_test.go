@@ -175,6 +175,7 @@ func TestBrowserVoiceTakes(t *testing.T) {
 	await wait(900);
 	const puck = [...document.querySelectorAll("#voices .vrow .vpick")].find((b) => b.textContent.includes("Puck"));
 	puck.click();
+	document.querySelector("#vdock .vgo").click();
 	await wait(900);
 	if (phone()) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(700); }
 	out.after = cells().map((c) => c.querySelector(".c b")?.textContent || "");

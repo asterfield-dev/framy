@@ -17,6 +17,27 @@ const (
 type VoiceSamples struct {
 	Model   string        `json:"model"`
 	Samples []VoiceSample `json:"samples"`
+	// Voices are what framy knows of the model's voices, with a recording or
+	// without. Absent from a server older than 13 December 2026.
+	Voices []KnownVoice `json:"voices"`
+}
+
+// KnownVoice is a voice in its maker's words, put in framy's.
+type KnownVoice struct {
+	Voice       string `json:"voice"`
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
+	Language    string `json:"language,omitempty"`
+	VoiceFacts
+}
+
+// VoiceFacts are what a voice is like, where its maker says it: nothing here
+// is a guess of framy's.
+type VoiceFacts struct {
+	Gender string   `json:"gender,omitempty"` // female, male or neutral
+	Age    string   `json:"age,omitempty"`    // young, adult or old
+	Tones  []string `json:"tones,omitempty"`  // calm, warm, deep, ...
+	Uses   []string `json:"uses,omitempty"`   // narration, teaching, conversation, social, ads, character, news, support
 }
 
 // VoiceSample is one recording. Name, Description and Language are absent
@@ -62,6 +83,7 @@ type ModelVoice struct {
 	Description string `json:"description,omitempty"`
 	Language    string `json:"language,omitempty"`
 	Group       string `json:"group,omitempty"`
+	VoiceFacts
 	// Sample says framy has a recording: framy voices <model> --sample
 	// <voice> fetches it.
 	Sample bool `json:"sample"`
