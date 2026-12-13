@@ -478,3 +478,46 @@ func TestBrowserAbilities(t *testing.T) {
 	}
 	noErrors(t, ctx)
 }
+
+// Recraft's card is a row of versions with SVG and Utility under it: a switch
+// stays on from one version to the next, and one that cannot go says why.
+func TestBrowserRecraftCard(t *testing.T) {
+	ts := fakeAPI(t)
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
+	const out = {}, say = (b, sel) => b.querySelector(sel)?.textContent ?? "";
+	const name = () => document.querySelector("#how .mname").textContent;
+	const ver = (x) => [...document.querySelectorAll('#how [data-seg="var"] > button')].find((b) => b.querySelector("bdi").textContent === x);
+	const sw = (k) => document.querySelector('#how [data-k="sw-' + k + '"]');
+	const press = async (b) => { b.click(); await wait(900); };
+	const state = () => [...document.querySelectorAll("#how .swrow")].map((b) => say(b, "b") + " " + (b.getAttribute("aria-checked") === "true" ? "on" : b.disabled ? "off: " + say(b, "small") : "ready")).join("; ");
+	document.querySelector("#how .mhead").click(); await wait(1200);
+	const rows = [...document.querySelectorAll("#pkrows .frow")], row = (n) => rows.find((r) => r.querySelector(".nm").textContent === n);
+	out.rows = rows.map((r) => r.querySelector(".nm").textContent).filter((n) => /Recraft/.test(n)).join(", ");
+	await press(row("Recraft").querySelector(".fhit"));
+	out.versions = [...document.querySelectorAll('#how [data-seg="var"] > button bdi')].map((b) => b.textContent).join(", ");
+	out.start = name() + " | " + state();
+	await press(sw("vector")); out.svg = name() + " | " + state();
+	out.flash = ver("V4.1 Flash V2").disabled + " " + say(ver("V4.1 Flash V2"), "small");
+	await press(ver("V4.1 Pro")); out.pro = name() + " | " + state();
+	await press(sw("vector")); out.off = name();
+	await press(sw("utility")); out.utility = name() + " | " + state();
+	await press(sw("utility")); await press(ver("V4.1 Flash V2")); out.onFlash = name() + " | " + state();
+	return out;`)
+	for k, v := range map[string]string{
+		"rows":     "Recraft, Recraft Styles, Recraft Remove Background, Recraft Vectorize Pro",
+		"versions": "V4.1 Pro, V4.1, V4.1 Flash V2",
+		"start":    "Recraft V4.1 | SVG ready; Utility ready",
+		"svg":      "Recraft V4.1 Vector | SVG on; Utility off: Not together with SVG",
+		"flash":    "true No SVG",
+		"pro":      "Recraft V4.1 Pro Vector | SVG on; Utility off: Not together with SVG",
+		"off":      "Recraft V4.1 Pro",
+		"utility":  "Recraft V4.1 Utility Pro | SVG off: Not together with Utility; Utility on",
+		"onFlash":  "Recraft V4.1 Flash V2 | SVG off: SVG only in V4.1 Pro and V4.1; Utility off: Utility only in V4.1 Pro and V4.1",
+	} {
+		if got[k] != v {
+			t.Errorf("%s = %v, want %s", k, got[k], v)
+		}
+	}
+	noErrors(t, ctx)
+}

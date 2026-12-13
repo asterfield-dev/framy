@@ -220,10 +220,6 @@ textarea#prompt:focus-visible {outline: none;}
 .swrow.gap :is(b, small) {color: var(--muted); font-weight: 500;}
 .vk {font-size: 13px; color: var(--muted);}
 .vlist > .vk {padding: 8px 0 2px;}
-.axes {display: grid; gap: 6px;}
-.axis {display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; gap: 8px;}
-.axis > .k {font-size: 13px; color: var(--muted);}
-.axis .seg > button {min-height: 44px; font-size: 14px; padding-inline: 6px;}
 .pay1 {display: flex; align-items: center; gap: 10px; min-height: var(--row); padding: 0 14px; background: var(--deep); font-weight: 600;}
 .pay1 small {margin-inline-start: auto; color: var(--muted); font-weight: 500; font-size: 13px;}
 .sets {display: grid; gap: 12px;}
@@ -490,7 +486,6 @@ input.search::placeholder {color: var(--muted);}
 .vl b {font-weight: 700;}
 .vl .n {font-size: 14px; color: var(--soft); line-height: 1.35;}
 .vl .p {grid-column: 2; grid-row: 1 / span 2; align-self: center; font-weight: 700;}
-.det .axis .seg > button {background: var(--field);}
 .vres {font-size: 15px; color: var(--soft);}
 .vres b {color: var(--ink);}
 .dwarn {display: flex; gap: 8px; padding: 10px 12px; background: var(--field); font-size: 14px; color: var(--soft);}

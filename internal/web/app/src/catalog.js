@@ -43,12 +43,12 @@ export function loadCatalog(cat) {
     if ((m.edit_of && C.byId[m.edit_of]) || (m.extend_of && C.byId[m.extend_of])) return;
     const fm = m.family || {}, key = fm.id || m.id;
     let f = byKey[key];
-    if (!f) { f = byKey[key] = { key, name: fm.name || m.name, axes: !!fm.line, order: i, vars: [] }; C.FAM.push(f); }
+    if (!f) { f = byKey[key] = { key, name: fm.name || m.name, order: i, vars: [] }; C.FAM.push(f); }
     // The note is a line of the interface, in the language the page speaks: the catalog's
     // is in the language the server guessed for the request, which can be another.
     f.vars.push({ id: m.id, m, gen: fm.gen || "", tier: fm.tier || "", label: fm.label || m.name,
       get note() { return has("note." + m.id) ? t("note." + m.id) : m.note || ""; },
-      line: fm.line || "", fmt: fm.format || "", tool: fm.tool || "", of: fm.of || "", rank: fm.rank ?? 0, outBy: fm.outdated_by, isDef: !!fm.default });
+      tool: fm.tool || "", of: fm.of || "", rank: fm.rank ?? 0, outBy: fm.outdated_by, isDef: !!fm.default });
   });
   C.FAM.forEach((f, i) => {
     f.idx = i;
@@ -84,6 +84,11 @@ export function loadCatalog(cat) {
 // The tools that are switches of a model, and the model a variant stands for in its row: a switch's is its model.
 export const switchesOf = (id) => { const f = C.famOf[id]; return f ? f.cur.filter((v) => v.base?.id === id && !v.m.words) : []; };
 export const homeOf = (id) => { const v = C.varOf[id]; return v?.base || v; };
+// The switches that say how the model draws (Recraft's SVG and Utility) rather than what it does to a file of
+// the person's: they stay on from one version of the row to the next. In the order of the card.
+const MODES = ["vector", "utility"];
+export const isMode = (v) => !!v?.base && MODES.includes(v.tool);
+export const modesOf = (id) => MODES.map((k) => switchesOf(id).find((v) => v.tool === k)).filter(Boolean);
 // What a tool does, in the language of the page.
 export const toolName = (v) => (has("tool." + v.tool) ? t("tool." + v.tool) : v.label);
 

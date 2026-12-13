@@ -53,8 +53,9 @@ func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, 
 			fa, fb := fam(a), fam(b)
 			return cmp.Or(
 				cmp.Compare(fa.Tool, fb.Tool),
-				compareVersions(fb.Gen, fa.Gen),
+				compareVersions(release(fb.Gen), release(fa.Gen)),
 				cmp.Compare(tier[fb.Tier], tier[fa.Tier]),
+				compareVersions(fb.Gen, fa.Gen),
 				strings.Compare(fa.Line, fb.Line),
 				strings.Compare(fa.Format, fb.Format),
 				strings.Compare(models[a].ID, models[b].ID),
@@ -236,6 +237,15 @@ func ShownModels(models []Model) []Model {
 		out = append(out, m)
 	}
 	return out
+}
+
+// release is a version without its third part, which is an update of one tier
+// and not a new generation: Recraft V4.1 Flash V2, 4.1.1, stands after V4.1.
+func release(gen string) string {
+	if p := strings.SplitN(gen, ".", 3); len(p) == 3 {
+		return p[0] + "." + p[1]
+	}
+	return gen
 }
 
 // compareVersions compares versions such as 2.5 and 2.10 part by part, a

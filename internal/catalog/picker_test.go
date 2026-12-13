@@ -43,6 +43,10 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 	}; !slices.Equal(got, want) {
 		t.Errorf("FLUX row = %v", got)
 	}
+	// V4.1 Flash V2, an update of Flash (4.1.1), comes after the stronger V4.1.
+	if got := row("recraft"); !slices.Equal(got[:3], []string{"recraft/recraft-v4.1-pro", "recraft/recraft-v4.1", "recraft/recraft-v4.1-flash-v2"}) {
+		t.Errorf("Recraft row = %v", got)
+	}
 	for id, by := range map[string]string{
 		// The same tier of a newer generation.
 		"black-forest-labs/flux.2-klein-4b": "black-forest-labs/flux-3-image-klein",
@@ -85,7 +89,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		t.Errorf("omni 1.1 family = %+v; 1.2 takes its place", f)
 	}
 	// A newer generation of another tier leaves a variant current: 2.1
-	// does not outdate FLUX.2 Pro, nor V4.1 the V4 Styles line, nor
+	// does not outdate FLUX.2 Pro, nor V4.1 V4 Styles, a row of its own, nor
 	// Seedance 2.5 Flash 2.0 Fast. A variant the overlay keeps stays current
 	// too.
 	for _, id := range []string{
@@ -97,7 +101,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		}
 	}
 	for fam, want := range map[string]string{
-		"flux": "black-forest-labs/flux-3-1-image", "recraft": "recraft/recraft-v4.1", "mai": "microsoft/mai-image-2.7",
+		"flux": "black-forest-labs/flux-3-1-image", "recraft": "recraft/recraft-v4.1", "recraft-styles": "recraft/recraft-v4-styles", "mai": "microsoft/mai-image-2.7",
 		"wan": "alibaba/wan-3.0", "seedance": "bytedance/seedance-2.5", "krea-2": "krea/krea-2-medium",
 		"grok-image": "x-ai/grok-imagine-image-2.0",
 		// The row opens on 2.6 (owner, 6 November).
@@ -113,7 +117,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 			t.Errorf("%s opens on %v, want %s", fam, defaults, want)
 		}
 	}
-	if f := family("recraft/recraft-v4.1-pro-vector"); f.Name != "Recraft" || f.Line != "base" || f.Format != "vector" || f.Label != "V4.1 Pro Vector" {
+	if f := family("recraft/recraft-v4.1-pro-vector"); f.Name != "Recraft" || f.Tool != "vector" || f.Of != "recraft/recraft-v4.1-pro" || f.Format != "vector" || f.Label != "V4.1 Pro Vector" {
 		t.Errorf("Recraft V4.1 Pro Vector = %+v", f)
 	}
 

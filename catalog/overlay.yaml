@@ -41,7 +41,12 @@ families:
   # Analysis ranks it above Pro. Only 3 is current (owner, 10 December
   # 2026).
   nano-banana: {name: Nano Banana, newest_only: true}
+  # SVG and Utility are how V4.1 and V4.1 Pro draw, so each is a switch of
+  # the two (family.of). V4 Styles is a row of its own: Recraft's newest with
+  # styles is V4, not V4.1, and it makes nothing without a picture whose style
+  # it takes (recraft.ai/docs, Styles, read 13 December 2026).
   recraft: {name: Recraft, default: recraft/recraft-v4.1}
+  recraft-styles: {name: Recraft Styles, default: recraft/recraft-v4-styles}
   h3-image: {name: H3 Image}
   riverflow: {name: Riverflow}
   seedream: {name: Seedream}
@@ -583,7 +588,7 @@ models:
   # SVG output.
   recraft/recraft-v4.1-vector:
     offers: [fal:fal-ai/recraft/v4.1/vector]
-    family: {id: recraft, gen: "4.1", tier: std, label: V4.1 Vector, line: base, format: vector}
+    family: {id: recraft, gen: "4.1", tier: std, label: V4.1 Vector, format: vector, tool: vector, of: recraft/recraft-v4.1}
     featured: true
 
   # Draws text in the fonts it is given. Its reasoning setting is not on
@@ -622,12 +627,12 @@ models:
     family: {id: flux, gen: "2", tier: klein, label: 2 Klein 4B}
   recraft/recraft-v4.1:
     offers: [fal:fal-ai/recraft/v4.1]
-    family: {id: recraft, gen: "4.1", tier: std, label: V4.1, line: base, format: raster, keep: "the full model; V4.1 Flash V2 is an update of its fast tier only (4 December 2026)"}
+    family: {id: recraft, gen: "4.1", tier: std, label: V4.1, keep: "the full model; V4.1 Flash V2 is an update of its fast tier only (4 December 2026)"}
   recraft/recraft-v4.1-pro:
     offers: [fal:fal-ai/recraft/v4.1/pro]
-    family: {id: recraft, gen: "4.1", tier: pro, label: V4.1 Pro, line: base, format: raster}
+    family: {id: recraft, gen: "4.1", tier: pro, label: V4.1 Pro}
   recraft/recraft-v4.1-flash:
-    family: {id: recraft, gen: "4.1", tier: flash, label: V4.1 Flash, line: base, format: raster}
+    family: {id: recraft, gen: "4.1", tier: flash, label: V4.1 Flash}
   # Its ":free" variant at OpenRouter left on 28 November 2026 (its
   # expiration_date) and has not come back by 4 December 2026: no ":free"
   # id is in the image list. Should it come back, a run on the person's
@@ -636,40 +641,40 @@ models:
   recraft/recraft-v4.1-flash-v2:
     offers: [fal:recraft/v4.1/flash/v2]
     # 4.1.1: an update of V4.1 Flash, which it outdates.
-    family: {id: recraft, gen: "4.1.1", tier: flash, label: V4.1 Flash V2, line: base, format: raster}
+    family: {id: recraft, gen: "4.1.1", tier: flash, label: V4.1 Flash V2}
   recraft/recraft-v4.1-pro-vector:
     offers: [fal:fal-ai/recraft/v4.1/pro/vector]
-    family: {id: recraft, gen: "4.1", tier: pro, label: V4.1 Pro Vector, line: base, format: vector}
+    family: {id: recraft, gen: "4.1", tier: pro, label: V4.1 Pro Vector, format: vector, tool: vector, of: recraft/recraft-v4.1-pro}
   recraft/recraft-v4.1-utility:
-    family: {id: recraft, gen: "4.1", tier: std, label: V4.1 Utility, line: utility, format: raster}
+    family: {id: recraft, gen: "4.1", tier: std, label: V4.1 Utility, tool: utility, of: recraft/recraft-v4.1}
   recraft/recraft-v4.1-utility-pro:
-    family: {id: recraft, gen: "4.1", tier: pro, label: V4.1 Utility Pro, line: utility, format: raster}
+    family: {id: recraft, gen: "4.1", tier: pro, label: V4.1 Utility Pro, tool: utility, of: recraft/recraft-v4.1-pro}
   recraft/recraft-v4-styles:
-    family: {id: recraft, gen: "4", tier: std, label: V4 Styles, line: styles, format: raster}
+    family: {id: recraft-styles, gen: "4", tier: std, label: V4}
     passthrough:
       random_seed: {type: range, min: 0, max: 2147483647}
   recraft/recraft-v4-styles-pro:
-    family: {id: recraft, gen: "4", tier: pro, label: V4 Styles Pro, line: styles, format: raster}
+    family: {id: recraft-styles, gen: "4", tier: pro, label: V4 Pro}
     passthrough:
       random_seed: {type: range, min: 0, max: 2147483647}
   recraft/recraft-v4-styles-vector:
-    family: {id: recraft, gen: "4", tier: std, label: V4 Styles Vector, line: styles, format: vector}
+    family: {id: recraft-styles, gen: "4", tier: std, label: V4 Vector, format: vector, tool: vector, of: recraft/recraft-v4-styles}
     passthrough:
       random_seed: {type: range, min: 0, max: 2147483647}
   recraft/recraft-v4-styles-pro-vector:
-    family: {id: recraft, gen: "4", tier: pro, label: V4 Styles Pro Vector, line: styles, format: vector}
+    family: {id: recraft-styles, gen: "4", tier: pro, label: V4 Pro Vector, format: vector, tool: vector, of: recraft/recraft-v4-styles-pro}
     passthrough:
       random_seed: {type: range, min: 0, max: 2147483647}
   recraft/recraft-v4:
-    family: {id: recraft, gen: "4", tier: std, label: V4, line: base, format: raster}
+    family: {id: recraft, gen: "4", tier: std, label: V4}
   recraft/recraft-v4-pro:
-    family: {id: recraft, gen: "4", tier: pro, label: V4 Pro, line: base, format: raster}
+    family: {id: recraft, gen: "4", tier: pro, label: V4 Pro}
   recraft/recraft-v4-vector:
-    family: {id: recraft, gen: "4", tier: std, label: V4 Vector, line: base, format: vector}
+    family: {id: recraft, gen: "4", tier: std, label: V4 Vector, format: vector, tool: vector, of: recraft/recraft-v4}
   recraft/recraft-v4-pro-vector:
-    family: {id: recraft, gen: "4", tier: pro, label: V4 Pro Vector, line: base, format: vector}
+    family: {id: recraft, gen: "4", tier: pro, label: V4 Pro Vector, format: vector, tool: vector, of: recraft/recraft-v4-pro}
   recraft/recraft-v3:
-    family: {id: recraft, gen: "3", tier: std, label: V3, line: base, format: raster}
+    family: {id: recraft, gen: "3", tier: std, label: V3}
   # Recraft's first generation of the line (February 2024, Recraft's docs
   # read 4 December 2026), listed by OpenRouter on 3 December 2026: raster
   # only, words only (no image input), 1 to 6 pictures at $0.022 each, and
@@ -677,7 +682,7 @@ models:
   # twin recraftv2_vector ($0.044) is not on OpenRouter (4 December 2026).
   # Outdated by V4.1, as V3 is; no keep.
   recraft/recraft-v2:
-    family: {id: recraft, gen: "2", tier: std, label: V2, line: base, format: raster}
+    family: {id: recraft, gen: "2", tier: std, label: V2}
   # 12 November 2026: 1K, 1.5K and 2K, up to 10 references at $0.008 each,
   # a transparent background. Its high_resolution line is taken as 5.0
   # Pro's, above 2,360,000 output pixels, which only 2K passes.
@@ -1234,14 +1239,16 @@ models:
 
   recraft/recraft-vectorize-pro:
     name: Recraft Vectorize Pro
-    family: {id: recraft, gen: "1", tier: pro, label: Vectorize Pro, tool: vectorize}
     maker: Recraft
+    # Recraft names no model of its own behind it, nor behind Remove
+    # Background (13 December 2026), so they stand with the photo tools.
+    tool: vectorize
     offers: [fal:recraft/vectorize/pro]
 
   recraft/recraft-remove-background:
     name: Recraft Remove Background
-    family: {id: recraft, gen: "1", tier: std, label: Remove Background, tool: background}
     maker: Recraft
+    tool: background
     offers: [fal:recraft/remove-background]
 
   topaz/upscale-image:

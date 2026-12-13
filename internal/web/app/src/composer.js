@@ -4,7 +4,7 @@
 import { $, $$, h, ic, isPhone, inFlow, MAC, keepFocus } from "./dom.js";
 import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll, follow, EASE, SPRING, OUT, motion, DUR } from "./motion.js";
 import { t, fmtNum, fmtIn, fmtSecs, fmtList, spaced } from "./i18n.js";
-import { C, PNAME, vname, homeOf, switchesOf, toolName, famLogo, lg, provMark, pays, offerOf, abilities, said, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
+import { C, PNAME, vname, homeOf, switchesOf, isMode, modesOf, toolName, famLogo, lg, provMark, pays, offerOf, abilities, said, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
   label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, needsImage, OPEN, SEED_MAX, GIF, applies, waitsFor, needsOf, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf, makesGif, ownWay, ownValues } from "./catalog.js";
 import { S, M, blocked, images, clip, going, payOf, usable, keyOk, connection, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
   maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths, lengthWhy, editModel, clipModes, clipMode,
@@ -581,38 +581,23 @@ function priceNow(m) {
   return priceEl(altItem(m, p, settings(m, p)));
 }
 
-/* Variants in the card: a row of them with their prices, or for Recraft three axes. */
-const AX = [["line", "ax.line", { base: "ax.base", utility: "ax.utility", styles: "ax.styles" }], ["tier", "ax.tier", null], ["fmt", "ax.format", { raster: "ax.raster", vector: "ax.vector" }]];
-function tierOf(v) { return /pro/i.test(v.label) ? "pro" : /flash/i.test(v.label) ? "flash" : "std"; }
-// on false: none of the axes' values is chosen, as while a tool of the row is.
-function axesControl(list, cur, onPick, id, priceOf, on = true) {
-  const val = (v, k) => (k === "tier" ? tierOf(v) : v[k]);
-  const names = { tier: { pro: "Pro", std: t("ax.std"), flash: "Flash" } };
-  return h("div", { class: "axes" }, AX.map(([k, title, nm]) => {
-    const vals = ["base", "utility", "styles", "pro", "std", "flash", "raster", "vector"].filter((x) => list.some((v) => val(v, k) === x));
-    if (vals.length < 2) return null;
-    const same = (v) => AX.filter(([k2]) => k2 !== k && val(v, k2) === val(cur, k2)).length;
-    const key = `${id}-${k}`;
-    return h("div", { class: "axis" }, h("span", { class: "k" }, t(title)), h("div", { class: "seg", role: "radiogroup", "aria-label": t(title), "data-seg": key, "data-dur": DUR.m }, vals.map((x) => {
-      const exact = list.find((v) => val(v, k) === x && same(v) === AX.length - 1);
-      const near = exact || list.filter((v) => val(v, k) === x).sort((a, b) => same(b) - same(a) || a.rank - b.rank)[0];
-      return opt({ key, v: x, on: on && val(cur, k) === x, cls: exact ? "" : "off", title: exact ? near.label : t("ax.moves_to", { v: near.label }), pick: () => onPick(near) },
-        nm ? t(nm[x]) : names.tier[x], h("small", {}, priceOf(near.m)));
-    })));
-  }));
-}
+/* Versions in the card: a row of them with their prices, and what the chosen one does besides, as switches. */
 function variantBlock(m, pay) {
   const f = C.famOf[m.id], v = homeOf(m.id), work = f.work.length > 0, gif = gifSwitch(m, pay);
   if (f.vars.length < 2 && !gif) return null;
   // A variant that cannot take what is attached is not offered, as in the picker; beside tools it stays,
   // saying why, so the way back from a tool is in sight.
   const cur = f.vers.filter((x) => x === v || work || !refuses(x.m));
+  // A switch of how the model draws stays on from version to version: the row is priced with it, and a version
+  // that has none says so (Recraft V4.1 Flash, with SVG on).
+  const on = C.varOf[m.id], mode = isMode(on) ? on : null;
+  const same = (x) => (mode ? modesOf(x.id).find((s) => s.tool === mode.tool) : x);
   const kids = [];
   const row = (xs, key, name, text) => h("div", { class: "seg" + (xs.length > 3 ? " wrapping" : ""), role: "radiogroup", "aria-label": name, "data-seg": key, "data-dur": DUR.l },
-    xs.map((x) => { const why = x === v ? "" : blocked(x.m);
-      return opt({ key, v: x.id, on: x === v, disabled: !!why, cls: why ? "gap" : null, title: x.note ? `${x.label}: ${x.note}` : x.label, pick: () => pickVar(x) }, h("bdi", {}, text(x)), h("small", {}, why || priceNow(x.m))); }));
+    xs.map((x) => { const to = f.vers.includes(x) ? same(x) : x, why = x === v ? "" : to ? blocked(to.m) : t("var.without", { name: toolName(mode) });
+      return opt({ key, v: x.id, on: x === v, disabled: !!why, cls: why ? "gap" : null, title: x.note ? `${x.label}: ${x.note}` : x.label, pick: () => pickVar(to) }, h("bdi", {}, text(x)), h("small", {}, why || priceNow((to || x).m))); }));
   const part = (name, control) => h("div", { class: "vpart" }, h("span", { class: "vk" }, name), control);
-  const vers = cur.length < 2 && !work ? null : f.axes ? axesControl(cur, v.tool ? f.def : v, pickVar, "ax", priceNow, !v.tool) : row(cur, "var", t("var.label"), (x) => x.label);
+  const vers = cur.length < 2 && !work ? null : row(cur, "var", t("var.label"), (x) => x.label);
   if (vers) kids.push(work ? part(t("var.make_" + m.kind), vers) : vers);
   if (work) kids.push(part(t("var.work_" + m.kind), row(f.work, "work", t("var.work_" + m.kind), toolName)));
   const dep = deprecation(m);
@@ -620,8 +605,8 @@ function variantBlock(m, pay) {
   else if (v.by) kids.push(h("p", { class: "mnote" }, ic("clock"), h("span", {}, spaced(t("var.outdated", { v: v.by.label })), h("button", { type: "button", onclick: () => pickVar(v.by) }, t("var.take", { name: v.by.label })))));
   // A switch that is on says what it does itself.
   // A version's note sets it apart from the others, so one alone has none.
-  else if (v.note && v.id === m.id && (v.tool || f.vers.length > 1)) kids.push(h("p", { class: "mnote info" + (v.tool ? " tool" : "") }, ic("info"), h("span", {}, f.axes && !v.tool ? h("b", {}, h("bdi", {}, v.label), ": ") : null, h("bdi", {}, v.note))));
-  const sw = [gif, ...switchesOf(v.id).map((x) => toolSwitch(x, v, x.id === m.id))].filter(Boolean);
+  else if (v.note && v.id === m.id && (v.tool || f.vers.length > 1)) kids.push(h("p", { class: "mnote info" + (v.tool ? " tool" : "") }, ic("info"), h("span", {}, h("bdi", {}, v.note))));
+  const sw = [gif, ...modeRows(f, v, mode), ...switchesOf(v.id).filter((x) => !isMode(x)).map((x) => toolSwitch(x, v, x.id === m.id))].filter(Boolean);
   if (sw.length) kids.push(h("div", { class: "swrows" }, sw));
   return kids.length ? h("div", { class: "mvars" }, kids) : null;
 }
@@ -634,7 +619,18 @@ function switchRow({ k, icon, name, note, price, why, on, press }) {
 }
 // A tool of the model: on, the run goes to it, with its own settings; off, back to the model. One at a time.
 const toolSwitch = (x, base, on) => switchRow({ k: x.tool, icon: TOOL_IC[x.tool], name: toolName(x), note: x.note, price: priceNow(x.m), why: on ? "" : blocked(x.m), on, press: () => pickVar(on ? base : x) });
-const TOOL_IC = { upscale: "res", svg: "vector", layerize: "layers", camera: "film", relight: "spark", edit: "edit", extend: "expand", reframe: "ratio", background: "checker", vectorize: "vector" };
+// How the model draws: the same rows for every version of the row, so one without a mode says which have it.
+// No variant has two of them at once.
+function modeRows(f, v, mode) {
+  if (!f.vers.includes(v)) return [];
+  const all = f.vers.flatMap((x) => modesOf(x.id)), kinds = modesOf(v.id).concat(all).filter((x, i, xs) => xs.findIndex((y) => y.tool === x.tool) === i);
+  return kinds.map((x) => {
+    const on = x === mode, name = toolName(x), has = all.filter((y) => y.tool === x.tool).map((y) => y.base.label);
+    const why = on ? "" : x.base !== v ? t("set.only_in", { v: name, list: fmtList(has) }) : mode ? t("var.not_both", { name: toolName(mode) }) : blocked(x.m);
+    return switchRow({ k: x.tool, icon: TOOL_IC[x.tool], name, note: x.note, price: priceNow(x.m), why, on, press: () => pickVar(on ? v : x) });
+  });
+}
+const TOOL_IC = { vector: "vector", utility: "target", upscale: "res", svg: "vector", layerize: "layers", camera: "film", relight: "spark", edit: "edit", extend: "expand", reframe: "ratio", background: "checker", vectorize: "vector" };
 // The model of what is being set up: the frame's own, or the common one.
 export const setModel = setModelHere;
 // A variant: the block slides, the name rolls in the direction of the move.

@@ -89,16 +89,23 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   it. A tool of one very model is a switch in that model's card: Nano
   Banana 3's Upscale and Layered SVG, Seedream 5.5's Split into layers,
   Hailuo H3 Max's Camera move and Relight (`family.of` in the overlay). Krea
-  3 edits an attached photo by itself, through K3 Edit. A tool whose version its maker does not name stands in a second
+  3 edits an attached photo by itself, through K3 Edit. A tool whose
+  version its maker does not name stands in a second
   row of the model's card, under the versions: LTX 2.5's Edit, Reframe and
-  Upscale, FLUX Video's and Grok Imagine Video's tools, Kandinsky Video SR,
-  Recraft's Remove background and Convert to SVG (`family.tool`). The model's row
-  says that it works on a clip, and a search by the tool's name finds it.
+  Upscale, FLUX Video's and Grok Imagine Video's tools, Kandinsky Video SR
+  (`family.tool`). The model's row says that it works on a clip, and a
+  search by the tool's name finds it.
   Only a newer tool of the same name outdates a tool.
 - **Tools of no model stand at the end of the picker**, under "Clip tools"
   and "Photo tools", and say what they do instead of "Needs a clip": Topaz,
-  VEED Reframe, Bria Upscale Exact, RMBG and Kandinsky Image SR (`tool` in
+  VEED Reframe, Bria Upscale Exact, RMBG, Recraft Remove Background and
+  Vectorize Pro, and Kandinsky Image SR (`tool` in
   the overlay).
+- **Recraft's card is one row of versions**, Pro, V4.1 and Flash, with SVG
+  and Utility as switches under it, in place of the rows Line, Tier and
+  Format. A switch stays on from one version to another, and one a version
+  does not have says which do. Recraft V4 Styles, which needs a picture whose
+  style it takes, is a row of its own in the picker.
 - **A GIF is a switch in GPT Image's card**, with its price, in place of
   the Format row of Image and GIF. With a photo attached it offers to
   animate it, and paid through OpenRouter it says who makes GIFs.

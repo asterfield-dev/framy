@@ -851,14 +851,16 @@ type Family struct {
 	// Label is the variant's name inside the family's row: "2.5 Pro".
 	Label string `json:"label" yaml:"label"`
 	// Line and Format split a family whose variants differ in more than
-	// generation and tier, as Recraft's do: line base, utility or styles,
-	// format raster or vector.
+	// generation and tier: Qwen-Audio's line next, the format vector of a
+	// model that writes SVG.
 	Line   string `json:"line,omitempty" yaml:"line"`
 	Format string `json:"format,omitempty" yaml:"format"`
 	// Tool names what a variant does to a file of the person's rather than
 	// make one, such as edit or upscale: the maker's tool joins the row of
 	// its model, after the models, and only a newer tool of the same name
-	// outdates it.
+	// outdates it. vector and utility are Recraft's ways for a model to
+	// draw, which its maker lists as models too: a switch that stays on
+	// from one version to the next.
 	Tool string `json:"tool,omitempty" yaml:"tool"`
 	// Of is the one model of the family a tool belongs to, where its maker
 	// says which (Nano Banana 3 Upscale): the site shows it as a switch of
@@ -872,7 +874,8 @@ type Family struct {
 	// Name is the family's own name, from the overlay's families.
 	Name string `json:"name" yaml:"-"`
 	// Rank is the place in the family's row, 0 first: the newest
-	// generation, then the highest tier.
+	// generation, then the highest tier. An update of one tier (4.1.1) is of
+	// the generation it updates.
 	Rank int `json:"rank" yaml:"-"`
 	// Default: the variant the family opens on.
 	Default bool `json:"default,omitempty" yaml:"-"`
