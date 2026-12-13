@@ -1106,6 +1106,13 @@ func TestBrowserToolsOfAModel(t *testing.T) {
 	out.older = [seg("var"), state()].join(" | ");
 	document.querySelectorAll("#kind > button")[1].click();
 	await wait(900);
+	await open();
+	const clipHead = [...document.querySelectorAll("#pkrows .ghead")].at(-1);
+	const clipTools = rows().filter((r) => clipHead.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING);
+	out.clipTools = [clipHead.textContent, ...clipTools.map(nm).sort()].join(", ");
+	out.aleph = clipTools.find((r) => nm(r) === "Aleph 2.0")?.querySelector(".fsub").textContent || "not among the clip tools";
+	document.querySelector("#picker [data-close]").click();
+	await wait(700);
 	await choose("LTX");
 	out.ltx = [name(), seg("var"), state()].join(" | ");
 	[...document.querySelectorAll('#how [data-seg="var"] > button')][1].click();
@@ -1116,25 +1123,27 @@ func TestBrowserToolsOfAModel(t *testing.T) {
 	out.ltxOff = [name(), seg("var")].join(" | ");
 	return out;`)
 	for k, want := range map[string]string{
-		"names":    "Nano Banana, Krea 3, Recraft, Bria Upscale Exact, RMBG 3.0, Recraft Remove Background, Recraft Vectorize Pro, Topaz Upscale Image",
-		"last":     "Photo tools6",
-		"topaz":    "Enlarges an image of yours up to 4 times without redrawing it",
-		"found":    "Seedream",
-		"off":      "Nano Banana 3 | Layered SVG, Upscale",
-		"up":       "Nano Banana 3 Upscale | Layered SVG, Upscale*",
-		"svg":      "Nano Banana 3 SVG | Layered SVG*, Upscale",
-		"back":     "Nano Banana 3 | Layered SVG, Upscale",
-		"row":      "Nano Banana",
-		"again":    "Nano Banana 3 | Layered SVG, Upscale",
-		"photo":    "Layered SVG!Takes no photos, Upscale",
-		"krea":     "Krea 3 |  | 2",
-		"words":    "Krea 3 |  | 0",
-		"seedream": "5.5*, 5.0 Pro, 5.0 Flash, 5.0 Lite | Split into layers",
-		"layers":   "5.5*, 5.0 Pro, 5.0 Flash, 5.0 Lite | Split into layers*",
-		"older":    "5.5, 5.0 Pro*, 5.0 Flash, 5.0 Lite | ",
-		"ltx":      "LTX 2.5 Pro | 2.5 Pro*, 2.5 Fast | Edit, Reframe, Upscale",
-		"ltxUp":    "LTX 2.5 Upscale | 2.5 Pro, 2.5 Fast | Edit, Reframe, Upscale*",
-		"ltxOff":   "LTX 2.5 Fast | 2.5 Pro, 2.5 Fast*",
+		"names":     "Nano Banana, Krea 3, Recraft, Bria Upscale Exact, RMBG 3.0, Recraft Remove Background, Recraft Vectorize Pro, Topaz Upscale Image",
+		"last":      "Photo tools6",
+		"topaz":     "Enlarges an image of yours up to 4 times without redrawing it",
+		"found":     "Seedream",
+		"clipTools": "Clip tools3, Aleph 2.0, Topaz Upscale Video, VEED Reframe",
+		"aleph":     "Changes a clip of yours of 2 to 30 s as you describe",
+		"off":       "Nano Banana 3 | Layered SVG, Upscale",
+		"up":        "Nano Banana 3 Upscale | Layered SVG, Upscale*",
+		"svg":       "Nano Banana 3 SVG | Layered SVG*, Upscale",
+		"back":      "Nano Banana 3 | Layered SVG, Upscale",
+		"row":       "Nano Banana",
+		"again":     "Nano Banana 3 | Layered SVG, Upscale",
+		"photo":     "Layered SVG!Takes no photos, Upscale",
+		"krea":      "Krea 3 |  | 2",
+		"words":     "Krea 3 |  | 0",
+		"seedream":  "5.5*, 5.0 Pro, 5.0 Flash, 5.0 Lite | Split into layers",
+		"layers":    "5.5*, 5.0 Pro, 5.0 Flash, 5.0 Lite | Split into layers*",
+		"older":     "5.5, 5.0 Pro*, 5.0 Flash, 5.0 Lite | ",
+		"ltx":       "LTX 2.5 Pro | 2.5 Pro*, 2.5 Fast | Edit, Reframe, Upscale",
+		"ltxUp":     "LTX 2.5 Upscale | 2.5 Pro, 2.5 Fast | Edit, Reframe, Upscale*",
+		"ltxOff":    "LTX 2.5 Fast | 2.5 Pro, 2.5 Fast*",
 	} {
 		if s[k] != want {
 			t.Errorf("%s = %q, want %q", k, s[k], want)

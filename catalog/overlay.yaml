@@ -1055,8 +1055,11 @@ models:
   # 30 fps. Runway's API has no length, and the 56 cent minimum is 2 s at
   # 28 cents, so the result likely keeps the source's length; Runway does not
   # say so, and the estimate stays "about" until a run shows it.
+  #
+  # It only edits a clip, and it is a model of its own, not Gen-4.5's edit, so
+  # it stands with the tools of no model (owner, 13 December 2026).
   runway/aleph-2:
-    featured: true
+    tool: edit
     source_video: {required: true, min_seconds: 2, max_seconds: 30, max_mib: 30}
 
   # Runway's text- and image-to-video model, on OpenRouter since 29 July

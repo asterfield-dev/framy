@@ -2357,6 +2357,24 @@
     "ja": "2〜15秒のクリップを2〜10秒延長",
     "ar": "يمدّ مقطعك من 2 إلى 15 ثانية بـ2 إلى 10 ثوانٍ"
   },
+  "note.runway/aleph-2": {
+    "en": "Changes a clip of yours of 2 to 30 s as you describe",
+    "ru": "Меняет ваш ролик от 2 до 30 с по описанию",
+    "uk": "Змінює ваш ролик від 2 до 30 с за описом",
+    "es": "Cambia tu clip de 2 a 30 s según lo que describas",
+    "fr": "Modifie votre clip de 2 à 30 s selon votre description",
+    "de": "Ändert Ihren Clip von 2 bis 30 s nach Ihrer Beschreibung",
+    "it": "Modifica una tua clip da 2 a 30 s come la descrivi",
+    "pl": "Zmienia Twój klip od 2 do 30 s według opisu",
+    "cs": "Změní váš klip od 2 do 30 s podle popisu",
+    "tr": "2-30 sn’lik klibinizi anlattığınız gibi değiştirir",
+    "sv": "Ändrar ditt klipp på 2 till 30 s som du beskriver",
+    "be": "Змяняе ваш ролік ад 2 да 30 с па апісанні",
+    "ca": "Canvia el teu clip de 2 a 30 s com el descriguis",
+    "zh": "按描述修改你 2 至 30 秒的视频",
+    "ja": "2〜30秒のクリップを説明どおりに変更",
+    "ar": "يغيّر مقطعك من 2 إلى 30 ثانية كما تصفه"
+  },
   "note.x-ai/grok-imagine-video-1.5": {
     "en": "Can generate sound effects and dialogue",
     "ru": "Может создавать звуковые эффекты и диалоги",

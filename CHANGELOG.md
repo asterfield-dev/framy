@@ -98,9 +98,9 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   Only a newer tool of the same name outdates a tool.
 - **Tools of no model stand at the end of the picker**, under "Clip tools"
   and "Photo tools", and say what they do instead of "Needs a clip": Topaz,
-  VEED Reframe, Bria Upscale Exact, RMBG, Recraft Remove Background and
-  Vectorize Pro, and Kandinsky Image SR (`tool` in
-  the overlay).
+  VEED Reframe, Runway's Aleph 2.0, Bria Upscale Exact, RMBG, Recraft Remove
+  Background and Vectorize Pro, and Kandinsky Image SR (`tool` in the
+  overlay).
 - **FLUX Video Edit is among FLUX Video's older versions**, outdated by
   3.1, which edits a clip better. A clip attached to a model that takes none
   moves to FLUX 3.1 Video, and no longer to FLUX Video Edit. `/edit` in
