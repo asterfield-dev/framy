@@ -90,8 +90,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   Banana 3's Upscale and Layered SVG, Seedream 5.5's Split into layers,
   Hailuo H3 Max's Camera move and Relight (`family.of` in the overlay). Krea
   3 edits an attached photo by itself, through K3 Edit. A tool whose
-  version its maker does not name stands in a second
-  row of the model's card, under the versions: LTX 2.5's Edit, Reframe and
+  version its maker does not name is a switch of the whole row, with no
+  version chosen while it is on: LTX 2.5's Edit, Reframe and
   Upscale, FLUX Video's and Grok Imagine Video's tools, Kandinsky Video SR
   (`family.tool`). The model's row says that it works on a clip, and a
   search by the tool's name finds it.
@@ -112,8 +112,9 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - **What a model can do is shown in badges** in the model list, an icon or
   a word each: what it takes (a photo, a clip, a sound) and what it gives
   (`8K`, `30 s`, `SVG`, a transparent background), with the words under
-  the mouse. The composer's card and the card beside the list say it in
-  words, under "Takes" and "Gives", in place of a table of ten lines.
+  the mouse. The composer's card has the same badges on one line under
+  the model's name; the card beside the list says it in words, under
+  "Takes" and "Gives", in place of a table of ten lines.
   All of it is of the provider in "Pay with": it was the most that any of
   the model's providers does, so Nano Banana 3 said 8K on OpenRouter too,
   which gives 4K. The list opens faster: rows out of sight are laid out

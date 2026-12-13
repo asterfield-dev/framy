@@ -4,7 +4,7 @@
 import { $, $$, h, ic, isPhone, inFlow, MAC, keepFocus } from "./dom.js";
 import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll, follow, EASE, SPRING, OUT, motion, DUR } from "./motion.js";
 import { t, fmtNum, fmtIn, fmtSecs, fmtList, spaced } from "./i18n.js";
-import { C, PNAME, vname, homeOf, switchesOf, MODES, modesOf, inModes, modeName, toolName, famLogo, lg, provMark, pays, offerOf, abilities, said, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
+import { C, PNAME, vname, homeOf, switchesOf, MODES, modesOf, inModes, modeName, toolName, famLogo, lg, provMark, pays, offerOf, badges, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
   label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, needsImage, OPEN, SEED_MAX, GIF, applies, waitsFor, needsOf, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf, makesGif, ownWay, ownValues } from "./catalog.js";
 import { S, M, blocked, images, clip, going, payOf, usable, keyOk, connection, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
   maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths, lengthWhy, editModel, clipModes, clipMode,
@@ -13,7 +13,7 @@ import { S, M, blocked, images, clip, going, payOf, usable, keyOk, connection, s
 import { priceEl, priceText, known, need, priced, onPrices, usd, needTotal, knownTotal } from "./price.js";
 import { renderStage, stageFrom, refit, runOver, ratioOf, syncStrip } from "./stage.js";
 import { openPicker } from "./picker.js";
-import { openSheet, closeSheets, hint, sheetOpen } from "./ui.js";
+import { openSheet, closeSheets, hint, sheetOpen, tips } from "./ui.js";
 import { addFiles, removeFile, fitModel, looksLikePhoto } from "./files.js";
 import { generate, signIn, closeMini, keepPrompt } from "./run.js";
 import { openCut, thumbMedia, frameEl, looksLikeClip, looksLikeSound, fmtPart } from "./clips.js";
@@ -138,6 +138,7 @@ export function wireComposer() {
     renderBar(); for (const g of fitSegs($$("#how [data-seg]"))) placeSeg(g, false, true);
   });
   // A clip turned the composer to video: the form slides over as on a switch.
+  tips($("#how"));
   addEventListener("framy:kind", (e) => anim($("#how"), [{ opacity: 0, transform: `translateX(${e.detail === "video" ? 36 : -36}px)` }, { opacity: 1, transform: "none" }], { duration: DUR.l, easing: EASE }));
   // On a phone the composer is a dock: the page keeps room for it under the stage.
   addEventListener("resize", () => { if (howStale && howShown()) render(); });
@@ -489,20 +490,13 @@ function typed(el, seed) {
   if (seed) { const d = el.value.replace(/\D+/g, ""); if (d !== el.value) el.value = d; return d === "" ? null : Math.min(+d, SEED_MAX); }
   return el.value.trim() ? el.value : null;
 }
-
 /* The frames (on a phone), the model card, the payment, the settings. */
-// What the model takes and gives through the payment chosen, in words. A GIF and the tools are the
-// switches under it.
-function capLines(m, pay) {
-  const { takes, gives } = abilities(m, pay), xs = gives.filter((x) => x.k !== "gif");
-  const line = (k, l) => (l.length ? [h("span", { class: "k" }, t(k)), h("span", { class: "v" }, said(l))] : null);
-  return h("span", { class: "facts" }, line("det.takes", takes), line("det.gives", xs));
-}
 function renderHow(m, pay) {
   const f = C.famOf[m.id], fr = scopeFr();
   const head = h("button", { type: "button", class: "mhead", id: "mhead", "aria-haspopup": "dialog", onclick: openPicker },
     lg(famLogo(f), f.maker),
-    h("span", { class: "mname" }, h("span", {}, vname(m))), ic("chev"), capLines(m, pay));
+    // What it takes and gives, in the badges of the model list; the whole words are in their hints.
+    h("span", { class: "mt" }, h("span", { class: "mname" }, h("span", {}, vname(m))), badges(m, pay, true)), ic("chev"));
   // The card speaks for itself; a line over it comes only to say the model is this frame's own.
   const lab = fr?.own.model ? h("span", { class: "lab" }, ic("spark"), h("span", { class: "lt" }, t("fr.model")), h("span", { class: "labr" }, ownMark(fr, () => { delete fr.own.model; delete fr.own.pay; }))) : null;
   const lead = isPhone() && MAXFR[S.kind] > 1 ? framesSec() : null;
@@ -585,8 +579,8 @@ function priceNow(m) {
 function variantBlock(m, pay) {
   const f = C.famOf[m.id], v = homeOf(m.id), work = f.work.length > 0, gif = gifSwitch(m, pay);
   if (f.vars.length < 2 && !gif) return null;
-  // A variant that cannot take what is attached is not offered, as in the picker; beside tools it stays,
-  // saying why, so the way back from a tool is in sight.
+  // A version that cannot take what is attached is not offered, as in the picker; in a row with tools it stays,
+  // saying why, so the way back from a tool is in sight. One version alone is no choice.
   // A switch of how the model draws stays on from version to version: the row is priced with it, and a version
   // that has none says so (Recraft V4.1 Flash, with SVG on).
   const modes = modesOf(C.varOf[m.id]), same = (x) => inModes(x, modes);
@@ -595,17 +589,16 @@ function variantBlock(m, pay) {
   const row = (xs, key, name, text) => h("div", { class: "seg" + (xs.length > 3 ? " wrapping" : ""), role: "radiogroup", "aria-label": name, "data-seg": key, "data-dur": DUR.l },
     xs.map((x) => { const to = f.vers.includes(x) ? same(x) : x, why = x === v ? "" : to ? blocked(to.m) : t("var.without", { name: modeName(modes.find((k) => !inModes(x, [k])) || modes[0]) });
       return opt({ key, v: x.id, on: x === v, disabled: !!why, cls: why ? "gap" : null, title: x.note ? `${x.label}: ${x.note}` : x.label, pick: () => pickVar(to) }, h("bdi", {}, text(x)), h("small", {}, why || priceNow((to || x).m))); }));
-  const part = (name, control) => h("div", { class: "vpart" }, h("span", { class: "vk" }, name), control);
-  const vers = cur.length < 2 && !work ? null : row(cur, "var", t("var.label"), (x) => x.label);
-  if (vers) kids.push(work ? part(t("var.make_" + m.kind), vers) : vers);
-  if (work) kids.push(part(t("var.work_" + m.kind), row(f.work, "work", t("var.work_" + m.kind), toolName)));
+  if (cur.length > 1) kids.push(row(cur, "var", t("var.label"), (x) => x.label));
   const dep = deprecation(m);
   if (dep) kids.push(h("p", { class: "mnote" }, ic("clock"), h("span", {}, dep.to ? [spaced(dep.when), h("button", { type: "button", onclick: () => pickVar(C.varOf[dep.to.id] || { id: dep.to.id }) }, t("var.take", { name: dep.toName }))] : dep.text)));
   else if (v.by) kids.push(h("p", { class: "mnote" }, ic("clock"), h("span", {}, spaced(t("var.outdated", { v: v.by.label })), h("button", { type: "button", onclick: () => pickVar(v.by) }, t("var.take", { name: v.by.label })))));
   // A switch that is on says what it does itself.
   // A version's note sets it apart from the others, so one alone has none.
-  else if (v.note && v.id === m.id && (v.tool || f.vers.length > 1)) kids.push(h("p", { class: "mnote info" + (v.tool ? " tool" : "") }, ic("info"), h("span", {}, h("bdi", {}, v.note))));
-  const sw = [gif, ...modeRows(f, v, modes), ...switchesOf(v.id).filter((x) => !modesOf(x).length).map((x) => toolSwitch(x, v, x.id === m.id))].filter(Boolean);
+  else if (v.note && v.id === m.id && !f.work.includes(v) && (v.tool || f.vers.length > 1)) kids.push(h("p", { class: "mnote info" + (v.tool ? " tool" : "") }, ic("info"), h("span", {}, h("bdi", {}, v.note))));
+  // A tool of a version its maker does not name is off to the version it was turned on from; while it is on, none is chosen.
+  if (f.vers.includes(v)) f.last = v;
+  const sw = [gif, ...modeRows(f, v, modes), ...switchesOf(v.id).filter((x) => !modesOf(x).length).map((x) => toolSwitch(x, v, x.id === m.id)), ...f.work.map((x) => toolSwitch(x, f.last || f.def, x === v))].filter(Boolean);
   if (sw.length) kids.push(h("div", { class: "swrows" }, sw));
   return kids.length ? h("div", { class: "mvars" }, kids) : null;
 }

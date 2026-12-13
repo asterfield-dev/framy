@@ -176,7 +176,7 @@ func TestBrowserFramesPhone(t *testing.T) {
 	hit(cells()[2]).click(); await wait(800);
 	const title = document.querySelector("#tuneTitle").textContent;
 	async function swipe(dx, k) {
-	  const tg = document.querySelector("#tuneBody .mcard .facts");
+	  const tg = document.querySelector("#tuneBody .mcard .mname");
 	  const touch = (x) => new Touch({ identifier: 1, target: tg, clientX: x, clientY: 300 });
 	  tg.dispatchEvent(new TouchEvent("touchstart", { touches: [touch(180)], changedTouches: [touch(180)], bubbles: true }));
 	  await wait(100);
@@ -227,7 +227,7 @@ func TestBrowserFramesPhoneRTL(t *testing.T) {
 	let from = null;
 	Element.prototype.animate = function (kf, o) { if (this.id === "how" && !from) from = kf[0].transform; return animate0.call(this, kf, o); };
 	async function swipe(dx, k) {
-	  const tg = document.querySelector("#tuneBody .mcard .facts");
+	  const tg = document.querySelector("#tuneBody .mcard .mname");
 	  const touch = (x) => new Touch({ identifier: 1, target: tg, clientX: x, clientY: 300 });
 	  from = null;
 	  tg.dispatchEvent(new TouchEvent("touchstart", { touches: [touch(180)], changedTouches: [touch(180)], bubbles: true }));

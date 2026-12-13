@@ -416,18 +416,15 @@ func TestBrowserPickerPhoneRows(t *testing.T) {
 			noErrors(t, ctx)
 		})
 	}
-	// The picker's badges are an icon or a word; the composer's facts are
-	// an icon and its words, the icon beside the words, with a gap.
+	// The composer's card has the same badges, on the line under the name.
 	t.Run("composer", func(t *testing.T) {
 		ctx := browser(t, ts.URL, 1440, 900, false)
 		got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
 		await chooseFam("FLUX");
-		const f = document.querySelector("#how .facts .fact"), ic = f.querySelector(".ic").getBoundingClientRect(), r = document.createRange();
-		r.selectNodeContents(f.lastChild);
-		const w = r.getBoundingClientRect();
-		return { gap: w.left - ic.right, middle: Math.abs((w.top + w.bottom) / 2 - (ic.top + ic.bottom) / 2) };`)
-		if got["gap"].(float64) < 5 || got["middle"].(float64) > 2 {
-			t.Errorf("a fact in the composer is %v, want its icon 6 px before its words and level with them", got)
+		const name = document.querySelector("#how .mname").getBoundingClientRect(), caps = [...document.querySelectorAll("#how .mhead .cap")].map((b) => b.getBoundingClientRect());
+		return { n: caps.length, lines: new Set(caps.map((r) => Math.round(r.top))).size, under: caps[0].top >= name.bottom, head: document.querySelector("#how .mhead").offsetHeight };`)
+		if got["n"].(float64) < 2 || got["lines"] != float64(1) || got["under"] != true || got["head"].(float64) > 84 {
+			t.Errorf("the composer's badges = %v, want one line of them under the model's name", got)
 		}
 		noErrors(t, ctx)
 	})
@@ -442,7 +439,7 @@ func TestBrowserAbilities(t *testing.T) {
 	got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
 	const caps = (r) => [...r.querySelectorAll(".caps > span")].map((g) => [...g.children].map((b) => b.textContent.replace("\u200e", "") || b.dataset.tip).join(",")).join(" > ");
 	const row = (name) => [...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === name);
-	const card = () => [...document.querySelectorAll("#how .facts .v")].map((v) => [...v.children].map((x) => x.textContent).join(", ")).join(" > ");
+	const card = () => [...document.querySelectorAll("#how .mhead .caps > span")].map((g) => [...g.children].map((b) => b.getAttribute("aria-label")).join(", ")).join(" > ");
 	const pay = async (p) => { document.querySelector('#how [data-seg="pay"] [data-v="' + p + '"]').click(); await wait(700); };
 	const open = async () => { document.querySelector("#how .mhead").click(); await wait(1200); };
 	const out = {};

@@ -328,7 +328,7 @@ func TestBrowserVoiceWithNoChoice(t *testing.T) {
 	out.fields = [...document.querySelectorAll("#how .sets [data-k]")].map((e) => e.dataset.k);
 	if (phone()) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(700); }
 	out.ghost = document.querySelector("#stage .ghost .c b")?.textContent ?? null;
-	out.facts = document.querySelector("#how .mhead .facts")?.textContent ?? "";
+	out.facts = document.querySelector("#how .mhead .caps")?.textContent ?? "";
 	return out;`)
 				if got["kind"] != true || !strings.Contains(fmt.Sprint(got["model"]), "Flux") {
 					t.Fatalf("the voice did not open on Deepgram Flux: %v", got)

@@ -64,7 +64,7 @@ export function loadCatalog(cat) {
     f.def = f.cur.find((v) => v.isDef) || f.cur[0];
     // A tool of one model of the row (Nano Banana 3 Upscale) is a switch of that model while the model is
     // current: v.base is the model. The rest (LTX 2.5 Upscale, of no version its maker names) are f.work,
-    // chosen beside the versions, f.vers.
+    // switches of the row under the versions, f.vers.
     for (const v of f.vars) { const b = v.tool && C.varOf[v.of]; v.base = b && !b.by ? b : null; }
     // An image model whose edit of a photo is an endpoint of its own (Krea 3 and K3 Edit) is one model: it
     // runs its edit while a photo is attached (state.js, asRun). m.photo is the edit, m.words the model.
@@ -588,8 +588,9 @@ function badge(x) {
   if (!made.has(k)) made.set(k, h("span", { class: "cap" + (x.icon ? " i" : ""), role: "img", "aria-label": x.say, "data-tip": x.say }, x.icon ? ic(x.icon) : x.short));
   return made.get(k).cloneNode(true);
 }
-export function badges(m, pay) {
-  const { takes, gives } = abilities(m, pay), more = extras(m, pay), seen = (xs) => xs.filter((x) => x.icon || x.short).map(badge);
+// In the composer's card (card) the rest, a GIF and the tools, has its switches right below.
+export function badges(m, pay, card = false) {
+  const { takes, gives: all } = abilities(m, pay), more = card ? [] : extras(m, pay), gives = card ? all.filter((x) => x.k !== "gif") : all, seen = (xs) => xs.filter((x) => x.icon || x.short).map(badge);
   const a = seen(takes), b = [...seen(gives), ...(more.length ? [badge({ short: "\u200e+" + more.length, say: fmtList(more) })] : [])];
   return a.length + b.length ? h("span", { class: "caps" }, a.length ? h("span", {}, a) : null, b.length ? h("span", {}, b) : null) : null;
 }

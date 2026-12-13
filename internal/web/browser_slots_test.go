@@ -586,7 +586,7 @@ func TestBrowserSeedAndLeaveOut(t *testing.T) {
 	maps.Copy(s, js[map[string]any](t, ctx, help+`
 	await choose("Kandinsky", "Kandinsky 6.0 Pro");
 	out.next = [model(), seed()?.value ?? "-", avoid()?.value ?? "-"].join("|");
-	document.querySelector('#how [data-seg="work"] > button').click();
+	document.querySelector('#how [data-k="sw-upscale"]').click();
 	await wait(1200);
 	out.tool = [document.querySelector("#pwrap").getBoundingClientRect().height, document.querySelector("#how .ofield.seed input")?.value].join("|");
 	await choose("Kandinsky", "Kandinsky 6.0 Pro");
@@ -886,7 +886,7 @@ func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
 	await mode("extend");
 	out.hwExtend = ran(); out.hwModes2 = modes();
 	// Grok's edit and extension are tools of its row: no pills in the list,
-	// a row of their own in the composer's card, and no choice of modes.
+	// switches in the composer's card, and no choice of modes.
 	document.querySelector("#how .mhead").click();
 	await wait(700);
 	out.grokPills = [...([...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "Grok Imagine Video")?.querySelectorAll(".pill") || [])].map((b) => b.textContent.trim()).join(",");
@@ -895,8 +895,8 @@ func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
 	await choose("Grok Imagine Video");
 	await pay("xai");
 	out.grokEdit = ran(); out.grokModes = modes();
-	out.grokWork = [...document.querySelectorAll('#how [data-seg="work"] > button')].map((b) => b.querySelector("bdi").textContent).join(",");
-	[...document.querySelectorAll('#how [data-seg="work"] > button')].find((b) => b.querySelector("bdi").textContent === "Extend")?.click();
+	out.grokWork = [...document.querySelectorAll("#how .swrow")].map((b) => b.getAttribute("aria-label")).join(",");
+	document.querySelector('#how [data-k="sw-extend"]')?.click();
 	await wait(900);
 	out.grokExtend = ran();
 	await choose("Gemini Omni");
@@ -980,7 +980,7 @@ func TestBrowserClipToolPricedPerSecond(t *testing.T) {
 	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
 	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
 	const clipFile = () => new File([Uint8Array.from(atob(`+jsString(loopWebM)+`), (c) => c.charCodeAt(0))], "loop.webm", { type: "video/webm" });
-	const vars = () => Object.fromEntries([...document.querySelectorAll('#how :is([data-seg="var"], [data-seg="work"]) > button')].map((b) => [b.querySelector("bdi").textContent, b.querySelector("small").textContent.trim()]));
+	const vars = () => Object.fromEntries([...document.querySelectorAll('#how .swrow')].map((b) => [b.getAttribute("aria-label"), (b.querySelector(".swp") || b.querySelector("small")).textContent.trim()]).concat([["3.1", document.querySelector("#how [data-seg=var]") ? "a choice of one" : ""]]));
 	document.querySelectorAll("#kind > button")[1].click();
 	await wait(700);
 	const out = {};
@@ -995,7 +995,7 @@ func TestBrowserClipToolPricedPerSecond(t *testing.T) {
 	out.topaz = topaz ? [...topaz.querySelectorAll(".fprice b, .fprice small")].map((x) => x.textContent.trim()).join(" | ") : "no row";
 	[...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "FLUX Video").querySelector(".fhit").click();
 	await until(() => document.querySelector("#picker").hidden);
-	await until(() => /\d/.test(vars().Edit || "") && /\d/.test(vars()["3.1"] || ""));
+	await until(() => /\d/.test(vars().Edit || ""));
 	out.before = vars();
 	out.sample = __quotes.filter((it) => it.offer.endsWith("flux-video-edit")).map((it) => JSON.stringify(it.files)).pop() || "";
 	const dt = new DataTransfer();
@@ -1011,8 +1011,8 @@ func TestBrowserClipToolPricedPerSecond(t *testing.T) {
 	if e, _ := before["Edit"].(string); !perS.MatchString(e) {
 		t.Errorf("FLUX Video Edit before a clip = %q, want a price per second; all %v", e, before)
 	}
-	if v, _ := before["3.1"].(string); strings.HasSuffix(v, "/s") {
-		t.Errorf("FLUX Video 3.1 = %q, a model that makes a clip is priced per video", v)
+	if v, _ := before["3.1"].(string); v != "" {
+		t.Error("FLUX Video has one version, and the card offers it as a choice")
 	}
 	if got := s["sample"]; got != `[{"content_type":"video/mp4","seconds":10,"width":1280,"height":720,"fps":24}]` {
 		t.Errorf("Edit was priced with %v, want ten seconds of 720p", got)
@@ -1042,8 +1042,9 @@ func TestBrowserClipToolPricedPerSecond(t *testing.T) {
 // TestBrowserToolsOfAModel checks where a maker's tools stand. A tool of one
 // very model is a switch of that model: on, the run goes to the tool, with the
 // model's version still chosen, one switch at a time; off, back to the model. A
-// tool of no version its maker names stands in a row of its own under the
-// versions. The picker has a row for neither, finds the model by the tool's
+// tool of no version its maker names is a switch too: while it is on no
+// version is chosen, and off it goes back to the one it was turned on from.
+// The picker has a row for neither, finds the model by the tool's
 // name, and keeps the tools of no model at the end, with what they do.
 func TestBrowserToolsOfAModel(t *testing.T) {
 	ts := fakeAPI(t)
@@ -1106,10 +1107,13 @@ func TestBrowserToolsOfAModel(t *testing.T) {
 	document.querySelectorAll("#kind > button")[1].click();
 	await wait(900);
 	await choose("LTX");
-	out.ltx = [name(), seg("var"), seg("work"), state()].join(" | ");
-	[...document.querySelectorAll('#how [data-seg="work"] > button')].at(-1).click();
+	out.ltx = [name(), seg("var"), state()].join(" | ");
+	[...document.querySelectorAll('#how [data-seg="var"] > button')][1].click();
 	await wait(900);
-	out.ltxUp = [name(), seg("var"), seg("work")].join(" | ");
+	await flip("Upscale");
+	out.ltxUp = [name(), seg("var"), state()].join(" | ");
+	await flip("Upscale");
+	out.ltxOff = [name(), seg("var")].join(" | ");
 	return out;`)
 	for k, want := range map[string]string{
 		"names":    "Nano Banana, Krea 3, Recraft, Bria Upscale Exact, RMBG 3.0, Recraft Remove Background, Recraft Vectorize Pro, Topaz Upscale Image",
@@ -1128,8 +1132,9 @@ func TestBrowserToolsOfAModel(t *testing.T) {
 		"seedream": "5.5*, 5.0 Pro, 5.0 Flash, 5.0 Lite | Split into layers",
 		"layers":   "5.5*, 5.0 Pro, 5.0 Flash, 5.0 Lite | Split into layers*",
 		"older":    "5.5, 5.0 Pro*, 5.0 Flash, 5.0 Lite | ",
-		"ltx":      "LTX 2.5 Pro | 2.5 Pro*, 2.5 Fast | Edit, Reframe, Upscale | ",
+		"ltx":      "LTX 2.5 Pro | 2.5 Pro*, 2.5 Fast | Edit, Reframe, Upscale",
 		"ltxUp":    "LTX 2.5 Upscale | 2.5 Pro, 2.5 Fast | Edit, Reframe, Upscale*",
+		"ltxOff":   "LTX 2.5 Fast | 2.5 Pro, 2.5 Fast*",
 	} {
 		if s[k] != want {
 			t.Errorf("%s = %q, want %q", k, s[k], want)
@@ -1161,7 +1166,7 @@ func TestBrowserNothingToChoose(t *testing.T) {
 	await choose("Kandinsky 6.0 Pro");
 	out.length = [...document.querySelectorAll("#how .sec")].some((x) => x.textContent.includes("Length"));
 	out.card = document.querySelector("#how .mhead").textContent;
-	document.querySelector('#how [data-seg="work"] > button').click();
+	document.querySelector('#how [data-k="sw-upscale"]').click();
 	await wait(900);
 	out.sr = hint();
 	out.ticks = [...document.querySelectorAll("#how .steps .ticks > button > span:first-child")].map((x) => x.textContent).join(",");
