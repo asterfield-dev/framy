@@ -111,7 +111,8 @@ func TestAVoiceReadsInItsOwnLanguage(t *testing.T) {
 		{"hexgrad/kokoro-82m", "ef_dora", "es"},
 		{"hexgrad/kokoro-82m", "x", "en"},
 		{"google/gemini-3.8-flash-tts", "Kore", "en"},
-		{"elevenlabs/eleven-v4", "de-DE-Klaus", "en"}, // only the models that name it
+		{"elevenlabs/eleven-v4", "de-DE-Klaus", "en"},            // only the models that name it
+		{"assemblyai/assemblyai-tts-1-1", "aai-magdalena", "de"}, // its maker's documentation says it
 		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-veter_ru", "ru"},
 		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-solglimt_nn", "nb"},
 		{"qwen/qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-flash-hiraya_tl", "en"}, // fil, which has no line

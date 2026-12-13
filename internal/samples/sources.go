@@ -584,8 +584,10 @@ func (t *table) URLs(_ context.Context, model string, _ []string) (map[string]st
 	return t.urls[model], nil
 }
 
-// staticSources are Seed-TTS 3.0 (all its voices, from BytePlus's voice
-// page), Mistral's Voxtral 3 presets (36 voices, 37 files: Mei has a
+// staticSources are Seed-TTS 3.0 (its voices from BytePlus's voice pages,
+// each under its long id and, where another upstream of OpenRouter names it
+// short, under that one too), Seed Audio 1.5 (the recordings BytePlus keeps of
+// the same speakers under Seed-TTS 2.0), Mistral's Voxtral 3 presets (36 voices, 37 files: Mei has a
 // Beijing and a Sichuan one, and the first is kept), Qwen (the four voices
 // OpenRouter lists on 3.0, from Alibaba's voice list, and every voice of 3.1,
 // which no catalog lists yet) and Deepgram's Aura-2 (all 90). The 30 older
@@ -630,6 +632,10 @@ func staticSources() ([]Source, error) {
 	if err != nil {
 		return nil, err
 	}
+	seedAudio, err := forModel("seed-audio", "seed-audio-1-5.tsv", "bytedance-seed/seed-audio-1-5")
+	if err != nil {
+		return nil, err
+	}
 	mistral, err := forModel("mistral", "mistral-voxtral-3.tsv", "mistralai/voxtral-mini-tts-3-0")
 	if err != nil {
 		return nil, err
@@ -649,5 +655,5 @@ func staticSources() ([]Source, error) {
 		}
 		qwen.urls[r[0]][r[1]] = r[2]
 	}
-	return []Source{seed, mistral, qwen, deepgram}, nil
+	return []Source{seed, seedAudio, mistral, qwen, deepgram}, nil
 }

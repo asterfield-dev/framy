@@ -60,7 +60,14 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   `framy voices` lists and searches them
   (`framy voices s3-pro --search "female warm narration"`). Migration 057
   (`057_voice_facts.sql`) adds the column `facts` to `voice_sample`; it
-  fills at the first samples sync, minutes after the start.
+  fills at the first samples sync, minutes after the start. A voice
+  without a recording has no dead play button, voices that can be heard and
+  voices their maker describes stand first, and AssemblyAI's go by name
+  ("Oriol", not `aai-oriol`).
+- **695 more voices can be heard.** The recordings ByteDance publishes now
+  cover the 515 short names of Seed-TTS 3.0's voices ("rory_en") and all
+  180 voices of Seed Audio 1.5, whose recordings are of the same speakers
+  under Seed-TTS 2.0. They come at the first samples sync.
 - **A setting that waits for another stays in sight.** In the image, video
   and voice composer a setting or a value that cannot go with what else is
   chosen is no longer hidden: it shows turned off, not to be pressed, with

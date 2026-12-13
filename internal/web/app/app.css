@@ -1276,7 +1276,7 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 .vchoose > .ic {margin-inline-start: auto;}
 .vplay {flex: none; width: var(--row); min-height: var(--row); display: grid; place-items: center; background: var(--deep);}
 .vplay.on {background: var(--ink); color: var(--field);}
-.vplay:disabled, .vplay.none {color: var(--line);}
+.vplay:disabled {color: var(--line);}
 .sfield {position: relative; display: flex; min-width: 0;}
 .sfield select {flex: 1; min-width: 0; height: var(--row); padding: 0 40px 0 12px; background: var(--deep); font-weight: 600; appearance: none; -webkit-appearance: none;}
 .sfield > .ic {position: absolute; inset-inline-end: 12px; top: 15px; pointer-events: none;}
@@ -1323,7 +1323,7 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 .vrows .ghead small {font-size: 13px; font-weight: 500; color: var(--muted);}
 .vrows .ghead {margin: 14px 0 4px;}
 .vrows .morebtn {margin-top: 6px;}
-@media (hover: hover) { .vchoose:hover, .vrow:not(.on) .vpick:hover > .vt, .vuse:not(.on):hover, .vplay:not(.on, .none, :disabled):hover {background-color: var(--line);} }
+@media (hover: hover) { .vchoose:hover, .vrow:not(.on) .vpick:hover > .vt, .vuse:not(.on):hover, .vplay:not(.on, :disabled):hover {background-color: var(--line);} }
 /* A voice of the person's (mine.js): their word for a run, a box they check themselves, never checked for them. */
 .word {display: grid; gap: var(--gap); margin-top: 6px;}
 .wordt {margin: 0; padding: 12px 14px; background: var(--deep); font-size: 14px; line-height: 1.4; color: var(--soft); text-wrap: pretty;}

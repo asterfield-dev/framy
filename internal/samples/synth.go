@@ -120,12 +120,21 @@ func VoiceLanguage(model, voice string) string {
 }
 
 // LanguageOf is the language of the line a voice's sample reads: the voice's
-// own where its id says it (VoiceLanguage) and framy has a line in it, else
-// English, the language every model has a voice for; a model whose voices
-// each speak their own language and whose ids do not say which would be read
-// by an English line, which is the plan's one guess (docs/design.md).
+// own where its id (VoiceLanguage) or its maker's documentation (known) says
+// it and framy has a line in it, else English, the language every model has a
+// voice for; a model whose voices each speak their own language and of which
+// neither says which would be read by an English line, which is the plan's one
+// guess (docs/design.md).
 func LanguageOf(model, voice string) string {
 	lang := VoiceLanguage(model, voice)
+	if lang == "" {
+		for _, v := range VoicesKnown(model, nil) {
+			if v.Voice == voice {
+				lang, _, _ = strings.Cut(v.Language, "-")
+				break
+			}
+		}
+	}
 	if _, ok := Lines[lang]; !ok {
 		return "en"
 	}

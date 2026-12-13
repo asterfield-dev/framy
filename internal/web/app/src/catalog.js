@@ -294,7 +294,9 @@ export function voiceName(m, id, given = "") {
   if (given) return given;
   const s = String(id ?? "");
   let x;
+  if (s === "none") return t("voice.default"); // CSM's word for no voice of its list
   if ((x = s.match(/^[a-z]{2,3}-[A-Z]{2}-([^:]+)/))) return x[1];
+  if ((x = s.match(/^aai-([a-z]+)$/))) return cap(x[1]);
   if ((x = s.match(/^(?:aura-\d+|flux)-([a-z]+)-[a-z]{2,3}$/))) return cap(x[1]);
   if ((x = s.match(/^[a-z][fm]_([a-z]+)$/)) && /kokoro/.test(m?.id || "")) return cap(x[1]);
   if ((x = s.match(/^(?:multi|zh|en|ja|es|id|pt|de|fr)_(?:male|female)_(.+?)_(?:v\d|mars|moon|uranus|jupiter).*$/))) return cap(x[1].replace(/_/g, " "));

@@ -158,7 +158,7 @@ func TestBrowserVoice(t *testing.T) {
 	const sheet = document.querySelector("#voices");
 	out.sheet = !sheet.hidden;
 	out.rows = sheet.querySelectorAll(".vrow").length;
-	const plays = [...sheet.querySelectorAll(".vrow .vplay:not(.none)")];
+	const plays = [...sheet.querySelectorAll(".vrow .vplay")];
 	out.samples = plays.length;
 	if (plays.length >= 2) {
 	  plays[0].click(); await wait(200);
@@ -292,7 +292,7 @@ func TestBrowserVoiceReducedMotion(t *testing.T) {
 	await step("text", () => type("Hello there."));
 	await step("settings", voiceField);
 	await step("voices", () => document.querySelector("#how .vfield .vchoose").click(), 900);
-	await step("sample", () => document.querySelector("#voices .vrow .vplay:not(.none)").click());
+	await step("sample", () => document.querySelector("#voices .vrow .vplay").click());
 	await step("sample stopped", () => document.querySelector("#voices .vrow .vplay.on").click());
 	await step("voices closed", esc);
 	if (phone()) await step("settings closed", esc);
@@ -354,7 +354,7 @@ func TestBrowserVoiceSmooth(t *testing.T) {
 	await step("voice", () => toVoice());
 	if (phone()) await step("settings", () => document.querySelector("#tchip").click());
 	await step("voices", () => document.querySelector("#how .vfield .vchoose").click(), 1200);
-	await step("sample", () => document.querySelector("#voices .vrow .vplay:not(.none)").click());
+	await step("sample", () => document.querySelector("#voices .vrow .vplay").click());
 	await step("search", () => { const q = document.querySelector("#vsearch"); q.value = "ch"; q.dispatchEvent(new Event("input", { bubbles: true })); });
 	await step("voice marked", () => document.querySelector("#voices .vrow .vpick").click());
 	await step("voice chosen", () => document.querySelector("#vdock .vgo").click());
@@ -446,6 +446,7 @@ func TestBrowserVoiceNamesAndLanguages(t *testing.T) {
 	  [flash, "Emily_v3.1"], [flash, "longanhuan_v3.1"], [plus, "longanlingxin_v3.1"], [old, "longanhuan_v3.6"], [old, "loongjohn"],
 	  [mai, "de-DE-Klaus:MAI-Voice-2.1"], [aura, "aura-2-thalia-en"], [aura, "aura-2-ama-ja"], [kokoro, "jf_alpha"], [kokoro, "af_heart"],
 	  [voxtral, "fr_marie_neutral"], [voxtral, "voice_589"], [seed, "zh_male_jingqiangkanye_moon_bigtts"],
+	  [model("assemblyai/assemblyai-tts-1-1", ["en"]), "aai-oriol"],
 	].map(([m, id]) => [id, C.voiceName(m, id), C.voiceLang(m, id)]);`)
 	want := [][]string{
 		{"qwen-audio-3.1-tts-flash-veter_ru", "Veter", "ru"},
@@ -469,6 +470,7 @@ func TestBrowserVoiceNamesAndLanguages(t *testing.T) {
 		{"fr_marie_neutral", "Fr Marie Neutral", "fr"},
 		{"voice_589", "voice_589", ""},
 		{"zh_male_jingqiangkanye_moon_bigtts", "Jingqiangkanye", "zh"},
+		{"aai-oriol", "Oriol", ""},
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		for i := range want {

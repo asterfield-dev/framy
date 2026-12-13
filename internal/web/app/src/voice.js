@@ -155,7 +155,7 @@ export function openVoices(o) {
   $("#vsearch").value = "";
   $("#voicesTitle").textContent = t(o.name === "second_voice" ? "voice.title_second" : "voice.title");
   const sp = o.m.traits?.speaking || {}, n = (sp.languages || []).length;
-  $("#vnote").textContent = sp.language_from === "voice" ? "" : n ? t("voice.any_lang", { n: fmtNum(n) }) : t("voice.lang_text");
+  $("#vnote").textContent = sp.language_from === "voice" || n === 1 ? "" : n ? t("voice.any_lang", { n: fmtNum(n) }) : t("voice.lang_text");
   $("#vnote").hidden = !$("#vnote").textContent;
   drawVoices(); drawDock();
   openSheet("#voices", { back: o.back, focus: matchMedia("(pointer: fine)").matches ? "#vsearch" : null });
@@ -197,7 +197,10 @@ function drawVoices() {
   if (!by.langs.has(lang)) lang = "";
   const fits = (v, skip) => (!lang || kin(v.lang) === lang) && (!gender || v.gender === gender) && (skip || !use || v.uses.includes(use)) && fitsText(v, words);
   const list = all.filter((v) => fits(v)), ranked = all.some((v) => v.pop);
+  // Popular first where the library counts it; elsewhere the voices that can be heard, then the ones their maker describes, each in the maker's order.
+  const told = (v) => (v.sample ? 2 : 0) + (v.gender || v.age || v.tones.length || v.desc ? 1 : 0);
   if (ranked) list.sort((a, b) => b.pop - a.pop);
+  else list.sort((a, b) => told(b) - told(a));
   const wide = all.filter((v) => fits(v, true));
   drawSifters(all, by, wide);
   // A region stands beside a voice only where the model's voices of the language differ in it.
@@ -216,7 +219,7 @@ function drawVoices() {
     const facts = [...likeOf(asked(v), isPhone() ? 2 : 3), tongue(v)].filter(Boolean).join(" · ");
     return h("div", { class: "vrow" + (on ? " on" : ""), "data-k": "v-" + v.id },
       h("button", { type: "button", role: "radio", class: "vpick", "aria-checked": String(on), title: v.desc ? (v.desc.length > 300 ? v.desc.slice(0, 299).trimEnd() + "…" : v.desc) : null, onclick: () => mark(v) },
-        h("span", { class: "vplay" + (v.sample ? (plays ? " on" : "") : " none"), "aria-hidden": "true", title: v.sample ? null : t("voice.no_sample") }, ic(v.sample ? (plays ? "stop" : "play") : "mute")),
+        v.sample ? h("span", { class: "vplay" + (plays ? " on" : ""), "aria-hidden": "true" }, ic(plays ? "stop" : "play")) : null,
         h("span", { class: "vt" }, h("span", { class: "vn" }, h("bdi", {}, v.name)), facts ? h("small", {}, facts) : null)));
   };
   // The person's own voices first: the ones kept at this provider, and a new one.
