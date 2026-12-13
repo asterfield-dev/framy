@@ -4,7 +4,7 @@
 import { $, $$, h, ic, isPhone, inFlow, MAC, keepFocus } from "./dom.js";
 import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll, follow, EASE, SPRING, OUT, motion, DUR } from "./motion.js";
 import { t, fmtNum, fmtIn, fmtSecs, fmtList, spaced } from "./i18n.js";
-import { C, PNAME, vname, homeOf, switchesOf, isMode, modesOf, toolName, famLogo, lg, provMark, pays, offerOf, abilities, said, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
+import { C, PNAME, vname, homeOf, switchesOf, MODES, modesOf, inModes, modeName, toolName, famLogo, lg, provMark, pays, offerOf, abilities, said, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
   label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, needsImage, OPEN, SEED_MAX, GIF, applies, waitsFor, needsOf, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf, makesGif, ownWay, ownValues } from "./catalog.js";
 import { S, M, blocked, images, clip, going, payOf, usable, keyOk, connection, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
   maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths, lengthWhy, editModel, clipModes, clipMode,
@@ -587,14 +587,13 @@ function variantBlock(m, pay) {
   if (f.vars.length < 2 && !gif) return null;
   // A variant that cannot take what is attached is not offered, as in the picker; beside tools it stays,
   // saying why, so the way back from a tool is in sight.
-  const cur = f.vers.filter((x) => x === v || work || !refuses(x.m));
   // A switch of how the model draws stays on from version to version: the row is priced with it, and a version
   // that has none says so (Recraft V4.1 Flash, with SVG on).
-  const on = C.varOf[m.id], mode = isMode(on) ? on : null;
-  const same = (x) => (mode ? modesOf(x.id).find((s) => s.tool === mode.tool) : x);
+  const modes = modesOf(C.varOf[m.id]), same = (x) => inModes(x, modes);
+  const cur = f.vers.filter((x) => x === v || work || !refuses((same(x) || x).m));
   const kids = [];
   const row = (xs, key, name, text) => h("div", { class: "seg" + (xs.length > 3 ? " wrapping" : ""), role: "radiogroup", "aria-label": name, "data-seg": key, "data-dur": DUR.l },
-    xs.map((x) => { const to = f.vers.includes(x) ? same(x) : x, why = x === v ? "" : to ? blocked(to.m) : t("var.without", { name: toolName(mode) });
+    xs.map((x) => { const to = f.vers.includes(x) ? same(x) : x, why = x === v ? "" : to ? blocked(to.m) : t("var.without", { name: modeName(modes.find((k) => !inModes(x, [k])) || modes[0]) });
       return opt({ key, v: x.id, on: x === v, disabled: !!why, cls: why ? "gap" : null, title: x.note ? `${x.label}: ${x.note}` : x.label, pick: () => pickVar(to) }, h("bdi", {}, text(x)), h("small", {}, why || priceNow((to || x).m))); }));
   const part = (name, control) => h("div", { class: "vpart" }, h("span", { class: "vk" }, name), control);
   const vers = cur.length < 2 && !work ? null : row(cur, "var", t("var.label"), (x) => x.label);
@@ -606,7 +605,7 @@ function variantBlock(m, pay) {
   // A switch that is on says what it does itself.
   // A version's note sets it apart from the others, so one alone has none.
   else if (v.note && v.id === m.id && (v.tool || f.vers.length > 1)) kids.push(h("p", { class: "mnote info" + (v.tool ? " tool" : "") }, ic("info"), h("span", {}, h("bdi", {}, v.note))));
-  const sw = [gif, ...modeRows(f, v, mode), ...switchesOf(v.id).filter((x) => !isMode(x)).map((x) => toolSwitch(x, v, x.id === m.id))].filter(Boolean);
+  const sw = [gif, ...modeRows(f, v, modes), ...switchesOf(v.id).filter((x) => !modesOf(x).length).map((x) => toolSwitch(x, v, x.id === m.id))].filter(Boolean);
   if (sw.length) kids.push(h("div", { class: "swrows" }, sw));
   return kids.length ? h("div", { class: "mvars" }, kids) : null;
 }
@@ -620,17 +619,18 @@ function switchRow({ k, icon, name, note, price, why, on, press }) {
 // A tool of the model: on, the run goes to it, with its own settings; off, back to the model. One at a time.
 const toolSwitch = (x, base, on) => switchRow({ k: x.tool, icon: TOOL_IC[x.tool], name: toolName(x), note: x.note, price: priceNow(x.m), why: on ? "" : blocked(x.m), on, press: () => pickVar(on ? base : x) });
 // How the model draws: the same rows for every version of the row, so one without a mode says which have it.
-// No variant has two of them at once.
-function modeRows(f, v, mode) {
+// Two go together only where a variant has both: a style drawn as SVG.
+function modeRows(f, v, ks) {
   if (!f.vers.includes(v)) return [];
-  const all = f.vers.flatMap((x) => modesOf(x.id)), kinds = modesOf(v.id).concat(all).filter((x, i, xs) => xs.findIndex((y) => y.tool === x.tool) === i);
-  return kinds.map((x) => {
-    const on = x === mode, name = toolName(x), has = all.filter((y) => y.tool === x.tool).map((y) => y.base.label);
-    const why = on ? "" : x.base !== v ? t("set.only_in", { v: name, list: fmtList(has) }) : mode ? t("var.not_both", { name: toolName(mode) }) : blocked(x.m);
-    return switchRow({ k: x.tool, icon: TOOL_IC[x.tool], name, note: x.note, price: priceNow(x.m), why, on, press: () => pickVar(on ? v : x) });
+  return MODES.filter((k) => f.vers.some((x) => inModes(x, [k]))).map((k) => {
+    const on = ks.includes(k), name = modeName(k), has = f.vers.filter((x) => inModes(x, [k])), one = inModes(has.includes(v) ? v : has[0], [k]);
+    const to = inModes(v, MODES.filter((x) => ks.includes(x) !== (x === k)));
+    const why = on ? "" : !has.includes(v) ? t("set.only_in", { v: name, list: fmtList(has.map((x) => x.label)) })
+      : !to ? t("var.not_both", { name: modeName(ks.find((x) => !inModes(v, MODES.filter((y) => y === x || y === k))) || ks[0]) }) : blocked(to.m);
+    return switchRow({ k, icon: TOOL_IC[k], name, note: one.note, price: priceNow((on ? inModes(v, ks) : to || one).m), why, on, press: () => pickVar(to || v) });
   });
 }
-const TOOL_IC = { vector: "vector", utility: "target", upscale: "res", svg: "vector", layerize: "layers", camera: "film", relight: "spark", edit: "edit", extend: "expand", reframe: "ratio", background: "checker", vectorize: "vector" };
+const TOOL_IC = { vector: "vector", utility: "target", styles: "spark", upscale: "res", svg: "vector", layerize: "layers", camera: "film", relight: "spark", edit: "edit", extend: "expand", reframe: "ratio", background: "checker", vectorize: "vector" };
 // The model of what is being set up: the frame's own, or the common one.
 export const setModel = setModelHere;
 // A variant: the block slides, the name rolls in the direction of the move.

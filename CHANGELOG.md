@@ -101,11 +101,11 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   VEED Reframe, Bria Upscale Exact, RMBG, Recraft Remove Background and
   Vectorize Pro, and Kandinsky Image SR (`tool` in
   the overlay).
-- **Recraft's card is one row of versions**, Pro, V4.1 and Flash, with SVG
-  and Utility as switches under it, in place of the rows Line, Tier and
-  Format. A switch stays on from one version to another, and one a version
-  does not have says which do. Recraft V4 Styles, which needs a picture whose
-  style it takes, is a row of its own in the picker.
+- **Recraft's card is one row of versions**, Pro, V4.1 and Flash, with SVG,
+  Utility and Style from photos (V4 Styles) as switches under it, in place
+  of the rows Line, Tier and Format. A switch stays on from one version to
+  another, and one a version does not have says which do. A style can be
+  drawn as SVG, with both on.
 - **A GIF is a switch in GPT Image's card**, with its price, in place of
   the Format row of Image and GIF. With a photo attached it offers to
   animate it, and paid through OpenRouter it says who makes GIFs.

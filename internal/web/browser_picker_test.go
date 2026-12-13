@@ -479,7 +479,7 @@ func TestBrowserAbilities(t *testing.T) {
 	noErrors(t, ctx)
 }
 
-// Recraft's card is a row of versions with SVG and Utility under it: a switch
+// Recraft's card is a row of versions with its ways to draw under it: a switch
 // stays on from one version to the next, and one that cannot go says why.
 func TestBrowserRecraftCard(t *testing.T) {
 	ts := fakeAPI(t)
@@ -502,18 +502,28 @@ func TestBrowserRecraftCard(t *testing.T) {
 	await press(ver("V4.1 Pro")); out.pro = name() + " | " + state();
 	await press(sw("vector")); out.off = name();
 	await press(sw("utility")); out.utility = name() + " | " + state();
-	await press(sw("utility")); await press(ver("V4.1 Flash V2")); out.onFlash = name() + " | " + state();
+	await press(sw("utility"));
+	// A style is drawn as SVG too: both switches on, from version to version.
+	await press(sw("styles")); out.styles = name() + " | " + state();
+	await press(sw("vector")); out.both = name() + " | " + state();
+	await press(ver("V4.1")); out.bothStd = name();
+	await press(sw("styles")); out.svgLeft = name();
+	await press(sw("vector")); await press(ver("V4.1 Flash V2")); out.onFlash = name() + " | " + state();
 	return out;`)
 	for k, v := range map[string]string{
-		"rows":     "Recraft, Recraft Styles, Recraft Remove Background, Recraft Vectorize Pro",
+		"rows":     "Recraft, Recraft Remove Background, Recraft Vectorize Pro",
 		"versions": "V4.1 Pro, V4.1, V4.1 Flash V2",
-		"start":    "Recraft V4.1 | SVG ready; Utility ready",
-		"svg":      "Recraft V4.1 Vector | SVG on; Utility off: Not together with SVG",
+		"start":    "Recraft V4.1 | SVG ready; Utility ready; Style from photos ready",
+		"svg":      "Recraft V4.1 Vector | SVG on; Utility off: Not together with SVG; Style from photos ready",
 		"flash":    "true No SVG",
-		"pro":      "Recraft V4.1 Pro Vector | SVG on; Utility off: Not together with SVG",
+		"pro":      "Recraft V4.1 Pro Vector | SVG on; Utility off: Not together with SVG; Style from photos ready",
 		"off":      "Recraft V4.1 Pro",
-		"utility":  "Recraft V4.1 Utility Pro | SVG off: Not together with Utility; Utility on",
-		"onFlash":  "Recraft V4.1 Flash V2 | SVG off: SVG only in V4.1 Pro and V4.1; Utility off: Utility only in V4.1 Pro and V4.1",
+		"utility":  "Recraft V4.1 Utility Pro | SVG off: Not together with Utility; Utility on; Style from photos off: Not together with Utility",
+		"onFlash":  "Recraft V4.1 Flash V2 | SVG off: SVG only in V4.1 Pro and V4.1; Utility off: Utility only in V4.1 Pro and V4.1; Style from photos off: Style from photos only in V4.1 Pro and V4.1",
+		"styles":   "Recraft V4 Styles Pro | SVG ready; Utility off: Not together with Style from photos; Style from photos on",
+		"both":     "Recraft V4 Styles Pro Vector | SVG on; Utility off: Not together with SVG; Style from photos on",
+		"bothStd":  "Recraft V4 Styles Vector",
+		"svgLeft":  "Recraft V4.1 Vector",
 	} {
 		if got[k] != v {
 			t.Errorf("%s = %v, want %s", k, got[k], v)

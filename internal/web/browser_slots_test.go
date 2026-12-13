@@ -1112,7 +1112,7 @@ func TestBrowserToolsOfAModel(t *testing.T) {
 	out.ltxUp = [name(), seg("var"), seg("work")].join(" | ");
 	return out;`)
 	for k, want := range map[string]string{
-		"names":    "Nano Banana, Krea 3, Recraft, Recraft Styles, Bria Upscale Exact, RMBG 3.0, Recraft Remove Background, Recraft Vectorize Pro, Topaz Upscale Image",
+		"names":    "Nano Banana, Krea 3, Recraft, Bria Upscale Exact, RMBG 3.0, Recraft Remove Background, Recraft Vectorize Pro, Topaz Upscale Image",
 		"last":     "Photo tools6",
 		"topaz":    "Enlarges an image of yours up to 4 times without redrawing it",
 		"found":    "Seedream",

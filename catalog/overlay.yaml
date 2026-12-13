@@ -41,12 +41,11 @@ families:
   # Analysis ranks it above Pro. Only 3 is current (owner, 10 December
   # 2026).
   nano-banana: {name: Nano Banana, newest_only: true}
-  # SVG and Utility are how V4.1 and V4.1 Pro draw, so each is a switch of
-  # the two (family.of). V4 Styles is a row of its own: Recraft's newest with
-  # styles is V4, not V4.1, and it makes nothing without a picture whose style
-  # it takes (recraft.ai/docs, Styles, read 13 December 2026).
+  # SVG, Utility and Styles are ways for V4.1 and V4.1 Pro to draw, so each
+  # is a switch of the two (family.of). Styles runs on V4, the newest Recraft
+  # has it on (recraft.ai/docs, Styles, read 13 December 2026), and its note
+  # says so; a style as SVG is tool styles with format vector.
   recraft: {name: Recraft, default: recraft/recraft-v4.1}
-  recraft-styles: {name: Recraft Styles, default: recraft/recraft-v4-styles}
   h3-image: {name: H3 Image}
   riverflow: {name: Riverflow}
   seedream: {name: Seedream}
@@ -650,19 +649,19 @@ models:
   recraft/recraft-v4.1-utility-pro:
     family: {id: recraft, gen: "4.1", tier: pro, label: V4.1 Utility Pro, tool: utility, of: recraft/recraft-v4.1-pro}
   recraft/recraft-v4-styles:
-    family: {id: recraft-styles, gen: "4", tier: std, label: V4}
+    family: {id: recraft, gen: "4", tier: std, label: V4 Styles, tool: styles, of: recraft/recraft-v4.1}
     passthrough:
       random_seed: {type: range, min: 0, max: 2147483647}
   recraft/recraft-v4-styles-pro:
-    family: {id: recraft-styles, gen: "4", tier: pro, label: V4 Pro}
+    family: {id: recraft, gen: "4", tier: pro, label: V4 Styles Pro, tool: styles, of: recraft/recraft-v4.1-pro}
     passthrough:
       random_seed: {type: range, min: 0, max: 2147483647}
   recraft/recraft-v4-styles-vector:
-    family: {id: recraft-styles, gen: "4", tier: std, label: V4 Vector, format: vector, tool: vector, of: recraft/recraft-v4-styles}
+    family: {id: recraft, gen: "4", tier: std, label: V4 Styles Vector, format: vector, tool: styles, of: recraft/recraft-v4.1}
     passthrough:
       random_seed: {type: range, min: 0, max: 2147483647}
   recraft/recraft-v4-styles-pro-vector:
-    family: {id: recraft-styles, gen: "4", tier: pro, label: V4 Pro Vector, format: vector, tool: vector, of: recraft/recraft-v4-styles-pro}
+    family: {id: recraft, gen: "4", tier: pro, label: V4 Styles Pro Vector, format: vector, tool: styles, of: recraft/recraft-v4.1-pro}
     passthrough:
       random_seed: {type: range, min: 0, max: 2147483647}
   recraft/recraft-v4:

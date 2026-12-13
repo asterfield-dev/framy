@@ -89,7 +89,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		t.Errorf("omni 1.1 family = %+v; 1.2 takes its place", f)
 	}
 	// A newer generation of another tier leaves a variant current: 2.1
-	// does not outdate FLUX.2 Pro, nor V4.1 V4 Styles, a row of its own, nor
+	// does not outdate FLUX.2 Pro, nor V4.1 V4 Styles, a way to draw of its own, nor
 	// Seedance 2.5 Flash 2.0 Fast. A variant the overlay keeps stays current
 	// too.
 	for _, id := range []string{
@@ -101,7 +101,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		}
 	}
 	for fam, want := range map[string]string{
-		"flux": "black-forest-labs/flux-3-1-image", "recraft": "recraft/recraft-v4.1", "recraft-styles": "recraft/recraft-v4-styles", "mai": "microsoft/mai-image-2.7",
+		"flux": "black-forest-labs/flux-3-1-image", "recraft": "recraft/recraft-v4.1", "mai": "microsoft/mai-image-2.7",
 		"wan": "alibaba/wan-3.0", "seedance": "bytedance/seedance-2.5", "krea-2": "krea/krea-2-medium",
 		"grok-image": "x-ai/grok-imagine-image-2.0",
 		// The row opens on 2.6 (owner, 6 November).

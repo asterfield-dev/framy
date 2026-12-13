@@ -858,9 +858,10 @@ type Family struct {
 	// Tool names what a variant does to a file of the person's rather than
 	// make one, such as edit or upscale: the maker's tool joins the row of
 	// its model, after the models, and only a newer tool of the same name
-	// outdates it. vector and utility are Recraft's ways for a model to
-	// draw, which its maker lists as models too: a switch that stays on
-	// from one version to the next.
+	// outdates it. vector, utility and styles are Recraft's ways for a model
+	// to draw, which its maker lists as models too: a switch that stays on
+	// from one version to the next. A style drawn as SVG is styles with
+	// the format vector, both switches on.
 	Tool string `json:"tool,omitempty" yaml:"tool"`
 	// Of is the one model of the family a tool belongs to, where its maker
 	// says which (Nano Banana 3 Upscale): the site shows it as a switch of

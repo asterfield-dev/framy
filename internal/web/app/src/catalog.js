@@ -48,7 +48,7 @@ export function loadCatalog(cat) {
     // is in the language the server guessed for the request, which can be another.
     f.vars.push({ id: m.id, m, gen: fm.gen || "", tier: fm.tier || "", label: fm.label || m.name,
       get note() { return has("note." + m.id) ? t("note." + m.id) : m.note || ""; },
-      tool: fm.tool || "", of: fm.of || "", rank: fm.rank ?? 0, outBy: fm.outdated_by, isDef: !!fm.default });
+      tool: fm.tool || "", fmt: fm.format || "", of: fm.of || "", rank: fm.rank ?? 0, outBy: fm.outdated_by, isDef: !!fm.default });
   });
   C.FAM.forEach((f, i) => {
     f.idx = i;
@@ -84,13 +84,16 @@ export function loadCatalog(cat) {
 // The tools that are switches of a model, and the model a variant stands for in its row: a switch's is its model.
 export const switchesOf = (id) => { const f = C.famOf[id]; return f ? f.cur.filter((v) => v.base?.id === id && !v.m.words) : []; };
 export const homeOf = (id) => { const v = C.varOf[id]; return v?.base || v; };
-// The switches that say how the model draws (Recraft's SVG and Utility) rather than what it does to a file of
-// the person's: they stay on from one version of the row to the next. In the order of the card.
-const MODES = ["vector", "utility"];
-export const isMode = (v) => !!v?.base && MODES.includes(v.tool);
-export const modesOf = (id) => MODES.map((k) => switchesOf(id).find((v) => v.tool === k)).filter(Boolean);
+// The switches that say how the model draws (Recraft's SVG, Utility and Styles) rather than what it does to a
+// file of the person's: they stay on from one version of the row to the next. A variant can have two of them on
+// (a style drawn as SVG). In the order of the card.
+export const MODES = ["vector", "utility", "styles"];
+export const modesOf = (v) => (v?.base && MODES.includes(v.tool) ? MODES.filter((k) => v.tool === k || (k === "vector" && v.fmt === "vector")) : []);
+// The variant of a version with exactly these modes on, the version itself with none.
+export const inModes = (base, ks) => (ks.length ? switchesOf(base.id).find((v) => modesOf(v).join() === ks.join()) : base);
 // What a tool does, in the language of the page.
 export const toolName = (v) => (has("tool." + v.tool) ? t("tool." + v.tool) : v.label);
+export const modeName = (k) => t("tool." + k);
 
 // A label that begins the model's own name is that name (Veo 3.1 in the Gemini Omni row).
 export const vname = (m) => { if (m.words) return vname(m.words); const f = C.famOf[m.id], l = f && C.varOf[m.id].label; return f && f.vars.length > 1 && !m.name.startsWith(l) ? `${f.name} ${l}` : m.name; };
@@ -570,7 +573,7 @@ export function abilities(m, pay) {
 const RARE = ["multi_clip", "art_style", "camera_motion", "hdr", "google_search"];
 export function extras(m, pay, listed) {
   const f = C.famOf[m.id], o = offerOf(m, pay), v = C.varOf[m.id];
-  return [...switchesOf(m.id).map(toolName), ...(f && !listed && !v?.tool ? f.work.map(toolName) : []), ...RARE.filter((n) => o.params[n]).map(label)];
+  return [...new Set(switchesOf(m.id).map(toolName)), ...(f && !listed && !v?.tool ? f.work.map(toolName) : []), ...RARE.filter((n) => o.params[n]).map(label)];
 }
 // A model made for one thing says it in words: what it makes of what is brought.
 export function purpose(m) {
