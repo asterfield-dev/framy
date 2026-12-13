@@ -438,7 +438,7 @@ func TestBrowserPickerOpensInEveryKind(t *testing.T) {
 	  title: document.querySelector("#pickTitle").textContent };
 	for (const r of document.querySelectorAll("#pkrows .frow")) { r.querySelector(".fhit").focus(); await sleep(5); }
 	const eleven = famRow("Eleven");
-	out.eleven = eleven ? eleven.querySelector(".fsub")?.textContent || "" : null;
+	out.eleven = eleven ? eleven.querySelector(".caps")?.textContent || "" : null;
 	out.errs = [...window.__errs];
 	document.querySelector("#picker [data-close]").click();
 	await wait(600);

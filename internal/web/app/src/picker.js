@@ -4,10 +4,10 @@
 import { $, $$, h, ic, isWide, keepFocus } from "./dom.js";
 import { anim, rise, morph, opt, placeSegs, placeSeg, fly, ticker, EASE, OUT, SPRING, DUR } from "./motion.js";
 import { t, fmtNum, fmtList, byName, lang, spaced } from "./i18n.js";
-import { C, PNAME, vname, homeOf, switchesOf, toolName, makesGif, famText, famLogo, makerLogo, lg, provMark, facts, refsOf, framesOf, needsImage, needsVideo, resRangeOf, durRangeOf, union, hasAudio, deprecation, fieldsOf, label, langName, textLimit, textless, needsSound } from "./catalog.js";
+import { C, PNAME, vname, homeOf, toolName, famText, famLogo, makerLogo, lg, provMark, deprecation, textless, abilities, extras, purpose, badges, said } from "./catalog.js";
 import { S, M, asRun, images, payOf, keyOk, settings, altItem, misfit, famMisfit, refuses, going } from "./state.js";
 import { minEl, lowest, need, priceText } from "./price.js";
-import { openSheet, closeSheets } from "./ui.js";
+import { openSheet, closeSheets, tips } from "./ui.js";
 import { act, render, setModel } from "./composer.js";
 
 let query = "";
@@ -28,6 +28,7 @@ const ROWS = (o = {}) => ({ dur: o.dur || DUR.l, ease: EASE,
   leave: (g) => anim(g, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.97)" }], { duration: DUR.xs, easing: OUT, fill: "forwards" }) });
 const listUpdate = (fn, o) => keepFocus(() => morph($("#pkrows"), fn, ROWS(o)));
 
+function rowsBox() { const b = h("div", { id: "pkrows" }); tips(b); return b; }
 export function mountPicker() {
   return h("section", { class: "sheet wide", id: "picker", hidden: true, "aria-label": t("pick.label"), role: "dialog", "aria-modal": "true", onclosed: () => { FOR = null; } },
     h("header", { role: "none" }, h("h3", { id: "pickTitle" }), h("button", { type: "button", class: "x", "data-close": "" }, t("pick.done"))),
@@ -37,7 +38,7 @@ export function mountPicker() {
           h("input", { class: "search", id: "pksearch", type: "search", placeholder: t("pick.search"), "aria-label": t("pick.search_label"), autocomplete: "off", "data-first": "",
             oninput: (e) => listUpdate(() => { query = e.target.value; renderPicker(); }, { dur: DUR.m, step: 15 }) }),
           h("div", { class: "seg", id: "pksort", role: "radiogroup", "aria-label": t("pick.order"), "data-seg": "sort", "data-dur": DUR.m })),
-        h("div", { id: "pkrows" })),
+        rowsBox()),
       h("div", { class: "pkd", id: "pkd" }))));
 }
 
@@ -159,20 +160,10 @@ function famPrice(f, id) {
   const items = rowOf(f).flatMap((v) => bestItems(v.m));
   return h("span", { class: "fprice", id }, h("b", {}, minEl(items, { text: (e) => priceText({ ...e, per_s: false }) })), h("small", {}, minEl(items, { wait: "", text: (e) => (e.kind === "unknown" ? t("pick.no_price") : (e.discount ? "−" + Math.round(e.discount * 100) + "% · " : "") + (e.per_s ? t("pick.per_s") : perWord(f))) })));
 }
-// What the row's tools add: to a video's, that it works on a clip; to an image's, what each does.
-function does(f) {
-  const xs = f.cur.filter((v) => v.tool && !f.vers.includes(v) && !v.m.words);
-  if (f.kind !== "video") return [...(f.vers.some((v) => v.m.offers.some(makesGif)) ? [t("val.gif")] : []), ...xs.map(toolName)];
-  return xs.some((v) => needsVideo(v.m)) ? [t("fact.works_clip")] : [];
-}
-// What a model can do, fact by fact: a line that has to wrap breaks between
-// two facts, never inside one, which left a lone "5" of "Fotos: bis zu 5".
-const factLine = (xs) => xs.flatMap((x, i) => [i ? " · " : "", h("span", { class: "fact" }, x)]);
 function recCard(m, wide) {
   const f = C.famOf[m.id], why = fit(m);
-  const reason = why || factLine(facts(m, 4).map((x) => x[1]).filter(Boolean).slice(0, 2));
   return h("button", { type: "button", class: "rcard" + (why ? " dim" : ""), "aria-current": String(homeOf(focusId())?.id === m.id), onclick: (e) => choose(C.varOf[m.id], e.currentTarget), onpointermove: hoverFam(f, wide, m.id), onfocus: focusFam(f, m.id) },
-    lg(famLogo(f), f.maker), h("span", { class: "nm" }, vname(m)), h("span", { class: "why" }, reason), h("span", { class: "pr" }, minEl(bestItems(m))));
+    lg(famLogo(f), f.maker), h("span", { class: "nm" }, vname(m)), h("span", { class: "why" }, why || badges(asRun(m), payOf(asRun(m)))), h("span", { class: "pr" }, minEl(bestItems(m))));
 }
 // A family is one row: the whole row picks it, the variants are pills inside it.
 // A screen reader hears the row's button with what the row shows, its facts
@@ -186,7 +177,10 @@ function famRow(f, wide) {
   // The row picks the model itself: a tool of it that is on goes off.
   const want = homeOf(mine ? cur : S.lastVar[f.idx]) || f.def;
   const pick = vs.includes(want) || (f.old.includes(want) && ok(want)) ? want : vs.includes(f.def) ? f.def : vs[0];
-  const sub = why ? [ic("warn"), why] : f.util && f.def.note ? [f.def.note] : factLine([...facts(vs.map((v) => v.m), 3).map((x) => x[1]), ...does(f)]);
+  const sub = why ? [ic("warn"), why] : f.util && f.def.note ? f.def.note : purpose(pick.m);
+  // The badges are those of the model the row picks; a tool in a group of its own is said by its note.
+  const caps = f.util ? null : badges(pick.m, payOf(pick.m));
+  if (caps) { caps.id = id + "-caps"; caps.onclick = (e) => e.currentTarget.parentNode.querySelector(".fhit").click(); }
   const olds = S.sort === "price" || query.trim() ? oldShown(f) : [];
   // A pill's price is written when the pill gets the focus, where it is
   // heard: the picker opens without a price to keep for every variant. An
@@ -203,10 +197,10 @@ function famRow(f, wide) {
   const pills = all.filter((v) => !v.tool);
   const vars = pills.length > 1 || olds.length ? h("div", { class: "fvars" }, pills.length > 1 ? pills.map((v) => pill(v, false)) : null, olds.map((v) => pill(v, true))) : null;
   return h("div", { class: "frow" + (why ? " dim" : ""), "aria-current": String(mine), "data-k": "fam-" + f.idx, onpointermove: hoverFam(f, wide) },
-    h("button", { type: "button", class: "fhit", "aria-label": t("pick.choose_name", { name: f.title }), "aria-describedby": sub && sub.length ? `${id}-sub ${id}-pr` : `${id}-pr`,
+    h("button", { type: "button", class: "fhit", "aria-label": t("pick.choose_name", { name: f.title }), "aria-describedby": [sub && sub.length ? id + "-sub" : "", caps ? id + "-caps" : "", id + "-pr"].filter(Boolean).join(" "),
       onclick: (e) => choose(pick, e.currentTarget.parentNode), onfocus: focusFam(f) }),
     lg(famLogo(f), f.maker), h("span", { class: "fbody" }, h("span", { class: "nm" }, f.title), sub && sub.length ? h("span", { class: "fsub" + (why ? " why" : ""), id: id + "-sub" }, sub) : null),
-    famPrice(f, id + "-pr"), vars, prices.length ? h("span", { hidden: true }, prices) : null);
+    caps, famPrice(f, id + "-pr"), vars, prices.length ? h("span", { hidden: true }, prices) : null);
 }
 
 let detFam = null;
@@ -251,42 +245,14 @@ function detail(f) {
   const sel = ok(sel0) || !vs.length ? sel0 : vs[0], m = sel.m;
   const pickIt = (v) => { S.detVar[f.idx] = v.id; if (S.info == null) S.hover = f.idx; renderDetail(); rise($("#pkd .dl")?.children || [], { y: 4, step: 18, dur: DUR.s }); };
   const rows = [], dep = deprecation(m);
-  if (vs.length < 2) rows.push(["coin", t("det.price_now"), minEl(bestItems(m))]);
-  if (m.kind === "speech") {
-    const sp = m.traits?.speaking || {}, voices = Math.max(0, ...m.offers.map((o) => o.params.voice?.values?.length || 0)), langs = sp.languages || [];
-    // A tool that works on a sound or a clip of the person's (Voice Changer, Isolator, Dubbing) says what it takes, and speaks no text.
-    const tool = textless(m, m.offers[0].provider);
-    if (tool) rows.push(["audio", t("det.works_on"), t(m.offers.some((o) => o.inputs?.videos) ? "det.on_sound_clip" : "det.on_sound")]);
-    if (voices > 1) rows.push(["speech", t("det.voices"), fmtNum(voices)]);
-    if (!tool || langs.length) rows.push(["globe", t("det.languages"), langs.length === 1 ? langName(langs[0]) : langs.length ? fmtNum(langs.length) : t("det.lang_text")]);
-    if (m.offers.some((o) => o.params.second_voice)) rows.push(["stack", t("det.two_voices"), t("det.yes")]);
-    const lim = Math.max(0, ...m.offers.map(textLimit));
-    if (lim && !tool) rows.push(["edit", t("det.text"), t("fact.chars", { n: fmtNum(lim) })]);
-  } else if (m.kind === "image") { const refs = refsOf(m); rows.push(["photos", t("det.photos_in"), needsImage(m) ? t("det.photos_need", { n: refs }) : refs ? t("det.up_to", { n: refs }) : t("det.none")]); }
-  else {
-    const fr = framesOf(m), refs = refsOf(m);
-    if (fr) rows.push(["frames", t("det.frames"), t(fr > 1 ? "det.first_last" : "det.first")]);
-    if (refs) rows.push(["photos", t("det.refs"), t("det.up_to", { n: refs })]);
-    if (needsVideo(m)) rows.push(["film", t("det.clip"), t("det.clip_need")]);
-    if (needsSound(m)) rows.push(["audio", t("det.sound_in"), t("det.sound_need")]);
-  }
-  if (m.traits?.faces) rows.push(["warn", t("det.people"), t(m.traits.faces === "adults" ? "det.people_adults" : "det.people_no")]);
-  const r = resRangeOf(m.offers); if (r) rows.push(["res", t("det.resolution"), r[0] === r[1] ? r[0] : `${r[0]} – ${r[1]}`]);
-  const ar = union(m, "aspect_ratio"), sz = union(m, "size");
-  if (ar.length || sz.length) rows.push(["ratio", t("det.ratios"), ar.length ? (ar.includes("auto") ? t("det.ratios_auto", { n: ar.filter((x) => x !== "auto").length }) : String(ar.length)) : String(sz.length)]);
-  if (m.kind === "speech") { /* a voice has no shape, length or count of results to say */ }
-  else if (m.kind === "video") {
-    const d = durRangeOf([m]); if (d) rows.push(["clock", t("det.length"), d[0] === d[1] ? t("unit.s", { n: d[0] }) : t("fact.len", { a: d[0], b: d[1] })]);
-    rows.push([hasAudio(m) ? "audio" : "mute", t("det.sound"), t(hasAudio(m) ? "det.yes" : "det.no")]);
-  } else {
-    const n = Math.max(0, ...m.offers.map((o) => o.params.n?.max || 0));
-    rows.push(["stack", t("det.at_once"), n > 1 ? t("det.at_once_n", { n }) : t("det.at_once_one")]);
-  }
-  rows.push(["key", t("det.keys"), m.offers.map((o) => h("span", { class: "prov" }, provMark(o.provider), PNAME[o.provider] || o.provider))]);
-  const sets = [...new Set(m.offers.flatMap(fieldsOf))];
-  if (sets.length) rows.push(["sliders", t("det.settings"), fmtList(sets.map(label))]);
-  const more = [...(m.offers.some(makesGif) ? [t("val.gif")] : []), ...switchesOf(m.id).map(toolName)];
-  if (more.length) rows.push(["spark", t("det.also"), fmtList(more)]);
+  if (vs.length < 2) rows.push([t("det.price_now"), minEl(bestItems(m))]);
+  // Through the payment the composer has for it, as its badges in the list.
+  const pay = payOf(m), { takes, gives } = abilities(m, pay), more = extras(m, pay, vs.length > 1);
+  if (takes.length) rows.push([t("det.takes"), said(takes)]);
+  if (gives.length) rows.push([t("det.gives"), said(gives)]);
+  if (more.length) rows.push([t("det.also"), more.map((x) => h("span", { class: "fact" }, x))]);
+  if (m.traits?.faces) rows.push([t("det.people"), t(m.traits.faces === "adults" ? "det.people_adults" : "det.people_no")]);
+  rows.push([t("det.keys"), m.offers.map((o) => h("span", { class: "prov" }, provMark(o.provider), PNAME[o.provider] || o.provider))]);
   const isCur = cur === asRun(m).id, why = fit(m), many = f.vars.length > 1;
   const sub = [f.maker, f.vers.length > 1 ? t("pick.versions", { n: vs.filter((v) => !v.tool).length || vs.length }) : ""].filter(Boolean).join(" · ");
   return h("div", { class: "det" },
@@ -297,7 +263,7 @@ function detail(f) {
     // The provider's description is English, and stays out of a page in
     // another language; the facts and the variants' notes are in its words.
     m.description && lang === "en" ? h("p", { class: "ddesc", dir: "auto" }, m.description) : null,
-    h("div", { class: "dl" }, rows.map(([i, k, v]) => h("div", {}, h("span", {}, ic(i), k), h("span", {}, v)))),
+    h("div", { class: "dl" }, rows.map(([k, v]) => h("div", {}, h("span", {}, k), h("span", {}, v)))),
     f.old.length ? h("p", { class: "dold" }, t("pick.old") + " ", f.old.map((v, i) => [i ? ", " : "", h("button", { type: "button", "aria-pressed": String(v.id === sel.id), title: t("pick.newer", { v: v.by.label }), onclick: () => pickIt(v) }, h("bdi", {}, v.label))])) : null,
     h("button", { type: "button", class: "choose", disabled: isCur, onclick: (e) => choose(sel, e.currentTarget.closest(".det")) },
       isCur ? t("pick.chosen") : (many ? t("pick.choose_v", { v: sel.label }) : t("pick.choose")) + (why ? ` (${why})` : "")));

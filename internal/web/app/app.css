@@ -181,14 +181,22 @@ textarea#prompt:focus-visible {outline: none;}
 .ownmark {display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; background: var(--ink); color: var(--field); font-size: 12px; font-weight: 700;}
 .ownmark .ic {width: 10px; height: 10px;}
 .mcard {display: grid; background: var(--deep);}
-.mhead {display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px; text-align: start;}
-.mhead .txt {flex: 1; min-width: 0; display: grid; gap: 5px;}
+.mhead {display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px 14px; width: 100%; padding: 14px; text-align: start;}
 .mname {position: relative; overflow: hidden; font-size: 20px; font-weight: 700; line-height: 1.2;}
 .mname > span {display: block;}
 .mname > .out {position: absolute; inset-inline-start: 0; top: 0;}
 .mname.rolling {-webkit-mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent);}
 .mhead > .ic {color: var(--muted);}
-.facts {display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: 14px; color: var(--soft);}
+.facts {grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 16px; font-size: 14px; color: var(--soft);}
+.facts:empty {display: none;}
+.facts .k {color: var(--muted);}
+.facts .v {display: flex; flex-wrap: wrap; gap: 3px 16px; font-weight: 600;}
+/* What a model takes and gives, in a list: an icon or a word to a badge, its whole words in the hint. */
+.caps {display: flex; flex-wrap: wrap; gap: 4px 10px;}
+.caps > span {display: flex; flex-wrap: wrap; gap: var(--gap);}
+.cap {min-width: 26px; height: 26px; padding: 0 7px; display: grid; place-items: center; background: var(--field); font-size: 13px; font-weight: 600; line-height: 1; white-space: nowrap;}
+.cap.i {padding: 0;}
+.cap .ic {width: 15px; height: 15px;}
 .fact {display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;}
 .fact .ic {width: 14px; height: 14px; color: var(--muted);}
 .fact.hi, .fact.hi .ic {color: var(--ink);}
@@ -407,12 +415,15 @@ input.search::placeholder {color: var(--muted);}
 .rcard .pr {grid-area: pr; font: 700 20px/1 var(--display); text-align: end;}
 @media (min-width: 640px) {
   .recs {grid-template-columns: repeat(3, minmax(0, 1fr));}
-  .rcard {grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "lg pr" "nm nm" "why why"; align-items: start; row-gap: 6px; padding: 16px;}
+  .rcard {grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "lg pr" "nm nm" "why why"; grid-template-rows: auto auto 1fr; align-items: start; row-gap: 8px; padding: 16px;}
   .rcard .nm {margin-top: 10px; font-size: 28px;}
+  .rcard .why {align-self: end;}
 }
 .rcard[aria-current="true"] {background: var(--ink); color: var(--field);}
 .rcard[aria-current="true"] .why {color: var(--line);}
-.frow {position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; row-gap: 8px; align-items: center; padding: 10px 14px; background: var(--deep);}
+.frow {position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; row-gap: 8px; align-items: center; padding: 10px 14px; background: var(--deep);
+  /* The rows under the fold are not laid out until they are scrolled to: the list opens in half the work. */
+  content-visibility: auto; contain-intrinsic-height: auto 62px;}
 .frow > :not(.fhit) {position: relative; pointer-events: none;}
 .frow .fvars, .frow .det {pointer-events: auto;}
 .fhit {position: absolute; inset: 0;}
@@ -422,7 +433,14 @@ input.search::placeholder {color: var(--muted);}
 .fbody {display: grid; gap: 2px; min-width: 0;}
 .fbody .nm {font-size: 16px; font-weight: 700; line-height: 1.2;}
 .fsub {font-size: 13px; color: var(--muted);}
-.fsub .fact, .rcard .why .fact {display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top;}
+.frow > .caps {grid-column: 2 / -1; grid-row: 2; pointer-events: auto; cursor: pointer;}
+.rcard[aria-current="true"] .cap {color: var(--ink);}
+.frow.dim .cap, .rcard.dim .cap {color: var(--muted);}
+@media (min-width: 640px) {
+  .frow:has(> .caps) {grid-template-columns: auto minmax(0, 1fr) auto auto;}
+  .frow > .caps {grid-column: 3; grid-row: 1; justify-content: end; max-width: 250px;}
+  .frow > .caps ~ .fprice {min-width: 76px;}
+}
 .fsub.why {display: inline-flex; align-items: center; gap: 6px; color: var(--ink); white-space: normal;}
 .fsub .ic {width: 14px; height: 14px;}
 .fprice {display: grid; gap: 2px; justify-items: end; text-align: end;}

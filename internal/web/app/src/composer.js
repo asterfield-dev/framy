@@ -4,7 +4,7 @@
 import { $, $$, h, ic, isPhone, inFlow, MAC, keepFocus } from "./dom.js";
 import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll, follow, EASE, SPRING, OUT, motion, DUR } from "./motion.js";
 import { t, fmtNum, fmtIn, fmtSecs, fmtList, spaced } from "./i18n.js";
-import { C, PNAME, vname, homeOf, switchesOf, toolName, famLogo, lg, provMark, pays, offerOf, facts, factEl, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
+import { C, PNAME, vname, homeOf, switchesOf, toolName, famLogo, lg, provMark, pays, offerOf, abilities, said, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
   label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, needsImage, OPEN, SEED_MAX, GIF, applies, waitsFor, needsOf, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf, makesGif, ownWay, ownValues } from "./catalog.js";
 import { S, M, blocked, images, clip, going, payOf, usable, keyOk, connection, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
   maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths, lengthWhy, editModel, clipModes, clipMode,
@@ -491,13 +491,18 @@ function typed(el, seed) {
 }
 
 /* The frames (on a phone), the model card, the payment, the settings. */
+// What the model takes and gives through the payment chosen, in words. A GIF and the tools are the
+// switches under it.
+function capLines(m, pay) {
+  const { takes, gives } = abilities(m, pay), xs = gives.filter((x) => x.k !== "gif");
+  const line = (k, l) => (l.length ? [h("span", { class: "k" }, t(k)), h("span", { class: "v" }, said(l))] : null);
+  return h("span", { class: "facts" }, line("det.takes", takes), line("det.gives", xs));
+}
 function renderHow(m, pay) {
   const f = C.famOf[m.id], fr = scopeFr();
   const head = h("button", { type: "button", class: "mhead", id: "mhead", "aria-haspopup": "dialog", onclick: openPicker },
     lg(famLogo(f), f.maker),
-    h("span", { class: "txt" }, h("span", { class: "mname" }, h("span", {}, vname(m))),
-      h("span", { class: "facts" }, facts(m, 4).filter((x) => x[0] !== "ticket").slice(0, 3).map((x) => { const e = factEl(x); e.dataset.k = "fa-" + x[0]; return e; }))),
-    ic("chev"));
+    h("span", { class: "mname" }, h("span", {}, vname(m))), ic("chev"), capLines(m, pay));
   // The card speaks for itself; a line over it comes only to say the model is this frame's own.
   const lab = fr?.own.model ? h("span", { class: "lab" }, ic("spark"), h("span", { class: "lt" }, t("fr.model")), h("span", { class: "labr" }, ownMark(fr, () => { delete fr.own.model; delete fr.own.pay; }))) : null;
   const lead = isPhone() && MAXFR[S.kind] > 1 ? framesSec() : null;

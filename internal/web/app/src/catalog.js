@@ -2,7 +2,7 @@
 // families, what each model takes, and the settings
 // a person can change. Prices are not here: they come from POST /api/quote.
 import { h, ic } from "./dom.js";
-import { t, has, fmtNum, fmtIsoDay, lang } from "./i18n.js";
+import { t, has, fmtNum, fmtList, fmtIsoDay, lang } from "./i18n.js";
 import LOGOS from "assets:logos";
 
 export const C = { models: [], byId: {}, FAM: [], famOf: {}, varOf: {}, recommend: {}, src: null, flows: false };
@@ -504,7 +504,6 @@ export function settings(m, pay, wanted, src) {
   return out;
 }
 
-/* What a model (or a family) can, in a few words. */
 function unionOf(offers, name) { const all = []; for (const o of offers) for (const v of o.params[name]?.values || []) if (!all.some((x) => String(x) === String(v))) all.push(v); return all; }
 export const union = (m, name) => unionOf(m.offers, name);
 export function resRangeOf(offers) {
@@ -515,65 +514,79 @@ export function resRangeOf(offers) {
   return [String(v[0]), String(v[v.length - 1])];
 }
 export function durRangeOf(ms) {
-  const d = ms.flatMap((m) => union(m, "duration")).map(Number).filter((x) => x > 0);
+  const d = ms.flatMap((m) => m.offers).flatMap((o) => { const p = o.params.duration; return !p ? [] : p.values || [p.min, p.max]; }).map(Number).filter((x) => x > 0);
   if (d.length) return [Math.min(...d), Math.max(...d)];
   const p = ms.map((m) => m.traits?.picks_length).filter(Boolean);
   return p.length ? [Math.min(...p.map((x) => x.min)), Math.max(...p.map((x) => x.max))] : null;
 }
-export function facts(list, max = 4) {
-  const ms = [].concat(list), offers = ms.flatMap((m) => m.offers), f = [];
-  if (ms[0].kind === "speech") {
-    const tool = ms.every((m) => textless(m, m.offers[0].provider));
-    if (tool) {
-      const dub = offers.some((o) => o.inputs?.videos);
-      const changer = offers.some((o) => o.params.voice);
-      f.push(["audio", t(dub ? "fact.dub_media" : changer ? "fact.voice_change" : "fact.voice_isolate")]);
-      const langs = Math.max(0, ...ms.map((m) => m.traits?.speaking?.languages?.length || 0));
-      if (langs > 1) f.push(["globe", t("fact.langs", { n: fmtNum(langs) })]);
-      else {
-        const secs = Math.max(0, ...offers.map((o) => o.inputs?.audio?.secs?.max || o.inputs?.videos?.secs?.max || 0));
-        if (secs) f.push(["clock", t("fact.up_to", { v: t("unit.s", { n: secs }) })]);
-      }
-      return f.slice(0, max);
-    }
-    const voices = Math.max(0, ...offers.map((o) => o.params.voice?.values?.length || 0)), langs = Math.max(0, ...ms.map((m) => m.traits?.speaking?.languages?.length || 0));
-    if (voices > 1) f.push(["speech", t("fact.voices", { n: fmtNum(voices) })]);
-    if (langs > 1) f.push(["globe", t("fact.langs", { n: fmtNum(langs) })]);
-    // One language is said only when every model names that one: a family
-    // whose other variants name none (Eleven) may speak many.
-    else if (langs === 1) { const one = new Set(ms.map((m) => m.traits?.speaking?.languages?.[0])); if (one.size === 1) f.push(["globe", langName([...one][0])]); }
-    if (offers.some((o) => o.params.second_voice)) f.push(["stack", t("fact.two_voices")]);
-    const lim = Math.max(0, ...offers.map(textLimit));
-    if (lim) f.push(["edit", t("fact.chars", { n: fmtNum(lim) })]);
-    return f.slice(0, max);
+/* What a model takes and what it gives, through the provider that would run it: {k, icon, short, say}. A
+   badge of a list is the icon, or the short word where the value speaks for itself (8K, 30 s, SVG), never
+   both; say is the whole of it, beside the icon in a card and over the badge under the mouse. One with
+   neither icon nor short is said in the cards alone. */
+export function abilities(m, pay) {
+  const o = offerOf(m, pay), p = o.params, inp = offerOf(m.photo || m, pay).inputs || {}, takes = [], gives = [];
+  const one = { ...m, offers: [o] }, src = m.traits?.source_video || {};
+  const take = (k, icon, say) => takes.push({ k, icon, say }), give = (k, short, say, icon) => gives.push({ k, short, say, icon });
+  const im = inp.images, refs = im?.refs || 0, frames = im?.frames || 0;
+  if (refs || frames) take("photos", "image", refs > 1 ? t("fact.photos", { n: refs }) : frames ? t(frames > 1 ? "det.frames" : "fact.frame_start") : im.min && !m.words ? t("misfit.needs_photo") : t("fact.photo_one"));
+  const v = inp.videos;
+  if (v) {
+    const top = v.role === "source" && (src.max_seconds || v.secs?.max);
+    take("clips", "film", top ? t("fact.clip_up_to", { n: fmtNum(top) }) : v.max > 1 ? t("fact.clips_n", { n: v.max }) : t("fact.clip_one"));
+  } else if (m.kind === "video" && takesVideo(m)) take("clips", "film", t("fact.clip_one"));
+  const a = inp.audio;
+  if (a) take("sounds", m.kind === "speech" ? "mic" : "audio", a.role === "source" && a.secs?.max ? t("fact.sound_up_to", { n: fmtNum(a.secs.max) }) : m.kind === "speech" ? t("fact.voice_rec") : a.max > 1 ? t("fact.sounds_n", { n: a.max }) : t("fact.sound_one"));
+  if (m.kind === "speech") {
+    const langs = m.traits?.speaking?.languages || [], voices = p.voice?.values?.length || 0;
+    if (langs.length > 1) give("langs", t("fact.langs", { n: fmtNum(langs.length) }), t("fact.langs", { n: fmtNum(langs.length) }));
+    else if (langs.length) give("langs", langName(langs[0]), langName(langs[0]));
+    if (voices > 1) give("voices", t("fact.voices", { n: fmtNum(voices) }), t("fact.voices", { n: fmtNum(voices) }));
+    if (p.second_voice) give("dialogue", t("fact.dialogue"), t("fact.two_voices"));
+    if (!textless(m, pay) && textLimit(o)) takes.push({ k: "text", say: t("fact.chars", { n: fmtNum(textLimit(o)) }) });
+    return { takes, gives };
   }
-  if (ms[0].kind === "image") {
-    const refs = Math.max(0, ...ms.map(refsOf));
-    if (ms.every((m) => needsImage(m) && !m.words)) f.push(["photos", t("fact.from_photo")]);
-    else if (refs) f.push(["photos", refs > 1 ? t("fact.photos", { n: refs }) : t("fact.photo_one")]);
-    const r = resRangeOf(offers); if (r) f.push(["res", r[0] === r[1] ? r[1] : t("fact.up_to", { v: r[1] })]);
-    if (ms.some((m) => m.family?.format === "vector")) f.push(["vector", "SVG"]);
-    if (unionOf(offers, "background").includes("transparent")) f.push(["checker", t("fact.transparent")]);
-    const n = Math.max(0, ...offers.map((o) => o.params.n?.max || 0)); if (n > 1) f.push(["stack", t("fact.at_once", { n })]);
-  } else {
-    const refs = Math.max(0, ...ms.map(refsOf));
-    if (ms.every(needsVideo)) f.push(["film", t("fact.edits_clip")]);
-    else if (ms.some(refVideo)) f.push(["film", t(ms.some(takesAudio) ? "fact.clips_sound" : "fact.clips")]);
-    else if (ms.some(takesVideo)) f.push(["film", t("fact.own_clip")]);
-    else if (ms.every(needsSound) && ms.every(needsImage)) f.push(["audio", t("fact.photo_sound")]);
-    else if (refs) f.push(["photos", refs > 1 ? t("fact.photos", { n: refs }) : t("fact.photo_one")]);
-    const d = durRangeOf(ms);
-    if (d) f.push(["clock", d[0] === d[1] ? t("unit.s", { n: d[0] }) : t("fact.len", { a: d[0], b: d[1] })]);
-    else if (ms.some(keepsLength)) {
-      // The result is as long as the clip, and the clip has a limit: say the limit, not "any length".
-      const top = Math.max(0, ...ms.filter(keepsLength).map((m) => m.traits.source_video.max_seconds || 0));
-      f.push(["clock", top ? t("fact.clip_up_to", { n: fmtNum(top) }) : t("fact.len_as_clip")]);
-    }
-    if (ms.some(hasAudio)) f.push(["audio", t("fact.sound")]);
-    const r = resRangeOf(offers); if (r) f.push(["res", t("fact.up_to", { v: r[1] })]);
+  if (m.family?.format === "vector") give("vector", "SVG", "SVG");
+  const r = resRangeOf([o]);
+  if (r) give("res", r[1], r[0] === r[1] ? r[1] : t("fact.up_to", { v: r[1] }));
+  if (m.kind === "video") {
+    const d = durRangeOf([one]);
+    if (d) give("length", t("unit.s", { n: d[1] }), d[0] === d[1] ? t("unit.s", { n: d[0] }) : t("fact.len", { a: d[0], b: d[1] }));
+    else if (keepsLength(m)) give("length", "", t("fact.len_as_clip"));
+    if (p.generate_audio) give("sound", "", t("fact.sound"));
+    return { takes, gives };
   }
-  return f.slice(0, max);
+  if (p.n?.max > 1) give("n", "\u200e×" + p.n.max, t("fact.at_once", { n: p.n.max }));
+  if (p.background?.values?.includes("transparent")) give("clear", "", t("fact.transparent"), "checker");
+  if (makesGif(o)) give("gif", t("val.gif"), t("val.gif"));
+  return { takes, gives };
 }
+// What else it can do: its tools, and the settings few models have. A tool that is a version of its row
+// (LTX 2.5 Upscale) is left out where the row lists it itself.
+const RARE = ["multi_clip", "art_style", "camera_motion", "hdr", "google_search"];
+export function extras(m, pay, listed) {
+  const f = C.famOf[m.id], o = offerOf(m, pay), v = C.varOf[m.id];
+  return [...switchesOf(m.id).map(toolName), ...(f && !listed && !v?.tool ? f.work.map(toolName) : []), ...RARE.filter((n) => o.params[n]).map(label)];
+}
+// A model made for one thing says it in words: what it makes of what is brought.
+export function purpose(m) {
+  if (m.kind === "speech") return !textless(m, m.offers[0].provider) ? "" : t(m.offers.some((o) => o.inputs?.videos) ? "fact.dub_media" : m.offers.some((o) => o.params.voice) ? "fact.voice_change" : "fact.voice_isolate");
+  if (m.kind === "image") return needsImage(m) && !m.words ? t("fact.from_photo") : "";
+  return needsVideo(m) ? t("fact.edits_clip") : needsSound(m) && needsImage(m) ? t("fact.photo_sound") : "";
+}
+// The badges of a list: made once each and copied, since a list opens with hundreds of them.
+const made = new Map();
+function badge(x) {
+  const k = (x.icon || x.short) + "|" + x.say;
+  if (!made.has(k)) made.set(k, h("span", { class: "cap" + (x.icon ? " i" : ""), role: "img", "aria-label": x.say, "data-tip": x.say }, x.icon ? ic(x.icon) : x.short));
+  return made.get(k).cloneNode(true);
+}
+export function badges(m, pay) {
+  const { takes, gives } = abilities(m, pay), more = extras(m, pay), seen = (xs) => xs.filter((x) => x.icon || x.short).map(badge);
+  const a = seen(takes), b = [...seen(gives), ...(more.length ? [badge({ short: "\u200e+" + more.length, say: fmtList(more) })] : [])];
+  return a.length + b.length ? h("span", { class: "caps" }, a.length ? h("span", {}, a) : null, b.length ? h("span", {}, b) : null) : null;
+}
+export const said = (xs) => xs.map((x) => h("span", { class: "fact", "data-k": "fa-" + x.k }, x.icon ? ic(x.icon) : null, x.say));
+
 export const factEl = ([icon, text, cls]) => h("span", { class: "fact" + (cls ? " " + cls : "") }, ic(icon), text);
 
 // A model the maker closes: the day if named, and what replaces it. when and

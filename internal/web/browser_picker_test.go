@@ -285,7 +285,9 @@ func TestBrowserPickerKeyboard(t *testing.T) {
 	await wait(100);
 	const card = document.querySelector("#pkd h4")?.textContent || "";
 	for (let i = 0; i < 40 && row.querySelector(".q.wait"); i++) await wait(100);
-	const said = (el) => (el.getAttribute("aria-describedby") || "").split(" ").filter(Boolean).map((id) => document.getElementById(id)?.textContent.trim() || "?" + id).join(" | ");
+	// A badge is read by its label.
+	const words = (el) => { const caps = [...(el?.querySelectorAll(".cap") || [])]; return caps.length ? caps.map((c) => c.getAttribute("aria-label")).join(", ") : el?.textContent.trim(); };
+	const said = (el) => (el.getAttribute("aria-describedby") || "").split(" ").filter(Boolean).map((id) => words(document.getElementById(id)) || "?" + id).join(" | ");
 	const pill = [...row.querySelectorAll(".pill")].find((p) => p.getAttribute("aria-pressed") !== "true" && p.textContent.trim() !== "3");
 	pill.focus();
 	await wait(100);
@@ -297,7 +299,7 @@ func TestBrowserPickerKeyboard(t *testing.T) {
 	if got["card"] != "FLUX" {
 		t.Errorf("with the focus on FLUX's row the card shows %q", got["card"])
 	}
-	if s, _ := got["hit"].(string); !regexp.MustCompile(`·.*\|.*\$\d`).MatchString(s) {
+	if s, _ := got["hit"].(string); !regexp.MustCompile(`photos, .*\|.*\$\d`).MatchString(s) {
 		t.Errorf("FLUX's row is described as %q, want its facts and its price", s)
 	}
 	if got["pillName"] != "FLUX "+got["pill"].(string) {
@@ -397,16 +399,16 @@ func TestBrowserPickerPhoneRows(t *testing.T) {
 			got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
 			await openPicker();
 			for (let i = 0; i < 40 && document.querySelector("#pkrows .q.wait"); i++) await wait(100);
-			const cut = [...document.querySelectorAll("#pkrows .fsub, #pkrows .fact, #pkrows .rcard .why")].filter(vis)
+			const cut = [...document.querySelectorAll("#pkrows .fsub, #pkrows .cap, #pkrows .caps, #pkrows .rcard .why")].filter(vis)
 			  .filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent);
 			const type = (sel) => { const s = getComputedStyle(document.querySelector(sel)); return [s.fontFamily, s.fontSize, s.fontWeight].join(" "); };
-			return { cut, rec: [type("#pkrows .rcard .nm"), type("#pkrows .rcard .why"), type("#pkrows .rcard .pr")],
-			  fam: [type("#pkrows .frow .nm"), type("#pkrows .frow .fsub"), type("#pkrows .frow .fprice b")] };`)
+			return { cut, rec: [type("#pkrows .rcard .nm"), type("#pkrows .rcard .cap"), type("#pkrows .rcard .pr")],
+			  fam: [type("#pkrows .frow .nm"), type("#pkrows .frow .cap"), type("#pkrows .frow .fprice b")] };`)
 			if cut, _ := got["cut"].([]any); len(cut) > 0 {
 				t.Errorf("cut short on a phone: %v", cut)
 			}
 			rec, fam := got["rec"].([]any), got["fam"].([]any)
-			for i, what := range []string{"name", "facts", "price"} {
+			for i, what := range []string{"name", "badges", "price"} {
 				if rec[i] != fam[i] {
 					t.Errorf("a suggestion's %s is set in %v, a family's in %v", what, rec[i], fam[i])
 				}
@@ -414,9 +416,8 @@ func TestBrowserPickerPhoneRows(t *testing.T) {
 			noErrors(t, ctx)
 		})
 	}
-	// The picker's facts are words alone; the composer's are each an icon
-	// and its words, and keep their own look: the icon beside the words,
-	// with a gap.
+	// The picker's badges are an icon or a word; the composer's facts are
+	// an icon and its words, the icon beside the words, with a gap.
 	t.Run("composer", func(t *testing.T) {
 		ctx := browser(t, ts.URL, 1440, 900, false)
 		got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
@@ -430,4 +431,50 @@ func TestBrowserPickerPhoneRows(t *testing.T) {
 		}
 		noErrors(t, ctx)
 	})
+}
+
+// TestBrowserAbilities checks what the site says a model takes and gives: it
+// is of the provider in "Pay with", an icon or a word to a badge in the list,
+// with its whole words under the mouse, and in words in the composer's card.
+func TestBrowserAbilities(t *testing.T) {
+	ts := fakeAPI(t)
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
+	const caps = (r) => [...r.querySelectorAll(".caps > span")].map((g) => [...g.children].map((b) => b.textContent.replace("\u200e", "") || b.dataset.tip).join(",")).join(" > ");
+	const row = (name) => [...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === name);
+	const card = () => [...document.querySelectorAll("#how .facts .v")].map((v) => [...v.children].map((x) => x.textContent).join(", ")).join(" > ");
+	const pay = async (p) => { document.querySelector('#how [data-seg="pay"] [data-v="' + p + '"]').click(); await wait(700); };
+	const open = async () => { document.querySelector("#how .mhead").click(); await wait(1200); };
+	const out = {};
+	await open();
+	// Pressing a badge is pressing its row.
+	const nano = row("Nano Banana"), tip = nano.querySelector(".cap"), last = [...nano.querySelectorAll(".cap")].at(-1);
+	out.both = [...document.querySelectorAll("#pkrows .cap")].filter((b) => b.querySelector(".ic") && b.textContent).length;
+	out.unsaid = [...document.querySelectorAll("#pkrows .cap")].filter((b) => !b.dataset.tip || b.getAttribute("aria-label") !== b.dataset.tip).length;
+	out.said = !!document.getElementById(nano.querySelector(".fhit").getAttribute("aria-describedby").split(" ").find((x) => x.endsWith("-caps")));
+	last.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); await sleep(400);
+	out.tip = document.querySelector(".tip:not([hidden])")?.textContent ?? "";
+	tip.click(); await wait(1200);
+	out.picked = document.querySelector("#how .mname").textContent;
+	await pay("gemini"); out.gemini = card();
+	await open(); out.geminiRow = caps(row("Nano Banana")); document.querySelector("#picker [data-close]").click(); await wait(700);
+	await pay("openrouter"); out.openrouter = card();
+	await open(); out.openrouterRow = caps(row("Nano Banana"));
+	return out;`)
+	want := map[string]any{
+		"both": float64(0), "unsaid": float64(0), "said": true, "picked": "Nano Banana 3",
+		"gemini":        "Up to 14 photos, A clip > Up to 8K, Transparent background",
+		"openrouter":    "Up to 14 photos > Up to 4K",
+		"openrouterRow": "Up to 14 photos > 4K,+2",
+		"geminiRow":     "Up to 14 photos,A clip > 8K,Transparent background,+3",
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %v, want %v", k, got[k], v)
+		}
+	}
+	if tip, _ := got["tip"].(string); !strings.Contains(tip, "Upscale") {
+		t.Errorf("the hint over the last badge says %q, want the model's tools", tip)
+	}
+	noErrors(t, ctx)
 }

@@ -232,11 +232,11 @@ framy, not the browser, decides how many jobs a press is (`POST /api/batches`). 
 Two tabs, Images and Video, with search. The suggestions for what is attached come first, then the featured models. A row shows:
 
 - the model and its maker;
-- what it can do: references, 4K, sound, last frame;
+- what it takes and what it gives, in badges: an icon for what can be attached (a photo, a clip, a sound), a word where the value says itself (`8K`, `30 s`, `SVG`, `GIF`), `+2` for its tools and rare settings;
 - the price for the current settings in USD and the person's currency;
 - one line per connected provider.
 
-What a model can do is never cut short: the facts of a row wrap, and only between two facts, and on a phone the line under the price ("or from $0.095 with a key") takes two lines rather than the facts' room. On a phone the suggestions are rows as the families are, in the same type: the name a label, the price a figure.
+A badge is an icon or a word, never both, and its whole words are in the hint under the mouse and in the row's description for a screen reader **(owner, 13 December 2026)**: an icon with a number beside it had to be worked out, and a table of columns read worse. The badges, the card of the model in the composer ("Takes", "Gives") and the card on the right are of the provider in "Pay with", not the most any provider does: as of 13 December 2026, 24 of the 64 models with several providers take or give different things through them. The badges of a row are of the model the row picks. They are never cut short: they wrap, and on a phone the line under the price ("or from $0.095 with a key") takes two lines. On a phone the suggestions are rows as the families are, in the same type: the name a label, the price a figure.
 
 On a wide screen the card on the right shows the family under the mouse or the one the keyboard is on: its row, a variant or a suggestion. With a mouse the picker opens with the search in focus, to type in at once; on a touch screen it does not, so no keyboard comes up over the list. A screen reader hears a row with its facts and price, and a variant by its whole name ("FLUX 2 Max") with its price, an outdated one also that it is outdated. A model chosen gives the focus back to the model in the composer.
 

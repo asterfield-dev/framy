@@ -242,6 +242,18 @@ export function hint(el, text) {
   else { el.removeAttribute("tabindex"); el.removeAttribute("role"); el.removeAttribute("aria-describedby"); }
   if (tipOf === el) tipShow(el);
 }
+// The badges of a list (data-tip), by the hundred: one listener for all of them, with a mouse only.
+// Their words are the row's description for a screen reader, and stand in the card beside it.
+export function tips(box) {
+  box.addEventListener("pointerover", (e) => {
+    const el = e.pointerType === "mouse" && e.target.closest("[data-tip]");
+    if (!el || el === tipOf) return;
+    clearTimeout(tipWait);
+    el._hint = el.dataset.tip;
+    tipWait = setTimeout(() => tipShow(el), tipOf ? 0 : 120);
+  });
+  box.addEventListener("pointerout", (e) => { if (e.target.closest("[data-tip]") && !e.relatedTarget?.closest?.("[data-tip]")) tipHide(); });
+}
 document.addEventListener("pointerdown", (e) => { if (tipOf && !tipOf.contains(e.target)) tipHide(); }, true);
 addEventListener("scroll", () => tipHide(), { passive: true, capture: true });
 addEventListener("resize", () => tipHide());

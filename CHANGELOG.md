@@ -102,6 +102,15 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - **A GIF is a switch in GPT Image's card**, with its price, in place of
   the Format row of Image and GIF. With a photo attached it offers to
   animate it, and paid through OpenRouter it says who makes GIFs.
+- **What a model can do is shown in badges** in the model list, an icon or
+  a word each: what it takes (a photo, a clip, a sound) and what it gives
+  (`8K`, `30 s`, `SVG`, a transparent background), with the words under
+  the mouse. The composer's card and the card beside the list say it in
+  words, under "Takes" and "Gives", in place of a table of ten lines.
+  All of it is of the provider in "Pay with": it was the most that any of
+  the model's providers does, so Nano Banana 3 said 8K on OpenRouter too,
+  which gives 4K. The list opens faster: rows out of sight are laid out
+  when they are scrolled to.
 - **Several shots says what it does** (PixVerse V6 Max: the clip cuts
   between camera angles). Its art style and FIBO 2.0's are labelled
   "Style", and one not chosen reads "No style" in place of "The model's own".
