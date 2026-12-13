@@ -1842,13 +1842,13 @@ func TestBrowserPlanning(t *testing.T) {
 	await wait(800);
 	document.querySelector("#pkrows .frow .fhit").click();
 	await wait(900);
-	document.querySelector('#how [data-seg="pay"] [data-v="openrouter"]').click();
+	document.querySelector('#bar [data-seg="pay"] [data-v="openrouter"]').click();
 	await wait(900);
 	const openrouter = { rows: rows(), values: values(), prices: seg()?.querySelectorAll("small").length, first: sent("openrouter").at(-1) };
 	seg().querySelector('[data-v="medium"]').click();
 	await wait(900);
 	openrouter.medium = sent("openrouter").at(-1);
-	document.querySelector('#how [data-seg="pay"] [data-v="openai"]').click();
+	document.querySelector('#bar [data-seg="pay"] [data-v="openai"]').click();
 	await wait(900);
 	const openai = { rows: rows(), values: values(), prices: seg()?.querySelectorAll("small").length };
 	seg().querySelector('[data-v="low"]').click();

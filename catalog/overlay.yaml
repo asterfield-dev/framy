@@ -122,6 +122,9 @@ recommend:
   # Seedance 2.5 Flash takes 2.0 Mini's place (owner, 10 December 2026),
   # which is outdated by it.
   video: [black-forest-labs/flux-3-1-video, bytedance/seedance-2.5-flash, alibaba/happywan]
+  # /edit in Telegram runs on the first of these the person's key runs, so
+  # FLUX Video Edit stays first though the site shows it as outdated: the
+  # next, Aleph 2.0, is $0.28 a second against $0.03 (13 December 2026).
   video_edit: [black-forest-labs/flux-video-edit, runway/aleph-2, bytedance/seedance-2.5]
   # S3 Pro first, then Gemini 3.8 Flash (not Flash-Lite) and ElevenLabs v4
   # (owner, 4 December 2026). A voice opens on the first of them that
@@ -1067,10 +1070,11 @@ models:
   # BFL's tools join the FLUX Video row (owner, 10 December 2026). Video
   # Edit is a model of its own, not FLUX 3.1: $0.03 a second of the clip,
   # where 3.1 with a video reference lists $0.11 to $0.13 (OpenRouter,
-  # 10 December 2026).
+  # 10 December 2026). It stands among the row's older versions, outdated
+  # by 3.1, which edits better (owner, 13 December 2026); gen 1 only places
+  # it there.
   black-forest-labs/flux-video-edit:
-    family: {id: flux-video, gen: "1", tier: std, label: Edit, tool: edit}
-    featured: true
+    family: {id: flux-video, gen: "1", tier: std, label: Edit}
     source_video: {required: true, min_seconds: 0.7, max_seconds: 15, max_mib: 50, keeps_length: true}
 
   # BFL's flagship video, here for its note. It continues a clip at BFL

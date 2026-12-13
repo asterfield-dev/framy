@@ -440,7 +440,7 @@ func TestBrowserAbilities(t *testing.T) {
 	const caps = (r) => [...r.querySelectorAll(".caps > span")].map((g) => [...g.children].map((b) => b.textContent.replace("\u200e", "") || b.dataset.tip).join(",")).join(" > ");
 	const row = (name) => [...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === name);
 	const card = () => [...document.querySelectorAll("#how .mhead .caps > span")].map((g) => [...g.children].map((b) => b.getAttribute("aria-label")).join(", ")).join(" > ");
-	const pay = async (p) => { document.querySelector('#how [data-seg="pay"] [data-v="' + p + '"]').click(); await wait(700); };
+	const pay = async (p) => { document.querySelector('#bar [data-seg="pay"] [data-v="' + p + '"]').click(); await wait(700); };
 	const open = async () => { document.querySelector("#how .mhead").click(); await wait(1200); };
 	const out = {};
 	await open();
@@ -525,6 +525,46 @@ func TestBrowserRecraftCard(t *testing.T) {
 		if got[k] != v {
 			t.Errorf("%s = %v, want %s", k, got[k], v)
 		}
+	}
+	noErrors(t, ctx)
+}
+
+// The payment stands under the price: the providers by their marks, the chosen
+// one by name, what another would cost in its hint. The settings' switches
+// come after everything else.
+func TestBrowserPayUnderThePrice(t *testing.T) {
+	ts := fakeAPI(t)
+	for _, w := range []int64{320, 1440} {
+		ctx := browser(t, ts.URL, w, 900, w < 800)
+		got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
+		await document.fonts.ready; await wait(900);
+		const row = () => document.querySelector('#pay [data-seg="pay"]'), opts = () => [...row().querySelectorAll(":scope > button")], on = () => row().querySelector('[aria-checked="true"]');
+		const shown = (b) => [...b.querySelectorAll(":scope > span:not(.sr)")].map((x) => x.textContent).join("");
+		const off = () => Math.round(Math.abs(row().querySelector(":scope > .ind").getBoundingClientRect().width - on().getBoundingClientRect().width));
+		const out = { n: opts().length, names: opts().map(shown).join("|"), block: off(), page: document.documentElement.scrollWidth - innerWidth };
+		const other = opts().find((b) => b !== on());
+		other.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+		out.tip = other.dataset.tip;
+		other.click(); await wait(900);
+		out.then = opts().map(shown).join("|"); out.block2 = off();
+		return out;`)
+		names, _ := got["names"].(string)
+		if got["n"].(float64) < 2 || len(strings.Trim(names, "|")) == 0 || got["then"] == names || got["block"].(float64) > 1 || got["block2"].(float64) > 1 || got["page"].(float64) > 0 {
+			t.Errorf("at %d px the payment = %v", w, got)
+		}
+		if tip, _ := got["tip"].(string); !strings.Contains(tip, "$") || !strings.Contains(tip, "On your own key") {
+			t.Errorf("at %d px the hint of another provider = %q, want its name, price and whose key", w, tip)
+		}
+		noErrors(t, ctx)
+	}
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	order := js[string](t, ctx, pageHelpers+pickerHelpers+`
+	document.querySelectorAll("#kind > button")[1].click(); await wait(900);
+	document.querySelector("#how .mhead").click(); await wait(900);
+	[...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === "PixVerse V6 Max").querySelector(".fhit").click(); await wait(1200);
+	return [...document.querySelectorAll("#how .sets > .sec")].map((x) => (x.querySelector(".tog") ? "switch" : "field")).join(" ");`)
+	if i := strings.Index(order, "switch"); i < 0 || strings.Contains(order[i:], "field") {
+		t.Errorf("PixVerse's settings = %q, want the switches last", order)
 	}
 	noErrors(t, ctx)
 }

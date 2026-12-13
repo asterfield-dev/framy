@@ -204,7 +204,9 @@ func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, 
 			case !shown(models[i]):
 				warn("overlay: recommend %s names %s, which is hidden", sit, id)
 			default:
-				if f := models[i].Traits.Family; f != nil && f.OutdatedBy != "" {
+				// /edit runs on the first of video_edit, and may keep an editor
+				// the picker shows as outdated; the site passes over it.
+				if f := models[i].Traits.Family; f != nil && f.OutdatedBy != "" && sit != ForVideoEdit {
 					warn("overlay: recommend %s names %s, which %s has outdated", sit, id, f.OutdatedBy)
 				} else if d := models[i].Traits.Deprecated; d != nil && d.ShutsDown != "" {
 					warn("overlay: recommend %s names %s, which shuts down on %s", sit, id, d.ShutsDown)

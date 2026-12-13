@@ -684,7 +684,7 @@ func TestBrowserCutterRTL(t *testing.T) {
 	dt.items.add(new File([b], "loop.webm", { type: "video/webm" }));
 	document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
 	// On the OpenRouter key.
-	(await until(() => document.querySelector('#how [data-seg="pay"] [data-v="openrouter"]')))?.click();
+	(await until(() => document.querySelector('#bar [data-seg="pay"] [data-v="openrouter"]')))?.click();
 	const link = await until(() => document.querySelector('#files [data-k="f-cut"] .link-t'));
 	if (!link) return { link: false };
 	link.click();
@@ -715,7 +715,7 @@ func TestBrowserCutterTimes(t *testing.T) {
 	const dt = new DataTransfer();
 	dt.items.add(new File([b], "loop.webm", { type: "video/webm" }));
 	document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
-	(await until(() => document.querySelector('#how [data-seg="pay"] [data-v="openrouter"]')))?.click();
+	(await until(() => document.querySelector('#bar [data-seg="pay"] [data-v="openrouter"]')))?.click();
 	const link = await until(() => document.querySelector('#files [data-k="f-cut"] .link-t'));
 	if (!link) return { link: false };
 	link.click();
@@ -766,7 +766,7 @@ func TestBrowserClipReadLate(t *testing.T) {
 	const tag = () => document.querySelector("#files .thumb.clip .tag")?.textContent ?? null;
 	await until(() => tag() !== null);
 	window.setTimeout = st0; document.createElement = mk;
-	(await until(() => document.querySelector('#how [data-seg="pay"] [data-v="openrouter"]')))?.click();
+	(await until(() => document.querySelector('#bar [data-seg="pay"] [data-v="openrouter"]')))?.click();
 	await wait(300);
 	const before = { tag: tag(), secs: secsQuoted() };
 	await until(() => /2/.test(tag() || "") && secsQuoted() === 2, 60);
@@ -865,7 +865,7 @@ func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
 	  await until(() => document.querySelector("#picker").hidden);
 	  await wait(500);
 	}
-	async function pay(p) { document.querySelector('#how [data-seg="pay"] [data-v="' + p + '"]')?.click(); await wait(900); }
+	async function pay(p) { document.querySelector('#bar [data-seg="pay"] [data-v="' + p + '"]')?.click(); await wait(900); }
 	async function mode(k) { [...document.querySelectorAll('#how [data-seg="set-clip_mode"] button')].find((b) => b.dataset.v === k)?.click(); await wait(900); }
 	document.querySelectorAll("#kind > button")[1].click();
 	await wait(700);
@@ -995,27 +995,27 @@ func TestBrowserClipToolPricedPerSecond(t *testing.T) {
 	out.topaz = topaz ? [...topaz.querySelectorAll(".fprice b, .fprice small")].map((x) => x.textContent.trim()).join(" | ") : "no row";
 	[...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "FLUX Video").querySelector(".fhit").click();
 	await until(() => document.querySelector("#picker").hidden);
-	await until(() => /\d/.test(vars().Edit || ""));
+	await until(() => /\d/.test(vars().Upscale || ""));
 	out.before = vars();
-	out.sample = __quotes.filter((it) => it.offer.endsWith("flux-video-edit")).map((it) => JSON.stringify(it.files)).pop() || "";
+	out.sample = __quotes.filter((it) => it.offer.endsWith("flux-video-upscale")).map((it) => JSON.stringify(it.files)).pop() || "";
 	const dt = new DataTransfer();
 	dt.items.add(clipFile());
 	document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
 	await until(() => document.querySelector("#files .thumb"));
-	await until(() => /\d$/.test(vars().Edit || ""));
+	await until(() => /\d$/.test(vars().Upscale || ""));
 	out.after = vars();
 	return out;`)
 	before, _ := s["before"].(map[string]any)
 	after, _ := s["after"].(map[string]any)
 	perS := regexp.MustCompile(`^≈ \$0\.0\d+/s$`)
-	if e, _ := before["Edit"].(string); !perS.MatchString(e) {
-		t.Errorf("FLUX Video Edit before a clip = %q, want a price per second; all %v", e, before)
+	if e, _ := before["Upscale"].(string); !perS.MatchString(e) {
+		t.Errorf("FLUX Video Upscale before a clip = %q, want a price per second; all %v", e, before)
 	}
 	if v, _ := before["3.1"].(string); v != "" {
 		t.Error("FLUX Video has one version, and the card offers it as a choice")
 	}
 	if got := s["sample"]; got != `[{"content_type":"video/mp4","seconds":10,"width":1280,"height":720,"fps":24}]` {
-		t.Errorf("Edit was priced with %v, want ten seconds of 720p", got)
+		t.Errorf("Upscale was priced with %v, want ten seconds of 720p", got)
 	}
 	if got, _ := s["topaz"].(string); !regexp.MustCompile(`^≈ \$0\.0\d+ \| per second$`).MatchString(got) {
 		t.Errorf("the Topaz row = %q, want its price per second, said once", got)
@@ -1033,8 +1033,8 @@ func TestBrowserClipToolPricedPerSecond(t *testing.T) {
 	if s["after_seedance"] != true {
 		t.Error("OmniHuman v2 is not under Seedance")
 	}
-	if e, _ := after["Edit"].(string); e == "" || strings.HasSuffix(e, "/s") {
-		t.Errorf("FLUX Video Edit with a clip = %q, want the clip's price; all %v", e, after)
+	if e, _ := after["Upscale"].(string); e == "" || strings.HasSuffix(e, "/s") {
+		t.Errorf("FLUX Video Upscale with a clip = %q, want the clip's price; all %v", e, after)
 	}
 	noErrors(t, ctx)
 }
@@ -1092,7 +1092,7 @@ func TestBrowserToolsOfAModel(t *testing.T) {
 	await photo();
 	out.photo = state();
 	await choose("Krea 3");
-	const pays = () => document.querySelectorAll('#how [data-seg="pay"] > button').length;
+	const pays = () => document.querySelectorAll('#bar [data-seg="pay"] > button').length;
 	out.krea = [name(), state(), pays()].join(" | ");
 	document.querySelector("#files .thumb button").click();
 	await wait(900);

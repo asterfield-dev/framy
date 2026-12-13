@@ -92,7 +92,7 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   3 edits an attached photo by itself, through K3 Edit. A tool whose
   version its maker does not name is a switch of the whole row, with no
   version chosen while it is on: LTX 2.5's Edit, Reframe and
-  Upscale, FLUX Video's and Grok Imagine Video's tools, Kandinsky Video SR
+  Upscale, FLUX Video's Upscale, Grok Imagine Video's tools, Kandinsky Video SR
   (`family.tool`). The model's row says that it works on a clip, and a
   search by the tool's name finds it.
   Only a newer tool of the same name outdates a tool.
@@ -101,6 +101,15 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   VEED Reframe, Bria Upscale Exact, RMBG, Recraft Remove Background and
   Vectorize Pro, and Kandinsky Image SR (`tool` in
   the overlay).
+- **FLUX Video Edit is among FLUX Video's older versions**, outdated by
+  3.1, which edits a clip better. A clip attached to a model that takes none
+  moves to FLUX 3.1 Video, and no longer to FLUX Video Edit. `/edit` in
+  Telegram still runs on it.
+- **The switches of the settings go last**, under the lists, the sliders
+  and the fields to type in.
+- **Who pays is beside the button**: the providers stand as marks under the
+  price, the chosen one by name, in place of a row of its own among the
+  settings. The price of another and whether it has a key are in its hint.
 - **Recraft's card is one row of versions**, Pro, V4.1 and Flash, with SVG,
   Utility and Style from photos (V4 Styles) as switches under it, in place
   of the rows Line, Tier and Format. A switch stays on from one version to

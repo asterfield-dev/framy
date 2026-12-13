@@ -670,7 +670,7 @@ func TestBrowserPrefs(t *testing.T) {
 	s = prefs(t, ctx, `
 	document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 	await until(() => sheet().hidden);
-	document.querySelector('#how [data-seg="pay"] [data-v="openrouter"]').click();
+	document.querySelector('#bar [data-seg="pay"] [data-v="openrouter"]').click();
 	await until(() => /Connect/.test(document.querySelector("#go").textContent));
 	const go = [document.querySelector("#go").firstChild.nextSibling.textContent, document.querySelector("#go").disabled];
 	document.querySelector("#go").click();

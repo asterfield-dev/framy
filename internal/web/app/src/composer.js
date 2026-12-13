@@ -80,7 +80,7 @@ export function mountComposer() {
       // live region tells it when the price changes.
       h("div", { class: "price", "aria-live": "polite" },
         h("b", { class: "pnum", id: "pnum" }, h("span", { class: "odo", id: "podo", "aria-hidden": "true" }), h("span", { class: "sr", id: "psr" })),
-        h("span", { id: "pcap" })),
+        h("div", { class: "punder" }, h("div", { class: "pay", id: "pay", "aria-live": "off" }), h("span", { id: "pcap" }))),
       h("button", { type: "button", class: "go", id: "go" })));
 }
 
@@ -138,7 +138,7 @@ export function wireComposer() {
     renderBar(); for (const g of fitSegs($$("#how [data-seg]"))) placeSeg(g, false, true);
   });
   // A clip turned the composer to video: the form slides over as on a switch.
-  tips($("#how"));
+  tips($("#how")); tips($("#pay"));
   addEventListener("framy:kind", (e) => anim($("#how"), [{ opacity: 0, transform: `translateX(${e.detail === "video" ? 36 : -36}px)` }, { opacity: 1, transform: "none" }], { duration: DUR.l, easing: EASE }));
   // On a phone the composer is a dock: the page keeps room for it under the stage.
   addEventListener("resize", () => { if (howStale && howShown()) render(); });
@@ -222,6 +222,7 @@ function draw() {
   renderBits(m, pay);
   renderTools(m, pay);
   renderFiles(m, pay);
+  renderPay(m, pay);
   if (howShown()) { renderHow(m, pay); howStale = false; } else howStale = true;
   renderBar();
   if (!ACTING) renderStage();
@@ -490,7 +491,7 @@ function typed(el, seed) {
   if (seed) { const d = el.value.replace(/\D+/g, ""); if (d !== el.value) el.value = d; return d === "" ? null : Math.min(+d, SEED_MAX); }
   return el.value.trim() ? el.value : null;
 }
-/* The frames (on a phone), the model card, the payment, the settings. */
+/* The frames (on a phone), the model card, the settings. */
 function renderHow(m, pay) {
   const f = C.famOf[m.id], fr = scopeFr();
   const head = h("button", { type: "button", class: "mhead", id: "mhead", "aria-haspopup": "dialog", onclick: openPicker },
@@ -500,7 +501,7 @@ function renderHow(m, pay) {
   // The card speaks for itself; a line over it comes only to say the model is this frame's own.
   const lab = fr?.own.model ? h("span", { class: "lab" }, ic("spark"), h("span", { class: "lt" }, t("fr.model")), h("span", { class: "labr" }, ownMark(fr, () => { delete fr.own.model; delete fr.own.pay; }))) : null;
   const lead = isPhone() && MAXFR[S.kind] > 1 ? framesSec() : null;
-  $("#how").replaceChildren(...[lead, h("div", { class: "sec", "data-k": "h-model" }, lab, h("div", { class: "mcard" }, head, variantBlock(m, pay))), paySec(m, pay), clipModeBlock(m, pay), settingsBlock(editModel(m, pay), pay)].filter(Boolean));
+  $("#how").replaceChildren(...[lead, h("div", { class: "sec", "data-k": "h-model" }, lab, h("div", { class: "mcard" }, head, variantBlock(m, pay))), clipModeBlock(m, pay), settingsBlock(editModel(m, pay), pay)].filter(Boolean));
 }
 
 /* Frames: one press makes each of them. All changes what they share; a frame changes only itself. */
@@ -635,20 +636,18 @@ function pickVar(x) {
   ticker($("#how .mname"), old, dir);
 }
 
-function paySec(m, pay) {
-  const ps = pays(m);
-  const sub = (p) => {
-    if (S.signed && !keyOk(p)) return connection(p) ? t("pay.key_bad") : t("pay.key_needed");
-    return priceEl(altItem(m, p, settings(m, p)));
-  };
-  const name = (p) => [provMark(p), PNAME[p] || p];
-  const fr = scopeFr(), lab = h("span", { class: "lab" }, ic("coin"), t("pay.label"), fr?.own.pay ? h("span", { class: "labr" }, ownMark(fr, () => delete fr.own.pay)) : null);
-  if (ps.length === 1 && usable(m, ps[0]) && !fr?.own.pay) return null;
-  if (ps.length === 1) return h("div", { class: "paysec", "data-k": "h-pay" }, h("div", { class: "sec row" }, lab, h("div", { class: "pay1" }, name(ps[0]), h("small", {}, sub(ps[0])))));
-  return h("div", { class: "paysec", "data-k": "h-pay" }, h("div", { class: "sec row" }, lab,
-    h("div", { class: "seg", role: "radiogroup", "aria-label": t("pay.label"), "data-seg": "pay", "data-dur": DUR.m }, ps.map((p) =>
-      opt({ key: "pay", v: p, on: pay === p, cls: usable(m, p) ? "" : "off", title: connection(p) ? t("pay.your_key", { last4: connection(p).last4 }) : null,
-        pick: () => act(() => { setPayHere(m, p); render(); }) }, h("span", { class: "row" }, name(p)), h("small", {}, sub(p)))))));
+// Whose key pays, under the price beside the button: the chosen provider by name, the others by their marks.
+// What each would cost, and whether it has a key, is in its hint and its name for a screen reader.
+function renderPay(m, pay) {
+  const ps = pays(m), fr = scopeFr(), one = ps.length < 2;
+  const key = (p) => (!S.signed ? t("bar.own_key") : keyOk(p) ? t("pay.your_key", { last4: connection(p).last4 }) : connection(p) ? t("pay.key_bad") : t("pay.key_needed"));
+  const chip = (p) => [provMark(p), h("span", { class: pay === p ? "" : "sr" }, PNAME[p] || p), h("span", { class: "sr" }, " ", one ? null : [priceEl(altItem(m, p, settings(m, p))), " "], key(p))];
+  const row = one ? h("span", { class: "pay1" + (usable(m, ps[0]) ? "" : " off") }, chip(ps[0]))
+    : h("div", { class: "seg pays", role: "radiogroup", "aria-label": t("pay.label"), "data-seg": "pay", "data-dur": DUR.m }, ps.map((p) =>
+      opt({ key: "pay", v: p, on: pay === p, cls: usable(m, p) ? "" : "off", pick: () => act(() => { setPayHere(m, p); render(); }) }, chip(p))));
+  // The hint is read when it is asked for: a price comes after the row.
+  for (const el of one ? [row] : row.children) { el.dataset.tip = ""; el.addEventListener("pointerenter", () => { el.dataset.tip = [...el.querySelectorAll("span")].filter((x) => !x.closest(".usd, .lgi")).map((x) => x.textContent.trim()).filter(Boolean).join(": "); }); }
+  $("#pay").replaceChildren(row, ...(fr?.own.pay ? [ownMark(fr, () => delete fr.own.pay)] : []));
 }
 
 // What the model does with the clip attached to work on: edit it, the default, or go on from it.
@@ -694,16 +693,14 @@ function settingsBlock(m, pay) {
   let picks = m.kind === "video" && !o.params.duration ? m.traits?.picks_length : null;
   if (picks && picks.min === picks.max) picks = null;
   const picksRow = (p) => fieldSec("duration", label("duration"), "clock", [], h("span", { class: "picks" }, t("set.picks_length", { a: fmtNum(p.min), b: fmtNum(p.max) })));
-  for (const name of prim) {
-    if (picks && name === "generate_audio") { box.append(picksRow(picks)); picks = null; }
-    box.append(...[].concat(settingField(m, pay, o, s, name)));
-  }
-  if (picks) box.append(picksRow(picks));
-  if (sec.length && !isPhone()) for (const name of sec) box.append(...[].concat(settingField(m, pay, o, s, name)));
-  else if (sec.length) {
+  // The switches go last, under everything set by a list, a slider or words.
+  const rows = (ns) => { const fs = ns.map((name) => [].concat(settingField(m, pay, o, s, name))), sw = (f) => f.some((el) => el?.querySelector?.(".tog")); return [fs.filter((f) => !sw(f)).flat(), fs.filter(sw).flat()]; };
+  const [first, flips] = rows(isPhone() ? prim : [...prim, ...sec]);
+  box.append(...first, ...(picks ? [picksRow(picks)] : []), ...flips);
+  if (sec.length && isPhone()) {
     box.append(h("button", { type: "button", class: "morebtn", "data-k": "h-more", "aria-expanded": String(S.more), onclick: toggleMore },
       ic("sliders"), S.more ? t("set.less") : t("set.more", { n: sec.length }), ic("chevd", "chev" + (S.more ? " flip" : ""))));
-    if (S.more) box.append(h("div", { class: "secondary", "data-k": "h-sec" }, sec.map((name) => settingField(m, pay, o, s, name))));
+    if (S.more) box.append(h("div", { class: "secondary", "data-k": "h-sec" }, rows(sec).flat()));
   }
   // A voice of the person's goes with their word, asked for each run.
   if (ownVoice(m, pay)) box.append(wordEl(() => act(() => render())));

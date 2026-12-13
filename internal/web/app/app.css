@@ -39,7 +39,7 @@ p {margin: 0;}
 .lgi {width: 16px; height: 16px; flex: none;}
 [data-seg] {position: relative; isolation: isolate;}
 .seg {display: flex; gap: var(--gap); min-width: 0;}
-.how, .how .sec, .how .mcard, .how .mvars, .how .sets, .how .paysec {min-width: 0;}
+.how, .how .sec, .how .mcard, .how .mvars, .how .sets {min-width: 0;}
 .seg > button {flex: 1 1 0; min-width: 0; min-height: var(--row); padding: 6px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; background: var(--deep); font-weight: 600; line-height: 1.2;}
 .seg > button .row {display: flex; align-items: center; gap: 8px;}
 .seg > button small {font-size: 13px; font-weight: 500; color: var(--muted); white-space: nowrap;}
@@ -218,8 +218,6 @@ textarea#prompt:focus-visible {outline: none;}
 .swrow.gap :is(b, small) {color: var(--muted); font-weight: 500;}
 .vk {font-size: 13px; color: var(--muted);}
 .vlist > .vk {padding: 8px 0 2px;}
-.pay1 {display: flex; align-items: center; gap: 10px; min-height: var(--row); padding: 0 14px; background: var(--deep); font-weight: 600;}
-.pay1 small {margin-inline-start: auto; color: var(--muted); font-weight: 500; font-size: 13px;}
 .sets {display: grid; gap: 12px;}
 .steps {display: grid; gap: 0;}
 .steps input[type="range"] {width: 100%; height: 32px; margin: 0;}
@@ -267,7 +265,6 @@ textarea#prompt:focus-visible {outline: none;}
 .sets .seg > button {min-height: 44px; padding: 4px 8px; font-size: 14px;}
 .sets .seg > button small {font-size: 12px;}
 .sets .rt {font-size: 11px;}
-.paysec .seg > button {min-height: 44px;}
 .seg > button:has(> small) {flex-direction: row; gap: 0 6px; white-space: nowrap;}
 .seg.stack > button {flex-direction: column; gap: 1px; white-space: normal; text-align: center; line-height: 1.15;}
 .mvars > .seg > button {min-height: 44px;}
@@ -317,7 +314,14 @@ input[type="range"]::-moz-range-thumb {width: 20px; height: 20px; background: va
 #pcap b.off {color: var(--ink); font-weight: 700;}
 /* What the price means wraps rather than ends in an ellipsis: why the button waits, or what the price is of,
    is why the line is there. */
-#pcap {font-size: 14px; color: var(--muted); min-height: 1.4em; text-wrap: pretty;}
+#pcap {font-size: 13px; color: var(--muted); text-wrap: pretty;}
+#pcap:empty {display: none;}
+/* Under the price: whose key pays, then what the price means, beside it where it fits. */
+.punder {display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0;}
+.pay {display: flex; align-items: center; gap: 6px; min-width: 0;}
+.seg.pays > button, .pay1 {flex: none; min-height: 28px; min-width: 32px; padding: 0 8px; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 600; white-space: nowrap;}
+.pay1 {min-width: 0; padding: 0; color: var(--soft);}
+.seg.pays > button.off {background: transparent; outline: 1px dashed rgba(184, 212, 216, .5); outline-offset: -1px;}
 .go .kbd {font-size: 12px; font-weight: 500; color: var(--line); margin-inline-start: 2px; direction: ltr; unicode-bidi: isolate;}
 .go:disabled .kbd {color: inherit;}
 .go {flex: none; min-width: 150px; height: 52px; padding: 0 22px; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--ink); color: var(--field); font-size: 17px; font-weight: 700;}
@@ -591,6 +595,7 @@ input.search::placeholder {color: var(--muted);}
   .composer .price {flex: 1000 1 120px;}
   .composer .bar.says .price {flex-basis: 180px;}
   .composer .pnum {font-size: 30px;}
+  .seg.pays > button, .pay1 {min-height: 32px;}
   /* On a phone the button leaves the price a narrow column: the line under the price runs on
      under the button, the whole width of the dock, and a long name of the button takes two lines
      rather than push into the price. */
@@ -598,7 +603,7 @@ input.search::placeholder {color: var(--muted);}
     .composer .bar {display: grid; grid-template-columns: fit-content(calc(100% - 148px)) minmax(0, 1fr); column-gap: 12px; row-gap: 0;}
     .composer .bar > .price {grid-column: 1 / -1; grid-row: 1 / span 2; grid-template-columns: subgrid; grid-template-rows: subgrid; gap: normal;}
     .composer .bar > .price > .pnum {grid-column: 1; grid-row: 1; align-self: center; max-width: 100%;}
-    .composer .bar > .price > #pcap {grid-column: 1 / -1; grid-row: 2;}
+    .composer .bar > .price > .punder {grid-column: 1 / -1; grid-row: 2; margin-top: 4px;}
     .composer .bar > .go {grid-column: 2; grid-row: 1; justify-self: end; max-width: 100%; text-align: center; line-height: 1.15;}
   }
   .composer .go {min-width: 136px; flex: 1 0 auto;}

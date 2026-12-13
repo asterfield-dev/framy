@@ -65,8 +65,10 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		// both).
 		"openai/gpt-image-2": "openai/gpt-image-2.6-sunburst",
 		"recraft/recraft-v3": "recraft/recraft-v4.1",
-		"recraft/recraft-v2": "recraft/recraft-v4.1",
-		"minimax/hailuo-2.3": "minimax/hailuo-3",
+		// FLUX Video Edit (owner, 13 December 2026); Upscale stays a tool of the row.
+		"black-forest-labs/flux-video-edit": "black-forest-labs/flux-3-1-video",
+		"recraft/recraft-v2":                "recraft/recraft-v4.1",
+		"minimax/hailuo-2.3":                "minimax/hailuo-3",
 		// Nano Banana is newest_only: 3 outdates Pro and 2 Lite, of other
 		// tiers (owner, 10 December 2026).
 		"google/gemini-3-pro-image":          "google/gemini-nano-banana-3",

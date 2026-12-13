@@ -548,7 +548,7 @@ func TestBrowserPhone(t *testing.T) {
 	}
 	// Signed out, the line under the price says whole who pays: the button
 	// beside it already says to sign in.
-	if got["cap"] != "Runs go on your own key, at the provider’s price" || got["capCut"].(float64) > 0 {
+	if got["cap"] != "On your own key" || got["capCut"].(float64) > 0 {
 		t.Errorf("the line under the price: %q, cut by %v px", got["cap"], got["capCut"])
 	}
 	// The settings open in a sheet, and choosing there keeps every control in place.
@@ -609,7 +609,7 @@ func TestBrowserDesktop(t *testing.T) {
 	bar := js[map[string]any](t, ctx, `const go = document.querySelector("#go");
 	return { go: go.textContent, on: !go.disabled, cap: document.querySelector("#pcap").textContent, prompt: document.querySelector("#prompt").value,
 	  kept: localStorage.getItem("framy.language") };`)
-	if bar["prompt"] != "" || bar["on"] != true || !strings.HasPrefix(bar["go"].(string), "Sign in to create") || bar["cap"] != "Runs go on your own key, at the provider’s price" || bar["kept"] != nil {
+	if bar["prompt"] != "" || bar["on"] != true || !strings.HasPrefix(bar["go"].(string), "Sign in to create") || bar["cap"] != "On your own key" || bar["kept"] != nil {
 		t.Errorf("signed out, nothing typed: %v", bar)
 	}
 	res := js[map[string]any](t, ctx, pageHelpers+`return await steady();`)

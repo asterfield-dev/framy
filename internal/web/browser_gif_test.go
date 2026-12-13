@@ -50,10 +50,10 @@ func TestBrowserGIF(t *testing.T) {
 	const row = document.querySelector("#pkrows .frow");
 	([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === "2.6 Sunburst") || row.querySelector(".fhit")).click();
 	await wait(900);
-	document.querySelector('#how [data-seg="pay"] [data-v="openrouter"]').click();
+	document.querySelector('#bar [data-seg="pay"] [data-v="openrouter"]').click();
 	await wait(700);
 	const openrouter = rows(), none = [sw().disabled, says()].join(" ");
-	document.querySelector('#how [data-seg="pay"] [data-v="openai"]').click();
+	document.querySelector('#bar [data-seg="pay"] [data-v="openai"]').click();
 	await wait(900);
 	const out = { openrouter, none, image: rows(), off: [on(), says()].join(" ") };
 	// The switch is priced as its press makes the run: the price on it is the
@@ -262,7 +262,7 @@ func TestBrowserGIFSizesAsTheServer(t *testing.T) {
 	const row = document.querySelector("#pkrows .frow");
 	([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === "2.6 Sunburst") || row.querySelector(".fhit")).click();
 	await wait(900);
-	document.querySelector('#how [data-seg="pay"] [data-v="openai"]').click();
+	document.querySelector('#bar [data-seg="pay"] [data-v="openai"]').click();
 	await wait(700);
 	document.querySelector('#how .swrow[data-k="sw-gif"]').click();
 	await wait(700);

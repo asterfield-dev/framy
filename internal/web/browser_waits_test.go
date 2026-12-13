@@ -26,7 +26,7 @@ async function pick(fam, pill) {
   await until(() => document.querySelector("#picker").hidden);
   await wait(900);
 }
-async function payWith(p) { document.querySelector('#how [data-seg="pay"] [data-v="' + p + '"]').click(); await wait(900); }
+async function payWith(p) { document.querySelector('#bar [data-seg="pay"] [data-v="' + p + '"]').click(); await wait(900); }
 async function choose(name, v) { document.querySelector('#how [data-seg="set-' + name + '"] [data-v="' + v + '"]').click(); await wait(900); }
 const row = (name) => document.querySelector('#how [data-k="h-f-' + name + '"]');
 const waits = (name) => row(name)?.querySelector(".waits")?.textContent ?? null;
@@ -114,7 +114,7 @@ func TestBrowserWaitingLengths(t *testing.T) {
 	[...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "Gemini Omni").querySelector(".fhit").click();
 	await until(() => document.querySelector("#picker").hidden);
 	await wait(900);
-	(await until(() => document.querySelector('#how [data-seg="pay"] [data-v="openrouter"]')))?.click();
+	(await until(() => document.querySelector('#bar [data-seg="pay"] [data-v="openrouter"]')))?.click();
 	await wait(700);
 	const before = [...document.querySelectorAll('#how [data-k="h-f-duration"] .rends span')].map((x) => x.textContent).join(" ");
 	await dropOn("start", [await png(64, 36)]);
