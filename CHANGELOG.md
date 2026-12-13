@@ -114,6 +114,9 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   range), where a run with another factor was refused after Create.
 - **The switches of the settings go last**, under the lists, the sliders
   and the fields to type in.
+- **A discount stands by the price it is of**, not by the provider's mark, and
+  on a wide screen the button is as tall as the price and the providers'
+  marks under it.
 - **Who pays is beside the button**: the providers stand as marks under the
   price, the chosen one by name, in place of a row of its own among the
   settings. The price of another and whether it has a key are in its hint.

@@ -542,6 +542,8 @@ func TestBrowserPayUnderThePrice(t *testing.T) {
 		const shown = (b) => [...b.querySelectorAll(":scope > span:not(.sr)")].map((x) => x.textContent).join("");
 		const off = () => Math.round(Math.abs(row().querySelector(":scope > .ind").getBoundingClientRect().width - on().getBoundingClientRect().width));
 		const out = { n: opts().length, names: opts().map(shown).join("|"), block: off(), page: document.documentElement.scrollWidth - innerWidth };
+		const at = (q) => document.querySelector(q).getBoundingClientRect();
+		out.foot = innerWidth < 960 ? 0 : Math.abs(at("#go").bottom - at("#pay").bottom);
 		const other = opts().find((b) => b !== on());
 		other.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
 		out.tip = other.dataset.tip;
@@ -549,7 +551,7 @@ func TestBrowserPayUnderThePrice(t *testing.T) {
 		out.then = opts().map(shown).join("|"); out.block2 = off();
 		return out;`)
 		names, _ := got["names"].(string)
-		if got["n"].(float64) < 2 || len(strings.Trim(names, "|")) == 0 || got["then"] == names || got["block"].(float64) > 1 || got["block2"].(float64) > 1 || got["page"].(float64) > 0 {
+		if got["n"].(float64) < 2 || len(strings.Trim(names, "|")) == 0 || got["then"] == names || got["block"].(float64) > 1 || got["block2"].(float64) > 1 || got["foot"].(float64) > 1 || got["page"].(float64) > 0 {
 			t.Errorf("at %d px the payment = %v", w, got)
 		}
 		if tip, _ := got["tip"].(string); !strings.Contains(tip, "$") || !strings.Contains(tip, "On your own key") {

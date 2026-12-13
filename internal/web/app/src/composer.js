@@ -79,7 +79,8 @@ export function mountComposer() {
       // The figure rolls for the eye; a screen reader reads the same price as plain text, and the
       // live region tells it when the price changes.
       h("div", { class: "price", "aria-live": "polite" },
-        h("b", { class: "pnum", id: "pnum" }, h("span", { class: "odo", id: "podo", "aria-hidden": "true" }), h("span", { class: "sr", id: "psr" })),
+        // What a discount takes off stands by the figure it is of, not by who is paid.
+        h("div", { class: "pline" }, h("b", { class: "pnum", id: "pnum" }, h("span", { class: "odo", id: "podo", "aria-hidden": "true" }), h("span", { class: "sr", id: "psr" })), h("span", { id: "pwas" })),
         h("div", { class: "punder" }, h("div", { class: "pay", id: "pay", "aria-live": "off" }), h("span", { id: "pcap" }))),
       h("button", { type: "button", class: "go", id: "go" })));
 }
@@ -1129,6 +1130,7 @@ export function renderBar() {
   const said = ready ? text : "", sr = $("#psr");
   if (sr.textContent !== said) sr.textContent = said;
   lastVal = val;
+  $("#pwas").replaceChildren(...(e && e.discount && e.list_label ? [h("s", {}, priceText({ ...e, label: e.list_label })), " ", h("b", {}, "−" + fmtNum(Math.round(e.discount * 100)) + "%")] : []));
   const cap = $("#pcap"), was = cap.textContent;
   let parts;
   if (nx.why) parts = [nx.why];
@@ -1137,11 +1139,14 @@ export function renderBar() {
   else if (kind === "speech" && textless(m, payOf(m)) && !going(m, payOf(m)).length) parts = [t("bar.per_min")];
   else if (kind === "speech" && !S.said && !textless(m, payOf(m))) parts = [t("bar.per_1k")];
   else if (unknown && ready) parts = [t("bar.unknown")];
-  else if (e && e.discount && e.list_label) parts = [h("s", { class: "was" }, priceText({ ...e, label: e.list_label })), " ", h("b", { class: "off" }, "−" + fmtNum(Math.round(e.discount * 100)) + "%")];
   // Signed out, the line says who pays: framy pays for no run.
   else if (!S.signed) parts = [t("bar.own_key")];
   else parts = [""];
   cap.replaceChildren(...parts);
+  // On a wide screen the button is as tall as the price and the line of who is paid: where "On your own
+  // key" has no room on that line, it is left to the hint of each choice rather than start a third.
+  cap.hidden = false;
+  if (!S.signed && !nx.why && !isPhone() && parts[0] === t("bar.own_key")) cap.hidden = cap.getBoundingClientRect().top >= $("#pay").getBoundingClientRect().bottom;
   if (was !== cap.textContent && !cap.getAnimations().length) anim(cap, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.s, delay: 120, fill: "backwards" });
   const fc = $("#how .fcount");
   if (fc) fc.textContent = framesCount(P);

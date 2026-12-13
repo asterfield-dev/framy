@@ -298,8 +298,14 @@ input[type="range"]::-moz-range-thumb {width: 20px; height: 20px; background: va
 .rangehead b {color: var(--ink); font-size: 16px;}
 .morebtn {justify-self: start; display: inline-flex; align-items: center; gap: 8px; height: 36px; color: var(--soft); font-weight: 600; font-size: 15px;}
 .morebtn .chev.flip {transform: rotate(180deg);}
-.bar {display: flex; gap: 12px; align-items: center; padding-top: 6px;}
+/* The button is as tall as the price with who is paid under it: the tops of the digits and the foot of
+   the providers' marks are its own edges. */
+.bar {display: flex; gap: 12px; align-items: start; padding-top: 6px;}
 .price {flex: 1; min-width: 0; display: grid; gap: 2px;}
+.pline {display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; min-width: 0; margin-top: -6.5px;}
+#pwas {font-size: 13px; color: var(--muted); white-space: nowrap;}
+#pwas b {color: var(--ink);}
+#pwas:empty {display: none;}
 .pnum {justify-self: start; display: inline-flex; font: 700 32px/1.08 var(--display); font-variant-numeric: tabular-nums;}
 .pnum.hint {cursor: help; border-bottom: 2px dotted var(--muted);}
 .odo {position: relative; display: inline-flex; overflow: hidden;}
@@ -310,8 +316,6 @@ input[type="range"]::-moz-range-thumb {width: 20px; height: 20px; background: va
 .odo .ch > span {display: inline-block;}
 .odo .ch > .o {position: absolute; left: 0; top: 0;}
 .odo > .whole {position: absolute; inset-inline-start: 0; top: 0; white-space: pre; pointer-events: none;}
-#pcap s.was {color: var(--muted);}
-#pcap b.off {color: var(--ink); font-weight: 700;}
 /* What the price means wraps rather than ends in an ellipsis: why the button waits, or what the price is of,
    is why the line is there. */
 #pcap {font-size: 13px; color: var(--muted); text-wrap: pretty;}
@@ -324,7 +328,7 @@ input[type="range"]::-moz-range-thumb {width: 20px; height: 20px; background: va
 .seg.pays > button.off {background: transparent; outline: 1px dashed rgba(184, 212, 216, .5); outline-offset: -1px;}
 .go .kbd {font-size: 12px; font-weight: 500; color: var(--line); margin-inline-start: 2px; direction: ltr; unicode-bidi: isolate;}
 .go:disabled .kbd {color: inherit;}
-.go {flex: none; min-width: 150px; height: 52px; padding: 0 22px; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--ink); color: var(--field); font-size: 17px; font-weight: 700;}
+.go {flex: none; min-width: 150px; height: 58px; padding: 0 22px; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--ink); color: var(--field); font-size: 17px; font-weight: 700;}
 .go:disabled {background: var(--deep); color: var(--muted);}
 /* A price after a word of Arabic keeps its sign with its digits: "مرة أخرى · $0.26". */
 .usd {font-variant-numeric: tabular-nums; unicode-bidi: isolate;}
@@ -602,11 +606,12 @@ input.search::placeholder {color: var(--muted);}
   @supports (grid-template-rows: subgrid) {
     .composer .bar {display: grid; grid-template-columns: fit-content(calc(100% - 148px)) minmax(0, 1fr); column-gap: 12px; row-gap: 0;}
     .composer .bar > .price {grid-column: 1 / -1; grid-row: 1 / span 2; grid-template-columns: subgrid; grid-template-rows: subgrid; gap: normal;}
-    .composer .bar > .price > .pnum {grid-column: 1; grid-row: 1; align-self: center; max-width: 100%;}
+    .composer .bar > .price > .pline {grid-column: 1; grid-row: 1; align-self: center; flex-flow: column; margin-top: 0;}
+    .composer .pnum {max-width: 100%;}
     .composer .bar > .price > .punder {grid-column: 1 / -1; grid-row: 2; margin-top: 4px;}
     .composer .bar > .go {grid-column: 2; grid-row: 1; justify-self: end; max-width: 100%; text-align: center; line-height: 1.15;}
   }
-  .composer .go {min-width: 136px; flex: 1 0 auto;}
+  .composer .go {min-width: 136px; height: 52px; flex: 1 0 auto;}
   .composer::after {inset: 0;}
   .top {height: 56px;}
   .stage .preview {justify-items: center;}
