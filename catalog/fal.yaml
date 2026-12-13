@@ -1089,6 +1089,7 @@ models:
         type: enum
         default: proteus
         values: [proteus, proteus_natural, iris, iris_low_quality, dione_dv, dione_tv, dione_robust, dione_dehalo, dione_robust_dehalo, artemis_high_quality, artemis_medium_quality, artemis_low_quality, artemis_strong_halo, artemis_medium_halo, artemis_aliasing_moire, gaia_hq, gaia_cg, gaia_2, rhea, theia_fine_tune_detail, theia_fine_tune_fidelity]
+        needs: {proteus_natural: {upscale_factor: [2]}, gaia_2: {upscale_factor: [2]}}
       fps: {type: range, min: 16, max: 60}
       codec: {type: enum, default: h264, values: [h264, h265]}
     skus:

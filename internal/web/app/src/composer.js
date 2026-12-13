@@ -5,7 +5,7 @@ import { $, $$, h, ic, isPhone, inFlow, MAC, keepFocus } from "./dom.js";
 import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll, follow, EASE, SPRING, OUT, motion, DUR } from "./motion.js";
 import { t, fmtNum, fmtIn, fmtSecs, fmtList, spaced } from "./i18n.js";
 import { C, PNAME, vname, homeOf, switchesOf, MODES, modesOf, inModes, modeName, toolName, famLogo, lg, provMark, pays, offerOf, badges, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
-  label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, needsImage, OPEN, SEED_MAX, GIF, applies, waitsFor, needsOf, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf, makesGif, ownWay, ownValues } from "./catalog.js";
+  label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, needsImage, OPEN, SEED_MAX, GIF, applies, waitsFor, needsOf, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf, makesGif, ownWay, ownValues, upscales } from "./catalog.js";
 import { S, M, blocked, images, clip, going, payOf, usable, keyOk, connection, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
   maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths, lengthWhy, editModel, clipModes, clipMode,
   FR, MAXFR, scopeFr, newFrame, common, wanted, setModelHere, setPayHere, setWantedHere, tidy, ownBits, hasOwn, plan, paidItems, cutLimits, cutNeeded, renewFiles, renewRefused,
@@ -763,11 +763,16 @@ function settingField(m, pay, o, s, name) {
   const all = o.params[name] || { type: "boolean" }, lens = name === "duration" ? refLengths(m, pay) : null;
   const byLens = !!lens && all.type === "enum" && all.values.some((x) => lens.some((y) => +y === +x));
   let p = lens && !byLens ? { type: "enum", values: lens } : all;
+  // How far an upscaler enlarges is a slider of steps, each with its price: some bill by what comes out.
+  if (name === "upscale_factor" && p.type === "range") p = { type: "enum", values: upscales(p, s[name]) };
   if (p.type === "enum" && p.needs) p = { ...p, values: p.values.filter((x) => needsOf(o, name, x, s) !== "never") };
   const offOf = (x) => {
     const f = byLens && lengthWhy(m, pay, x);
     if (f) return { g: f, say: (v) => t("set.not_" + f, { v }) };
     const w = p.needs ? needsOf(o, name, x, s) : null;
+    // Topaz's Gaia 2 and Proteus Natural enlarge twice and no other: the other steps wait for another model.
+    const by = name === "upscale_factor" && s.enhance_model != null ? needsOf(o, "enhance_model", s.enhance_model, { ...s, [name]: x }) : null;
+    if (by && by !== "never") return { g: "model", say: () => onlyWith(show("enhance_model", s.enhance_model), by) };
     return w ? { g: JSON.stringify(w), say: (v) => onlyWith(v, w) } : null;
   };
   const offs = new Map(p.type === "enum" ? p.values.map((x) => [String(x), offOf(x)]).filter(([, w]) => w) : []);
@@ -779,7 +784,9 @@ function settingField(m, pay, o, s, name) {
   // Whether the values change the price is learnt from all of them, not from the few references leave.
   // A value that cannot go now is never quoted.
   if (priced && values && !lens) learnPriced(m, pay, o, s, name, values.filter((x) => !off(x)));
-  const priceWith = (x) => (priced && !off(x) ? h("small", {}, priceEl(altItem(m, pay, { ...s, [name]: x }))) : null);
+  // Five prices under a slider say "per second" once, beside the setting's name.
+  const once = name === "upscale_factor" && !!runItem(m, pay, s).per;
+  const priceWith = (x) => (priced && !off(x) ? h("small", {}, priceEl(altItem(m, pay, { ...s, [name]: x }), once ? { text: (q) => priceText({ ...q.estimate, per_s: false }) } : {})) : null);
   const src = sourceRatio();
   let control;
   // A clear background is a switch (owner, 10 December 2026): on is transparent, off the
@@ -801,7 +808,7 @@ function settingField(m, pay, o, s, name) {
     ordered(p.values).map((x) => opt({ key, v: x, on: String(v) === String(x), cls: off(x) ? "gap" : null, disabled: !!off(x), title: off(x)?.say(show(name, x)), pick: () => set(x) }, show(name, x), priceWith(x))));
   else control = rangeControl(name, p, v, off);
   // Dubbing's language is the one it dubs into.
-  const sec = fieldSec(name, clear ? t("fact.transparent") : name === "language" && textless(m, pay) ? t("set.dub_into") : label(name), SICON[name], fieldBits(name, v, src), control);
+  const sec = fieldSec(name, clear ? t("fact.transparent") : name === "language" && textless(m, pay) ? t("set.dub_into") : label(name), SICON[name], [...fieldBits(name, v, src), ...(once && priced ? [h("span", { class: "right" }, t("set.price_per_s"))] : [])], control);
   // Under the last search switch, while one is on: Google bills searches past its monthly allowance.
   if (SEARCH.includes(name) && name === fieldsOf(o).filter((x) => SEARCH.includes(x)).at(-1) && SEARCH.some((x) => s[x]))
     return [sec, h("p", { class: "snote", "data-k": "h-snote" }, t("set.search_note"))];
@@ -856,6 +863,14 @@ function selectControl(name, p, v, set, off = () => null) {
 // A setting the model has its own way for until one is chosen (catalog.ownWay): its first choice
 // leaves it to the model, and the rest are the offer's, as a list where they are many.
 function ownControl(name, p, v, set) {
+  // A clip's frame rate is a slider, from the clip's own up (owner, 13 December 2026). Its steps say
+  // the number alone, and the first what the attached clip has.
+  if (name === "fps") {
+    const rates = ownValues(name, p), has = clip()?.fps;
+    if (v != null && !rates.includes(v)) rates.push(v), rates.sort((a, b) => a - b);
+    return stepSlider(name, [null, ...rates], v ?? null, (x) => setWanted(name, x), (x) => (x === null && has ? h("small", {}, fmtNum(Math.round(has * 100) / 100)) : null),
+      undefined, undefined, (x) => (x === null ? t("set.fps_source") : fmtNum(x)));
+  }
   const vals = ownValues(name, p), none = t(name === "art_style" ? "set.no_style" : "set.model_default"), key = "set-" + name;
   if (vals.length > 5) {
     const rest = vals.slice().sort((a, b) => show(name, a).localeCompare(show(name, b)));
@@ -949,16 +964,18 @@ const fieldSec = (name, lab, icon, bits, control) => h("div", { class: "sec row"
 const fillRange = (r) => r.style.setProperty("--f", (+r.value - +r.min) / (+r.max - +r.min || 1));
 // Weak to strong as a slider with named steps: the chosen one in bold, the price under each.
 // A step that cannot go now (off) is in sight and not to be pressed; the slider passes over it.
-function stepSlider(name, vals, v, store, sub, gapOf = () => null, off = () => null) {
+// A tick reads as say has it, where the value's own words are too long for one.
+function stepSlider(name, vals, v, store, sub, gapOf = () => null, off = () => null, say = (x) => show(name, x)) {
+  const aloud = (x) => (x === null ? say(x) : show(name, x));
   const i0 = Math.max(0, vals.findIndex((x) => String(x) === String(v)));
-  const r = h("input", { type: "range", min: 0, max: vals.length - 1, step: 1, value: i0, "aria-label": label(name), "aria-valuetext": show(name, vals[i0]) });
+  const r = h("input", { type: "range", min: 0, max: vals.length - 1, step: 1, value: i0, "aria-label": label(name), "aria-valuetext": aloud(vals[i0]) });
   const ticks = h("div", { class: "ticks", "aria-hidden": "true" }, vals.map((x, i) =>
     h("button", { type: "button", tabindex: -1, disabled: !!off(x), class: (i === i0 ? "on" : "") + (gapOf(x) ? " gap" : ""), title: gapOf(x) || null, onclick: () => act(() => { store(x); render(); }) },
-      h("span", {}, show(name, x)), sub(x))));
+      h("span", {}, say(x)), sub(x))));
   [...ticks.children].forEach((b, i) => b.style.setProperty("--i", i));
   const mark = (i) => [...ticks.children].forEach((b, k) => b.classList.toggle("on", k === i));
   fillRange(r);
-  r.addEventListener("input", () => { if (off(vals[+r.value])) r.value = nearestOk(vals, +r.value, off); const x = vals[+r.value]; store(x); mark(+r.value); fillRange(r); r.setAttribute("aria-valuetext", show(name, x)); renderBar(); });
+  r.addEventListener("input", () => { if (off(vals[+r.value])) r.value = nearestOk(vals, +r.value, off); const x = vals[+r.value]; store(x); mark(+r.value); fillRange(r); r.setAttribute("aria-valuetext", aloud(x)); renderBar(); });
   r.addEventListener("change", () => act(() => render()));
   const box = h("div", { class: "steps" }, r, ticks);
   box.style.setProperty("--n", vals.length);

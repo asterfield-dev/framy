@@ -105,6 +105,13 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   3.1, which edits a clip better. A clip attached to a model that takes none
   moves to FLUX 3.1 Video, and no longer to FLUX Video Edit. `/edit` in
   Telegram still runs on it.
+- **Upscale and Topaz's frame rate are sliders of steps.** Upscale goes by
+  ×1, ×1.5, ×2, ×3 and ×4 with the price under each: fal.ai bills Topaz by
+  the size of the result, so ×3 and ×4 of a 720p clip cost what ×2 does. The
+  frame rate starts at "Original", the clip's own, where it said "The model's
+  own", and goes to 60. Gaia 2 and Proteus Natural, which only double, are
+  offered with ×2 only (`needs` in `catalog/fal.yaml`, which can now name a
+  range), where a run with another factor was refused after Create.
 - **The switches of the settings go last**, under the lists, the sliders
   and the fields to type in.
 - **Who pays is beside the button**: the providers stand as marks under the

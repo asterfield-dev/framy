@@ -13949,6 +13949,24 @@
     "ja": "フレームレート",
     "ar": "معدل الإطارات"
   },
+  "web.set.fps_source": {
+    "en": "Original",
+    "ru": "Исходная",
+    "uk": "Вихідна",
+    "es": "Original",
+    "fr": "D’origine",
+    "de": "Original",
+    "it": "Originale",
+    "pl": "Oryginał",
+    "cs": "Původní",
+    "tr": "Orijinal",
+    "sv": "Original",
+    "be": "Зыходная",
+    "ca": "Original",
+    "zh": "原始",
+    "ja": "元のまま",
+    "ar": "الأصلي"
+  },
   "web.set.frame_count": {
     "en": "Frames",
     "ru": "Кадры",
@@ -15118,6 +15136,24 @@
     "zh": "放大倍数",
     "ja": "拡大",
     "ar": "التكبير"
+  },
+  "web.set.price_per_s": {
+    "en": "price per second",
+    "ru": "цена за секунду",
+    "uk": "ціна за секунду",
+    "es": "precio por segundo",
+    "fr": "prix par seconde",
+    "de": "Preis pro Sekunde",
+    "it": "prezzo al secondo",
+    "pl": "cena za sekundę",
+    "cs": "cena za sekundu",
+    "tr": "saniye fiyatı",
+    "sv": "pris per sekund",
+    "be": "цана за секунду",
+    "ca": "preu per segon",
+    "zh": "每秒价格",
+    "ja": "1秒あたりの価格",
+    "ar": "السعر لكل ثانية"
   },
   "web.set.use_speaker_boost": {
     "en": "Speaker boost",

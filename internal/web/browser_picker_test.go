@@ -568,3 +568,58 @@ func TestBrowserPayUnderThePrice(t *testing.T) {
 	}
 	noErrors(t, ctx)
 }
+
+// TestBrowserTopazSettings checks an upscaler's two sliders. Upscale goes by steps with a price under each,
+// and "per second" said once beside its name; the frame rate starts at the clip's own, which sends none. An
+// enhancement model that only doubles waits for x2, and while it is on the other steps wait for another.
+func TestBrowserTopazSettings(t *testing.T) {
+	ts := fakeAPI(t)
+	ctx := browserInit(t, ts.URL, 1440, 900, false, `
+	window.__sets = [];
+	const quoteFetch = window.fetch;
+	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) __sets.push(...JSON.parse(o.body).items.filter((x) => x.offer.includes("topaz/upscale/video")).map((x) => x.settings)); return quoteFetch(u, o); };`)
+	s := js[map[string]any](t, ctx, pageHelpers+`
+	const sec = (n) => document.querySelector('#how [data-k="h-f-' + n + '"]');
+	const ticks = (n) => [...sec(n).querySelectorAll(".ticks button")].map((b) => b.querySelector("span").textContent + (b.classList.contains("on") ? "*" : "") + (b.disabled ? "!" : "")).join(" ");
+	const slide = async (n, i) => { const r = sec(n).querySelector("input"); r.value = i; r.dispatchEvent(new Event("input", { bubbles: true })); r.dispatchEvent(new Event("change", { bubbles: true })); await sleep(900); };
+	const model = async (v) => { const q = sec("enhance_model").querySelector("select"); q.value = v; q.dispatchEvent(new Event("change", { bubbles: true })); await sleep(900); };
+	const waits = () => [...sec("enhance_model").querySelectorAll("option")].filter((x) => x.disabled).map((x) => x.textContent).join(", ");
+	document.querySelectorAll("#kind > button")[1].click();
+	await sleep(900);
+	document.querySelector("#how .mhead").click();
+	await sleep(900);
+	[...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === "Topaz Upscale Video").querySelector(".fhit").click();
+	await sleep(1500);
+	const out = { up: ticks("upscale_factor"), fps: ticks("fps"), free: waits() };
+	const prices = [...sec("upscale_factor").querySelectorAll(".ticks small")].map((x) => x.textContent);
+	out.prices = prices.length + (prices.every((x) => /^≈ \$[\d.]+$/.test(x)) ? " prices" : " " + prices.join());
+	out.once = sec("upscale_factor").querySelector(".labr").textContent;
+	out.none = String(__sets.some((x) => "fps" in x));
+	await slide("fps", 5);
+	out.fast = [ticks("fps"), sec("fps").querySelector("input").getAttribute("aria-valuetext"), __sets.at(-1).fps].join(" | ");
+	await slide("fps", 0);
+	out.slow = ticks("fps");
+	await model("gaia_2");
+	out.gaia = [ticks("upscale_factor"), document.querySelector('#how [data-k="h-off-upscale_factor-0"]').textContent].join(" | ");
+	await model("proteus");
+	await slide("upscale_factor", 3);
+	out.three = [ticks("upscale_factor"), waits(), document.querySelector('#how [data-k="h-off-enhance_model-0"]').textContent].join(" | ");
+	return out;`)
+	for k, want := range map[string]string{
+		"up":     "×1 ×1.5 ×2* ×3 ×4",
+		"fps":    "Original* 24 25 30 50 60",
+		"free":   "",
+		"prices": "5 prices",
+		"once":   "price per second",
+		"none":   "false",
+		"fast":   "Original 24 25 30 50 60* | 60 fps | 60",
+		"slow":   "Original* 24 25 30 50 60",
+		"gaia":   "×1! ×1.5! ×2* ×3! ×4! | Gaia 2 only with ×2",
+		"three":  "×1 ×1.5 ×2 ×3* ×4 | Gaia 2, Proteus Natural | Proteus Natural and Gaia 2 only with ×2",
+	} {
+		if s[k] != want {
+			t.Errorf("%s = %q, want %q", k, s[k], want)
+		}
+	}
+	noErrors(t, ctx)
+}

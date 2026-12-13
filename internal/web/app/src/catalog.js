@@ -208,8 +208,11 @@ export const ownWay = (o, name) => {
     && (name !== "camera_motion" || (p.values || []).includes("static"));
 };
 // The choices of such a setting: an enum's own, a range's usual frame rates within it.
-const RATES = [24, 25, 30, 48, 50, 60];
+const RATES = [24, 25, 30, 50, 60];
 export const ownValues = (name, p) => (p.type === "enum" ? p.values : name === "fps" ? RATES.filter((x) => x >= p.min && x <= p.max) : []);
+// The steps of an upscaler that takes any factor, with the one a run brought back. framy's CLI takes the rest.
+const FACTORS = [1, 1.5, 2, 3, 4];
+export const upscales = (p, v) => [...new Set([...FACTORS.filter((x) => x >= p.min && x <= p.max), ...(v == null ? [] : [+v])])].sort((a, b) => a - b);
 // The voices are picked in a sheet of their own, after hearing them.
 export const VOICES = new Set(["voice", "second_voice"]);
 export const SEED_MAX = 2147483647;
@@ -318,6 +321,7 @@ export const applies = (o, name, s) => Object.entries(o.params[name]?.only || {}
 // formats where it is Image or GIF, nothing where the setting is not on the form.
 const choosable = (o, k) => {
   const p = o.params[k];
+  if (k === "upscale_factor" && p?.type === "range") return upscales(p);
   if (p?.type !== "enum" || !fieldsOf(o).includes(k)) return [];
   return k === "output_format" && makesGif(o) ? [stillOf(o), GIF] : p.values;
 };

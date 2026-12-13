@@ -35,8 +35,8 @@ func checkOnly(name string, p Param, params map[string]Param) error {
 }
 
 // checkNeeds holds a setting's Needs to the offer it is in: the setting is
-// an enum, each key one of its values, and every setting named an enum of
-// the offer, other than itself, with the values listed among its own.
+// an enum, each key one of its values, and every setting named an enum or a
+// range of the offer, other than itself, with the values listed among its own.
 func checkNeeds(name string, p Param, params map[string]Param) error {
 	if len(p.Needs) > 0 && p.Type != Enum {
 		return fmt.Errorf("parameter %s: needs is an enum's", name)
@@ -52,19 +52,28 @@ func checkNeeds(name string, p Param, params map[string]Param) error {
 				return fmt.Errorf("parameter %s: needs names itself", name)
 			case !ok:
 				return fmt.Errorf("parameter %s: needs names %s, which the model does not list", name, other)
-			case q.Type != Enum:
-				return fmt.Errorf("parameter %s: needs names %s, which is not an enum", name, other)
+			case q.Type != Enum && q.Type != Range:
+				return fmt.Errorf("parameter %s: needs names %s, which is not an enum or a range", name, other)
 			case len(values) == 0:
 				return fmt.Errorf("parameter %s: needs lists no value of %s", name, other)
 			}
 			for _, v := range values {
-				if !slices.ContainsFunc(q.Values, func(x any) bool { return sameValue(x, v) }) {
+				if !has(q, v) {
 					return fmt.Errorf("parameter %s: needs lists %v, which is not a value of %s", name, v, other)
 				}
 			}
 		}
 	}
 	return nil
+}
+
+// has tells whether v is one of an enum's values, or a number within a range.
+func has(p Param, v any) bool {
+	if p.Type == Range {
+		f, ok := number(v)
+		return ok && (p.Min == nil || f >= *p.Min) && (p.Max == nil || f <= *p.Max)
+	}
+	return slices.ContainsFunc(p.Values, func(x any) bool { return sameValue(x, v) })
 }
 
 // Allows tells whether the value v of the offer's setting name goes with
