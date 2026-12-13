@@ -114,9 +114,15 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   range), where a run with another factor was refused after Create.
 - **The switches of the settings go last**, under the lists, the sliders
   and the fields to type in.
+- **Fish's voices go by name alone**, without the code of 32 digits beside
+  it. The search still finds a voice by its code.
+- **Qwen3 TTS 1.7B is among Qwen-Audio TTS's older versions**, outdated by
+  3.1 Flash, in place of a row of its own.
+- **Fish S2.1 Pro is among the older versions**, outdated by S3 Pro. It is
+  still offered in S3 Pro's place once the day's free requests are spent.
 - **A discount stands by the price it is of**, not by the provider's mark, and
-  on a wide screen the button is as tall as the price and the providers'
-  marks under it.
+  the button is as tall as the price and the providers' marks under it, on a
+  phone too.
 - **Who pays is beside the button**: the providers stand as marks under the
   price, the chosen one by name, in place of a row of its own among the
   settings. The price of another and whether it has a key are in its hint.

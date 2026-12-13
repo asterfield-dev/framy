@@ -350,7 +350,7 @@ func TestBrowserKeyboardChoices(t *testing.T) {
 	at("kind=image on")
 
 	// Picking the key keeps the focus on it, and the settings stay.
-	keys(t, ctx, `#how [data-seg=pay] [data-v=openrouter]`, " ")
+	keys(t, ctx, `#bar [data-seg=pay] [data-v=openrouter]`, " ")
 	at("pay=openrouter on")
 	tile := js[string](t, ctx, `const b = [...document.querySelectorAll("#how .ratios > .rt[data-v]")].find((b) => b.getAttribute("aria-checked") !== "true"); return b ? b.dataset.v : "";`)
 	if tile == "" {

@@ -591,30 +591,29 @@ input.search::placeholder {color: var(--muted);}
   .composer .fgroup > .gt {flex-wrap: nowrap;}
   .composer .fhint, .composer .fhint.cut {flex: 1 1 160px; padding-inline-start: 0; font-size: 13px;}
   .composer .fgroup.cont {flex: 1 1 100%;}
-  /* A long next step ("Connect OpenRouter") takes a line of its own, the whole
-     width, rather than squeeze the price, and so does one with a line under
-     the price that says why or when (.says): it reads to its end. Create and
-     Sign in stay beside the price down to 320 px. */
-  .composer .bar {padding-top: 0; flex-wrap: wrap; row-gap: 8px;}
-  .composer .price {flex: 1000 1 120px;}
-  .composer .bar.says .price {flex-basis: 180px;}
-  .composer .pnum {font-size: 30px;}
-  .seg.pays > button, .pay1 {min-height: 32px;}
-  /* On a phone the button leaves the price a narrow column: the line under the price runs on
-     under the button, the whole width of the dock, and a long name of the button takes two lines
-     rather than push into the price. */
-  @supports (grid-template-rows: subgrid) {
-    .composer .bar {display: grid; grid-template-columns: fit-content(calc(100% - 148px)) minmax(0, 1fr); column-gap: 12px; row-gap: 0;}
-    .composer .bar > .price {grid-column: 1 / -1; grid-row: 1 / span 2; grid-template-columns: subgrid; grid-template-rows: subgrid; gap: normal;}
-    .composer .bar > .price > .pline {grid-column: 1; grid-row: 1; align-self: center; flex-flow: column; margin-top: 0;}
-    .composer .pnum {max-width: 100%;}
-    .composer .bar > .price > .punder {grid-column: 1 / -1; grid-row: 2; margin-top: 4px;}
-    .composer .bar > .go {grid-column: 2; grid-row: 1; justify-self: end; max-width: 100%; text-align: center; line-height: 1.15;}
-  }
-  .composer .go {min-width: 136px; height: 52px; flex: 1 0 auto;}
+  /* As on a wide screen, the button is as tall as the price with who is paid under it, and what the price
+     means or why the button waits has the whole width under both. A long name of the button ("Connect
+     OpenRouter") takes two lines rather than push into the price. */
+  .composer .bar {padding-top: 0; display: grid; grid-template-columns: fit-content(calc(100% - 148px)) minmax(0, 1fr); gap: 4px 12px;}
+  .composer .price, .composer .punder {display: contents;}
+  .composer .pline {grid-column: 1; grid-row: 1; align-self: center; margin-top: 0;}
+  .composer .pnum {max-width: 100%; font-size: 30px;}
+  .composer .pay {grid-column: 1; grid-row: 2;}
+  .composer #pcap {grid-column: 1 / -1; grid-row: 3;}
+  .composer .go {grid-column: 2; grid-row: 1 / span 2; justify-self: end; align-self: stretch; min-width: 136px; max-width: 100%; height: auto; min-height: 52px; text-align: center; line-height: 1.15;}
+  .seg.pays > button {min-height: 32px;}
+  .pay1 {min-height: 20px;}
   .composer::after {inset: 0;}
   .top {height: 56px;}
   .stage .preview {justify-items: center;}
+}
+/* Beside the button there is no room for the chosen provider's name on the narrowest phones, nor for
+   three providers on most: its mark stands lit, and a screen reader has the name. */
+@media (max-width: 359px) {
+  .seg.pays > button > span:not(.sr, .lgi) {display: none;}
+}
+@media (max-width: 399px) {
+  .seg.pays:has(> button:nth-of-type(3)) > button > span:not(.sr, .lgi) {display: none;}
 }
 /* A low window (html.flow, see composer.js): the composer stands in the page over the stage, and the
    page scrolls, rather than a dock covering most of the window. */
@@ -1161,8 +1160,8 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
    of a header) it reaches that far around its drawing, into the space beside it and never over a
    neighbour. A cross on a tile reaches outward, and inward no farther than the tile's middle. */
 @media (pointer: coarse) {
-  :where(.pill, .jprompt > .cp, .x, .signin, .me, .logo, .lfail, .tab, .agentbtn, .link, .morebtn, .scopetip button, .vnav .ib, .link-t, .mnote button, .dold button, .seg.kind > button, .sets .ratios.one > .rt) {position: relative;}
-  :where(.pill, .jprompt > .cp, .x, .signin, .me, .logo, .lfail, .tab, .agentbtn, .link, .morebtn, .scopetip button, .vnav .ib, .link-t, .mnote button, .dold button, .seg.kind > button, .sets .ratios.one > .rt, .jbox.cell > .tdl)::after {
+  :where(.pill, .jprompt > .cp, .x, .signin, .me, .logo, .lfail, .tab, .agentbtn, .link, .morebtn, .scopetip button, .vnav .ib, .link-t, .mnote button, .dold button, .seg.kind > button, .sets .ratios.one > .rt, .seg.pays > button) {position: relative;}
+  :where(.pill, .jprompt > .cp, .x, .signin, .me, .logo, .lfail, .tab, .agentbtn, .link, .morebtn, .scopetip button, .vnav .ib, .link-t, .mnote button, .dold button, .seg.kind > button, .sets .ratios.one > .rt, .seg.pays > button, .jbox.cell > .tdl)::after {
     content: ""; position: absolute; inset: min(0px, calc(50% - 22px)) var(--reach, 0px);}
   /* A link in a line of text reaches 10 px over and under it, as far as the gaps around such lines go. */
   :is(.link-t, .mnote button, .dold button)::after {inset-block: -10px;}
@@ -1172,7 +1171,8 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
   .vnav .ib {--reach: -3px;}
   .jbox.cell > .tdl {--reach: -4px;}
   .scopetip button {--reach: -4px;}
-  .sets .ratios.one > .rt {--reach: -1px;}
+  .sets .ratios.one > .rt, .seg.pays > button {--reach: -1px;}
+  .seg.pays > button {min-width: 42px;}
   /* The kind's two buttons stand 2 px apart: each reaches 1 px into that gap and 3 px to its outer side. */
   .seg.kind > button:first-of-type::after {inset-inline: -3px -1px;}
   .seg.kind > button:last-of-type::after {inset-inline: -1px -3px;}

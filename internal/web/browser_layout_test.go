@@ -828,7 +828,8 @@ func TestBrowserDockFocus(t *testing.T) {
 		}
 		p := seen[i-1]
 		// The next control stands lower, or on the same line further on.
-		sameLine := s["y"].(float64) < p["y"].(float64)+p["h"].(float64)/2 && s["y"].(float64) > p["y"].(float64)-p["h"].(float64)/2
+		// The button is as tall as the price and the providers beside it.
+		sameLine := s["y"].(float64) < p["y"].(float64)+p["h"].(float64)/2 && s["y"].(float64)+s["h"].(float64) > p["y"].(float64)+p["h"].(float64)/2
 		if s["y"].(float64) < p["y"].(float64)-1 && !sameLine || sameLine && s["x"].(float64) <= p["x"].(float64) {
 			t.Errorf("Tab goes from %v (%v, %v) back to %v (%v, %v)", p["name"], p["x"], p["y"], s["name"], s["x"], s["y"])
 		}

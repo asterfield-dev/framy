@@ -2570,7 +2570,7 @@ func TestBrowserVideoMotion(t *testing.T) {
 	document.querySelectorAll("#kind > button")[1].click();
 	await wait(700);
 	// On the OpenRouter key, the one connected.
-	[...document.querySelectorAll("#how [data-seg=pay] > button")].find((b) => /OpenRouter/.test(b.textContent))?.click();
+	[...document.querySelectorAll("#bar [data-seg=pay] > button")].find((b) => /OpenRouter/.test(b.textContent))?.click();
 	await until(() => !document.querySelector("#composer .q.wait") && !document.querySelector("#go").disabled);
 	await press("done:loop", () => document.querySelector("#stage .player video"));
 	const one = document.querySelector("#stage .player video");

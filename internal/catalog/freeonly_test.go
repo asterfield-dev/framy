@@ -94,7 +94,7 @@ func TestS3ProIsAFreeVoiceWithS21ProsSettings(t *testing.T) {
 	if f := s3.Traits.Family; f == nil || f.ID != "fish-s" || !f.Default || f.OutdatedBy != "" {
 		t.Errorf("S3 Pro's family: %+v", f)
 	}
-	if f := s21.Traits.Family; f.Default || f.OutdatedBy != "" {
+	if f := s21.Traits.Family; f.Default || f.OutdatedBy != "fish-audio/s3-pro" {
 		t.Errorf("S2.1 Pro's family: %+v", f)
 	}
 	if s3.Traits.PaidTwin != "fish-audio/s2.1-pro" || s21.Traits.PaidTwin != "" {

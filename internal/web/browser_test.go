@@ -423,13 +423,15 @@ func TestBrowserCyrillicForms(t *testing.T) {
 	noErrors(t, ctx)
 }
 
-// ready waits until the app has replaced the skeleton and the prices are in.
+// ready waits until the app has replaced the skeleton and the prices in sight
+// are in: what another provider would take is in its hint, and never comes to
+// a Mini App whose session ended.
 func ready(t *testing.T, ctx context.Context) {
 	t.Helper()
 	c, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	_, err := chromedp.Run(c, chromedp.Poll[bool](`!document.querySelector("#app").hidden && document.querySelector("#skel").hidden &&
-		!!document.querySelector("#go").textContent && !document.querySelector("#composer .q.wait") && /\S/.test(document.querySelector("#pnum").textContent)`,
+		!!document.querySelector("#go").textContent && !document.querySelector("#composer .q.wait:not(.sr *)") && /\S/.test(document.querySelector("#pnum").textContent)`,
 		chromedp.WithPollingInterval(50*time.Millisecond)))
 	if err != nil {
 		t.Fatalf("the app did not come up: %v", err)

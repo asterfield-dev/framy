@@ -18,7 +18,7 @@ import { addFiles, removeFile, fitModel, looksLikePhoto } from "./files.js";
 import { generate, signIn, closeMini, keepPrompt } from "./run.js";
 import { openCut, thumbMedia, frameEl, looksLikeClip, looksLikeSound, fmtPart } from "./clips.js";
 import { openPrefs } from "./prefs.js";
-import { needSamples, voicesOf, nameOf, sampleBtn, openVoices } from "./voice.js";
+import { needSamples, voicesOf, nameOf, sampleBtn, openVoices, coded } from "./voice.js";
 import { needMine, wordEl, openMine, dropMine } from "./mine.js";
 
 const FORM = { rel: true, dur: DUR.m, after: 90,
@@ -845,7 +845,7 @@ function voiceField(m, o, s, name) {
   const control = h("div", { class: "vfield" },
     h("button", { type: "button", class: "vchoose", "aria-haspopup": "dialog", "aria-label": `${lab}: ${cur ? cur.name : t(optional ? "voice.none" : "voice.default")}`, onclick: choose },
       h("span", { class: "vn" }, h("bdi", {}, cur ? cur.name : t(optional ? "voice.none" : "voice.default"))),
-      cur?.mine ? h("small", {}, t("mine.yours")) : cur && cur.name !== cur.id ? h("small", {}, h("bdi", {}, cur.id)) : null, ic("chev")),
+      cur?.mine ? h("small", {}, t("mine.yours")) : cur && cur.name !== cur.id && !coded(cur.id) ? h("small", {}, h("bdi", {}, cur.id)) : null, ic("chev")),
     cur && !cur.mine ? sampleBtn(m, cur) : null);
   const out = [fieldSec(name, lab, SICON[name], fieldBits(name, v, null), control)];
   // With two voices the text is a script, its lines named by who speaks.
@@ -1101,7 +1101,9 @@ function ratioControl(name, p, v, set, src, gapOf = () => null) {
   if (hidden > 0) tiles.push(h("button", { type: "button", class: "rt more", "data-k": `h-rt-${name}-more`, "data-km": "stay", onclick: () => act(() => { S.allRatios = true; render(); }) }, "+" + hidden));
   else if (S.allRatios && p.values.length > 8 && back > 0) tiles.push(h("button", { type: "button", class: "rt more", "data-k": `h-rt-${name}-more`, "data-km": "stay", title: t("set.fewer"), "aria-label": t("set.fewer"), onclick: () => act(() => { S.allRatios = false; render(); }) }, "−" + back));
   // "As photo" is a word among figures: its column takes the word's width, and the ratios share the rest.
-  const n = Math.ceil(tiles.length / Math.ceil(tiles.length / 8)), lead = String(list[0]) === "auto" && n > 1;
+  // On a phone eight of them, the word first, would be narrower than a finger: they take two rows.
+  const most = isPhone() && String(list[0]) === "auto" ? 7 : 8;
+  const n = Math.ceil(tiles.length / Math.ceil(tiles.length / most)), lead = String(list[0]) === "auto" && n > 1;
   const box = h("div", { class: "ratios one" + (lead ? " lead" : ""), role: "radiogroup", "aria-label": label("aspect_ratio"), "data-seg": key, "data-dur": DUR.m }, tiles);
   box.style.setProperty("--n", n);
   if (lead) box.style.setProperty("--m", n - 1);
@@ -1143,10 +1145,10 @@ export function renderBar() {
   else if (!S.signed) parts = [t("bar.own_key")];
   else parts = [""];
   cap.replaceChildren(...parts);
-  // On a wide screen the button is as tall as the price and the line of who is paid: where "On your own
-  // key" has no room on that line, it is left to the hint of each choice rather than start a third.
+  // The button is as tall as the price and the line of who is paid: where "On your own key" has no room
+  // on that line, it is left to the name and the hint of each choice rather than start a third.
   cap.hidden = false;
-  if (!S.signed && !nx.why && !isPhone() && parts[0] === t("bar.own_key")) cap.hidden = cap.getBoundingClientRect().top >= $("#pay").getBoundingClientRect().bottom;
+  if (!S.signed && !nx.why && pays(m).length > 1 && parts[0] === t("bar.own_key")) cap.hidden = cap.getBoundingClientRect().top >= $("#pay").getBoundingClientRect().bottom;
   if (was !== cap.textContent && !cap.getAnimations().length) anim(cap, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.s, delay: 120, fill: "backwards" });
   const fc = $("#how .fcount");
   if (fc) fc.textContent = framesCount(P);

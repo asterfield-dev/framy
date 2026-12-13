@@ -36,6 +36,9 @@ const waiters = [];
 // A voice by its name: the sample's own where framy has one (Fish's library).
 export const nameOf = (m, id) => voiceName(m, id, samplesOf(m?.id)?.by.get(String(id))?.name || "");
 
+// Fish's library names a voice by a code of 32 digits, which says nothing to a person: only the search reads it.
+export const coded = (id) => /^[0-9a-f]{32}$/.test(String(id));
+
 /* The voices of an offer, in order: the setting's own values, or, where the
    voice is free text (Fish), the voices framy has samples of, the maker's
    own first. */
@@ -140,7 +143,7 @@ function drawVoices() {
     const on = !mine?.cur && String(cur ?? "") === v.id;
     return h("div", { class: "vrow" + (on ? " on" : ""), "data-k": "v-" + v.id },
       h("button", { type: "button", role: "radio", class: "vpick", "aria-checked": String(on), title: v.desc ? (v.desc.length > 300 ? v.desc.slice(0, 299).trimEnd() + "…" : v.desc) : null, onclick: () => choose(v.id) },
-        h("span", { class: "vn" }, h("bdi", {}, v.name)), v.name !== v.id ? h("small", {}, h("bdi", {}, v.id)) : null,
+        h("span", { class: "vn" }, h("bdi", {}, v.name)), v.name !== v.id && !coded(v.id) ? h("small", {}, h("bdi", {}, v.id)) : null,
         v.lang && !lang ? h("span", { class: "vl2" }, langName(v.lang)) : null),
       sampleBtn(m, v) || h("span", { class: "vplay none", title: t("voice.no_sample") }, ic("mute")));
   };
