@@ -1756,7 +1756,9 @@ func TestBrowserVideoSettings(t *testing.T) {
 	await wait(700);
 	await pick("Seedance", "2.5 Flash");
 	const seedance = rows();
-	// A photo attached: the one hint under the files says the model takes no real people.
+	// The file's format stands by who is paid, not among the settings.
+	const format = [...document.querySelectorAll("#pay .pfmt option")].map((x) => x.textContent).join();
+	// A photo attached: the form does not repeat what the card says of real people.
 	const cv = document.createElement("canvas"); cv.width = 64; cv.height = 36;
 	const png = await new Promise((r) => cv.toBlob(r, "image/png"));
 	const dt = new DataTransfer(); dt.items.add(new File([png], "p.png", { type: "image/png" }));
@@ -1774,13 +1776,16 @@ func TestBrowserVideoSettings(t *testing.T) {
 	fast(false);
 	await wait(400);
 	await press("done", () => sent.length > 2);
-	return { seedance, wan, sent, dets, hints };`)
+	return { seedance, format, wan, sent, dets, hints };`)
+	if s["format"] != "MP4,MOV" || strings.Contains(fmt.Sprint(s["seedance"]), "Format") {
+		t.Errorf("Seedance's format by the price is %v, its settings are %v", s["format"], s["seedance"])
+	}
 	// Seedance refuses real people in files, and its card says so before the run.
 	if dets, _ := s["dets"].(map[string]any); !strings.Contains(fmt.Sprint(dets["Seedance"]), "Real people in filesNot accepted") ||
 		strings.Contains(fmt.Sprint(dets["Wan 3.0"]), "people in files") {
 		t.Errorf("people in files: %v", dets)
 	}
-	if hints := fmt.Sprint(s["hints"]); hints != "[Does not take real people in photos or clips.]" {
+	if hints := fmt.Sprint(s["hints"]); strings.Contains(hints, "real people") {
 		t.Errorf("the hint under a photo for Seedance: %s", hints)
 	}
 	count := func(rows []any, label string) (n int) {

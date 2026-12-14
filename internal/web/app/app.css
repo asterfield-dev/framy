@@ -4,7 +4,7 @@
    opacity only, done in JavaScript; here are only colour changes on hover. */
 @import "./fonts.css";
 
-:root {--field: #00606E; --deep: #00454F; --line: #0B7280; --ink: #FFFFFF; --soft: #D9E7E9; --muted: #B8D4D8;
+:root {--field: #00606E; --deep: #00454F; --line: #0B7280; --lift: #00535F; --ink: #FFFFFF; --soft: #D9E7E9; --muted: #B8D4D8;
   --gap: 2px; --row: 46px;
   /* The rhythm of motion: the same values as DUR and SPRING in src/motion.js (a test keeps them together). */
   --dur-xs: 150ms; --dur-s: 240ms; --dur-m: 340ms; --dur-l: 440ms;
@@ -107,60 +107,17 @@ main.create {display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; pa
 .seg.kind > button {flex-direction: row; gap: 8px; min-height: 42px; font-size: 15px;}
 textarea#prompt {display: block; width: 100%; min-height: 88px; padding: 14px 16px; background: none; resize: none; overflow: hidden; font-size: 20px; line-height: 1.3;}
 textarea#prompt::placeholder {color: var(--muted);}
-/* The box of the words: the prompt, what to leave out under it, and at its foot the files' button, the
-   button of what to leave out and the seed. The ring of the focused prompt is the box's. */
-#pwrap {position: relative; background: var(--deep); cursor: text;}
-textarea#prompt:focus-visible {outline: none;}
-#pwrap:has(> #prompt:focus-visible) {outline: 2px solid var(--ink); outline-offset: 2px;}
-.pfoot {display: none; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px 8px; pointer-events: none;}
-.pfoot button, .pseed {pointer-events: auto;}
-.ptools {display: none;}
-.pbits {margin-inline-start: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px;}
-.pattach {height: 32px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; background: var(--field); color: var(--ink); font-size: 14px; font-weight: 600; white-space: nowrap;}
-.pattach .ic, .pseed > .ic {width: 12px; height: 12px;}
-#pwrap.bits > .pfoot {display: flex;}
-#pwrap.bits textarea#prompt {min-height: 62px; padding-bottom: 6px;}
-/* A seed that is set is white: the runs no longer differ by chance. */
-.pseed {height: 32px; padding-inline-start: 10px; display: inline-flex; align-items: center; gap: 6px; background: var(--ink); color: var(--field); font-size: 14px; font-weight: 600;}
-.pseed input {width: 11ch; height: 100%; font-variant-numeric: tabular-nums; outline: none;}
+/* A button of the words' block and the seed's field, which is white once set: the runs no longer differ by chance. */
+.pseed {display: flex; align-items: center; background: var(--ink); color: var(--field); font-weight: 600;}
+.pseed input {height: 100%; font-variant-numeric: tabular-nums; outline: none;}
 .pseed input::placeholder {color: var(--field); opacity: .75;}
-.pseed:has(input:focus-visible) {outline: 2px solid var(--ink); outline-offset: 2px;}
 .bx {width: 32px; height: 32px; flex: none; display: grid; place-items: center;}
 .bx .ic {width: 10px; height: 10px;}
-/* Text normalization: a button with its value, white where it is not the model's own; opened, its icon and the choices. */
-.pnb {max-width: 100%; min-width: 0;}
 .pnl {min-width: 0; overflow: hidden; text-overflow: ellipsis;}
 .pnv {color: var(--muted); font-weight: 500;}
-.pnb.set {background: var(--ink); color: var(--field);}
-.pnb.set .pnv {color: inherit; font-weight: 700;}
-.pbits:has(> .pnb):not(:has(> .pseed)) {flex-wrap: nowrap; min-width: 0;}
-.pnorm {display: flex; gap: var(--gap); pointer-events: auto;}
-.pni {position: relative; z-index: 1; width: 32px; display: grid; place-items: center; background: var(--field);}
-.pni .ic {width: 12px; height: 12px;}
-.pnc {display: flex;}
 .pnc.roll {overflow: clip;}
-@media (max-width: 359px) { .pbits:has(> .pnorm) > [data-b="seed"] {display: none;} }
-.pnc .seg > button {flex: none; min-height: 32px; padding: 0 12px; background: var(--field); font-size: 14px;}
-.pseed .bx:focus-visible {outline-color: var(--field); outline-offset: -4px;}
-#pneg {display: flex; align-items: flex-start; gap: 10px; margin: 0 8px 0 16px; padding-top: 6px; border-top: 2px solid var(--line);}
-#pneg > .ic {margin-top: 9px; width: 14px; height: 14px; color: var(--muted);}
-#pneg textarea {flex: 1; min-width: 0; min-height: 32px; padding: 5px 0; resize: none; overflow: hidden; font-size: 16px; line-height: 22px; outline: none;}
+#pneg textarea {min-width: 0; resize: none; overflow: hidden; font-size: 16px; line-height: 22px; outline: none;}
 #pneg textarea::placeholder {color: var(--muted);}
-#pneg:has(textarea:focus-visible) {border-top-color: var(--ink);}
-#pneg .ownmark {align-self: center;}
-/* How a voice reads the text: the count of the text stays by the text, over the line. */
-#pwrap.say {display: flex; flex-direction: column;}
-#pwrap.say textarea#prompt {min-height: 62px; padding-bottom: 6px;}
-#pwrap.say > #pneg {order: 2; margin-inline-end: 16px; padding-bottom: 6px;}
-#pneg > .pl {display: none; padding: 5px 0; font-size: 16px; line-height: 22px; font-weight: 600; white-space: nowrap;}
-@media (min-width: 960px) {
-  #pwrap.tools > .pfoot {display: flex;}
-  #pneg > .pl {display: block;}
-  #pwrap.tools textarea#prompt {min-height: 62px; padding-bottom: 6px;}
-  #pwrap.tools .ptools {display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted);}
-  .composer .files.nofiles {display: none;}
-}
-.files {position: relative; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;}
 .ftiles {display: contents;}
 .thumb {position: relative; width: 64px; height: 64px; background: var(--deep);}
 .thumb img, .thumb canvas, .thumb video {display: block; width: 100%; height: 100%; object-fit: cover;}
@@ -170,16 +127,9 @@ textarea#prompt:focus-visible {outline: none;}
 .thumb .rm {position: absolute; inset-inline-end: 0; top: 0; width: 22px; height: 22px; display: grid; place-items: center; background: var(--deep);}
 .thumb .rm .ic {width: 10px; height: 10px;}
 /* As wide as its word needs, never narrower than a thumbnail: "Hinzufügen" stays inside its tile. */
-.addfile {min-width: 64px; height: 64px; padding: 0 6px; background: var(--deep); font-size: 12px; color: var(--soft); display: grid; place-items: center; align-content: center; gap: 3px; white-space: nowrap;}
 .addfile .ic {width: 18px; height: 18px; color: var(--ink);}
-.files:has(.fgroup) {align-items: flex-end; column-gap: 16px; row-gap: 10px;}
-.fgroup {display: flex; flex-direction: column; gap: 5px; min-width: 0;}
-.fgroup > .gl {align-self: flex-start; font-size: 12px; line-height: 14px; color: var(--muted); white-space: nowrap;}
-.fgroup > .gt {display: flex; flex-wrap: wrap; gap: 6px; align-items: center;}
 .fgroup.out .gl {color: var(--soft);}
-.slotor {height: 64px; display: grid; place-items: center; font-size: 12px; color: var(--muted);}
 /* A video's slots: Start, End, References. A slot under a dragged file is outlined. */
-.fgroup.slot.over > .gt {outline: 2px solid var(--ink); outline-offset: 2px;}
 .sec .picks {font-size: 14px; color: var(--soft);}
 .sec .picks.waits {color: var(--muted);}
 /* A seed and what to leave out: typed, on the ground of the prompt. */
@@ -190,9 +140,8 @@ textarea#prompt:focus-visible {outline: none;}
 .ofield textarea {resize: vertical; min-height: 64px;}
 .ofield :is(input, textarea)::placeholder {color: var(--muted);}
 .ofield small {font-size: 13px; color: var(--muted); line-height: 1.35;}
-.fhint {flex: 1 1 180px; min-width: 0; padding-inline-start: 8px; font-size: 14px; color: var(--muted); line-height: 1.35;}
 .fhint b {color: var(--ink); font-weight: 600;}
-.how {position: relative; display: grid; align-content: start; gap: 22px; padding-top: 14px;}
+.how {position: relative; display: grid; align-content: start;}
 .sec {display: grid; gap: 8px;}
 .lab {display: flex; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 500; color: var(--muted);}
 .lab .ic {width: 14px; height: 14px; align-self: center;}
@@ -219,8 +168,7 @@ textarea#prompt:focus-visible {outline: none;}
 .fact {display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;}
 .fact .ic {width: 14px; height: 14px; color: var(--muted);}
 .fact.hi, .fact.hi .ic {color: var(--ink);}
-.mvars {display: grid; gap: 10px; padding: 0 14px 14px;}
-.mvars .seg > button {background: var(--field);}
+.mvars {display: grid;}
 .mnote {display: flex; gap: 8px; align-items: flex-start; font-size: 14px; color: var(--soft); line-height: 1.4;}
 .mnote .ic {width: 14px; height: 14px; margin-top: 2px; color: var(--muted);}
 .mnote button, .link-t {color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;}
@@ -233,12 +181,10 @@ textarea#prompt:focus-visible {outline: none;}
 .swt small {font-size: 12px; color: var(--soft); line-height: 1.3; text-wrap: pretty;}
 .swp {font-size: 13px; color: var(--muted); white-space: nowrap;}
 .swrow[aria-checked="true"] :is(.ic, .swp) {color: var(--ink);}
-.swrow.gap {background: transparent; outline: 1px dashed rgba(184, 212, 216, .5); outline-offset: -1px;}
-.swrow.gap .knob {background: var(--field);}
 .swrow.gap :is(b, small) {color: var(--muted); font-weight: 500;}
 .vk {font-size: 13px; color: var(--muted);}
 .vlist > .vk {padding: 8px 0 2px;}
-.sets {display: grid; gap: 12px;}
+.sets {display: grid;}
 .steps {display: grid; gap: 0;}
 .steps input[type="range"] {width: 100%; height: 32px; margin: 0;}
 .steps .ticks {position: relative; height: 32px; margin-top: -4px;}
@@ -273,21 +219,13 @@ textarea#prompt:focus-visible {outline: none;}
    (src/composer.js); with reduced motion they stand at half. */
 .gloop {display: flex; gap: 3px; margin-top: 10px; padding-inline-end: 62px;}
 .gloop > i {flex: 1 1 0; max-width: 28px; height: 8px; background: var(--ink); opacity: .5;}
-@media (min-width: 960px) {
-  .sec.row {grid-template-columns: 112px minmax(0, 1fr); align-items: start; column-gap: 12px;}
-  .sec.row > .lab {flex-wrap: wrap; align-items: center; align-content: center; min-height: 44px; row-gap: 2px;}
-  .sec.row:has(> .steps) > .lab {min-height: 32px;}
-  .sec.row > .lab .labr {margin-inline-start: 0; flex-basis: 100%;}
-  .sec.row > .lab .lt {flex: 1 1 0; min-width: 0;}
-}
-.secondary {display: grid; gap: 20px;}
+.secondary {display: grid;}
 .lab {font-size: 13px;}
 .sets .seg > button {min-height: 44px; padding: 4px 8px; font-size: 14px;}
 .sets .seg > button small {font-size: 12px;}
 .sets .rt {font-size: 11px;}
 .seg > button:has(> small) {flex-direction: row; gap: 0 6px; white-space: nowrap;}
 .seg.stack > button {flex-direction: column; gap: 1px; white-space: normal; text-align: center; line-height: 1.15;}
-.mvars > .seg > button {min-height: 44px;}
 .sets .ratios {display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));}
 .sets .ratios.one {grid-template-columns: repeat(var(--n), minmax(0, 1fr));}
 .sets .ratios.one.lead {grid-template-columns: fit-content(40%) repeat(var(--m), minmax(0, 1fr));}
@@ -295,7 +233,6 @@ textarea#prompt:focus-visible {outline: none;}
 .sets .ratios.lead > .rt:first-child {padding: 0 6px;}
 .rt .rl {max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
 @media (min-width: 960px) {
-  .how {padding-top: 4px;}
   .composer {gap: 12px;}
 }
 .ratios {display: flex; flex-wrap: wrap; gap: var(--gap);}
@@ -346,7 +283,7 @@ input[type="range"]::-moz-range-thumb {width: 20px; height: 20px; background: va
 .seg.pays > button, .pay1 {flex: none; min-height: 28px; min-width: 32px; padding: 0 8px; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 600; white-space: nowrap;}
 .pay1 {min-width: 0; padding: 0; color: var(--soft);}
 .seg.pays > button.off {background: transparent; outline: 1px dashed rgba(184, 212, 216, .5); outline-offset: -1px;}
-/* The format of a voice's file, beside who is paid: as small as the choices there. */
+/* The format of the file, beside who is paid: as small as the choices there. */
 .pfmt {position: relative; display: flex;}
 .pfmt select {height: 28px; padding: 0 24px 0 8px; background: var(--deep); font-size: 14px; font-weight: 600; appearance: none; -webkit-appearance: none; cursor: pointer;}
 .pfmt > .ic {position: absolute; inset-inline-end: 8px; top: 9px; width: 10px; height: 10px; pointer-events: none;}
@@ -535,13 +472,7 @@ input.search::placeholder {color: var(--muted);}
 .det .choose {height: 52px; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--ink); color: var(--field); font-weight: 700; font-size: 16px;}
 .det .choose:disabled {background: var(--field); color: var(--muted);}
 @media (min-width: 960px) and (max-height: 880px) {
-  .mvars .mnote.info:not(.tool) {display: none;}
-  .how {gap: 14px;}
-  .sets {gap: 8px;}
-  #pwrap:is(.tools, .bits) textarea#prompt {min-height: 46px;}
   .steps input[type="range"] {height: 26px;}
-  .sec.row:has(> .steps) > .lab {min-height: 26px;}
-  .mhead {padding-block: 10px;}
 }
 @media (prefers-reduced-motion: no-preference) {
   .seg > button, .rt, .pill, .vl, .frow, .rcard, .acts button, .link, .ib, .addfile, .me, .morebtn, .mhead, .x, .chipbtn, .agentbtn, .acopy {transition: background-color var(--dur-xs), color var(--dur-xs);}
@@ -589,39 +520,17 @@ input.search::placeholder {color: var(--muted);}
   .kindpick:has(> select:focus-visible) {outline: 2px solid var(--ink); outline-offset: 2px;}
   .composer > .how {display: none;}
   .composer textarea#prompt {min-height: 54px; max-height: 30vh; overflow: auto; padding: 12px 14px; font-size: 18px;}
-  #pwrap.bits textarea#prompt {min-height: 42px; padding-bottom: 4px;}
-  #pwrap .pattach, .pseed {height: 36px;}
   .pseed input {font-size: 16px;}
-  /* Room is short: the value shows only where it is not the model's own, and while one is being chosen the count gives way. */
-  .pnb:not(.set) > .pnv, .pni {display: none;}
-  .pnc .seg > button {min-height: 36px;}
-  #pwrap:has(.pnorm) > .pcount {visibility: hidden;}
-  #pwrap:has(.pnorm) > .pfoot.pfoot {padding-inline-end: 8px;}
-  .bx {width: 36px; height: 36px;}
-  #pneg {margin-inline-start: 14px;}
   #pneg textarea {max-height: 20vh; overflow: auto;}
-  .pattach[data-b="seed"] {width: 40px; justify-content: center; padding: 0;}
-  .pattach[data-b="seed"] > span {display: none;}
-  .pattach[data-b="seed"] .ic {width: 16px; height: 16px;}
-  #pwrap.lone:not(:has(> .pcount:not([hidden]))) textarea#prompt {min-height: 54px; padding-bottom: 12px; padding-inline-end: 58px;}
-  #pwrap.lone:not(:has(> .pcount:not([hidden]))) > .pfoot {position: absolute; inset-inline-end: 0; bottom: 0; padding: 8px;}
   /* The tiles scroll sideways in a row of their own; the line about them stands beside the row while
      it has 160 px there, and under it otherwise, in as many lines as it takes. */
-  .composer .files {column-gap: 10px; row-gap: 8px;}
   /* The row keeps room inside its scroll for the ring of a focused tile and the reach of a finger on a
      tile's cross; the negative margins keep the tiles where they stand. */
-  .composer .ftiles {display: flex; flex: 0 1 auto; min-width: 0; gap: 6px; align-items: center; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+  .composer .ftiles {display: flex; flex: 0 1 auto; min-width: 0; gap: var(--gap); align-items: stretch; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
     padding: 8px 4px 4px; margin: -8px -4px -4px;}
   .composer .ftiles::-webkit-scrollbar {display: none;}
-  .composer .ftiles:has(> .fgroup) {align-items: flex-end; column-gap: 16px;}
-  .composer .files.nofiles .fhint {display: none;}
   .composer .thumb {flex: none; width: 52px; height: 52px;}
-  .composer .addfile {flex: none; min-width: 52px; height: 52px;}
-  .composer .slotor {flex: none; height: 52px;}
-  .composer .fgroup {flex: none;}
   .composer .fgroup > .gt {flex-wrap: nowrap;}
-  .composer .fhint, .composer .fhint.cut {flex: 1 1 160px; padding-inline-start: 0; font-size: 13px;}
-  .composer .fgroup.cont {flex: 1 1 100%;}
   /* As on a wide screen, the button is as tall as the price with who is paid under it, and what the price
      means or why the button waits has the whole width under both. A long name of the button ("Connect
      OpenRouter") takes two lines rather than push into the price. */
@@ -772,10 +681,7 @@ input.search::placeholder {color: var(--muted);}
 /* Clips in the composer: the length on the thumbnail, the part picked, the video a run goes on from. */
 .thumb.clip .tag {font-variant-numeric: tabular-nums;}
 .thumb .noth {width: 100%; height: 100%; display: grid; place-items: center; color: var(--muted);}
-.fhint.cut {flex-basis: 100%; padding-inline-start: 0; color: var(--soft);}
-.fhint .fw {display: block; color: var(--muted);}
 .fgroup.cont .gt {flex-wrap: nowrap;}
-.fgroup.cont .fhint {flex: 1 1 140px; padding-inline-start: 4px; font-size: 13px;}
 
 /* The part of a clip: a viewer, the transport, the timeline with its window. */
 .cutter .body {gap: 10px;}
@@ -1292,15 +1198,8 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 }
 
 /* Voices (docs/design.md, Voice). The count of a text against its limit sits in the prompt's corner. */
-.pcount {position: absolute; inset-inline-end: 10px; bottom: 8px; font: 700 15px/1 var(--display); letter-spacing: .02em; font-variant-numeric: tabular-nums; color: var(--muted); pointer-events: none;}
 .pcount.near {color: var(--soft);}
 .pcount.over {color: var(--ink); background: var(--line); padding: 3px 5px;}
-#pwrap:has(> .pcount:not([hidden])):not(.tools, .bits, .say) textarea#prompt {padding-bottom: 32px;}
-#pwrap.say > .pcount {position: static; order: 1; align-self: flex-end; margin: 4px 16px 6px;}
-@media (min-width: 960px) { #pwrap.say.tools > .pcount {margin: -31px 16px 16px;} }
-/* With the count in the corner, the buttons stand from the other side. */
-#pwrap:has(> .pcount:not([hidden])) > .pfoot {padding-inline-end: 112px;}
-#pwrap:has(> .pcount:not([hidden])) .pbits {margin-inline-start: 0;}
 /* A voice in the form: its name opens the sheet of voices, and beside it stands the plus of a second one, or its cross. */
 .vfield {display: flex; gap: var(--gap); min-width: 0;}
 .vfields {display: grid; gap: var(--gap); min-width: 0;}
@@ -1413,58 +1312,195 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 .li .cover.voice.wait .vwave {opacity: .8;}
 .li .cover.voice .c .ic {color: var(--ink);}
 
-/* The form of a voice (owner, 14 December 2026): two whole blocks, the text, and the model with its voices
-   and settings. Everything set is a line of the block, 46 px high, its name in one column and its value in
-   another, and nothing between the blocks but the one gap. */
-.how.whole {gap: var(--gap); padding-top: 0; --track: var(--line);}
-.whole > [data-k="h-frames"] {margin-bottom: 14px;}
-.whole .mhead {display: flex; gap: 10px; min-height: 50px; padding: 4px 14px;}
-.whole .mhead > .lg {width: 26px; height: 26px; background: none; font-size: 17px;}
-.whole .mhead > .lg > i {width: 100%; height: 100%;}
-.whole .mt {flex: 1; display: flex; align-items: center; gap: 12px;}
-.whole .mname {flex: 0 1 auto; min-width: 0; font-size: 18px; white-space: nowrap; text-overflow: ellipsis;}
+/* The form (owner, 14 December 2026): two whole blocks, the words, and the model with all that is set of it.
+   The second is cells on one grid with only the family's gap between them: the model, its versions and
+   what else it does, then a line 46 px high for each setting, its name in one column and its value in the
+   other. A cell that is pressed lights up whole, to its edges, and its ring is drawn inside them. */
+.how {--track: var(--line); --lab: 134px; gap: var(--gap); padding-top: 0;}
+.how > [data-k="h-frames"] {margin-bottom: 14px;}
+.how > .sec[data-k="h-model"] {gap: var(--gap);}
+.how > [data-k="h-model"] > .lab {min-height: 36px; align-items: center; padding: 0 14px; background: var(--deep);}
+.how :focus-visible {outline-offset: -2px;}
+.how .mcard {gap: var(--gap); background: none;}
+.how .mhead {display: flex; gap: 10px; min-height: 50px; padding: 4px 14px; background: var(--deep);}
+.how .mhead > .lg {width: 26px; height: 26px; background: none; font-size: 17px;}
+.how .mhead > .lg > i {width: 100%; height: 100%;}
+.how .mt {flex: 1; display: flex; align-items: center; gap: 12px;}
+.how .mname {flex: 0 1 auto; min-width: 0; font-size: 18px; white-space: nowrap; text-overflow: ellipsis;}
 /* What the model takes and can do, in words after its name: as many as the line has room for. */
-.whole .caps {flex: 1 1 0; height: 20px; gap: 4px 12px; overflow: hidden;}
-.whole .caps > span {display: contents;}
-.whole .cap, .whole .cap.i {min-width: 0; height: 20px; padding: 0; background: none; color: var(--muted); font-size: 14px; font-weight: 500; line-height: 20px;}
-.whole .mvars {padding: 0 14px 12px;}
-.whole .sets, .whole .secondary {gap: var(--gap);}
-.whole .sets > :not(.sec, .secondary, .word, .morebtn) {margin: 0; padding: 8px 14px; background: var(--deep);}
-.whole .sec.row {display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; column-gap: 12px; min-height: var(--row); padding: 0 14px; background: var(--deep);}
-.whole .sec.row > .lab {flex-wrap: wrap; align-items: center; row-gap: 2px; min-height: 0; padding: 4px 0; color: var(--soft); font-size: 14px; line-height: 1.2;}
-.whole .sec.row > .lab .lt {flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; hyphens: auto;}
-.whole .sec.row > .lab .labr {flex-basis: 100%; margin: 0;}
-.whole .rends {display: none;}
-.whole .rline {gap: 10px; height: var(--row);}
-.whole .rline b {min-width: 44px;}
-.whole .sfield select {padding-inline: 0 26px; background: none;}
-.whole .sfield > .ic {inset-inline-end: 0;}
-.whole .ofield :is(input, textarea) {padding-inline: 0; background: none;}
-.whole .sets .seg > button {min-height: 32px; background: var(--field);}
-.whole .sec.row > .seg {margin: 7px 0;}
-.whole .knob {background: var(--field);}
-.whole .morebtn {justify-self: stretch; height: var(--row); padding: 0 14px; background: var(--deep);}
-.whole .morebtn > .chev {margin-inline-start: auto;}
+.how .caps {flex: 1 1 0; height: 20px; gap: 4px 12px; overflow: hidden;}
+.how .caps > span {display: contents;}
+.how .cap, .how .cap.i {min-width: 0; height: 20px; padding: 0; background: none; color: var(--muted); font-size: 14px; font-weight: 500; line-height: 20px;}
+/* The versions are cells under the model, and what else it does are lines like the settings, the knob at their end. */
+.how .mvars {gap: var(--gap); padding: 0;}
+.how .mvars > .seg > button {min-height: var(--row); background: var(--deep);}
+.how .mnote {padding: 10px 14px; background: var(--deep);}
+.how .swrow {grid-template-columns: 14px minmax(0, 1fr) auto auto; gap: 0 8px; min-height: var(--row); padding: 6px 14px; background: var(--deep);}
+.how .swrow > .ic {width: 14px; height: 14px;}
+.how .swrow > .knob {margin-inline-start: 6px;}
+.how .swrow.gap {outline: 0; cursor: default;}
+.how .knob {background: var(--field);}
+.how .sets, .how .secondary {gap: var(--gap);}
+.how .sets > :not(.sec, .secondary, .word, .morebtn), .how .secondary > :not(.sec) {margin: 0; padding: 10px 14px; background: var(--deep);}
+/* A line under a setting says something of it: the two are one cell. */
+.how .sec + .snote.snote.snote {margin-top: calc(-1 * var(--gap)); padding-top: 4px;}
+.how .sec.row {position: relative; display: grid; grid-template-columns: var(--lab) minmax(0, 1fr); align-items: center; gap: 0 12px; min-height: var(--row); padding-inline-end: 14px; background: var(--deep);}
+.how .sec.row > .lab {display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 2px 8px; min-height: 0; padding: 4px 0; padding-inline-start: 14px; color: var(--soft); font-size: 14px; line-height: 1.2;}
+.how .sec.row > .lab .lt {flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; hyphens: auto;}
+.how .sec.row > .lab .labr {position: relative; z-index: 1; flex-basis: 100%; flex-wrap: wrap; gap: 2px 8px; margin: 0; padding-inline-start: 22px; font-size: 12px;}
+.how .rends {display: none;}
+.how .rline {gap: 10px; height: var(--row);}
+.how .rline b {min-width: 44px;}
+.how .gloop {margin: 0 0 14px; padding-inline-end: 54px;}
+.how .ofield :is(input, textarea) {padding-inline: 0; background: none;}
+/* A list: the whole line is the system's list to press, its value in the value's column. */
+.how .sfield {position: static; height: var(--row);}
+.how .sfield select {position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; padding-inline: calc(var(--lab) + 12px) 40px; background: none; cursor: pointer;}
+.how .sfield > .ic {inset-inline-end: 14px; top: calc(50% - 8px);}
+/* A switch: its word where the values are, the knob at the line's end, and the whole line to press. */
+.how .sec.row > .tog {position: static; justify-self: stretch; display: flex; height: auto; min-height: var(--row); padding: 4px 0; text-align: start;}
+.how .sec.row > .tog > .knob {order: 1; margin-inline-start: auto;}
+.how .tog small {white-space: normal; line-height: 1.3;}
+.how :is(.sec.row > .tog, .vfields:not(.pair) > .vfield > .vchoose, .sec.row > .vfield > .vchoose)::before {content: ""; position: absolute; inset: 0;}
+.how :is(.tog, .vchoose):focus-visible {outline: 0;}
+.how :is(.tog, .vchoose):focus-visible::before {outline: 2px solid var(--ink); outline-offset: -2px;}
+/* Tiles stand in the line as cells of their own, to its edges. */
+.how .sec.row.cells {align-items: stretch; column-gap: var(--gap); padding: 0; background: none;}
+.how .sec.row.cells > .lab {background: var(--deep);}
+.how .cells .seg > button {min-height: var(--row);}
+.how .cells .rt {height: auto; min-height: var(--row);}
+/* A value that waits for another setting is a cell as the rest are, its word quiet. */
+.how :is(.seg > button, .rt).gap {background: var(--deep); outline: 0;}
+/* Named steps stand under their slider. */
+.how .sec.row.stepped {padding-block: 5px 3px;}
 /* The voice's name and the rest of its line are one press, and the plus or the cross ends it. */
-.whole .vchoose {padding: 0;}
-.whole .vfield {margin-inline-end: -14px;}
-.whole .vfield:not(:has(> .vbtn)) > .vchoose {padding-inline-end: 14px;}
-.whole .vfield:has(> .vbtn) > .vchoose {padding-inline-end: 12px;}
-.whole .vbtn {border-inline-start: var(--gap) solid var(--field); width: calc(var(--row) + var(--gap));}
-.whole .vbtn.gap {outline: 0; opacity: .6;}
-.whole .sec.row.pair {grid-template-columns: minmax(0, 1fr); padding: 0;}
-.whole .sec.row.pair > .lab {padding: 0; min-height: 0;}
-.whole .sec.row.pair > .lab > .ic {display: none;}
-.whole .sec.row.pair > .lab:has(> .labr) {padding: 8px 14px 4px;}
-.whole .sec.row.pair > .lab:not(:has(> .labr)) {position: absolute;}
-.vfields.pair {grid-template-columns: repeat(2, minmax(0, 1fr)); background: var(--field);}
-.vfields.pair > .vfield {margin: 0; gap: 0; background: var(--deep);}
-.whole .vfields.pair .vchoose {padding-inline: 14px;}
+.how .vchoose {padding: 0; background: none;}
+.how .vfield:has(> .vbtn) {gap: 12px; margin-inline-end: -14px;}
+.how .vfield:has(> .vbtn) > .vchoose::before {inset-inline-end: calc(var(--row) + var(--gap));}
+.how .vbtn {position: relative; width: calc(var(--row) + var(--gap)); border-inline-start: var(--gap) solid var(--field);}
+.how .vbtn.gap {outline: 0; color: var(--muted);}
+.how .sec.row.pair {grid-template-columns: minmax(0, 1fr); padding: 0; background: none;}
+.how .sec.row.pair > .lab {padding: 0;}
+.how .sec.row.pair > .lab > .ic {display: none;}
+.how .sec.row.pair > .lab:has(> .labr) {margin-bottom: var(--gap); padding: 8px 14px; background: var(--deep);}
+.how .sec.row.pair > .lab:not(:has(> .labr)) {position: absolute;}
+.vfields.pair {grid-template-columns: repeat(2, minmax(0, 1fr));}
+.how .vfields.pair > .vfield {position: relative; gap: 0; margin: 0; background: var(--deep);}
+.how .vfields.pair .vchoose {padding-inline: 14px;}
+.how .vfields.pair .vchoose::before {content: ""; position: absolute; inset: 0;}
 .vfields.pair .vchoose > .ic {display: none;}
-.whole .vfields.pair .vbtn {width: 40px; border: 0; color: var(--muted);}
-.whole .vfields.pair .vbtn .ic {width: 11px; height: 11px;}
-@media (max-width: 359px) { .vfields.pair {grid-template-columns: minmax(0, 1fr);} }
-/* The files' button stands under the words it goes with, on their edge, and says no more than its name. */
-#pwrap.whole > .pfoot {padding-inline-start: 16px;}
-#pwrap.whole .ptools > span {display: none;}
-@media (max-width: 959px) { #pwrap.whole > .pfoot {padding-inline-start: 14px;} }
+.how .vfields.pair .vbtn {width: 42px; color: var(--muted);}
+.how .vfields.pair .vbtn .ic {width: 11px; height: 11px;}
+.how .morebtn {justify-self: stretch; height: var(--row); padding: 0 14px; background: var(--deep); font-size: 14px;}
+.how .morebtn > .chev {margin-inline-start: auto;}
+/* A phone has no width for tiles or named steps beside their name: they stand under it, all the width. */
+@media (max-width: 959px) {
+  .how .sec.row:is(.cells, .stepped) {grid-template-columns: minmax(0, 1fr);}
+  .how .sec.row.cells {row-gap: var(--gap);}
+  .how .sec.row.cells > .lab {min-height: 36px;}
+  .how .sec.row.stepped {padding: 8px 14px 4px;}
+  .how .sec.row.stepped > .lab {padding: 0;}
+  .how .sec.row:is(.cells, .stepped) > .lab :is(.lt, .labr) {flex: 0 1 auto;}
+  .how .sec.row:is(.cells, .stepped) > .lab .labr {margin-inline-start: auto; padding: 0;}
+}
+@media (max-width: 359px) { .how {--lab: 118px;} .vfields.pair {grid-template-columns: minmax(0, 1fr);} }
+@media (hover: hover) {
+  .how :is(.mhead, .morebtn, .vbtn:not(.gap), .swrow:not(:disabled), .seg > button:not(:disabled), .rt):hover,
+  .how .sec.row:has(> .sfield > select:hover, > .tog:not(:disabled):hover, > .vfield > .vchoose:hover, > .vfields:not(.pair) > .vfield > .vchoose:hover),
+  .how .vfields.pair > .vfield:has(> .vchoose:hover) {background-color: var(--lift);}
+  .how .vchoose:hover {background: none;}
+}
+@media (prefers-reduced-motion: no-preference) { .how :is(.sec.row, .swrow, .vbtn, .vfield) {transition: background-color var(--dur-xs);} }
+/* The words' block: the prompt, a line of what goes beside it (what to leave out, how a voice reads), and a
+   row of buttons as cells: files, what to leave out, the seed, how figures are read. The files stand under
+   it as one more row of the same block. */
+#pwrap {position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); cursor: text;}
+#pwrap > :is(#prompt, .pcount) {grid-area: 1 / 1;}
+textarea#prompt {background: var(--deep);}
+textarea#prompt:focus-visible {outline: 2px solid var(--ink); outline-offset: -2px;}
+#pwrap:has(> .pcount:not([hidden])) textarea#prompt {padding-bottom: 30px;}
+.pcount {align-self: end; justify-self: end; margin: 0 14px 10px; font: 700 15px/1 var(--display); letter-spacing: .02em; font-variant-numeric: tabular-nums; color: var(--muted); pointer-events: none;}
+#pneg {display: grid; grid-template-columns: 14px minmax(0, max-content) minmax(0, 1fr); align-items: center; gap: 0 8px; min-height: var(--row); padding-inline-start: 14px; background: var(--deep);}
+#pneg[hidden] {display: none;}
+#pneg > .ic {width: 14px; height: 14px; color: var(--muted);}
+#pneg > .pl {min-width: 96px; color: var(--soft); font-size: 14px; font-weight: 500; line-height: 1.2;}
+#pneg > textarea {display: block; width: 100%; padding: 12px 14px 12px 4px;}
+[dir="rtl"] #pneg > textarea {padding: 12px 4px 12px 14px;}
+#pneg:has(> :nth-child(4)) {grid-template-columns: 14px minmax(0, max-content) minmax(0, 1fr) auto;}
+#pneg:has(> :nth-child(5)) {grid-template-columns: 14px minmax(0, max-content) minmax(0, 1fr) auto auto;}
+#pneg > .bx {width: var(--row); height: 100%; min-height: var(--row); color: var(--muted);}
+#pneg > .ownmark {margin-inline-end: 10px;}
+#pneg:has(textarea:focus-visible), .pseed:has(input:focus-visible) {outline: 2px solid var(--ink); outline-offset: -2px;}
+.pseed:has(input:focus-visible) {box-shadow: inset 0 0 0 4px var(--field);}
+.pfoot {display: none; gap: var(--gap);}
+#pwrap:is(.tools, .bits, .foot) > .pfoot {display: flex;}
+.ptools, .pbits {display: contents;}
+.pattach {flex: 1 1 auto; min-width: 0; height: var(--row); padding: 0 14px; display: flex; align-items: center; gap: 8px; background: var(--deep); font-size: 14px; font-weight: 600; white-space: nowrap;}
+.pattach > span:not(.pnv) {min-width: 0; overflow: hidden; text-overflow: ellipsis;}
+.pattach .ic, .pseed > .ic {flex: none; width: 14px; height: 14px;}
+.pattach .ic {color: var(--muted);}
+.pattach:focus-visible, .pfoot .bx:focus-visible, #pneg > .bx:focus-visible, .pnc :focus-visible {outline-offset: -2px;}
+.pfoot > .pbits > .ownmark {align-self: center; margin-inline: 6px;}
+.pnb.set {background: var(--ink); color: var(--field);}
+.pnb.set .ic {color: var(--field);}
+.pnb.set .pnv {color: inherit; font-weight: 700;}
+.pseed {flex: 1 1 auto; min-width: 0; height: var(--row); gap: 8px; padding-inline-start: 14px; font-size: 14px;}
+.pseed input {flex: 1; min-width: 0; width: 11ch;}
+.pseed .bx {width: 42px; height: 100%;}
+.pseed .bx:focus-visible {outline-color: var(--field);}
+.pnorm {flex: 2 1 auto; display: flex; gap: var(--gap); min-width: 0;}
+.pni {position: relative; z-index: 1; flex: none; width: 42px; display: grid; place-items: center; background: var(--deep); color: var(--muted);}
+.pni .ic {width: 14px; height: 14px;}
+.pnc {flex: 1; display: flex; min-width: 0;}
+.pnc > .seg {flex: 1;}
+.pnc .seg > button {min-height: var(--row); padding: 0 10px; font-size: 14px;}
+/* The files: tiles side by side, and what is said of them fills the rest of the row. */
+.files {position: relative; display: flex; flex-wrap: wrap; gap: var(--gap); margin-top: calc(var(--gap) - 12px);}
+.files.nofiles {display: none;}
+.addfile {position: relative; min-width: 64px; height: 64px; padding: 0 6px; background: var(--deep); font-size: 12px; color: var(--soft); display: grid; place-items: center; align-content: center; gap: 3px; white-space: nowrap;}
+.fhint {flex: 1 1 180px; min-width: 0; min-height: 36px; display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 0 6px; padding: 8px 14px; background: var(--deep); font-size: 14px; color: var(--muted); line-height: 1.35;}
+.fhint.cut {flex-basis: 100%; min-height: var(--row); color: var(--soft);}
+.files :focus-visible {outline-offset: -2px;}
+/* A video's slots are cells: empty, the whole cell is its button; filled, its name stands over the tiles. */
+.fgroup {flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px 14px 12px; background: var(--deep);}
+.fgroup > .gl {font-size: 13px; line-height: 16px; color: var(--muted); white-space: nowrap;}
+.fgroup > .gt {display: flex; flex-wrap: wrap; gap: var(--gap); align-items: center;}
+.fgroup .addfile {background: var(--field);}
+.fgroup .fhint {min-height: 0; padding: 0; padding-inline-start: 12px; background: none; font-size: 13px;}
+.files:has(.fgroup) > .fhint {flex-basis: 100%;}
+.fgroup.slot {flex: 1 1 0; min-width: max-content;}
+.fgroup.slot:has(> .gt > .thumb:nth-of-type(3)) {min-width: 0;}
+.fgroup.empty {position: relative; justify-content: center; min-height: var(--row); padding: 0;}
+.fgroup.empty > .gl {padding-inline: 36px 14px; color: var(--ink); font-size: 14px; font-weight: 600; pointer-events: none; position: relative; z-index: 1; overflow: hidden; text-overflow: ellipsis;}
+.fgroup.empty > .gt {display: contents;}
+.fgroup.empty .addfile {position: absolute; inset: 0; width: 100%; min-width: 0; height: 100%; padding: 0 14px; justify-items: start; background: none;}
+.fgroup.empty .addfile .ic {width: 14px; height: 14px; color: var(--muted);}
+.fgroup.slot.over {outline: 2px solid var(--ink); outline-offset: -2px;}
+.slotor {flex: none; display: grid; place-items: center; min-height: var(--row); padding: 0 12px; background: var(--deep); font-size: 13px; color: var(--muted);}
+@media (min-width: 960px) and (max-height: 880px) { #pwrap:is(.tools, .bits) textarea#prompt {min-height: 58px;} }
+@media (max-width: 959px) {
+  .composer .files {margin-top: -6px;}
+  .composer .addfile {flex: 1 0 auto; min-width: 52px; height: 52px;}
+  .composer .fhint {flex: 1 1 160px; min-height: 32px; padding-block: 6px; font-size: 13px;}
+  .composer .files:not(.nofiles) > .ftiles {flex: 1 1 auto;}
+  .composer .fhint.cut, .composer .fgroup.cont {flex: 1 1 100%;}
+  .composer .fgroup .addfile {flex: none;}
+  .composer .fgroup.empty .addfile {min-width: 0; height: 100%;}
+  .composer .fgroup {flex: 1 0 auto; padding: 8px 12px 10px;}
+  .composer .fgroup.empty {flex: 1 0 auto; padding: 0;}
+  .composer .ftiles:has(> .slot) {flex: 1 1 100%;}
+  .pattach {gap: 6px; padding: 0 12px;}
+  .pseed input {font-size: 16px;}
+  .pnb:not(.set) > .pnv, .pni {display: none;}
+  /* A seed alone, not set, takes no row of a dock: its icon is a cell at the end of the words. */
+  #pwrap.lone:not(.tools) {grid-template-columns: minmax(0, 1fr) var(--row);}
+  #pwrap.lone:not(.tools) > .pfoot {grid-area: 1 / 2;}
+  #pwrap.lone:not(.tools) .pattach {height: auto; justify-content: center; padding: 0;}
+  #pwrap.lone:not(.tools) .pattach > span {display: none;}
+}
+@media (max-width: 359px) { .pattach[data-b="seed"] {flex: none; width: var(--row); padding: 0; justify-content: center;} .pattach[data-b="seed"] > span {display: none;} }
+@media (hover: hover) { :is(.pattach:not(.set), .addfile, #pneg > .bx):hover, .fgroup.empty:hover {background-color: var(--lift);} .fgroup .addfile:hover {background-color: var(--line);} .fgroup.empty .addfile:hover {background: none;} }
+/* The model with its versions, what else it does, and its settings stand a little apart. */
+.how > .sets {margin-top: 6px;}
+.how > .sets + .sets {margin-top: 0;}
+.how .steps.plain .ticks {height: 20px;}

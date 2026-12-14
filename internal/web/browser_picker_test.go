@@ -416,15 +416,15 @@ func TestBrowserPickerPhoneRows(t *testing.T) {
 			noErrors(t, ctx)
 		})
 	}
-	// The composer's card has the same badges, on the line under the name.
+	// The composer's card has the same badges, on the line of the name.
 	t.Run("composer", func(t *testing.T) {
 		ctx := browser(t, ts.URL, 1440, 900, false)
 		got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
 		await chooseFam("FLUX");
 		const name = document.querySelector("#how .mname").getBoundingClientRect(), caps = [...document.querySelectorAll("#how .mhead .cap")].map((b) => b.getBoundingClientRect());
-		return { n: caps.length, lines: new Set(caps.map((r) => Math.round(r.top))).size, under: caps[0].top >= name.bottom, head: document.querySelector("#how .mhead").offsetHeight };`)
-		if got["n"].(float64) < 2 || got["lines"] != float64(1) || got["under"] != true || got["head"].(float64) > 84 {
-			t.Errorf("the composer's badges = %v, want one line of them under the model's name", got)
+		return { n: caps.length, lines: new Set(caps.map((r) => Math.round(r.top))).size, beside: caps[0].left >= name.right && caps[0].top < name.bottom, head: document.querySelector("#how .mhead").offsetHeight };`)
+		if got["n"].(float64) < 2 || got["lines"] != float64(1) || got["beside"] != true || got["head"].(float64) > 52 {
+			t.Errorf("the composer's badges = %v, want one line of them beside the model's name", got)
 		}
 		noErrors(t, ctx)
 	})

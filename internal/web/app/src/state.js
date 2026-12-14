@@ -500,8 +500,10 @@ export const textLen = (s) => [...s].length;
 export const textCap = (P = plan()) => { const l = Math.min(...P.map((it) => limitOf(it.m, it.pay) || Infinity)); return l < Infinity ? l : 0; };
 
 // A model that cannot take what is attached says why, quietly.
+// A voice is told of the files put to it alone: the photos and clips of the other kinds wait there, unseen.
+const seenBy = (m) => { const fs = m.kind === "speech" ? S.files.filter((f) => f.voice) : null; return { n: fs ? fs.filter((f) => f.kind === "image").length : images().length, c: fs ? fs.filter((f) => f.kind === "video").length : clips().length }; };
 export function misfit(m) {
-  const n = images().length, c = clips().length;
+  const { n, c } = seenBy(m);
   if (needsVideo(m) && !c) return t("misfit.needs_clip");
   if (c && !takesVideo(m)) return t("misfit.no_clips");
   if (!n && needsImage(m)) return t("misfit.needs_photo");
@@ -511,7 +513,7 @@ export function misfit(m) {
 }
 // Why a model cannot take what is attached, "" when it can. That it still needs a file is no such reason.
 export function blocked(m) {
-  const n = images().length;
+  const { n } = seenBy(m);
   if (m.kind === "video" ? !refuses(m) : n <= Math.max(...pays(m).map((p) => photoLimit(m, p)))) return "";
   return misfit(m) || t(n ? "misfit.no_photos" : "misfit.no_clips");
 }

@@ -64,19 +64,30 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   without a recording has no dead play button, voices that can be heard and
   voices their maker describes stand first, and AssemblyAI's go by name
   ("Oriol", not `aai-oriol`).
-- **The form of a voice is two whole blocks**, the text, and the model
-  with its voices and settings, each setting a line of the same height with
-  its name and value in columns. Two voices stand side by side. The
-  accent of Voice Changer v2 is a list, not a slider.
+- **The form is two whole blocks**, for an image, a video and a voice
+  alike: the words, and the model with its versions, tools and settings as
+  cells on one grid. Each setting is a line of the same height with its
+  name and value in columns, the whole of a line can be pressed, and it
+  lights up to its edges. What to leave out, the seed, the files and a
+  video's start, end and references are cells of the words' block. The note
+  that repeated what the chosen version is good at is gone, and so is the
+  warning about real people under an attached file: the model's card in
+  the picker still says it, and so does a run the model refused. Two voices
+  stand side by side. The accent of Voice Changer v2 is a list, not a
+  slider.
+- **The format of the file stands by the price**, for a voice and a video
+  alike (MP4 or MOV on Seedance 2.5): on a wide screen it is a small list
+  beside who is paid, by the Create button, and no longer a row of the
+  settings.
+- **A voice model is not refused for the photos of another kind.** With
+  photos attached in Image, the versions of a voice said they take none.
 - **How a voice reads the text stands under the text.** Delivery (tone,
   pace, feeling) is a line of the prompt's own box, always open, on the
   phone too, where it was behind the settings. The voice chosen shows its
   whole name, with what it is like on a line of its own, as slim as every
   other setting. A second voice is added by a plus at the end of the first
   one's line and taken away by a cross, with no row for it before. A voice is heard
-  in the sheet of voices, not in the form. On a wide screen
-  the format of the file is a small list beside who is paid, by the Create
-  button, and no longer a row of the settings. Text normalization
+  in the sheet of voices, not in the form. Text normalization
   (ElevenLabs) is a button at the foot of the text, beside the seed, and
   its choices roll out of it.
 - **The second voice of Fish's models is used.** Where the voice is free

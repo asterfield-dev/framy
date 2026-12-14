@@ -255,9 +255,10 @@ func TestBrowserPriceLine(t *testing.T) {
 	noErrors(t, ctx)
 }
 
-// TestBrowserAddTile checks the tile that adds files on a phone: its word
-// stays inside it in every language, and the empty slots of a video stay
-// squares of a thumbnail's size.
+// TestBrowserAddTile checks what adds files on a phone, with none yet: its
+// word stays inside it in every language, and it and the empty slots of a
+// video are cells as high as a line of the form, on one row, to the edges
+// of the words' block.
 func TestBrowserAddTile(t *testing.T) {
 	ts := fakeAPI(t)
 	for _, lang := range []string{"de", "ru", "en"} {
@@ -265,7 +266,7 @@ func TestBrowserAddTile(t *testing.T) {
 		inLang(t, ctx, lang)
 		got := js[map[string]any](t, ctx, pageHelpers+`
 		const tile = () => {
-		  const b = document.querySelector("#files .addfile:not(.slotadd)"), r = b.getBoundingClientRect(), rg = document.createRange();
+		  const b = document.querySelector("#ptools .pattach"), r = b.getBoundingClientRect(), rg = document.createRange();
 		  rg.selectNodeContents(b);
 		  const w = rg.getBoundingClientRect();
 		  return { inside: w.left >= r.left && w.right <= r.right, w: Math.round(r.width), h: Math.round(r.height), onScreen: r.right <= innerWidth };
@@ -273,10 +274,11 @@ func TestBrowserAddTile(t *testing.T) {
 		const image = tile();
 		document.querySelectorAll("#kind > button")[1].click();
 		await wait(700);
-		const slots = [...document.querySelectorAll("#files .slotadd")].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
-		return { image, slots };`)
+		const slots = [...document.querySelectorAll("#files .slotadd")].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height), b.scrollWidth <= b.clientWidth]; });
+		const edge = document.querySelector("#pwrap").getBoundingClientRect(), ends = [...document.querySelectorAll("#files .fgroup.empty")].map((b) => b.getBoundingClientRect());
+		return { image, slots, whole: Math.abs(Math.min(...ends.map((r) => r.left)) - edge.left) <= 1 && Math.abs(Math.max(...ends.map((r) => r.right)) - edge.right) <= 1 };`)
 		img := got["image"].(map[string]any)
-		if img["inside"] != true || img["onScreen"] != true || img["w"].(float64) < 52 || img["h"] != float64(52) {
+		if img["inside"] != true || img["onScreen"] != true || img["w"].(float64) < 52 || img["h"] != float64(46) {
 			t.Errorf("%s: the add tile: %v", lang, img)
 		}
 		slots := got["slots"].([]any)
@@ -284,9 +286,12 @@ func TestBrowserAddTile(t *testing.T) {
 			t.Errorf("%s: a video shows no slot to add to", lang)
 		}
 		for _, s := range slots {
-			if fmt.Sprint(s) != "[52 52]" {
-				t.Errorf("%s: a slot's add tile is %v, want 52 by 52", lang, s)
+			if at := s.([]any); at[0] != slots[0].([]any)[0] || at[1] != float64(46) || at[2] != true {
+				t.Errorf("%s: the slots' buttons are %v (top, height, whole), want one row 46 high", lang, slots)
 			}
+		}
+		if got["whole"] != true {
+			t.Errorf("%s: the slots do not fill the width of the words' block", lang)
 		}
 		noErrors(t, ctx)
 	}

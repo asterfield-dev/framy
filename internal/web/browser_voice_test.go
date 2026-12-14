@@ -568,7 +568,7 @@ func TestBrowserVoiceWords(t *testing.T) {
 	await toVoice();
 	[...document.querySelectorAll("#pay [role=radio]")].find((b) => b.dataset.v === "fal").click();
 	await wait(600);
-	const chip = () => $q("#pbits .pnb")?.textContent, inside = () => { const a = $q("#pbits").getBoundingClientRect(), b = $q("#pwrap").getBoundingClientRect(); return a.left >= b.left && a.right <= b.right && wide(); };
+	const chip = () => $q("#pbits .pnb")?.textContent, inside = () => { const a = $q("#pbits > *").getBoundingClientRect(), b = $q("#pwrap").getBoundingClientRect(); return a.left >= b.left && a.right <= b.right && wide(); };
 	out.first = [chip(), inside()].join();
 	$q("#pbits .pnb").click(); await wait(700);
 	out.open = [[...document.querySelectorAll("#pbits .pnc > .seg > button")].map((b) => b.textContent).join("/"), $q("#pbits .pnorm [aria-checked=true]").textContent, inside()].join();

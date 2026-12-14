@@ -313,7 +313,7 @@ func keepOnFailure(t *testing.T, ctx context.Context) {
 // TestBrowserNotesInPageLanguage opens the page in Russian over a catalog
 // whose notes came in English, as the server writes them for a request
 // without the person and a browser whose first language framy does not
-// speak: the notes under the models are in the page's language anyway.
+// speak: the notes of the models are in the page's language anyway.
 func TestBrowserNotesInPageLanguage(t *testing.T) {
 	ts := fakeSite(t, nil)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -322,9 +322,9 @@ func TestBrowserNotesInPageLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 	ready(t, ctx)
-	s := js[map[string]any](t, ctx, `return { lang: document.documentElement.lang, note: document.querySelector("#how .mnote.info")?.textContent || "",
+	s := js[map[string]any](t, ctx, `return { lang: document.documentElement.lang,
 		titles: [...document.querySelectorAll('#how [data-seg="var"] [title]')].map((b) => b.title).join(" | ") };`)
-	if s["lang"] != "ru" || s["note"] != "Быстрее и дешевле, чем MAI-Image 2.7, качество близко" || !strings.Contains(s["titles"].(string), "2.7: Точнее, чем 2.7 Flash, для дизайна") {
+	if s["lang"] != "ru" || !strings.Contains(s["titles"].(string), "Быстрее и дешевле, чем MAI-Image 2.7, качество близко") || !strings.Contains(s["titles"].(string), "2.7: Точнее, чем 2.7 Flash, для дизайна") {
 		t.Errorf("notes of a Russian page: %v", s)
 	}
 	noErrors(t, ctx)

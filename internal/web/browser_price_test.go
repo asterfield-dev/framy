@@ -174,12 +174,10 @@ func spoken(t *testing.T, ctx context.Context) []string {
 	var out []string
 	var walk func(*accessibility.Node)
 	walk = func(n *accessibility.Node) {
-		if n.Ignored {
-			return
-		}
 		// Only text is read out as it is; a name on a box without a role
-		// is not read at all.
-		if str(n.Role) == "StaticText" {
+		// is not read at all. A plain box is ignored and what is in it is not;
+		// under aria-hidden everything is.
+		if !n.Ignored && str(n.Role) == "StaticText" {
 			out = append(out, str(n.Name))
 		}
 		for _, c := range n.ChildIDs {
@@ -207,7 +205,7 @@ func TestBrowserPriceSpoken(t *testing.T) {
 			t.Errorf("%s: read %q, want %q first", name, got, want)
 		}
 		for _, s := range got {
-			if len([]rune(s)) == 1 {
+			if len([]rune(strings.TrimSpace(s))) == 1 {
 				t.Errorf("%s: a character read on its own: %q", name, got)
 			}
 		}
@@ -413,9 +411,9 @@ func TestBrowserPriceHint(t *testing.T) {
 
 // TestBrowserRatios checks the row of aspect ratios with a photo attached:
 // "As photo" is a word among figures, its column as wide as the word in the
-// longest languages too, every tile keeps its whole label on one line, and
-// the other columns are as wide as each other, at 1440 px and on a phone of
-// 320 px. The ratios past the common ones open with "+N" and close with
+// longest languages too, every tile keeps its whole label on one line, the
+// other columns are as wide as each other, and the last tile takes what is
+// left of its row, at 1440 px and on a phone of 320 px. The ratios past the common ones open with "+N" and close with
 // "−N", which fit as well.
 func TestBrowserRatios(t *testing.T) {
 	ts := fakeAPI(t)
@@ -442,8 +440,8 @@ func TestBrowserRatios(t *testing.T) {
 			  const cut = tiles.filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1 || [...b.querySelectorAll(".rl")].some((l) => l.scrollWidth > l.clientWidth + 1));
 			  const lines = tiles.map((b) => b.querySelector(".rl")).filter(Boolean).map((l) => Math.round(l.getBoundingClientRect().height));
 			  // The ratios share the room the word leaves: past its column they are all as wide.
-			  const widths = [...new Set(tiles.filter((b) => b.getBoundingClientRect().left > r.left + 1).map((b) => Math.round(b.getBoundingClientRect().width)))];
-			  return { first: tiles[0].textContent, cut: cut.map((b) => b.textContent), lines, widths, out: Math.round(Math.max(0, r.right - rb.parentElement.getBoundingClientRect().right)), more: tiles.find((b) => b.classList.contains("more"))?.textContent || "" };
+			  const widths = [...new Set(tiles.slice(0, -1).filter((b) => b.getBoundingClientRect().left > r.left + 1).map((b) => Math.round(b.getBoundingClientRect().width)))];
+			  return { first: tiles[0].textContent, cut: cut.map((b) => b.textContent), lines, widths, out: Math.round(Math.max(0, r.right - rb.parentElement.getBoundingClientRect().right)), hole: Math.round(r.right - tiles.at(-1).getBoundingClientRect().right), more: tiles.find((b) => b.classList.contains("more"))?.textContent || "" };
 			};
 			const out = { common: look() };
 			// FLUX 3 has more ratios than the common ones.
@@ -469,7 +467,7 @@ func TestBrowserRatios(t *testing.T) {
 			return out;`)
 			for name, v := range got {
 				r := v.(map[string]any)
-				if r["first"] == "" || len(r["cut"].([]any)) > 0 || r["out"].(float64) > 0 {
+				if r["first"] == "" || len(r["cut"].([]any)) > 0 || r["out"].(float64) > 0 || r["hole"].(float64) > 1 {
 					t.Errorf("%s: %v", name, r)
 				}
 				for _, h := range r["lines"].([]any) {
