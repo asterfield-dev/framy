@@ -804,6 +804,9 @@ func TestBrowserAClipToEditRunsTheModelsEdit(t *testing.T) {
 	[...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === "Kling").querySelector(".fhit").click();
 	await until(() => document.querySelector("#picker").hidden);
 	await wait(400);
+	// The row opens on 4.5, which takes no clip; 4.0 beside it does.
+	[...document.querySelectorAll("#how [data-seg=var] > button")].find((b) => b.textContent.includes("4.0")).click();
+	await wait(900);
 	out.plain = offer();
 	const dt = new DataTransfer();
 	dt.items.add(clipFile());
