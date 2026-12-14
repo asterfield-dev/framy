@@ -1,0 +1,5 @@
+{
+  "request": ["items", "batch"],
+  "item": ["offer", "pay", "prompt", "settings", "inputs", "files", "continues", "custom_voice"],
+  "file": ["content_type", "bytes", "width", "height", "seconds", "fps"]
+}
