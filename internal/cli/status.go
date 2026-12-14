@@ -15,7 +15,7 @@ import (
 
 var statusCmd = &Command{
 	Name:    "status",
-	Summary: "Who is signed in, the free runs left and when they free, the keys and what they spent",
+	Summary: "Who is signed in, the keys and what they spent",
 	Usage:   "framy status",
 	Example: "framy status --json",
 	Repeat:  true,
@@ -47,12 +47,9 @@ func (s statusOut) writeText(w io.Writer) {
 		who = "user"
 	}
 	fmt.Fprintf(w, "%s (id %d) on %s\n\n", who, s.UserID, s.Server)
-	fmt.Fprintf(w, "free images  %s\n", meterText(s.FreeImages))
-	fmt.Fprintf(w, "free videos  %s\n", meterText(s.FreeVideos))
 	if len(s.Connections) == 0 {
-		fmt.Fprintln(w, "\nno keys connected; connect one in the settings on the site")
+		fmt.Fprintln(w, "no keys connected; every run goes on your own key, so connect one in the settings on the site")
 	} else {
-		fmt.Fprintln(w)
 		for _, k := range s.Connections {
 			left := "the provider does not say what is left"
 			if k.LeftUSD != nil {
@@ -96,17 +93,6 @@ func connectionExtra(k agentapi.Connection) string {
 		return ""
 	}
 	return " (" + strings.Join(parts, ", ") + ")"
-}
-
-func meterText(m *agentapi.Meter) string {
-	if m == nil {
-		return "not counted on this server"
-	}
-	t := fmt.Sprintf("%d of %d left", m.Left, m.Limit)
-	if m.FreesAt != nil && m.Left < m.Limit {
-		t += ", the next frees at " + utc(*m.FreesAt)
-	}
-	return t
 }
 
 // usd is a dollar amount for a person: cents, or a tenth of a cent below a

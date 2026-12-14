@@ -1,0 +1,33 @@
+# models: google/gemini-3.8-flash-lite-tts google/gemini-3.8-flash-tts google/gemini-3.1-flash-tts-preview google/gemini-2.5-flash-tts google/gemini-2.5-pro-tts
+# source: https://ai.google.dev/gemini-api/docs/speech-generation (13 December 2026)
+# source: https://docs.cloud.google.com/text-to-speech/docs/gemini-tts (13 December 2026)
+Zephyr	Zephyr		female		bright		Bright
+Puck	Puck		male		bright		Upbeat
+Charon	Charon		male		clear		Informative
+Kore	Kore		female		confident		Firm
+Fenrir	Fenrir		male		energetic		Excitable
+Leda	Leda		female	young			Youthful
+Orus	Orus		male		confident		Firm
+Aoede	Aoede		female		relaxed		Breezy
+Callirrhoe	Callirrhoe		female		relaxed		Easy-going
+Autonoe	Autonoe		female		bright		Bright
+Enceladus	Enceladus		male		breathy		Breathy
+Iapetus	Iapetus		male		clear		Clear
+Umbriel	Umbriel		male		relaxed		Easy-going
+Algieba	Algieba		male		soft		Smooth
+Despina	Despina		female		soft		Smooth
+Erinome	Erinome		female		clear		Clear
+Algenib	Algenib		male		raspy		Gravelly
+Rasalgethi	Rasalgethi		male		clear		Informative
+Laomedeia	Laomedeia		female		bright		Upbeat
+Achernar	Achernar		female		soft		Soft
+Alnilam	Alnilam		male		confident		Firm
+Schedar	Schedar		male				Even
+Gacrux	Gacrux		female				Mature
+Pulcherrima	Pulcherrima		female				Forward
+Achird	Achird		male		friendly		Friendly
+Zubenelgenubi	Zubenelgenubi		male		relaxed		Casual
+Vindemiatrix	Vindemiatrix		female		soft		Gentle
+Sadachbia	Sadachbia		male		energetic		Lively
+Sadaltager	Sadaltager		male				Knowledgeable
+Sulafat	Sulafat		female		warm		Warm

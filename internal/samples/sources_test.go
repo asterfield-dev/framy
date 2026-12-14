@@ -36,7 +36,8 @@ func TestTheTablesOfTheMakersAreWhole(t *testing.T) {
 		source, model string
 		count         int
 	}{
-		{"seed-tts", "bytedance-seed/seed-tts-3-0", 512},
+		{"seed-tts", "bytedance-seed/seed-tts-3-0", 1027},
+		{"seed-audio", "bytedance-seed/seed-audio-1-5", 180},
 		{"mistral", "mistralai/voxtral-mini-tts-3-0", 36},
 		{"deepgram", "deepgram/aura-2", 90},
 		{"qwen", "qwen/qwen-audio-3.0-tts-flash", 2},
@@ -118,7 +119,7 @@ func TestElevenLabsReadsPremadeAndSharedVoices(t *testing.T) {
 	r := newRig(t)
 	r.maker.handle("/v1/voices", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, `{"voices":[
-			{"voice_id":"JBFqnCBsd6RMkjVDRZzb","name":"George - Warm, Captivating","description":"Warm\nstoryteller","preview_url":"https://x.test/el/george.mp3"},
+			{"voice_id":"JBFqnCBsd6RMkjVDRZzb","name":"George - Warm, Captivating","description":"Warm\nstoryteller","labels":{"gender":"male","accent":"british","age":"middle_aged","language":"en","use_case":"narrative_story"},"preview_url":"https://x.test/el/george.mp3"},
 			{"voice_id":"NO_PREVIEW","name":"Silent","preview_url":""}
 		]}`)
 	})
@@ -140,7 +141,7 @@ func TestElevenLabsReadsPremadeAndSharedVoices(t *testing.T) {
 		case q.Get("sort") == "usage_character_count_1y":
 			fmt.Fprint(w, `{"voices":[
 				{"voice_id":"longNotice","name":"Long Notice","description":"Licensed","preview_url":"https://x.test/el/long.mp3","featured":false,"notice_period":365},
-				{"voice_id":"comm1","name":"Community Voice","description":"User shared","preview_url":"https://x.test/el/comm1.mp3","featured":false,"notice_period":90},
+				{"voice_id":"comm1","name":"Community Voice","description":"User shared","gender":"female","age":"young","language":"en","locale":"en-GB","descriptive":"sassy","use_case":"social_media","usage_character_count_1y":7,"preview_url":"https://x.test/el/comm1.mp3","featured":false,"notice_period":90},
 				{"voice_id":"feat1","name":"Featured Duplicate","preview_url":"https://x.test/el/dup2.mp3","featured":false},
 				{"voice_id":"noprev","name":"No Preview","preview_url":""}
 			]}`)
@@ -186,12 +187,14 @@ func TestElevenLabsReadsPremadeAndSharedVoices(t *testing.T) {
 	}
 	info := src.Describe("elevenlabs/eleven-v4")
 	for k, want := range map[string]Info{
-		"george":     {Group: Official, Name: "George - Warm, Captivating", Description: "Warm storyteller"},
+		"george": {Group: Official, Name: "George - Warm, Captivating", Description: "Warm storyteller",
+			Facts: Facts{Language: "en-GB", Gender: "male", Age: "adult", Tones: []string{"warm"}, Uses: []string{"narration"}}},
 		"feat1":      {Group: Community, Name: "Featured Voice", Description: "Curated voice."},
 		"longNotice": {Group: Community, Name: "Long Notice", Description: "Licensed"},
-		"comm1":      {Group: Community, Name: "Community Voice", Description: "User shared"},
+		"comm1": {Group: Community, Name: "Community Voice", Description: "User shared",
+			Facts: Facts{Language: "en-GB", Gender: "female", Age: "young", Tones: []string{"playful"}, Uses: []string{"social"}, Popularity: 7}},
 	} {
-		if info[k] != want {
+		if !info[k].equal(want) {
 			t.Errorf("info[%s] = %+v, want %+v", k, info[k], want)
 		}
 	}

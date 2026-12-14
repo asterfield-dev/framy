@@ -341,7 +341,7 @@ type Route struct {
 // FreeVariant is an image or a voice model's ":free" id at OpenRouter: the
 // same model, served by the same upstream, at a price of zero and under
 // OpenRouter's limits on free models, counted per account (docs/design.md,
-// Free tier). An image's is not on the Images API, so it runs through chat
+// Who pays). An image's is not on the Images API, so it runs through chat
 // completions, and it takes one image a request. A model OpenRouter lists
 // only as its free id has a variant on every route and no price
 // (Upstream.FreeOnly).
@@ -521,6 +521,10 @@ type References struct {
 	// VideoClip and AudioClip bound the attached videos and sounds.
 	VideoClip *Clip `json:"video_clip,omitempty" yaml:"video_clip,omitempty"`
 	AudioClip *Clip `json:"audio_clip,omitempty" yaml:"audio_clip,omitempty"`
+	// VideoMB is the size of a clip a provider takes, in the makers'
+	// megabytes, where it is less than VideoClip's: fal.ai sends Nano
+	// Banana a clip inside the request, 15 MB at most.
+	VideoMB map[string]int `json:"video_mb,omitempty" yaml:"video_mb,omitempty"`
 	// FrameRequired: a video model that makes a video only from a start
 	// frame, so a run needs a picture. OpenRouter's frame_images says only
 	// that one is taken.
@@ -644,6 +648,12 @@ type PriceHints struct {
 	// From: the listed rates are the least a run costs, and the provider
 	// sets the rest after it, as Riverflow 2.5 does.
 	From string `json:"from,omitempty" yaml:"from"`
+	// UpTo: the listed rates are read at the most a run takes, and the
+	// provider bills what it took, as Unlimited SVG does.
+	UpTo string `json:"up_to,omitempty" yaml:"up_to"`
+	// Count names the setting that says how many pictures a run makes, for a
+	// model that takes it in place of n: the layers of a split.
+	Count string `json:"count,omitempty" yaml:"count"`
 	// FreeImages: a per-image price starts after this many images, as
 	// OpenRouter's page says of HeyGen ("after first 2") and Hailuo H3
 	// ("first 5 free"); the SKU's name does not say it.
@@ -734,6 +744,20 @@ type Traits struct {
 	// Fast is the model's faster mode: the one whose FastOf names it. Build
 	// fills it.
 	Fast string `json:"fast,omitempty"`
+	// EditOf: the model is the same maker's model run on a clip of the
+	// person's, at its own endpoint and price (Kling 4.0 Video Edit for
+	// Kling 4.0); ExtendOf the same for a clip it goes on from (HappyWan
+	// Extend for HappyWan). The picker shows only that model; the site runs
+	// this one when a clip to edit or extend is attached. Edit and Extend
+	// are the other way round, which Build fills.
+	EditOf   string `json:"edit_of,omitempty"`
+	Edit     string `json:"edit,omitempty"`
+	ExtendOf string `json:"extend_of,omitempty"`
+	Extend   string `json:"extend,omitempty"`
+	// Tool names what a model with no family does to a file of the person's,
+	// such as upscale: it makes nothing of its own, so the picker keeps it in
+	// a group of its own, after the makers.
+	Tool string `json:"tool,omitempty"`
 	// Recommend is where the picker suggests the model first, by situation,
 	// 1 for the first suggestion. Build fills it from the overlay.
 	Recommend map[string]int `json:"recommend,omitempty"`
@@ -837,10 +861,26 @@ type Family struct {
 	// Label is the variant's name inside the family's row: "2.5 Pro".
 	Label string `json:"label" yaml:"label"`
 	// Line and Format split a family whose variants differ in more than
-	// generation and tier, as Recraft's do: line base, utility or styles,
-	// format raster or vector.
+	// generation and tier: Qwen-Audio's line next, the format vector of a
+	// model that writes SVG.
 	Line   string `json:"line,omitempty" yaml:"line"`
 	Format string `json:"format,omitempty" yaml:"format"`
+	// Tool names what a variant does to a file of the person's rather than
+	// make one, such as edit or upscale: the maker's tool joins the row of
+	// its model, after the models, and only a newer tool of the same name
+	// outdates it. vector, utility and styles are Recraft's ways for a model
+	// to draw, which its maker lists as models too: a switch that stays on
+	// from one version to the next. A style drawn as SVG is styles with
+	// the format vector, both switches on.
+	Tool string `json:"tool,omitempty" yaml:"tool"`
+	// Of is the one model of the family a tool belongs to, where its maker
+	// says which (Nano Banana 3 Upscale): the site shows it as a switch of
+	// that model. A tool of no version its maker names (LTX 2.5 Upscale, of
+	// Pro or of Fast) has none, and is chosen beside the models.
+	Of string `json:"of,omitempty" yaml:"of"`
+	// Rare: a tool few people need, which the site folds away under "More
+	// tools" of the model's card.
+	Rare bool `json:"rare,omitempty" yaml:"rare"`
 	// Keep says why no newer variant outdates this one: what it does that
 	// they do not, or that it came out after them.
 	Keep string `json:"-" yaml:"keep"`
@@ -848,7 +888,8 @@ type Family struct {
 	// Name is the family's own name, from the overlay's families.
 	Name string `json:"name" yaml:"-"`
 	// Rank is the place in the family's row, 0 first: the newest
-	// generation, then the highest tier.
+	// generation, then the highest tier. An update of one tier (4.1.1) is of
+	// the generation it updates.
 	Rank int `json:"rank" yaml:"-"`
 	// Default: the variant the family opens on.
 	Default bool `json:"default,omitempty" yaml:"-"`
@@ -891,7 +932,6 @@ type Model struct {
 	Maker       string
 	Description string
 	Featured    bool
-	Free        bool
 	Traits      Traits
 	Hidden      string
 	Offers      []Offer

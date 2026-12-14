@@ -4,7 +4,6 @@
   "kind": "video",
   "name": "Veo 3.1",
   "maker": "Google",
-  "note": "Higher quality than 3.1 Fast, up to 4K",
   "price": {
     "kind": "exact",
     "usd": 2.4,
@@ -12,7 +11,21 @@
     "shown": 2.4,
     "label": "$2.40"
   },
-  "free": false,
+  "price_for": "6 s, 720p",
+  "usd_per_second": 0.4,
+  "does": [
+    "create",
+    "animate"
+  ],
+  "weight": "heavy",
+  "family": "Gemini Omni",
+  "variant": "Veo 3.1",
+  "up_to": {
+    "res": "4K",
+    "seconds": 8,
+    "refs": 3
+  },
+  "outdated_by": "google/gemini-omni-1.2-flash",
   "card_version": "0c442885880ace1a",
   "description": "Google's state-of-the-art video generation model, built for maximum visual fidelity in final production cuts.",
   "pay": [

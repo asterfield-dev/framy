@@ -11,9 +11,8 @@
 #
 # .env holds FRAMY_IMAGE, R2_ACCOUNT_ID, TRUSTED_PROXIES, BOT_API_TOKEN (see
 # the Bot API mount below)
-# and OPERATOR_CHAT_ID: the chat that hears a fuse closing the free tier, the
-# bucket passing another 10 GB, the host's disk past 80% and jobs nothing
-# takes; the operator's own id, once they have started the bot. Without it
+# and OPERATOR_CHAT_ID: the chat that hears the bucket passing another 10
+# GB, the host's disk past 80% and jobs nothing takes; the operator's own id, once they have started the bot. Without it
 # those are only in the log, and the start warns. Docker does not restart an
 # unhealthy container, and a framy that is down tells nobody: that is for a
 # watch from outside on https://framy.ws04.cc/healthz (docs/design.md,
@@ -24,10 +23,8 @@
 # the password of framy_core in core's .env; a file, since an environment
 # variable shows in docker inspect), bot-token, kek (a line "1:" and 32
 # random bytes in base64), r2-access-key-id, r2-secret-access-key,
-# openrouter-key, hook-path-secret (head -c 32 /dev/urandom | base64),
-# openrouter-webhook-secret (the signing secret of the OpenRouter workspace
-# openrouter-key belongs to) and, for sign-in on the site,
-# telegram-login-client-id and telegram-login-client-secret: the OpenID
+# hook-path-secret (head -c 32 /dev/urandom | base64) and, for sign-in on the
+# site, telegram-login-client-id and telegram-login-client-secret: the OpenID
 # Connect client of @framyin_bot in BotFather with the redirect URI
 # https://framy.ws04.cc/auth/callback. Without those two the site has no
 # sign-in and the Mini App still works. With R2_INCOMING_BUCKET come
@@ -121,11 +118,9 @@ services:
       R2_INCOMING_BUCKET: ${R2_INCOMING_BUCKET:-}
       R2_INCOMING_ACCESS_KEY_ID_FILE: /run/secrets/r2-incoming-access-key-id
       R2_INCOMING_SECRET_ACCESS_KEY_FILE: /run/secrets/r2-incoming-secret-access-key
-      OPENROUTER_API_KEY_FILE: /run/secrets/openrouter-key
       SITE_URL: https://framy.ws04.cc
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:?TRUSTED_PROXIES must be the address of cloudflared on management}
       HOOK_PATH_SECRET_FILE: /run/secrets/hook-path-secret
-      OPENROUTER_WEBHOOK_SECRET_FILE: /run/secrets/openrouter-webhook-secret
       TELEGRAM_LOGIN_CLIENT_ID_FILE: ${TELEGRAM_LOGIN_CLIENT_ID_FILE:-}
       TELEGRAM_LOGIN_CLIENT_SECRET_FILE: ${TELEGRAM_LOGIN_CLIENT_SECRET_FILE:-}
       OPERATOR_CHAT_ID: ${OPERATOR_CHAT_ID:-}

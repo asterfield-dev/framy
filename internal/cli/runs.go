@@ -4,6 +4,7 @@ package cli
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -221,7 +222,7 @@ func (c cancelOut) writeText(w io.Writer) {
 var jobsCmd = &Command{
 	Name:    "jobs",
 	Summary: "Your recent runs, newest first, from every surface; --running for those not ended",
-	Usage:   "framy jobs [--running | --status <status>] [--limit <n>] [--before <run>]",
+	Usage:   "framy jobs [--running | --status <status>] [--limit <n>] [--before <run>] [--full]",
 	Example: "framy jobs --running",
 	Repeat:  true,
 	Setup: func(fs *flag.FlagSet) Runner {
@@ -229,6 +230,7 @@ var jobsCmd = &Command{
 		status := fs.String("status", "", "only runs of this `status`: queued, running, done, partial, failed, cancelled")
 		limit := fs.Int("limit", defaultJobs, fmt.Sprintf("how many runs, 1 to %d", maxJobs))
 		before := fs.Int64("before", 0, "the runs before this `run`: the before of the last page")
+		full := fs.Bool("full", false, "the runs whole, with their fields, files and jobs, as framy get gives one")
 		return func(ctx context.Context, x *Exec) (any, error) {
 			if *running && *status != "" {
 				return nil, usageError("--running and --status do not go together")
@@ -252,10 +254,13 @@ var jobsCmd = &Command{
 				if err != nil {
 					return nil, err
 				}
-				return jobsOut(page), nil
+				return jobsOut{page, *full}, nil
 			}
 			page, err := runningRuns(ctx, c, *limit, *before)
-			return jobsOut(page), err
+			if err != nil {
+				return nil, err
+			}
+			return jobsOut{page, *full}, nil
 		}
 	},
 }
@@ -322,18 +327,43 @@ func runningRuns(ctx context.Context, c *client.Client, limit int, before int64)
 	return out, nil
 }
 
-// jobsOut is framy jobs: agentapi.Runs.
-type jobsOut agentapi.Runs
+// jobsOut is framy jobs: agentapi.RunsBrief, or agentapi.Runs with --full.
+type jobsOut struct {
+	agentapi.Runs
+	full bool
+}
+
+func (j jobsOut) MarshalJSON() ([]byte, error) {
+	if j.full {
+		return json.Marshal(j.Runs)
+	}
+	out := agentapi.RunsBrief{Runs: []agentapi.RunBrief{}, Before: j.Before}
+	for _, r := range j.Runs.Runs {
+		b := agentapi.RunBrief{ID: r.ID, Status: r.Status, Kind: r.Request.Kind, Model: r.Request.Model, Prompt: clip(r.Request.Prompt, 80),
+			Results: len(r.Results), CreatedAt: r.CreatedAt}
+		if r.Charge != nil {
+			b.Charge = chargeText(*r.Charge)
+		}
+		if r.Error != nil {
+			b.Error = r.Error.Code
+		}
+		out.Runs = append(out.Runs, b)
+	}
+	return json.Marshal(out)
+}
 
 func (j jobsOut) writeText(w io.Writer) {
-	if len(j.Runs) == 0 {
+	if len(j.Runs.Runs) == 0 {
 		fmt.Fprintln(w, "no runs")
 	}
-	for _, r := range j.Runs {
+	for _, r := range j.Runs.Runs {
 		model := orDefault(r.Request.Model, "a model")
 		line := fmt.Sprintf("%d  %s  %s  %s", r.ID, r.CreatedAt.Local().Format("2006-01-02 15:04"), model, runStateText(r))
 		if r.Charge != nil {
 			line += "  " + chargeText(*r.Charge)
+		}
+		if p := clip(r.Request.Prompt, 60); p != "" {
+			line += "  " + p
 		}
 		fmt.Fprintln(w, line)
 	}

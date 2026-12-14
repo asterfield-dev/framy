@@ -1029,6 +1029,34 @@
   "unit": "seconds",
   "unit_price": 0.05
  },
+ "baidu/unlimited-svg": {
+  "fields": {
+   "image_url": {
+    "type": "string"
+   },
+   "max_tokens": {
+    "max": 30720,
+    "min": 64,
+    "type": "integer"
+   },
+   "seed": {
+    "type": "integer"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   },
+   "temperature": {
+    "max": 2,
+    "min": 0,
+    "type": "number"
+   }
+  },
+  "required": [
+   "image_url"
+  ],
+  "unit": "1000 tokens",
+  "unit_price": 0.1
+ },
  "blackforestlabs/flux-3-max/image-to-video": {
   "fields": {
    "aspect_ratio": {
@@ -2220,6 +2248,44 @@
   "unit": "seconds",
   "unit_price": 0.105
  },
+ "bytedance/seed-audio-1.5/stem-separation": {
+  "fields": {
+   "audio_url": {
+    "type": "string"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "output_format": {
+    "enum": [
+     "wav",
+     "mp3",
+     "pcm",
+     "ogg_opus"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "sample_rate": {
+    "enum": [
+     8000,
+     16000,
+     24000,
+     32000,
+     44100,
+     48000
+    ],
+    "type": "integer"
+   }
+  },
+  "required": [
+   "audio_url"
+  ],
+  "unit": "minutes",
+  "unit_price": 0.05
+ },
  "bytedance/seed-audio-1.5/text-to-audio": {
   "fields": {
    "audio_urls": {
@@ -2326,6 +2392,92 @@
   ],
   "unit": "minutes",
   "unit_price": 0.6
+ },
+ "bytedance/seed-audio-1.5/video-translation": {
+  "fields": {
+   "dialogue_enhancement": {
+    "enum": [
+     "off",
+     "low",
+     "medium",
+     "high"
+    ],
+    "type": "string"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "glossaries": {
+    "type": "array"
+   },
+   "output_format": {
+    "enum": [
+     "wav",
+     "mp3",
+     "pcm",
+     "ogg_opus"
+    ],
+    "type": "string"
+   },
+   "sample_rate": {
+    "enum": [
+     8000,
+     16000,
+     24000,
+     32000,
+     44100,
+     48000
+    ],
+    "type": "integer"
+   },
+   "subtitle_url": {
+    "type": "string"
+   },
+   "target_language": {
+    "enum": [
+     "zh",
+     "en",
+     "ja",
+     "ko",
+     "de",
+     "fr",
+     "pt-BR",
+     "th",
+     "id",
+     "vi",
+     "ms",
+     "fil",
+     "it",
+     "ru",
+     "nl",
+     "pl",
+     "tr",
+     "sv",
+     "es-ES",
+     "es-MX",
+     "ar",
+     "pt-PT",
+     "fi",
+     "da",
+     "no",
+     "cs",
+     "hu",
+     "el",
+     "ro",
+     "hi"
+    ],
+    "type": "string"
+   },
+   "video_url": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "video_url",
+   "target_language"
+  ],
+  "unit": "minutes",
+  "unit_price": 0.9
  },
  "bytedance/seed-tts/v3": {
   "fields": {
@@ -4260,6 +4412,39 @@
   "unit": "seconds",
   "unit_price": 0.42
  },
+ "fal-ai/recast-pro": {
+  "fields": {
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "keep_original_outfit": {
+    "type": "boolean"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "reference_image_urls": {
+    "type": "array"
+   },
+   "resolution": {
+    "enum": [
+     "480p",
+     "720p",
+     "1080p"
+    ],
+    "type": "string"
+   },
+   "video_url": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "video_url",
+   "reference_image_urls"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.12
+ },
  "fal-ai/recraft/v4.1/pro/text-to-image": {
   "fields": {
    "background_color": {
@@ -5633,6 +5818,87 @@
   "unit": "units",
   "unit_price": 1.0
  },
+ "google/nano-banana-3/dense-perception": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "21:9",
+     "16:9",
+     "3:2",
+     "4:3",
+     "5:4",
+     "1:1",
+     "4:5",
+     "3:4",
+     "2:3",
+     "9:16",
+     "4:1",
+     "1:4",
+     "8:1",
+     "1:8"
+    ],
+    "type": "string"
+   },
+   "image_url": {
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K",
+     "8K"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "enum": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6"
+    ],
+    "type": "string"
+   },
+   "seed": {
+    "type": "integer"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   },
+   "target": {
+    "type": "string"
+   },
+   "task": {
+    "enum": [
+     "instance_segmentation",
+     "metric_depth",
+     "surface_normals"
+    ],
+    "type": "string"
+   },
+   "thinking_level": {
+    "enum": [
+     "minimal",
+     "medium",
+     "high"
+    ],
+    "type": "string"
+   }
+  },
+  "required": [
+   "image_url",
+   "task"
+  ],
+  "unit": "units",
+  "unit_price": 1.0
+ },
  "google/nano-banana-3/edit": {
   "fields": {
    "aspect_ratio": {
@@ -5740,6 +6006,165 @@
   },
   "required": [
    "prompt"
+  ],
+  "unit": "units",
+  "unit_price": 1.0
+ },
+ "google/nano-banana-3/layer-decomposition": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "21:9",
+     "16:9",
+     "3:2",
+     "4:3",
+     "5:4",
+     "1:1",
+     "4:5",
+     "3:4",
+     "2:3",
+     "9:16",
+     "4:1",
+     "1:4",
+     "8:1",
+     "1:8"
+    ],
+    "type": "string"
+   },
+   "image_url": {
+    "type": "string"
+   },
+   "layers": {
+    "type": "array"
+   },
+   "num_layers": {
+    "max": 6,
+    "min": 3,
+    "type": "integer"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K",
+     "8K"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "enum": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6"
+    ],
+    "type": "string"
+   },
+   "seed": {
+    "type": "integer"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   },
+   "thinking_level": {
+    "enum": [
+     "minimal",
+     "medium",
+     "high"
+    ],
+    "type": "string"
+   }
+  },
+  "required": [
+   "image_url"
+  ],
+  "unit": "units",
+  "unit_price": 1.0
+ },
+ "google/nano-banana-3/segment": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "21:9",
+     "16:9",
+     "3:2",
+     "4:3",
+     "5:4",
+     "1:1",
+     "4:5",
+     "3:4",
+     "2:3",
+     "9:16",
+     "4:1",
+     "1:4",
+     "8:1",
+     "1:8"
+    ],
+    "type": "string"
+   },
+   "image_url": {
+    "type": "string"
+   },
+   "marked_image_url": {
+    "type": "string"
+   },
+   "objects": {
+    "type": "array"
+   },
+   "placement": {
+    "enum": [
+     "original",
+     "centered"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "1K",
+     "2K",
+     "4K",
+     "8K"
+    ],
+    "type": "string"
+   },
+   "safety_tolerance": {
+    "enum": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6"
+    ],
+    "type": "string"
+   },
+   "seed": {
+    "type": "integer"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   },
+   "thinking_level": {
+    "enum": [
+     "minimal",
+     "medium",
+     "high"
+    ],
+    "type": "string"
+   }
+  },
+  "required": [
+   "image_url"
   ],
   "unit": "units",
   "unit_price": 1.0
@@ -6480,6 +6905,76 @@
   "unit": "units",
   "unit_price": 0.0003
  },
+ "kling/v4.5-preview/image-to-video": {
+  "fields": {
+   "duration": {
+    "max": 45,
+    "min": 3,
+    "type": "integer"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "end_image_url": {
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "480p",
+     "1080p"
+    ],
+    "type": "string"
+   },
+   "start_image_url": {
+    "type": "string"
+   }
+  },
+  "required": [],
+  "unit": "seconds",
+  "unit_price": 0.049
+ },
+ "kling/v4.5-preview/text-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "16:9",
+     "9:16",
+     "1:1",
+     "4:3",
+     "3:4",
+     "21:9"
+    ],
+    "type": "string"
+   },
+   "duration": {
+    "max": 45,
+    "min": 3,
+    "type": "integer"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "480p",
+     "1080p"
+    ],
+    "type": "string"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.049
+ },
  "kling/v4/flash/image-to-video": {
   "fields": {
    "duration": {
@@ -7052,6 +7547,21 @@
   ],
   "unit": "megapixels",
   "unit_price": 0.025
+ },
+ "lightricks/ltx-2.5/compositing": {
+  "fields": {
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "video_url": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "video_url"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.2
  },
  "lightricks/ltx-2.5/image-to-video/fast": {
   "fields": {

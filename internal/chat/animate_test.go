@@ -10,9 +10,7 @@ import (
 
 	"github.com/asterfield-dev/tg"
 
-	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/storage"
@@ -51,7 +49,6 @@ func (h *harness) animate(id, from int64, chat tg.Chat, qid string) error {
 func animateHarness(t *testing.T) (*harness, int64, int64) {
 	t.Helper()
 	h := newHarness(t)
-	withHeyGen(h)
 	id := h.generating(t)
 	return h, id, h.delivered(t, id, picture)
 }
@@ -67,8 +64,8 @@ func TestAnimateMakesAVideoOfTheImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	job := h.store.jobs[2]
-	want := map[string]any{"duration": 5, "resolution": "768p", "frame_images": []string{"first_frame"}}
-	if job == nil || !job.n.Free || job.n.Offer.ID != free.VideoHeyGen.Offer || !reflect.DeepEqual(job.n.Settings, want) ||
+	want := map[string]any{"duration": 5.0, "resolution": "768p", "frame_images": []string{"first_frame"}}
+	if job == nil || job.n.Offer.ID != heygenOffer || !reflect.DeepEqual(job.n.Settings, want) ||
 		!reflect.DeepEqual(job.n.Inputs, []int64{picture.ID}) || job.n.Prompt != "a fox" || job.n.DedupeKey != "tg:cb:cq-1" ||
 		job.n.Estimate == nil || job.n.Estimate.USD <= 0 {
 		t.Fatalf("job = %+v", job)
@@ -82,7 +79,7 @@ func TestAnimateMakesAVideoOfTheImage(t *testing.T) {
 		t.Fatalf("keyboard = %v", got)
 	}
 	p := h.renderer.previews[len(h.renderer.previews)-1]
-	if p.Model != "HeyGen Video" || !p.Free || !reflect.DeepEqual(p.Chips, []string{"0:05", "768p"}) {
+	if p.Model != "HeyGen Video" || p.Label != i18n.T("en", "card.key", "provider", "OpenRouter") || !reflect.DeepEqual(p.Chips, []string{"0:05", "768p"}) {
 		t.Fatalf("card = %+v", p)
 	}
 	if paths := h.renderer.albums[len(h.renderer.albums)-1]; len(paths) != 1 || filepath.Base(paths[0]) != "in-0" {
@@ -171,7 +168,6 @@ func TestAnimateFromAnotherMessageMakesNothing(t *testing.T) {
 // In a DM the preview is an ordinary reply to the image.
 func TestAnimateInADirectChat(t *testing.T) {
 	h := newHarness(t)
-	withHeyGen(h)
 	dm := tg.Chat{ID: 7, Type: "private"}
 	m := command("/img a fox")
 	m.Chat = dm
@@ -196,29 +192,16 @@ func TestAnimateInADirectChat(t *testing.T) {
 	}
 }
 
-func TestPastTheFreeVideoAnimateNeedsAKey(t *testing.T) {
-	limit := &free.LimitError{Kind: catalog.Video, Limit: 1, FreesAt: clock.Add(3 * time.Hour)}
+// Without a key that runs a video model, Animate says to connect one.
+func TestAnimateWithoutAKeyForAVideoSaysSo(t *testing.T) {
 	h, id, _ := animateHarness(t)
-	h.queue.refuse = limit
+	h.flow.cfg.Keys = fakeKeys{}
 	if err := h.animate(id, 7, group, "cq-1"); err != nil {
 		t.Fatal(err)
 	}
-	want := "alert:" + i18n.T("en", "edit.limit", "limit", "1", "wait", "3 h 0 min")
+	want := "alert:" + i18n.T("en", "run.key_first")
 	if len(h.tg.answers) != 1 || h.tg.answers[0] != want || len(h.store.jobs) != 1 || len(h.tg.calls) != 0 {
 		t.Fatalf("answers %v, jobs %d, calls %+v", h.tg.answers, len(h.store.jobs), h.tg.calls)
-	}
-
-	h, id, _ = animateHarness(t)
-	withKey(h)
-	h.queue.refuse = limit
-	if err := h.animate(id, 7, group, "cq-1"); err != nil {
-		t.Fatal(err)
-	}
-	if job := h.store.jobs[2]; job == nil || job.n.Free || job.n.Offer.ID != free.VideoHeyGen.Offer {
-		t.Fatalf("job = %+v", job)
-	}
-	if p := h.renderer.previews[len(h.renderer.previews)-1]; p.Free || p.Label != i18n.T("en", "card.key", "provider", "OpenRouter") {
-		t.Fatalf("card = %+v", p)
 	}
 }
 
@@ -226,7 +209,6 @@ func TestPastTheFreeVideoAnimateNeedsAKey(t *testing.T) {
 // nothing.
 func TestAVideoResultIsNotAnimated(t *testing.T) {
 	h := videoHarness(t)
-	withHeyGen(h)
 	id := h.generatingVideo(t)
 	h.delivered(t, id, storage.Asset{ID: 60, UserID: 7, Kind: "result", ContentType: "video/mp4", Width: 1280, Height: 720, Seconds: 4.2, Bytes: 2 << 20})
 	if err := h.animate(id, 7, group, "cq-1"); err != nil {

@@ -32,13 +32,6 @@ func normModels(m *agentapi.Models) {
 	}
 }
 
-func normPicks(p *agentapi.Picks) {
-	p.Picks = list(p.Picks)
-	for i := range p.Picks {
-		normSummary(&p.Picks[i].ModelSummary)
-	}
-}
-
 func normCard(c *agentapi.Card) {
 	c.Pay = list(c.Pay)
 	c.Inputs = list(c.Inputs)

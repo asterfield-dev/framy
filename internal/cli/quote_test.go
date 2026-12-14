@@ -110,9 +110,16 @@ func TestQuote(t *testing.T) {
 	if h.lastQuote(t).Pay != "openai" {
 		t.Errorf("pay %q", h.lastQuote(t).Pay)
 	}
-	h.run("quote", "a fox", "--model", "gpt-image-2.6-flare", "--pay", "Free").data(t, &q)
-	if h.lastQuote(t).Pay != "free" {
+	h.run("quote", "a fox", "--model", "gpt-image-2.6-flare", "--pay", "OpenRouter").data(t, &q)
+	if h.lastQuote(t).Pay != "openrouter" {
 		t.Errorf("pay %q", h.lastQuote(t).Pay)
+	}
+	// --pay free named the free allowance framy had until 10 December
+	// 2026: it is free_gone, and nothing is quoted.
+	n := len(h.f.cat.quotes)
+	e := h.run("quote", "a fox", "--model", "gpt-image-2.6-flare", "--pay", "free").failed(t, agentapi.ExitMoney, agentapi.ErrFreeGone)
+	if e["field"] != "pay" || e["hint"] != "framy status" || len(h.f.cat.quotes) != n {
+		t.Errorf("error %v", e)
 	}
 }
 
@@ -274,7 +281,7 @@ func TestRunFlagsGrammar(t *testing.T) {
 		{[]string{"--continue", "x"}, "continue", "such as 812-2"},
 		{[]string{"--continue", "812-0"}, "continue", "such as 812-2"},
 		{[]string{"--continue", "-2"}, "continue", "such as 812-2"},
-		{[]string{"--pay", "paypal"}, "pay", "auto, free, openrouter, openai, gemini, xai, alibaba, elevenlabs or fal"},
+		{[]string{"--pay", "paypal"}, "pay", "auto, openrouter, openai, gemini, xai, alibaba, elevenlabs or fal"},
 		{[]string{"more", "words"}, "", "the prompt is one argument"},
 	} {
 		e := q(tc.args...).failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
@@ -299,7 +306,7 @@ func TestRunFlagsGrammar(t *testing.T) {
 		t.Errorf("allowed %v", e)
 	}
 	e = q("--pay", "paypal").failed(t, agentapi.ExitUsage, agentapi.ErrUsage)
-	if allowed, _ := e["allowed"].([]any); len(allowed) != 9 {
+	if allowed, _ := e["allowed"].([]any); len(allowed) != 8 {
 		t.Errorf("allowed %v", e)
 	}
 

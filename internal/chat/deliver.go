@@ -733,7 +733,8 @@ func reason(run db.ChatRun) string {
 	switch cls := jobs.Class(run.ErrorClass); {
 	case cls == jobs.Money || cls == jobs.Key:
 		if run.Free {
-			// framy's own key, not the person's.
+			// The free allowance framy had ran on framy's own key, not
+			// the person's.
 			return "run.failed"
 		}
 		if cls == jobs.Money {

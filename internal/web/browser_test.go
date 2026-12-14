@@ -125,7 +125,7 @@ func fakeQuote(w http.ResponseWriter, r *http.Request) {
 		Total    *estimate `json:"total,omitempty"`
 	}{Currency: "USD"}
 	// For a batch, the items with the same offer, payer and settings go as
-	// one job, as the server sends them, and the total is of the paid ones.
+	// one job, as the server sends them, and the total is of them all.
 	group, sum := map[string]int{}, 0.0
 	for i, it := range in.Items {
 		h := fnv.New32a()
@@ -145,10 +145,8 @@ func fakeQuote(w http.ResponseWriter, r *http.Request) {
 			group[key] = len(out.Jobs)
 			out.Jobs = append(out.Jobs, []int{i})
 		}
-		if it.Pay != "free" {
-			sum += usd
-			out.Total = &estimate{Kind: "about", USD: sum, MaxUSD: sum, Currency: "USD", Label: fmt.Sprintf("$%.3f", sum)}
-		}
+		sum += usd
+		out.Total = &estimate{Kind: "about", USD: sum, MaxUSD: sum, Currency: "USD", Label: fmt.Sprintf("$%.3f", sum)}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
@@ -315,7 +313,7 @@ func keepOnFailure(t *testing.T, ctx context.Context) {
 // TestBrowserNotesInPageLanguage opens the page in Russian over a catalog
 // whose notes came in English, as the server writes them for a request
 // without the person and a browser whose first language framy does not
-// speak: the notes under the models are in the page's language anyway.
+// speak: the notes of the models are in the page's language anyway.
 func TestBrowserNotesInPageLanguage(t *testing.T) {
 	ts := fakeSite(t, nil)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -324,9 +322,9 @@ func TestBrowserNotesInPageLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 	ready(t, ctx)
-	s := js[map[string]any](t, ctx, `return { lang: document.documentElement.lang, note: document.querySelector("#how .mnote.info")?.textContent || "",
+	s := js[map[string]any](t, ctx, `return { lang: document.documentElement.lang,
 		titles: [...document.querySelectorAll('#how [data-seg="var"] [title]')].map((b) => b.title).join(" | ") };`)
-	if s["lang"] != "ru" || s["note"] != "Быстрее и дешевле, чем MAI-Image 2.7, качество близко" || !strings.Contains(s["titles"].(string), "2.7: Точнее, чем 2.7 Flash, для дизайна") {
+	if s["lang"] != "ru" || !strings.Contains(s["titles"].(string), "Быстрее и дешевле, чем MAI-Image 2.7, качество близко") || !strings.Contains(s["titles"].(string), "2.7: Точнее, чем 2.7 Flash, для дизайна") {
 		t.Errorf("notes of a Russian page: %v", s)
 	}
 	noErrors(t, ctx)
@@ -425,13 +423,15 @@ func TestBrowserCyrillicForms(t *testing.T) {
 	noErrors(t, ctx)
 }
 
-// ready waits until the app has replaced the skeleton and the prices are in.
+// ready waits until the app has replaced the skeleton and the prices in sight
+// are in: what another provider would take is in its hint, and never comes to
+// a Mini App whose session ended.
 func ready(t *testing.T, ctx context.Context) {
 	t.Helper()
 	c, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	_, err := chromedp.Run(c, chromedp.Poll[bool](`!document.querySelector("#app").hidden && document.querySelector("#skel").hidden &&
-		!!document.querySelector("#go").textContent && !document.querySelector("#composer .q.wait") && /\S/.test(document.querySelector("#pnum").textContent)`,
+		!!document.querySelector("#go").textContent && !document.querySelector("#composer .q.wait:not(.sr *)") && /\S/.test(document.querySelector("#pnum").textContent)`,
 		chromedp.WithPollingInterval(50*time.Millisecond)))
 	if err != nil {
 		t.Fatalf("the app did not come up: %v", err)
@@ -511,8 +511,12 @@ const box = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.wi
 async function steady() {
   const bad = [];
   const groups = [...document.querySelectorAll("#how [data-seg]")].filter(vis);
-  for (const g of groups) {
-    const key = g.dataset.seg, bs = [...g.querySelectorAll(":scope > button")];
+  // A variant's pick draws the block anew, so each group is found again by
+  // its key when its turn comes.
+  for (const key of groups.map((g) => g.dataset.seg)) {
+    const g = document.querySelector("#how [data-seg='" + CSS.escape(key) + "']");
+    if (!vis(g)) continue;
+    const bs = [...g.querySelectorAll(":scope > button")];
     const other = bs.find((b) => b.getAttribute("aria-checked") !== "true" && !b.disabled);
     if (!other) continue;
     const before = bs.map(box);
@@ -544,9 +548,9 @@ func TestBrowserPhone(t *testing.T) {
 		got["chip"] != true || got["how"] != false || got["top"] != true {
 		t.Errorf("phone layout: %v", got)
 	}
-	// Signed out, the line under the price says the allowance whole, its
-	// window too: the button beside it already says to sign in.
-	if got["cap"] != "5 free in any 24 hours" || got["capCut"].(float64) > 0 {
+	// Signed out, the line under the price says whole who pays: the button
+	// beside it already says to sign in.
+	if got["cap"] != "On your own key" || got["capCut"].(float64) > 0 {
 		t.Errorf("the line under the price: %q, cut by %v px", got["cap"], got["capCut"])
 	}
 	// The settings open in a sheet, and choosing there keeps every control in place.
@@ -602,12 +606,12 @@ func TestBrowserDesktop(t *testing.T) {
 	if got["overflow"].(float64) > 0 || got["side"].(float64) < 24 || got["fits"] != true || got["how"] != true || got["chip"] != false || got["font"] != true {
 		t.Errorf("desktop layout: %v", got)
 	}
-	// Nobody signed in and nothing typed: the button signs in at once, and the line under the price says what that gives.
+	// Nobody signed in and nothing typed: the button signs in at once, and the line under the price says who pays.
 	// The language is guessed from the browser, and a guess is not kept.
 	bar := js[map[string]any](t, ctx, `const go = document.querySelector("#go");
 	return { go: go.textContent, on: !go.disabled, cap: document.querySelector("#pcap").textContent, prompt: document.querySelector("#prompt").value,
 	  kept: localStorage.getItem("framy.language") };`)
-	if bar["prompt"] != "" || bar["on"] != true || !strings.HasPrefix(bar["go"].(string), "Sign in to create") || bar["cap"] != "5 free in any 24 hours" || bar["kept"] != nil {
+	if bar["prompt"] != "" || bar["on"] != true || !strings.HasPrefix(bar["go"].(string), "Sign in to create") || bar["cap"] != "On your own key" || bar["kept"] != nil {
 		t.Errorf("signed out, nothing typed: %v", bar)
 	}
 	res := js[map[string]any](t, ctx, pageHelpers+`return await steady();`)
@@ -797,9 +801,10 @@ func TestBrowserSmooth(t *testing.T) {
 	};
 	await wait(2500); // the idle prefetch of the picker's prices
 	window.__long = [];
-	const kind = [...document.querySelectorAll("#kind > button")];
-	await step("video", () => kind[1].click());
-	await step("image", () => kind[0].click());
+	// The kinds are drawn again on every change: each press finds its button afresh.
+	const kind = (i) => document.querySelectorAll("#kind > button")[i];
+	await step("video", () => kind(1).click());
+	await step("image", () => kind(0).click());
 	`+tc.steps+`
 	marks.push(["end", performance.now()]);
 	const run = {};
@@ -919,9 +924,10 @@ func TestBrowserReducedMotionWalk(t *testing.T) {
 	const key = (k) => () => document.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
 	await wait(600);
 	if (__moves.length) seen.load = [...new Set(__moves)];
-	const kind = [...document.querySelectorAll("#kind > button")];
-	await step("video", () => kind[1].click());
-	await step("image", () => kind[0].click());
+	// The kinds are drawn again on every change: each press finds its button afresh.
+	const kind = (i) => document.querySelectorAll("#kind > button")[i];
+	await step("video", () => kind(1).click());
+	await step("image", () => kind(0).click());
 	const v = [...document.querySelectorAll("#how [data-seg=var] > button")].find((b) => b.getAttribute("aria-checked") !== "true");
 	if (v) await step("variant", () => v.click());
 	`+tc.sheets+`

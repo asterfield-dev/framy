@@ -1,15 +1,15 @@
-// The settings: the person's keys, what is left free, the default models,
+// The settings: the person's keys, the default models,
 // the DM, the currency, the language and the account. Each change goes to
 // the server first; the sheet shows what it said.
 import { $, $$, h, ic, keepFocus } from "./dom.js";
-import { t, lang, fmtNum, fmtIn, fmtInSecs, fmtTime, fmtCurrency, fmtDay, fmtAt } from "./i18n.js";
+import { t, lang, fmtNum, fmtInSecs, fmtCurrency, fmtDay, fmtAt } from "./i18n.js";
 import { api } from "./api.js";
 import { S, connection, autoModel, ownDefault, reopenText } from "./state.js";
-import { C, PNAME, provMark, vname } from "./catalog.js";
+import { C, PNAME, provMark, vname, famLogo, lg } from "./catalog.js";
 import { openPicker } from "./picker.js";
-import { clearPrices } from "./price.js";
+import { clearPrices, sumOf } from "./price.js";
 import { openSheet, closeSheets, toast, ask } from "./ui.js";
-import { anim, morph, opt, placeSegs, DUR } from "./motion.js";
+import { anim, morph, DUR } from "./motion.js";
 import { signOut, signOutAll, forget, refreshMe } from "./run.js";
 import { launchGone } from "./errors.js";
 import { keepDraft } from "./draft.js";
@@ -67,7 +67,7 @@ let ACC = null;
 export function mountPrefs() {
   // Back from OpenRouter with the browser's Back button: the page is the one it left.
   addEventListener("pageshow", (e) => { if (e.persisted && KS.openrouter?.going) update(() => { KS.openrouter.going = false; }); });
-  return h("section", { class: "sheet", id: "prefs", hidden: true, "aria-label": t("prefs.title"), role: "dialog", "aria-modal": "true" },
+  return h("section", { class: "sheet wide", id: "prefs", hidden: true, "aria-label": t("prefs.title"), role: "dialog", "aria-modal": "true" },
     h("header", { role: "none" }, h("h3", {}, t("prefs.title")), h("button", { type: "button", class: "x", "data-close": "" }, t("pick.done"))),
     h("div", { class: "body", id: "prefsBody" }));
 }
@@ -85,7 +85,7 @@ export function openPrefs(p) {
   openSheet("#prefs");
   // Keys may have changed in another tab or in the bot: the sheet redraws when the answer is in.
   if (fresh) { refreshMe(); loadSessions(); }
-  if (fresh) $$("#prefsBody > *").slice(0, 8).forEach((el, i) => anim(el, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: DUR.m, delay: 90 + i * 30, fill: "backwards" }));
+  if (fresh) $$("#prefsBody > .ptop, #prefsBody .pcol > *").slice(0, 12).forEach((el, i) => anim(el, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: DUR.m, delay: 90 + i * 20, fill: "backwards" }));
   if (!p) return;
   setTimeout(() => {
     const r = $(`#prefsBody [data-p="${p}"]`);
@@ -104,7 +104,7 @@ function update(fn) {
   if (!body || $("#prefs").hidden) { fn?.(); return; }
   morph(body, () => { fn?.(); renderPrefs(); }, MORPH);
 }
-// The keys or the free counts changed: the rest of the page follows.
+// The keys changed: the rest of the page follows.
 const meChanged = () => window.dispatchEvent(new Event("framy:me"));
 export const prefsOpen = () => !!$("#prefs") && !$("#prefs").hidden;
 
@@ -283,12 +283,15 @@ function keyRows(p) {
     const baseSub = t(c.status === "verified" ? "key.works" : "key.accepted", { last4: c.last4 });
     const sub = k.edit ? t("key.last4", { last4: c.last4 }) : k.err ? warn(keyErr(p, k.err)) : problem ? warn(problem)
       : c.region ? baseSub + " · " + c.region : baseSub;
-    // What framy's runs on the key cost by the provider's bill, since it was saved.
-    const spent = !k.edit && c.spent?.usd > 0 ? h("small", { class: "spent" }, t("key.spent", { all: c.spent.label, month: c.spent_30d?.label || "" })) : null;
-    const plan = !k.edit && planLine(c) ? h("small", { class: "spent", "data-k": "p-plan-" + p }, planLine(c)) : null, more = [spent, plan].filter(Boolean);
-    r = row(more.length ? [sub, ...more] : sub,
+    // What framy's runs on the key cost by the provider's bill, since it was saved: two figures at the end of its line.
+    const spent = c.spent?.usd > 0 ? h("div", { class: "figs", title: t("key.spent", { all: c.spent.label, month: c.spent_30d?.label || "" }) },
+      [["key.fig_month", c.spent_30d?.label || ""], ["key.fig_all", c.spent.label]].map(([n, v]) => h("span", {}, h("b", {}, v), h("small", {}, t(n))))) : null;
+    const plan = !k.edit && planLine(c) ? h("small", { class: "spent", "data-k": "p-plan-" + p }, planLine(c)) : null;
+    r = row(plan ? [sub, plan] : sub,
       bad ? (k.edit ? null : h("button", { type: "button", class: "primary", onclick: () => edit(p) }, t("key.repaste"))) : waitBtn(p, t("key.check"), { onclick: () => recheck(p) }),
-      h("button", { type: "button", disabled: !!k.busy, onclick: () => disconnect(p) }, t("key.disconnect")));
+      h("button", { type: "button", disabled: !!k.busy, onclick: () => disconnect(p) }, t("key.disconnect")), keysLink(p, c));
+    if (spent) r.querySelector(".sinfo").append(spent);
+    r.classList.add("on");
     if (problem || (k.err && !k.edit)) r.classList.add("bad");
   } else if (p === "openrouter") {
     askTicket();
@@ -299,7 +302,7 @@ function keyRows(p) {
   } else {
     // What the key needs to make anything, since the check on save cannot
     // see it: credits at OpenAI, a project with billing at AI Studio.
-    r = row(t("key." + p + "_sub"), k.edit ? null : h("button", { type: "button", class: "primary", onclick: () => edit(p) }, ic("plus"), h("span", {}, t("key.add"))));
+    r = row(t("key." + p + "_sub"), k.edit ? null : h("button", { type: "button", onclick: () => edit(p) }, ic("plus"), h("span", {}, t("key.add"))));
   }
   r.dataset.p = p;
   out.push(r);
@@ -320,26 +323,26 @@ function keyRows(p) {
   }
   if (k.said && !k.edit && !c) out.push(h("p", { class: "note said", "data-k": "ps-" + p }, ic("warn"), h("span", {}, k.said)));
   if (k.revoked && !c) out.push(h("p", { class: "note", "data-k": "pr-" + p }, withLink("key.revoked", { provider: P }, outLink(keysURL(p, c)))));
-  return out;
+  return h("div", { class: "kcell" + (p === "openrouter" || k.edit || k.said || k.revoked ? " whole" : ""), "data-k": "kc-" + p }, out);
+}
+// Where the provider lists its keys and what was paid on them: the host, opened outside.
+function keysLink(p, c) {
+  const a = outLink(keysURL(p, c));
+  a.className = "klink";
+  a.replaceChildren(h("span", {}, new URL(a.href).host.replace(/^(www|platform|console|modelstudio\.console|bailian\.console)\./, "")), ic("out"));
+  return a;
 }
 
-// A row of the settings: its mark, its title and line, and its buttons, which a narrow sheet puts under
-// the text in every row, the same place each time. A switch stays at the end of its row.
+// A row of the settings is cells (owner, 14 December 2026): its mark with its title and line in one, and each
+// of its buttons in one of its own.
 function sheetRow(k, mark, title, sub, ...btns) {
   const bs = btns.filter(Boolean);
-  return h("div", { class: "srow" + (bs.some((b) => !b.classList.contains("tog")) ? " btns" : ""), "data-k": "p-" + k },
-    mark, h("div", { class: "l" }, h("b", {}, title), h("span", {}, sub)), ...bs);
+  return h("div", { class: "srow", "data-k": "p-" + k },
+    h("div", { class: "sinfo" }, mark, h("div", { class: "l" }, h("b", {}, title), sub ? h("span", {}, sub) : null)), bs.length ? h("div", { class: "sacts" }, bs) : null);
 }
-
-/* What is left free. */
-function freeRow(kind) {
-  const m = S.me?.free?.[kind === "video" ? "videos" : "images"];
-  if (!m) return null;
-  let sub = t(m.window_seconds >= 604800 ? "prefs.left_week" : "prefs.left_day", { left: m.left, limit: m.limit });
-  if (S.closed[kind] > Date.now()) sub += " · " + t("prefs.closed_until", { time: fmtTime(S.closed[kind]) });
-  else if (!m.left && m.frees_at) sub += " · " + t("prefs.next", { when: fmtIn(Date.parse(m.frees_at)) });
-  return sheetRow("free-" + kind, ic(kind), t(kind === "video" ? "prefs.free_videos" : "prefs.free_images"), sub);
-}
+// A list of the system's, its value in the cell and the arrow at its end.
+const listOf = (label, options, cur, pick, o = {}) => h("div", { class: "psel" }, h("select", { "aria-label": label, disabled: !!o.off, onchange: (e) => pick(e.target.value) },
+  options.map(([v, text, lg]) => h("option", { value: v, selected: v === cur, lang: lg || null }, text))), ic("chevd"));
 
 /* The models the composer opens on, and the DM: PATCH /api/me. */
 // The settings open with a read of the account, which may answer after a
@@ -353,7 +356,8 @@ function defRow(kind) {
   const own = ownDefault(kind), m = C.byId[own || autoModel(kind)];
   if (!m) return null;
   const choose = () => openPicker({ kind, cur: m.id, pick: (id) => setDefault(kind, id), back: () => (S.signed ? openPrefs() : closeSheets(true)) });
-  return sheetRow("def-" + kind, ic(kind), t(kind === "video" ? "prefs.def_video" : "prefs.def_image"), own ? vname(m) : t("prefs.def_auto", { name: vname(m) }),
+  const f = C.famOf[m.id];
+  return sheetRow("def-" + kind, f ? lg(famLogo(f), f.maker) : ic(kind), t(kind === "video" ? "prefs.def_video" : "prefs.def_image"), own ? vname(m) : t("prefs.def_auto", { name: vname(m) }),
     S.me.default_models?.[kind] ? h("button", { type: "button", onclick: () => setDefault(kind, "") }, t("prefs.def_reset")) : null,
     h("button", { type: "button", onclick: choose }, t("prefs.def_change")));
 }
@@ -567,39 +571,37 @@ function drawPrefs() {
   const st = S.me.storage;
   // Automatic until the person picks one in framy, whatever the other bots of the family hold.
   const lang0 = S.me.language_chosen ? S.me.language || lang : "";
-  const sel = h("select", { class: "pick", "aria-label": t("prefs.lang_row"), disabled: S.busy, onchange: (e) => setLanguage(e.target.value) },
-    [["", t("prefs.lang_auto")], ...LANGS].map(([c, n]) => h("option", { value: c, selected: c === lang0, lang: c || null }, n)));
   const accSub = ACC === "busy" ? t("prefs.deleting") : ACC === "fail" ? warn(t("prefs.delete_failed")) : t("prefs.delete_sub");
-  const free = [freeRow("image"), freeRow("video")].filter(Boolean);
   const defs = [defRow("image"), defRow("video")].filter(Boolean);
-  // replaceChildren, unlike h, would write a null as the text "null".
-  body.replaceChildren(...[
-    h("div", { class: "group", "data-k": "g-keys" }, t("prefs.keys")),
-    ...PROVIDERS.flatMap(keyRows),
-    h("p", { class: "note", "data-k": "n-keys" }, t("prefs.keys_note")),
-    free.length ? h("div", { class: "group", "data-k": "g-free" }, t("prefs.free")) : null, ...free,
-    defs.length ? h("div", { class: "group", "data-k": "g-def" }, t("prefs.models")) : null, ...defs,
-    defs.length ? h("p", { class: "note", "data-k": "n-def" }, t("prefs.models_note")) : null,
-    h("div", { class: "group", "data-k": "g-tg" }, t("prefs.telegram")),
-    deliverRow(),
-    h("div", { class: "group", "data-k": "g-cur" }, t("prefs.currency")),
-    h("div", { class: "seg wrapping cur", role: "radiogroup", "aria-label": t("prefs.currency"), "data-seg": "cur", "data-dur": DUR.m, "data-k": "s-cur" },
-      opt({ key: "cur", v: "auto", on: !S.me.currency_chosen, pick: () => setCurrency("") }, t("val.auto"), h("small", {}, S.me.currency_auto || "")),
-      CURRENCIES.map((c) => opt({ key: "cur", v: c, on: !!S.me.currency_chosen && S.me.currency === c, pick: () => setCurrency(c) }, c, h("small", {}, fmtCurrency(c))))),
-    h("p", { class: "note", "data-k": "n-cur" }, t("prefs.currency_note")),
-    h("div", { class: "group", "data-k": "g-lang" }, t("prefs.language")),
-    sheetRow("lang", ic("info"), t("prefs.lang_row"), t("prefs.lang_sub"), sel),
-    h("div", { class: "group", "data-k": "g-dev" }, t("prefs.devices")),
-    ...sessionRows(),
-    h("div", { class: "group", "data-k": "g-acc" }, t("prefs.account")),
-    // Where Give to your agent stands when the header has no room for its button (fitTop in main.js).
-    sheetRow("agent", ic("agent"), t("agent.button"), "",
-      h("button", { type: "button", "aria-label": t("agent.button"), "aria-haspopup": "dialog", onclick: () => openAgent(() => openPrefs()) }, ic("chev"))),
-    st ? sheetRow("store", ic("stack"), t("prefs.stored", { n: fmtNum(st.files) }), t("prefs.stored_sub", { size: size(st.bytes) })) : null,
-    whoRow(),
-    sheetRow("del", ic("trash"), t("prefs.delete"), accSub,
-      h("button", { type: "button", class: "danger", disabled: ACC === "busy", onclick: deleteAccount }, ic("trash"),
-        h("span", {}, t(ACC === "busy" ? "prefs.deleting_btn" : ACC === "fail" ? "prefs.delete_again" : "prefs.delete_btn"))))].filter(Boolean));
-  placeSegs($("#prefs"));
+  const own = PROVIDERS.filter((p) => connection(p)), rest = PROVIDERS.filter((p) => !connection(p));
+  const month = own.map((p) => connection(p).spent_30d).filter((x) => x?.usd > 0);
+  const group = (k, text, ...more) => h("div", { class: "group", "data-k": k }, h("h4", {}, text), more);
+  const cur = S.me.currency_chosen ? S.me.currency : "";
+  body.replaceChildren(
+    h("div", { class: "ptop" }, whoRow(), st ? sheetRow("store", ic("stack"), t("prefs.stored", { n: fmtNum(st.files) }), t("prefs.stored_sub", { size: size(st.bytes) })) : null),
+    h("div", { class: "pcols" },
+      h("div", { class: "pcol" },
+        group("g-keys", t("prefs.keys"), month.length ? h("span", { class: "gsum" }, t("prefs.keys_sum"), h("b", {}, sumOf(month.map((x) => ({ ...x, kind: "exact" }))).label)) : null),
+        own.map(keyRows),
+        own.length && rest.length ? group("g-more", t("prefs.keys_more")) : null,
+        rest.length ? h("div", { class: "kadds" }, rest.map(keyRows)) : null,
+        h("p", { class: "note", "data-k": "n-keys" }, t("prefs.keys_note"))),
+      h("div", { class: "pcol" },
+        defs.length ? [group("g-def", t("prefs.models")), defs, h("p", { class: "note", "data-k": "n-def" }, t("prefs.models_note"))] : null,
+        group("g-gen", t("prefs.general")),
+        deliverRow(),
+        sheetRow("lang", ic("globe"), t("prefs.lang_row"), t("prefs.lang_sub"), listOf(t("prefs.lang_row"), [["", t("prefs.lang_auto")], ...LANGS.map(([c, n]) => [c, n, c])], lang0, setLanguage, { off: S.busy })),
+        sheetRow("cur", ic("coin"), t("prefs.currency"), "",
+          listOf(t("prefs.currency"), [["", t("val.auto") + (S.me.currency_auto ? " · " + S.me.currency_auto : "")], ...CURRENCIES.map((c) => [c, c + " · " + fmtCurrency(c)])], cur, setCurrency)),
+        h("p", { class: "note", "data-k": "n-cur" }, t("prefs.currency_note")),
+        group("g-dev", t("prefs.devices")),
+        sessionRows(),
+        group("g-acc", t("prefs.account")),
+        // Where Give to your agent stands when the header has no room for its button (fitTop in main.js).
+        sheetRow("agent", ic("agent"), t("agent.button"), "",
+          h("button", { type: "button", "aria-label": t("agent.button"), "aria-haspopup": "dialog", onclick: () => openAgent(() => openPrefs()) }, ic("chev"))),
+        sheetRow("del", ic("trash"), t("prefs.delete"), accSub,
+          h("button", { type: "button", class: "danger", disabled: ACC === "busy", onclick: deleteAccount }, ic("trash"),
+            h("span", {}, t(ACC === "busy" ? "prefs.deleting_btn" : ACC === "fail" ? "prefs.delete_again" : "prefs.delete_btn")))))));
   if (typing) $(`#prefsBody [data-k="${typing}"] input`)?.focus({ preventScroll: true });
 }

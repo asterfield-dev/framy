@@ -8,9 +8,7 @@ import (
 
 	"github.com/asterfield-dev/tg"
 
-	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/jobs"
 )
@@ -35,14 +33,14 @@ func TestARefusalLeadsToTheKey(t *testing.T) {
 	} {
 		h := newHarness(t)
 		h.flow.cfg.AppURL, h.flow.cfg.Username = tc.app, tc.bot
-		h.queue.refuse = &free.ClosedError{}
+		h.flow.cfg.Keys = fakeKeys{}
 		m := command("/img a fox")
 		m.Chat = tc.chat
 		if err := h.command(m, CommandImage, "a fox"); err != nil {
 			t.Fatal(err)
 		}
 		got := h.tg.methods("sendMessage")
-		if len(got) != 1 || got[0].text != closedText("en", catalog.Image) {
+		if len(got) != 1 || got[0].text != i18n.T("en", "run.key_first") {
 			t.Errorf("%s: answer %+v", tc.name, got)
 			continue
 		}
@@ -62,7 +60,7 @@ func TestARefusalLeadsToTheKey(t *testing.T) {
 func TestAGuestRefusalLeadsToTheKey(t *testing.T) {
 	h := guestHarness(t)
 	h.flow.cfg.Username = "framytest_bot"
-	h.queue.refuse = &free.ClosedError{}
+	h.flow.cfg.Keys = fakeKeys{}
 	if err := h.flow.guest(context.Background(), guestReply("gq-1"), "make it snow"); err != nil {
 		t.Fatal(err)
 	}

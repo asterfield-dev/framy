@@ -27,7 +27,6 @@ import (
 	"github.com/asterfield-dev/framy/internal/chat"
 	"github.com/asterfield-dev/framy/internal/config"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
 	"github.com/asterfield-dev/framy/internal/health"
 	"github.com/asterfield-dev/framy/internal/jobs"
@@ -219,7 +218,10 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 				Referer:    openrouter.AppURL,
 				Title:      openrouter.AppTitle,
 				Categories: openrouter.AppCategories,
-				Key:        openRouterKey(cfg.OpenRouterKey, people.JobKey),
+				// Only a person's own key pays, never framy's (owner,
+				// 10 December 2026): JobKey refuses a job of the free
+				// allowance framy had.
+				Key: people.JobKey,
 				// A finished video may be redirected to a link OpenRouter
 				// signed: the client refuses private addresses.
 				Fetch:     safehttp.Client(storage.DefaultFetchTimeout),
@@ -232,8 +234,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 				Log: log,
 			})),
 			// Only a person's own key pays at OpenAI, Gemini, SpaceXSI,
-			// Alibaba Token Plan and fal.ai, never framy's: JobKey refuses a
-			// free run.
+			// Alibaba Token Plan, ElevenLabs and fal.ai too.
 			catalog.OpenAI: people.Track(openai.New(openai.Config{
 				UserAgent: userAgent,
 				Key:       people.JobKey,
@@ -251,13 +252,6 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	if files != nil {
 		jobsCfg.Sink, jobsCfg.Inputs = files, files
 	}
-	// Every free job asks the allowance before it is created or queued.
-	allowance, keyWatch, err := openAllowance(cfg, store, operator, userAgent, log)
-	if err != nil {
-		return err
-	}
-	defer allowance.Wait()
-	jobsCfg.Admit = allowance
 	queue, err := jobs.NewQueue(store.Pool(), jobsCfg)
 	if err != nil {
 		return err
@@ -265,14 +259,13 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	// /img and /edit in chats (#24) make jobs on the queue and keep their
 	// photos in the bucket.
 	outbox := outboxOf(cfg, client)
-	flow, err := openFlow(ctx, cfg, client, store, queue, files, work, outbox, allowance, people, me.Username, log)
+	flow, err := openFlow(ctx, cfg, client, store, queue, files, work, outbox, people, me.Username, log)
 	if err != nil {
 		return err
 	}
-	// The bot comes after the allowance, the keys and the flow: the home
-	// panel of a direct chat shows what is left of the one and what is
-	// connected of the other, and the flow answers /img.
-	opts := []bot.Option{bot.WithAllowance(allowance), bot.WithConnections(people), bot.WithSiteURL(cfg.SiteURL)}
+	// The bot comes after the keys and the flow: the home panel of a
+	// direct chat shows what is connected, and the flow answers /img.
+	opts := []bot.Option{bot.WithConnections(people), bot.WithSiteURL(cfg.SiteURL)}
 	if cfg.Primary() {
 		opts = append(opts, bot.WithAlbumSweep())
 	}
@@ -365,8 +358,8 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	voiceKeeper := voices.New(voiceCfg)
 	jobAPI, err := api.New(api.Config{
 		Pool: store.Pool(), Queue: queue, Store: store, Uploads: uploads, Links: links, Files: kept, Videos: clips, Sheets: sheets, Keys: people,
-		Voices:    voiceKeeper,
-		Allowance: allowance, Person: signIn.Identify, Sharing: sharing, Log: log.With("component", "api"),
+		Voices: voiceKeeper,
+		Person: signIn.Identify, Sharing: sharing, Log: log.With("component", "api"),
 		Revoke: func(ctx context.Context, userID int64) error {
 			_, err := signIn.RevokeAll(ctx, userID)
 			return err
@@ -388,7 +381,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		left = keyLeft{people: people, reader: openrouter.New(openrouter.Config{Base: cfg.OpenRouterAPIBase, UserAgent: userAgent})}
 	}
 	agentAPI := agent.New(agent.Config{
-		Store: store, Vocabulary: catalogFiles.Vocabulary, Person: signIn.Identify, Keys: people, Allowance: allowance,
+		Store: store, Vocabulary: catalogFiles.Vocabulary, Person: signIn.Identify, Keys: people,
 		Jobs: jobAPI, SiteURL: cfg.SiteURL, Version: version, Left: left, Log: log.With("component", "agent"),
 	})
 	// The listener ends with ctx, and ends every open stream with it, so that
@@ -517,9 +510,6 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	if keep.thumbs {
 		workers.Go(func() { fillThumbs(ctx, files, log) })
 		workers.Go(func() { catchUpBucket(ctx, files) })
-	}
-	if keyWatch != nil {
-		workers.Go(func() { keyWatch.Run(ctx) })
 	}
 	if flow != nil {
 		workers.Go(func() {
@@ -738,7 +728,7 @@ func openStorage(ctx context.Context, cfg config.Config, store *db.Store, notify
 // openFlow sets up /img and /edit. Without the bucket, or with an ffmpeg that
 // cannot draw the loops, they are off and the rest runs.
 func openFlow(ctx context.Context, cfg config.Config, client *tg.Client, store *db.Store, queue *jobs.Queue,
-	files *storage.Store, work media.Work, outbox *media.Work, allowance *free.Allowance, people *keys.Service, username string, log *slog.Logger) (*chat.Flow, error) {
+	files *storage.Store, work media.Work, outbox *media.Work, people *keys.Service, username string, log *slog.Logger) (*chat.Flow, error) {
 	if files == nil {
 		log.Warn("no bucket, so /img is off: the photos a run takes and its results are kept there")
 		return nil, nil
@@ -752,7 +742,7 @@ func openFlow(ctx context.Context, cfg config.Config, client *tg.Client, store *
 	// takes and readies the result for Telegram.
 	clips := &media.Converter{FFmpeg: cfg.FFmpeg, FFprobe: cfg.FFprobe}
 	chatCfg := chat.Config{
-		Telegram: client, Store: store, Queue: queue, Files: files, Allowance: allowance, Keys: people,
+		Telegram: client, Store: store, Queue: queue, Files: files, Keys: people,
 		Renderer: renderer, Clips: clips, Work: work, Log: log.With("component", "chat"), AppURL: cfg.SiteURL,
 		Stack: cfg.Stack, Username: username,
 	}
@@ -846,8 +836,8 @@ func sweepSessions(ctx context.Context, signIn *auth.Auth, log *slog.Logger) {
 	}
 }
 
-// forgetJobs takes the person's id off the jobs of deleted accounts once the
-// free allowance no longer counts them: at start and every hour.
+// forgetJobs takes the person's id off the jobs of deleted accounts: at
+// start and every hour.
 func forgetJobs(ctx context.Context, store *db.Store, log *slog.Logger) {
 	tick := time.NewTicker(time.Hour)
 	defer tick.Stop()
@@ -944,21 +934,6 @@ func sweepWork(ctx context.Context, work media.Work, secret string, log *slog.Lo
 	}
 }
 
-// openRouterKey pays for OpenRouter runs: framy's own key for the free
-// allowance, the person's connection for the rest. A run never falls back
-// from one to the other.
-func openRouterKey(own string, people func(context.Context, jobs.Job) (string, error)) func(context.Context, jobs.Job) (string, error) {
-	return func(ctx context.Context, j jobs.Job) (string, error) {
-		switch {
-		case !j.Free:
-			return people(ctx, j)
-		case own == "":
-			return "", &jobs.Error{Class: jobs.Key, Err: errors.New("OPENROUTER_API_KEY is not set, so the free allowance cannot run")}
-		}
-		return own, nil
-	}
-}
-
 // keyLeft asks OpenRouter what a person's key may still spend (GET /key),
 // with the key itself, for GET status of the agent API. It sends the
 // person's key to OpenRouter on a call that runs nothing and costs
@@ -985,40 +960,8 @@ func (k keyLeft) Left(ctx context.Context, user int64, provider string) (float64
 	return usd, ok, nil
 }
 
-// openAllowance builds the free allowance. With framy's own OpenRouter key it
-// also builds the watch that reads the key's limit, which the caller runs.
-func openAllowance(cfg config.Config, store *db.Store, notify func(context.Context, string) error, userAgent string, log *slog.Logger) (*free.Allowance, *free.KeyWatch, error) {
-	log = log.With("component", "free")
-	fc := free.Config{Pool: store.Pool(), DailyBudgetUSD: cfg.FreeDailyBudgetUSD, Notify: notify, Log: log}
-	var watch *free.KeyWatch
-	if cfg.OpenRouterKey != "" {
-		reader := openrouter.New(openrouter.Config{Base: cfg.OpenRouterAPIBase, UserAgent: userAgent})
-		watch = free.NewKeyWatch(func(ctx context.Context) (free.KeyState, error) {
-			info, err := reader.KeyInfo(ctx, cfg.OpenRouterKey)
-			if err != nil {
-				return free.KeyState{}, err
-			}
-			var st free.KeyState
-			if info.FreeRemaining != nil {
-				st.FreeKnown, st.FreeRemaining = true, *info.FreeRemaining
-			}
-			if info.Remaining != nil {
-				// A key without a limit has none to run out of.
-				st.Limited, st.RemainingUSD, st.Daily = true, *info.Remaining, info.Reset == "daily"
-			}
-			return st, nil
-		}, free.DefaultKeyEvery, log)
-		fc.Key = watch
-	}
-	allowance, err := free.New(fc)
-	if err != nil {
-		return nil, nil, err
-	}
-	return allowance, watch, nil
-}
-
 // operatorNotify is how framy tells its operator what needs a person: the
-// free tier closed by a fuse, the bucket past another 10 GB, room everyone
+// bucket past another 10 GB, room everyone
 // shares full for the day, the watch's findings (internal/watch). Only
 // production tells, since those steps are shared and kept in the database
 // (docs/design.md, Stacks); another stack gets nil and leaves them alone.
@@ -1030,7 +973,7 @@ func operatorNotify(cfg config.Config, send func(ctx context.Context, chat int64
 		return nil
 	}
 	if cfg.OperatorChatID == 0 {
-		log.Warn("no OPERATOR_CHAT_ID: the notices for the operator (the free tier closing, the bucket's size, shared room full, the disk, jobs nothing takes) are only in this log")
+		log.Warn("no OPERATOR_CHAT_ID: the notices for the operator (the bucket's size, shared room full, the disk, jobs nothing takes) are only in this log")
 		return func(context.Context, string) error { return nil }
 	}
 	return func(ctx context.Context, text string) error {

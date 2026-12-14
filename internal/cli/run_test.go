@@ -239,9 +239,9 @@ func TestRunRefusals(t *testing.T) {
 			exit: 3, code: agentapi.ErrSignIn, hint: "framy login"},
 		{name: "no free slot", args: []string{"image", "a fox", "--model", "gpt-image-2.6-flare"},
 			setup: func(h *harness) {
-				h.f.runs.planRefusal = &agentapi.Error{Code: agentapi.ErrFreeLimit, Message: "no free image left"}
+				h.f.runs.planRefusal = &agentapi.Error{Code: agentapi.ErrNoPayer, Message: "no key of yours can pay for this run"}
 			},
-			exit: 4, code: agentapi.ErrFreeLimit, hint: "framy status", plan: true},
+			exit: 4, code: agentapi.ErrNoPayer, hint: "framy status", plan: true},
 		{name: "payer changed", args: []string{"image", "a fox", "--model", "gpt-image-2.6-flare"},
 			setup: func(h *harness) {
 				h.f.runs.startRefusal = &fakeRefusal{status: http.StatusConflict, body: agentapi.Error{Code: agentapi.ErrPayerChanged, Plan: &agentapi.Plan{Model: "openai/gpt-image-2.6-flare"}}}

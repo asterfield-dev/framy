@@ -30,13 +30,13 @@ func (s *Store) Offer(ctx context.Context, id string) (catalog.Model, catalog.Of
 		expires        *time.Time
 	)
 	err := s.pool.QueryRow(ctx, `
-		SELECT m.id, m.kind, m.name, m.maker, m.description, m.featured, m.free, m.traits,
+		SELECT m.id, m.kind, m.name, m.maker, m.description, m.featured, m.traits,
 		       o.id, o.provider, o.provider_model_id, o.name, o.input_modalities, o.params, o.routes, o.expires_on
 		FROM catalog_offer o
 		JOIN catalog_model m ON m.id = o.model_id
 		WHERE o.id = $1 AND o.disabled_at IS NULL AND o.hidden IS NULL
 		  AND m.disabled_at IS NULL AND m.hidden IS NULL`, id).Scan(
-		&m.ID, &kind, &m.Name, &m.Maker, &m.Description, &m.Featured, &m.Free, &traits,
+		&m.ID, &kind, &m.Name, &m.Maker, &m.Description, &m.Featured, &traits,
 		&of.ID, &of.Provider, &of.ProviderModelID, &of.Name, &of.InputModalities, &params, &routes, &expires)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return catalog.Model{}, catalog.Offer{}, ErrNoOffer

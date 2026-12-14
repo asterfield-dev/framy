@@ -23,6 +23,7 @@ type fishItem struct {
 	dmca                      bool
 	takedown                  string // "" is null
 	audio                     string
+	extra                     string // more fields, with a comma before
 }
 
 func (f fishItem) json() string {
@@ -40,8 +41,8 @@ func (f fishItem) json() string {
 	if f.audio != "" {
 		samples = fmt.Sprintf(`[{"audio":%q}]`, f.audio)
 	}
-	return fmt.Sprintf(`{"_id":%q,"title":%q,"description":%q,"source":%q,"state":%q,"visibility":%q,"dmca_taken_down":%v,"takedown_category":%s,"samples":%s}`,
-		f.id, f.title, f.description, def(f.source, "licensed"), def(f.state, "trained"), def(f.visibility, "public"), f.dmca, takedown, samples)
+	return fmt.Sprintf(`{"_id":%q,"title":%q,"description":%q,"source":%q,"state":%q,"visibility":%q,"dmca_taken_down":%v,"takedown_category":%s,"samples":%s%s}`,
+		f.id, f.title, f.description, def(f.source, "licensed"), def(f.state, "trained"), def(f.visibility, "public"), f.dmca, takedown, samples, f.extra)
 }
 
 // fishPage is the only page of a library.
@@ -99,7 +100,8 @@ func TestFishKeepsItsOwnVoicesAndTheCommunitysApart(t *testing.T) {
 	// Fish's voice is free text: the catalog lists none of its library.
 	r.models = []catalog.Model{speechModel("fish-audio/s2.1-pro")}
 	r.pages(t, fishPage(
-		fishItem{id: "own", title: "さとる Satoru", description: "A calm voice.\n\tFor  stories.", audio: "https://platform.r2.fish.audio/task/own.mp3"},
+		fishItem{id: "own", title: "さとる Satoru", description: "A calm voice.\n\tFor  stories.",
+			extra: `,"tags":["male","middle-aged","calm","deep","high","storytelling","nonsense"],"languages":["tl"],"task_count":12`, audio: "https://platform.r2.fish.audio/task/own.mp3"},
 		fishItem{id: "clone", source: "pvc", title: "Somebody", audio: "https://platform.r2.fish.audio/task/clone.mp3"},
 		fishItem{id: "other", source: "?", audio: "https://platform.r2.fish.audio/task/other.mp3"},
 		fishItem{id: "untrained", state: "created", audio: "https://platform.r2.fish.audio/task/x.mp3"},
@@ -121,12 +123,13 @@ func TestFishKeepsItsOwnVoicesAndTheCommunitysApart(t *testing.T) {
 		t.Fatalf("kept %s", got)
 	}
 	for voice, want := range map[string]Info{
-		"own":   {Group: Official, Name: "さとる Satoru", Description: "A calm voice. For stories."},
+		"own": {Group: Official, Name: "さとる Satoru", Description: "A calm voice. For stories.",
+			Facts: Facts{Language: "fil", Gender: "male", Age: "adult", Tones: []string{"deep", "calm"}, Uses: []string{"narration"}, Popularity: 12}},
 		"clone": {Group: Community, Name: "Somebody"},
 		"other": {Group: Community},
 	} {
 		s, _ := r.records.Get(context.Background(), "fish-audio/s2.1-pro", voice)
-		if s.Info() != want {
+		if !s.Info().equal(want) {
 			t.Errorf("%s: %+v, want %+v", voice, s.Info(), want)
 		}
 	}
@@ -240,7 +243,7 @@ func TestAFishVoicesGroupAndNameFollowTheList(t *testing.T) {
 		t.Errorf("report %+v", rep)
 	}
 	after, _ := r.records.Get(ctx, "fish-audio/s2.1-pro", "v")
-	if after.Info() != (Info{Group: Official, Name: "New", Description: "Now Fish's own."}) {
+	if !after.Info().equal(Info{Group: Official, Name: "New", Description: "Now Fish's own."}) {
 		t.Errorf("row %+v", after)
 	}
 	if after.Key != before.Key || !after.FetchedAt.Equal(before.FetchedAt) || r.maker.hit("/task/v.mp3") != 1 {

@@ -1,0 +1,11 @@
+# models: qwen/qwen3-tts-1.7b
+# source: https://github.com/QwenLM/Qwen3-TTS/blob/main/README.md (13 December 2026)
+vivian	Vivian	zh-CN	female	young	bright		Bright, slightly edgy young female voice
+serena	Serena	zh-CN	female	young	warm,soft		Warm, gentle young female voice
+uncle_fu	Uncle_Fu	zh-CN	male	adult	deep,soft		Seasoned male voice with a low, mellow timbre
+dylan	Dylan	zh-CN	male	young	clear		Youthful Beijing male voice with a clear, natural timbre
+eric	Eric	zh-CN	male		energetic,raspy,bright		Lively Chengdu male voice with a slightly husky brightness
+ryan	Ryan	en	male		energetic		Dynamic male voice with strong rhythmic drive
+aiden	Aiden	en-US	male		bright,clear		Sunny American male voice with a clear midrange
+ono_anna	Ono_Anna	ja-JP	female		playful,bright		Playful Japanese female voice with a light, nimble timbre
+sohee	Sohee	ko-KR	female		warm,expressive		Warm Korean female voice with rich emotion

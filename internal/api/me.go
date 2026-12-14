@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
 	"github.com/asterfield-dev/framy/internal/keys"
 )
@@ -44,9 +43,6 @@ type meJSON struct {
 	// DeliverToTelegram: the site's results go to the person's DM, where
 	// the bot may write.
 	DeliverToTelegram bool `json:"deliver_to_telegram"`
-	// Free is what is left of the free allowance; absent when framy runs
-	// without one.
-	Free *usageJSON `json:"free,omitempty"`
 	// Storage is how many files framy keeps for the person and their bytes,
 	// for the settings; absent when framy keeps no files.
 	Storage *storageJSON `json:"storage,omitempty"`
@@ -72,34 +68,8 @@ type storageJSON struct {
 	Bytes int64 `json:"bytes"`
 }
 
-// usageJSON is the person's use of the free allowance, by kind.
-type usageJSON struct {
-	Images meterJSON `json:"images"`
-	Videos meterJSON `json:"videos"`
-}
-
-// meterJSON is one kind of run: Left of Limit in a rolling window, and when
-// the next slot frees up while none is left.
-type meterJSON struct {
-	Used          int        `json:"used"`
-	Limit         int        `json:"limit"`
-	Left          int        `json:"left"`
-	WindowSeconds int64      `json:"window_seconds"`
-	FreesAt       *time.Time `json:"frees_at,omitempty"`
-}
-
-func meterOf(m free.Meter) meterJSON {
-	out := meterJSON{Used: m.Used, Limit: m.Limit, Left: m.Left(), WindowSeconds: int64(m.Window.Seconds())}
-	if !m.FreesAt.IsZero() {
-		at := m.FreesAt.UTC()
-		out.FreesAt = &at
-	}
-	return out
-}
-
 // me is GET /api/me: who is signed in, for the header of the site and the
-// Mini App, with their connections and what is left of the free allowance,
-// for the composer. Like every /api answer it goes out no-store
+// Mini App, with their connections, for the composer. Like every /api answer it goes out no-store
 // (internal/web).
 func (a *API) me(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.person(w, r)
@@ -158,14 +128,6 @@ func (a *API) me(w http.ResponseWriter, r *http.Request) {
 	if !card.At.IsZero() {
 		at := card.At.UTC()
 		out.SignedInAt = &at
-	}
-	if a.cfg.Allowance != nil {
-		u, err := a.cfg.Allowance.Usage(ctx, user)
-		if err != nil {
-			a.internal(w, r, err)
-			return
-		}
-		out.Free = &usageJSON{Images: meterOf(u.Images), Videos: meterOf(u.Videos)}
 	}
 	if a.cfg.Files != nil {
 		u, err := a.cfg.Files.Usage(ctx, user)

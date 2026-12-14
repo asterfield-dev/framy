@@ -349,7 +349,7 @@ func TestAFreeVoiceGoesToItsFreeID(t *testing.T) {
 	of.Routes[0].Free = &catalog.FreeVariant{Model: "heygen/heygen-voice-1-turbo:free"}
 	f := &speechFake{speech: sound("audio/pcm", []byte{0, 0}), generation: []func(http.ResponseWriter){record(`"total_cost":0`)}}
 	j := voiceJob(of, map[string]any{"voice": "nadine"})
-	j.Free, j.EstimateUSD = true, ptr(0)
+	j.EstimateFree, j.EstimateUSD = true, ptr(0)
 	sub, err := serveSpeech(t, f).Submit(context.Background(), j)
 	if err != nil {
 		t.Fatal(err)
@@ -366,7 +366,7 @@ func TestAFreeVoiceGoesToItsFreeID(t *testing.T) {
 
 	of.Routes[0].Free = nil
 	j = voiceJob(of, map[string]any{"voice": "nadine"})
-	j.Free, j.EstimateUSD = true, ptr(0)
+	j.EstimateFree, j.EstimateUSD = true, ptr(0)
 	_, err = serveSpeech(t, &speechFake{}).Submit(context.Background(), j)
 	if pe := classOf(t, err); pe.Class != jobs.Invalid {
 		t.Errorf("class %s: a free run priced at nothing does not go to the paid route", pe.Class)

@@ -42,11 +42,20 @@ func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, 
 	for _, id := range slices.Sorted(maps.Keys(members)) {
 		list := members[id]
 		fam := func(i int) *Family { return models[i].Traits.Family }
+		// A tool whose model is not shown is chosen in the row itself.
+		for _, i := range list {
+			if of := fam(i).Of; of != "" && !slices.ContainsFunc(list, func(j int) bool { return models[j].ID == of }) {
+				warn("model %s: a tool of %s, which is not shown", models[i].ID, of)
+				fam(i).Of = ""
+			}
+		}
 		slices.SortFunc(list, func(a, b int) int {
 			fa, fb := fam(a), fam(b)
 			return cmp.Or(
-				compareVersions(fb.Gen, fa.Gen),
+				cmp.Compare(fa.Tool, fb.Tool),
+				compareVersions(release(fb.Gen), release(fa.Gen)),
 				cmp.Compare(tier[fb.Tier], tier[fa.Tier]),
+				compareVersions(fb.Gen, fa.Gen),
 				strings.Compare(fa.Line, fb.Line),
 				strings.Compare(fa.Format, fb.Format),
 				strings.Compare(models[a].ID, models[b].ID),
@@ -73,7 +82,7 @@ func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, 
 			plain := -1
 			for _, j := range list {
 				f, g := fam(i), fam(j)
-				if g.Line != f.Line || g.Format != f.Format || compareVersions(g.Gen, f.Gen) <= 0 {
+				if g.Line != f.Line || g.Format != f.Format || g.Tool != f.Tool || compareVersions(g.Gen, f.Gen) <= 0 {
 					continue
 				}
 				if g.Tier == f.Tier {
@@ -152,6 +161,34 @@ func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, 
 		}
 	}
 
+	for i := range models {
+		tr := &models[i].Traits
+		for _, c := range []struct {
+			what, target string
+			slot         func(*Traits) *string
+		}{
+			{"edit", tr.EditOf, func(t *Traits) *string { return &t.Edit }},
+			{"extend", tr.ExtendOf, func(t *Traits) *string { return &t.Extend }},
+		} {
+			if c.target == "" || !shown(models[i]) {
+				continue
+			}
+			j, ok := index[c.target]
+			switch {
+			case !ok:
+				warn("model %s: %s_of %s, which is in no source", models[i].ID, c.what, c.target)
+			case models[j].Kind != models[i].Kind:
+				warn("model %s: %s_of %s, which is a %s model", models[i].ID, c.what, c.target, models[j].Kind)
+			case !shown(models[j]):
+				warn("model %s: %s_of %s, which is hidden", models[i].ID, c.what, c.target)
+			case *c.slot(&models[j].Traits) != "":
+				warn("model %s: %s_of %s, which has the %s %s already", models[i].ID, c.what, c.target, c.what, *c.slot(&models[j].Traits))
+			default:
+				*c.slot(&models[j].Traits) = models[i].ID
+			}
+		}
+	}
+
 	for _, sit := range slices.Sorted(maps.Keys(o.Recommend)) {
 		place := 0
 		for _, id := range o.Recommend[sit] {
@@ -167,7 +204,9 @@ func arrange(models []Model, o Overlay, kept map[string]bool, warn func(string, 
 			case !shown(models[i]):
 				warn("overlay: recommend %s names %s, which is hidden", sit, id)
 			default:
-				if f := models[i].Traits.Family; f != nil && f.OutdatedBy != "" {
+				// /edit runs on the first of video_edit, and may keep an editor
+				// the picker shows as outdated; the site passes over it.
+				if f := models[i].Traits.Family; f != nil && f.OutdatedBy != "" && sit != ForVideoEdit {
 					warn("overlay: recommend %s names %s, which %s has outdated", sit, id, f.OutdatedBy)
 				} else if d := models[i].Traits.Deprecated; d != nil && d.ShutsDown != "" {
 					warn("overlay: recommend %s names %s, which shuts down on %s", sit, id, d.ShutsDown)
@@ -200,6 +239,15 @@ func ShownModels(models []Model) []Model {
 		out = append(out, m)
 	}
 	return out
+}
+
+// release is a version without its third part, which is an update of one tier
+// and not a new generation: Recraft V4.1 Flash V2, 4.1.1, stands after V4.1.
+func release(gen string) string {
+	if p := strings.SplitN(gen, ".", 3); len(p) == 3 {
+		return p[0] + "." + p[1]
+	}
+	return gen
 }
 
 // compareVersions compares versions such as 2.5 and 2.10 part by part, a

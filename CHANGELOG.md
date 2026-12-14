@@ -11,6 +11,406 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.31 - 2026-12-14
+
+### Breaking
+
+- **The agent API and the CLI have no free allowance.** framy pays for no
+  run since 10 December 2026, so `pay: free` and `--pay free` are
+  refused with `free_gone` (HTTP 422, exit 4, field `pay`, or
+  `frames[i].pay` and `items[i].pay` in a batch and a quote), and so is
+  `GET models?free=true`; `framy models --free` is a usage error. Gone from the answers: `free_left` and
+  `free_limit` in `GET status`, a model's `free` field, and the error
+  codes `free_limit`, `free_closed` and `not_free`; `auto` no longer
+  tries a free run first. A script that named the allowance gets a code
+  that says why, and a past run framy paid still shows its charge as
+  `free`. OpenRouter's `:free` routes on the person's own key stay, as
+  does `free_daily`.
+
+- **framy puts no model forward to an agent.** `GET models`, `framy models`
+  and `framy pick` have no `suggested` field and no suggestions first: the
+  list goes by kind, maker and family, and a pick is spread over the prices.
+- **`framy models`, `framy pick` and `framy jobs` answer in short**: a line
+  for each model or run. `--full` gives what they gave before. `framy
+  models` leaves the older versions out and says how many; `--all` shows
+  them. The flags of fields in `--help` are named in one list.
+
+### Added
+
+- **An agent sees what a model can do and what it weighs.** Each model says
+  what it `does` (28 abilities, from `create` and `edit` to `depth`, `stems`
+  and `dub`), the most it gives (`up_to`), what its price is for, a video's
+  price per second, and its `weight`: light, medium or heavy by price among
+  its kind. `--can` takes an ability, and `--search "lip sync"` looks by
+  words.
+- **`--max-usd`** on `framy image`, `video`, `speech`, `again` and `vary`
+  refuses a command that could cost more (`over_cap`, exit 4) before
+  anything is uploaded or charged.
+- **`--prompts <file>`** starts up to 20 different runs from one command, a
+  prompt or a JSON object a line. A dry run gives one price for all of them,
+  and none starts when one would be refused.
+- **A result is an input by its name**: `--ref 812-1` is the first result of
+  run 812, with nothing uploaded again.
+- **Layers and tracks say what they are**: each has a `name` (`background`,
+  `red car`, `voice`, `music`), in the run and in its sidecar, and a layer its
+  place in the picture (migration `058_result_about.sql`).
+- **`framy depth`** reads a rainbow depth map into meters and writes it as a
+  grey map and a 16-bit one in millimeters, on the person's machine and free.
+- **Nine models of fal.ai that came out by 14 December 2026** (fal.ai's model
+  list and prices read that day). Kling 4.5 makes clips at $0.049 a second at
+  480p and $0.197 at 1080p, and the row opens on it; Kling 4.0 stays beside it
+  for 4K, references and edits of a clip. Nano Banana 3 has three more
+  switches, folded under More tools: cut out objects, split into layers, and
+  a map of depth, normals or objects. They go through AI Studio too, where Google
+  has them as prompts to the model. LTX 2.5 blends a rough
+  composite of the person's own, folded away too, from $0.20 a second. Recast Pro puts another person into a clip, $0.12 to $0.48
+  a second. Unlimited SVG turns an image into an SVG for up to $3.07. Seed
+  Audio 1.5 dubs a clip into another language for $0.90 a minute, and splits
+  a recording into tracks for $0.05 a minute of each.
+- **Marks of Baidu, Creatify and Kandinsky**, which had a letter or Hugging
+  Face's mark in their place.
+- **Every result of one run on the stage.** A photo split into layers and a
+  recording split into tracks showed only the first; now each has its frame
+  and its Download, with Download all under them.
+- **`map_kind` and `keep_outfit`** in the agent API, `--map-kind` and
+  `--keep-outfit` in the CLI, and `language` for a video that is dubbed.
+
+### Removed
+
+- **The free allowance** (5 images a day and 1 video a week on framy's
+  OpenRouter key, with its daily budget and the fuse on the key's limit).
+  Every run, on the site, the Mini App, the chats and the agent API, goes
+  on a key the person connected, at the provider's price. A signed-out
+  visitor still sees the models and their prices, and Create asks to
+  sign in; a signed-in person without a key gets Connect in its place,
+  and the bot answers with where to connect one. A free draft or button
+  left in a chat is answered that framy has no free runs any more. Past
+  free runs still show in the library, without a price, and Again runs
+  them on the person's key. The `job.free` column stays; there is no
+  migration.
+- **Operators:** `OPENROUTER_API_KEY` (and `_FILE`),
+  `OPENROUTER_WEBHOOK_SECRET` (and `_FILE`) and `FREE_DAILY_BUDGET_USD`
+  are no longer read; remove them and their secret files from the stack.
+  The metrics `framy_free_refused_total` and `framy_free_closed_total` are
+  gone, the operator chat no longer hears of the free tier's fuses, and
+  `framy_job_cost_usd_total` has only `payer="key"`. An OpenRouter webhook
+  is checked by its path alone, as a person's always was.
+
+### Changed
+
+- **A run takes up to 70 files**, where it took 16: as many as the model
+  that takes the most does (HappyWan: 50 photos, 10 clips and 10 sounds; as
+  of 14 December 2026). Each model's own limits are the same, and the site
+  says on a file why it does not go. The same on the site, in `POST
+  /api/jobs`, in a batch and in the agent API. Many files scroll in a place
+  of their own, and the limit of uploads is 40 a minute with a burst of 100
+  for a person (it was 20 and 20), so all of them go up at one press.
+- **A voice's settings stand by what they are about.** A tool that takes no
+  words (Dubbing, Voice Changer, an upscaler) has its seed under its file,
+  where the prompt has it, and Dubbing its key terms. Voice Changer v2 shows
+  the settings of the mode chosen, Speech or Singing, and not the other's.
+  Dubbing's source language is a list, with Auto first, in place of a code
+  to type. Background sound is a list as Filter and Space are, and Reverb
+  stands under Space.
+- **Voices in the library are lines, not tiles.** Each is played where it
+  stands, one at a time, with its words, its voice and its length; a press
+  of several is one line with its count. The player of a voice is one line
+  everywhere, on the stage and in the viewer, with the sound drawn as bars
+  that fill as it plays.
+- **What stands under a result is cells too.** The model with its mark and
+  the price are one line as wide as the result, and the buttons under it
+  fill the line to both ends, or two lines of equal cells where they do not
+  fit. A frame a little narrower than the stage has them end where it ends.
+- **A voice on the stage is one line in every state**: flat before the run,
+  a wave while it is made, its own bars once it plays, and flat with a
+  warning when it failed, in the place of an empty frame with corners.
+  Several takes stand one under another, each with its voice where they
+  differ.
+- **The viewer is made of cells, as the form is**: the model and the price
+  on one line, the actions two to a line, then the prompt, the settings by
+  name and the files it was made from. A voice has its words under its
+  player, and its instructions are written whole.
+- **The settings are new.** The connected keys stand first, each with its
+  last four characters, its state, what went through it in 30 days and in
+  all, and its buttons, with the sum of 30 days over them; the providers
+  not connected come under them. The default models, the chat, the language,
+  the currency, the devices and the account have a column of their own on a
+  wide screen. The currency is a list, as the language is.
+- **A voice is found by what it is like.** The sheet of voices has a search
+  by name or by sound ("low, warm"), filters by language, gender and use,
+  and under each name what its maker says of the voice: gender, age, tone
+  and accent, in the page's language. A press plays the voice and marks it
+  without closing the sheet, so voices can be compared; Choose takes the one
+  marked. Fish's library stands with the most used first. The facts come
+  from the makers' documentation (2,200 voices) and, for Fish and
+  ElevenLabs, from their libraries; what a maker does not say is left
+  empty. `GET /api/voice-samples` answers them in `voices`, and
+  `framy voices` lists and searches them
+  (`framy voices s3-pro --search "female warm narration"`). Migration 057
+  (`057_voice_facts.sql`) adds the column `facts` to `voice_sample`; it
+  fills at the first samples sync, minutes after the start. A voice
+  without a recording has no dead play button, voices that can be heard and
+  voices their maker describes stand first, and AssemblyAI's go by name
+  ("Oriol", not `aai-oriol`).
+- **The form is two whole blocks**, for an image, a video and a voice
+  alike: the words, and the model with its versions, tools and settings as
+  cells on one grid. Each setting is a line of the same height with its
+  name and value in columns, the whole of a line can be pressed, and it
+  lights up to its edges. What to leave out, the seed, the files and a
+  video's start, end and references are cells of the words' block. The note
+  that repeated what the chosen version is good at is gone, and so is the
+  warning about real people under an attached file: the model's card in
+  the picker still says it, and so does a run the model refused. Two voices
+  stand side by side. The accent of Voice Changer v2 is a list, not a
+  slider.
+- **The list of models looks as the form does**: cells on one grid, for
+  images, videos and voices. The maker stands in a column beside its
+  models, what a model takes and gives is a plain line under its name, its
+  versions are cells under it, and the one chosen is white. The
+  recommended models stand in three columns with their names, facts and
+  prices on the same lines, each with what its price is for. A maker's only
+  model goes by its own name (S3 Pro, not Fish Audio twice).
+- **What else a voice model does is a switch of it**, as an upscale is of a
+  video model. Dubbing, changing the voice and removing noise are switches
+  of Eleven, and voicing a clip is one of Seed Audio 1.5; they were models
+  of their own in the list. Each says what it does and what a minute costs.
+- **Seed Audio is priced per minute** ($0.15), which is how it is billed.
+  The list said "up to $0.90 for 1,000 characters", the price of its
+  longest result. A run with its text still says the most it can cost.
+- **Eleven Flash v2.5 and Flash v2 are outdated** by v4 Turbo, and stand
+  among the old versions.
+- **The format of the file stands by the price**, for a voice and a video
+  alike (MP4 or MOV on Seedance 2.5): on a wide screen it is a small list
+  beside who is paid, by the Create button, and no longer a row of the
+  settings.
+- **A voice model is not refused for the photos of another kind.** With
+  photos attached in Image, the versions of a voice said they take none.
+- **How a voice reads the text stands under the text.** Delivery (tone,
+  pace, feeling) is a line of the prompt's own box, always open, on the
+  phone too, where it was behind the settings. The voice chosen shows its
+  whole name, with what it is like on a line of its own, as slim as every
+  other setting. A second voice is added by a plus at the end of the first
+  one's line and taken away by a cross, with no row for it before. A voice is heard
+  in the sheet of voices, not in the form. Text normalization
+  (ElevenLabs) is a button at the foot of the text, beside the seed, and
+  its choices roll out of it.
+- **The second voice of Fish's models is used.** Where the voice is free
+  text (Fish S2 Pro, S2.1 Pro, S3 Pro, Drama 3) the site forgot the second
+  voice a person chose, so a dialogue could not be made there.
+- **A voice of one maker is not sent to another.** A voice of Fish's
+  library stayed chosen after a change to an ElevenLabs model, which has
+  no such voice, and went with the run. It is kept for Fish's models.
+- **Seed Audio 1.5 Video Dubbing shows its price per minute of video**
+  before a clip is attached, where it read $0.
+- **695 more voices can be heard.** The recordings ByteDance publishes now
+  cover the 515 short names of Seed-TTS 3.0's voices ("rory_en") and all
+  180 voices of Seed Audio 1.5, whose recordings are of the same speakers
+  under Seed-TTS 2.0. They come at the first samples sync.
+- **A setting that waits for another stays in sight.** In the image, video
+  and voice composer a setting or a value that cannot go with what else is
+  chosen is no longer hidden: it shows turned off, not to be pressed, with
+  what it goes with ("Not in a GIF", "Reverb only when Space
+  is set", "Fast mode only with fal.ai"). LTX 2.5 Fast's lengths past 10 s
+  at 2K or 4K, and the lengths references, frames or a clip take away
+  (Veo 3.1, Omni 1.2, Grok Imagine Video), stay on their list or slider,
+  dashed, with a line saying why. Ideogram 4.6's ratio and background in a
+  precise edit and a second voice beside your own voice show the same way.
+- **FLUX 3.1 is the only current FLUX for images.** FLUX 3 Klein and
+  FLUX.2 Max, Pro and Flex join FLUX 3 and FLUX.2 Klein 4B among the older
+  versions, still there to choose. For more than five photos framy suggests
+  FLUX 3.1 first, in place of FLUX 3 Klein.
+- **Seedream 5.5 is the only current Seedream.** 5.0 Pro, 5.0 Flash and
+  5.0 Lite join 4.5 among the older versions, still there to choose: 5.0
+  Lite is the one that makes 4K.
+- **The system instruction stands under the prompt** (Nano Banana 3, its SVG
+  and 2.1 on fal.ai), a line of its own as a voice's delivery is, and no
+  longer among the sliders.
+- **Seedream 5.5 through OpenRouter is priced by its size again.**
+  OpenRouter added a price for pictures over 2K on 14 December 2026, and
+  framy showed every size as "up to $0.079": 1K and 1.5K are $0.02, 2K
+  $0.035.
+- **Qwen Image 3 and 3 Pro are the row's current models.** 2.1 Pro, 2.1
+  Turbo and Wan 2.7 Image, which had a row of its own, join its older
+  versions.
+- **The settings of a GIF are simpler.** The frames are a row of cells to
+  press or drag, which plays the loop; any shape can be chosen, and the
+  resolutions are that shape's, with one too large for so many frames saying
+  how many it takes. The background, which a GIF has none of, is gone from
+  its form.
+- **Creatify Aurora 1.0 is outdated** by 2.0, at the same price.
+- **A clip for Nano Banana through fal.ai is at most 15 MB**, as fal.ai takes
+  it, and a larger one is refused before the run rather than by fal.ai.
+- **Krea 2 stands in Krea 3's row**, outdated by it, instead of a row of its
+  own: Large, Medium and Medium Turbo are among its older versions.
+- **Names under a slider no longer run into each other**: a name of two words
+  goes in two lines, and only one that has no room even so is a dot until it
+  is chosen. Four providers no longer push into Create, and the
+  model's card fits a phone of 320 px.
+- **RMBG 3.0 and Seedream's Split into layers ask for the photo first**, and
+  say that the words are optional: what to keep or remove, what to put on
+  layers.
+- **FLUX Video is one row in the picker**: FLUX 3.1 Video, which it opens
+  on, with BFL's Video Edit and Video Upscale as tools of the row. FLUX 3
+  Video and 3 Max Video are shown as outdated by 3.1 (cheaper at 720p and
+  1080p, and takes clips and sounds as references). In alpha.30 they stood
+  as four unrelated rows.
+- **One model, one place in the picker.** Kling 4.0 Video Edit and 4.0
+  Flash Video Edit are no longer models of their own: a clip attached to
+  Kling 4.0 or 4.0 Flash to edit runs the maker's edit endpoint, at its
+  price and with its settings, while a clip among the references stays a
+  reference (`edit_of` in the overlay).
+- **Edit or extend a clip.** A model that does both asks what to do with
+  the clip attached to work on, Edit by default: HappyWan (its Edit and
+  Extend on fal.ai) and Gemini Omni on OpenRouter (its own task). Hailuo
+  H3 Max goes on from
+  a clip through H3 Max Extend. Those endpoints are no longer models of
+  their own in the picker (`extend_of` in the overlay).
+- **Grok Imagine Video Edit and Extend are tools of the Grok row**: 1.5
+  neither edits nor extends, so the two are pills of their own. Grok
+  Imagine Video 1.0 is shown as outdated by 1.5.
+- **Sound is a switch** in a video's settings, as Fast is, instead of two
+  buttons.
+- **A transparent background is a switch** in a picture's settings,
+  instead of Auto, Opaque and Transparent: off leaves the background to the
+  model.
+- **Veo 3.1, Fast and Lite stand in the Gemini Omni row**, outdated by
+  Gemini Omni 1.2 Flash, instead of a Veo row of their own.
+- **HappyHorse 1.1 and 1.0 stand in the HappyWan row**, outdated by
+  HappyWan, instead of a row of their own.
+- **A maker's tools are inside its model**, not rows of the picker beside
+  it. A tool of one very model is a switch in that model's card: Nano
+  Banana 3's Upscale and Layered SVG, Seedream 5.5's Split into layers,
+  Hailuo H3 Max's Camera move and Relight (`family.of` in the overlay). Krea
+  3 edits an attached photo by itself, through K3 Edit. A tool whose
+  version its maker does not name is a switch of the whole row, with no
+  version chosen while it is on: LTX 2.5's Edit, Reframe and
+  Upscale, FLUX Video's Upscale, Grok Imagine Video's tools, Kandinsky Video SR
+  (`family.tool`). The model's row says that it works on a clip, and a
+  search by the tool's name finds it.
+  Only a newer tool of the same name outdates a tool.
+- **Tools of no model stand at the end of the picker**, under "Clip tools"
+  and "Photo tools", and say what they do instead of "Needs a clip": Topaz,
+  VEED Reframe, Runway's Aleph 2.0, Bria Upscale Exact, RMBG, Recraft Remove
+  Background and Vectorize Pro, and Kandinsky Image SR (`tool` in the
+  overlay).
+- **FLUX Video Edit is among FLUX Video's older versions**, outdated by
+  3.1, which edits a clip better. A clip attached to a model that takes none
+  moves to FLUX 3.1 Video, and no longer to FLUX Video Edit. `/edit` in
+  Telegram still runs on it.
+- **Upscale and Topaz's frame rate are sliders of steps.** Upscale goes by
+  ×1, ×1.5, ×2, ×3 and ×4 with the price under each: fal.ai bills Topaz by
+  the size of the result, so ×3 and ×4 of a 720p clip cost what ×2 does. The
+  frame rate starts at "Original", the clip's own, where it said "The model's
+  own", and goes to 60. Gaia 2 and Proteus Natural, which only double, are
+  offered with ×2 only (`needs` in `catalog/fal.yaml`, which can now name a
+  range), where a run with another factor was refused after Create.
+- **The switches of the settings go last**, under the lists, the sliders
+  and the fields to type in.
+- **Fish's voices go by name alone**, without the code of 32 digits beside
+  it. The search still finds a voice by its code.
+- **Qwen3 TTS 1.7B is among Qwen-Audio TTS's older versions**, outdated by
+  3.1 Flash, in place of a row of its own.
+- **Fish S2.1 Pro is among the older versions**, outdated by S3 Pro. It is
+  still offered in S3 Pro's place once the day's free requests are spent.
+- **A discount stands by the price it is of**, not by the provider's mark, and
+  the button is as tall as the price and the providers' marks under it, on a
+  phone too.
+- **Who pays is beside the button**: the providers stand as marks under the
+  price, the chosen one by name, in place of a row of its own among the
+  settings. The price of another and whether it has a key are in its hint.
+- **Recraft's card is one row of versions**, Pro, V4.1 and Flash, with SVG,
+  Utility and Style from photos (V4 Styles) as switches under it, in place
+  of the rows Line, Tier and Format. A switch stays on from one version to
+  another, and one a version does not have says which do. A style can be
+  drawn as SVG, with both on.
+- **A GIF is a switch in GPT Image's card**, with its price, in place of
+  the Format row of Image and GIF. With a photo attached it offers to
+  animate it, and paid through OpenRouter it says who makes GIFs.
+- **What a model can do is shown in badges** in the model list, an icon or
+  a word each: what it takes (a photo, a clip, a sound) and what it gives
+  (`8K`, `30 s`, `SVG`, a transparent background), with the words under
+  the mouse. The composer's card has the same badges on one line under
+  the model's name; the card beside the list says it in words, under
+  "Takes" and "Gives", in place of a table of ten lines.
+  All of it is of the provider in "Pay with": it was the most that any of
+  the model's providers does, so Nano Banana 3 said 8K on OpenRouter too,
+  which gives 4K. The list opens faster: rows out of sight are laid out
+  when they are scrolled to.
+- **Several shots says what it does** (PixVerse V6 Max: the clip cuts
+  between camera angles). Its art style and FIBO 2.0's are labelled
+  "Style", and one not chosen reads "No style" in place of "The model's own".
+- **Ideogram Vector 1 is a row of its own**, as it is a model of its own
+  with its own version, not the vector form of Ideogram 4.6.
+- **Start or References**: a video's two empty slots have "or" between
+  them, so they no longer read as a start and an end.
+- **Kling O3 4K is shown as outdated**, by 4.0, which makes 4K too and
+  clips up to 30 s against 15.
+- **Seedance 2.0, 2.0 Fast and 2.0 Mini are shown as outdated**, by 2.5
+  (which makes 4K too through fal.ai and ElevenLabs) and by 2.5 Flash.
+- **Video suggestions**: FLUX 3.1 Video first in place of HeyGen Video 1,
+  Seedance 2.5 Flash second in place of 2.0 Mini, and HappyWan third in place of Wan 3.0 (the same list price, more
+  references, up to 45 s).
+
+- **The seed and what to leave out stand in the prompt's box**, at its
+  foot, not among the settings: each is a button until it is wanted. What
+  to leave out opens a second line under the words, and the seed's button
+  turns into its field, white once set. Only a model that takes one has its
+  button; what was typed stays for the next model that does. On a phone the seed is an icon, in the prompt's corner where it
+  is alone. A tool with no prompt keeps its seed in the settings. The text
+  that explained what a seed is for is gone.
+
+### Fixed
+
+- **The CLI saves an SVG as `.svg`**, where it wrote `.bin`.
+- **Voices no longer show as broken pictures in the library**: a press of
+  several voices (S3 Pro most of all, made by an agent) asked for its sounds
+  as pictures, in its tile and under the viewer. A voice known by a long id
+  says its name once the list of voices is read, not the id.
+- **A result shows through the dots from the start.** The whole picture
+  flashed for a moment before they began, and the cells under a new run
+  covered the foot of its frame while it took its place.
+- **The filters of the library keep their words whole**: "Images" in a long
+  language ran out of its button.
+- **A tool that works on a clip has a price before one is attached**: an
+  edit, an upscale or a reframe that keeps the clip's length (FLUX Video
+  Edit and Upscale, Grok Imagine Video Edit, Aleph 2.0, Topaz, LTX 2.5's
+  tools and others) shows its price per second ("$0.03/s"), worked out on ten seconds
+  of 720p, instead of "$?". With a clip attached, the price is of that clip.
+  The same for a photo that speaks to a recording (OmniHuman v2, Creatify
+  Aurora), per second of the sound.
+- **Videos made only from a clip or a sound of yours** (OmniHuman v2, LTX
+  2.5's tools, Topaz and others) come after the models that start from
+  words, in a maker's rows and in the order of prices: OmniHuman stood over
+  Seedance.
+- **A tool that works on a clip asks for a clip**: Kandinsky Video SR,
+  Topaz, VEED Reframe and LTX 2.5's Reframe and Upscale asked for "a photo
+  and a sound, and the photo speaks it". One that works on a photo (Topaz,
+  Recraft, Nano Banana 3 Upscale) asks for a photo, where it asked for a
+  sound.
+- **An upscale of three factors or more is a slider**, as a resolution is,
+  and a length that is always the same (Kandinsky 6.0 Pro's 5 s, Hailuo
+  2.3's 6 s) is on the model's card only, not a setting with nothing to set.
+- **Prices are written in the page's language** for a person not signed in
+  who chose another one than their browser's: an English page of a Russian
+  browser read "0,25 $".
+- **Kling 4.0's HDR** is in sight at 720p, off and not to be pressed,
+  saying it goes with 1080p and 4K, instead of appearing only once one of
+  them is chosen.
+- **A tool that keeps the clip's length** says the longest clip it takes
+  ("Clip up to 20 s") instead of "As long as the clip", which read as any
+  length.
+- **Sand AI and VEED** have their marks in the model picker instead of
+  letters (Magi 2 and VEED Reframe).
+
+### Security
+
+- **Go 1.27.5 and go-jose 4.1.6.** As of 11 December 2026 govulncheck
+  reports, for Go 1.27.4, three fixes in `net/http` and its HTTP/2
+  (GO-2026-7049, GO-2026-7051, GO-2026-7052) and one in `encoding/json`
+  (GO-2026-7038), and three in go-jose 4.1.4 (GO-2026-6810, GO-2026-6812,
+  GO-2026-6813), which sign-in reaches through go-oidc. The service and
+  its image are built with Go 1.27.5.
+
 ## v0.1.0-alpha.30 - 2026-12-10
 
 ### Added

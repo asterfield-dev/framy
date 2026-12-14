@@ -72,7 +72,7 @@ func newFakeCatalog() *fakeCatalog {
 	c.add(&agentapi.Card{
 		ModelInfo: agentapi.ModelInfo{
 			ID: "openai/gpt-image-2.6-flare", ShortID: "gpt-image-2.6-flare", Kind: "image", Name: "GPT Image 2.6 Flare", Maker: "OpenAI",
-			Price: est("about", 0.04355, "about $0.044"), TypicalSeconds: 40, Suggested: true, CardVersion: "flare-1",
+			Price: est("about", 0.04355, "about $0.044"), TypicalSeconds: 40, Does: []string{"create", "edit", "gif"}, Weight: "medium", Family: "GPT Image", CardVersion: "flare-1",
 		},
 		Pay: []agentapi.PaySource{
 			{Source: "openai", Offer: "openai:gpt-image-2.6-flare", Only: []string{"res", "planning"}},
@@ -96,10 +96,9 @@ func newFakeCatalog() *fakeCatalog {
 	c.add(&agentapi.Card{
 		ModelInfo: agentapi.ModelInfo{
 			ID: "google/gemini-nano-banana-2.1", ShortID: "gemini-nano-banana-2.1", Kind: "image", Name: "Nano Banana 2.1", Maker: "Google",
-			Price: est("about", 0.033624, "about $0.034"), Free: true, CardVersion: "banana-1",
+			Price: est("about", 0.033624, "about $0.034"), CardVersion: "banana-1",
 		},
 		Pay: []agentapi.PaySource{
-			{Source: "free", Connected: true, Locks: map[string]any{"res": "1K"}},
 			{Source: "gemini", Offer: "gemini:gemini-nano-banana-2.1"},
 		},
 		Inputs: []agentapi.CardInput{{Role: "ref", Media: "image", Max: 14}, {Role: "ref", Media: "video", Max: 1, MaxSecs: 60, MaxBytes: 50_000_000, Note: "only with --pay gemini"}},
@@ -135,7 +134,7 @@ func newFakeCatalog() *fakeCatalog {
 	c.add(&agentapi.Card{
 		ModelInfo: agentapi.ModelInfo{
 			ID: "bytedance/seedance-2.5", ShortID: "seedance-2.5", Kind: "video", Name: "Seedance 2.5", Maker: "ByteDance",
-			Price: est("exact", 1.16523, "$1.17"), TypicalSeconds: 60, Suggested: true, CardVersion: "seed-1",
+			Price: est("exact", 1.16523, "$1.17"), TypicalSeconds: 60, Does: []string{"create", "animate"}, Weight: "heavy", PriceFor: "5 s at 720p", UpTo: &agentapi.Reach{Res: "4K", Seconds: 30, Refs: 30}, CardVersion: "seed-1",
 		},
 		Pay:     []agentapi.PaySource{{Source: "openrouter", Offer: "openrouter:bytedance/seedance-2.5"}},
 		Inputs:  []agentapi.CardInput{{Role: "start", Media: "image", Max: 1}, {Role: "end", Media: "image", Max: 1}},
@@ -226,12 +225,12 @@ func (f *fake) handleModels(w http.ResponseWriter, r *http.Request) {
 		if f.cat.nulls {
 			s.Roles, s.FieldNames = nil, nil
 		}
-		keep := (q.Get("kind") == "" || s.Kind == q.Get("kind")) && (q.Get("free") != "true" || s.Free)
+		keep := (q.Get("kind") == "" || s.Kind == q.Get("kind"))
 		if maxUSD >= 0 && (s.Price == nil || s.Price.Kind == "unknown" || s.Price.MaxUSD > maxUSD) {
 			keep = false
 		}
 		for _, n := range can {
-			if !slices.Contains(s.Roles, n) && !slices.Contains(s.FieldNames, n) {
+			if !slices.Contains(s.Roles, n) && !slices.Contains(s.FieldNames, n) && !slices.Contains(s.Does, n) {
 				keep = false
 			}
 		}

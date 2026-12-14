@@ -603,17 +603,17 @@ func TestBrowserDevices(t *testing.T) {
 			document.querySelector("#meBtn").click();
 			await until(() => !sheet().hidden && sess().length === 3);
 			await wait(500);
-			const groups = [...document.querySelectorAll("#prefs .group")].map((g) => g.textContent);
+			const groups = [...document.querySelectorAll("#prefs .group h4")].map((g) => g.textContent);
 			const body = document.querySelector("#prefsBody"), w = body.getBoundingClientRect();
 			const wide = [...body.querySelectorAll("button, .l")].filter(vis).filter((el) => { const r = el.getBoundingClientRect(); return r.left < w.left - 0.5 || r.right > w.right + 0.5; }).length;
-			return { groups, sess: sess(), account: [...document.querySelectorAll('#prefsBody [data-k="p-out"] > button')].map((b) => b.textContent.trim()), wide,
+			return { groups, sess: sess(), account: [...document.querySelectorAll('#prefsBody [data-k="p-out"] .sacts > button')].map((b) => b.textContent.trim()), wide,
 			  label: [...body.querySelectorAll('[data-k^="p-sess-"] button')].map((b) => b.getAttribute("aria-label")) };`)
 			sess := fmt.Sprint(s["sess"])
 			if !strings.Contains(sess, "btns:[Sign out] id:"+sessHere) || !strings.Contains(sess, "title:macOSThis device") ||
 				!strings.Contains(sess, "btns:[End] id:"+sessAgent) || !strings.Contains(sess, "title:Claude Code on MacBook-Pro") ||
 				!strings.Contains(sess, "btns:[End] id:"+sessOther) || !strings.Contains(sess, "title:iPhone") ||
 				strings.Index(sess, sessHere) > strings.Index(sess, sessAgent) || strings.Index(sess, sessAgent) > strings.Index(sess, sessOther) ||
-				fmt.Sprint(s["groups"]) != "[Model keys Free Default models Telegram Currency Language Devices and agents Account]" ||
+				fmt.Sprint(s["groups"]) != "[Model keys Default models General Devices and agents Account]" ||
 				fmt.Sprint(s["account"]) != "[Sign out everywhere]" || s["wide"].(float64) != 0 ||
 				fmt.Sprint(s["label"]) != "[<nil> End Claude Code on MacBook-Pro End iPhone]" {
 				t.Errorf("the list: %v", s)
@@ -733,6 +733,6 @@ func TestBrowserDevices(t *testing.T) {
 
 const devicesHelpers = `
 const sess = () => [...document.querySelectorAll('#prefsBody [data-k^="p-sess-"]:not([data-k="p-sess-fail"])')].map((r) => ({ id: r.dataset.k.slice(7), title: r.querySelector(".l b").textContent,
-  sub: r.querySelector(".l > span").textContent, btns: [...r.querySelectorAll(":scope > button")].map((b) => b.textContent.trim()) }));
-const end = (i) => [...document.querySelectorAll('#prefsBody [data-k^="p-sess-"]:not([data-k="p-sess-fail"])')][i].querySelector(":scope > button");
+  sub: r.querySelector(".l > span").textContent, btns: [...r.querySelectorAll(".sacts > button")].map((b) => b.textContent.trim()) }));
+const end = (i) => [...document.querySelectorAll('#prefsBody [data-k^="p-sess-"]:not([data-k="p-sess-fail"])')][i].querySelector(".sacts > button");
 `

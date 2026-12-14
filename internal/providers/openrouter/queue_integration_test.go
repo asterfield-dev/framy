@@ -136,7 +136,7 @@ func TestTheQueueRecordsWhatOpenRouterAnswered(t *testing.T) {
 	enqueue := func(prompt string) int64 {
 		id, _, err := q.Enqueue(ctx, jobs.New{
 			UserID: person, Surface: jobs.DM, ChatID: person, Offer: of, Prompt: prompt,
-			Settings: map[string]any{"resolution": "2K"}, Free: true, Estimate: &estimate,
+			Settings: map[string]any{"resolution": "2K"}, Estimate: &estimate,
 		})
 		if err != nil {
 			t.Fatal(err)

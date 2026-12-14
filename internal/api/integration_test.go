@@ -36,7 +36,6 @@ import (
 	"github.com/asterfield-dev/framy/internal/auth"
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/media"
@@ -45,10 +44,7 @@ import (
 	"github.com/asterfield-dev/framy/migrations"
 )
 
-const (
-	freeOffer = "openrouter:microsoft/mai-image-2.7-flash"
-	paidOffer = "openrouter:test/image"
-)
+const paidOffer = "openrouter:test/image"
 
 // pg connects to the scratch database, brings it to the current schema and
 // empties what the tests use.
@@ -82,9 +78,9 @@ func pg(t *testing.T) (*db.Store, *pgxpool.Pool) {
 		`TRUNCATE framy.site_delivery, framy.chat_run, framy.job_voice, framy.voice, framy.job_input, framy.asset, framy.job, framy.river_job, framy.fx_rate, framy.profile`,
 		`UPDATE framy.runtime_state SET bucket_alert_step = 0`,
 		`INSERT INTO core.person (telegram_user_id) VALUES (1001), (1002) ON CONFLICT DO NOTHING`,
-		`INSERT INTO framy.catalog_model (id, kind, name, maker, free) VALUES
-		   ('test/image', 'image', 'Test image', 'test', false),
-		   ('microsoft/mai-image-2.7-flash', 'image', 'MAI 2.7 Flash', 'Microsoft', true)
+		`INSERT INTO framy.catalog_model (id, kind, name, maker) VALUES
+		   ('test/image', 'image', 'Test image', 'test'),
+		   ('microsoft/mai-image-2.7-flash', 'image', 'MAI 2.7 Flash', 'Microsoft')
 		 ON CONFLICT (id) DO UPDATE SET disabled_at = NULL, hidden = NULL`,
 		// Both take reference images, as a photo brought in is one.
 		`INSERT INTO framy.catalog_offer (id, model_id, provider, provider_model_id, name, input_modalities, params, routes, fetched_at) VALUES
@@ -169,30 +165,18 @@ type world struct {
 	prov  *stepProvider
 	queue *jobs.Queue
 	conns *fakeConns
-	allow *free.Allowance
 	// listening counts the times a listener got connected.
 	listening atomic.Int64
 }
 
-type worldOptions struct {
-	budget float64
-}
-
-func newWorld(t *testing.T, opts ...func(*worldOptions)) *world {
+func newWorld(t *testing.T) *world {
 	t.Helper()
-	o := worldOptions{budget: 1}
-	for _, f := range opts {
-		f(&o)
-	}
 	store, pool := pg(t)
 	w := &world{t: t, store: store, pool: pool, prov: newStepProvider(pool), conns: &fakeConns{}}
 	w.conns.list = []keys.Connection{{Provider: catalog.OpenRouter, Status: keys.Valid}}
 	var err error
-	if w.allow, err = free.New(free.Config{Pool: pool, DailyBudgetUSD: o.budget, Log: quiet}); err != nil {
-		t.Fatal(err)
-	}
 	w.queue, err = jobs.NewQueue(pool, jobs.Config{
-		Providers: map[string]jobs.Provider{"openrouter": w.prov}, Sink: w.prov, Admit: w.allow, Log: quiet,
+		Providers: map[string]jobs.Provider{"openrouter": w.prov}, Sink: w.prov, Log: quiet,
 		WaitSlot: 100 * time.Millisecond, PollEvery: 100 * time.Millisecond, StopGrace: 5 * time.Second, FetchPoll: 50 * time.Millisecond,
 	})
 	if err != nil {
@@ -767,74 +751,18 @@ func TestARepeatedPostStartsOneJob(t *testing.T) {
 	}
 }
 
-func TestTheFreeAllowanceSpeaksThroughTheAPI(t *testing.T) {
-	w := newWorld(t, func(o *worldOptions) { o.budget = 0.05 })
-	in := w.instance()
-	freeBody := func(extra ...string) string { return body(freeOffer, "free", extra...) }
-
-	// The first runs; its settings are the allowance's, put there by the API.
-	status, m, _ := in.post(alice, "f1", freeBody())
-	if status != http.StatusAccepted || m["free"] != true {
-		t.Fatalf("%d %v", status, m)
-	}
-	var settings string
-	w.pool.QueryRow(context.Background(), `SELECT settings::text FROM job WHERE id=$1`, idOf(t, m)).Scan(&settings)
-	if settings != `{"n": 1}` {
-		t.Errorf("settings %s", settings)
-	}
-
-	// Another setting, a model off the list, and a paid offer are not free.
-	for name, b := range map[string]string{
-		"a locked setting": freeBody(`"settings":{"aspect_ratio":"16:9"}`),
-		"a locked value":   freeBody(`"settings":{"n":4}`),
-		"another model":    body(paidOffer, "free"),
-	} {
-		status, m, _ := in.post(alice, "f-"+strings.ReplaceAll(name, " ", "-"), b)
-		if status != http.StatusUnprocessableEntity || m["error"] != "not_free" || m["reason"] == "" {
-			t.Errorf("%s: %d %v", name, status, m)
-		}
-	}
-
-	// The day's budget is $0.05: two runs of $0.0195 fit, the third closes it.
-	if status, m, _ := in.post(alice, "f2", freeBody()); status != http.StatusAccepted {
-		t.Fatalf("%d %v", status, m)
-	}
-	status, m, h := in.post(alice, "f3", freeBody())
-	if status != http.StatusServiceUnavailable || m["error"] != "free_closed" || m["until"] == nil || h.Get("Retry-After") == "" {
-		t.Fatalf("%d %v", status, m)
-	}
-	if until, err := time.Parse(time.RFC3339, m["until"].(string)); err != nil || until.UTC().Hour() != 0 || !until.After(time.Now()) {
-		t.Errorf("until %v", m["until"])
-	}
-}
-
-func TestThePersonsFreeLimitHasATimeToComeBack(t *testing.T) {
+// pay "free", the free allowance framy had until 10 December 2026, starts
+// nothing on a real queue either.
+func TestAFreeRunIsGoneOnTheDatabase(t *testing.T) {
 	w := newWorld(t)
 	in := w.instance()
-	for i := range free.ImagesPerWindow {
-		if status, m, _ := in.post(alice, fmt.Sprintf("l%d", i), body(freeOffer, "free")); status != http.StatusAccepted {
-			t.Fatalf("run %d: %d %v", i, status, m)
-		}
-	}
-	status, m, h := in.post(alice, "l-over", body(freeOffer, "free"))
-	if status != http.StatusTooManyRequests || m["error"] != "free_limit" || m["kind"] != "image" || m["limit"] != float64(5) || m["window_seconds"] != float64(86400) {
+	status, m, _ := in.post(alice, "f1", body(maiOffer, "free"))
+	if status != http.StatusUnprocessableEntity || m["error"] != codeFreeGone {
 		t.Fatalf("%d %v", status, m)
 	}
-	freesAt, err := time.Parse(time.RFC3339, m["frees_at"].(string))
-	if err != nil || time.Until(freesAt) < 23*time.Hour || time.Until(freesAt) > 25*time.Hour {
-		t.Errorf("frees_at %v", m["frees_at"])
-	}
-	retry, _ := strconv.Atoi(h.Get("Retry-After"))
-	if retry < 23*3600 || retry > 25*3600 {
-		t.Errorf("Retry-After %q", h.Get("Retry-After"))
-	}
-	// It is the person's own: another one runs.
-	if status, m, _ := in.post(bob, "l-bob", body(freeOffer, "free")); status != http.StatusAccepted {
-		t.Errorf("another person: %d %v", status, m)
-	}
-	// A run on their own key is not the allowance's.
-	if status, m, _ := in.post(alice, "l-key", body(paidOffer, "key")); status != http.StatusAccepted {
-		t.Errorf("a run on their own key: %d %v", status, m)
+	var n int
+	if err := w.pool.QueryRow(context.Background(), `SELECT count(*) FROM job WHERE user_id = $1`, alice).Scan(&n); err != nil || n != 0 {
+		t.Errorf("%d jobs, %v", n, err)
 	}
 }
 
@@ -1050,15 +978,7 @@ func TestAPhotoBroughtOverHTTPIsAJobInputOfItsOwnerAlone(t *testing.T) {
 
 func TestTheComposersReadsComeFromTheDatabase(t *testing.T) {
 	w := newWorld(t)
-	in := w.instance(func(o *rigOptions) {
-		prev := o.cfg
-		o.cfg = func(c *Config) {
-			if prev != nil {
-				prev(c)
-			}
-			c.Allowance = w.allow
-		}
-	})
+	in := w.instance()
 	exec(t, w.pool, `UPDATE framy.catalog_offer SET routes = '[{"prices":[{"billable":"output_image","unit":"image","cost_usd":0.04}],"discount":0.25}]' WHERE id = $1`, paidOffer)
 
 	// The catalog is the database's, for anyone.
@@ -1077,13 +997,13 @@ func TestTheComposersReadsComeFromTheDatabase(t *testing.T) {
 			}
 		}
 	}
-	if !seen[freeOffer] || !seen[paidOffer] {
+	if !seen[maiOffer] || !seen[paidOffer] {
 		t.Fatalf("offers %v", seen)
 	}
 
 	quote := func() map[string]any {
 		resp := in.do(alice, http.MethodPost, "/api/quote", strings.NewReader(
-			`{"items":[{"offer":"`+freeOffer+`","pay":"free"},{"offer":"`+paidOffer+`","pay":"key"}]}`), "Content-Type", "application/json")
+			`{"items":[{"offer":"`+maiOffer+`","pay":"key"},{"offer":"`+paidOffer+`","pay":"key"}]}`), "Content-Type", "application/json")
 		m := jsonOf(t, resp)
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("%d %v", resp.StatusCode, m)
@@ -1096,23 +1016,6 @@ func TestTheComposersReadsComeFromTheDatabase(t *testing.T) {
 	}
 	if e := estimate(t, it[1]); !near(e["usd"].(float64), 0.03) || e["list_usd"] != 0.04 {
 		t.Errorf("25%% off $0.04 = %v", e)
-	}
-
-	// The allowance used up: the quote says so as the job would, and /api/me
-	// counts it.
-	for i := range free.ImagesPerWindow {
-		if status, m, _ := in.post(alice, fmt.Sprintf("q%d", i), body(freeOffer, "free")); status != http.StatusAccepted {
-			t.Fatalf("run %d: %d %v", i, status, m)
-		}
-	}
-	ref, _ := items(t, quote())[0]["refusal"].(map[string]any)
-	if ref["error"] != "free_limit" || ref["frees_at"] == nil {
-		t.Errorf("refusal = %v", ref)
-	}
-	me := jsonOf(t, in.do(alice, http.MethodGet, "/api/me", nil))
-	images := me["free"].(map[string]any)["images"].(map[string]any)
-	if images["used"] != 5.0 || images["left"] != 0.0 || images["frees_at"] == nil {
-		t.Errorf("images = %v", images)
 	}
 
 	// A run on the person's key at the discounted price, with that price shown.
@@ -1133,7 +1036,7 @@ func TestAPressIsItsJobsInTheDatabase(t *testing.T) {
 	w := newWorld(t)
 	in := w.instance()
 	key := "press-1"
-	body := `{"prompt":"a fox","shown_usd":` + seenUSD + `,"frames":[{"offer":"` + freeOffer + `","pay":"key"},{"offer":"` + freeOffer + `","pay":"key"},{"offer":"` + paidOffer + `","pay":"key"}]}`
+	body := `{"prompt":"a fox","shown_usd":` + seenUSD + `,"frames":[{"offer":"` + maiOffer + `","pay":"key"},{"offer":"` + maiOffer + `","pay":"key"},{"offer":"` + paidOffer + `","pay":"key"}]}`
 	post := func() (int, map[string]any, http.Header) {
 		resp := in.do(alice, http.MethodPost, "/api/batches", strings.NewReader(body), "Content-Type", "application/json", "Idempotency-Key", key)
 		return resp.StatusCode, jsonOf(t, resp), resp.Header

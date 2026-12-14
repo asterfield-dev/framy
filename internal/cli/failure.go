@@ -116,7 +116,7 @@ func (x *Exec) hintFor(code string) string {
 		return "framy login"
 	case agentapi.ErrCLITooOld:
 		return "framy update"
-	case agentapi.ErrFreeLimit, agentapi.ErrFreeClosed, agentapi.ErrNotFree, agentapi.ErrNoConnection,
+	case agentapi.ErrFreeGone, agentapi.ErrNoConnection,
 		agentapi.ErrConnectionInvalid, agentapi.ErrKeyUnreadable, agentapi.ErrKeyRejected,
 		agentapi.ErrKeyForbidden, agentapi.ErrPaidPlanRequired, agentapi.ErrKeyRegion, agentapi.ErrNoPayer:
 		return "framy status"

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //go:build integration
 
-// POST runs on a real PostgreSQL, queue and free allowance: two requests
-// with one Idempotency-Key at once, and a payer or the free slots changing
-// between POST quote and POST runs.
+// POST runs on a real PostgreSQL and queue: two requests with one
+// Idempotency-Key at once, and a payer changing between POST quote and
+// POST runs.
 //
 //	FRAMY_TEST_DATABASE_URL=postgres://… go test -tags=integration ./internal/agent/
 package agent
@@ -30,7 +30,6 @@ import (
 	"github.com/asterfield-dev/framy/internal/api"
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/web"
@@ -38,12 +37,11 @@ import (
 )
 
 // dbWorld is the agent API and the site's API on one server for person 7,
-// on the scratch database: the fixture's catalog, the real queue (not
-// started: nothing runs) and the real free allowance.
+// on the scratch database: the fixture's catalog and the real queue (not
+// started: nothing runs).
 type dbWorld struct {
 	*world
-	pool  *pgxpool.Pool
-	allow *free.Allowance
+	pool *pgxpool.Pool
 }
 
 func newDBWorld(t *testing.T) *dbWorld {
@@ -88,17 +86,13 @@ func newDBWorld(t *testing.T) *dbWorld {
 		t.Fatalf("save the catalog: %v", err)
 	}
 	quiet := slog.New(slog.DiscardHandler)
-	allow, err := free.New(free.Config{Pool: pool, DailyBudgetUSD: 1, Log: quiet})
-	if err != nil {
-		t.Fatal(err)
-	}
-	queue, err := jobs.NewQueue(pool, jobs.Config{Providers: map[string]jobs.Provider{}, Admit: allow, Log: quiet})
+	queue, err := jobs.NewQueue(pool, jobs.Config{Providers: map[string]jobs.Provider{}, Log: quiet})
 	if err != nil {
 		t.Fatal(err)
 	}
 	w := &world{t: t, keys: &siteKeys{}}
 	if w.jobs, err = api.New(api.Config{
-		Pool: pool, Queue: queue, Store: store, Keys: w.keys, Allowance: allow, Person: person, Links: siteLinks{},
+		Pool: pool, Queue: queue, Store: store, Keys: w.keys, Person: person, Links: siteLinks{},
 		Revoke: func(context.Context, int64) error { return nil }, Log: quiet,
 	}); err != nil {
 		t.Fatal(err)
@@ -109,9 +103,9 @@ func newDBWorld(t *testing.T) *dbWorld {
 		t.Fatal(err)
 	}
 	w.jobs.Register(w.site)
-	w.agent = New(Config{Store: store, Vocabulary: v, Person: person, Keys: w.keys, Allowance: allow, Jobs: w.jobs, SiteURL: "https://framy.test/", Log: quiet})
+	w.agent = New(Config{Store: store, Vocabulary: v, Person: person, Keys: w.keys, Jobs: w.jobs, SiteURL: "https://framy.test/", Log: quiet})
 	w.agent.Register(w.site)
-	return &dbWorld{world: w, pool: pool, allow: allow}
+	return &dbWorld{world: w, pool: pool}
 }
 
 // answer is what POST runs answered.
@@ -212,33 +206,6 @@ func TestTwoRequestsWithOneKeyAtOnce(t *testing.T) {
 	}
 }
 
-// The last free slot goes to one run, whichever of two requests with its
-// key comes first; the other is answered with that run, and the next
-// request is refused.
-func TestTheLastFreeSlotWithOneKeyAtOnce(t *testing.T) {
-	w := newDBWorld(t)
-	req := agentapi.RunRequest{Model: mai, Prompt: "a fox"}
-	for i := range free.ImagesPerWindow - 1 {
-		if a := w.post(fmt.Sprintf("slot-%d", i), req); a.code != http.StatusAccepted {
-			t.Fatalf("run %d: %d %s", i, a.code, a.body)
-		}
-	}
-	x, y := w.both("last", req, req)
-	if x.code != http.StatusAccepted || y.code != http.StatusAccepted || x.replayed == y.replayed || x.run.ID != y.run.ID {
-		t.Fatalf("%d %s; %d %s", x.code, x.body, y.code, y.body)
-	}
-	if n := w.jobsOf("last"); n != 1 {
-		t.Errorf("the last slot started %d jobs", n)
-	}
-	u, err := w.allow.Usage(context.Background(), 7)
-	if err != nil || u.Images.Left() != 0 {
-		t.Errorf("%+v %v", u.Images, err)
-	}
-	if a := w.post("over", req); a.code != http.StatusTooManyRequests || a.err.Code != codeFreeLimit {
-		t.Errorf("%d %s", a.code, a.body)
-	}
-}
-
 // A plan quoted on a key that is replaced or stops working before POST
 // runs starts nothing: the new plan, or the reason none pays.
 func TestTheKeyChangesBetweenQuoteAndRun(t *testing.T) {
@@ -267,41 +234,5 @@ func TestTheKeyChangesBetweenQuoteAndRun(t *testing.T) {
 	w.keys.list = []keys.Connection{{Provider: catalog.OpenRouter, Last4: plan.Payer.Last4, Status: keys.Valid}}
 	if a := w.post("back", req); a.code != http.StatusAccepted || a.replayed || a.run.Plan == nil || a.run.Plan.Payer.Last4 != plan.Payer.Last4 {
 		t.Errorf("back: %d %s", a.code, a.body)
-	}
-}
-
-// A free plan whose slots are taken before POST runs starts nothing: the
-// limit, or the plan on the person's key.
-func TestTheFreeSlotsRunOutBetweenQuoteAndRun(t *testing.T) {
-	w := newDBWorld(t)
-	req := agentapi.RunRequest{Model: mai, Prompt: "a fox"}
-	plan := w.quote(agentapi.QuoteRequest{RunRequest: req}).Plan
-	if plan.Payer.Source != agentapi.PayFree {
-		t.Fatalf("%+v", plan.Payer)
-	}
-	req.Shown = shownOf(plan)
-	for i := range free.ImagesPerWindow {
-		other := agentapi.RunRequest{Model: mai, Prompt: fmt.Sprintf("a hare %d", i)}
-		if a := w.post(fmt.Sprintf("other-%d", i), other); a.code != http.StatusAccepted {
-			t.Fatalf("run %d: %d %s", i, a.code, a.body)
-		}
-	}
-	if a := w.post("late", req); a.code != http.StatusTooManyRequests || a.err.Code != codeFreeLimit {
-		t.Errorf("no key: %d %s", a.code, a.body)
-	}
-	w.connect(catalog.OpenRouter, keys.Valid)
-	a := w.post("late-key", req)
-	if a.code != http.StatusConflict || a.err.Code != agentapi.ErrPayerChanged || a.err.Plan == nil || a.err.Plan.Payer.Source != agentapi.PayOpenRouter {
-		t.Errorf("a key: %d %s", a.code, a.body)
-	}
-	for _, key := range []string{"late", "late-key"} {
-		if n := w.jobsOf(key); n != 0 {
-			t.Errorf("%s started %d jobs", key, n)
-		}
-	}
-	// What the refusal showed runs.
-	req.Shown = shownOf(*a.err.Plan)
-	if a := w.post("late-key", req); a.code != http.StatusAccepted || a.replayed {
-		t.Errorf("shown: %d %s", a.code, a.body)
 	}
 }

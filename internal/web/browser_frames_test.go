@@ -45,7 +45,7 @@ func TestBrowserFramesGrounded(t *testing.T) {
 	document.querySelector("#stage .addf").click(); await wait(500);
 	document.querySelector("#stage .addf").click(); await wait(500);
 	cells()[1].click(); await wait(500);
-	await pickModel("Nano Banana 2.1");
+	await pickModel("Nano Banana 3");
 	document.querySelector("#stage .scopetip button").click(); await wait(500);
 	for (let i = 0; i < 30 && /…/.test(document.querySelector("#bar").textContent); i++) await wait(100);
 	const s = await press("frames:grounded,done", () => document.querySelectorAll("#stage .jbox.cell.done img").length === 3);
@@ -76,7 +76,7 @@ func TestBrowserFrames(t *testing.T) {
 	const pressed = cells().map((c) => hit(c)?.getAttribute("aria-pressed")).join(","), labels = cells().map((c) => hit(c)?.getAttribute("aria-label")).join(",");
 	const inside = nested();
 	const tip = document.querySelector("#stage .scopetip")?.textContent || "";
-	await pickModel("Nano Banana 2.1");
+	await pickModel("Nano Banana 3");
 	const own = document.querySelector("#how .ownmark")?.textContent || "";
 	const chips = cells().map((c) => !!c.querySelector(".chip.own")).join(",");
 	document.querySelector("#stage .scopetip button").click(); await wait(500);
@@ -91,7 +91,7 @@ func TestBrowserFrames(t *testing.T) {
 	return { n, pressed, labels, inside, said, toggled: toggled.join(","), tip, own, chips, note: document.querySelector("#stage .fnote")?.textContent || "", bar: document.querySelector("#bar").textContent,
 	  scoped: !!document.querySelector("#stage .scopetip") };`)
 	if s["n"] != float64(3) || s["pressed"] != "false,true,false" || s["labels"] != "Frame 1,Frame 2,Frame 3" || s["inside"] != float64(0) ||
-		!strings.Contains(s["said"].(string), "Nano Banana 2.1") || s["toggled"] != "true,false" || !strings.HasPrefix(s["tip"].(string), "Setting up frame 2") ||
+		!strings.Contains(s["said"].(string), "Nano Banana 3") || s["toggled"] != "true,false" || !strings.HasPrefix(s["tip"].(string), "Setting up frame 2") ||
 		s["own"] != "only frame 2" || s["chips"] != "false,true,false" || !strings.HasPrefix(s["note"].(string), "Frames with their own settings: 2.") ||
 		s["scoped"] != false || !strings.Contains(s["bar"].(string), "$") {
 		t.Errorf("setting up: %v", s)
@@ -114,7 +114,7 @@ func TestBrowserFrames(t *testing.T) {
 	return out;`)
 	if s["timeout"] == true || s["nums"] != "1,3" || s["models"] != float64(2) || s["tiles"] != float64(2) ||
 		s["opens"] != "Result 1,Result 3" || s["saves"] != float64(2) || s["inside"] != float64(0) || s["full"] != "2 of 2" ||
-		s["why"] != "Frame 2: Refused by the rules." || s["line"] != "MAI-Image 2.7 Flash, Nano Banana 2.1 · $0.08" ||
+		s["why"] != "Frame 2: Refused by the rules." || s["line"] != "MAI-Image 2.7 Flash, Nano Banana 3 · $0.08" ||
 		!strings.HasPrefix(fmt.Sprint(s["acts"]), "[Download all Again Edit the prompt") {
 		t.Errorf("press: %v", s)
 	}
@@ -176,7 +176,7 @@ func TestBrowserFramesPhone(t *testing.T) {
 	hit(cells()[2]).click(); await wait(800);
 	const title = document.querySelector("#tuneTitle").textContent;
 	async function swipe(dx, k) {
-	  const tg = document.querySelector("#tuneBody .mcard .facts");
+	  const tg = document.querySelector("#tuneBody .mcard .mname");
 	  const touch = (x) => new Touch({ identifier: 1, target: tg, clientX: x, clientY: 300 });
 	  tg.dispatchEvent(new TouchEvent("touchstart", { touches: [touch(180)], changedTouches: [touch(180)], bubbles: true }));
 	  await wait(100);
@@ -227,7 +227,7 @@ func TestBrowserFramesPhoneRTL(t *testing.T) {
 	let from = null;
 	Element.prototype.animate = function (kf, o) { if (this.id === "how" && !from) from = kf[0].transform; return animate0.call(this, kf, o); };
 	async function swipe(dx, k) {
-	  const tg = document.querySelector("#tuneBody .mcard .facts");
+	  const tg = document.querySelector("#tuneBody .mcard .mname");
 	  const touch = (x) => new Touch({ identifier: 1, target: tg, clientX: x, clientY: 300 });
 	  from = null;
 	  tg.dispatchEvent(new TouchEvent("touchstart", { touches: [touch(180)], changedTouches: [touch(180)], bubbles: true }));
@@ -481,4 +481,45 @@ func TestBrowserBackMini(t *testing.T) {
 		t.Errorf("back in the Mini App: %v", s)
 	}
 	noErrors(t, ctx)
+}
+
+// TestBrowserOneRunOfSeveral checks one run that gives several results, as
+// the layers of a picture or the tracks of a recording: the stage shows each
+// of them, a picture opens among them all, and Download all saves them.
+func TestBrowserOneRunOfSeveral(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		w, h  int64
+		phone bool
+	}{{"desktop", 1440, 900, false}, {"phone", 390, 844, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			runs := &fakeRuns{}
+			ts := fakeSite(t, runs.mount)
+			ctx := browser(t, ts.URL, tc.w, tc.h, tc.phone)
+			s := js[map[string]any](t, ctx, pageHelpers+runHelpers+framesHelpers+`
+	const tiles = (what) => document.querySelectorAll("#stage .jbox.cell.done " + what).length;
+	const a = await press("done:layers", () => tiles("img") === 3);
+	const out = { layers: tiles("img"), acts: a.acts.slice(0, 3).join(","), line: a.line, saves: document.querySelectorAll("#stage .jbox.cell > a.tdl").length };
+	hit(cells()[1]).click();
+	for (let i = 0; i < 20 && document.querySelector("#full").hidden; i++) await wait(100);
+	out.full = document.querySelector("#full .cnt").textContent;
+	document.querySelector("#full .fbar .x").click();
+	for (let i = 0; i < 20 && !document.querySelector("#full").hidden; i++) await wait(100);
+	const b = await press("done:tracks", () => document.querySelectorAll("#stage .jbox.cell.done.snd").length === 3);
+	out.tracks = document.querySelectorAll("#stage .jbox.cell.done.snd").length;
+	const r = [...document.querySelectorAll("#stage .jbox.cell")].map((c) => c.getBoundingClientRect());
+	out.apart = r.every((x, i) => r.every((y, j) => i === j || x.right <= y.left || y.right <= x.left || x.bottom <= y.top || y.bottom <= x.top));
+	out.fits = document.documentElement.scrollWidth <= innerWidth;
+	out.late = !!(a.timeout || b.timeout);
+	return out;`)
+			want := map[string]any{"layers": float64(3), "acts": "Download all,Again,Edit the prompt", "saves": float64(3), "full": "2 of 3",
+				"tracks": float64(3), "apart": true, "fits": true, "late": false}
+			for k, v := range want {
+				if s[k] != v {
+					t.Errorf("%s = %v, want %v (all: %v)", k, s[k], v, s)
+				}
+			}
+			noErrors(t, ctx)
+		})
+	}
 }

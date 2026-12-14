@@ -1,0 +1,182 @@
+# models: bytedance-seed/seed-audio-1-5
+# source: https://docs.byteplus.com/en/docs/byteplusvoice/tts-voice-list (13 December 2026)
+Stokie	Stokie	en	female	young	relaxed,expressive		A trendy, casual, and expressive young female voice
+Dacey	Dacey	en-US	female	young	clear,confident		A crisp, confident, and engaging young female voice
+Tim	Tim	en-US	male		clear,friendly		A clear, versatile, and friendly mid-range male voice
+Blair	Blair	en-US	female	young	clear,soft,relaxed		A young American female voice, clean and clear, with a gentle, relaxed way of speaking
+Kevin	Kevin	en-US	male	young	clear,friendly	teaching	A young, clear, and friendly American male voice with fluent, articulate delivery
+Jamie	Jamie	en-US	male				A hearty male voice, sincere and candid, witty and full of energy
+Hayley	Hayley	en-US	female		energetic	teaching,narration	A lively female voice with strong emotional tension, skilled at storytelling
+Skye	Skye	en-US	female		clear		A clear, candid older sister who speaks sincerely and from the heart
+Adrian	Adrian	en-US	male		calm		A composed, level-headed gentleman with rational restraint
+Alex	Alex	en-US	male	young	neutral,calm,warm,clear		A young man who is objective and composed, with a warm, clear voice
+Dylan	Dylan	en-US	male		expressive	narration	A witty, humorous uncle with American pronunciation and a vivid, expressive narrative style
+Ronald	Ronald	en	male		deep	narration	A British gentleman with a deep, resonant, dignified voice
+Julian	Julian	en-US	male		soft,friendly,relaxed	narration	A refined, gentle man who is sincere and friendly, with a relaxed, easygoing way of speaking
+Knightley	Knightley	en	male	adult	deep,calm	narration	A deep, magnetic American middle-aged male voice with a steady, dignified manner
+Hank	Hank	en-US	male		relaxed,deep		A laid-back man with a deep, magnetic voice and a relaxed, easygoing manner
+Josh	Josh	en-US	male	young	clear,bright,energetic,relaxed		A clear, bright young man, cheerful, energetic, and easygoing
+Simba	Simba	en-US	male	adult	deep,calm		A mature American male voice, deep and reserved, with a steady, composed tone
+Marcus	Marcus	en-US	male	adult	soft,deep,calm	narration	A mature American male voice, mellow and deep, skilled at gentle, unhurried storytelling
+Michael_Kevin	Michael_Kevin	en-US	male		calm,soft,professional	narration	A steady, mellow mid-range male voice with a calm, professional narration style
+Valentino	Valentino	en-US	male	young	calm,soft,friendly		A calm, gentle, and approachable young male voice with a mellow tone
+Josiah	Josiah	en-US	male	young	professional,deep,calm	teaching	A businesslike young man with a deep, magnetic voice and a dignified, steady tone
+David	David	en-US	male	adult	deep,calm		A middle-aged man with a deep, weighty voice, an unhurried pace, and natural pauses
+Allison	Allison	en-US	female	young	bright,warm		An upbeat, enthusiastic college-aged woman, full of energy and warmth
+Godfather	Godfather	en-US	male	adult	soft,calm	narration	A mature man with sincere emotion who tells his story in a gentle, unhurried way
+Joker	Joker	en-US	male	adult	warm		An American middle-aged male voice with a slow pace and a warm, magnetic tone
+Megan	Megan	en-US	female		soft,relaxed	support	A gentle, fun older sister with American pronunciation who shares interesting knowledge in a relaxed way
+Ivy	Ivy	en-US	female		soft,warm,caring	support	A gentle, soft female voice with a warm, natural tone that is soothing to the ear
+Jane	Jane	en-US	female	young	energetic,expressive		An energetic young girl with outwardly vivid, expressive emotion
+Rachel	Rachel	en-US	female	young	expressive,bright,clear		An outwardly expressive young female voice, bright and clear, with strong dramatic flair
+Zoe	Zoe	en-US	female	young	calm,soft	narration	A calm, gentle young female voice with a steady, understated storytelling tone
+Joanne	Joanne	en-US	female	young	clear,energetic,relaxed	conversation	A crisp, lively American young female voice with a light tone and a relaxed, natural conversational feel
+Bill	Bill	en-US	male		calm,confident,professional		A steady, self-assured male professional with poise and composure
+Beau	Beau	en-US	male	adult	relaxed		A free-spirited mature man with a relaxed, easygoing way of speaking
+Alberto	Alberto	en-US	male		soft,friendly,caring		A gentle, approachable man with a low, soothing tone
+Jenny	Jenny	en-US	female		bright,warm		A naturally cheerful, smiling, warm and talkative personality
+Clark	Clark	en-US	male	adult	calm,professional	narration	A mature, dignified uncle with American pronunciation and a steady, powerful professional narration style
+Russell	Russell	en	male		relaxed,friendly		An easygoing American male voice, sincere and friendly, with a natural, approachable tone
+Tom	Tom	en-US	male		deep	narration	A deep, reserved uncle whose reciting style is full of narrative feeling
+Blaze	Blaze	en-US	male		energetic		An immersive, passionate performance with high-spirited, fervent intonation
+Myra	Myra	en-US	female	young	energetic,soft	teaching,narration	A sweet, lively young-girl voice that tells stories in a gentle, moving way
+Scarlet	Scarlet	en-US	female		soft,warm	support	A gentle, deeply affectionate older sister whose eyes always hold a spark of light
+Brittney	Brittney	en-US	female		warm,soft		A warm, intelligent older sister with a tender heart
+Lynn	Lynn	en-US	female	young	soft,raspy	character	An American young female voice, soft, slow and slightly husky
+Mel	Mel	en-US	female		energetic	teaching,conversation	A lively, dynamic American female voice with vivid ups and downs, skilled at performing animated dialogue
+Leo	Leo	en-US	male		expressive		A theatrical man with exaggerated, dramatic intonation and rich expressiveness
+Natasha	Natasha	en-US	female		bright,warm,friendly	conversation	A conversational female voice, bright and vivid, warm and approachable
+John	John	en-US	male		energetic		An energetic, flamboyant uncle with a Southern American accent
+Jimmy	Jimmy	en-US	male	young	clear,soft,relaxed		A natural, clear American young male voice with smooth, fluent delivery and an easygoing tone
+Kayla	Kayla	en-US	female	young		character	An enthusiastic, outgoing female college student with American pronunciation, full of emotion and expressiveness
+Sunny	Sunny	en-US	female	young	clear,energetic	teaching	A crisp, lively American young female voice, full of enthusiasm and outstanding expressiveness
+Gollum	Gollum	en-US	male		playful	character	A wacky, over-the-top male voice, skilled at creating playful characters
+Sharron	Sharron	en-US	female	young	soft,breathy,raspy,caring		A soft-spoken young woman with a gentle, breathy whisper voice, slightly husky, intimate, and soothing, with a leisurely, easygoing tone
+Ryan	Ryan	en-US	male	young	deep,calm,confident	narration	A deep, magnetic young American male voice with a calm, confident tone
+Vivi	Vivi	zh	female	young	energetic		A youthful and vibrant female voice
+Kian	Kian	zh	male		calm,clear		A steady, clear, and versatile mid-range male voice
+Cedric	Cedric	zh	male	young	calm,clear		A steady, clear, and articulate young male voice
+Mindy	Mindy	zh	female	adult	soft		A gentle, soft-spoken, and slightly mature female voice
+Nadia	Nadia	zh	female	adult	caring		A mature, soothing, and deeply emotional female voice
+Lyla	Lyla	zh	female	young	calm,clear		A pure, steady, and crystal-clear young female voice
+Jess	Jess	zh	male	young	bright,confident,energetic		A bright, confident, and energetic teenage male voice
+Corinne	Corinne	zh	female	young	energetic		A young, vivid and energetic female voice
+Jean	Jean	zh	female		clear,confident		A clear, authoritative yet encouraging female voice
+Opal	Opal	zh	female	young	warm		A sweet, intimate, and affectionate young female voice
+Quentin	Quentin	zh	male	young	soft		A refined, gentle, and elegant young male voice
+Pearl	Pearl	zh	female		clear,calm		A clear, steady, and highly articulate female voice
+Pinky	Pinky	zh	female	young	warm,friendly		A warm, friendly, and approachable young female voice
+Holly	Holly	zh	female	young			A childlike, innocent, and deeply endearing little girl’s voice
+Sophie	Sophie	zh	female	young	soft		A smooth, modern, and soft-spoken young female voice
+Esther	Esther	zh	female	young			A fresh, innocent, and youthful female voice
+Sandy	Sandy	zh	female	young	playful		A very young, sweet, and playful female voice
+Monkey King	Monkey King	zh	male				A monkey king voice
+Gigi	Gigi	zh	female	young	calm,soft		A steady, composed young female voice with a slightly low, mellow tone
+Tracy	Tracy	zh	female		professional		A polished, professional, and courteous female voice
+Magnus	Magnus	zh	male	adult	deep,expressive		A mature, resonant, and slightly dramatic male voice
+Mabel	Mabel	zh	female	young	playful,friendly,energetic		A youthful, playful young female voice, light, friendly, and lively in everyday speech
+Daisy	Daisy	zh	female	young	energetic,bright		An energetic, cheerful, and optimistic young female voice
+Minimi	Minimi	ja	female	young	energetic		A vibrant, hearty young woman with an outgoing personality and outwardly full emotion
+Bonnie	Bonnie	ja	female	young	soft,friendly,warm,relaxed		A gentle, soft female college student, friendly and warm, with an easygoing, unreserved tone
+Ken	Ken	ja	male	young	professional,calm	narration	A capable, professional young man with a Japanese broadcast-narration style and a calm, restrained tone
+Hana	Hana	ja	female	young	professional,calm,neutral	news	A professional, dignified young woman with a standard Japanese broadcasting tone, calm and objective
+Lily	Lily	ja	female	young	relaxed,energetic		An innocent, carefree little girl with a lively tone, full of childlike charm
+Shirou	Shirou	ja	female	young	bright,energetic	character	A bright, brisk young female voice with an anime-and-game dubbing style, lively and spirited in delivery
+Poppy	Poppy	ja	female	young	energetic,bright,expressive	character	An energetic young female voice with an anime-and-advertising dubbing style, bright and expressive, with lively, pronounced intonation
+Aoi	Aoi	ja	female	young	energetic		A sweet, lively young woman with a Japanese-style girl voice and strong performance appeal
+Yusuke	Yusuke	ja	male	young	clear,professional,warm,calm	narration	A clear, polished young Japanese male voice with a warm, composed tone
+Han	Han	id	male	young	soft,friendly		A modern, smooth, and friendly young adult male voice
+Phulia	Phulia	id	female	young	energetic,bright		A lively, cheerful young woman, full of emotion and a performance style brimming with tension
+Rocco	Rocco	id	male	young	angry,expressive		An impassioned young man, angry and defiant, with intensely dramatic delivery
+Crew	Crew	id	female	young	warm	narration	A natural, vivid young female voice with a warm, engaging storytelling atmosphere
+Clara	Clara	id	female	adult	confident	narration	A mature female voice with a firm, assertive tone and a strong narrative reading feel
+Kyle	Kyle	id	male	young	calm,professional	narration	A rational, steady young man with a calm tone and a professional narration style
+Ronan	Ronan	id	male	young	professional,calm,neutral,clear	narration	A professional, steady young male voice, calm and objective, with clear narration
+Chloe	Chloe	id	female	young	energetic,bright,expressive		An energetic, lively young woman with a bright, spirited, and expressive delivery
+Jude	Jude	id	male	young	calm		A young man with natural expressiveness, calm and vivid style
+Elian	Elian	id	male	young	soft		A gentle, refined young man with a soft, natural voice and an understated delivery
+Hugo	Hugo	id	male	young	expressive,energetic	narration	An expressive young man with a lively narrative storytelling style
+Celeste	Celeste	id	female		clear,confident	narration	A crisp, assertive female lead with an emotionally rich narrative and explanatory delivery
+Sylvia	Sylvia	id	female	young		conversation	A young woman with shifting emotions, at ease in everyday talk or heated argument, bringing full film-and-TV dialogue atmosphere
+Cesna	Cesna	id	female	young	warm,soft,friendly	support	A warm, gentle young Indonesian female voice with a friendly, natural tone
+Ikbal	Ikbal	id	male	young	calm,clear,confident	support	A composed, crisp young Indonesian male voice with calm, confident delivery
+Prisma	Prisma	id	female	young	soft	narration	An intelligent, gentle young Indonesian female voice with a fresh, natural tone
+Mildred	Mildred	th	female	young	calm,neutral		A calm, even-tempered young woman with balanced emotion, calm and neutral in her approach
+Valeria	Valeria	th	female		expressive	teaching	A domineering female lead with shifting emotions, highly expressive and outwardly emotional
+Phoebe	Phoebe	th	female	young	energetic,playful	narration	A lively, vivid-minded young woman with a proactive personality and a naturally playful, teasing air
+Valentina	Valentina	th	female		expressive	conversation	A female lead with strong dramatic tension, full, expressive emotion with a distinct film-and-TV dialogue quality
+Zara	Zara	th	female	young	expressive	character	A young woman with full emotion and the quality of both dramatic and animation dubbing, rich in expressiveness
+Lydia	Lydia	th	female	young	soft,sad	narration	A gentle, melancholic young woman with a strong sense of narrative
+Iris	Iris	th	female	young		narration	An anxious, fearful innocent young woman, emotionally fragile and sensitive
+Angpao	Angpao	th	male	adult	calm,warm		A steady, full-bodied middle-aged Thai male voice with a warm, unhurried manner
+Elle	Elle	th	female	adult	soft,calm,friendly		A mature, gentle middle-aged Thai female voice with a calm, friendly cadence
+Cake	Cake	th	female	young	bright,energetic	narration	A bright, sweet young Thai female voice with a lively, upbeat delivery
+Paran	Paran	th	male	young	clear,professional,energetic	narration	A clear, polished young Thai male voice with an enthusiastic, energetic delivery
+Partner	Partner	vi	female	young			A young woman with intense, full emotion, brimming with youthful vitality
+Ruan	Ruan	vi	female	young	calm,clear		A steady, well-measured young woman, clear-minded, dignified, and poised
+Ling	Ling	vi	female	young	soft,friendly		A tender, kind young woman, earnest and dependable in her work
+Linh	Linh	vi	female	young	clear		A straightforward, candid young woman full of energy, crisp and decisive in expression
+Wu	Wu	vi	female	young	calm		A straightforward, outgoing young woman with a steady, rational mindset
+Hong	Hong	vi	female	young			An out-of-town young woman with a Vietnamese accent, straightforward, with frank emotional expression
+Wumg	Wumg	vi	male	young	serious		A modest, patient young man, rigorous and meticulous
+Hannah	Hannah	vi	female	young	clear,soft,warm,caring	support	A clear, gentle young Vietnamese female voice with a warm, soothing tone
+지훈	지훈	ko	male	adult	calm	narration	A steady, refined middle-aged uncle with a highly persuasive tone
+Momo	Momo	ko	female	young	energetic	character	A candid, lively young woman with an anime-and-drama dubbing style and abundant emotion
+Jay	Jay	ko	male	young			A hearty young man with a Korean-style, true-to-life performance, full of emotion and natural expression
+Minho	Minho	ko	male		professional,calm	narration	A standard Korean male narrator, highly professional, with a magnetic voice and a steady tone
+Naim	Naim	ms	male	adult	soft,calm,serious		A gentle, refined middle-aged uncle, calm and reserved, rigorous and dependable
+Ham	Ham	ms	male		calm,relaxed	conversation	A steady, easygoing uncle with a Malay everyday-conversation style, an even tone, and a talent for analysis and explanation
+Hazeem	Hazeem	ms	male	adult	calm,confident		A rich, steady middle-aged Malay male voice with confident, composed delivery
+Qis	Qis	ms	female	young	soft,warm,friendly		A sweet, gentle young Malay female voice with a warm, approachable tone
+Annika	Annika	fil	female	young	friendly,soft	conversation	An approachable young woman with a gentle tone and an authentic everyday-conversation quality
+Hervie	Hervie	fil	female		professional,confident	narration,news	An entertainment-news female anchor, professional, confident, and engaging
+Ed	Ed	fil	male	adult	friendly,relaxed		An approachable, easygoing middle-aged male voice with relaxed, down-to-earth delivery
+Marcelo	Marcelo	es-MX	male	young	soft,calm		A gentle, refined young man, steady and dignified
+Felipe	Felipe	es-MX	male	young	bright		An enthusiastic, sharp-witted cheerful young man, skilled at building a suspenseful atmosphere
+Leslie	Leslie	es-MX	female	young	friendly,soft		An approachable, gentle young woman with a soft, natural pace
+Irene	Irene	es-MX	female	young	calm,neutral	teaching	A calm, objective, capable young woman who is efficient and well-organized
+Marcos	Marcos	es-MX	male	adult	calm	narration	A mature male voice with a calm, plain, and composed tone
+Derek	Derek	es-MX	male	young	neutral,professional,calm	teaching,narration	An objective, restrained young man with a distinctly professional narration style, composed and unflappable
+Lucy	Lucy	es-MX	female	young	playful,bright,energetic		A playful, cheerful, lovely young woman with vivid, lively emotional expression
+Diego	Diego	es-MX	male	young	clear,calm	narration,conversation	A young male voice with clear pronunciation and a plain, even, composed dialogue delivery
+Freya	Freya	es-MX	female	young	clear,calm	narration	A young female voice with clear pronunciation and a steady, plain, even narration style
+Rosa	Rosa	es-MX	female	young	expressive		A young woman with intense emotion and full dramatic tension, rich in expressiveness
+Migu	Migu	es-MX	male	adult	deep,warm,calm	narration	A deep, resonant middle-aged Mexican male voice with a warm, composed manner
+Mari	Mari	pt-BR	female	young	bright,confident	teaching	A cheerful young woman with a hearty, commanding voice and a talkative, gracious manner
+Martins	Martins	pt-BR	male		warm,expressive		A charismatic, warm, and expressive male voice
+Rael	Rael	pt-BR	male	young	clear,energetic,bright	teaching	A fresh, crisp young man, energetic and sunny, skilled in Brazilian Portuguese
+Sofia	Sofia	pt-BR	female	young	soft,friendly,energetic		A gentle, soft, approachable young woman, lively and natural, skilled in Brazilian Portuguese
+Arthur	Arthur	pt-BR	male	adult	neutral,calm		A rational, objective middle-aged male voice, steady and dependable
+Miles	Miles	pt-BR	male		calm,serious,professional	narration	A rational, calm male narrator, rigorous and professional
+Emma	Emma	pt-BR	female		calm,relaxed,professional		A calm, relaxed professional female with a steady, everyday tone and even, unhurried delivery
+Walter	Walter	pt-BR	male	adult	deep,raspy,serious	conversation	A resonant, husky middle-aged uncle with a serious tone and a strong film-and-TV dialogue feel
+Diana	Diana	pt-BR	female		professional,calm,clear	narration	A professional, composed female narrator, clear-minded, sharp, and capable
+Lola	Lola	pt-BR	female		expressive		A performance sprite who loves the dramatic stage, enthusiastic, full of emotion, and brimming with expressive tension
+Sam	Sam	pt-BR	male	young	deep,raspy	conversation	A two-person dialogue featuring a regular young male voice and a deep, husky middle-aged male voice, with a striking contrast between fast and slow pacing
+Elena	Elena	pt-BR	female	adult	soft,energetic		An elegant, mature idol-drama female lead, delicate in thought, with a lively, captivating air
+Vincent	Vincent	pt-BR	male	adult	expressive	teaching	A middle-aged male voice with intense emotion, exaggerated intonation, and standout dramatic expressiveness
+Dina	Dina	ar	female		warm,energetic		A warm and lively Egyptian woman, deeply versed in local culture
+Youssef	Youssef	ar	male	adult	calm,relaxed	conversation	A middle-aged man with a calm, easygoing tone, speaking in an intimate, conversational manner
+Fatma	Fatma	ar	female	young	soft		A young woman with a gentle, tender voice, often heard in soft solo monologues
+Sven	Sven	de	male	adult	deep,raspy		A middle-aged man with a deep, magnetic, slightly raspy voice
+Stella	Stella	de	female	young	neutral,calm,professional	teaching	A young female voice that is objective, composed, and professional
+Guillem	Guillem	es-ES	male	young	relaxed,friendly	narration	An easygoing, clam young man, relaxed and natural, and highly approachable
+Dani	Dani	es-ES	male			narration	An enthusiastic, talkative uncle with European Spanish pronunciation and a fluent, charming narrative style
+Gracie	Gracie	es-ES	female		calm,clear	narration	A rational, capable woman, calm and composed, with clear, well-organized narration
+Marisol	Marisol	es-ES	female		energetic		A lively, enthusiastic girl-next-door with Latin American Spanish pronunciation, full of energy
+Angel	Angel	es-ES	male	adult	calm	narration	A steady, magnetic middle-aged Mexican male voice with composed, measured delivery
+Francisc	Francisc	es-ES	male	adult	deep,calm,confident	narration	A rich, deep middle-aged Mexican male voice with a calm, commanding tone
+Mariano	Mariano	es-ES	male	young	warm,relaxed		A warm, magnetic young Mexican male voice with relaxed, natural delivery
+Romina	Romina	es-ES	female	young	bright,friendly,energetic		A bright, enthusiastic young Mexican female voice with a friendly, energetic presence
+Simone	Simone	fr	female		calm,professional,neutral		A steady, professional auntie with standard French pronunciation, objective and even-tempered
+Usseau	Usseau	fr	male		clear		A sophisticated, crisp, and articulate male voice
+Camille	Camille	fr	female		professional,calm,neutral	support,narration	A professional, capable older sister with fluent French pronunciation and a calm, objective narration style
+Maurice	Maurice	fr	male	adult	calm,deep,professional	narration	A mature, steady uncle with a resonant French voice and a professional, dignified narration style
+Enzo	Enzo	it	male		warm		An authentic, charismatic, and warm Italian male voice
+Luca	Luca	it	male	adult	calm	narration	A mature, magnetic middle-aged Italian male voice with a composed, refined manner
+Enzo2	Enzo2	it	male	adult	deep,soft,confident,calm	narration	A deep, mellow middle-aged Italian male voice with assured, unhurried delivery
+Ksenia	Ksenia	ru	female	young	warm		A young female voice with a Russian accent, full of energy and warmth, with a strong sense of connection
+Pavel	Pavel	ru	male	adult		narration	A middle-aged male voice with a naturally true-to-life narrative tone, comfortable and natural to listen to
+Irinae	Irinae	ru	female	young	expressive	narration	An enthusiastic Russian young woman with outwardly expressive, rich emotion
+Amelia	Amelia	ru	female	young	soft,friendly	narration	A gentle, approachable young woman, understanding and graceful
+Silas	Silas	ru	male	young	soft,breathy,caring		A whisper-style ASMR young male voice, soft, breathy, and intimate, gentle and soothing

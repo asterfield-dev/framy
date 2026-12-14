@@ -185,3 +185,15 @@ func TestSecondsReadsARunAsARange(t *testing.T) {
 		}
 	}
 }
+
+// A provider that takes a smaller clip than the maker says so for its own
+// offer only: fal.ai sends Nano Banana a clip of 15 MB at most.
+func TestAProvidersOwnClipSize(t *testing.T) {
+	m := Model{Kind: Image, Traits: Traits{References: &References{Video: 1, VideoClip: &Clip{MaxSeconds: 60, MaxMB: 50}, VideoMB: map[string]int{Fal: 15}}}}
+	for provider, want := range map[string]int64{Fal: 15_000_000, Gemini: 50_000_000} {
+		in := InputsOf(m, Offer{Provider: provider, InputModalities: []string{"text", "image", "video"}})
+		if in.Videos == nil || in.Videos.MaxBytes != want {
+			t.Errorf("%s: %+v, want clips of %d bytes", provider, in.Videos, want)
+		}
+	}
+}

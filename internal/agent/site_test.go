@@ -21,7 +21,6 @@ import (
 	"github.com/asterfield-dev/framy/internal/api"
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
@@ -111,7 +110,7 @@ func (q *siteQueue) EnqueueBatch(_ context.Context, ns []jobs.New) ([]int64, boo
 		ids = append(ids, id)
 		est := n.Estimate.USD
 		st := api.State{ID: id, Seq: 1, Status: jobs.Queued, Kind: n.Offer.Kind, Offer: n.Offer.ID, Model: n.Offer.ModelID,
-			Prompt: n.Prompt, Settings: n.Settings, Free: n.Free, Surface: string(n.Surface), Batch: n.Batch,
+			Prompt: n.Prompt, Settings: n.Settings, Surface: string(n.Surface), Batch: n.Batch,
 			BatchFrames: n.BatchFrames, Deliver: n.Deliver, RequestDigest: n.RequestDigest, EstimateUSD: &est, Estimate: n.Estimate,
 			CreatedAt: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
 		for _, in := range n.Inputs {
@@ -352,42 +351,6 @@ type siteKeys struct {
 
 func (k *siteKeys) List(context.Context, int64) ([]keys.Connection, error) { return k.list, nil }
 
-// siteAllowance is the free allowance: the person's meters, and the checks
-// of the plan that the allowance's admission makes before any slot is
-// counted.
-type siteAllowance struct {
-	usage free.Usage
-}
-
-func (a *siteAllowance) Usage(context.Context, int64) (free.Usage, error) { return a.usage, nil }
-
-func (a *siteAllowance) Check(_ context.Context, adm jobs.Admission) error {
-	plan, ok := free.PlanOf(adm.Offer)
-	if !ok {
-		return &free.NotFreeError{Reason: adm.Offer + " is not a model of the free allowance"}
-	}
-	if adm.Inputs < plan.MinInputs || adm.Inputs > plan.MaxInputs {
-		return &free.NotFreeError{Reason: "too many files"}
-	}
-	fixed := plan.SettingsFor(adm.Inputs)
-	for name, v := range adm.Settings {
-		if v == nil || plan.Open(name) {
-			continue
-		}
-		if want, ok := fixed[name]; !ok || !sameJSON(want, v) {
-			return &free.NotFreeError{Reason: name + " is locked on the free allowance"}
-		}
-	}
-	if plan.Unmetered {
-		return nil
-	}
-	m := meterOf(a.usage, plan.Kind)
-	if m.Left() == 0 {
-		return &free.LimitError{Kind: plan.Kind, Limit: m.Limit, Window: m.Window, FreesAt: m.FreesAt}
-	}
-	return nil
-}
-
 // siteVoices are the voices the person keeps.
 type siteVoices struct {
 	api.Voices
@@ -405,7 +368,6 @@ type world struct {
 	queue *siteQueue
 	data  *siteData
 	keys  *siteKeys
-	allow *siteAllowance
 	kept  *siteVoices
 	store *siteStore
 	// links counts the reads of presigned links.
@@ -436,14 +398,10 @@ func newWorld(t *testing.T) *world {
 	snap, v := fixture(t)
 	models := shownOnly(snap.Models)
 	w := &world{t: t, data: newSiteData(), keys: &siteKeys{}, store: &siteStore{models: models}, links: new(atomic.Int64)}
-	w.allow = &siteAllowance{usage: free.Usage{
-		Images: free.Meter{Limit: free.ImagesPerWindow, Window: free.ImageWindow},
-		Videos: free.Meter{Limit: free.VideosPerWindow, Window: free.VideoWindow},
-	}}
 	w.queue = &siteQueue{data: w.data}
 	w.kept = &siteVoices{}
 	cfg := api.WithData(api.Config{
-		Queue: w.queue, Store: w.store, Keys: w.keys, Allowance: w.allow, Person: person, Links: siteLinks{calls: w.links},
+		Queue: w.queue, Store: w.store, Keys: w.keys, Person: person, Links: siteLinks{calls: w.links},
 		Revoke: func(context.Context, int64) error { return nil }, Voices: w.kept,
 	}, w.data)
 	var err error
@@ -460,7 +418,7 @@ func newWorld(t *testing.T) *world {
 	synced := time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC)
 	w.agent = New(Config{
 		Store:      &fakeStore{models: models, synced: synced, typical: map[string]int{}},
-		Vocabulary: v, Person: person, Keys: w.keys, Allowance: w.allow, Jobs: w.jobs, SiteURL: "https://framy.test/",
+		Vocabulary: v, Person: person, Keys: w.keys, Jobs: w.jobs, SiteURL: "https://framy.test/",
 	})
 	w.agent.cache.current = fixtureWorldView(t, models, v, synced)
 	w.agent.Register(w.site)

@@ -318,3 +318,73 @@ func TestAPictureOverTheLimitOfOneIsShrunk(t *testing.T) {
 		t.Errorf("%d paid calls for runs that were refused", u.calls-calls)
 	}
 }
+
+// Layers, cutouts and maps are no tasks of Google's: each goes to the model
+// as its recipe, the person's words in it, as a PNG of 2K unless the run says
+// otherwise (recipes.go).
+func TestRecipesOfNanoBanana3(t *testing.T) {
+	all, err := offers()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, offer, words string
+		settings           map[string]any
+		says, hides        []string
+		size, thinking     string
+		background         any
+	}{
+		{"layers", "layers", "", map[string]any{"max_layers": 5.0}, []string{"into 5 separate", "inpainted background"}, nil, "2K", "high", nil},
+		{"named layers", "layers", "the cat", nil, []string{"into 4 separate", "of their own: the cat"}, nil, "2K", "high", nil},
+		{"the subject", "cutout", "", nil, []string{"only the main subject"}, nil, "2K", "", "transparent"},
+		{"two objects", "cutout", "the lamp and the chair", map[string]any{"resolution": "4K"}, []string{"one image per object", "extract: the lamp and the chair"}, nil, "4K", "", "transparent"},
+		{"depth", "maps", "ignore the glass", nil, []string{"metric depth map", "orange at 1.28m", "ignore the glass"}, []string{"normal map"}, "2K", "high", nil},
+		{"normals", "maps", "", map[string]any{"map_kind": "normals", "thinking_level": "minimal"}, []string{"surface normal map"}, []string{"metric depth"}, "2K", "minimal", nil},
+		{"objects", "maps", "corn kernels", map[string]any{"map_kind": "objects"}, []string{"distinct solid color", "The objects: corn kernels"}, []string{"metric depth"}, "2K", "high", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			of := all[catalog.OfferID(catalog.Gemini, "gemini-nano-banana-3-"+tc.offer)]
+			p, u := serve(t, reply(200, answerWith(usage1K, imageBlock(png, "image/png"), imageBlock(png, "image/png"))))
+			sub, err := p.Submit(context.Background(), jobFor(of, tc.words, tc.settings, photo))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out := sub.Outcome; out == nil || out.Err != nil || len(out.Results) != 2 {
+				t.Fatalf("outcome %+v, want every picture of the answer", sub.Outcome)
+			}
+			if a, b := sub.Outcome.Results[0].About, sub.Outcome.Results[1].About; tc.offer == "layers" && (a == nil || a.Name != "background" || b == nil || b.Name != "layer 1") ||
+				tc.offer != "layers" && (a != nil || b != nil) {
+				t.Errorf("named %+v, %+v", a, b)
+			}
+			if u.body["model"] != "gemini-nano-banana-3" {
+				t.Errorf("model %v", u.body["model"])
+			}
+			input, _ := u.body["input"].([]any)
+			if len(input) != 2 {
+				t.Fatalf("input %v, want the words and the picture", input)
+			}
+			text, _ := input[0].(map[string]any)["text"].(string)
+			for _, s := range tc.says {
+				if !strings.Contains(text, s) {
+					t.Errorf("the prompt %q does not say %q", text, s)
+				}
+			}
+			for _, s := range tc.hides {
+				if strings.Contains(text, s) {
+					t.Errorf("the prompt %q says %q", text, s)
+				}
+			}
+			rf, _ := u.body["response_format"].(map[string]any)
+			if rf["mime_type"] != "image/png" || rf["image_size"] != tc.size || rf["background"] != tc.background {
+				t.Errorf("response_format %v", rf)
+			}
+			gc, _ := u.body["generation_config"].(map[string]any)
+			if got, _ := gc["thinking_level"].(string); got != tc.thinking || gc["image_config"] != nil {
+				t.Errorf("generation_config %v, want %q and no task", gc, tc.thinking)
+			}
+			if _, err := p.Submit(context.Background(), jobFor(of, tc.words, tc.settings)); err == nil {
+				t.Error("went with no picture")
+			}
+		})
+	}
+}

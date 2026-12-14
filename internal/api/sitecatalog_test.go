@@ -35,7 +35,7 @@ func TestWriteTheSiteCatalog(t *testing.T) {
 	if os.Getenv("FRAMY_WRITE_SITE_CATALOG") != "1" {
 		t.Skip("FRAMY_WRITE_SITE_CATALOG=1 writes it")
 	}
-	body := catalogBody(fixtureCatalog(t), "en", map[string]int{}, true, fixtureDay, fixtureDay)
+	body := catalogBody(fixtureCatalog(t), "en", map[string]int{}, fixtureDay)
 	out, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
@@ -45,26 +45,20 @@ func TestWriteTheSiteCatalog(t *testing.T) {
 	}
 }
 
-// The site's tests offer the free models the server offers: a change of
-// the free model reaches the browser tests, which otherwise test one the
-// server no longer has.
-func TestTheSiteCatalogHasTheFreeAllowance(t *testing.T) {
+// The site's tests run on the catalog the server gives: a change of the
+// fixture, the overlay or the catalog's shape reaches the browser tests,
+// which otherwise test a catalog the server no longer has.
+func TestTheSiteCatalogIsTheServers(t *testing.T) {
 	raw, err := os.ReadFile(siteCatalog)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var site struct {
-		Free json.RawMessage `json:"free"`
-	}
-	if err := json.Unmarshal(raw, &site); err != nil {
-		t.Fatal(err)
-	}
-	want, err := json.Marshal(freeAllowanceJSON(fixtureCatalog(t), true, fixtureDay))
+	want, err := json.Marshal(catalogBody(fixtureCatalog(t), "en", map[string]int{}, fixtureDay))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(site.Free, want) {
-		t.Fatalf("the site's test catalog has another free allowance; write it again (TestWriteTheSiteCatalog)\nsite:   %s\nserver: %s", site.Free, want)
+	if !bytes.Equal(bytes.TrimSpace(raw), want) {
+		t.Fatal("the site's test catalog is not the server's; write it again (TestWriteTheSiteCatalog)")
 	}
 }
 

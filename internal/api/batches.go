@@ -34,7 +34,7 @@ type batchRequest struct {
 	// Surface is "site" (the default) or "mini_app".
 	Surface string `json:"surface"`
 	// ShownUSD is the price of the whole press the person saw, as in POST
-	// /api/jobs: the sum of the frames that are not free, needed when one is.
+	// /api/jobs: the sum of the frames.
 	ShownUSD *float64 `json:"shown_usd"`
 	// VoiceConsent is the person's word for the takes of a voice that speak
 	// with a voice of theirs, as in POST /api/jobs.
@@ -127,7 +127,7 @@ func (a *API) createBatch(w http.ResponseWriter, r *http.Request) {
 	}
 	keys, most := make([]string, len(runs)), make([]int, len(runs))
 	for i, run := range runs {
-		keys[i] = sameRun(run.n.Offer.ID, payOfRun(run.n), run.n.Settings, run.n.Prompt, run.n.Inputs, nil, req.Frames[i].Continues)
+		keys[i] = sameRun(run.n.Offer.ID, payKey, run.n.Settings, run.n.Prompt, run.n.Inputs, nil, req.Frames[i].Continues)
 		most[i] = atOnce(run.n)
 	}
 	var (
@@ -150,9 +150,7 @@ func (a *API) createBatch(w http.ResponseWriter, r *http.Request) {
 		if quote.Code != fx.USD {
 			n.FX = &quote
 		}
-		if !n.Free {
-			paid = append(paid, *n.Estimate)
-		}
+		paid = append(paid, *n.Estimate)
 		ns = append(ns, n)
 	}
 	if total := price.Sum(paid...); len(paid) > 0 && unseen(total, req.ShownUSD, quote, lang) {
@@ -254,22 +252,15 @@ func checkFrames(runs []prepared) *apiError {
 	return nil
 }
 
-// atOnce is how many frames of the same run one job of it makes: one on the
-// free allowance, whose plan sets n, else what the offer makes at once.
+// atOnce is how many frames of the same run one job of it makes: what the
+// offer makes at once.
 func atOnce(n jobs.New) int {
 	// A free variant makes one image a run (catalog.FreeVariant.Takes): two
 	// frames on it as one job of n=2 would go to the paid route instead.
-	if n.Free || (n.Estimate != nil && n.Estimate.Free) {
+	if n.Estimate != nil && n.Estimate.Free {
 		return 1
 	}
 	return catalog.AtOnce(n.Offer)
-}
-
-func payOfRun(n jobs.New) string {
-	if n.Free {
-		return payFree
-	}
-	return payKey
 }
 
 // sameRun is a key equal for frames that are the same run but for n: the

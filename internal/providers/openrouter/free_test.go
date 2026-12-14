@@ -124,28 +124,13 @@ func TestTheFreeVariantRefusesASettingItHasNoFieldFor(t *testing.T) {
 	}
 }
 
-// A free run priced at nothing whose variant is gone does not go to the
-// paid route on framy's key.
-func TestAFreeRunWhoseVariantLeftIsNotPaid(t *testing.T) {
-	j := variantJob(nil)
-	j.Offer.Routes[0].Free.Until = "2000-01-01"
-	p, u := serve(t, reply(200, images("0.007", png)))
-	_, err := p.Submit(context.Background(), j)
-	if pe, ok := err.(*jobs.Error); !ok || pe.Class != jobs.Invalid {
-		t.Fatalf("err %v, want invalid", err)
-	}
-	if u.calls != 0 {
-		t.Errorf("%d paid calls", u.calls)
-	}
-}
-
 // A run on a person's key that was shown free, whose variant is gone, is
 // refused too: the person saw no price to pay. One whose price framy could
 // not tell, written as 0, goes: the person started it knowing so.
 func TestARunShownFreeOnAKeyIsNotPaidWhenItsVariantLeft(t *testing.T) {
 	j := variantJob(nil)
 	j.Offer.Routes[0].Free.Until = "2000-01-01"
-	j.Free, j.EstimateFree = false, true
+	j.EstimateFree = true
 	p, u := serve(t, reply(200, images("0.007", png)))
 	_, err := p.Submit(context.Background(), j)
 	if pe, ok := err.(*jobs.Error); !ok || pe.Class != jobs.Invalid {

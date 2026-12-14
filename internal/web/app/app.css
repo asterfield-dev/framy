@@ -4,7 +4,7 @@
    opacity only, done in JavaScript; here are only colour changes on hover. */
 @import "./fonts.css";
 
-:root {--field: #00606E; --deep: #00454F; --line: #0B7280; --ink: #FFFFFF; --soft: #D9E7E9; --muted: #B8D4D8;
+:root {--field: #00606E; --deep: #00454F; --line: #0B7280; --lift: #00535F; --ink: #FFFFFF; --soft: #D9E7E9; --muted: #B8D4D8;
   --gap: 2px; --row: 46px;
   /* The rhythm of motion: the same values as DUR and SPRING in src/motion.js (a test keeps them together). */
   --dur-xs: 150ms; --dur-s: 240ms; --dur-m: 340ms; --dur-l: 440ms;
@@ -39,7 +39,7 @@ p {margin: 0;}
 .lgi {width: 16px; height: 16px; flex: none;}
 [data-seg] {position: relative; isolation: isolate;}
 .seg {display: flex; gap: var(--gap); min-width: 0;}
-.how, .how .sec, .how .mcard, .how .mvars, .how .sets, .how .paysec {min-width: 0;}
+.how, .how .sec, .how .mcard, .how .mvars, .how .sets {min-width: 0;}
 .seg > button {flex: 1 1 0; min-width: 0; min-height: var(--row); padding: 6px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; background: var(--deep); font-weight: 600; line-height: 1.2;}
 .seg > button .row {display: flex; align-items: center; gap: 8px;}
 .seg > button small {font-size: 13px; font-weight: 500; color: var(--muted); white-space: nowrap;}
@@ -49,8 +49,10 @@ p {margin: 0;}
 .rt.gap {background: transparent; outline: 1px dashed rgba(184, 212, 216, .5); outline-offset: -1px; color: var(--muted);}
 .rt.gap .shp {border-style: dashed;}
 .seg > button:disabled {opacity: .35;}
+/* A value that waits for another setting keeps the dashed look of a gap, not the faded one of a press that cannot go. */
+.seg > button.gap:disabled {opacity: 1;}
 .seg.wrapping {flex-wrap: wrap;}
-.seg.wrapping > button {flex: 1 0 calc(33.3% - var(--gap));}
+.seg.wrapping > button {flex: 1 0 calc(33.3% - var(--gap)); text-align: center;}
 .seg.wrapping:has(> button:nth-of-type(4):last-of-type) > button {flex-basis: calc(50% - var(--gap));}
 .ind {position: absolute; left: 0; top: 0; z-index: 3; background: var(--ink); pointer-events: none; overflow: hidden;}
 .ind > .mirror {position: absolute; left: 0; top: 0; margin: 0;}
@@ -103,18 +105,19 @@ main.create {display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; pa
 .composer::after {content: attr(data-drop); content: attr(data-drop) / ""; position: absolute; inset: -8px; display: grid; place-items: center; background: rgba(0, 69, 79, .94); outline: 2px dashed var(--ink); font-size: 18px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity var(--dur-xs);}
 .composer.drag::after {opacity: 1;}
 .seg.kind > button {flex-direction: row; gap: 8px; min-height: 42px; font-size: 15px;}
-textarea#prompt {display: block; width: 100%; min-height: 88px; padding: 14px 16px; background: var(--deep); resize: none; overflow: hidden; font-size: 20px; line-height: 1.3;}
+textarea#prompt {display: block; width: 100%; min-height: 88px; padding: 14px 16px; background: none; resize: none; overflow: hidden; font-size: 20px; line-height: 1.3;}
 textarea#prompt::placeholder {color: var(--muted);}
-#pwrap {position: relative;}
-.ptools {display: none;}
-@media (min-width: 960px) {
-  #pwrap.tools textarea#prompt {min-height: 100px; padding-bottom: 50px;}
-  #pwrap.tools .ptools {position: absolute; left: 0; right: 0; bottom: 0; height: 46px; padding: 0 8px; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); pointer-events: none;}
-  .ptools .pattach {pointer-events: auto; height: 32px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; background: var(--field); color: var(--ink); font-size: 14px; font-weight: 600;}
-  .ptools .pattach .ic {width: 12px; height: 12px;}
-  .composer .files.nofiles {display: none;}
-}
-.files {position: relative; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;}
+/* A button of the words' block and the seed's field, which is white once set: the runs no longer differ by chance. */
+.pseed {display: flex; align-items: center; background: var(--ink); color: var(--field); font-weight: 600;}
+.pseed input {height: 100%; font-variant-numeric: tabular-nums; outline: none;}
+.pseed input::placeholder {color: var(--field); opacity: .75;}
+.bx {width: 32px; height: 32px; flex: none; display: grid; place-items: center;}
+.bx .ic {width: 10px; height: 10px;}
+.pnl {min-width: 0; overflow: hidden; text-overflow: ellipsis;}
+.pnv {color: var(--muted); font-weight: 500;}
+.pnc.roll {overflow: clip;}
+#pneg textarea {min-width: 0; resize: none; overflow: hidden; font-size: 16px; line-height: 22px; outline: none;}
+#pneg textarea::placeholder {color: var(--muted);}
 .ftiles {display: contents;}
 .thumb {position: relative; width: 64px; height: 64px; background: var(--deep);}
 .thumb img, .thumb canvas, .thumb video {display: block; width: 100%; height: 100%; object-fit: cover;}
@@ -124,16 +127,11 @@ textarea#prompt::placeholder {color: var(--muted);}
 .thumb .rm {position: absolute; inset-inline-end: 0; top: 0; width: 22px; height: 22px; display: grid; place-items: center; background: var(--deep);}
 .thumb .rm .ic {width: 10px; height: 10px;}
 /* As wide as its word needs, never narrower than a thumbnail: "Hinzufügen" stays inside its tile. */
-.addfile {min-width: 64px; height: 64px; padding: 0 6px; background: var(--deep); font-size: 12px; color: var(--soft); display: grid; place-items: center; align-content: center; gap: 3px; white-space: nowrap;}
 .addfile .ic {width: 18px; height: 18px; color: var(--ink);}
-.files:has(.fgroup) {align-items: flex-end; column-gap: 16px; row-gap: 10px;}
-.fgroup {display: flex; flex-direction: column; gap: 5px; min-width: 0;}
-.fgroup > .gl {align-self: flex-start; font-size: 12px; line-height: 14px; color: var(--muted); white-space: nowrap;}
-.fgroup > .gt {display: flex; flex-wrap: wrap; gap: 6px; align-items: center;}
 .fgroup.out .gl {color: var(--soft);}
 /* A video's slots: Start, End, References. A slot under a dragged file is outlined. */
-.fgroup.slot.over > .gt {outline: 2px solid var(--ink); outline-offset: 2px;}
 .sec .picks {font-size: 14px; color: var(--soft);}
+.sec .picks.waits {color: var(--muted);}
 /* A seed and what to leave out: typed, on the ground of the prompt. */
 .ofield {display: grid; gap: 6px;}
 .ofield :is(input, textarea) {width: 100%; min-width: 0; padding: 10px 12px; background: var(--deep); color: var(--ink); line-height: 1.35;}
@@ -142,9 +140,8 @@ textarea#prompt::placeholder {color: var(--muted);}
 .ofield textarea {resize: vertical; min-height: 64px;}
 .ofield :is(input, textarea)::placeholder {color: var(--muted);}
 .ofield small {font-size: 13px; color: var(--muted); line-height: 1.35;}
-.fhint {flex: 1 1 180px; min-width: 0; padding-inline-start: 8px; font-size: 14px; color: var(--muted); line-height: 1.35;}
 .fhint b {color: var(--ink); font-weight: 600;}
-.how {position: relative; display: grid; align-content: start; gap: 22px; padding-top: 14px;}
+.how {position: relative; display: grid; align-content: start;}
 .sec {display: grid; gap: 8px;}
 .lab {display: flex; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 500; color: var(--muted);}
 .lab .ic {width: 14px; height: 14px; align-self: center;}
@@ -153,29 +150,41 @@ textarea#prompt::placeholder {color: var(--muted);}
 .ownmark {display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; background: var(--ink); color: var(--field); font-size: 12px; font-weight: 700;}
 .ownmark .ic {width: 10px; height: 10px;}
 .mcard {display: grid; background: var(--deep);}
-.mhead {display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px; text-align: start;}
-.mhead .txt {flex: 1; min-width: 0; display: grid; gap: 5px;}
+.mhead {display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px 14px; width: 100%; padding: 14px; text-align: start;}
+.mt {display: grid; gap: 6px; min-width: 0;}
+.mt .cap {height: 22px; min-width: 24px; padding-inline: 6px; font-size: 12px;}
+.mt .cap.i {padding: 0;}
 .mname {position: relative; overflow: hidden; font-size: 20px; font-weight: 700; line-height: 1.2;}
 .mname > span {display: block;}
 .mname > .out {position: absolute; inset-inline-start: 0; top: 0;}
 .mname.rolling {-webkit-mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent);}
 .mhead > .ic {color: var(--muted);}
-.facts {display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: 14px; color: var(--soft);}
+/* What a model takes and gives, in a list and in the composer's card: an icon or a word to a badge, its whole words in the hint. */
+.caps {display: flex; flex-wrap: wrap; gap: 4px 10px;}
+.caps > span {display: flex; flex-wrap: wrap; gap: var(--gap);}
+.cap {min-width: 26px; height: 26px; padding: 0 7px; display: grid; place-items: center; background: var(--field); font-size: 13px; font-weight: 600; line-height: 1; white-space: nowrap;}
+.cap.i {padding: 0;}
+.cap .ic {width: 15px; height: 15px;}
 .fact {display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;}
 .fact .ic {width: 14px; height: 14px; color: var(--muted);}
 .fact.hi, .fact.hi .ic {color: var(--ink);}
-.mvars {display: grid; gap: 10px; padding: 0 14px 14px;}
-.mvars .seg > button {background: var(--field);}
+.mvars {display: grid;}
 .mnote {display: flex; gap: 8px; align-items: flex-start; font-size: 14px; color: var(--soft); line-height: 1.4;}
 .mnote .ic {width: 14px; height: 14px; margin-top: 2px; color: var(--muted);}
 .mnote button, .link-t {color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;}
-.axes {display: grid; gap: 6px;}
-.axis {display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; gap: 8px;}
-.axis > .k {font-size: 13px; color: var(--muted);}
-.axis .seg > button {min-height: 44px; font-size: 14px; padding-inline: 6px;}
-.pay1 {display: flex; align-items: center; gap: 10px; min-height: var(--row); padding: 0 14px; background: var(--deep); font-weight: 600;}
-.pay1 small {margin-inline-start: auto; color: var(--muted); font-weight: 500; font-size: 13px;}
-.sets {display: grid; gap: 12px;}
+/* What else the model does: a switch across the card. */
+.swrows {display: grid; gap: var(--gap);}
+.swrow {display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 12px; min-height: 48px; padding: 6px 12px; background: var(--field); text-align: start;}
+.swrow > .ic {width: 16px; height: 16px; color: var(--muted);}
+.swt {display: grid; gap: 1px;}
+.swt b {font-size: 14px; font-weight: 700; line-height: 1.25;}
+.swt small {font-size: 12px; color: var(--soft); line-height: 1.3; text-wrap: pretty;}
+.swp {font-size: 13px; color: var(--muted); white-space: nowrap;}
+.swrow[aria-checked="true"] :is(.ic, .swp) {color: var(--ink);}
+.swrow.gap :is(b, small) {color: var(--muted); font-weight: 500;}
+.vk {font-size: 13px; color: var(--muted);}
+.vlist > .vk {padding: 8px 0 2px;}
+.sets {display: grid;}
 .steps {display: grid; gap: 0;}
 .steps input[type="range"] {width: 100%; height: 32px; margin: 0;}
 .steps .ticks {position: relative; height: 32px; margin-top: -4px;}
@@ -187,46 +196,52 @@ textarea#prompt::placeholder {color: var(--muted);}
 [dir="rtl"] .steps .ticks button {transform: translateX(50%);}
 [dir="rtl"] .steps .ticks button:first-child {transform: translateX(10px);}
 [dir="rtl"] .steps .ticks button:last-child {transform: translateX(calc(100% - 10px));}
+/* A name of two words in two lines, where one has no room for all of them (fitTicks). */
+.steps .ticks.two {height: 46px;}
+.steps .ticks.two button {text-align: center;}
+.steps .ticks.two button > span {width: min-content; white-space: normal;}
+.steps .ticks.two small {font-size: 10.5px; letter-spacing: 0; word-spacing: -.12em;}
 .steps .ticks button.on {color: var(--ink); font-weight: 700;}
 .steps .ticks small {font-size: 11px; font-weight: 400; color: var(--muted);}
+/* Six steps or more stand closer, so their prices are set tight. */
+.steps .ticks:has(> :nth-child(6)) small {font-size: 10.5px; letter-spacing: 0; word-spacing: -.12em;}
+/* Only the chosen step says its unit, a step with no room for its price goes without, and one with none for its name is a dot (fitTicks). */
+.steps .ticks button:not(.on) .un {display: none;}
+.steps .ticks button.bare small {display: none;}
+.steps .ticks button.hush {visibility: hidden;}
+.steps .ticks button.hush::before {content: ""; visibility: visible; position: absolute; top: 8px; width: 4px; height: 4px; background: var(--muted);}
 .steps .ticks button.gap {color: var(--muted); font-weight: 400;}
 .steps .ticks button.gap span {text-decoration: underline dashed 1px; text-underline-offset: 3px;}
 .rng {display: grid;}
 .tog {justify-self: start; display: inline-flex; align-items: center; gap: 12px; height: 44px; font-size: 14px; font-weight: 600; color: var(--muted);}
-.tog .knob {position: relative; width: 36px; height: 20px; background: var(--deep); flex: none;}
-.tog .knob::after {content: ""; position: absolute; top: 4px; inset-inline-start: 4px; width: 12px; height: 12px; background: var(--muted);}
+.knob {position: relative; width: 36px; height: 20px; background: var(--deep); flex: none;}
+.knob::after {content: ""; position: absolute; top: 4px; inset-inline-start: 4px; width: 12px; height: 12px; background: var(--muted);}
 .tog[aria-checked="true"] {color: var(--ink);}
-.tog[aria-checked="true"] .knob {background: var(--ink);}
-.tog[aria-checked="true"] .knob::after {transform: translateX(16px); background: var(--field);}
-[dir="rtl"] .tog[aria-checked="true"] .knob::after {transform: translateX(-16px);}
+[role="switch"][aria-checked="true"] .knob {background: var(--ink);}
+[role="switch"][aria-checked="true"] .knob::after {transform: translateX(16px); background: var(--field);}
+[dir="rtl"] [role="switch"][aria-checked="true"] .knob::after {transform: translateX(-16px);}
+.tog small.says {white-space: normal; text-align: start; line-height: 1.3;}
 .tog small {font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap;}
+[role="switch"]:disabled .knob {opacity: .5;}
 .rline {display: flex; align-items: center; gap: 14px; height: 44px;}
 .rline input[type="range"] {flex: 1; min-width: 0; height: 44px;}
 .rline b {min-width: 48px; text-align: end; font-size: 16px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;}
 .rends {display: flex; justify-content: space-between; margin-top: -8px; padding-inline-end: 62px; font-size: 12px; color: var(--muted);}
-/* A GIF's loop under its frames: a cell a frame, lit in turn for as long as a frame shows
-   (src/composer.js); with reduced motion they stand at half. */
-.gloop {display: flex; gap: 3px; margin-top: 10px; padding-inline-end: 62px;}
-.gloop > i {flex: 1 1 0; max-width: 28px; height: 8px; background: var(--ink); opacity: .5;}
-@media (min-width: 960px) {
-  .sec.row {grid-template-columns: 112px minmax(0, 1fr); align-items: start; column-gap: 12px;}
-  .sec.row > .lab {flex-wrap: wrap; align-items: center; align-content: center; min-height: 44px; row-gap: 2px;}
-  .sec.row:has(> .steps) > .lab {min-height: 32px;}
-  .sec.row > .lab .labr {margin-inline-start: 0; flex-basis: 100%;}
-  .sec.row > .lab .lt {flex: 1 1 0; min-width: 0;}
-}
-.secondary {display: grid; gap: 20px;}
+/* A GIF's frames: a cell a frame, the filled ones lit in turn for as long as a frame shows
+   (src/composer.js). The slider lies over them, unseen. */
+.gpick {position: relative; flex: 1; min-width: 0; height: 100%; display: grid; align-items: center;}
+.gpick > input[type="range"] {position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer;}
+.gloop {display: flex; gap: 3px; height: 20px;}
+.gloop > i {flex: 1 1 0; background: var(--line);}
+.gloop > i.in {background: var(--ink);}
+.gpick:has(input:focus-visible) > .gloop {outline: 2px solid var(--ink); outline-offset: 4px;}
+.secondary {display: grid;}
 .lab {font-size: 13px;}
 .sets .seg > button {min-height: 44px; padding: 4px 8px; font-size: 14px;}
 .sets .seg > button small {font-size: 12px;}
 .sets .rt {font-size: 11px;}
-.paysec .seg > button {min-height: 44px;}
 .seg > button:has(> small) {flex-direction: row; gap: 0 6px; white-space: nowrap;}
 .seg.stack > button {flex-direction: column; gap: 1px; white-space: normal; text-align: center; line-height: 1.15;}
-.mvars > .seg > button {min-height: 44px;}
-.seg small .free {display: inline-flex; align-items: center; gap: 4px; vertical-align: -2px;}
-.seg small .free .ic {width: 14px; height: 14px;}
-.seg:not(.stack) small .free .fw {display: none;}
 .sets .ratios {display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));}
 .sets .ratios.one {grid-template-columns: repeat(var(--n), minmax(0, 1fr));}
 .sets .ratios.one.lead {grid-template-columns: fit-content(40%) repeat(var(--m), minmax(0, 1fr));}
@@ -234,10 +249,8 @@ textarea#prompt::placeholder {color: var(--muted);}
 .sets .ratios.lead > .rt:first-child {padding: 0 6px;}
 .rt .rl {max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
 @media (min-width: 960px) {
-  .how {padding-top: 4px;}
   .composer {gap: 12px;}
 }
-.fixedline {font-size: 15px; color: var(--soft); line-height: 1.5;}
 .ratios {display: flex; flex-wrap: wrap; gap: var(--gap);}
 .rt {width: 60px; height: 64px; display: grid; grid-template-rows: 24px auto; place-items: center; align-content: center; gap: 6px; background: var(--deep); font-size: 12px; font-weight: 600; line-height: 1;}
 .rt small {font-size: 10px; color: var(--muted); font-weight: 500;}
@@ -245,8 +258,11 @@ textarea#prompt::placeholder {color: var(--muted);}
 .rt .shp.auto {border-style: dashed;}
 .rt.more {grid-template-rows: none; color: var(--soft); font-size: 13px;}
 input[type="range"] {-webkit-appearance: none; appearance: none; width: 100%; height: 36px; background: transparent;}
-input[type="range"] {--fill: linear-gradient(to right, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--deep) 0);}
-[dir="rtl"] input[type="range"] {--fill: linear-gradient(to left, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--deep) 0);}
+input[type="range"] {--fill: linear-gradient(to right, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--track, var(--deep)) 0);}
+[dir="rtl"] input[type="range"] {--fill: linear-gradient(to left, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--track, var(--deep)) 0);}
+/* Past --cut the values wait for another setting: the track is dashed there. */
+input[type="range"].cut {--fill: linear-gradient(to right, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--track, var(--deep)) 0 calc(10px + (100% - 20px) * var(--cut)), transparent 0), repeating-linear-gradient(to right, var(--track, var(--deep)) 0 4px, transparent 0 8px);}
+[dir="rtl"] input[type="range"].cut {--fill: linear-gradient(to left, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--track, var(--deep)) 0 calc(10px + (100% - 20px) * var(--cut)), transparent 0), repeating-linear-gradient(to left, var(--track, var(--deep)) 0 4px, transparent 0 8px);}
 input[type="range"]::-webkit-slider-runnable-track {height: 4px; background: var(--fill);}
 input[type="range"]::-moz-range-track {height: 4px; background: var(--fill);}
 input[type="range"]::-webkit-slider-thumb {-webkit-appearance: none; width: 20px; height: 20px; margin-top: -8px; background: var(--ink); border: 0; border-radius: 0;}
@@ -255,8 +271,14 @@ input[type="range"]::-moz-range-thumb {width: 20px; height: 20px; background: va
 .rangehead b {color: var(--ink); font-size: 16px;}
 .morebtn {justify-self: start; display: inline-flex; align-items: center; gap: 8px; height: 36px; color: var(--soft); font-weight: 600; font-size: 15px;}
 .morebtn .chev.flip {transform: rotate(180deg);}
-.bar {display: flex; gap: 12px; align-items: center; padding-top: 6px;}
+/* The button is as tall as the price with who is paid under it: the tops of the digits and the foot of
+   the providers' marks are its own edges. */
+.bar {display: flex; gap: 12px; align-items: start; padding-top: 6px;}
 .price {flex: 1; min-width: 0; display: grid; gap: 2px;}
+.pline {display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; min-width: 0; margin-top: -6.5px;}
+#pwas {font-size: 13px; color: var(--muted); white-space: nowrap;}
+#pwas b {color: var(--ink);}
+#pwas:empty {display: none;}
 .pnum {justify-self: start; display: inline-flex; font: 700 32px/1.08 var(--display); font-variant-numeric: tabular-nums;}
 .pnum.hint {cursor: help; border-bottom: 2px dotted var(--muted);}
 .odo {position: relative; display: inline-flex; overflow: hidden;}
@@ -267,14 +289,31 @@ input[type="range"]::-moz-range-thumb {width: 20px; height: 20px; background: va
 .odo .ch > span {display: inline-block;}
 .odo .ch > .o {position: absolute; left: 0; top: 0;}
 .odo > .whole {position: absolute; inset-inline-start: 0; top: 0; white-space: pre; pointer-events: none;}
-#pcap s.was {color: var(--muted);}
-#pcap b.off {color: var(--ink); font-weight: 700;}
-/* What the price means wraps rather than ends in an ellipsis: how many free runs a sign-in gives,
-   or when the next one comes, is why the line is there. */
-#pcap {font-size: 14px; color: var(--muted); min-height: 1.4em; text-wrap: pretty;}
+/* What the price means wraps rather than ends in an ellipsis: why the button waits, or what the price is of,
+   is why the line is there. */
+#pcap {font-size: 13px; color: var(--muted); text-wrap: pretty;}
+#pcap:empty {display: none;}
+/* Under the price: whose key pays, then what the price means, beside it where it fits. */
+.punder {display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0;}
+.pay {display: flex; align-items: center; gap: 6px; min-width: 0;}
+.seg.pays > button, .pay1 {flex: none; min-height: 28px; min-width: 32px; padding: 0 8px; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 600; white-space: nowrap;}
+.pay1 {min-width: 0; padding: 0; color: var(--soft);}
+/* Four who can pay leave a long name of the button less room: it gives up its keys, then takes two lines. */
+@media (min-width: 960px) {
+  .bar:has(.pays > button:nth-of-type(4)) > .price {flex: 1 0 204px;}
+  .bar:has(.pays > button:nth-of-type(4)) > .go {flex: 0 1 auto; padding: 0 16px; line-height: 1.15;}
+  .bar:has(.pays > button:nth-of-type(4)) > .go .kbd {display: none;}
+}
+.seg.pays > button.off {background: transparent; outline: 1px dashed rgba(184, 212, 216, .5); outline-offset: -1px;}
+/* The format of the file, beside who is paid: as small as the choices there. */
+.pfmt {position: relative; display: flex;}
+.pfmt select {height: 28px; padding: 0 24px 0 8px; background: var(--deep); font-size: 14px; font-weight: 600; appearance: none; -webkit-appearance: none; cursor: pointer;}
+.pfmt > .ic {position: absolute; inset-inline-end: 8px; top: 9px; width: 10px; height: 10px; pointer-events: none;}
+[dir="rtl"] .pfmt select {padding: 0 8px 0 24px;}
+@media (hover: hover) { .pfmt select:hover {background: var(--line);} }
 .go .kbd {font-size: 12px; font-weight: 500; color: var(--line); margin-inline-start: 2px; direction: ltr; unicode-bidi: isolate;}
 .go:disabled .kbd {color: inherit;}
-.go {flex: none; min-width: 150px; height: 52px; padding: 0 22px; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--ink); color: var(--field); font-size: 17px; font-weight: 700;}
+.go {flex: none; min-width: 150px; height: 58px; padding: 0 22px; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--ink); color: var(--field); font-size: 17px; font-weight: 700;}
 .go:disabled {background: var(--deep); color: var(--muted);}
 /* A price after a word of Arabic keeps its sign with its digits: "مرة أخرى · $0.26". */
 .usd {font-variant-numeric: tabular-nums; unicode-bidi: isolate;}
@@ -316,6 +355,7 @@ input[type="range"]::-moz-range-thumb {width: 20px; height: 20px; background: va
 @media (min-width: 900px) {
   .sheet {inset-inline-start: auto; top: 0; width: 500px; border-top: 0; border-inline-start: 1px solid var(--line);}
   .sheet.wide {width: min(1020px, 100%);}
+  #viewer {width: min(1160px, 100%);}
 }
 .sheet header {display: flex; align-items: center; gap: 12px; padding: 14px max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px));}
 .sheet h3 {margin: 0; margin-inline-end: auto; font-size: 20px; font-weight: 700;}
@@ -338,135 +378,143 @@ input[type="range"]::-moz-range-thumb {width: 20px; height: 20px; background: va
 @media (min-width: 900px) {
   .pk {grid-template-columns: minmax(0, 1fr) 380px;}
 }
-.pktools {display: flex; gap: var(--gap); margin-bottom: 6px;}
+/* The list of models is cells on the grid of the form (owner, 14 December 2026): the maker's name stands in
+   a column beside its models, a model is one cell with what it takes and gives under its name, and its
+   versions are cells under it. Nothing in a cell has a box of its own. */
+.pktools {display: flex; gap: var(--gap);}
 input.search {flex: 1; min-width: 0; height: var(--row); padding: 0 14px; background: var(--deep);}
 input.search::placeholder {color: var(--muted);}
-.pktools .seg {flex: none; width: 250px;}
-.pktools .seg > button {flex-direction: row; gap: 7px; font-size: 14px;}
-.pktools .seg > button {flex: none; white-space: nowrap; padding: 6px 14px;}
+input.search:focus-visible {outline-offset: -2px;}
+.pktools .seg {flex: none;}
+.pktools .seg > button {flex: 1 1 auto; flex-direction: row; gap: 7px; padding: 6px 14px; font-size: 14px; white-space: nowrap;}
 @media (max-width: 560px) {
   .pktools {flex-direction: column;}
   .pktools .seg {width: 100%;}
-  .pktools .seg > button {flex: 1 1 0;}
   input.search {flex: none;}
 }
-#pkrows {position: relative; display: grid; gap: var(--gap); --lgw: 44px;}
-.ghead {display: flex; align-items: center; gap: 10px; margin: 22px 0 8px; font-size: 14px; font-weight: 600; color: var(--soft);}
-.ghead:first-child {margin-top: 6px;}
-.ghead > .ic {width: 15px; height: 15px;}
+#pkrows {position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); --lgw: 26px;}
+#pkrows .lg {width: var(--lgw); height: var(--lgw); background: none; color: inherit;}
+#pkrows .lg > i {width: 100%; height: 100%;}
+.ghead {display: flex; align-items: center; gap: 8px; min-height: 40px; margin-top: 6px; font-size: 14px; font-weight: 600; color: var(--soft);}
+.ghead:first-child {margin-top: 0;}
+.ghead > .ic {width: 14px; height: 14px;}
 .ghead .cnt {margin-inline-start: auto; font-weight: 400; color: var(--muted);}
-.recs {display: grid; gap: var(--gap);}
-.rcard {display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "lg nm pr" "lg why pr"; column-gap: 14px; row-gap: 3px; align-items: center; padding: 12px 14px; background: var(--deep); text-align: start;}
-.rcard .lg {grid-area: lg;}
-.rcard .nm {grid-area: nm; font: 700 24px/1 var(--display);}
-.rcard .why {grid-area: why; font-size: 14px; color: var(--soft);}
-.rcard .pr {grid-area: pr; font: 700 20px/1 var(--display); text-align: end;}
+.ghead.side {align-items: start; min-height: 32px; padding: 8px 14px; background: var(--deep); font-weight: 500; line-height: 16px;}
+.ghead.side > span {position: sticky; top: 11px; min-width: 0; overflow-wrap: anywhere;}
+.frow.first {margin-top: 6px;}
 @media (min-width: 640px) {
-  .recs {grid-template-columns: repeat(3, minmax(0, 1fr));}
-  .rcard {grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "lg pr" "nm nm" "why why"; align-items: start; row-gap: 6px; padding: 16px;}
-  .rcard .nm {margin-top: 10px; font-size: 28px;}
+  #pkrows.sided {grid-template-columns: 134px minmax(0, 1fr);}
+  #pkrows.sided > :not(.side, .frow) {grid-column: 1 / -1;}
+  #pkrows.sided > .frow {grid-column: 2;}
+  .ghead.side {grid-column: 1; grid-row: span var(--n); padding-block: 11px;}
+}
+@media (max-width: 639px) { .frow.first {margin-top: 0;} }
+/* The suggestions: three columns whose names, facts and prices stand on one line each, the price a cell. */
+.recs {display: grid; gap: var(--gap);}
+.rcard {display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "lg nm pr" "lg why pr"; column-gap: 12px; row-gap: 3px; align-items: center; min-height: 58px; padding: 9px 14px; background: var(--deep); text-align: start;}
+.rcard .lg {grid-area: lg;}
+.rcard .nm {grid-area: nm; font: 700 16px/1.2 var(--text);}
+.rcard .why {grid-area: why; font-size: 13px; color: var(--muted);}
+.rcard .fprice {grid-area: pr;}
+@media (min-width: 640px) {
+  .recs {grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto auto auto;}
+  .rcard {grid-row: span 4; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-template-areas: "lg" "nm" "why" "pr"; row-gap: 0; align-items: start; padding: 16px 0 0;}
+  .rcard > * {margin-inline: 14px;}
+  #pkrows .rcard .lg {width: 36px; height: 36px;}
+  .rcard .nm {margin-top: 18px; font: 700 28px/1 var(--display); text-wrap: balance;}
+  .rcard .why {margin-block: 8px 14px;}
+  .rcard .fprice {margin: 0; padding: 0 14px; min-height: 58px; align-content: center; justify-items: start; text-align: start; border-top: var(--gap) solid var(--field);}
+  .rcard .fprice b {font-size: 22px;}
 }
 .rcard[aria-current="true"] {background: var(--ink); color: var(--field);}
-.rcard[aria-current="true"] .why {color: var(--line);}
-.frow {position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; row-gap: 8px; align-items: center; padding: 10px 14px; background: var(--deep);}
+.frow {position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; align-items: center; min-height: 58px; padding: 9px 14px; background: var(--deep);
+  /* The rows under the fold are not laid out until they are scrolled to: the list opens in half the work. */
+  content-visibility: auto; contain-intrinsic-height: auto 58px;}
 .frow > :not(.fhit) {position: relative; pointer-events: none;}
-.frow .fvars, .frow .det {pointer-events: auto;}
+.frow :is(.fvars, .caps) {pointer-events: auto;}
+.frow .caps {cursor: pointer;}
 .fhit {position: absolute; inset: 0;}
-.fhit:focus-visible {outline: 2px solid var(--ink); outline-offset: -2px;}
-.frow[aria-current="true"]::before {content: ""; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 4px; background: var(--ink); z-index: 1;}
-.frow > .lg {width: 40px; height: 40px;}
-.fbody {display: grid; gap: 2px; min-width: 0;}
-.fbody .nm {font-size: 16px; font-weight: 700; line-height: 1.2;}
-.fsub {font-size: 13px; color: var(--muted);}
-.fsub .fact, .rcard .why .fact {display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top;}
+/* The button of a row is its first line to the edges; the versions under it are buttons of their own. */
+.frow > .fhit {position: relative; inset: auto; grid-area: 1 / 1 / 2 / -1; align-self: stretch; margin: -9px -14px;}
+.frow > .lg {grid-area: 1 / 1;}
+.frow > .fbody {grid-area: 1 / 2;}
+.frow > .fprice {grid-area: 1 / 3;}
+.fhit:focus-visible {z-index: 1; outline: 2px solid var(--ink); outline-offset: -2px;}
+/* The model chosen is white, as every choice: its version's cell where the row has them, else the row. */
+.frow[aria-current="true"]:not(:has(.pill[aria-pressed="true"])) {background: var(--ink); color: var(--field);}
+.frow[aria-current="true"]:not(:has(.pill[aria-pressed="true"])) > .fhit:focus-visible {outline-color: var(--field);}
+.fbody {display: flex; flex-wrap: wrap; align-items: center; gap: 3px 12px; min-width: 0;}
+.fbody > .nm {flex: 1 0 100%; font-size: 16px; font-weight: 700; line-height: 1.2;}
+.fsub {font-size: 13px; line-height: 18px; color: var(--muted);}
+#pkrows .caps {gap: 2px 10px;}
+#pkrows .caps > span {display: contents;}
+#pkrows .cap {min-width: 0; height: 18px; padding: 0; background: none; color: var(--muted); font-size: 13px; font-weight: 500; line-height: 18px;}
+#pkrows :is(.rcard[aria-current="true"], .frow[aria-current="true"]:not(:has(.pill[aria-pressed="true"]))) :is(.why, .cap, .fsub, .fprice small) {color: var(--line);}
 .fsub.why {display: inline-flex; align-items: center; gap: 6px; color: var(--ink); white-space: normal;}
 .fsub .ic {width: 14px; height: 14px;}
-.fprice {display: grid; gap: 2px; justify-items: end; text-align: end;}
+.fprice {display: grid; gap: 3px; justify-items: end; text-align: end;}
 .fprice b {font: 700 18px/1 var(--display); white-space: nowrap;}
-.fprice small {font-size: 12px; color: var(--muted); white-space: nowrap;}
-.fvars {grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px;}
-.frow .det {grid-column: 1 / -1;}
-.pill {height: 28px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; background: var(--field); font-size: 13px; font-weight: 600; white-space: nowrap;}
+.fprice small {font-size: 12px; line-height: 1.2; color: var(--muted); white-space: nowrap;}
+.fvars {grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--gap); margin: 9px -14px -9px; padding-top: var(--gap); background: var(--field);}
+.pill {flex: 1 1 auto; height: 34px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: var(--deep); font-size: 13px; font-weight: 600; white-space: nowrap;}
 .pill[aria-pressed="true"] {background: var(--ink); color: var(--field);}
-.pill.wide {color: var(--soft);}
-.pill.old {background: transparent; outline: 1px dashed rgba(184, 212, 216, .5); outline-offset: -1px; color: var(--muted); font-weight: 500;}
-.pill .ic {width: 14px; height: 14px;}
+.pill.old:not([aria-pressed="true"]) {color: var(--muted); font-weight: 400;}
+.pill:focus-visible {outline-offset: -2px;}
 /* A model the person cannot run as things are is dimmed by its colours, not faded: its name and price
    stay readable, and the line under the name says what it needs. */
 .frow.dim > .lg, .rcard.dim > .lg {opacity: .45;}
-.frow.dim .nm, .frow.dim .fprice b, .frow.dim .pill:not([aria-pressed="true"]), .rcard.dim:not([aria-current="true"]) :is(.nm, .pr) {color: var(--muted);}
+.frow.dim:not([aria-current="true"]) :is(.nm, .fprice b, .pill), .rcard.dim:not([aria-current="true"]) :is(.nm, .fprice b) {color: var(--muted);}
 @media (max-width: 520px) {
-  .frow {padding: 10px 12px;}
-  .fvars {grid-column: 1 / -1;}
   /* The line under the price ("or from $0.095 with a key") takes two lines
      rather than the room of the facts beside it. */
   .fprice small {max-width: 9em; white-space: normal; text-wrap: balance;}
 }
-/* On a phone the suggestions are rows as the families are, in the same
-   type: the name a label, the price a figure. */
-@media (max-width: 639px) {
-  .rcard {column-gap: 12px; row-gap: 2px; padding: 10px 14px;}
-  .rcard .lg {width: 40px; height: 40px;}
-  .rcard .nm {font: 700 16px/1.2 var(--text);}
-  .rcard .why {font-size: 13px; color: var(--muted);}
-  .rcard .pr {font-size: 18px;}
-}
-@media (max-width: 520px) { .rcard {padding: 10px 12px;} }
 .pkd {display: none;}
 @media (min-width: 900px) {
   .pkd {display: block; position: sticky; top: 0;}
-  .det.inline {display: none;}
 }
-.det {display: grid; gap: 18px; padding: 18px; background: var(--deep);}
-.det.inline {grid-column: 1 / -1; padding: 4px 14px 18px;}
-.dhead {display: flex; gap: 14px; align-items: center;}
-.dhead h4 {margin: 0; font: 700 36px/.9 var(--display);}
-.dhead .mk {margin-top: 5px; font-size: 14px; color: var(--muted);}
-.det.inline .dhead {display: none;}
+/* The card of a family: its name, its versions, what is said of the one shown, and its facts as lines of the form. */
+.det {display: grid; gap: var(--gap);}
+.dhead {display: flex; gap: 14px; align-items: center; min-height: 78px; padding: 14px; background: var(--deep);}
+.dhead > .lg {width: 40px; height: 40px; background: none;}
+.dhead > .lg > i {width: 100%; height: 100%;}
+.dhead h4 {margin: 0; font: 700 32px/.95 var(--display);}
+.dhead .mk {margin-top: 4px; font-size: 14px; color: var(--muted);}
 .vlist {display: grid; gap: var(--gap);}
-.vl {display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 12px; background: var(--field); text-align: start;}
+.vl {display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 2px 12px; min-height: var(--row); padding: 8px 14px; background: var(--deep); text-align: start;}
+.vl:focus-visible {outline-offset: -2px;}
 .vl b {font-weight: 700;}
-.vl .n {font-size: 14px; color: var(--soft); line-height: 1.35;}
-.vl .p {grid-column: 2; grid-row: 1 / span 2; align-self: center; font-weight: 700;}
-.det .axis .seg > button {background: var(--field);}
-.vres {font-size: 15px; color: var(--soft);}
-.vres b {color: var(--ink);}
-.dwarn {display: flex; gap: 8px; padding: 10px 12px; background: var(--field); font-size: 14px; color: var(--soft);}
-.dwarn .ic {width: 14px; height: 14px; margin-top: 2px; flex: none;}
-.dl {display: grid;}
-.dl > div {display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15px;}
-.dl > div > span:first-child {display: flex; align-items: center; gap: 8px; color: var(--muted);}
-.dl > div > span:first-child .ic {width: 14px; height: 14px;}
-.dl > div > span:last-child {font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;}
+.vl .n {font-size: 13px; color: var(--muted); line-height: 1.35; text-wrap: pretty;}
+.vl .p {grid-column: 2; grid-row: 1 / span 2; align-self: center; font: 700 18px/1 var(--display);}
+.dwarn, .ddesc, .dold {margin: 0; padding: 12px 14px; background: var(--deep); font-size: 14px; line-height: 1.45; color: var(--soft);}
+.dwarn {display: flex; gap: 8px;}
+.dwarn .ic {width: 14px; height: 14px; margin-top: 3px; flex: none;}
+.dl {display: grid; gap: var(--gap); margin-top: 6px;}
+.dl > div {display: grid; grid-template-columns: 106px minmax(0, 1fr); align-items: center; gap: 12px; min-height: var(--row); padding: 8px 14px; background: var(--deep); font-size: 14px;}
+.dl > div > span:first-child {color: var(--soft);}
+.dl > div > span:last-child {font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px;}
 .prov {display: inline-flex; align-items: center; gap: 6px;}
-.dnote {font-size: 14px; color: var(--muted);}
-.dold {font-size: 14px; color: var(--muted); line-height: 1.8;}
+.dold {color: var(--muted);}
 .dold button {color: var(--soft); text-decoration: underline dotted; text-underline-offset: 4px;}
 .dold button[aria-pressed="true"] {color: var(--ink); font-weight: 600; text-decoration-style: solid;}
-.det .choose {height: 52px; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--ink); color: var(--field); font-weight: 700; font-size: 16px;}
-.det .choose:disabled {background: var(--field); color: var(--muted);}
+.det .choose {height: 52px; margin-top: 6px; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--ink); color: var(--field); font-weight: 700; font-size: 16px;}
+.det .choose:disabled {background: var(--deep); color: var(--muted);}
 @media (min-width: 960px) and (max-height: 880px) {
-  .mvars .mnote.info {display: none;}
-  .how {gap: 14px;}
-  .sets {gap: 8px;}
-  #pwrap.tools textarea#prompt {min-height: 84px;}
   .steps input[type="range"] {height: 26px;}
-  .sec.row:has(> .steps) > .lab {min-height: 26px;}
-  .mhead {padding-block: 10px;}
 }
 @media (prefers-reduced-motion: no-preference) {
   .seg > button, .rt, .pill, .vl, .frow, .rcard, .acts button, .link, .ib, .addfile, .me, .morebtn, .mhead, .x, .chipbtn, .agentbtn, .acopy {transition: background-color var(--dur-xs), color var(--dur-xs);}
   .go {transition: transform var(--dur-xs), background-color var(--dur-xs);}
-  .tog .knob::after {transition: transform var(--dur-xs), background-color var(--dur-xs);}
+  .knob::after {transition: transform var(--dur-xs), background-color var(--dur-xs);}
   .go:active:not(:disabled) {transform: scale(.97);}
   .acts button:active, .pill:active, .rcard:active, .mhead:active, .choose:active, .chipbtn:active {transform: translateY(1px);}
   .morebtn .chev {transition: transform var(--dur-m) var(--spring);}
 }
 @media (hover: hover) {
-  .seg > button:not(:disabled):hover, .rt:hover, .mhead:hover, .frow:hover, .rcard:not([aria-current="true"]):hover, .acts button:not(.primary):hover, .link:not(:disabled):hover, .ib:hover, .addfile:hover, .pattach:hover, .me:hover, .x:hover, .chipbtn:hover, .agentbtn:hover {background-color: var(--line);}
-  .pill:not([aria-pressed="true"]):hover {background-color: var(--line);}
+  .seg > button:not(:disabled):hover, .rt:hover, .mhead:hover, .acts button:not(.primary):hover, .link:not(:disabled):hover, .ib:hover, .addfile:hover, .pattach:hover, .me:hover, .x:hover, .chipbtn:hover, .agentbtn:hover {background-color: var(--line);}
+  .pill:not([aria-pressed="true"]):hover, .rcard:not([aria-current="true"]):hover, .vl:not([aria-checked="true"]):hover,
+  .frow:hover:not(:has(.fvars:hover)):not([aria-current="true"]:not(:has(.pill[aria-pressed="true"]))) {background-color: var(--lift);}
   .acopy:hover {background-color: var(--soft);}
-  .vl:hover {background-color: var(--line);}
   .morebtn:hover, .dold button:hover {color: var(--ink);}
 }
 
@@ -500,44 +548,40 @@ input.search::placeholder {color: var(--muted);}
   .kindpick:has(> select:focus-visible) {outline: 2px solid var(--ink); outline-offset: 2px;}
   .composer > .how {display: none;}
   .composer textarea#prompt {min-height: 54px; max-height: 30vh; overflow: auto; padding: 12px 14px; font-size: 18px;}
+  .pseed input {font-size: 16px;}
+  #pneg textarea {max-height: 20vh; overflow: auto;}
   /* The tiles scroll sideways in a row of their own; the line about them stands beside the row while
      it has 160 px there, and under it otherwise, in as many lines as it takes. */
-  .composer .files {column-gap: 10px; row-gap: 8px;}
   /* The row keeps room inside its scroll for the ring of a focused tile and the reach of a finger on a
      tile's cross; the negative margins keep the tiles where they stand. */
-  .composer .ftiles {display: flex; flex: 0 1 auto; min-width: 0; gap: 6px; align-items: center; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+  .composer .ftiles {display: flex; flex: 0 1 auto; min-width: 0; gap: var(--gap); align-items: stretch; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
     padding: 8px 4px 4px; margin: -8px -4px -4px;}
   .composer .ftiles::-webkit-scrollbar {display: none;}
-  .composer .ftiles:has(> .fgroup) {align-items: flex-end; column-gap: 16px;}
-  .composer .files.nofiles .fhint {display: none;}
   .composer .thumb {flex: none; width: 52px; height: 52px;}
-  .composer .addfile {flex: none; min-width: 52px; height: 52px;}
-  .composer .fgroup {flex: none;}
   .composer .fgroup > .gt {flex-wrap: nowrap;}
-  .composer .fhint, .composer .fhint.cut {flex: 1 1 160px; padding-inline-start: 0; font-size: 13px;}
-  .composer .fgroup.cont {flex: 1 1 100%;}
-  /* A long next step ("Connect OpenRouter") takes a line of its own, the whole
-     width, rather than squeeze the price, and so does one with a line under
-     the price that says why or when (.says): it reads to its end. Create and
-     Sign in stay beside the price down to 320 px. */
-  .composer .bar {padding-top: 0; flex-wrap: wrap; row-gap: 8px;}
-  .composer .price {flex: 1000 1 120px;}
-  .composer .bar.says .price {flex-basis: 180px;}
-  .composer .pnum {font-size: 30px;}
-  /* On a phone the button leaves the price a narrow column: the line under the price runs on
-     under the button, the whole width of the dock, and a long name of the button takes two lines
-     rather than push into the price. */
-  @supports (grid-template-rows: subgrid) {
-    .composer .bar {display: grid; grid-template-columns: fit-content(calc(100% - 148px)) minmax(0, 1fr); column-gap: 12px; row-gap: 0;}
-    .composer .bar > .price {grid-column: 1 / -1; grid-row: 1 / span 2; grid-template-columns: subgrid; grid-template-rows: subgrid; gap: normal;}
-    .composer .bar > .price > .pnum {grid-column: 1; grid-row: 1; align-self: center; max-width: 100%;}
-    .composer .bar > .price > #pcap {grid-column: 1 / -1; grid-row: 2;}
-    .composer .bar > .go {grid-column: 2; grid-row: 1; justify-self: end; max-width: 100%; text-align: center; line-height: 1.15;}
-  }
-  .composer .go {min-width: 136px; flex: 1 0 auto;}
+  /* As on a wide screen, the button is as tall as the price with who is paid under it, and what the price
+     means or why the button waits has the whole width under both. A long name of the button ("Connect
+     OpenRouter") takes two lines rather than push into the price. */
+  .composer .bar {padding-top: 0; display: grid; grid-template-columns: fit-content(calc(100% - 148px)) minmax(0, 1fr); gap: 4px 12px;}
+  .composer .price, .composer .punder {display: contents;}
+  .composer .pline {grid-column: 1; grid-row: 1; align-self: center; margin-top: 0;}
+  .composer .pnum {max-width: 100%; font-size: 30px;}
+  .composer .pay {grid-column: 1; grid-row: 2;}
+  .composer #pcap {grid-column: 1 / -1; grid-row: 3;}
+  .composer .go {grid-column: 2; grid-row: 1 / span 2; justify-self: end; align-self: stretch; min-width: 136px; max-width: 100%; height: auto; min-height: 52px; text-align: center; line-height: 1.15;}
+  .seg.pays > button {min-height: 32px;}
+  .pay1 {min-height: 20px;}
   .composer::after {inset: 0;}
   .top {height: 56px;}
   .stage .preview {justify-items: center;}
+}
+/* Beside the button there is no room for the chosen provider's name on the narrowest phones, nor for
+   three providers on most: its mark stands lit, and a screen reader has the name. */
+@media (max-width: 359px) {
+  .seg.pays > button > span:not(.sr, .lgi) {display: none;}
+}
+@media (max-width: 399px) {
+  .seg.pays:has(> button:nth-of-type(3)) > button > span:not(.sr, .lgi) {display: none;}
 }
 /* A low window (html.flow, see composer.js): the composer stands in the page over the stage, and the
    page scrolls, rather than a dock covering most of the window. */
@@ -573,8 +617,9 @@ input.search::placeholder {color: var(--muted);}
 .jbox.done {background: transparent;}
 .jbox > img, .jbox > video {display: block; width: 100%; height: 100%; object-fit: contain;}
 /* The halftone of the run fills the frame (halftone.js); what the run is at stands under the figure. */
-.jbox > canvas.ht {position: absolute; inset: 0; display: block; width: 100%; height: 100%;}
-.jbox.ht .c {position: absolute; left: 0; right: 0; bottom: 0; gap: 4px; padding: 0 24px 22px;}
+/* It lies over the result while it opens it, under what the run says. */
+.jbox > canvas.ht {position: absolute; inset: 0; z-index: 1; display: block; width: 100%; height: 100%; pointer-events: none;}
+.jbox.ht .c {position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; gap: 4px; padding: 0 24px 22px;}
 /* A frame too small for its words and its figure has the words under it, on the field (stage.js, caption). */
 .preview > .c.under {display: grid; justify-items: center; gap: 4px; min-width: 0; max-width: 100%; text-align: center;}
 @media (min-width: 960px) { .preview > .c.under {justify-items: start; text-align: start;} }
@@ -665,10 +710,7 @@ input.search::placeholder {color: var(--muted);}
 /* Clips in the composer: the length on the thumbnail, the part picked, the video a run goes on from. */
 .thumb.clip .tag {font-variant-numeric: tabular-nums;}
 .thumb .noth {width: 100%; height: 100%; display: grid; place-items: center; color: var(--muted);}
-.fhint.cut {flex-basis: 100%; padding-inline-start: 0; color: var(--soft);}
-.fhint .fw {display: block; color: var(--muted);}
 .fgroup.cont .gt {flex-wrap: nowrap;}
-.fgroup.cont .fhint {flex: 1 1 140px; padding-inline-start: 4px; font-size: 13px;}
 
 /* The part of a clip: a viewer, the transport, the timeline with its window. */
 .cutter .body {gap: 10px;}
@@ -718,8 +760,72 @@ input.search::placeholder {color: var(--muted);}
 /* The settings: rows of the deep colour, each with its buttons at the end;
    a key goes in under its row, as one field with its check. */
 #prefsBody {position: relative; container: prefs / inline-size;}
-#prefs .group {margin: 18px 0 6px; font-size: 14px; font-weight: 600; color: var(--soft);}
-#prefs .group:first-child {margin-top: 0;}
+#prefs .ptop, #prefs .pcols {display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap);}
+#prefs .pcol {display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--gap); min-width: 0;}
+@container prefs (min-width: 800px) { #prefs .ptop, #prefs .pcols {grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); column-gap: 14px;} }
+#prefs .group {display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; min-height: 24px; margin: 16px 0 4px;}
+#prefs .group h4 {margin: 0; font-size: 17px; font-weight: 700; line-height: 1.2;}
+#prefs .gsum {display: flex; align-items: baseline; gap: 10px; font-size: 13px; color: var(--muted); text-align: end;}
+#prefs .gsum b {font: 700 24px/.9 var(--display); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap;}
+#prefs :focus-visible {outline-offset: -2px;}
+#prefs .srow {align-items: stretch; gap: var(--gap); min-height: 56px; padding: 0; background: none;}
+#prefs .sinfo {flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px 14px; background: var(--deep);}
+#prefs .sinfo > :is(.ic, .lgi, .lg) {flex: none; width: 22px; height: 22px; background-color: transparent; color: var(--ink);}
+#prefs .sinfo > .lgi {background-color: currentColor;}
+#prefs .sinfo > .lg > i {width: 100%; height: 100%;}
+#prefs .sinfo > .ic {width: 18px; height: 18px; margin-inline: 2px; color: var(--muted);}
+#prefs .sinfo > .av {flex: none; width: 36px; height: 36px; display: grid; place-items: center; background: var(--ink); color: var(--field); font-weight: 700; object-fit: cover;}
+#prefs .l b {font-size: 15px; line-height: 1.3;}
+#prefs .l > span {font-size: 13px; line-height: 1.35;}
+#prefs .sacts {display: flex; gap: var(--gap);}
+#prefs .sacts > :is(button, a) {flex: 1 1 auto; min-width: 0; padding: 6px 14px; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--deep); color: var(--ink); font-size: 14px; font-weight: 600; line-height: 1.2; text-decoration: none;}
+#prefs .sacts > button.primary, #prefs .kform button.primary {background: var(--ink); color: var(--field);}
+#prefs .sacts > button:disabled > span {opacity: .55;}
+#prefs .sacts .ic {flex: none; width: 14px; height: 14px;}
+#prefs .sacts > .tog {flex: none; width: 72px; height: auto;}
+#prefs .tog[aria-checked="false"] .knob {background: var(--field);}
+/* A key: its name over what is known of it, and what it cost at the end of the line; under it, what can be done. */
+#prefs .kcell {display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); min-width: 0;}
+#prefs .pcol > .kcell + .kcell {margin-top: 4px;}
+#prefs .srow.on, #prefs .kadds .srow {flex-direction: column;}
+#prefs .srow.on > .sinfo {min-height: 60px;}
+#prefs .srow.on > .sinfo > .lgi, #prefs .kadds .sinfo > .lgi {width: 24px; height: 24px;}
+#prefs .srow.on .l b {font-size: 17px;}
+#prefs .srow.on > .sacts > *, #prefs .kadds .sacts > * {flex: 1 1 0; min-height: 40px;}
+#prefs .srow.on > .sacts > .klink {flex: 1.2 1 0; color: var(--muted); font-weight: 500;}
+#prefs .klink > span {min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+#prefs .figs {flex: none; display: flex; gap: 18px; text-align: end;}
+#prefs .figs > span {display: grid; gap: 3px; justify-items: end;}
+#prefs .figs b {font: 700 22px/1 var(--display); font-variant-numeric: tabular-nums; white-space: nowrap;}
+#prefs .figs small {font-size: 12px; line-height: 1; color: var(--muted); white-space: nowrap;}
+#prefs .srow.bad {box-shadow: none;}
+#prefs .srow.bad > .sinfo {box-shadow: inset 4px 0 0 var(--ink);}
+[dir="rtl"] #prefs .srow.bad > .sinfo {box-shadow: inset -4px 0 0 var(--ink);}
+#prefs .srow.bad .l .warn {color: var(--ink);}
+#prefs .kadds {display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); grid-auto-flow: dense; gap: var(--gap);}
+#prefs .kadds:has(.kform) {grid-template-columns: minmax(0, 1fr);}
+#prefs .kadds > .whole {grid-column: 1 / -1;}
+#prefs .kadds .srow {height: 100%;}
+#prefs .kadds .sinfo {align-items: flex-start; padding-block: 12px;}
+/* A list: the whole cell is the system's list to press. */
+#prefs .psel {position: relative; flex: none; width: 200px; background: var(--deep);}
+#prefs .psel select {width: 100%; height: 100%; min-height: 44px; padding: 0 38px 0 14px; background: none; color: var(--ink); font-size: 14px; font-weight: 600; appearance: none; -webkit-appearance: none; cursor: pointer; text-overflow: ellipsis;}
+[dir="rtl"] #prefs .psel select {padding: 0 14px 0 38px;}
+#prefs .psel option {background: var(--deep);}
+#prefs .psel > .ic {position: absolute; inset-inline-end: 14px; top: calc(50% - 7px); width: 14px; height: 14px; pointer-events: none;}
+@container prefs (max-width: 440px) {
+  #prefs .figs {gap: 12px;}
+  #prefs .figs b {font-size: 19px;}
+  #prefs .psel {width: 158px;}
+  /* The way out keeps its icon, and a provider to add its button at the end of its line. */
+  #prefs .srow.on > .sacts > .klink {flex: none; width: var(--row); padding: 0;}
+  #prefs .klink > span {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);}
+  #prefs .srow.on > .sacts > * {min-height: 44px;}
+  #prefs .kadds .srow {flex-direction: row;}
+  #prefs .kadds .sinfo {align-items: center; padding-block: 8px;}
+}
+@media (hover: hover) { #prefs .sacts > :is(button, a):not(.primary, :disabled):hover, #prefs .psel:hover {background-color: var(--lift);} }
+@media (prefers-reduced-motion: no-preference) { #prefs .sacts > :is(button, a), #prefs .psel {transition: background-color var(--dur-xs);} }
 .srow {display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 10px; padding-inline-start: 12px; background: var(--deep);}
 .srow > .ic, .srow > .lgi {flex: none; width: 20px; height: 20px; margin-inline: 8px; color: var(--soft);}
 .srow > .av {flex: none; width: 28px; height: 28px; margin-inline: 4px; display: grid; place-items: center; background: var(--ink); color: var(--field); font-weight: 700; object-fit: cover;}
@@ -732,41 +838,25 @@ input.search::placeholder {color: var(--muted);}
 .srow > button .ic {width: 16px; height: 16px;}
 .srow > button.primary {background: var(--ink); color: var(--field);}
 /* Deleting the account is the one button framed rather than filled, with the bin: it ends everything else here. */
-.srow > button.danger {background: none; border: 2px solid var(--ink);}
+#prefs .sacts > button.danger {background: none; border: 2px solid var(--ink);}
 .srow > button:disabled, .kform button:disabled {opacity: .55; cursor: default;}
-.srow > button[data-wait] {min-width: 108px;}
-.srow > button.fixw {min-width: 148px;}
 .srow.bad {box-shadow: inset 3px 0 0 var(--soft);}
 [dir="rtl"] .srow.bad {box-shadow: inset -3px 0 0 var(--soft);}
 .srow .l button.link-t {display: inline; height: auto; padding: 0; background: none; font-size: inherit;}
-.srow select.pick {flex: none; height: 40px; max-width: 46%; padding: 0 10px; background: var(--field); color: var(--ink); font-weight: 600;}
 .srow .l .spent {display: block; margin-top: 2px; font-size: 13px; color: var(--soft);}
-.srow > button.tog {height: 44px; padding: 0 4px; background: none;}
-/* Narrow, or a key with a problem to read: the buttons of every row go under the text,
-   each line of them where the text starts. The row is indented by the mark's
-   place and the mark sits back in it, so a button that does not fit beside
-   the one before starts under the text too, not under the mark. */
-.srow.btns.bad {flex-wrap: wrap; row-gap: 10px; padding-inline-start: 62px;}
-.srow.btns.bad > .ic, .srow.btns.bad > .lgi {margin-inline-start: -42px;}
-.srow.btns.bad .l {flex-basis: 100%;}
-@container prefs (max-width: 440px) {
-  .srow.btns {flex-wrap: wrap; row-gap: 10px; padding-inline-start: 62px;}
-  .srow.btns > .ic, .srow.btns > .lgi {margin-inline-start: -42px;}
-  .srow.btns .l {flex-basis: 100%;}
-}
-.kform {display: grid; grid-template-columns: minmax(0, 1fr) auto 40px; gap: 6px; margin-top: calc(-1 * var(--gap)); padding: 0 10px 12px; padding-inline-start: 12px; background: var(--deep);}
-.kform input {min-width: 0; height: 40px; padding: 0 12px; background: var(--field); color: var(--ink); letter-spacing: .04em;}
+.kform {display: grid; grid-template-columns: minmax(0, 1fr) auto var(--row); gap: var(--gap);}
+.kform input {min-width: 0; height: var(--row); padding: 0 14px; background: var(--deep); color: var(--ink); letter-spacing: .04em;}
 .kform input::placeholder {color: var(--muted); letter-spacing: 0;}
-.kform input[aria-invalid="true"] {box-shadow: inset 0 0 0 1px var(--soft);}
-.kform button {height: 40px; padding: 0 14px; display: flex; align-items: center; justify-content: center; gap: 6px; background: var(--field); font-weight: 600;}
-.kform button.primary {min-width: 108px; background: var(--ink); color: var(--field);}
+.kform input[aria-invalid="true"] {box-shadow: inset 0 0 0 2px var(--soft);}
+.kform button {height: var(--row); padding: 0 14px; display: flex; align-items: center; justify-content: center; gap: 6px; background: var(--deep); font-size: 14px; font-weight: 600;}
+.kform button.primary {min-width: 108px;}
 .kform button.sq {padding: 0;}
-.kform .khint, .kform .kerr {grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--muted);}
+.kform button.sq .ic {width: 14px; height: 14px;}
+.kform .khint, .kform .kerr {grid-column: 1 / -1; margin: 0; padding: 10px 14px; background: var(--deep); font-size: 13px; color: var(--muted);}
 .kform .kerr {display: flex; gap: 6px; color: var(--soft);}
 #prefs .note {margin: 0; padding: 6px 2px 0; font-size: 14px; color: var(--muted);}
 #prefs .note.said {display: flex; gap: 6px; color: var(--soft);}
 #prefs .note a, .kform .khint a {color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; overflow-wrap: anywhere;}
-.seg.cur > button small {white-space: normal; text-align: center;}
 /* The sessions of the settings: the one the page runs on wears a tag. */
 .srow .l .here {display: inline-block; margin-inline-start: 8px; padding: 0 7px; background: var(--ink); color: var(--field); font-size: 12px; font-weight: 700; line-height: 18px; vertical-align: 2px;}
 
@@ -836,8 +926,8 @@ main.confirm .srow .l b.lcode {font: 700 44px/1.1 var(--display); letter-spacing
 main.library {display: grid; gap: 18px; padding: 6px 0 calc(48px + env(safe-area-inset-bottom, 0px));}
 .libhead {display: flex; flex-wrap: wrap; align-items: center; gap: 12px;}
 .libhead h1 {margin: 0; margin-inline-end: auto; font: 700 36px/1 var(--display);}
-.libhead .seg {width: 340px; max-width: 100%;}
-.libhead .seg > button {min-height: 42px;}
+/* Each kind is as wide as its word: "Картинки" is not cut to the width of "Всё". */
+.libhead .seg > button {flex: 0 0 auto; min-height: 42px; padding: 6px 14px; white-space: nowrap;}
 .lsearch {position: relative; display: flex; align-items: center; width: 280px; max-width: 100%;}
 .lsearch > .ic {position: absolute; inset-inline-start: 12px; width: 16px; height: 16px; color: var(--muted); pointer-events: none;}
 .lsearch input {flex: 1; min-width: 0; height: 42px; padding: 0; padding-inline: 38px 40px; background: var(--deep); font-size: 15px;}
@@ -860,6 +950,7 @@ main.library {display: grid; gap: 18px; padding: 6px 0 calc(48px + env(safe-area
   .lfind .lsearch {flex: 1 1 0; width: 0; min-width: 120px;}
 }
 /* Four kinds of runs do not fit a phone's row with their words: two rows of two. */
+@media (max-width: 959px) { .libhead .seg > button {flex: 1 1 auto;} }
 @media (max-width: 479px) { .libhead .seg {display: grid; grid-template-columns: 1fr 1fr;} }
 .lday {display: grid; gap: 12px;}
 .lday + .lday {margin-top: 10px;}
@@ -913,6 +1004,24 @@ main.library {display: grid; gap: 18px; padding: 6px 0 calc(48px + env(safe-area
 .li .m {display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 13px; color: var(--muted);}
 .li .m > span {white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
 .li:focus-visible {outline-offset: 4px;}
+/* The voices of a day: cells 54 px high, two to a line where there is room, the first square to play one right here. */
+.liblines {display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: var(--gap);}
+.li.line {position: relative; grid-template-columns: 54px minmax(0, 1fr) auto auto; align-items: center; align-content: stretch; gap: 0; min-height: 54px; background: var(--deep); cursor: pointer; contain-intrinsic-size: auto 54px;}
+.li.line > .lhit {position: absolute; inset: 0;}
+.li.line > .lhit:focus-visible {outline-offset: -2px;}
+.li.line .cover {aspect-ratio: auto; align-self: stretch; place-items: stretch; background: none; border-inline-end: var(--gap) solid var(--field);}
+.li.line .cover > .ic {place-self: center; width: 16px; height: 16px; color: var(--muted);}
+.li.line .vplay {position: relative; width: auto; height: auto; background: none;}
+.li.line .vplay.on {background: var(--ink); color: var(--field);}
+.li.line .lt {display: grid; gap: 2px; min-width: 0; padding: 6px 14px;}
+.li.line .p {font-weight: 600; line-height: 1.25;}
+.li.line .m b {color: var(--soft);}
+.li.line :is(.lx, .ltime) {padding-inline-end: 14px; font: 700 17px/1 var(--display); letter-spacing: .02em; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap;}
+.li.line > .vbar {position: absolute; inset: auto 0 0; inset-inline-start: 54px; height: 3px; background: var(--ink); transform: scaleX(0); transform-origin: 0 50%; pointer-events: none;}
+[dir="rtl"] .li.line > .vbar {transform-origin: 100% 50%;}
+.li.line .vwave {gap: 3px; padding: 14px 10px;}
+@media (hover: hover) { .li.line:hover, .li.line .vplay:not(.on):hover {background-color: var(--lift);} .li.line:hover .p {text-decoration: none;} }
+@media (prefers-reduced-motion: no-preference) { .li.line, .li.line .vplay {transition: background-color var(--dur-xs);} }
 @media (hover: hover) {
   .tab:not([aria-current="page"]):hover, .libmore .x:hover, .lempty .x:hover, .lbulk .x:not(:disabled):hover, .lfail[aria-pressed="false"]:hover {background-color: var(--line);}
   .li:hover .p {text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;}
@@ -932,27 +1041,58 @@ main.library {display: grid; gap: 18px; padding: 6px 0 calc(48px + env(safe-area
 #viewer h3 {min-width: 20px; height: 24px; display: flex; flex-wrap: wrap; align-content: flex-start; row-gap: 24px; overflow: hidden;}
 #viewer h3 > .ic {flex: none; width: 20px; height: 20px; margin-block: 2px; margin-inline-end: -20px;}
 #viewer h3 > .t {position: relative; white-space: nowrap; line-height: 24px; background: var(--field);}
-.vrun {display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0;}
+/* Cells on the grid of the form (owner, 14 December 2026): the result at one side; at the other the model with what
+   it cost, the actions two to a line, the words, and the settings as lines of a name and a value. */
+.vrun {display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0;}
 @media (min-width: 900px) {
-  .vrun {grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start;}
+  .vrun {grid-template-columns: minmax(0, 1fr) 356px; align-items: start;}
   .vside {position: sticky; top: 0;}
 }
-.vmain {display: grid; justify-items: center; gap: 10px; min-width: 0;}
+.vmain {display: grid; justify-items: center; gap: var(--gap); min-width: 0;}
 .vbox {position: relative; background: #00262B; overflow: hidden;}
 .vbox > img, .vbox > video {position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain;}
-.vside {display: grid; gap: 12px; align-content: start; min-width: 0;}
-.vpicks {display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;}
-.vpicks button {position: relative; width: 56px; height: 56px; display: grid; place-items: center; background: var(--deep); color: var(--muted); overflow: hidden;}
+.vside {display: grid; gap: var(--gap); align-content: start; min-width: 0;}
+.vside > :is(.jline, .jwhy, .vwhen, .vins, .ground), .vrun .jprompt {padding: 12px 14px; background: var(--deep);}
+.vside > :is(.jprompt, .vfacts, .vins):not(:first-child) {margin-top: 6px;}
+.vside :focus-visible, .vmain > .jprompt :focus-visible {outline-offset: -2px;}
+.vside > .jline {flex-wrap: nowrap; gap: 10px; min-height: 54px; font-size: 14px;}
+.vside > .jline > .lg {width: 26px; height: 26px; background: none; font-size: 17px;}
+.vside > .jline > .lg > i {width: 100%; height: 100%;}
+.vside > .jline > b {flex: 1; min-width: 0; font-size: 18px; line-height: 1.2; color: var(--ink);}
+.vside > .jline > .cost {font: 700 22px/1 var(--display); letter-spacing: .01em; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap;}
+.vside > .jacts {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));}
+.vside > .jacts > :is(button, a) {height: auto; min-height: var(--row); padding: 6px 12px; font-size: 14px; line-height: 1.2; text-align: start;}
+.vside > .jacts > :is(button, a) > .t {white-space: normal; overflow: visible; overflow-wrap: anywhere;}
+.vside > .jacts > :last-child:nth-child(odd) {grid-column: 1 / -1;}
+.vside > .jacts > .busy {grid-column: 1 / -1; padding: 6px 14px; background: var(--deep);}
+.vpicks {display: flex; flex-wrap: wrap; gap: var(--gap); width: 100%;}
+.vpicks button {position: relative; flex: 1 1 64px; max-width: 120px; height: 64px; display: grid; place-items: center; background: var(--deep); color: var(--muted); overflow: hidden;}
 .vpicks button img {position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;}
-.vpicks button[aria-pressed="true"] {outline: 2px solid var(--ink); outline-offset: -2px;}
+.vpicks button[aria-pressed="true"] {color: var(--ink);}
+/* The takes of a voice are named by who reads them. */
+.vpicks.says button {flex: 1 1 130px; max-width: none; height: auto; min-height: var(--row); padding: 6px 12px; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; text-align: start;}
+.vpicks.says button > .ic {flex: none; width: 14px; height: 14px;}
+.vpicks.says button > .vname {min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+.vpicks.says button[aria-pressed="true"] {background: var(--ink); color: var(--field);}
+.vpicks.says button::after {display: none;}
+.vpicks button[aria-pressed="true"]::after {content: ""; position: absolute; inset: 0; border: 3px solid var(--ink);}
 .vpicks button[aria-pressed="false"] img {opacity: .6;}
-.vfacts {gap: 6px 14px;}
-.vwhen {font-size: 14px; color: var(--muted);}
-.vins {display: grid; gap: 6px;}
+.vrun .jprompt {gap: 12px;}
+.vrun .jprompt > .tx {display: block; margin: 0; overflow: visible; color: var(--ink); font-size: 15px; line-height: 1.45; white-space: pre-wrap;}
+.vmain > .jprompt {width: 100%; padding: 16px 18px 18px;}
+.vmain > .jprompt > .tx {font-size: 18px; line-height: 1.5;}
+.vfacts {display: grid; gap: var(--gap); margin: 0;}
+.vline {display: grid; grid-template-columns: 134px minmax(0, 1fr); gap: 0 12px; align-items: baseline; min-height: 40px; padding: 10px 14px; background: var(--deep); font-size: 14px; line-height: 1.4;}
+.vline > dt {color: var(--soft); overflow-wrap: anywhere;}
+.vline > dd {margin: 0; min-width: 0; font-weight: 600; overflow-wrap: anywhere;}
+.vline > dd > span[dir] {white-space: pre-wrap;}
+.vline > dd:has(> span[dir="auto"]:not(.vname)) {font-weight: 500;}
+.vside > .vwhen {margin: 0; font-size: 13px; color: var(--muted);}
+.vins {display: grid; gap: 8px;}
 .vins .gl {font-size: 13px; color: var(--muted);}
-.vins .gt {display: flex; flex-wrap: wrap; gap: 6px;}
-.vins .thumb {width: 52px; height: 52px;}
-#viewBody .jprompt > .tx {display: block; overflow: visible; -webkit-line-clamp: none; color: var(--soft);}
+.vins .gt {display: flex; flex-wrap: wrap; gap: var(--gap);}
+.vins .thumb {width: 62px; height: 62px; background: var(--field);}
+.vsound {width: 100%;}
 #viewBody .jacts, #full .jacts {flex-wrap: wrap;}
 #viewBody .jacts button:disabled, #full .jacts button:disabled {opacity: .55;}
 #viewBody .jacts > button > .t .usd, #full .jacts > button > .t .usd {font-weight: 600;}
@@ -1020,7 +1160,8 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 .chipbtn .more {flex: none; font-size: 13px; color: var(--muted);}
 .chipbtn .cnt {font-weight: 700;}
 .shead {display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 36px;}
-.shead .scopetip {margin-inline-end: auto;}
+.shead > :is(.scopetip, .back) {margin-inline-end: auto;}
+.shead > .back + .scopetip {margin-inline-start: -2px;}
 .scopetip {display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0; padding-inline-start: 10px; background: var(--ink); color: var(--field); font-size: 14px; font-weight: 600; min-width: 0;}
 .scopetip .t {white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
 .scopetip button {width: 34px; height: 36px; display: grid; place-items: center; color: var(--field);}
@@ -1047,7 +1188,7 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 .chip .lg.s, .chip .lgi {width: 16px; height: 16px;}
 .chip .lg.s {color: inherit;}
 .chip .ic {width: 12px; height: 12px;}
-.chip.warn, .chip.own {background: var(--ink); color: var(--field);}
+.chip.own {background: var(--ink); color: var(--field);}
 .chip:not(.own):not(.warn) {background: rgba(0, 96, 110, .72); color: var(--soft); font-weight: 500;}
 .ghost .frm {position: absolute; left: 50%; top: 8px; transform: translateX(-50%); width: 32px; height: 32px; display: grid; place-items: center; background: var(--field); opacity: 0; transition: opacity var(--dur-xs);}
 .ghost .frm .ic {width: 12px; height: 12px;}
@@ -1084,18 +1225,20 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
    of a header) it reaches that far around its drawing, into the space beside it and never over a
    neighbour. A cross on a tile reaches outward, and inward no farther than the tile's middle. */
 @media (pointer: coarse) {
-  :where(.pill, .jprompt > .cp, .x, .signin, .me, .logo, .lfail, .tab, .agentbtn, .link, .morebtn, .scopetip button, .vnav .ib, .link-t, .mnote button, .dold button, .seg.kind > button, .sets .ratios.one > .rt) {position: relative;}
-  :where(.pill, .jprompt > .cp, .x, .signin, .me, .logo, .lfail, .tab, .agentbtn, .link, .morebtn, .scopetip button, .vnav .ib, .link-t, .mnote button, .dold button, .seg.kind > button, .sets .ratios.one > .rt, .jbox.cell > .tdl)::after {
+  :where(.jprompt > .cp, .x, .signin, .me, .logo, .lfail, .tab, .agentbtn, .link, .morebtn, .scopetip button, .vnav .ib, .link-t, .mnote button, .dold button, .seg.kind > button, .sets .ratios.one > .rt, .seg.pays > button) {position: relative;}
+  :where(.jprompt > .cp, .x, .signin, .me, .logo, .lfail, .tab, .agentbtn, .link, .morebtn, .scopetip button, .vnav .ib, .link-t, .mnote button, .dold button, .seg.kind > button, .sets .ratios.one > .rt, .seg.pays > button, .jbox.cell > .tdl)::after {
     content: ""; position: absolute; inset: min(0px, calc(50% - 22px)) var(--reach, 0px);}
   /* A link in a line of text reaches 10 px over and under it, as far as the gaps around such lines go. */
   :is(.link-t, .mnote button, .dold button)::after {inset-block: -10px;}
-  .pill {height: 36px; min-width: 40px; justify-content: center; --reach: -2px;}
+  /* As tall as a finger in itself: a reach past its edges would take the presses of the row over it. */
+  .pill {height: 44px; min-width: 44px;}
   .fvars {gap: 8px 4px;}
   .jprompt > .cp {--reach: -8px;}
   .vnav .ib {--reach: -3px;}
   .jbox.cell > .tdl {--reach: -4px;}
   .scopetip button {--reach: -4px;}
-  .sets .ratios.one > .rt {--reach: -1px;}
+  .sets .ratios.one > .rt, .seg.pays > button {--reach: -1px;}
+  .seg.pays > button {min-width: 42px;}
   /* The kind's two buttons stand 2 px apart: each reaches 1 px into that gap and 3 px to its outer side. */
   .seg.kind > button:first-of-type::after {inset-inline: -3px -1px;}
   .seg.kind > button:last-of-type::after {inset-inline: -1px -3px;}
@@ -1105,10 +1248,10 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
   .libhead .seg > button {min-height: 44px;}
   .lsearch input {height: 44px; padding-inline-end: 44px;}
   .lsearch .clr {inset-inline-end: 0; width: 44px; height: 44px;}
-  .srow > button, .srow select.pick, .kform input, .kform button, .ofield input {height: 44px;}
-  .kform {grid-template-columns: minmax(0, 1fr) auto 44px;}
+  .srow > button, .ofield input {height: 44px;}
+  #prefs .sacts > :is(button, a) {min-height: 44px;}
   .pbar .ib {width: 44px; height: 44px; min-height: 44px;}
-  .ptrack {height: 44px;}
+  .ptrack {min-height: 44px;}
   .glang {height: 44px;}
 }
 @media (pointer: coarse) and (max-width: 959px) {
@@ -1135,25 +1278,26 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
   button :is(.lg > i, .lgi, .dot) {background-color: ButtonText;}
   button:disabled :is(.lg > i, .lgi, .dot) {background-color: GrayText;}
   :is([role="radio"][aria-checked="true"], .tab[aria-current="page"], .rcard[aria-current="true"], .pill[aria-pressed="true"]) :is(.lg > i, .lgi, .dot) {background-color: HighlightText;}
-  .frow[aria-current="true"]::before {background-color: Highlight;}
   .frow[aria-current="true"] > .fhit {border: 2px solid Highlight;}
   .ghost[aria-pressed="true"], .vpicks button[aria-pressed="true"] {outline: 3px solid Highlight; outline-offset: -3px;}
   .ghost[aria-pressed="true"] > i {border-color: Highlight;}
   .steps .ticks button.on {color: Highlight;}
+  .gloop > i {border: 1px solid CanvasText;}
+  .gloop > i.in {background-color: Highlight;}
   input[type="range"] {forced-color-adjust: none; --fill: linear-gradient(to right, Highlight calc(10px + (100% - 20px) * var(--f, 0)), GrayText 0);}
   [dir="rtl"] input[type="range"] {--fill: linear-gradient(to left, Highlight calc(10px + (100% - 20px) * var(--f, 0)), GrayText 0);}
   input[type="range"]::-webkit-slider-thumb {background: ButtonText;}
   input[type="range"]::-moz-range-thumb {background: ButtonText;}
   input[type="range"]:focus-visible {outline-color: CanvasText;}
-  .tog .knob {border: 1px solid; background-color: transparent;}
-  .tog .knob::after {top: 3px; inset-inline-start: 3px; background-color: ButtonText;}
-  .tog[aria-checked="true"] .knob {background-color: Highlight; border-color: Highlight;}
-  .tog[aria-checked="true"] .knob::after {background-color: HighlightText;}
+  .knob {border: 1px solid; background-color: transparent;}
+  .knob::after {top: 3px; inset-inline-start: 3px; background-color: ButtonText;}
+  [role="switch"][aria-checked="true"] .knob {background-color: Highlight; border-color: Highlight;}
+  [role="switch"][aria-checked="true"] .knob::after {background-color: HighlightText;}
   .pseg, .dots > i {background-color: GrayText;}
   .pseg > i, .dots > i.on {background-color: Highlight;}
   .timeline .ph {background-color: CanvasText;}
   .toast {border: 2px solid;}
-  .tip, .scopetip, .ownmark, .chip.own, .chip.warn, .srow .l .here {border: 1px solid;}
+  .tip, .scopetip, .ownmark, .chip.own, .srow .l .here {border: 1px solid;}
   .srow.bad {border-inline-start: 3px solid;}
   .kform input[aria-invalid="true"] {border-width: 2px;}
 }
@@ -1184,40 +1328,70 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 }
 
 /* Voices (docs/design.md, Voice). The count of a text against its limit sits in the prompt's corner. */
-.pcount {position: absolute; inset-inline-end: 10px; bottom: 8px; font: 700 15px/1 var(--display); letter-spacing: .02em; font-variant-numeric: tabular-nums; color: var(--muted); pointer-events: none;}
 .pcount.near {color: var(--soft);}
 .pcount.over {color: var(--ink); background: var(--line); padding: 3px 5px;}
-#pwrap:has(> .pcount:not([hidden])) textarea#prompt {padding-bottom: 32px;}
-/* A voice in the form: its name opens the sheet of voices, and its sample plays beside it. */
+/* A voice in the form: its name opens the sheet of voices, and beside it stands the plus of a second one, or its cross. */
 .vfield {display: flex; gap: var(--gap); min-width: 0;}
-.vchoose {flex: 1; min-width: 0; min-height: var(--row); padding: 6px 12px; display: flex; align-items: center; gap: 8px; background: var(--deep); font-weight: 600;}
-.vchoose .vn {min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
-.vchoose small {min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--muted);}
+.vfields {display: grid; gap: var(--gap); min-width: 0;}
+.vbtn {flex: none; width: var(--row); min-height: var(--row); display: grid; place-items: center; background: var(--deep);}
+.vbtn .ic {width: 14px; height: 14px;}
+.vbtn.gap {background: transparent; outline: 1px dashed rgba(184, 212, 216, .5); outline-offset: -1px; color: var(--muted); cursor: default;}
+.vchoose {flex: 1; min-width: 0; height: var(--row); padding: 0 12px; display: flex; align-items: center; gap: 8px; background: var(--deep); text-align: start;}
 .vchoose > .ic {margin-inline-start: auto;}
+/* As slim as every other row: the name whole, and what the voice is like in one line under it. */
+.vchoose > .vt {gap: 0;}
+.vchoose .vn {font-size: 15px; line-height: 19px;}
+.vchoose > .vt small {font-size: 12.5px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
 .vplay {flex: none; width: var(--row); min-height: var(--row); display: grid; place-items: center; background: var(--deep);}
 .vplay.on {background: var(--ink); color: var(--field);}
-.vplay:disabled, .vplay.none {color: var(--line);}
+.vplay:disabled {color: var(--line);}
 .sfield {position: relative; display: flex; min-width: 0;}
 .sfield select {flex: 1; min-width: 0; height: var(--row); padding: 0 40px 0 12px; background: var(--deep); font-weight: 600; appearance: none; -webkit-appearance: none;}
 .sfield > .ic {position: absolute; inset-inline-end: 12px; top: 15px; pointer-events: none;}
 [dir="rtl"] .sfield select {padding: 0 12px 0 40px;}
-/* The sheet of voices: a search and the languages, then a row a voice. */
-.vtools {display: flex; gap: var(--gap); position: sticky; top: 0; z-index: 2; padding-bottom: 8px; background: var(--field);}
-.vlang {position: relative; flex: 0 1 220px; min-width: 0; display: flex; align-items: center; background: var(--deep);}
+/* The sheet of voices: a search and the filters over the list, a row a voice, and the one marked at the foot. */
+.vtools {display: grid; gap: var(--gap); padding: 0 max(16px, env(safe-area-inset-right, 0px)) 8px max(16px, env(safe-area-inset-left, 0px));}
+.vtools input.search {width: 100%;}
+.vtools :focus-visible {position: relative; z-index: 4;}
+.vfilters {display: flex; gap: var(--gap); min-width: 0;}
+.vlang {position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: center; background: var(--deep);}
 .vlang > .ic {position: absolute; inset-inline-start: 12px; pointer-events: none; color: var(--muted);}
-.vlang select {width: 100%; min-width: 0; height: var(--row); padding: 0 12px 0 36px; appearance: none; -webkit-appearance: none; font-weight: 600;}
-[dir="rtl"] .vlang select {padding: 0 36px 0 12px;}
+.vlang > .ic:last-child {inset-inline: auto 12px;}
+.vlang select {width: 100%; min-width: 0; height: var(--row); padding: 0 32px 0 36px; appearance: none; -webkit-appearance: none; font-weight: 600; text-overflow: ellipsis;}
+[dir="rtl"] .vlang select {padding: 0 36px 0 32px;}
+.vgen {flex: 1 1 0;}
+.vgen > button {padding: 6px 4px; font-size: 14px;}
+.vuses {display: flex; gap: var(--gap); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;}
+.vuses::-webkit-scrollbar {display: none;}
+.vuse {flex: none; min-height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 6px; background: var(--deep); font-size: 14px; font-weight: 600; white-space: nowrap;}
+.vuse small {font-size: 12px; font-weight: 500; color: var(--muted);}
+.vuse.on {background: var(--ink); color: var(--field);}
+.vuse.on small {color: inherit;}
 .vnote {padding: 4px 2px 10px; font-size: 14px; color: var(--muted); line-height: 1.35;}
 .vrows {display: grid; gap: var(--gap);}
 .vrow {position: relative; display: flex; gap: var(--gap); min-width: 0;}
-.vrow.on::before {content: ""; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 4px; background: var(--ink); z-index: 1;}
-.vpick {flex: 1; min-width: 0; min-height: var(--row); padding: 6px 14px; display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 10px; background: var(--deep);}
-.vpick .vn {font-weight: 600;}
-.vpick small {min-width: 0; overflow-wrap: anywhere; font-size: 12px; color: var(--muted);}
-.vpick .vl2 {margin-inline-start: auto; font-size: 13px; color: var(--soft);}
+.vpick {flex: 1; min-width: 0; min-height: 56px; display: flex; gap: var(--gap); text-align: start;}
+.vpick > .vplay {min-height: 0; align-self: stretch; width: 52px;}
+.vt {flex: 1; min-width: 0; display: grid; align-content: center; gap: 1px;}
+.vpick > .vt {padding: 7px 14px; background: var(--deep);}
+.vt .vn {min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+.vt small {min-width: 0; font-size: 13px; line-height: 1.3; color: var(--muted); overflow-wrap: anywhere;}
+.vt small::first-letter {text-transform: uppercase;}
+.vrow.on .vt {background: var(--line);}
+.vrow.on .vt small {color: var(--soft);}
+.vdock {position: relative; flex: none; display: flex; align-items: center; gap: 12px; padding: 12px max(16px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background: var(--deep);}
+.vdock[hidden] {display: none;}
+.vdock .vplay {background: var(--field);}
+.vdock .vplay.on {background: var(--ink);}
+.vdock .vt small {display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;}
+.vprog {position: absolute; inset-inline: 0; top: 0; height: 4px; background: var(--line); overflow: hidden;}
+.vprog i {display: block; height: 100%; background: var(--ink); transform: scaleX(0); transform-origin: 0 50%;}
+[dir="rtl"] .vprog i {transform-origin: 100% 50%;}
+.vgo {flex: none; min-height: var(--row); padding: 0 18px; background: var(--ink); color: var(--field); font-weight: 700;}
+.vrows .ghead small {font-size: 13px; font-weight: 500; color: var(--muted);}
 .vrows .ghead {margin: 14px 0 4px;}
 .vrows .morebtn {margin-top: 6px;}
-@media (hover: hover) { .vchoose:hover, .vpick:hover, .vplay:not(.on, .none, :disabled):hover {background-color: var(--line);} }
+@media (hover: hover) { .vchoose:hover, .vrow:not(.on) .vpick:hover > .vt, .vuse:not(.on):hover, .vbtn:not(.gap):hover, .vplay:not(.on, :disabled):hover {background-color: var(--line);} }
 /* A voice of the person's (mine.js): their word for a run, a box they check themselves, never checked for them. */
 .word {display: grid; gap: var(--gap); margin-top: 6px;}
 .wordt {margin: 0; padding: 12px 14px; background: var(--deep); font-size: 14px; line-height: 1.4; color: var(--soft); text-wrap: pretty;}
@@ -1243,27 +1417,287 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 .mgo {width: 100%; margin-top: 14px;}
 .mgo:disabled {opacity: .55; cursor: default;}
 @media (hover: hover) { .wordbox:not(:disabled):hover, .mclip:hover, .vdrop:hover {background-color: var(--line);} }
-/* A voice framy made: still bars over the player's own bar, which move while it plays. Stripes and gaps 7 : 4. */
-.vplayer {position: relative; width: 100%; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: #00262B; user-select: none; -webkit-user-select: none; container-type: inline-size;}
+/* A voice framy made, on one line: Play, the bars to seek on, white as far as it has played, and the time. Stripes
+   and gaps 7 : 4. On the stage the line is as high as its frame, in the viewer 72 px. */
+.vplayer {position: relative; width: 100%; height: 100%; min-height: 56px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: stretch; background: var(--deep); user-select: none; -webkit-user-select: none; container-type: inline-size;}
 .vplayer > audio {display: none;}
+.vplayer > .pp {width: 72px; height: auto; min-height: 0; border-inline-end: var(--gap) solid var(--field); background: var(--ink); color: var(--field);}
+.vplayer > .pp .ic {width: 20px; height: 20px;}
+.vplayer > .ptrack {height: auto; padding: 0;}
+.vplayer > .pside {align-self: center; display: grid; justify-items: end; gap: 4px; padding: 0 18px 0 0;}
+.pside > .ptime {padding: 0; font-size: 22px;}
+.pside > small {max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--soft);}
+.vplayer.small > .pp {width: 56px;}
+.vplayer.small .ptime {font-size: 19px;}
+.vsound > .vplayer {height: 72px;}
 .vwave {display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 0; padding: 12px 16px; overflow: hidden;}
 .vwave > i {flex: 0 1 7px; height: calc(var(--k, .5) * 70%); min-height: 4px; background: var(--line); transform-origin: 50% 50%;}
-.vplayer.on .vwave > i {background: var(--soft);}
-.vplayer .pbar {position: static;}
-.vplayer.small .vwave {padding: 8px;}
-.vbox.sound {background: transparent;}
-.vbox.sound > .vplayer {position: absolute; inset: 0;}
+.vplayer .vwave {flex: 1; min-width: 0; align-self: stretch; justify-content: space-between;}
+.vplayer .vwave > i {max-height: 64px; background: rgba(255, 255, 255, .34);}
+.vplayer .vwave > i.on {background: var(--ink);}
+@container (max-width: 520px) { .vplayer .vwave > i:nth-child(even) {display: none;} .vplayer .ptime {font-size: 17px;} .vplayer > .pside {padding-right: 12px;} .pside > small {max-width: 96px;} .vplayer > .pp {width: 56px;} }
+.jbox.snd {background: var(--deep);}
+.jbox.cell.snd {cursor: default;}
 .jbox > .vplayer {position: absolute; inset: 0;}
-.li .cover.voice {place-items: stretch;}
-.li .cover.voice .vwave {position: absolute; inset: 0; padding: 18% 12px; opacity: .55;}
-.li .cover.voice .c {position: relative; align-self: center; justify-self: center;}
-/* A voice on its way: its player's bars in a wave (voice.js, voiceWait), what the run is at under them. */
-.vwait {position: absolute; inset: 0; display: grid; background: #00262B;}
-.vwait > .vwave {height: 100%; padding: 14px 16px 64px;}
-.vwave.going > i {background: var(--soft);}
-.jbox.vw .c {position: absolute; left: 0; right: 0; bottom: 0; gap: 4px; padding: 0 24px 16px;}
-.jbox.vw .c b {font-size: clamp(18px, 2.4vw, 28px);}
-.jbox.cell .vwait > .vwave {padding: 8px 8px 48px;}
-.jbox.cell.vw .c {padding: 0 12px 10px;}
-.li .cover.voice.wait .vwave {opacity: .8;}
-.li .cover.voice .c .ic {color: var(--ink);}
+/* The track of a voice (voice.js, voiceTrack): one line in every state, as its player is. A cell at the start, the
+   bars, and what is said at the end. Flat before the run and after one that failed, a wave while it is made. */
+:is(.ghost, .jbox).vw {display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: stretch; justify-items: stretch; place-items: stretch;}
+.vcell {width: 72px; display: grid; place-items: center; border-inline-end: var(--gap) solid var(--field); color: var(--soft);}
+.vcell .ic {width: 22px; height: 22px;}
+.jbox.failed > .vcell .ic {color: var(--ink);}
+.vw > .vwave {justify-content: space-between; align-self: stretch; min-width: 0;}
+.vw > .vwave > i {max-height: 64px; background: rgba(255, 255, 255, .34);}
+.vw > .vwave.flat > i {height: 4px; min-height: 4px; background: rgba(255, 255, 255, .2);}
+.vw > .vwave.going > i {background: var(--ink);}
+.vw > .c, .jbox.cell.vw > .c {position: relative; align-self: center; justify-items: end; gap: 5px; max-width: 280px; padding: 0 18px 0 4px; text-align: end;}
+[dir="rtl"] .vw > .c, [dir="rtl"] .jbox.cell.vw > .c {padding: 0 4px 0 18px;}
+.vw > .c b {font: 700 24px/1 var(--display); color: var(--ink);}
+.vw > .c small {font-size: 13px; line-height: 1.3; color: var(--soft);}
+.vmain > .jbox.vw {width: 100%; height: 72px;}
+.ghost.vw .c small {display: block;}
+.cell.vw > .vcell, .cell.snd > .vplayer > .pp {width: 64px;}
+.jbox.cell:is(.vw, .snd) > .num {background: none;}
+.jbox.cell.snd > .num {color: var(--field);}
+/* The cross of a take stands in its first cell, over the icon, clear of the words at the end. */
+.ghost.vw > .frm, .strip .ghost.vw > .frm {inset: 0 auto 0 0; transform: none; width: 64px; height: auto; background: var(--lift);}
+[dir="rtl"] .ghost.vw > .frm {inset: 0 0 0 auto;}
+.ghost.vw .fown {flex-wrap: nowrap; justify-content: flex-end; margin-top: 0;}
+@media (max-width: 959px) {
+  .vcell {width: 56px;}
+  .vw > .c, .jbox.cell.vw > .c {max-width: 190px; padding-inline: 2px 14px;}
+  .vw > .c b {font-size: 20px;}
+  .vw > .vwave {padding-inline: 12px;}
+  .vw > .vwave > i:nth-child(even) {display: none;}
+  /* Why a voice failed needs the line more than its flat bars do. */
+  .jbox.failed.vw {grid-template-columns: auto minmax(0, 1fr);}
+  .jbox.failed.vw > .vwave {display: none;}
+  .jbox.failed.vw > .c {max-width: none; justify-items: start; padding-inline: 14px; text-align: start;}
+  .stage > .jfoot {width: 100%; justify-self: center;}
+}
+
+/* Under a result or a run (owner, 14 December 2026): cells, as the form and the viewer are. What made it and the price
+   in one, why it failed in another, then the buttons, filling the line to both ends. */
+.stage:has(> .jfoot) {gap: 6px;}
+.stage > .jfoot {gap: var(--gap);}
+.stage > .jfoot > :is(.jline, .jwhy, .jprompt) {padding: 10px 14px; background: var(--deep);}
+.stage > .jfoot > .jline {flex-wrap: nowrap; gap: 10px; min-height: 46px; margin: 0; padding-block: 6px;}
+.jline > .lg {flex: none; width: 22px; height: 22px; background: none; font-size: 15px;}
+.jline > .lg > i {width: 100%; height: 100%;}
+.stage .jline > b {min-width: 0; margin-inline-end: auto; font-size: 16px; line-height: 1.2; color: var(--ink);}
+.stage .jline > .cost {font: 700 22px/1 var(--display); letter-spacing: .01em; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap;}
+.jline > .sep {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);}
+.stage > .jfoot > .ground {margin-top: 6px;}
+.stage > .jfoot > .jacts > .busy {flex: 1; min-height: 46px; padding: 8px 14px; background: var(--deep); color: var(--soft); line-height: 1.35;}
+.stage .jacts > .busy .ic {flex: none;}
+@media (min-width: 960px) {
+  .stage :is(.jacts, .sqs) > :is(button, a) {flex: 1 1 auto; height: auto; min-height: 46px; justify-content: center;}
+  .stage .jacts.two :is(button, a) {flex-basis: calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols)); padding-inline: 8px;}
+}
+
+/* The form (owner, 14 December 2026): two whole blocks, the words, and the model with all that is set of it.
+   The second is cells on one grid with only the family's gap between them: the model, its versions and
+   what else it does, then a line 46 px high for each setting, its name in one column and its value in the
+   other. A cell that is pressed lights up whole, to its edges, and its ring is drawn inside them. */
+.how {--track: var(--line); --lab: 134px; gap: var(--gap); padding-top: 0;}
+.how > [data-k="h-frames"] {margin-bottom: 14px;}
+.how > .sec[data-k="h-model"] {gap: var(--gap);}
+.how > [data-k="h-model"] > .lab {min-height: 36px; align-items: center; padding: 0 14px; background: var(--deep);}
+.how :focus-visible {outline-offset: -2px;}
+.how .mcard {grid-template-columns: minmax(0, 1fr); gap: var(--gap); background: none;}
+.how .mhead {display: flex; gap: 10px; min-height: 50px; padding: 4px 14px; background: var(--deep);}
+.how .mhead > .lg {width: 26px; height: 26px; background: none; font-size: 17px;}
+.how .mhead > .lg > i {width: 100%; height: 100%;}
+.how .mt {flex: 1; display: flex; align-items: center; gap: 12px;}
+.how .mname {flex: 0 1 auto; min-width: 0; font-size: 18px; white-space: nowrap; text-overflow: ellipsis;}
+/* What the model takes and can do, in words after its name: as many as the line has room for. */
+.how .caps {flex: 1 1 0; height: 20px; gap: 4px 12px; overflow: hidden;}
+.how .caps > span {display: contents;}
+.how .cap, .how .cap.i {min-width: 0; height: 20px; padding: 0; background: none; color: var(--muted); font-size: 14px; font-weight: 500; line-height: 20px;}
+/* The versions are cells under the model, and what else it does are lines like the settings, the knob at their end. */
+.how .mvars {gap: var(--gap); padding: 0;}
+.how .mvars > .seg > button {min-height: var(--row); background: var(--deep);}
+.how .mnote {padding: 10px 14px; background: var(--deep);}
+.how .swrow {grid-template-columns: 14px minmax(0, 1fr) auto auto; gap: 0 8px; min-height: var(--row); padding: 6px 14px; background: var(--deep);}
+.how .swrow > .ic {width: 14px; height: 14px;}
+.how .swrow > .knob {margin-inline-start: 6px;}
+.how .swrow.gap {outline: 0; cursor: default;}
+.how .knob {background: var(--field);}
+.how .sets, .how .secondary {gap: var(--gap);}
+.how .sets > :not(.sec, .secondary, .word, .morebtn), .how .secondary > :not(.sec) {margin: 0; padding: 10px 14px; background: var(--deep);}
+/* A line under a setting says something of it: the two are one cell. */
+.how .sec + .snote.snote.snote {margin-top: calc(-1 * var(--gap)); padding-top: 4px;}
+.how .sec.row {position: relative; display: grid; grid-template-columns: var(--lab) minmax(0, 1fr); align-items: center; gap: 0 12px; min-height: var(--row); padding-inline-end: 14px; background: var(--deep);}
+.how .sec.row > .lab {display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 2px 8px; min-height: 0; padding: 4px 0; padding-inline-start: 14px; color: var(--soft); font-size: 14px; line-height: 1.2;}
+.how .sec.row > .lab .lt {flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; hyphens: auto;}
+.how .sec.row > .lab .labr {position: relative; z-index: 1; flex-basis: 100%; flex-wrap: wrap; gap: 2px 8px; margin: 0; padding-inline-start: 22px; font-size: 12px;}
+.how .rends {display: none;}
+.how .rline {gap: 10px; height: var(--row);}
+.how .rline b {min-width: 44px;}
+.how .rline:has(> .gpick) b {min-width: 20px;}
+.how .ofield :is(input, textarea) {padding-inline: 0; background: none;}
+/* A list: the whole line is the system's list to press, its value in the value's column. */
+.how .sfield {position: static; height: var(--row);}
+.how .sfield select {position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; padding-inline: calc(var(--lab) + 12px) 40px; background: none; cursor: pointer;}
+.how .sfield > .ic {inset-inline-end: 14px; top: calc(50% - 8px);}
+/* A switch: its word where the values are, the knob at the line's end, and the whole line to press. */
+.how .sec.row > .tog {position: static; justify-self: stretch; display: flex; height: auto; min-height: var(--row); padding: 4px 0; text-align: start;}
+.how .sec.row > .tog > .knob {order: 1; margin-inline-start: auto;}
+.how .tog small {white-space: normal; line-height: 1.3;}
+.how :is(.sec.row > .tog, .vfields:not(.pair) > .vfield > .vchoose, .sec.row > .vfield > .vchoose)::before {content: ""; position: absolute; inset: 0;}
+.how :is(.tog, .vchoose):focus-visible {outline: 0;}
+.how :is(.tog, .vchoose):focus-visible::before {outline: 2px solid var(--ink); outline-offset: -2px;}
+/* Tiles stand in the line as cells of their own, to its edges. */
+.how .sec.row.cells {align-items: stretch; column-gap: var(--gap); padding: 0; background: none;}
+.how .sec.row.cells > .lab {background: var(--deep);}
+.how .cells .seg > button {min-height: var(--row);}
+.how .cells .rt {height: auto; min-height: var(--row);}
+/* A value that waits for another setting is a cell as the rest are, its word quiet. */
+.how :is(.seg > button, .rt).gap {background: var(--deep); outline: 0;}
+/* Named steps stand under their slider. */
+.how .sec.row.stepped {padding-block: 5px 3px;}
+/* The voice's name and the rest of its line are one press, and the plus or the cross ends it. */
+.how .vchoose {padding: 0; background: none;}
+.how .vfield:has(> .vbtn) {gap: 12px; margin-inline-end: -14px;}
+.how .vfield:has(> .vbtn) > .vchoose::before {inset-inline-end: calc(var(--row) + var(--gap));}
+.how .vbtn {position: relative; width: calc(var(--row) + var(--gap)); border-inline-start: var(--gap) solid var(--field);}
+.how .vbtn.gap {outline: 0; color: var(--muted);}
+.how .sec.row.pair {grid-template-columns: minmax(0, 1fr); padding: 0; background: none;}
+.how .sec.row.pair > .lab {padding: 0;}
+.how .sec.row.pair > .lab > .ic {display: none;}
+.how .sec.row.pair > .lab:has(> .labr) {margin-bottom: var(--gap); padding: 8px 14px; background: var(--deep);}
+.how .sec.row.pair > .lab:not(:has(> .labr)) {position: absolute;}
+.vfields.pair {grid-template-columns: repeat(2, minmax(0, 1fr));}
+.how .vfields.pair > .vfield {position: relative; gap: 0; margin: 0; background: var(--deep);}
+.how .vfields.pair .vchoose {padding-inline: 14px;}
+.how .vfields.pair .vchoose::before {content: ""; position: absolute; inset: 0;}
+.vfields.pair .vchoose > .ic {display: none;}
+.how .vfields.pair .vbtn {width: 42px; color: var(--muted);}
+.how .vfields.pair .vbtn .ic {width: 11px; height: 11px;}
+.how .morebtn {justify-self: stretch; height: var(--row); padding: 0 14px; background: var(--deep); font-size: 14px;}
+.how .morebtn > .chev {margin-inline-start: auto;}
+/* The fold of the tools few need is a line like theirs. */
+.how .swrows > .morebtn {color: inherit; font-weight: 700;}
+.how .swrows > .morebtn > .ic {width: 14px; height: 14px; color: var(--muted);}
+/* A phone has no width for tiles or named steps beside their name: they stand under it, all the width. */
+@media (max-width: 959px) {
+  .how .sec.row:is(.cells, .stepped) {grid-template-columns: minmax(0, 1fr);}
+  .how .sec.row.cells {row-gap: var(--gap);}
+  .how .sec.row.cells > .lab {min-height: 36px;}
+  .how .sec.row.stepped {padding: 8px 14px 4px;}
+  .how .sec.row.stepped > .lab {padding: 0;}
+  .how .sec.row:is(.cells, .stepped) > .lab :is(.lt, .labr) {flex: 0 1 auto;}
+  .how .sec.row:is(.cells, .stepped) > .lab .labr {margin-inline-start: auto; padding: 0;}
+}
+@media (max-width: 359px) { .how {--lab: 118px;} .vfields.pair {grid-template-columns: minmax(0, 1fr);} }
+@media (hover: hover) {
+  .how :is(.mhead, .morebtn, .vbtn:not(.gap), .swrow:not(:disabled), .seg > button:not(:disabled), .rt):hover,
+  .how .sec.row:has(> .sfield > select:hover, > .tog:not(:disabled):hover, > .vfield > .vchoose:hover, > .vfields:not(.pair) > .vfield > .vchoose:hover),
+  .how .vfields.pair > .vfield:has(> .vchoose:hover) {background-color: var(--lift);}
+  .how .vchoose:hover {background: none;}
+}
+@media (prefers-reduced-motion: no-preference) { .how :is(.sec.row, .swrow, .vbtn, .vfield) {transition: background-color var(--dur-xs);} }
+/* The words' block: the prompt, a line of what goes beside it (what to leave out, how a voice reads), and a
+   row of buttons as cells: files, what to leave out, the seed, how figures are read. The files stand under
+   it as one more row of the same block. */
+#pwrap {position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); cursor: text;}
+#pwrap > :is(#prompt, .pcount) {grid-area: 1 / 1;}
+textarea#prompt {background: var(--deep);}
+textarea#prompt:focus-visible {outline: 2px solid var(--ink); outline-offset: -2px;}
+#pwrap:has(> .pcount:not([hidden])) textarea#prompt {padding-bottom: 30px;}
+.pcount {align-self: end; justify-self: end; margin: 0 14px 10px; font: 700 15px/1 var(--display); letter-spacing: .02em; font-variant-numeric: tabular-nums; color: var(--muted); pointer-events: none;}
+#pneg {display: grid; grid-template-columns: 14px minmax(0, max-content) minmax(0, 1fr); align-items: center; gap: 0 8px; min-height: var(--row); padding-inline-start: 14px; background: var(--deep);}
+#pneg[hidden] {display: none;}
+#pneg > .ic {width: 14px; height: 14px; color: var(--muted);}
+#pneg > .pl {min-width: 96px; color: var(--soft); font-size: 14px; font-weight: 500; line-height: 1.2;}
+@media (max-width: 359px) { #pneg > .pl {max-width: 92px;} }
+#pneg > textarea {display: block; width: 100%; padding: 12px 14px 12px 4px;}
+[dir="rtl"] #pneg > textarea {padding: 12px 4px 12px 14px;}
+#pneg:has(> :nth-child(4)) {grid-template-columns: 14px minmax(0, max-content) minmax(0, 1fr) auto;}
+#pneg:has(> :nth-child(5)) {grid-template-columns: 14px minmax(0, max-content) minmax(0, 1fr) auto auto;}
+#pneg > .bx {width: var(--row); height: 100%; min-height: var(--row); color: var(--muted);}
+#pneg > .ownmark {margin-inline-end: 10px;}
+#pneg:has(textarea:focus-visible), .pseed:has(input:focus-visible) {outline: 2px solid var(--ink); outline-offset: -2px;}
+.pseed:has(input:focus-visible) {box-shadow: inset 0 0 0 4px var(--field);}
+.pfoot {display: none; gap: var(--gap);}
+#pwrap:is(.tools, .bits, .foot) > .pfoot {display: flex;}
+.ptools, .pbits {display: contents;}
+.pattach {flex: 1 1 auto; min-width: 0; height: var(--row); padding: 0 14px; display: flex; align-items: center; gap: 8px; background: var(--deep); font-size: 14px; font-weight: 600; white-space: nowrap;}
+.pattach > span:not(.pnv) {min-width: 0; overflow: hidden; text-overflow: ellipsis;}
+.pattach .ic, .pseed > .ic {flex: none; width: 14px; height: 14px;}
+.pattach .ic {color: var(--muted);}
+.pattach:focus-visible, .pfoot .bx:focus-visible, #pneg > .bx:focus-visible, .pnc :focus-visible {outline-offset: -2px;}
+.pfoot > .pbits > .ownmark {align-self: center; margin-inline: 6px;}
+.pnb.set {background: var(--ink); color: var(--field);}
+.pnb.set .ic {color: var(--field);}
+.pnb.set .pnv {color: inherit; font-weight: 700;}
+.pseed {flex: 1 1 auto; min-width: 0; height: var(--row); gap: 8px; padding-inline-start: 14px; font-size: 14px;}
+.pseed input {flex: 1; min-width: 0; width: 11ch;}
+.pseed .bx {width: 42px; height: 100%;}
+.pseed .bx:focus-visible {outline-color: var(--field);}
+.pnorm {flex: 2 1 auto; display: flex; gap: var(--gap); min-width: 0;}
+.pni {position: relative; z-index: 1; flex: none; width: 42px; display: grid; place-items: center; background: var(--deep); color: var(--muted);}
+.pni .ic {width: 14px; height: 14px;}
+.pnc {flex: 1; display: flex; min-width: 0;}
+.pnc > .seg {flex: 1;}
+.pnc .seg > button {min-height: var(--row); padding: 0 10px; font-size: 14px;}
+/* The files: tiles side by side, and what is said of them fills the rest of the row. */
+.files {position: relative; display: flex; flex-wrap: wrap; gap: var(--gap); margin-top: calc(var(--gap) - 12px);}
+.files.nofiles, #pwrap[hidden] {display: none;}
+/* A tool takes no words: its file comes first, and what goes with it stands under it as one block. */
+.files:has(+ #pwrap) {margin-top: 0;}
+.files + #pwrap {margin-top: calc(var(--gap) - 12px);}
+.addfile {position: relative; min-width: 64px; height: 64px; padding: 0 6px; background: var(--deep); font-size: 12px; color: var(--soft); display: grid; place-items: center; align-content: center; gap: 3px; white-space: nowrap;}
+.fhint {flex: 1 1 180px; min-width: 0; min-height: 36px; display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 0 6px; padding: 8px 14px; background: var(--deep); font-size: 14px; color: var(--muted); line-height: 1.35;}
+.fhint.cut {flex-basis: 100%; min-height: var(--row); color: var(--soft);}
+.files :focus-visible {outline-offset: -2px;}
+/* A video's slots are cells: empty, the whole cell is its button; filled, its name stands over the tiles. */
+.fgroup {flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px 14px 12px; background: var(--deep);}
+.fgroup > .gl {font-size: 13px; line-height: 16px; color: var(--muted); white-space: nowrap;}
+.fgroup > .gt {display: flex; flex-wrap: wrap; gap: var(--gap); align-items: center;}
+.fgroup .addfile {background: var(--field);}
+.fgroup .fhint {min-height: 0; padding: 0; padding-inline-start: 12px; background: none; font-size: 13px;}
+.files:has(.fgroup) > .fhint {flex-basis: 100%;}
+.fgroup.slot {flex: 1 1 0; min-width: max-content;}
+.fgroup.slot:has(> .gt > .thumb:nth-of-type(3)) {min-width: 0;}
+.fgroup.empty {position: relative; justify-content: center; min-height: var(--row); padding: 0;}
+.fgroup.empty > .gl {padding-inline: 36px 14px; color: var(--ink); font-size: 14px; font-weight: 600; pointer-events: none; position: relative; z-index: 1; overflow: hidden; text-overflow: ellipsis;}
+.fgroup.empty > .gt {display: contents;}
+.fgroup.empty .addfile {position: absolute; inset: 0; width: 100%; min-width: 0; height: 100%; padding: 0 14px; justify-items: start; background: none;}
+.fgroup.empty .addfile .ic {width: 14px; height: 14px; color: var(--muted);}
+.fgroup.slot.over {outline: 2px solid var(--ink); outline-offset: -2px;}
+.slotor {flex: none; display: grid; place-items: center; min-height: var(--row); padding: 0 12px; background: var(--deep); font-size: 13px; color: var(--muted);}
+/* Many files: four rows of tiles, the rest by a scroll of their own, and the form keeps its place. */
+@media (min-width: 960px) {
+  .fgroup > .gt:has(> .thumb:nth-of-type(13)), .composer .ftiles:has(> .thumb:nth-of-type(25)) {max-height: 260px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent;}
+  .composer .ftiles:has(> .thumb:nth-of-type(25)) {display: flex; flex-wrap: wrap; flex: 1 1 100%; gap: var(--gap);}
+}
+@media (min-width: 960px) and (max-height: 880px) { #pwrap:is(.tools, .bits) textarea#prompt {min-height: 58px;} }
+@media (max-width: 959px) {
+  .composer .files {margin-top: -6px;}
+  .composer .files:has(+ #pwrap) {margin-top: 0;}
+  .composer .files + #pwrap {margin-top: -6px;}
+  .composer .addfile {flex: 1 0 auto; min-width: 52px; height: 52px;}
+  .composer .fhint {flex: 1 1 160px; min-height: 32px; padding-block: 6px; font-size: 13px;}
+  .composer .files:not(.nofiles) > .ftiles {flex: 1 1 auto;}
+  .composer .fhint.cut, .composer .fgroup.cont {flex: 1 1 100%;}
+  .composer .fgroup .addfile {flex: none;}
+  .composer .fgroup.empty .addfile {min-width: 0; height: 100%;}
+  .composer .fgroup {flex: 1 0 auto; padding: 8px 12px 10px;}
+  .composer .fgroup.empty {flex: 1 0 auto; padding: 0;}
+  .composer .ftiles:has(> .slot) {flex: 1 1 100%;}
+  .pattach {gap: 6px; padding: 0 12px;}
+  .pseed input {font-size: 16px;}
+  .pnb:not(.set) > .pnv, .pni {display: none;}
+  /* A seed alone, not set, takes no row of a dock: its icon is a cell at the end of the words. */
+  #pwrap.lone:not(.tools) {grid-template-columns: minmax(0, 1fr) var(--row);}
+  #pwrap.lone:not(.tools) > .pfoot {grid-area: 1 / 2;}
+  #pwrap.lone:not(.tools) .pattach {height: auto; justify-content: center; padding: 0;}
+  #pwrap.lone:not(.tools) .pattach > span {display: none;}
+}
+@media (max-width: 359px) { .pattach[data-b="seed"] {flex: none; width: var(--row); padding: 0; justify-content: center;} .pattach[data-b="seed"] > span {display: none;}
+  .files + #pwrap .pattach[data-b="seed"] {flex: 1; padding: 0 12px; justify-content: flex-start;} .files + #pwrap .pattach[data-b="seed"] > span {display: block;} }
+@media (hover: hover) { :is(.pattach:not(.set), .addfile, #pneg > .bx):hover, .fgroup.empty:hover {background-color: var(--lift);} .fgroup .addfile:hover {background-color: var(--line);} .fgroup.empty .addfile:hover {background: none;} }
+/* The model with its versions, what else it does, and its settings stand a little apart. */
+.how > .sets {margin-top: 6px;}
+.how > .sets + .sets {margin-top: 0;}
+.how .steps.plain .ticks {height: 20px;}

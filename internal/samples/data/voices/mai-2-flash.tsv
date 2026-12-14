@@ -1,0 +1,6 @@
+# models: microsoft/mai-voice-2-flash
+# source: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support?tabs=tts (13 December 2026)
+en-US-Harper:MAI-Voice-2	Harper	en-US	female				
+es-MX-Valeria:MAI-Voice-2	Valeria	es-MX	female				
+fr-FR-Soleil:MAI-Voice-2	Soleil	fr-FR	female				
+de-DE-Klaus:MAI-Voice-2	Klaus	de-DE	male				

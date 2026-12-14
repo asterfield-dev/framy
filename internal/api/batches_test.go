@@ -10,14 +10,10 @@ import (
 	"testing"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/jobs"
 )
 
-const (
-	otherOffer = "openrouter:test/other"
-	freeImage  = "openrouter:microsoft/mai-image-2.7-flash"
-)
+const otherOffer = "openrouter:test/other"
 
 func TestFramesOfOneRunSplitByWhatTheOfferMakesAtOnce(t *testing.T) {
 	for _, c := range []struct {
@@ -60,7 +56,7 @@ func frame(offer, pay string, extra ...string) string {
 }
 
 // press is a press as the site sends it, with the price the person saw
-// (seenUSD); a press of free frames only has nothing to check it against.
+// (seenUSD).
 func press(frames ...string) string {
 	return `{"prompt":"a fox in the snow","shown_usd":` + seenUSD + `,"frames":[` + strings.Join(frames, ",") + `]}`
 }
@@ -109,7 +105,7 @@ func TestEachFrameMayHaveItsOwnModelAndSettings(t *testing.T) {
 		frame(testOffer, "key"),
 		frame(otherOffer, "key"),
 		frame(testOffer, "key", `"settings":{"resolution":"2K"}`),
-		frame(freeImage, "free"),
+		frame(otherOffer, "key"),
 		frame(testOffer, "key"),
 	))
 	if resp.StatusCode != http.StatusAccepted {
@@ -117,27 +113,16 @@ func TestEachFrameMayHaveItsOwnModelAndSettings(t *testing.T) {
 	}
 	var lines []string
 	for _, n := range r.queue.batches[len(r.queue.batches)-1] {
-		lines = append(lines, fmt.Sprintf("%s %v n=%v free=%v", n.Offer.ID, n.BatchFrames, n.Settings["n"], n.Free))
+		lines = append(lines, fmt.Sprintf("%s %v n=%v", n.Offer.ID, n.BatchFrames, n.Settings["n"]))
 	}
 	want := []string{
-		testOffer + " [0 4] n=2 free=false",
-		otherOffer + " [1] n=<nil> free=false",
-		testOffer + " [2] n=1 free=false",
-		freeImage + " [3] n=1 free=true",
+		testOffer + " [0 4] n=2",
+		otherOffer + " [1] n=<nil>",
+		testOffer + " [2] n=1",
+		otherOffer + " [3] n=<nil>",
 	}
 	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
 		t.Errorf("jobs:\n%s\nwant:\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
-	}
-}
-
-func TestFreeFramesGoOneByOne(t *testing.T) {
-	r := batchRig(t)
-	free := frame(freeImage, "free")
-	if resp := r.post(alice, "/api/batches", nextKey(), press(free, free)); resp.StatusCode != http.StatusAccepted {
-		t.Fatalf("%d", resp.StatusCode)
-	}
-	if got := r.queue.batches[len(r.queue.batches)-1]; len(got) != 2 {
-		t.Errorf("%d jobs", len(got))
 	}
 }
 
@@ -209,7 +194,7 @@ func TestAPressIsChecked(t *testing.T) {
 		{"a setting the offer lacks", press(frame(testOffer, "key", `"settings":{"style":"x"}`)), http.StatusUnprocessableEntity, codeUnknownSetting, 0.0},
 		{"not their file", pressWith(`"inputs":[51]`, frame(testOffer, "key")), http.StatusUnprocessableEntity, codeUnknownInput, 0.0},
 		{"a frame's own file", press(frame(testOffer, "key", `"inputs":[51]`)), http.StatusUnprocessableEntity, codeUnknownInput, 0.0},
-		{"one frame not free", press(frame(freeImage, "free"), frame(testOffer, "free")), http.StatusUnprocessableEntity, codeNotFree, 1.0},
+		{"a frame of the free allowance framy had", press(frame(testOffer, "key"), frame(testOffer, "free")), http.StatusUnprocessableEntity, codeFreeGone, nil},
 	} {
 		before := len(r.queue.batches)
 		resp := r.post(alice, "/api/batches", nextKey(), c.body)
@@ -246,14 +231,14 @@ func TestAFramesOwnPromptAndFilesReplaceThePresss(t *testing.T) {
 func TestAPressDearerThanShownStartsNothing(t *testing.T) {
 	r := batchRig(t)
 	r.store.lang[alice] = "en"
-	frames := []string{frame(testOffer, "key"), frame(otherOffer, "key"), frame(freeImage, "free")}
+	frames := []string{frame(testOffer, "key"), frame(otherOffer, "key")}
 	before := len(r.queue.batches)
 	resp := r.post(alice, "/api/batches", nextKey(), pressWith(`"shown_usd":0.05`, frames...))
 	m := jsonOf(t, resp)
 	if resp.StatusCode != http.StatusConflict || m["error"] != codePriceChanged || len(r.queue.batches) != before {
 		t.Fatalf("%d %v", resp.StatusCode, m)
 	}
-	// The two paid frames, $0.04 each; the free one costs the person nothing.
+	// The two frames, $0.04 each.
 	if e := m["estimate"].(map[string]any); e["usd"] != 0.08 || e["label"] != "$0.08" {
 		t.Errorf("the new price = %v", e)
 	}
@@ -269,10 +254,6 @@ func TestAPressDearerThanShownStartsNothing(t *testing.T) {
 	}
 	if e := m["estimate"].(map[string]any); e["usd"] != 0.08 {
 		t.Errorf("no price: the price = %v", e)
-	}
-	// Free frames alone cost the person nothing, and need no price.
-	if resp := r.post(alice, "/api/batches", nextKey(), `{"prompt":"a fox in the snow","frames":[`+frame(freeImage, "free")+`]}`); resp.StatusCode != http.StatusAccepted {
-		t.Errorf("free alone: %d %v", resp.StatusCode, jsonOf(t, resp))
 	}
 }
 
@@ -303,9 +284,9 @@ func TestAPressWithAFrameOfUnknownPriceStillChecksTheRest(t *testing.T) {
 
 func TestARefusalOfTheQueueStartsNoFrame(t *testing.T) {
 	r := batchRig(t)
-	r.queue.err = &free.LimitError{Kind: catalog.Image, Limit: 5}
-	resp := r.post(alice, "/api/batches", nextKey(), press(frame(freeImage, "free"), frame(freeImage, "free")))
-	if m := jsonOf(t, resp); resp.StatusCode != http.StatusTooManyRequests || m["error"] != codeFreeLimit {
+	r.queue.err = jobs.ErrNoInput
+	resp := r.post(alice, "/api/batches", nextKey(), press(frame(testOffer, "key"), frame(otherOffer, "key")))
+	if m := jsonOf(t, resp); resp.StatusCode != http.StatusUnprocessableEntity || m["error"] != codeUnknownInput {
 		t.Errorf("%d %v", resp.StatusCode, m)
 	}
 	r.queue.err = errors.New("the database is gone")
@@ -321,12 +302,12 @@ func TestAQuoteOfFramesSaysTheJobsAndTheTotal(t *testing.T) {
 		return fmt.Sprintf(`{"offer":%q,"pay":%q,"prompt":"a fox"}`, offer, pay)
 	}
 	same := item(testOffer, "key")
-	resp := r.post(alice, "/api/quote", "", `{"batch":true,"items":[`+strings.Join([]string{same, same, item(otherOffer, "key"), same, same, item(freeImage, "free")}, ",")+`]}`)
+	resp := r.post(alice, "/api/quote", "", `{"batch":true,"items":[`+strings.Join([]string{same, same, item(otherOffer, "key"), same, same}, ",")+`]}`)
 	m := jsonOf(t, resp)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("%d %v", resp.StatusCode, m)
 	}
-	if fmt.Sprint(m["jobs"]) != "[[0 1 3 4] [2] [5]]" {
+	if fmt.Sprint(m["jobs"]) != "[[0 1 3 4] [2]]" {
 		t.Errorf("jobs %v", m["jobs"])
 	}
 	if total := m["total"].(map[string]any); !near(total["usd"].(float64), 0.20) || total["label"] != "$0.20" || total["kind"] != "exact" {
@@ -337,10 +318,10 @@ func TestAQuoteOfFramesSaysTheJobsAndTheTotal(t *testing.T) {
 	if _, ok := m["jobs"]; ok {
 		t.Errorf("jobs without a batch: %v", m)
 	}
-	// Every frame free: nothing to pay, no total.
-	m = jsonOf(t, r.post(alice, "/api/quote", "", `{"batch":true,"items":[`+item(freeImage, "free")+`]}`))
-	if _, ok := m["total"]; ok || fmt.Sprint(m["jobs"]) != "[[0]]" {
-		t.Errorf("free: %v", m)
+	// A frame of the free allowance framy had is refused.
+	resp = r.post(alice, "/api/quote", "", `{"batch":true,"items":[`+same+","+item(testOffer, "free")+`]}`)
+	if m := jsonOf(t, resp); resp.StatusCode != http.StatusUnprocessableEntity || m["error"] != codeFreeGone {
+		t.Errorf("free: %d %v", resp.StatusCode, m)
 	}
 }
 

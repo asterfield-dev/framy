@@ -138,6 +138,8 @@ const (
 	FieldPreserveAlpha    = "preserve_alpha"
 	FieldInputSharpness   = "input_sharpness"
 	FieldMaxLayers        = "max_layers"
+	FieldMapKind          = "map_kind"
+	FieldKeepOutfit       = "keep_outfit"
 	FieldEnhanceModel     = "enhance_model"
 	FieldFaceEnhancement  = "face_enhancement"
 	FieldSubjectDetection = "subject_detection"
@@ -178,8 +180,11 @@ const MaxRunIDs = 50
 
 // Payers of a run (docs/agents.md, Paying).
 const (
-	PayAuto       = "auto"
-	PayFree       = "free"
+	PayAuto = "auto"
+	// PayFreeGone named the free allowance framy had until 10 December
+	// 2026. framy pays for no run any more: a request that names it is
+	// refused with free_gone.
+	PayFreeGone   = "free"
 	PayOpenRouter = "openrouter"
 	PayOpenAI     = "openai"
 	PayGemini     = "gemini"
@@ -221,7 +226,6 @@ const (
 	// SetByInput: from the files, as aspect from the start frame or Veo's
 	// 8 s from a reference.
 	SetByInput = "input"
-	SetByPlan  = "free_plan" // a field the free plan locks
 	// SetByDerived: framy chose it to go with another field the agent set,
 	// as aspect 16:9 for --res 4K, which does not come at the default 1:1.
 	// Only a resolved field has it, never a card's default.
@@ -239,6 +243,7 @@ const (
 	ErrBadValue         = "bad_value"              // the model does not take the value; Field, Allowed or Min and Max
 	ErrUnknownModel     = "unknown_model"          // no shown model has this id or short id
 	ErrNoPayer          = "no_payer"               // no source the person has can pay for this run; Sources
+	ErrOverCap          = "over_cap"               // the CLI: the run could cost more than its --max-usd; Plan
 	ErrPayerChanged     = "payer_changed"          // the run would now be paid by another source, offer or key; Plan
 	ErrNotForAgents     = "not_for_agents"         // a cli token on a route outside CLIRoutes
 	ErrCLITooOld        = "cli_too_old"            // Meta.MinCLI is newer than the client
@@ -287,9 +292,7 @@ const (
 	ErrTooLarge           = "too_large"           // a body over the limit; a 413 in front of framy
 	ErrInitDataExpired    = "init_data_expired"   // the Mini App's sign-in is too old
 	ErrInitDataInvalid    = "init_data_invalid"   // the Mini App's sign-in does not check out
-	ErrFreeLimit          = "free_limit"          // no free slot left; frees_at
-	ErrFreeClosed         = "free_closed"         // the free allowance is closed
-	ErrNotFree            = "not_free"            // the run does not fit a free plan
+	ErrFreeGone           = "free_gone"           // pay free: framy has no free allowance since 10 December 2026; every run goes on the person's key
 	ErrNoConnection       = "no_connection"       // no key of that provider is connected
 	ErrConnectionInvalid  = "connection_invalid"  // the connected key is marked invalid
 	ErrKeyUnreadable      = "key_unreadable"      // the key cannot be decrypted
@@ -350,6 +353,9 @@ const (
 	// ExtraSource is what a checksum_mismatch of framy update compared the
 	// download with: ChecksumServer or ChecksumGitHub.
 	ExtraSource = "source"
+
+	// ExtraLine is the line of the file of --prompts an error is about.
+	ExtraLine = "line"
 )
 
 // What extra.source of checksum_mismatch says.
@@ -447,8 +453,7 @@ var exitCodes = map[string]int{
 	"check_unavailable":    ExitUnavailable,
 	ErrConnectionInvalid:   ExitMoney,
 	"frame_too_large":      ExitRefused,
-	ErrFreeClosed:          ExitMoney,
-	ErrFreeLimit:           ExitMoney,
+	ErrFreeGone:            ExitMoney,
 	"internal":             ExitFailed,
 	ErrJobActive:           ExitRefused,
 	"job_draft":            ExitRefused,
@@ -465,11 +470,11 @@ var exitCodes = map[string]int{
 	"no_upload":            ExitRefused,
 	"not_a_video":          ExitRefused,
 	ErrNotFound:            ExitUsage,
-	ErrNotFree:             ExitMoney,
 	"not_shareable":        ExitRefused,
 	ErrPaidPlanRequired:    ExitMoney,
 	"picture_too_large":    ExitRefused,
 	ErrPriceChanged:        ExitMoney,
+	ErrOverCap:             ExitMoney,
 	ErrShuttingDown:        ExitUnavailable,
 	ErrSignIn:              ExitPerson,
 	ErrStorageUnavailable:  ExitUnavailable,
@@ -551,15 +556,13 @@ type Error struct {
 	// Sources with no_payer: the sources that could pay if connected, or
 	// if the key there were replaced.
 	Sources []string `json:"sources,omitempty"`
-	// Keys with no_payer and free_limit: the person's keys that could pay
+	// Keys with no_payer: the person's keys that could pay
 	// the run as asked but cannot now, each with its status (invalid: the
 	// provider refused the key), so the agent can say which to replace.
 	Keys []KeyState `json:"keys,omitempty"`
 	// Plan comes with price_changed and payer_changed: the plan as it is
 	// now, which the CLI shows and does not run.
 	Plan *Plan `json:"plan,omitempty"`
-	// FreesAt comes with free_limit: when the next free slot opens.
-	FreesAt *time.Time `json:"frees_at,omitempty"`
 	// Interval comes with slow_down: the new polling interval in seconds.
 	Interval int `json:"interval,omitempty"`
 	// Instead comes with free_daily: the paid model of the same voices and
@@ -670,7 +673,7 @@ func (e Error) ForCLI(hint string) CLIError {
 		Code: e.Code, Message: e.Message, Hint: hint,
 		Field: e.Field, Allowed: e.Allowed, Min: e.Min, Max: e.Max,
 		SupportedBy: e.SupportedBy, Sources: e.Sources, Plan: e.Plan,
-		FreesAt: e.FreesAt, Instead: e.Instead, Extra: e.Extra,
+		Instead: e.Instead, Extra: e.Extra,
 	}
 }
 
@@ -698,17 +701,16 @@ type Envelope struct {
 // code is under "code", and Hint is the next command to run, written by the
 // CLI.
 type CLIError struct {
-	Code        string     `json:"code"`
-	Message     string     `json:"message"`
-	Hint        string     `json:"hint,omitempty"`
-	Field       string     `json:"field,omitempty"`
-	Allowed     []any      `json:"allowed,omitempty"`
-	Min         *float64   `json:"min,omitempty"`
-	Max         *float64   `json:"max,omitempty"`
-	SupportedBy []string   `json:"supported_by,omitempty"`
-	Sources     []string   `json:"sources,omitempty"`
-	Plan        *Plan      `json:"plan,omitempty"`
-	FreesAt     *time.Time `json:"frees_at,omitempty"`
+	Code        string   `json:"code"`
+	Message     string   `json:"message"`
+	Hint        string   `json:"hint,omitempty"`
+	Field       string   `json:"field,omitempty"`
+	Allowed     []any    `json:"allowed,omitempty"`
+	Min         *float64 `json:"min,omitempty"`
+	Max         *float64 `json:"max,omitempty"`
+	SupportedBy []string `json:"supported_by,omitempty"`
+	Sources     []string `json:"sources,omitempty"`
+	Plan        *Plan    `json:"plan,omitempty"`
 	// Instead comes with free_daily: the model to run instead, and its price.
 	Instead *Instead `json:"instead,omitempty"`
 	// Card comes with inspect_first: the whole card the agent must read.
@@ -733,6 +735,32 @@ type DryRun struct {
 	// Runs is how many runs the command would start, each with a seed of
 	// its own, for framy vary: the plan is the price of all of them.
 	Runs int `json:"runs,omitempty"`
+}
+
+// MaxBatch is how many runs --prompts starts at once.
+const MaxBatch = 20
+
+// BatchPlan is the data of a dry run of --prompts: every run it would
+// start, and what they cost together.
+type BatchPlan struct {
+	Runs []BatchRun `json:"runs"`
+	// Estimate is the price of all of them.
+	Estimate Estimate `json:"estimate"`
+	// Cards are those of the models this machine has not shown.
+	Cards []*Card `json:"cards,omitempty"`
+	// Consent is there when a run needs the person's word (Plan.Consent).
+	Consent *ConsentWording `json:"consent,omitempty"`
+}
+
+// BatchRun is one run of a BatchPlan.
+type BatchRun struct {
+	// Line is its line in the file of prompts, from 1.
+	Line   int    `json:"line"`
+	Prompt string `json:"prompt"`
+	Model  string `json:"model"`
+	Payer  Payer  `json:"payer"`
+	Price  string `json:"price"`
+	Count  int    `json:"count"`
 }
 
 // RunResult is a finished run as the CLI prints it, with the local paths of
@@ -766,18 +794,22 @@ type Sidecar struct {
 	Format int   `json:"format"`
 	Run    int64 `json:"run"`
 	// Result is the result's number in its run, from 1; File its file.
-	Result    int            `json:"result"`
-	File      int64          `json:"file"`
-	Kind      string         `json:"kind,omitempty"`
-	Model     string         `json:"model"`
-	Prompt    string         `json:"prompt"`
-	Seed      *int64         `json:"seed,omitempty"`
-	Fields    map[string]any `json:"fields"`
-	Pay       string         `json:"pay,omitempty"`
-	Charge    *Charge        `json:"charge,omitempty"`
-	Parents   []Input        `json:"parents"`
-	Continue  *Continue      `json:"continue,omitempty"`
-	CreatedAt time.Time      `json:"created_at"`
+	Result int   `json:"result"`
+	File   int64 `json:"file"`
+	// Name, Description and Box are the result's own (File).
+	Name        string         `json:"name,omitempty"`
+	Description string         `json:"description,omitempty"`
+	Box         []int          `json:"box,omitempty"`
+	Kind        string         `json:"kind,omitempty"`
+	Model       string         `json:"model"`
+	Prompt      string         `json:"prompt"`
+	Seed        *int64         `json:"seed,omitempty"`
+	Fields      map[string]any `json:"fields"`
+	Pay         string         `json:"pay,omitempty"`
+	Charge      *Charge        `json:"charge,omitempty"`
+	Parents     []Input        `json:"parents"`
+	Continue    *Continue      `json:"continue,omitempty"`
+	CreatedAt   time.Time      `json:"created_at"`
 }
 
 // Events of a line of NDJSON.
@@ -1007,6 +1039,8 @@ type RoleDef struct {
 type Fields struct {
 	Fields []FieldDef `json:"fields"`
 	Roles  []RoleDef  `json:"roles"`
+	// Does are what models do, which --can takes as well.
+	Does []Ability `json:"does,omitempty"`
 }
 
 // Estimate is a price with how far to trust it, in USD, as the server's
@@ -1057,11 +1091,31 @@ type ModelInfo struct {
 	// person can pay with, else from the cheapest offer.
 	Price          *Estimate `json:"price,omitempty"`
 	TypicalSeconds int       `json:"typical_seconds,omitempty"`
-	Free           bool      `json:"free"`
-	// Payable says the person can pay for a run now: a free slot or a
-	// connected key. Absent for nobody signed in.
-	Payable    *bool  `json:"payable,omitempty"`
-	Suggested  bool   `json:"suggested,omitempty"`
+	// Payable says the person can pay for a run now: a connected key that
+	// runs it. Absent for nobody signed in.
+	Payable *bool `json:"payable,omitempty"`
+	// PriceFor is what Price is the price of: "5 s at 720p", "1K, medium
+	// effort", "1000 characters". Two prices compare only for the same.
+	PriceFor string `json:"price_for,omitempty"`
+	// USDPerSecond is a video's price over the seconds it is for, so clips
+	// of other lengths compare; absent where the length or the price is not
+	// known.
+	USDPerSecond float64 `json:"usd_per_second,omitempty"`
+	// Does names what the model is for (Abilities): create, upscale, depth.
+	// A model without create only works on a file of the person's.
+	Does []string `json:"does,omitempty"`
+	// Weight is light, medium or heavy: where its price stands among the
+	// current models of its kind that create, the cheapest third light, the
+	// dearest third heavy; a video by the second. It says what a run costs,
+	// and nothing of how good it is. Absent for a tool and where no price is
+	// known.
+	Weight string `json:"weight,omitempty"`
+	// Family is the line of models it is of, and Variant its name there:
+	// Nano Banana, 2.1 Pro. Absent for a model that stands alone.
+	Family  string `json:"family,omitempty"`
+	Variant string `json:"variant,omitempty"`
+	// UpTo is the most the model takes or makes.
+	UpTo       *Reach `json:"up_to,omitempty"`
 	Outdated   string `json:"outdated_by,omitempty"`
 	Deprecated bool   `json:"deprecated,omitempty"`
 	ShutsDown  string `json:"shuts_down,omitempty"`
@@ -1072,6 +1126,100 @@ type ModelInfo struct {
 	CardVersion string `json:"card_version"`
 }
 
+// The weights of a model (ModelInfo.Weight).
+const (
+	WeightLight  = "light"
+	WeightMedium = "medium"
+	WeightHeavy  = "heavy"
+)
+
+// Reach is the most a model makes or takes, each left out where the model
+// has no such limit to name.
+type Reach struct {
+	// Res is its largest resolution, as the field res says it: 4K, 1080p.
+	Res string `json:"res,omitempty"`
+	// Seconds is its longest clip, and InputSeconds the longest clip or
+	// sound it takes as --source.
+	Seconds      float64 `json:"seconds,omitempty"`
+	InputSeconds float64 `json:"input_seconds,omitempty"`
+	// Refs is how many pictures --ref takes.
+	Refs int `json:"refs,omitempty"`
+	// Chars is the longest text a voice reads in one run.
+	Chars int `json:"chars,omitempty"`
+}
+
+// What a model does (ModelInfo.Does), for --can beside the roles and the
+// fields.
+const (
+	DoesCreate      = "create"
+	DoesEdit        = "edit"
+	DoesAnimate     = "animate"
+	DoesStyle       = "style"
+	DoesContinue    = "continue"
+	DoesExtend      = "extend"
+	DoesTransparent = "transparent"
+	DoesSVG         = "svg"
+	DoesVectorize   = "vectorize"
+	DoesGIF         = "gif"
+	DoesUpscale     = "upscale"
+	DoesCutout      = "cutout"
+	DoesLayers      = "layers"
+	DoesDepth       = "depth"
+	DoesNormals     = "normals"
+	DoesObjects     = "objects"
+	DoesReframe     = "reframe"
+	DoesRelight     = "relight"
+	DoesCamera      = "camera"
+	DoesComposite   = "composite"
+	DoesRecast      = "recast"
+	DoesAvatar      = "avatar"
+	DoesDialogue    = "dialogue"
+	DoesClone       = "clone"
+	DoesVoiceChange = "voice_change"
+	DoesIsolate     = "isolate"
+	DoesStems       = "stems"
+	DoesDub         = "dub"
+)
+
+// Ability is one thing models do, with what it means.
+type Ability struct {
+	Name    string `json:"name"`
+	Meaning string `json:"meaning"`
+}
+
+// Abilities are what models do, in the order framy lists them. The words
+// of a meaning are found by --search too.
+var Abilities = []Ability{
+	{DoesCreate, "makes a picture, a clip or a voice from words alone"},
+	{DoesEdit, "changes a picture (--ref) or a clip (--source) of yours as you describe"},
+	{DoesAnimate, "makes a clip from a picture of yours as its first frame (--start)"},
+	{DoesStyle, "draws in the style of pictures of yours (--ref)"},
+	{DoesContinue, "goes on from a clip it made (--continue)"},
+	{DoesExtend, "makes a clip of yours (--source) longer"},
+	{DoesTransparent, "gives a picture on a transparent background, with alpha"},
+	{DoesSVG, "gives a vector picture, an SVG"},
+	{DoesVectorize, "turns a picture of yours into an SVG"},
+	{DoesGIF, "draws the frames of an animated GIF"},
+	{DoesUpscale, "enlarges a picture or a clip of yours to a higher resolution"},
+	{DoesCutout, "cuts objects out of a picture of yours, or removes its background"},
+	{DoesLayers, "splits a picture of yours into layers, the background painted in"},
+	{DoesDepth, "a depth map of a picture of yours: how far each pixel is; framy depth reads it in meters"},
+	{DoesNormals, "a surface normal map of a picture of yours, for 3D and relighting"},
+	{DoesObjects, "a segmentation map of a picture of yours, each object in a colour of its own: a mask"},
+	{DoesReframe, "turns a clip of yours to another aspect ratio, such as vertical"},
+	{DoesRelight, "changes the light of a clip of yours"},
+	{DoesCamera, "animates a photo of yours with a camera move"},
+	{DoesComposite, "makes a rough composite clip of yours a seamless shot"},
+	{DoesRecast, "puts another person into a clip of yours"},
+	{DoesAvatar, "makes a person in a photo speak a sound of yours, a talking head with lip sync"},
+	{DoesDialogue, "reads a dialogue in two voices"},
+	{DoesClone, "speaks with the voice of a recording of yours (--clone)"},
+	{DoesVoiceChange, "says a recording of yours in another voice"},
+	{DoesIsolate, "leaves only the voice in a recording of yours: removes noise and music"},
+	{DoesStems, "separates a recording of yours into voices, effects and music"},
+	{DoesDub, "translates or revoices the speech of a recording or a clip of yours"},
+}
+
 // ModelSummary is one line of GET models.
 type ModelSummary struct {
 	ModelInfo
@@ -1079,12 +1227,6 @@ type ModelSummary struct {
 	// card has them in full under inputs and fields.
 	Roles      []string `json:"roles"`
 	FieldNames []string `json:"field_names"`
-	// FreeFields, on a model of the free allowance, are the fields a run
-	// on it may set; setting any other of FieldNames sends the run to a
-	// key. Absent when a free run sets none. A list asked for a field the
-	// free allowance does not set (can) prices the model as a key's and
-	// marks it not free.
-	FreeFields []string `json:"free_fields,omitempty"`
 }
 
 // Models is GET models.
@@ -1092,27 +1234,61 @@ type Models struct {
 	Models []ModelSummary `json:"models"`
 }
 
-// Picks is the data of framy pick: the models of GET models that fit the
-// need, best first, at most --limit of them. The CLI ranks them from the
-// list's data alone: with --fast the shortest typical time first; then
-// those that are current and that the person can pay for now, the
-// catalog's suggestions, the free allowance's models, the cheapest.
+// ModelBrief is one line of framy models and framy pick unless --full asks
+// for the ModelSummary: what a choice needs, in as few words as it takes.
+type ModelBrief struct {
+	// ID is what --model takes: the short id where the model has one.
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
+	// Price is the price's label with what it is for: "about $0.034 for 1K,
+	// medium effort".
+	Price        string  `json:"price"`
+	USDPerSecond float64 `json:"usd_per_second,omitempty"`
+	// Weight, Does and Takes are ModelInfo's weight and does, and the roles.
+	Weight string   `json:"weight,omitempty"`
+	Does   []string `json:"does"`
+	Takes  []string `json:"takes,omitempty"`
+	// UpTo is ModelInfo's reach in words: "4K, 14 refs".
+	UpTo           string `json:"up_to,omitempty"`
+	TypicalSeconds int    `json:"typical_seconds,omitempty"`
+	Note           string `json:"note,omitempty"`
+	Payable        *bool  `json:"payable,omitempty"`
+	Outdated       string `json:"outdated_by,omitempty"`
+	Deprecated     bool   `json:"deprecated,omitempty"`
+	ShutsDown      string `json:"shuts_down,omitempty"`
+}
+
+// ModelsBrief is the data of framy models.
+type ModelsBrief struct {
+	Models []ModelBrief `json:"models"`
+	// Older is how many outdated and deprecated models fit and are left out;
+	// --all lists them.
+	Older int `json:"older_left_out,omitempty"`
+}
+
+// Picks is the data of framy pick: a few of the models that fit the need,
+// at most --limit of them. Nothing in it is framy's opinion: the CLI
+// chooses from the list's data alone, the same way for every model
+// (docs/agents.md, Choosing a model). With --fast the shortest typical time
+// comes first; otherwise the picks are spread over the prices of the current
+// models the person can pay for now, the cheapest first and the dearest
+// last, so each is another trade of price against what it does.
 type Picks struct {
 	Picks []Pick `json:"picks"`
-	// Fit is how many models fit the need; Picks are the first of them.
+	// Fit is how many models fit the need; Picks are some of them.
 	Fit int `json:"fit"`
-	// Next is the command that shows the first pick's card.
+	// Next is the command that lists every model that fits.
 	Next string `json:"next,omitempty"`
 }
 
-// Pick is one model of Picks with the reason for its place, one line the
-// CLI writes from the line's data: "suggested by framy; cheapest that
-// fits; payable now", and with --fast the typical time first, "typically
-// ~45 s; fastest that fits". The price and the typical time are the
-// line's own.
+// Pick is one model of Picks with the reason it is there, one line the CLI
+// writes from the line's data: "cheapest that fits", "3.2x the cheapest;
+// newest of Nano Banana", and with --fast the typical time first.
 type Pick struct {
-	ModelSummary
+	ModelBrief
 	Reason string `json:"reason"`
+	// Model is the whole line of GET models, with --full.
+	Model *ModelSummary `json:"model,omitempty"`
 }
 
 // Card is GET models/{id}: everything an agent needs to run one model.
@@ -1120,8 +1296,8 @@ type Card struct {
 	ModelInfo
 	Description string `json:"description,omitempty"`
 	Successor   string `json:"successor,omitempty"`
-	// Pay lists every source: the free allowance, and each provider with an
-	// offer of the model, connected or not.
+	// Pay lists every source: each provider with an offer of the model,
+	// connected or not.
 	Pay    []PaySource `json:"pay"`
 	Inputs []CardInput `json:"inputs"`
 	Fields []CardField `json:"fields"`
@@ -1160,17 +1336,14 @@ type CardSpeaking struct {
 
 // PaySource is one way to pay for a model.
 type PaySource struct {
-	Source string `json:"source"` // free, openrouter, openai, gemini, xai, alibaba, elevenlabs, fal
+	Source string `json:"source"` // openrouter, openai, gemini, xai, alibaba, elevenlabs, fal
 	Offer  string `json:"offer,omitempty"`
-	// Connected: the person has a key at the provider; for free, someone is
-	// signed in, since the allowance is everyone's.
+	// Connected: the person has a key at the provider.
 	Connected bool   `json:"connected"`
 	Last4     string `json:"last4,omitempty"`
 	// Status is the connection's status (valid, verified, needs_billing,
 	// needs_verification, no_credits, invalid).
 	Status string `json:"status,omitempty"`
-	// Locks are the fields a free plan fixes, and their values.
-	Locks map[string]any `json:"locks,omitempty"`
 	// Only lists fields only this source's offer has.
 	Only []string `json:"only,omitempty"`
 }
@@ -1199,8 +1372,8 @@ type CardField struct {
 	Min    *float64 `json:"min,omitempty"`
 	Max    *float64 `json:"max,omitempty"`
 	// Default is the value a run that leaves the field gets, and
-	// DefaultFrom says why: default, input (aspect from a file), free_plan,
-	// or provider, when framy sends nothing and the provider decides; then
+	// DefaultFrom says why: default, input (aspect from a file), or
+	// provider, when framy sends nothing and the provider decides; then
 	// Default is absent.
 	Default     any    `json:"default,omitempty"`
 	DefaultFrom string `json:"default_from"`
@@ -1278,7 +1451,7 @@ type RunRequest struct {
 	Fields map[string]any `json:"fields,omitempty"`
 	Inputs []Input        `json:"inputs,omitempty"`
 	// Continue is the video this run goes on from: on the model and the
-	// provider that made it, on the person's key, never free.
+	// provider that made it, on the person's key.
 	Continue *Continue `json:"continue,omitempty"`
 	// Deliver sends the results to the person's Telegram DM as well, unless
 	// the person turned those messages off.
@@ -1393,11 +1566,6 @@ type Payer struct {
 	Source string `json:"source"`
 	Offer  string `json:"offer"`
 	Last4  string `json:"last4,omitempty"`
-	// FreeLeft and FreeLimit are the free slots of the run's kind left and
-	// in all, after this run; FreesAt when the next one opens.
-	FreeLeft  *int       `json:"free_left,omitempty"`
-	FreeLimit int        `json:"free_limit,omitempty"`
-	FreesAt   *time.Time `json:"frees_at,omitempty"`
 	// Why is one sentence on why auto chose this source.
 	Why string `json:"why,omitempty"`
 }
@@ -1418,7 +1586,7 @@ type Plan struct {
 	Payer Payer  `json:"payer"`
 	// Fields are the fields of the run's offer that the run sends, each
 	// with its value and where it came from (you, default, input,
-	// derived, free_plan). Unused are the offer's other fields: framy
+	// derived). Unused are the offer's other fields: framy
 	// sends nothing for them, and the provider decides them.
 	Fields []ResolvedField `json:"fields"`
 	Unused []string        `json:"unused,omitempty"`
@@ -1431,8 +1599,8 @@ type Plan struct {
 	Count int `json:"count"`
 	Jobs  int `json:"jobs"`
 	// Refusal is why the run would be refused now, when the reason is who
-	// pays (a code of exit 4: free_limit, free_closed, not_free, no_payer,
-	// no_connection, connection_invalid); the plan is still given, with the
+	// pays (a code of exit 4: no_payer, no_connection,
+	// connection_invalid); the plan is still given, with the
 	// payer it would have been, so the agent sees what to change. A refusal
 	// of a field, a value or an input answers the quote itself.
 	Refusal *Error `json:"refusal,omitempty"`
@@ -1492,6 +1660,14 @@ type File struct {
 	Width       int     `json:"width,omitempty"`
 	Height      int     `json:"height,omitempty"`
 	Seconds     float64 `json:"seconds,omitempty"`
+	// Name says what a result is where a run gives several unlike ones: a
+	// layer ("background", "red car") or a track ("voice", "effects",
+	// "music"), with the provider's Description of it. Box is where a layer
+	// lies in the picture, in pixels of the first result: left, top, right,
+	// bottom; absent for a layer as large as the picture.
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
+	Box         []int  `json:"box,omitempty"`
 	// URL is a presigned link for the owner, good for minutes.
 	URL string `json:"url,omitempty"`
 }
@@ -1516,13 +1692,10 @@ type Charge struct {
 	Kind   string   `json:"kind"`
 	USD    *float64 `json:"usd"`
 	Label  string   `json:"label"`
-	// Free says the free allowance paid; USD is then framy's cost, not the
-	// person's. FreeLeft and FreeLimit are the free slots of the run's kind
-	// after it, FreesAt when the next one opens.
-	Free      bool       `json:"free,omitempty"`
-	FreeLeft  *int       `json:"free_left,omitempty"`
-	FreeLimit int        `json:"free_limit,omitempty"`
-	FreesAt   *time.Time `json:"frees_at,omitempty"`
+	// Free says the free allowance framy had until 10 December 2026 paid
+	// a past run; USD is then framy's cost, not the person's. No new run
+	// has it.
+	Free bool `json:"free,omitempty"`
 }
 
 // Job is one job of a run.
@@ -1566,6 +1739,56 @@ type Run struct {
 type Runs struct {
 	Runs   []Run `json:"runs"`
 	Before int64 `json:"before,omitempty"`
+}
+
+// RunsBrief is the data of framy jobs; framy jobs --full gives Runs.
+type RunsBrief struct {
+	Runs   []RunBrief `json:"runs"`
+	Before int64      `json:"before,omitempty"`
+}
+
+// RunBrief is a run in a line; framy get gives it whole.
+type RunBrief struct {
+	ID     int64  `json:"id"`
+	Status string `json:"status"`
+	Kind   string `json:"kind,omitempty"`
+	Model  string `json:"model,omitempty"`
+	// Prompt is its start.
+	Prompt string `json:"prompt,omitempty"`
+	// Results is how many it has.
+	Results int `json:"results"`
+	// Charge is what it cost, in words.
+	Charge string `json:"charge,omitempty"`
+	// Error is the code of what failed.
+	Error     string    `json:"error,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// DepthReading is the data of framy depth: a rainbow depth map in meters.
+type DepthReading struct {
+	Source string `json:"source"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+	// Grey is the 8-bit map, near light; Millimeters the 16-bit one, whose
+	// value is the distance in millimeters.
+	Grey        string `json:"grey"`
+	Millimeters string `json:"millimeters"`
+	// Meters, all of them the model's estimate.
+	Nearest  float64 `json:"nearest_m"`
+	Median   float64 `json:"median_m"`
+	Farthest float64 `json:"farthest_m"`
+	// Grid is the median of each third by third of the picture, rows from
+	// the top.
+	Grid  [][]float64  `json:"grid_m"`
+	At    []DepthPoint `json:"at"`
+	Notes []string     `json:"notes"`
+}
+
+// DepthPoint is the distance at a pixel.
+type DepthPoint struct {
+	X      int     `json:"x"`
+	Y      int     `json:"y"`
+	Meters float64 `json:"meters"`
 }
 
 // EventRun is the event name of GET events: "event: run", with a Run as
@@ -1638,15 +1861,6 @@ type OpenResult struct {
 	Why    string `json:"why,omitempty"`
 }
 
-// Meter is one free window.
-type Meter struct {
-	Used          int        `json:"used"`
-	Limit         int        `json:"limit"`
-	Left          int        `json:"left"`
-	WindowSeconds int64      `json:"window_seconds"`
-	FreesAt       *time.Time `json:"frees_at,omitempty"`
-}
-
 // Capabilities holds provider-reported plan and feature access detected when
 // a key was checked (ElevenLabs: subscription tier, Pro+ Image & Video Flows
 // access, instant voice cloning, and current credit usage). A key that
@@ -1687,13 +1901,10 @@ type Connection struct {
 }
 
 // Status is GET status. What framy does not count where it runs is absent,
-// never zero: the free meters without the free allowance, the files
-// without storage.
+// never zero: the files without storage.
 type Status struct {
 	UserID      int64        `json:"user_id"`
 	Name        string       `json:"name"`
-	FreeImages  *Meter       `json:"free_images,omitempty"`
-	FreeVideos  *Meter       `json:"free_videos,omitempty"`
 	Connections []Connection `json:"connections"`
 	Files       *int         `json:"files,omitempty"`
 	Bytes       *int64       `json:"bytes,omitempty"`

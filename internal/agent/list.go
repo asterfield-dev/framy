@@ -24,10 +24,11 @@ const (
 // filter is what GET models asks for.
 type filter struct {
 	kind string
-	// can are roles and fields the model must have.
+	// can are abilities, roles and fields the model must have.
 	can []string
-	// free is nil for any model.
-	free *bool
+	// search are words every one of which what is said of the model must
+	// have (haystack).
+	search []string
 	// maxUSD bounds the most a run at the defaults can cost; NaN for none.
 	maxUSD float64
 	sort   string
@@ -52,11 +53,17 @@ func parseFilter(r *http.Request, v catalog.Vocabulary) (filter, *agentapi.Error
 		return f, bad("sort", "sort is price, time or name", sortPrice, sortTime, sortName)
 	}
 	if s := q.Get("free"); s != "" {
+		// framy had a free allowance until 10 December 2026: free=true
+		// asked for its models, and no model is free now. free=false
+		// asked for all the others, which is every model.
 		b, err := strconv.ParseBool(s)
-		if err != nil {
+		switch {
+		case err != nil:
 			return f, bad("free", "free is true or false", true, false)
+		case b:
+			return f, &agentapi.Error{Code: agentapi.ErrFreeGone, Field: "free",
+				Message: "framy has no free allowance any more: every run goes on your own key; leave free out"}
 		}
-		f.free = &b
 	}
 	if s := q.Get("max_usd"); s != "" {
 		x, err := strconv.ParseFloat(s, 64)
@@ -75,20 +82,33 @@ func parseFilter(r *http.Request, v catalog.Vocabulary) (filter, *agentapi.Error
 		}
 		f.lang = primary
 	}
-	var names []any
-	for _, fd := range v.Fields {
-		names = append(names, fd.Name)
+	f.search = strings.Fields(strings.ToLower(q.Get("search")))
+	var names []string
+	for _, a := range agentapi.Abilities {
+		names = append(names, a.Name)
 	}
 	for _, rd := range v.Roles {
 		names = append(names, rd.Name)
 	}
+	// What is listed for a name it does not know: every ability and role,
+	// and of the many fields those that look like it.
+	listed := len(names)
+	for _, fd := range v.Fields {
+		names = append(names, fd.Name)
+	}
 	for _, c := range strings.Split(q.Get("can"), ",") {
-		c = strings.TrimSpace(c)
+		c = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(c)), "-", "_")
 		if c == "" {
 			continue
 		}
-		if !slices.Contains(names, any(c)) {
-			return f, bad("can", c+" is not a field or a role; framy fields lists them", names...)
+		if !slices.Contains(names, c) {
+			var allowed []any
+			for i, n := range names {
+				if i < listed || strings.Contains(n, c) || strings.Contains(c, n) {
+					allowed = append(allowed, n)
+				}
+			}
+			return f, bad("can", c+" is not something a model does, a role or a field; allowed has what models do and the roles, and framy fields lists the fields", allowed...)
 		}
 		f.can = append(f.can, c)
 	}
@@ -112,10 +132,7 @@ func list(c *catalogView, p payer, f filter) agentapi.Models {
 			continue
 		}
 		s := agentapi.ModelSummary{
-			ModelInfo: vw.infoFor(p, c.typical, f.can...), Roles: vw.roles, FieldNames: make([]string, 0, len(vw.card.Fields)),
-		}
-		if s.Free {
-			s.FreeFields = slices.Clone(vw.freeOpen)
+			ModelInfo: vw.infoFor(p, c.typical), Roles: vw.roles, FieldNames: make([]string, 0, len(vw.card.Fields)),
 		}
 		if s.Roles == nil {
 			s.Roles = []string{}
@@ -123,7 +140,7 @@ func list(c *catalogView, p payer, f filter) agentapi.Models {
 		for _, fd := range vw.card.Fields {
 			s.FieldNames = append(s.FieldNames, fd.Name)
 		}
-		if f.keeps(s) && f.speaks(vw.m) {
+		if f.keeps(s) && f.speaks(vw.m) && f.finds(s, vw.card.Description) {
 			lines = append(lines, line{s, vw})
 		}
 	}
@@ -152,13 +169,38 @@ func (f filter) keeps(s agentapi.ModelSummary) bool {
 	switch {
 	case f.kind != "" && s.Kind != f.kind:
 		return false
-	case f.free != nil && s.Free != *f.free:
-		return false
 	case !math.IsNaN(f.maxUSD) && !withinBudget(s.Price, f.maxUSD):
 		return false
 	}
 	for _, c := range f.can {
-		if !slices.Contains(s.Roles, c) && !slices.Contains(s.FieldNames, c) {
+		// An ability decides over a field of its name: a model with the
+		// field upscale is not one that enlarges a picture of yours.
+		if slices.ContainsFunc(agentapi.Abilities, func(a agentapi.Ability) bool { return a.Name == c }) {
+			if !slices.Contains(s.Does, c) {
+				return false
+			}
+		} else if !slices.Contains(s.Roles, c) && !slices.Contains(s.FieldNames, c) {
+			return false
+		}
+	}
+	return true
+}
+
+// finds: every word searched for is in what framy says of the model: its
+// names, maker, note and description, and what it does.
+func (f filter) finds(s agentapi.ModelSummary, description string) bool {
+	if len(f.search) == 0 {
+		return true
+	}
+	parts := []string{s.ID, s.Name, s.Maker, s.Kind, s.Family, s.Variant, s.Note, description}
+	for _, a := range agentapi.Abilities {
+		if slices.Contains(s.Does, a.Name) {
+			parts = append(parts, a.Name, a.Meaning)
+		}
+	}
+	hay := strings.ToLower(strings.Join(parts, "\n"))
+	for _, w := range f.search {
+		if !strings.Contains(hay, w) {
 			return false
 		}
 	}
@@ -175,9 +217,10 @@ func withinBudget(e *agentapi.Estimate, max float64) bool {
 	return e.MaxUSD <= max+1e-12
 }
 
-// order is the list's order: the one asked for, else the catalog's
-// suggestions first, by place, then the featured models; a name settles
-// the rest.
+// order is the list's order: the one asked for, else by kind, what creates
+// before the tools, then by maker, family and place in the family, which is
+// the newest and largest first. No model is put forward; a name settles the
+// rest.
 func (f filter) order(a, b line) int {
 	byName := func() int {
 		return cmp.Or(cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.ID, b.ID))
@@ -211,9 +254,19 @@ func (f filter) order(a, b line) int {
 	case sortName:
 		return byName()
 	}
+	kinds := []string{agentapi.KindImage, agentapi.KindVideo, agentapi.KindSpeech}
+	rank := func(l line) int {
+		if fam := l.vw.m.Traits.Family; fam != nil {
+			return fam.Rank
+		}
+		return 0
+	}
 	return cmp.Or(
-		last(float64(a.vw.suggest), float64(b.vw.suggest), a.vw.suggest > 0, b.vw.suggest > 0),
-		-cmp.Compare(boolInt(a.vw.m.Featured), boolInt(b.vw.m.Featured)),
+		cmp.Compare(slices.Index(kinds, a.Kind), slices.Index(kinds, b.Kind)),
+		cmp.Compare(boolInt(tooled(a.Does)), boolInt(tooled(b.Does))),
+		cmp.Compare(strings.ToLower(a.Maker), strings.ToLower(b.Maker)),
+		cmp.Compare(cmp.Or(a.Family, a.Name), cmp.Or(b.Family, b.Name)),
+		cmp.Compare(rank(a), rank(b)),
 		byName(),
 	)
 }

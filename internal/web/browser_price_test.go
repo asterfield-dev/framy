@@ -78,8 +78,8 @@ const figure = () => {
   const width = parts.reduce((a, x) => a + x.getBoundingClientRect().width, 0);
   return { text, seen: seen(pn), plain: p.seen, width: Math.round(width), plainWidth: Math.round(p.width), split: pn.querySelectorAll(".ch").length };
 };
-// A variant that is not free, so the bar shows its price; on a phone it is
-// picked in the settings sheet.
+// Another variant, so the bar shows another price; on a phone it is picked
+// in the settings sheet.
 const paid = async () => {
   const sheet = document.querySelector("#dtools .chipbtn.set");
   const phone = sheet && vis(sheet);
@@ -99,8 +99,7 @@ const tipNow = () => {
 
 // TestBrowserPriceOrder checks that the odometer shows a price as the
 // browser would write the same text: in Arabic the figures stay left to
-// right with the sign before them, "≈" and "حتى" stand on the right, and a
-// word with no figures ("مجاني") keeps its letters joined.
+// right with the sign before them, and "≈" and "حتى" stand on the right.
 func TestBrowserPriceOrder(t *testing.T) {
 	ts := fakeAPI(t)
 	for _, tc := range []struct {
@@ -117,10 +116,10 @@ func TestBrowserPriceOrder(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := browserInit(t, ts.URL, 1440, 900, false, priceInit(tc.lang, tc.shape))
 			got := js[map[string]any](t, ctx, pageHelpers+priceHelpers+`
-			const free = figure();
+			const first = figure();
 			await paid();
-			return { free, paid: figure(), dir: document.dir };`)
-			free, paid := got["free"].(map[string]any), got["paid"].(map[string]any)
+			return { first, paid: figure(), dir: document.dir };`)
+			first, paid := got["first"].(map[string]any), got["paid"].(map[string]any)
 			if want := map[bool]string{true: "rtl", false: "ltr"}[tc.lang == "ar"]; got["dir"] != want {
 				t.Fatalf("dir %v, want %s", got["dir"], want)
 			}
@@ -128,14 +127,10 @@ func TestBrowserPriceOrder(t *testing.T) {
 			if !regexp.MustCompile(tc.want).MatchString(strings.NewReplacer("\u2068", "", "\u2069", "").Replace(paid["text"].(string))) {
 				t.Fatalf("price %q, want %s", paid["text"], tc.want)
 			}
-			for name, f := range map[string]map[string]any{"free": free, "paid": paid} {
+			for name, f := range map[string]map[string]any{"first": first, "paid": paid} {
 				if f["seen"] != f["plain"] {
 					t.Errorf("%s: the odometer shows %q where the line reads %q", name, f["seen"], f["plain"])
 				}
-			}
-			// A word is never cut into letters: in Arabic they would stop joining.
-			if free["split"].(float64) != 0 || math.Abs(free["width"].(float64)-free["plainWidth"].(float64)) > 1 {
-				t.Errorf("free: %v", free)
 			}
 			noErrors(t, ctx)
 		})
@@ -179,12 +174,10 @@ func spoken(t *testing.T, ctx context.Context) []string {
 	var out []string
 	var walk func(*accessibility.Node)
 	walk = func(n *accessibility.Node) {
-		if n.Ignored {
-			return
-		}
 		// Only text is read out as it is; a name on a box without a role
-		// is not read at all.
-		if str(n.Role) == "StaticText" {
+		// is not read at all. A plain box is ignored and what is in it is not;
+		// under aria-hidden everything is.
+		if !n.Ignored && str(n.Role) == "StaticText" {
 			out = append(out, str(n.Name))
 		}
 		for _, c := range n.ChildIDs {
@@ -212,7 +205,7 @@ func TestBrowserPriceSpoken(t *testing.T) {
 			t.Errorf("%s: read %q, want %q first", name, got, want)
 		}
 		for _, s := range got {
-			if len([]rune(s)) == 1 {
+			if len([]rune(strings.TrimSpace(s))) == 1 {
 				t.Errorf("%s: a character read on its own: %q", name, got)
 			}
 		}
@@ -223,7 +216,7 @@ func TestBrowserPriceSpoken(t *testing.T) {
 	if dom["label"] != nil || dom["hidden"] != "true" {
 		t.Errorf("the price box: %v", dom)
 	}
-	read("free", dom["text"].(string))
+	read("first", dom["text"].(string))
 	paid := js[string](t, ctx, pageHelpers+priceHelpers+`await paid(); return document.querySelector("#podo").dataset.t;`)
 	if !strings.HasPrefix(paid, "≈ $") {
 		t.Fatalf("paid: %q", paid)
@@ -418,9 +411,9 @@ func TestBrowserPriceHint(t *testing.T) {
 
 // TestBrowserRatios checks the row of aspect ratios with a photo attached:
 // "As photo" is a word among figures, its column as wide as the word in the
-// longest languages too, every tile keeps its whole label on one line, and
-// the other columns are as wide as each other, at 1440 px and on a phone of
-// 320 px. The ratios past the common ones open with "+N" and close with
+// longest languages too, every tile keeps its whole label on one line, the
+// other columns are as wide as each other, and the last tile takes what is
+// left of its row, at 1440 px and on a phone of 320 px. The ratios past the common ones open with "+N" and close with
 // "−N", which fit as well.
 func TestBrowserRatios(t *testing.T) {
 	ts := fakeAPI(t)
@@ -447,8 +440,8 @@ func TestBrowserRatios(t *testing.T) {
 			  const cut = tiles.filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1 || [...b.querySelectorAll(".rl")].some((l) => l.scrollWidth > l.clientWidth + 1));
 			  const lines = tiles.map((b) => b.querySelector(".rl")).filter(Boolean).map((l) => Math.round(l.getBoundingClientRect().height));
 			  // The ratios share the room the word leaves: past its column they are all as wide.
-			  const widths = [...new Set(tiles.filter((b) => b.getBoundingClientRect().left > r.left + 1).map((b) => Math.round(b.getBoundingClientRect().width)))];
-			  return { first: tiles[0].textContent, cut: cut.map((b) => b.textContent), lines, widths, out: Math.round(Math.max(0, r.right - rb.parentElement.getBoundingClientRect().right)), more: tiles.find((b) => b.classList.contains("more"))?.textContent || "" };
+			  const widths = [...new Set(tiles.slice(0, -1).filter((b) => b.getBoundingClientRect().left > r.left + 1).map((b) => Math.round(b.getBoundingClientRect().width)))];
+			  return { first: tiles[0].textContent, cut: cut.map((b) => b.textContent), lines, widths, out: Math.round(Math.max(0, r.right - rb.parentElement.getBoundingClientRect().right)), hole: Math.round(r.right - tiles.at(-1).getBoundingClientRect().right), more: tiles.find((b) => b.classList.contains("more"))?.textContent || "" };
 			};
 			const out = { common: look() };
 			// FLUX 3 has more ratios than the common ones.
@@ -474,7 +467,7 @@ func TestBrowserRatios(t *testing.T) {
 			return out;`)
 			for name, v := range got {
 				r := v.(map[string]any)
-				if r["first"] == "" || len(r["cut"].([]any)) > 0 || r["out"].(float64) > 0 {
+				if r["first"] == "" || len(r["cut"].([]any)) > 0 || r["out"].(float64) > 0 || r["hole"].(float64) > 1 {
 					t.Errorf("%s: %v", name, r)
 				}
 				for _, h := range r["lines"].([]any) {

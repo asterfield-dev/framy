@@ -22,8 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/jackc/pgx/v5"
+	"unicode"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/fx"
@@ -84,8 +83,6 @@ type New struct {
 	Offer     catalog.Offer
 	Prompt    string
 	Settings  map[string]any
-	// Free: the run is on framy's key and the free allowance.
-	Free bool
 	// Estimate is the price shown before the run (internal/price).
 	Estimate *price.Estimate
 	// FX is the rate the estimate was shown in the person's currency with;
@@ -123,16 +120,19 @@ type Job struct {
 	ID int64
 	// UserID is 0 for a deleted account's job that no longer says whose it
 	// was (migrations/035_job_forget.sql).
-	UserID         int64
-	Surface        Surface
-	ChatID         int64
-	MessageID      int64
-	OfferID        string
-	ModelID        string
-	Provider       string
-	Kind           catalog.Kind
-	Prompt         string
-	Settings       map[string]any
+	UserID    int64
+	Surface   Surface
+	ChatID    int64
+	MessageID int64
+	OfferID   string
+	ModelID   string
+	Provider  string
+	Kind      catalog.Kind
+	Prompt    string
+	Settings  map[string]any
+	// Free: a run of the free allowance framy had until 10 December 2026,
+	// paid by framy's own key. framy has no key of its own any more, so
+	// such a job gets no key (keys.Service.JobKey) and is history only.
 	Free           bool
 	Status         Status
 	IdempotencyKey string
@@ -178,42 +178,6 @@ type Input struct {
 // anything is paid; any other error is tried again.
 type Inputs interface {
 	Inputs(ctx context.Context, j Job) ([]Input, error)
-}
-
-// Admission is a free job about to be created or queued, as the free
-// allowance sees it. It is asked inside the transaction that creates or
-// queues the job, so the answer and the job are one step.
-type Admission struct {
-	UserID int64
-	// DedupeKey is set for a job about to be created, so a request that
-	// started a job already is not asked again; empty for a draft being
-	// queued.
-	DedupeKey string
-	// Offer is the offer's id, and Kind its kind.
-	Offer string
-	Kind  catalog.Kind
-	// Settings and Inputs are what the run was given: the settings, and how
-	// many of the person's files it takes.
-	Settings map[string]any
-	Inputs   int
-	// Videos is the length of each clip among the files, 0 where it is not
-	// known: the free edit takes a clip up to 5 s.
-	Videos []float64
-	// EstimateUSD is the most the run can cost by its estimate, the top of
-	// an "up to" price; zero when there is none. The budget keeps room for
-	// all of it until the run ends.
-	EstimateUSD float64
-	// FreeVariant: the estimate sends the run to the model's free variant
-	// at OpenRouter (price.Estimate.Free), so it costs nothing.
-	FreeVariant bool
-}
-
-// Admitter decides whether a free job may start: the free allowance
-// (internal/free). An error refuses the job and ends the transaction, so
-// nothing is created or queued; Enqueue, Draft and Generate return it as it
-// is.
-type Admitter interface {
-	Admit(ctx context.Context, tx pgx.Tx, a Admission) error
 }
 
 // SafetyID is how a provider tells framy's people apart in its abuse checks,
@@ -311,6 +275,59 @@ type Result struct {
 	ContentType string
 	URL         string
 	Data        []byte
+	// About says what this one is where the run gives several unlike ones;
+	// nil for a result like the others.
+	About *About
+}
+
+// About is what one result of a run is: a layer of a picture taken apart, a
+// track of a recording (docs/agents.md, Results).
+type About struct {
+	// Name is what it is in a word or a few: background, red car, speaker.
+	Name string `json:"name,omitempty"`
+	// Description is the provider's longer word on it.
+	Description string `json:"description,omitempty"`
+	// Box is where a layer lies in the picture, in pixels of the first
+	// result: left, top, right, bottom. Absent for a layer as large as the
+	// picture.
+	Box []int `json:"box,omitempty"`
+}
+
+// The most of a provider's words on a result framy keeps.
+const (
+	maxAboutName        = 80
+	maxAboutDescription = 400
+)
+
+// NewAbout is About with a provider's words made safe to keep and to print:
+// one line each and no longer than a label should be; nil when nothing is
+// left. A box that is no box is dropped.
+func NewAbout(name, description string, box []int) *About {
+	a := About{Name: oneLine(name, maxAboutName), Description: oneLine(description, maxAboutDescription)}
+	if len(box) == 4 && box[0] >= 0 && box[1] >= 0 && box[2] > box[0] && box[3] > box[1] {
+		a.Box = box
+	}
+	if a.Name == "" && a.Description == "" && a.Box == nil {
+		return nil
+	}
+	return &a
+}
+
+// LayerName is the name of the nth layer of a picture, from 0, where the
+// provider gives none: the repainted background comes first.
+func LayerName(n int) string {
+	if n == 0 {
+		return "background"
+	}
+	return fmt.Sprintf("layer %d", n)
+}
+
+func oneLine(s string, limit int) string {
+	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) || !unicode.IsPrint(r) }), " ")
+	if r := []rune(s); len(r) > limit {
+		s = strings.TrimSpace(string(r[:limit]))
+	}
+	return s
 }
 
 // Sink keeps a run's results in framy's storage the moment they are ready:
@@ -447,6 +464,11 @@ var ErrNoInput = errors.New("an input is not one of the person's files")
 
 // ErrNotDraft: the job is no longer a draft: started, cancelled or expired.
 var ErrNotDraft = errors.New("the job is not a draft any more")
+
+// ErrFreeDraft: the draft was made for the free allowance framy had until
+// 10 December 2026, and framy has no key of its own to run it with. The
+// person runs it again on their own key.
+var ErrFreeDraft = errors.New("the draft was made for the free allowance, which framy no longer has")
 
 // ErrRunning: a running job cannot be cancelled; it finishes and goes to the
 // history.

@@ -73,7 +73,7 @@ func (w *generateWorker) Work(ctx context.Context, rj *river.Job[generateArgs]) 
 // is known of the money: a finished run whose results could not be copied
 // is storage, a run whose paid request went out is interrupted, and only a
 // job for which nothing was sent is internal. The cost written down so far
-// stays on the job, and so the free budget counts it.
+// stays on the job.
 func (q *Queue) givenUp(ctx context.Context, id int64, err error) ending {
 	var ke *keepError
 	if errors.As(err, &ke) {
@@ -511,7 +511,6 @@ func (q *Queue) end(ctx context.Context, id int64, e ending) error {
 		userID                       int64
 		estimate, actual             *float64
 		provider, model, kind, stack string
-		free                         bool
 		took                         *float64
 	)
 	ended := false
@@ -521,10 +520,10 @@ func (q *Queue) end(ctx context.Context, id int64, e ending) error {
 			       actual_usd=COALESCE($5, actual_usd), results=$6, grounding=COALESCE($7::jsonb, grounding),
 			       retry_at=NULL, finished_at=now(), updated_at=now()
 			WHERE id=$1 AND status IN ('queued', 'running')
-			RETURNING user_id, estimate_usd::float8, actual_usd::float8, provider, model_id, kind, free,
+			RETURNING user_id, estimate_usd::float8, actual_usd::float8, provider, model_id, kind,
 			          EXTRACT(EPOCH FROM finished_at - queued_at)::float8, stack`,
 			id, e.status, e.class, clip(e.msg), e.cost, e.results, grounding, clip(e.said)).
-			Scan(&userID, &estimate, &actual, &provider, &model, &kind, &free, &took, &stack)
+			Scan(&userID, &estimate, &actual, &provider, &model, &kind, &took, &stack)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -542,7 +541,7 @@ func (q *Queue) end(ctx context.Context, id int64, e ending) error {
 	if err != nil || !ended {
 		return err
 	}
-	count(e, provider, model, kind, free, actual, took)
+	count(e, provider, model, kind, actual, took)
 	attrs := []any{"job", id, "status", e.status}
 	if e.class != "" {
 		attrs = append(attrs, "class", e.class)
@@ -572,16 +571,12 @@ func (q *Queue) end(ctx context.Context, id int64, e ending) error {
 	return nil
 }
 
-// count puts a job that ended in the metrics: what it cost and who paid,
-// how long it took from the queue when it made something, and why it made
-// nothing otherwise.
-func count(e ending, provider, model, kind string, free bool, actual, took *float64) {
+// count puts a job that ended in the metrics: what it cost, how long it
+// took from the queue when it made something, and why it made nothing
+// otherwise. Every run is paid by the person's own key.
+func count(e ending, provider, model, kind string, actual, took *float64) {
 	if actual != nil && *actual > 0 {
-		payer := "key"
-		if free {
-			payer = "free"
-		}
-		metrics.JobCost.Add(*actual, provider, model, payer)
+		metrics.JobCost.Add(*actual, provider, model, "key")
 	}
 	switch e.status {
 	case Done:

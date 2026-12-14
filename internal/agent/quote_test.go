@@ -15,7 +15,6 @@ import (
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/api"
 	"github.com/asterfield-dev/framy/internal/catalog"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/price"
@@ -114,11 +113,11 @@ func TestAQuoteIsTheSitesJob(t *testing.T) {
 		site:   map[string]any{"offer": "openrouter:google/gemini-nano-banana-2.1", "inputs": []int64{13}, "settings": map[string]any{}},
 		fields: map[string]want{"aspect": {"16:9", agentapi.SetByInput}, "res": {"1K", agentapi.SetByDefault}},
 	}, {
-		name:   "the free plan",
+		name:   "the defaults",
 		req:    agentapi.RunRequest{Model: mai},
-		site:   map[string]any{"offer": "openrouter:microsoft/mai-image-2.7-flash", "pay": "free", "settings": map[string]any{}},
-		fields: map[string]want{"count": {1.0, agentapi.SetByDefault}},
-		unused: []string{"aspect"},
+		conns:  []string{catalog.OpenRouter},
+		site:   map[string]any{"offer": "openrouter:microsoft/mai-image-2.7-flash", "settings": map[string]any{}},
+		fields: map[string]want{"count": {1.0, agentapi.SetByDefault}, "aspect": {"1:1", agentapi.SetByDefault}},
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newWorld(t)
@@ -151,7 +150,7 @@ func TestAQuoteIsTheSitesJob(t *testing.T) {
 			for _, n := range site {
 				parts = append(parts, *n.Estimate)
 			}
-			if want := estimateOf(price.Sum(parts...)); !site[0].Free && !reflect.DeepEqual(plan.Estimate, want) {
+			if want := estimateOf(price.Sum(parts...)); !reflect.DeepEqual(plan.Estimate, want) {
 				t.Errorf("estimate %+v, the site's %+v", plan.Estimate, want)
 			}
 			for name, wf := range tc.fields {
@@ -174,55 +173,33 @@ func TestAQuoteIsTheSitesJob(t *testing.T) {
 	}
 }
 
-func usage(w *world, usedImages, usedVideos int) {
-	w.allow.usage.Images.Used, w.allow.usage.Videos.Used = usedImages, usedVideos
-	if usedImages >= w.allow.usage.Images.Limit {
-		w.allow.usage.Images.FreesAt = time.Date(2026, 12, 2, 14, 20, 0, 0, time.UTC)
-	}
-}
-
 // auto pays as docs/agents.md, Paying, says.
 func TestAutoChoosesThePayer(t *testing.T) {
 	run := func(model string, fields map[string]any) agentapi.QuoteRequest {
 		return agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{Model: model, Prompt: "a fox", Fields: fields}}
 	}
-	t.Run("free when the run fits a plan", func(t *testing.T) {
+	t.Run("a key pays a model the free allowance had", func(t *testing.T) {
 		w := newWorld(t)
 		w.connect(catalog.OpenRouter, keys.Valid)
+		p := w.quote(run(mai, map[string]any{"count": 3})).Plan
+		if p.Payer.Source != agentapi.PayOpenRouter || p.Refusal != nil || p.Jobs != 3 || p.Estimate.Label == "free" || strings.Contains(p.Payer.Why, "free") {
+			t.Errorf("%+v", p)
+		}
+	})
+	t.Run("no_payer without a key: framy pays for no run", func(t *testing.T) {
+		w := newWorld(t)
 		p := w.quote(run(mai, nil)).Plan
-		if p.Payer.Source != agentapi.PayFree || p.Payer.FreeLeft == nil || *p.Payer.FreeLeft != 4 || p.Payer.FreeLimit != 5 ||
-			p.Estimate.Label != "free" || !strings.Contains(p.Payer.Why, "4 of 5 free pictures left") {
-			t.Errorf("%+v", p)
+		if p.Refusal == nil || p.Refusal.Code != agentapi.ErrNoPayer || p.Payer.Source == agentapi.PayFreeGone {
+			t.Errorf("%+v %+v", p, p.Refusal)
 		}
 	})
-	t.Run("a key when the slots are fewer than the count", func(t *testing.T) {
-		w := newWorld(t)
-		usage(w, 3, 0)
-		w.connect(catalog.OpenRouter, keys.Valid)
-		p := w.quote(run(mai, map[string]any{"count": 3})).Plan
-		if p.Payer.Source != agentapi.PayOpenRouter || p.Refusal != nil || p.Jobs != 3 || !strings.Contains(p.Payer.Why, "no slot left") {
-			t.Errorf("%+v", p)
-		}
-	})
-	t.Run("free_limit when no key can pay instead", func(t *testing.T) {
-		w := newWorld(t)
-		usage(w, 3, 0)
-		p := w.quote(run(mai, map[string]any{"count": 3})).Plan
-		if p.Payer.Source != agentapi.PayFree || p.Refusal == nil || p.Refusal.Code != codeFreeLimit || !strings.Contains(p.Refusal.Message, "2 free pictures left") {
-			t.Errorf("%+v", p)
-		}
-		usage(w, 5, 0)
-		p = w.quote(run(mai, nil)).Plan
-		if p.Refusal == nil || p.Refusal.Code != codeFreeLimit || p.Refusal.FreesAt == nil {
-			t.Errorf("%+v", p.Refusal)
-		}
-	})
-	t.Run("a key when the run sets what the plan locks", func(t *testing.T) {
+	t.Run("pay free is free_gone", func(t *testing.T) {
 		w := newWorld(t)
 		w.connect(catalog.OpenRouter, keys.Valid)
-		p := w.quote(run(mai, map[string]any{"aspect": "16:9"})).Plan
-		if p.Payer.Source != agentapi.PayOpenRouter || !strings.Contains(p.Payer.Why, "does not take this run: --aspect is locked on the free allowance") {
-			t.Errorf("%+v", p.Payer)
+		req := run(mai, nil)
+		req.Pay = agentapi.PayFreeGone
+		if e := w.refused(req, http.StatusUnprocessableEntity, agentapi.ErrFreeGone); e.Field != "pay" || agentapi.ExitCode(e.Code) != agentapi.ExitMoney {
+			t.Errorf("%+v", e)
 		}
 	})
 	t.Run("an invalid key is skipped", func(t *testing.T) {
@@ -334,17 +311,11 @@ func TestANamedSource(t *testing.T) {
 	if p := w.quote(run(gptImage, agentapi.PayOpenAI)).Plan; p.Refusal == nil || p.Refusal.Code != "connection_invalid" {
 		t.Errorf("%+v", p.Refusal)
 	}
-	if p := w.quote(run(veo, agentapi.PayFree)).Plan; p.Refusal == nil || p.Refusal.Code != "not_free" {
-		t.Errorf("%+v", p.Refusal)
-	}
+	w.refused(run(veo, agentapi.PayFreeGone), http.StatusUnprocessableEntity, agentapi.ErrFreeGone)
 	if e := w.refused(run(veo, agentapi.PayGemini), http.StatusUnprocessableEntity, agentapi.ErrBadValue); e.Field != "pay" || len(e.Allowed) == 0 {
 		t.Errorf("%+v", e)
 	}
 	w.refused(run(veo, "stripe"), http.StatusUnprocessableEntity, agentapi.ErrBadValue)
-	usage(w, 5, 0)
-	if p := w.quote(run(mai, agentapi.PayFree)).Plan; p.Refusal == nil || p.Refusal.Code != codeFreeLimit || p.Refusal.FreesAt == nil {
-		t.Errorf("%+v", p.Refusal)
-	}
 	if p := w.quote(run(mai, agentapi.PayOpenRouter)).Plan; p.Payer.Source != agentapi.PayOpenRouter || p.Refusal == nil || p.Refusal.Code != "no_connection" {
 		t.Errorf("%+v", p)
 	}
@@ -563,7 +534,7 @@ func TestFalIsASource(t *testing.T) {
 }
 
 // A run that goes on from a video is paid by the provider that made it, on
-// the person's key, never free.
+// the person's key.
 func TestAContinuationPaysWhereTheVideoWasMade(t *testing.T) {
 	w := newWorld(t)
 	w.data.add(7, api.State{ID: 500, Status: jobs.Done, Kind: catalog.Video, Surface: string(jobs.Site),
@@ -587,11 +558,10 @@ func TestAContinuationPaysWhereTheVideoWasMade(t *testing.T) {
 			t.Errorf("the continuation's own setting is a field: %+v", f)
 		}
 	}
-	for _, pay := range []string{agentapi.PayFree, agentapi.PayOpenRouter} {
-		if e := w.refused(run(pay), http.StatusUnprocessableEntity, agentapi.ErrBadValue); e.Field != "pay" || !slices.Equal(e.Allowed, []any{"gemini"}) {
-			t.Errorf("%s: %+v", pay, e)
-		}
+	if e := w.refused(run(agentapi.PayOpenRouter), http.StatusUnprocessableEntity, agentapi.ErrBadValue); e.Field != "pay" || !slices.Equal(e.Allowed, []any{"gemini"}) {
+		t.Errorf("%+v", e)
 	}
+	w.refused(run(agentapi.PayFreeGone), http.StatusUnprocessableEntity, agentapi.ErrFreeGone)
 	other := run("")
 	other.Model = veo
 	w.refused(other, http.StatusUnprocessableEntity, agentapi.ErrBadValue)
@@ -900,11 +870,10 @@ func TestTheKeysPassedOverAreNamed(t *testing.T) {
 	}
 
 	w = newWorld(t)
-	usage(w, 5, 0)
 	w.connect(catalog.OpenRouter, keys.Invalid)
 	e = w.quote(run(mai, nil)).Plan.Refusal
-	if e == nil || e.Code != codeFreeLimit || len(e.Keys) != 1 || e.Keys[0].Status != "invalid" ||
-		!strings.Contains(e.Message, "replace your OpenRouter key (invalid)") || e.FreesAt == nil {
+	if e == nil || e.Code != agentapi.ErrNoPayer || len(e.Keys) != 1 || e.Keys[0].Status != "invalid" ||
+		!strings.Contains(e.Message, "replace your OpenRouter key (invalid)") {
 		t.Errorf("%+v", e)
 	}
 
@@ -912,35 +881,6 @@ func TestTheKeysPassedOverAreNamed(t *testing.T) {
 	e = w.quote(run(gptImage, nil)).Plan.Refusal
 	if e == nil || e.Code != agentapi.ErrNoPayer || len(e.Keys) != 0 || !strings.HasPrefix(e.Message, "connect a key for") {
 		t.Errorf("no keys at all: %+v", e)
-	}
-}
-
-// pay: free on a run the allowance does not take plans it as it would run
-// on a key, its fields and jobs real, priced, and refused with not_free; it
-// never looks free.
-func TestAFreeRunTheAllowanceDoesNotTake(t *testing.T) {
-	w := newWorld(t)
-	for _, tc := range []struct {
-		model  string
-		fields map[string]any
-	}{
-		{gptImage, nil},
-		{"black-forest-labs/flux-3-image-klein", map[string]any{"res": "2K"}},
-		{mai, map[string]any{"aspect": "16:9"}},
-	} {
-		p := w.quote(agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{Model: tc.model, Prompt: "a fox", Pay: agentapi.PayFree, Fields: tc.fields}}).Plan
-		if p.Refusal == nil || p.Refusal.Code != agentapi.ErrNotFree || p.Payer.Source != agentapi.PayFree ||
-			p.Estimate.Label == "free" || p.Estimate.Kind == "" || p.Jobs != 1 || len(p.Fields) == 0 {
-			t.Errorf("%s: %+v", tc.model, p)
-		}
-		if _, hasPlan := free.PlanOf(p.Payer.Offer); !hasPlan && p.Payer.FreeLeft != nil {
-			t.Errorf("%s: free_left on an offer of no plan: %+v", tc.model, p.Payer)
-		}
-		for _, f := range p.Fields {
-			if f.SetBy == agentapi.SetByPlan {
-				t.Errorf("%s: %+v", tc.model, f)
-			}
-		}
 	}
 }
 

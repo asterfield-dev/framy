@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -78,9 +77,6 @@ type Config struct {
 	// FXSync keeps the currency rates (internal/fx); off for work without
 	// the network.
 	FXSync bool
-	// OpenRouterKey is framy's own key, which pays for the free allowance;
-	// empty, the free allowance cannot run.
-	OpenRouterKey string
 	// JobsStopGrace is how long a stop waits for runs in progress before it
 	// cuts them short. The container's stop_grace_period has to be longer.
 	JobsStopGrace time.Duration
@@ -95,15 +91,12 @@ type Config struct {
 	AnimCache string
 	// FFmpeg and FFprobe are the binaries that normalize photos.
 	FFmpeg, FFprobe string
-	// OperatorChatID hears what needs the operator: the free tier closed by
-	// a fuse, the bucket's size, the disk and the queue (internal/watch).
+	// OperatorChatID hears what needs the operator: the bucket's size, the
+	// disk and the queue (internal/watch).
 	// Zero leaves the notices in the log.
 	OperatorChatID int64
 	// Web is the public HTTP server's trust in its proxy (web.go).
 	Web Web
-	// FreeDailyBudgetUSD is the most the free tier may cost in a UTC day
-	// (owner, 27 October: $1). Zero closes the free tier.
-	FreeDailyBudgetUSD float64
 	// KEKFile is the path of the key-encryption key file (internal/keys).
 	// Empty: framy keeps no keys of people's, and a run that needs one fails
 	// as key. It is a path and never a value: an environment variable shows
@@ -191,9 +184,6 @@ func Load() (Config, error) {
 	if cfg.DatabaseURL, err = secret("DATABASE_URL"); err != nil {
 		return Config{}, err
 	}
-	if cfg.OpenRouterKey, err = secret("OPENROUTER_API_KEY"); err != nil {
-		return Config{}, err
-	}
 	if cfg.AutoMigrate, err = strconv.ParseBool(valueOrDefault("AUTO_MIGRATE", "true")); err != nil {
 		return Config{}, fmt.Errorf("AUTO_MIGRATE must be a boolean: %w", err)
 	}
@@ -257,10 +247,6 @@ func Load() (Config, error) {
 	}
 	if cfg.Web, err = loadWeb(); err != nil {
 		return Config{}, err
-	}
-	if cfg.FreeDailyBudgetUSD, err = strconv.ParseFloat(valueOrDefault("FREE_DAILY_BUDGET_USD", "1"), 64); err != nil ||
-		math.IsNaN(cfg.FreeDailyBudgetUSD) || math.IsInf(cfg.FreeDailyBudgetUSD, 0) || cfg.FreeDailyBudgetUSD < 0 {
-		return Config{}, fmt.Errorf("FREE_DAILY_BUDGET_USD must be a number of dollars, zero or more")
 	}
 	if os.Getenv("FRAMY_KEK") != "" {
 		return Config{}, fmt.Errorf("the KEK comes from FRAMY_KEK_FILE only: an environment variable shows in docker inspect")

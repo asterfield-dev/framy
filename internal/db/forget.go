@@ -8,13 +8,14 @@ import (
 
 // ForgetJobs takes the person's id off the jobs of deleted accounts whose
 // forget_at has come (migrations/035_job_forget.sql) and says how many. The
-// account's deletion sets forget_at: when a free run leaves the allowance's
-// window, and at once for the rest. A job whose chat run is still there
+// account's deletion sets forget_at, to the moment of the deletion (a run
+// of the free allowance framy had until 10 December 2026 was kept until it
+// left the allowance's window). A job whose chat run is still there
 // keeps the id until the bot has taken its message down and dropped the
 // run, since an ephemeral message is deleted by its person's id. The dedupe
 // key goes too: the site's and the agent API's hold the person's id
 // (web:<id>:…, agent:<id>:…). What stays is the kind, the cost and the
-// times, which the day's budget counts.
+// times.
 //
 // It is upkeep of a shared table: production runs it at start and every
 // hour.

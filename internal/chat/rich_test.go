@@ -50,7 +50,7 @@ func richCatalog() []catalog.Model {
 		{ID: "google/nano-banana-1", Kind: catalog.Image, Name: "Nano Banana 1", Maker: "Google", Offers: []catalog.Offer{
 			offerOf(catalog.OpenRouter, "google/nano-banana-1", refs(4)),
 		}, Traits: outdated},
-		{ID: "black-forest-labs/flux-3-image-klein", Kind: catalog.Image, Name: "FLUX 3 Image Klein", Maker: "Black Forest Labs", Free: true, Offers: []catalog.Offer{
+		{ID: "black-forest-labs/flux-3-image-klein", Kind: catalog.Image, Name: "FLUX 3 Image Klein", Maker: "Black Forest Labs", Offers: []catalog.Offer{
 			offerOf(catalog.OpenRouter, "black-forest-labs/flux-3-image-klein", refs(10)),
 		}},
 		{ID: "bytedance/seededit-4", Kind: catalog.Image, Name: "SeedEdit 4", Maker: "bytedance", Offers: []catalog.Offer{
@@ -58,10 +58,10 @@ func richCatalog() []catalog.Model {
 		}},
 		{ID: "heygen/heygen-video-1", Kind: catalog.Video, Name: "HeyGen Video", Maker: "HeyGen", Offers: []catalog.Offer{
 			offerOf(catalog.OpenRouter, "heygen/heygen-video-1", nil),
-		}},
-		{ID: "microsoft/mai-image-2.7-flash", Kind: catalog.Image, Name: "MAI-Image-2.7 Flash", Maker: "Microsoft AI", Free: true, Offers: []catalog.Offer{
+		}, Traits: catalog.Traits{Recommend: map[string]int{catalog.ForVideo: 1}}},
+		{ID: "microsoft/mai-image-2.7-flash", Kind: catalog.Image, Name: "MAI-Image-2.7 Flash", Maker: "Microsoft AI", Offers: []catalog.Offer{
 			offerOf(catalog.OpenRouter, "microsoft/mai-image-2.7-flash", refs(5)),
-		}},
+		}, Traits: catalog.Traits{Recommend: map[string]int{catalog.ForImage: 1}}},
 		{ID: "recraft/v4.1", Kind: catalog.Image, Name: "Recraft V4.1", Maker: "Recraft", Offers: []catalog.Offer{
 			offerOf(catalog.OpenRouter, "recraft/v4.1", nil),
 		}, Traits: catalog.Traits{Family: &catalog.Family{ID: "recraft", Format: "raster"}}},
@@ -104,12 +104,12 @@ func TestTheListIsTheSitesPicker(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := h.tg.methods("sendRichMessage")[0].text
-	free, key := i18n.T("en", "card.free"), i18n.T("en", "run.need_key", "provider", "OpenAI")
+	key := i18n.T("en", "run.need_key", "provider", "OpenAI")
 	want := []string{
-		"FLUX 3 Image Klein · " + free,
+		"FLUX 3 Image Klein",
 		"SeedEdit 4",
 		"Nano Banana Pro · $0.14", "Nano Banana 2 · $0.034",
-		"*MAI-Image-2.7 Flash · " + free,
+		"*MAI-Image-2.7 Flash",
 		"-GPT Image 2.5 · " + key,
 		"-Recraft V4.1 · " + i18n.T("en", "web.misfit.no_photos"),
 	}
@@ -133,7 +133,7 @@ func TestTheListIsTheSitesPicker(t *testing.T) {
 	}
 
 	// From words alone, the model that edits a photo needs one, and Recraft
-	// takes the run.
+	// takes the run on the OpenRouter key.
 	h = newHarness(t)
 	h.store.models = richCatalog()
 	if err := h.command(command("/img a fox"), CommandImage, "a fox"); err != nil {
@@ -141,7 +141,7 @@ func TestTheListIsTheSitesPicker(t *testing.T) {
 	}
 	got := buttonsOf(h.tg.methods("sendRichMessage")[0].text)
 	needs := i18n.T("en", "web.misfit.needs_photo")
-	if got[1] != "-SeedEdit 4 · "+needs || got[len(got)-1] != "-Recraft V4.1 · "+i18n.T("en", "run.need_key", "provider", "OpenRouter") {
+	if got[1] != "-SeedEdit 4 · "+needs || got[len(got)-1] != "Recraft V4.1" {
 		t.Fatalf("buttons = %q", got)
 	}
 }
@@ -186,7 +186,7 @@ func TestASettingPickKeepsTheSettingsOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := h.queue.revised[len(h.queue.revised)-1]
-	if n.Free || n.Settings["resolution"] != "2K" || n.Settings["aspect_ratio"] != "auto" || n.Offer.ID != "openrouter:google/nano-banana-pro" {
+	if n.Settings["resolution"] != "2K" || n.Settings["aspect_ratio"] != "auto" || n.Offer.ID != "openrouter:google/nano-banana-pro" {
 		t.Fatalf("revision = %+v", n)
 	}
 	edits := h.tg.methods("editMessageRich")
@@ -313,15 +313,10 @@ func TestTheSettingsAreTheComposers(t *testing.T) {
 		!strings.Contains(body, `data="j:1:Sgenerate_audio#`+valueHash(false)+`">`+i18n.T("en", "web.val.no_sound")+"<") {
 		t.Fatalf("settings = %s", body)
 	}
-	// A free run has its settings fixed.
-	d.pay = payFree
-	if body := richSettings("en", 1, d, false); body != "" {
-		t.Fatalf("settings = %s", body)
-	}
 }
 
 // Generate says what the run costs on the person's key, in their
-// currency; a free run's says nothing of money.
+// currency.
 func TestGenerateSaysWhatTheRunCosts(t *testing.T) {
 	d := draft{pay: payKey, offer: catalog.Offer{Kind: catalog.Image}, taken: 1,
 		estimate: price.Estimate{Kind: price.About, USD: 0.134}, quote: fx.Quote{Code: "UAH", PerUSD: 41.5}}
@@ -331,10 +326,6 @@ func TestGenerateSaysWhatTheRunCosts(t *testing.T) {
 		{i18n.T("en", "run.as_video")},
 	}) {
 		t.Fatalf("keyboard = %v", got)
-	}
-	d.pay = payFree
-	if got := richKeyboard("en", 1, d).InlineKeyboard[0][0].Text; got != i18n.T("en", "run.generate") {
-		t.Fatalf("generate = %q", got)
 	}
 }
 
@@ -404,7 +395,6 @@ func withKling(h *harness) {
 // key takes the photo as its first frame, with framy's defaults.
 func TestAVideoPicksItsModelAndSettings(t *testing.T) {
 	h := newHarness(t)
-	withHeyGen(h)
 	withFlux(h)
 	withKling(h)
 	h.flow.cfg.Keys = fakeKeys{conns: []keys.Connection{{Provider: catalog.OpenRouter, Status: keys.Valid}}}
@@ -416,7 +406,8 @@ func TestAVideoPicksItsModelAndSettings(t *testing.T) {
 	}
 	edits := h.tg.methods("editMessageRich")
 	got := buttonsOf(edits[len(edits)-1].text)
-	if len(got) != 3 || got[0] != "-FLUX Video Edit · "+i18n.T("en", "web.misfit.needs_clip") || got[1] != "*HeyGen Video · "+i18n.T("en", "card.free") ||
+	// HeyGen's settings follow the list, now that every run has them.
+	if len(got) < 3 || got[0] != "-FLUX Video Edit · "+i18n.T("en", "web.misfit.needs_clip") || !strings.HasPrefix(got[1], "*HeyGen Video · ") ||
 		!strings.HasPrefix(got[2], "Kling 3.0 Pro · ") {
 		t.Fatalf("buttons = %q", got)
 	}
@@ -425,10 +416,10 @@ func TestAVideoPicksItsModelAndSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := h.queue.revised[len(h.queue.revised)-1]
-	// The length the free run had carries over; the rest are framy's
+	// The length the run had carries over; the rest are framy's
 	// defaults, and the photo is the first frame.
 	settings, _ := json.Marshal(n.Settings)
-	if n.Free || n.Offer.ID != "openrouter:kwaivgi/kling-v3.0-pro" || string(settings) != `{"duration":5,"frame_images":["first_frame"],"generate_audio":true,"resolution":"720p"}` ||
+	if n.Offer.ID != "openrouter:kwaivgi/kling-v3.0-pro" || string(settings) != `{"duration":5,"frame_images":["first_frame"],"generate_audio":true,"resolution":"720p"}` ||
 		n.Estimate == nil || len(n.Estimate.Lines) != 1 || n.Estimate.Lines[0].Quantity != 5 {
 		t.Fatalf("revision = %s, estimate %+v", settings, n.Estimate)
 	}

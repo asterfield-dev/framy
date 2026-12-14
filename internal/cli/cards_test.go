@@ -174,7 +174,7 @@ func TestNoNullLists(t *testing.T) {
 	h.run("fields").data(t, &fields)
 	check("fields", fields)
 	var models agentapi.Models
-	h.run("models").data(t, &models)
+	h.run("models", "--all", "--full").data(t, &models)
 	check("models", models)
 	var picks agentapi.Picks
 	h.run("pick").data(t, &picks)
@@ -203,9 +203,6 @@ func TestNoNullLists(t *testing.T) {
 	var zm agentapi.Models
 	normModels(&zm)
 	check("zero models", zm)
-	var zp agentapi.Picks
-	normPicks(&zp)
-	check("zero picks", zp)
 	var zc agentapi.Card
 	normCard(&zc)
 	check("zero card", zc)

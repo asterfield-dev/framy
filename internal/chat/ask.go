@@ -10,8 +10,6 @@ import (
 	"time"
 
 	"github.com/asterfield-dev/tg"
-
-	"github.com/asterfield-dev/framy/internal/free"
 )
 
 // A plain message in a DM (docs/design.md, DM): no command is needed. Words,
@@ -119,7 +117,7 @@ func (f *Flow) plain(ctx context.Context, m *tg.Message) error {
 		return f.reply(ctx, m, t(f.personLang(ctx, *m.From), "dm.say_what"))
 	case src.clip != nil:
 		return f.command(ctx, m, CommandVideo, prompt)
-	case src.group != "" || len(src.photos) > free.VideoHeyGen.MaxInputs:
+	case src.group != "" || len(src.photos) > maxStartFrames:
 		return f.command(ctx, m, CommandImage, prompt)
 	}
 	if _, seen, err := f.cfg.Store.JobByKey(ctx, dedupeKey(f.cfg.Stack, m)); err != nil || seen {

@@ -12,7 +12,6 @@ import (
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
@@ -51,7 +50,7 @@ func failedRun(t *testing.T, class jobs.Class) (*harness, int64) {
 }
 
 // Again under a result makes a new draft of the run: its prompt, its files,
-// its model and its settings, on the free tier as it was. The preview
+// its model and its settings, on the person's key as it was. The preview
 // answers the result and, in a group, goes to the requester alone.
 func TestAgainMakesANewDraftOfTheRun(t *testing.T) {
 	h := newHarness(t)
@@ -67,7 +66,7 @@ func TestAgainMakesANewDraftOfTheRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	first, job := h.store.jobs[1], h.store.jobs[2]
-	if job == nil || job.status != jobs.Draft || !job.n.Free || job.n.Offer.ID != first.n.Offer.ID ||
+	if job == nil || job.status != jobs.Draft || job.n.Estimate == nil || job.n.Offer.ID != first.n.Offer.ID ||
 		!reflect.DeepEqual(job.n.Settings, first.n.Settings) || !reflect.DeepEqual(job.n.Inputs, first.n.Inputs) ||
 		job.n.Prompt != "make it snow" || job.n.DedupeKey != "tg:cb:cq-1" || job.n.MessageID != result || len(job.n.Inputs) != 1 {
 		t.Fatalf("job = %+v, first %+v", job, first)
@@ -105,8 +104,8 @@ func TestAgainMakesANewDraftOfTheRun(t *testing.T) {
 func TestAgainOnAKeyRunNeedsTheKey(t *testing.T) {
 	h := newHarness(t)
 	id := h.generating(t)
-	h.store.jobs[id].n.Free = false
 	h.delivered(t, id, picture)
+	h.flow.cfg.Keys = fakeKeys{}
 	if err := h.onResult(id, 7, actAgain, "cq-1"); err != nil {
 		t.Fatal(err)
 	}
@@ -119,16 +118,16 @@ func TestAgainOnAKeyRunNeedsTheKey(t *testing.T) {
 	if err := h.onResult(id, 7, actAgain, "cq-2"); err != nil {
 		t.Fatal(err)
 	}
-	if job := h.store.jobs[2]; job == nil || job.n.Free {
+	if job := h.store.jobs[2]; job == nil || job.n.Estimate == nil {
 		t.Fatalf("job = %+v", job)
 	}
 }
 
-// Again on a free run past the free tier, with a key only for another
-// provider than the free model's, goes on a model that key runs, as a
-// command's draft does: the preview shows it and its price before anything
-// runs.
-func TestAgainPastTheFreeTierGoesOnAnotherProvidersKey(t *testing.T) {
+// Again on a run of the free allowance framy had until 10 December 2026,
+// with a key only for another provider than the free model's, goes on a
+// model that key runs, as a command's draft does: the preview shows it and
+// its price before anything runs. Without a key it says to connect one.
+func TestAgainOnAFreeRunGoesOnTheKey(t *testing.T) {
 	h := newHarness(t)
 	h.store.models = panelCatalog()
 	if err := h.command(photoReply("/img make it snow"), CommandImage, "make it snow"); err != nil {
@@ -138,14 +137,22 @@ func TestAgainPastTheFreeTierGoesOnAnotherProvidersKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.delivered(t, 1, picture)
+	h.store.jobs[1].free = true
+	h.flow.cfg.Keys = fakeKeys{}
+	h.tg.reset()
+	if err := h.onResult(1, 7, actAgain, "cq-0"); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.tg.answers) != 1 || h.tg.answers[0] != "alert:"+i18n.T("en", "run.key_first") || len(h.store.jobs) != 1 {
+		t.Fatalf("no key: answers %v, jobs %d", h.tg.answers, len(h.store.jobs))
+	}
 	h.flow.cfg.Keys = fakeKeys{conns: []keys.Connection{{Provider: catalog.Gemini, Status: keys.Valid}}}
-	h.queue.refuse = &free.LimitError{Kind: catalog.Image, Limit: 5, Window: free.ImageWindow, FreesAt: clock.Add(time.Hour)}
 	h.tg.reset()
 	if err := h.onResult(1, 7, actAgain, "cq-1"); err != nil {
 		t.Fatal(err)
 	}
 	job := h.store.jobs[2]
-	if job == nil || job.status != jobs.Draft || job.n.Free || job.n.Offer.ID != "gemini:google/nano-banana-pro" || job.n.Estimate == nil {
+	if job == nil || job.status != jobs.Draft || job.free || job.n.Offer.ID != "gemini:google/nano-banana-pro" || job.n.Estimate == nil {
 		t.Fatalf("job = %+v", job)
 	}
 	sent := h.tg.methods("sendRichMessage")
@@ -261,7 +268,6 @@ func TestTryWithoutSound(t *testing.T) {
 	withKey(h)
 	id := h.generating(t)
 	j := h.store.jobs[id]
-	j.n.Free = false
 	j.n.Settings = map[string]any{"generate_audio": true}
 	h.store.setStatus(id, jobs.Failed, jobs.Sound)
 	h.flow.step(context.Background(), id)
@@ -273,7 +279,7 @@ func TestTryWithoutSound(t *testing.T) {
 		t.Fatal(err)
 	}
 	job := h.store.jobs[2]
-	if job == nil || job.n.Free || job.n.Settings["generate_audio"] != false {
+	if job == nil || job.n.Settings["generate_audio"] != false {
 		t.Fatalf("job = %+v", job)
 	}
 	// The run that failed keeps its own settings.
@@ -363,7 +369,6 @@ func TestOriginalOnlyUnderAPhoto(t *testing.T) {
 // A video result has Again under it.
 func TestAVideoResultHasAgain(t *testing.T) {
 	h := videoHarness(t)
-	withHeyGen(h)
 	id := h.generatingVideo(t)
 	h.store.setStatus(id, jobs.Done, "")
 	h.files.results[id] = []storage.Asset{{ID: 60, UserID: 7, Kind: "result", ContentType: "video/mp4", Width: 1280, Height: 720, Seconds: 4.2, Bytes: 2 << 20}}
@@ -381,7 +386,6 @@ func TestAVideoResultHasAgain(t *testing.T) {
 // Again under such a video did nothing for good.
 func TestAgainUnderAVideoThatHadNoIDWorks(t *testing.T) {
 	h := videoHarness(t)
-	withHeyGen(h)
 	h.tg.videoUnnumbered = true
 	id := h.generatingVideo(t)
 	h.store.setStatus(id, jobs.Done, "")
@@ -475,7 +479,7 @@ func TestALongLabelTakesARowOfItsOwn(t *testing.T) {
 	}
 	// The same for what a guest run's card can change: Model and Make a
 	// video share a row in English, not in French.
-	d := draft{pay: payFree, offer: catalog.Offer{Kind: catalog.Image}, taken: 1}
+	d := draft{pay: payKey, offer: catalog.Offer{Kind: catalog.Image}, taken: 1}
 	for lang, rows := range map[string]int{"en": 2, "fr": 3} {
 		if got := previewKeyboard(lang, 1, d).InlineKeyboard; len(got) != rows {
 			t.Errorf("%s: %q", lang, labels(previewKeyboard(lang, 1, d)))

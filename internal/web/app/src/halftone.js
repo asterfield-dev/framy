@@ -7,13 +7,12 @@
 // One canvas serves every render of a frame, so the motion never restarts;
 // several frames of one press have one each (o.id names it).
 import { h } from "./dom.js";
-import { motion } from "./motion.js";
+import { motion, anim, DUR } from "./motion.js";
 import { underSheet } from "./ui.js";
 
 const BG = [0, 69, 79];
 const HAZE = BG.map((v) => Math.round(v + (255 - v) * 0.62));
 const SHADES = Array.from({ length: 9 }, (_, i) => `rgb(${HAZE.map((v) => Math.round(v + (255 - v) * i / 8)).join(",")})`);
-const BRACKET = "#D9E7E9";
 
 /* Shapes, as signed distances around the middle of a figure's field (negative inside). */
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -142,7 +141,7 @@ function kick() {
 }
 document.addEventListener("visibilitychange", kick);
 addEventListener("framy:sheets", kick);
-const BOOT = 900, MORPH = 900, REVEAL = 1800;
+const BOOT = 900, MORPH = 900, REVEAL = 1500;
 
 // halftone puts the stage's canvas into box with the figure fig. o: n, the
 // run it belongs to; still, a figure that stays where it is; until, the end of
@@ -207,7 +206,7 @@ function paint(ST, now) {
   dots(ST, x, L, sc, now);
 }
 
-// Where the dots stand: a grid inside the corners and above the line, the figures in its middle.
+// Where the dots stand: a grid clear of the edges and above the line, the figures in its middle.
 function layout(ST, W, H, bottom) {
   const k = W + "x" + H + "x" + bottom;
   if (ST.lay?.k === k) return ST.lay;
@@ -248,8 +247,8 @@ function dots(ST, x, L, sc, now) {
 }
 
 // The result is ready: the dots of the figure before it swell, from the
-// figure outward, until they touch, showing the result through them; the
-// corners open out to the edges and the sharp result settles in.
+// figure outward, until they touch, showing the result through them, and
+// the sharp result settles in.
 function reveal(ST, x, box, W, H, now) {
   const sc = ST.scene, from = ST.from || { fig: "loop", phase: sc.phase, t0: sc.t0, still: false };
   // The figure stays where it stood; a frame of another shape lays it out again.
@@ -260,7 +259,7 @@ function reveal(ST, x, box, W, H, now) {
   x.fillRect(0, 0, W, H);
   if (!sc.revealAt) {
     // Until the result has loaded, the figure before it goes on.
-    if (!ready) { ST.from = null; dots(ST, x, L, from, now); brackets(x, W, H, 0); ST.from = from; return; }
+    if (!ready) { ST.from = null; dots(ST, x, L, from, now); ST.from = from; return; }
     sc.revealAt = now;
   }
   const p = motion() ? Math.min(1, (now - sc.revealAt) / REVEAL) : 1;
@@ -269,7 +268,7 @@ function reveal(ST, x, box, W, H, now) {
   const { pitch, cols, rows, x0, y0 } = L, rMax = pitch * 0.42, rMin = pitch * 0.08, full = pitch * 0.74, far = Math.hypot(W, H) / 2;
   const t = timeOf(ST, from, now);
   const shade = SHADES.map(() => new Path2D()), shown = [0, 1, 2, 3].map(() => new Path2D());
-  // The grid runs past the corners to the edges, so the swollen dots cover the whole frame.
+  // The grid runs on to the edges, so the swollen dots cover the whole frame.
   const i0 = -Math.ceil(x0 / pitch) - 1, i1 = Math.ceil((W - x0) / pitch) + 1, j0 = -Math.ceil(y0 / pitch) - 1, j1 = Math.ceil((H - y0) / pitch) + 1;
   for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
     const px = x0 + i * pitch, py = y0 + j * pitch, inner = i >= 0 && i < cols && j >= 0 && j < rows;
@@ -288,9 +287,7 @@ function reveal(ST, x, box, W, H, now) {
     x.save(); x.clip(q); x.globalAlpha = (k + 1) / 4; x.drawImage(img, 0, 0, W, H); x.restore();
   });
   const settle = smooth(0.82, 1, p);
-  if (img && settle > 0) { x.globalAlpha = settle; x.drawImage(img, 0, 0, W, H); x.globalAlpha = 1; }
-  brackets(x, W, H, smooth(0.42, 0.86, p));
-}
+  if (img && settle > 0) { x.globalAlpha = settle; x.drawImage(img, 0, 0, W, H); x.globalAlpha = 1; }}
 
 // The result, drawn once at the frame's size; a video is drawn as it plays.
 function picture(ST, media, W, H) {
@@ -305,21 +302,11 @@ function picture(ST, media, W, H) {
   return (ST.img = c);
 }
 
-// The frame's corners as CSS draws them (10px in, 14% of the width up to 40px, 3px thick), opening out by o.
-function brackets(x, W, H, o) {
-  if (o >= 1) return;
-  const arm = Math.min(40, Math.max(10, W * 0.14)), st = 3, b = 10 * (1 - o) - o * st;
-  x.globalAlpha = 1 - o;
-  x.fillStyle = BRACKET;
-  for (const [X, Y, sx, sy] of [[b, b, 1, 1], [W - b, b, -1, 1], [b, H - b, 1, -1], [W - b, H - b, -1, -1]]) {
-    x.fillRect(sx > 0 ? X : X - arm, sy > 0 ? Y : Y - st, arm, st);
-    x.fillRect(sx > 0 ? X : X - st, sy > 0 ? Y : Y - arm, st, arm);
-  }
-  x.globalAlpha = 1;
-}
-
 function finish(ST) {
-  ST.cv?.parentElement?.classList.remove("ht");
+  const box = ST.cv?.parentElement;
+  box?.classList.remove("ht");
+  // The bar of a video comes once the picture is whole.
+  anim(box?.querySelector(".pbar"), [{ opacity: 0, transform: "translateY(100%)" }, { opacity: 1, transform: "none" }], { duration: DUR.m });
   ST.cv?.remove();
   ST.scene = ST.from = ST.img = null;
 }

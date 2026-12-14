@@ -15,7 +15,6 @@ import (
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/catalog"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/price"
@@ -29,14 +28,6 @@ type view struct {
 	offers []offerView
 	card   agentapi.Card
 	roles  []string
-	// suggest is the model's best place among the catalog's suggestions, 0
-	// when it is suggested nowhere.
-	suggest int
-	plan    *free.Plan
-	// freeOpen are the fields a run on the free allowance may set, by
-	// their names; a run that sets any other field of the card goes to a
-	// key.
-	freeOpen []string
 	// gated is the view with capability-gated offers (ElevenLabs Pro+ Image &
 	// Video) included, nil when the model has no gated offers or has only
 	// gated offers (gatedOnly).
@@ -145,6 +136,7 @@ func build(models []catalog.Model, v catalog.Vocabulary) *catalogView {
 	for s := range shared {
 		delete(cv.byShort, s)
 	}
+	weigh(cv.views)
 	return cv
 }
 
@@ -197,11 +189,6 @@ func (b builder) viewOf(m catalog.Model, rawOffers []catalog.Offer) *view {
 		est, r, files, _ := b.estimate(m, vw.offers[i].of, nil, nil)
 		vw.offers[i].est, vw.offers[i].at = est, atOf(r, "", defaults, files)
 	}
-	for _, place := range m.Traits.Recommend {
-		if vw.suggest == 0 || place < vw.suggest {
-			vw.suggest = place
-		}
-	}
 
 	c := agentapi.Card{ModelInfo: infoOf(m), Description: m.Description}
 	if d := m.Traits.Deprecated; d != nil {
@@ -218,7 +205,7 @@ func (b builder) viewOf(m catalog.Model, rawOffers []catalog.Offer) *view {
 	}
 	slices.Sort(c.Unmapped)
 	c.Unmapped = slices.Compact(c.Unmapped)
-	c.Pay, vw.plan, vw.freeOpen = b.pay(m, vw.offers, &c.Rules)
+	c.Pay = b.pay(vw.offers)
 	c.Example = example(m, c.Inputs)
 	if m.Kind == catalog.Speech {
 		c.Speaking = speakingOf(m)
@@ -227,6 +214,8 @@ func (b builder) viewOf(m catalog.Model, rawOffers []catalog.Offer) *view {
 		c.Rules = append(c.Rules, cloneRules(m)...)
 	}
 	c.CardVersion = versionOf(c)
+	c.Does = doesOf(m, vw.offers, c)
+	c.UpTo = reachOf(c)
 	vw.card = c
 	for _, r := range b.v.Roles {
 		if slices.ContainsFunc(c.Inputs, func(in agentapi.CardInput) bool { return in.Role == r.Name }) {
@@ -240,10 +229,10 @@ func (b builder) viewOf(m catalog.Model, rawOffers []catalog.Offer) *view {
 func infoOf(m catalog.Model) agentapi.ModelInfo {
 	info := agentapi.ModelInfo{
 		ID: m.ID, ShortID: catalog.ShortIDOf(m), Kind: string(m.Kind), Name: m.Name, Maker: m.Maker,
-		Note: noteOf(m.ID), Free: m.Free, Suggested: len(m.Traits.Recommend) > 0,
+		Note: noteOf(m.ID),
 	}
 	if f := m.Traits.Family; f != nil {
-		info.Outdated = f.OutdatedBy
+		info.Outdated, info.Family, info.Variant = f.OutdatedBy, f.Name, f.Label
 	}
 	if d := m.Traits.Deprecated; d != nil {
 		info.Deprecated, info.ShutsDown = true, d.ShutsDown
@@ -292,9 +281,12 @@ func (b builder) estimate(m catalog.Model, of catalog.Offer, fields map[string]a
 			all = append(all, f)
 		}
 	}
+	// Only a voice has a recording or a picture that stands for a field.
+	var voices []catalog.RunFile
 	if m.Kind == catalog.Speech {
-		fields = withRequired(b.v.Map(m, of), fields, all)
+		voices = all
 	}
+	fields = withRequired(b.v.Map(m, of), fields, voices)
 	r, err := resolveOffer(b.v, b.models, m, of, catalog.Run{Fields: fields, Files: all})
 	if err != nil {
 		return price.Estimate{Offer: of.ID, Kind: price.Unknown}, r, all, false
@@ -841,32 +833,10 @@ func (b builder) named(id string) string {
 	return id
 }
 
-// pay is the sources a card lists: the free allowance where the model has a
-// plan, and each provider of an offer, and the fields a free run may set.
-// Who is connected is the person's, filled in later.
-func (b builder) pay(m catalog.Model, offers []offerView, rules *[]string) ([]agentapi.PaySource, *free.Plan, []string) {
+// pay is the sources a card lists: each provider of an offer. Who is
+// connected is the person's, filled in later.
+func (b builder) pay(offers []offerView) []agentapi.PaySource {
 	out := []agentapi.PaySource{}
-	var plan *free.Plan
-	var openNames []string
-	for _, o := range offers {
-		p, ok := free.PlanOf(o.of.ID)
-		if !ok {
-			continue
-		}
-		plan = &p
-		locks := b.v.FieldsOf(m, o.of, p.Settings())
-		var open []string
-		for _, f := range o.om.Fields {
-			if f.Param != "" && p.Open(f.Param) {
-				delete(locks, f.Name)
-				open = append(open, flagOf(f.Name))
-				openNames = append(openNames, f.Name)
-			}
-		}
-		out = append(out, agentapi.PaySource{Source: agentapi.PayFree, Offer: o.of.ID, Locks: locks})
-		*rules = append(*rules, freeRules(p, open)...)
-		break
-	}
 	for _, o := range offers {
 		s := agentapi.PaySource{Source: o.source, Offer: o.of.ID}
 		if len(offers) > 1 {
@@ -880,27 +850,6 @@ func (b builder) pay(m catalog.Model, offers []offerView, rules *[]string) ([]ag
 			}
 		}
 		out = append(out, s)
-	}
-	return out, plan, openNames
-}
-
-// freeRules say what a free run takes.
-func freeRules(p free.Plan, open []string) []string {
-	var out []string
-	if len(open) > 0 {
-		out = append(out, fmt.Sprintf("With --pay free, a run sets only %s; the rest is as its locks say.", strings.Join(open, " and ")))
-	} else {
-		out = append(out, "With --pay free, a run sets no field; its locks say what it gets.")
-	}
-	switch {
-	case p.StartFrame():
-		out = append(out, "With --pay free, a run takes at most one picture, as --start.")
-	case p.MaxSourceSeconds > 0:
-		out = append(out, fmt.Sprintf("With --pay free, --source is at most %s s.", number(p.MaxSourceSeconds)))
-	case p.MaxInputs > 0:
-		out = append(out, fmt.Sprintf("With --pay free, a run takes at most %d pictures.", p.MaxInputs))
-	case p.Kind == catalog.Image:
-		out = append(out, "With --pay free, a run takes no picture.")
 	}
 	return out
 }
@@ -947,7 +896,7 @@ func versionOf(c agentapi.Card) string {
 	}
 	pay := make([]agentapi.PaySource, len(c.Pay))
 	for i, s := range c.Pay {
-		pay[i] = agentapi.PaySource{Source: s.Source, Offer: s.Offer, Locks: s.Locks, Only: s.Only}
+		pay[i] = agentapi.PaySource{Source: s.Source, Offer: s.Offer, Only: s.Only}
 	}
 	b, _ := json.Marshal(struct {
 		Kind     string
@@ -970,10 +919,6 @@ func (vw *view) cardFor(p payer, typical map[string]int) agentapi.Card {
 	c.Pay = slices.Clone(c.Pay)
 	for i := range c.Pay {
 		s := &c.Pay[i]
-		if s.Source == agentapi.PayFree {
-			s.Connected = p.signedIn
-			continue
-		}
 		if conn, ok := p.conns[s.Source]; ok {
 			s.Connected, s.Last4, s.Status = true, conn.Last4, string(conn.Status)
 		}
@@ -982,14 +927,8 @@ func (vw *view) cardFor(p payer, typical map[string]int) agentapi.Card {
 }
 
 // infoFor is the model's info as the person sees it.
-func (vw *view) infoFor(p payer, typical map[string]int, sets ...string) agentapi.ModelInfo {
+func (vw *view) infoFor(p payer, typical map[string]int) agentapi.ModelInfo {
 	info := vw.card.ModelInfo
-	freeSlot := vw.freeSlot(p)
-	if vw.plan != nil && !vw.freeTakes(sets) {
-		// The need sets a field the free allowance does not: priced, and
-		// filtered, as a key's.
-		info.Free, freeSlot = false, false
-	}
 	var payable []offerView
 	for _, o := range vw.offers {
 		if c, ok := p.conns[o.source]; ok && c.Status != keys.Invalid && c.Allows(vw.m.Kind) {
@@ -997,7 +936,7 @@ func (vw *view) infoFor(p payer, typical map[string]int, sets ...string) agentap
 		}
 	}
 	if p.signedIn {
-		can := freeSlot || len(payable) > 0
+		can := len(payable) > 0
 		info.Payable = &can
 	}
 	pool := payable
@@ -1010,13 +949,12 @@ func (vw *view) infoFor(p payer, typical map[string]int, sets ...string) agentap
 			best = &pool[i]
 		}
 	}
-	switch {
-	case freeSlot:
-		info.Price = &agentapi.Estimate{Kind: agentapi.EstimateExact, Label: "free"}
-	case best != nil:
+	if best != nil {
 		e := estimateOf(best.est)
 		e.At = best.at
 		info.Price = &e
+		info.PriceFor = priceFor(vw.card, best.at)
+		info.USDPerSecond = perSecond(vw.card, best.est, best.at)
 	}
 	if best != nil {
 		info.TypicalSeconds = typical[best.of.ID]
@@ -1027,36 +965,6 @@ func (vw *view) infoFor(p payer, typical map[string]int, sets ...string) agentap
 		}
 	}
 	return info
-}
-
-// freeTakes reports whether a free run can set every one of names that is
-// a field of the card; roles and fields the model lacks are not its to say.
-func (vw *view) freeTakes(names []string) bool {
-	for _, n := range names {
-		if slices.ContainsFunc(vw.card.Fields, func(f agentapi.CardField) bool { return f.Name == n }) && !slices.Contains(vw.freeOpen, n) {
-			return false
-		}
-	}
-	return true
-}
-
-// freeSlot reports whether the person can run the model on the free
-// allowance now: a plan that takes no slot, or a slot of its kind left.
-func (vw *view) freeSlot(p payer) bool {
-	if vw.plan == nil || !p.signedIn {
-		return false
-	}
-	if vw.plan.Unmetered {
-		return true
-	}
-	if p.usage == nil {
-		return false
-	}
-	meter := p.usage.Images
-	if vw.plan.Kind == catalog.Video {
-		meter = p.usage.Videos
-	}
-	return meter.Left() > 0
 }
 
 // cheaper orders estimates by the most a run can cost, an unknown last.

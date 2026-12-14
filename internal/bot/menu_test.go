@@ -16,7 +16,6 @@ import (
 
 	"github.com/asterfield-dev/tg"
 
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/keys"
 )
@@ -49,9 +48,8 @@ func everyPanel(v view) []drawn {
 	if v.sc == scopePrivate {
 		// The direct chat's home with everything it can say about the person.
 		v.account = account{
-			appURL:   "https://framy.example",
-			usage:    free.Usage{Images: free.Meter{Used: 5, Limit: 5}, Videos: free.Meter{Limit: 1}},
-			hasUsage: true, hasConnections: true, currency: "UAH",
+			appURL:         "https://framy.example",
+			hasConnections: true, currency: "UAH",
 			connections: []keys.Connection{{Provider: "openrouter", Status: keys.NoCredits}, {Provider: "openai", Status: keys.Valid}},
 		}
 		text, m = v.home(false, "")
@@ -729,7 +727,7 @@ func TestHelpSaysEveryWayInWithTheBotsOwnName(t *testing.T) {
 	}
 	pressed := client.last().text
 	for _, got := range []string{typed, pressed} {
-		for _, want := range []string{"direct chat", "<code>/img</code>", "<code>/edit</code>", "send @framytest_bot", "Typing @framytest_bot", "one video"} {
+		for _, want := range []string{"direct chat", "<code>/img</code>", "<code>/edit</code>", "send @framytest_bot", "Typing @framytest_bot", "your own key"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("help has no %q: %s", want, got)
 			}

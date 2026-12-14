@@ -114,7 +114,7 @@ func (a *API) startRun(w http.ResponseWriter, r *http.Request) {
 	// The guard holds for the price the jobs are queued with, which the
 	// site's job path works out apart from the quote: a sync of the catalog
 	// between the two moves one and not the other.
-	if !pl.cd.free {
+	{
 		parts := make([]price.Estimate, len(prepared))
 		for i, pr := range prepared {
 			parts[i] = pr.Estimate()
@@ -183,9 +183,6 @@ func unseenPlan(plan agentapi.Plan, shown *agentapi.Shown) *refusal {
 		e.body.Plan = &plan
 		return e
 	}
-	if plan.Payer.Source == agentapi.PayFree {
-		return nil
-	}
 	if shown == nil && plan.Estimate.Kind == agentapi.EstimateUnknown {
 		// No price to show, but the payer still is: a run on a key goes
 		// only once the agent was shown who pays.
@@ -219,10 +216,7 @@ func dearer(e agentapi.Estimate, shown float64) bool {
 }
 
 func payerWords(p agentapi.Payer) string {
-	switch {
-	case p.Source == agentapi.PayFree:
-		return "the free allowance"
-	case p.Last4 != "":
+	if p.Last4 != "" {
 		return sourceName(p.Source) + ", key …" + p.Last4
 	}
 	return sourceName(p.Source)

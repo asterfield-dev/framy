@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -79,7 +80,7 @@ func TestTheTableKeepsASamplePerModelAndVoice(t *testing.T) {
 		t.Errorf("fetched_at %v, want %v", got.FetchedAt, want.FetchedAt)
 	}
 	got.FetchedAt = want.FetchedAt
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 	// A model's samples, by voice, and no other model's.
@@ -153,7 +154,8 @@ func TestDeletingARowTakesThatVoiceAndNoOther(t *testing.T) {
 	}
 }
 
-// Migrations 045 and 046: the group, the name and the description are kept
+// Migrations 045, 046 and 057: the group, the name, the description and the
+// facts are kept
 // where a source says them and are NULL otherwise, a row written as the
 // release before them writes it is read as one with none, and the table
 // refuses a group it does not know.
@@ -162,11 +164,12 @@ func TestTheTableKeepsWhoseAVoiceIs(t *testing.T) {
 	ctx := context.Background()
 	smp := sampleOf("fish-audio/s2.1-pro", "a")
 	smp.Group, smp.Name, smp.Description = Community, "Somebody さとる", "A voice."
+	smp.Facts = Facts{Language: "ja", Gender: "female", Age: "young", Tones: []string{"calm"}, Uses: []string{"narration"}, Popularity: 3}
 	if err := s.Save(ctx, smp); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.Get(ctx, smp.Model, "a")
-	if err != nil || got.Info() != smp.Info() {
+	if err != nil || !got.Info().equal(smp.Info()) {
 		t.Fatalf("%+v %v", got, err)
 	}
 	// Saving again moves the voice between the groups and drops what is gone.
@@ -174,7 +177,7 @@ func TestTheTableKeepsWhoseAVoiceIs(t *testing.T) {
 	if err := s.Save(ctx, smp); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ = s.Get(ctx, smp.Model, "a"); got.Info() != smp.Info() {
+	if got, _ = s.Get(ctx, smp.Model, "a"); !got.Info().equal(smp.Info()) {
 		t.Errorf("%+v", got)
 	}
 	nulls := func(voice string) (n int) {
@@ -195,7 +198,7 @@ func TestTheTableKeepsWhoseAVoiceIs(t *testing.T) {
 		VALUES ($1, 'old', 'synced', '', 'voice/x.mp3', 'audio/mpeg', 1, $2, now())`, smp.Model, hexSum(mp3)); err != nil {
 		t.Fatal(err)
 	}
-	if got, err = s.Get(ctx, smp.Model, "old"); err != nil || got.Info() != (Info{}) {
+	if got, err = s.Get(ctx, smp.Model, "old"); err != nil || !got.Info().equal(Info{}) {
 		t.Errorf("%+v %v", got, err)
 	}
 	for name, mutate := range map[string]func(*Sample){

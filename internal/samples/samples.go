@@ -13,8 +13,10 @@ package samples
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
+	"reflect"
 	"strings"
 	"time"
 
@@ -56,7 +58,12 @@ type Info struct {
 	// gives them: cleaned of control characters and bounded (MaxName,
 	// MaxDescription).
 	Name, Description string
+	// Facts are what its tags say the voice is like.
+	Facts Facts
 }
+
+// equal reports whether two sources say the same of a voice.
+func (i Info) equal(o Info) bool { return reflect.DeepEqual(i, o) }
 
 // MaxName and MaxDescription are the longest name and description kept, in
 // characters; migration 045 checks the same.
@@ -91,10 +98,13 @@ type Sample struct {
 	// nothing of them (stored as NULL).
 	Group             Group
 	Name, Description string
+	Facts             Facts
 }
 
-// Info is the sample's group, name and description.
-func (s Sample) Info() Info { return Info{Group: s.Group, Name: s.Name, Description: s.Description} }
+// Info is what its source said of the voice.
+func (s Sample) Info() Info {
+	return Info{Group: s.Group, Name: s.Name, Description: s.Description, Facts: s.Facts}
+}
 
 // Records is what the sync, the handler and the synthesis read and write of
 // the table: *Store.
@@ -108,7 +118,7 @@ type Records interface {
 	Delete(ctx context.Context, model, voice string) error
 }
 
-// Store is the table voice_sample (migrations 044 and 045).
+// Store is the table voice_sample (migrations 044, 045 and 057).
 type Store struct{ pool *pgxpool.Pool }
 
 // NewStore reads and writes the table through pool, whose search_path is
@@ -116,15 +126,19 @@ type Store struct{ pool *pgxpool.Pool }
 func NewStore(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
 
 const columns = `model, voice, origin, source_url, r2_key, content_type, size_bytes, checksum, fetched_at,
-	COALESCE(voice_group, ''), COALESCE(display_name, ''), COALESCE(description, '')`
+	COALESCE(voice_group, ''), COALESCE(display_name, ''), COALESCE(description, ''), facts`
 
 func scan(row pgx.Row) (Sample, error) {
 	var s Sample
 	var origin, group string
+	var facts []byte
 	err := row.Scan(&s.Model, &s.Voice, &origin, &s.SourceURL, &s.Key, &s.ContentType, &s.Size, &s.Checksum, &s.FetchedAt,
-		&group, &s.Name, &s.Description)
+		&group, &s.Name, &s.Description, &facts)
 	s.Origin = Origin(origin)
 	s.Group = Group(group)
+	if err == nil && facts != nil {
+		err = json.Unmarshal(facts, &s.Facts)
+	}
 	return s, err
 }
 
@@ -158,18 +172,25 @@ func (s *Store) Get(ctx context.Context, model, voice string) (Sample, error) {
 // Save writes the sample, replacing the one of the same voice: a public file
 // found later replaces a synthesized one, and a changed file its old copy.
 func (s *Store) Save(ctx context.Context, smp Sample) error {
+	var facts []byte
+	if !smp.Facts.Empty() {
+		var err error
+		if facts, err = json.Marshal(smp.Facts); err != nil {
+			return err
+		}
+	}
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO voice_sample (model, voice, origin, source_url, r2_key, content_type, size_bytes, checksum, fetched_at,
-			voice_group, display_name, description)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), NULLIF($11, ''), NULLIF($12, ''))
+			voice_group, display_name, description, facts)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), NULLIF($11, ''), NULLIF($12, ''), $13)
 		ON CONFLICT (model, voice) DO UPDATE SET
 			origin = EXCLUDED.origin, source_url = EXCLUDED.source_url, r2_key = EXCLUDED.r2_key,
 			content_type = EXCLUDED.content_type, size_bytes = EXCLUDED.size_bytes,
 			checksum = EXCLUDED.checksum, fetched_at = EXCLUDED.fetched_at,
 			voice_group = EXCLUDED.voice_group, display_name = EXCLUDED.display_name,
-			description = EXCLUDED.description`,
+			description = EXCLUDED.description, facts = EXCLUDED.facts`,
 		smp.Model, smp.Voice, string(smp.Origin), smp.SourceURL, smp.Key, smp.ContentType, smp.Size, smp.Checksum, smp.FetchedAt,
-		string(smp.Group), smp.Name, smp.Description)
+		string(smp.Group), smp.Name, smp.Description, facts)
 	return err
 }
 

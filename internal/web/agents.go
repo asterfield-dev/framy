@@ -41,13 +41,13 @@ var agentNeeds = []need{
 var agentCommands = []command{
 	{"framy login", "Sign in through the browser: it prints a link that the person confirms"},
 	{"framy logout", "Sign out"},
-	{"framy status", "Who is signed in, what is left of the free allowance and when it frees, the connected keys with their spending"},
+	{"framy status", "Who is signed in, and the connected keys with their spending"},
 	{"framy fields", "The vocabulary of fields, with meanings"},
 	{"framy models", "The model list, with filters"},
 	{"framy model <id>", "A model's card"},
-	{"framy pick", "Models that fit a need, best first, with why"},
+	{"framy pick", "A few models that fit a need, from the cheapest to the dearest, with why; none is put forward"},
 	{"framy quote", "A plan and its price without running; `--models a,b,c` prices the same run on several"},
-	{"framy image", "Make an image, or edit one with `--ref`: the prompt, `--model`, the inputs, the fields, `--pay`, `--count`, `--dry-run`, `--no-wait`, `--out`"},
+	{"framy image", "Make an image, or edit one with `--ref`: the prompt, `--model`, the inputs, the fields, `--pay`, `--count`, `--max-usd`, `--prompts` for several at once, `--dry-run`, `--no-wait`, `--out`"},
 	{"framy video", "Make a video with the same flags; `--source` edits a video and `--continue` goes on from one"},
 	{"framy speech", "Read a text aloud with a voice model: the text, `--model`, `--voice` or `--clone <file>` with `--voice-consent`, `--language`, `--speed`, `--dry-run`, `--out`"},
 	{"framy voices <model>", "A voice model's voices; `--sample <voice>` saves a recording of one, free"},
@@ -58,6 +58,7 @@ var agentCommands = []command{
 	{"framy again", "Repeat a run"},
 	{"framy vary", "Repeat a run with new seeds"},
 	{"framy sheet", "A contact sheet on demand"},
+	{"framy depth", "A depth map read into meters and grey maps, free"},
 	{"framy open <run>", "Open the run's page on the site, and print its link"},
 	{"framy skill install", "Install or update the skill that teaches the agent to use framy"},
 	{"framy update", "Replace the binary and the skill with the server's version"},
@@ -68,7 +69,7 @@ var agentCommands = []command{
 
 // agentSteps is the pipeline an agent follows, in the words of the skill.
 var agentSteps = []string{
-	"`framy status`: who is signed in, what is left of the free allowance, which keys are connected.",
+	"`framy status`: who is signed in and which keys are connected.",
 	"`framy pick` or `framy models`: the models that fit the job.",
 	"`framy model <id>`: the model's card, with every input, field, value, default and price. A run on a model whose card was not shown is refused until it is.",
 	"`--dry-run`: the plan, its price and who pays, without running.",
@@ -119,7 +120,7 @@ func (a *App) agentsPage(site string) ([]byte, error) {
 func llmsText(site string) string {
 	var b strings.Builder
 	b.WriteString("# framy\n\n")
-	b.WriteString("> framy makes images, videos and speech with AI models from the command line, for AI agents: it knows every model's inputs, fields and price before a run, the free allowance and the person's own keys.\n\n")
+	b.WriteString("> framy makes images, videos and speech with AI models from the command line, for AI agents: it knows every model's inputs, fields and price before a run, and runs each on the person's own key.\n\n")
 	fmt.Fprintf(&b, "An agent runs the `framy` CLI. The person signs in once, by confirming in their browser the link that `framy login` prints. The site, %s, is where they sign in, connect their keys and see every run.\n\n", site)
 	b.WriteString("## Install\n\n")
 	fmt.Fprintf(&b, "- macOS and Linux: `%s`\n", agentapi.InstallShCommand(site))

@@ -317,7 +317,6 @@ func TestADraftTakesNewWords(t *testing.T) {
 	n := job(alice, imageOffer)
 	n.DedupeKey = TelegramUpdate(45)
 	n.Settings = map[string]any{"quality": "high"}
-	n.Free = true
 	n.Estimate = &price.Estimate{Kind: price.About, USD: 0.1}
 	id, _, err := q.Draft(ctx, n)
 	if err != nil {
@@ -327,7 +326,7 @@ func TestADraftTakesNewWords(t *testing.T) {
 		t.Fatal(err)
 	}
 	j := get(t, q, id)
-	if j.Prompt != "a fox in the rain" || j.OfferID != imageOffer.ID || j.Settings["quality"] != "high" || !j.Free || j.Status != Draft {
+	if j.Prompt != "a fox in the rain" || j.OfferID != imageOffer.ID || j.Settings["quality"] != "high" || j.Status != Draft {
 		t.Fatalf("reprompted = %+v", j)
 	}
 	if usd := scalar[float64](t, pool, `SELECT estimate_usd::float8 FROM framy.job WHERE id=$1`, id); usd != 0.3 {

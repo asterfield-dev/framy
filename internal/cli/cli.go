@@ -201,6 +201,10 @@ type Exec struct {
 	// could start it twice.
 	keyLost string
 	vocab   *agentapi.Fields
+	// asked are the runs already read for an input named as a result, and
+	// upped the files already uploaded, by absolute path.
+	asked map[int64]agentapi.Run
+	upped map[string]int64
 	// stdinPrompt is the prompt read from stdin (--prompt-file -), which a
 	// hint gives back inline: the hint's command has no stdin to read.
 	stdinPrompt *string
@@ -343,7 +347,7 @@ func (x *Exec) finish(data any, err error) int {
 }
 
 // parseArgs parses flags wherever they are among the arguments, as an
-// agent tends to put them last: "framy config set pay free --json". After
+// agent tends to put them last: "framy config set pay openai --json". After
 // "--" everything is an argument.
 func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
 	var pos []string

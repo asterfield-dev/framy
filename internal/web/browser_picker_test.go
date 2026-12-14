@@ -54,11 +54,30 @@ const chooseFam = async (name) => {
 const toVideo = async () => { document.querySelectorAll("#kind > button")[1].click(); await wait(800); };
 `
 
-// closeVeo has Google close Veo 3.1, with Gemini Omni 1.2 in its place, for
-// the checks of a model its maker is closing: in the catalog of 1 December
-// 2026 only older variants are (GPT Image 2, Nano Banana 2), which the
-// picker folds away.
+// veoOwnRow puts Veo 3.1 back in a row of its own, as before Gemini Omni
+// 1.2 Flash outdated it (10 December 2026), for the checks that need a
+// model the picker shows with lengths of its own: 8 s from references, and
+// fewer from frames.
+func veoOwnRow(cat map[string]any) {
+	labels := map[string]string{"Veo 3.1": "3.1", "Veo 3.1 Fast": "3.1 Fast", "Veo 3.1 Lite": "3.1 Lite"}
+	for _, m := range cat["models"].([]any) {
+		if m := m.(map[string]any); strings.HasPrefix(m["id"].(string), "google/veo-3.1") {
+			f := m["family"].(map[string]any)
+			f["id"], f["name"], f["gen"], f["label"] = "veo", "Veo", "3.1", labels[f["label"].(string)]
+			delete(f, "outdated_by")
+			if m["id"] == "google/veo-3.1" {
+				f["default"] = true
+			}
+		}
+	}
+}
+
+// closeVeo has Google close Veo 3.1, in a row of its own, with Gemini Omni
+// 1.2 in its place, for the checks of a model its maker is closing: in the
+// catalog of 1 December 2026 only older variants are (GPT Image 2, Nano
+// Banana 2), which the picker folds away.
 func closeVeo(cat map[string]any) {
+	veoOwnRow(cat)
 	for _, m := range cat["models"].([]any) {
 		if m := m.(map[string]any); strings.HasPrefix(m["id"].(string), "google/veo-3.1") {
 			m["deprecated"], m["successor"] = true, "google/gemini-omni-1.2-flash"
@@ -182,8 +201,8 @@ func logoURL(t *testing.T, mark string) string {
 }
 
 // TestBrowserPickerMarks checks the marks of the picker: a model has the one
-// the overlay's `mark` gives it, and a maker's group is headed by the maker's
-// own mark, never by the mark of one of its models, here Hugging Face's.
+// the overlay's `mark` gives it, and a maker's name beside its models has none:
+// most often it would be the same mark twice.
 func TestBrowserPickerMarks(t *testing.T) {
 	ts := fakeAPI(t)
 	// Every model is given the Hugging Face mark, as an open-weight model
@@ -192,13 +211,10 @@ func TestBrowserPickerMarks(t *testing.T) {
 	got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
 	await openPicker();
 	const mark = (el) => el?.querySelector(".lg > i")?.style.getPropertyValue("--m") || "";
-	const head = (mk) => mark(document.querySelector('#pkrows .ghead[data-k="g-m-' + mk + '"]'));
-	const row = (name) => mark(famRow(name));
-	return { meta: head("Meta"), bfl: head("Black Forest Labs"), minimax: head("MiniMax"), flux: row("FLUX") };`)
-	for key, mark := range map[string]string{"meta": "meta", "bfl": "bfl", "minimax": "minimax", "flux": "huggingface"} {
-		if got[key] != logoURL(t, mark) {
-			t.Errorf("%s shows another mark than %s", key, mark)
-		}
+	const heads = [...document.querySelectorAll("#pkrows .ghead.side")];
+	return { heads: heads.length, marks: heads.filter((x) => x.querySelector(".lg, .ic")).length, flux: mark(famRow("FLUX")) };`)
+	if got["heads"].(float64) < 5 || got["marks"] != float64(0) || got["flux"] != logoURL(t, "huggingface") {
+		t.Errorf("%v of %v makers have a mark, want none; FLUX shows %v, want Hugging Face's", got["marks"], got["heads"], got["flux"])
 	}
 	noErrors(t, ctx)
 
@@ -208,9 +224,9 @@ func TestBrowserPickerMarks(t *testing.T) {
 	await openPicker();
 	const mark = (el) => el?.querySelector(".lg > i")?.style.getPropertyValue("--m") || "";
 	const muse = [...document.querySelectorAll("#pkrows .frow")].find((r) => /muse/i.test(r.querySelector(".nm").textContent));
-	return { muse: mark(muse), meta: mark(document.querySelector('#pkrows .ghead[data-k="g-m-Meta"]')) };`)
-	if got["muse"] != logoURL(t, "muse") || got["meta"] != logoURL(t, "meta") {
-		t.Errorf("Muse Image shows %v and its group %v, want Muse's mark and Meta's", got["muse"], got["meta"])
+	return { muse: mark(muse) };`)
+	if got["muse"] != logoURL(t, "muse") {
+		t.Errorf("Muse Image shows %v, want Muse's mark", got["muse"])
 	}
 	noErrors(t, ctx)
 }
@@ -261,12 +277,14 @@ func TestBrowserPickerKeyboard(t *testing.T) {
 	got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
 	await wait(700);
 	const at = document.activeElement.id;
-	const row = famRow("FLUX"), hit = row.querySelector(".fhit");
+	const row = famRow("GPT Image"), hit = row.querySelector(".fhit");
 	hit.focus();
 	await wait(100);
 	const card = document.querySelector("#pkd h4")?.textContent || "";
 	for (let i = 0; i < 40 && row.querySelector(".q.wait"); i++) await wait(100);
-	const said = (el) => (el.getAttribute("aria-describedby") || "").split(" ").filter(Boolean).map((id) => document.getElementById(id)?.textContent.trim() || "?" + id).join(" | ");
+	// A badge is read by its label.
+	const words = (el) => { const caps = [...(el?.querySelectorAll(".cap") || [])]; return caps.length ? caps.map((c) => c.getAttribute("aria-label")).join(", ") : el?.textContent.trim(); };
+	const said = (el) => (el.getAttribute("aria-describedby") || "").split(" ").filter(Boolean).map((id) => words(document.getElementById(id)) || "?" + id).join(" | ");
 	const pill = [...row.querySelectorAll(".pill")].find((p) => p.getAttribute("aria-pressed") !== "true" && p.textContent.trim() !== "3");
 	pill.focus();
 	await wait(100);
@@ -275,16 +293,16 @@ func TestBrowserPickerKeyboard(t *testing.T) {
 	if got["at"] != "pksearch" {
 		t.Errorf("the picker opens with the focus on %q, want the search", got["at"])
 	}
-	if got["card"] != "FLUX" {
-		t.Errorf("with the focus on FLUX's row the card shows %q", got["card"])
+	if got["card"] != "GPT Image" {
+		t.Errorf("with the focus on GPT Image's row the card shows %q", got["card"])
 	}
-	if s, _ := got["hit"].(string); !regexp.MustCompile(`·.*\|.*\$\d`).MatchString(s) {
-		t.Errorf("FLUX's row is described as %q, want its facts and its price", s)
+	if s, _ := got["hit"].(string); !regexp.MustCompile(`photos, .*\|.*\$\d`).MatchString(s) {
+		t.Errorf("GPT Image's row is described as %q, want its facts and its price", s)
 	}
-	if got["pillName"] != "FLUX "+got["pill"].(string) {
+	if got["pillName"] != "GPT Image "+got["pill"].(string) {
 		t.Errorf("the variant %q is named %q, want its whole name", got["pill"], got["pillName"])
 	}
-	if s, _ := got["pillSaid"].(string); !regexp.MustCompile(`\$\d|^Free$`).MatchString(s) {
+	if s, _ := got["pillSaid"].(string); !regexp.MustCompile(`\$\d`).MatchString(s) {
 		t.Errorf("the variant %q is described as %q, want its price", got["pill"], s)
 	}
 	if got["chosen"] != got["pill"] {
@@ -308,7 +326,7 @@ func TestBrowserPickerKeyboard(t *testing.T) {
 	if old["none"] == true {
 		t.Fatal("no outdated variant in the list by price")
 	}
-	if s, _ := old["said"].(string); !strings.HasPrefix(s, old["title"].(string)+" | ") || !regexp.MustCompile(`\$\d|Free$`).MatchString(s) {
+	if s, _ := old["said"].(string); !strings.HasPrefix(s, old["title"].(string)+" | ") || !regexp.MustCompile(`\$\d`).MatchString(s) {
 		t.Errorf("an outdated variant is described as %q, want %q and its price", s, old["title"])
 	}
 	js[bool](t, ctx, pageHelpers+pickerHelpers+`famRow("FLUX").querySelector(".fhit").focus(); return true;`)
@@ -378,16 +396,16 @@ func TestBrowserPickerPhoneRows(t *testing.T) {
 			got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
 			await openPicker();
 			for (let i = 0; i < 40 && document.querySelector("#pkrows .q.wait"); i++) await wait(100);
-			const cut = [...document.querySelectorAll("#pkrows .fsub, #pkrows .fact, #pkrows .rcard .why")].filter(vis)
+			const cut = [...document.querySelectorAll("#pkrows .fsub, #pkrows .cap, #pkrows .caps, #pkrows .rcard .why")].filter(vis)
 			  .filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent);
 			const type = (sel) => { const s = getComputedStyle(document.querySelector(sel)); return [s.fontFamily, s.fontSize, s.fontWeight].join(" "); };
-			return { cut, rec: [type("#pkrows .rcard .nm"), type("#pkrows .rcard .why"), type("#pkrows .rcard .pr")],
-			  fam: [type("#pkrows .frow .nm"), type("#pkrows .frow .fsub"), type("#pkrows .frow .fprice b")] };`)
+			return { cut, rec: [type("#pkrows .rcard .nm"), type("#pkrows .rcard .cap"), type("#pkrows .rcard .fprice b")],
+			  fam: [type("#pkrows .frow .nm"), type("#pkrows .frow .cap"), type("#pkrows .frow .fprice b")] };`)
 			if cut, _ := got["cut"].([]any); len(cut) > 0 {
 				t.Errorf("cut short on a phone: %v", cut)
 			}
 			rec, fam := got["rec"].([]any), got["fam"].([]any)
-			for i, what := range []string{"name", "facts", "price"} {
+			for i, what := range []string{"name", "badges", "price"} {
 				if rec[i] != fam[i] {
 					t.Errorf("a suggestion's %s is set in %v, a family's in %v", what, rec[i], fam[i])
 				}
@@ -395,20 +413,212 @@ func TestBrowserPickerPhoneRows(t *testing.T) {
 			noErrors(t, ctx)
 		})
 	}
-	// The picker's facts are words alone; the composer's are each an icon
-	// and its words, and keep their own look: the icon beside the words,
-	// with a gap.
+	// The composer's card has the same badges, on the line of the name.
 	t.Run("composer", func(t *testing.T) {
 		ctx := browser(t, ts.URL, 1440, 900, false)
 		got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
 		await chooseFam("FLUX");
-		const f = document.querySelector("#how .facts .fact"), ic = f.querySelector(".ic").getBoundingClientRect(), r = document.createRange();
-		r.selectNodeContents(f.lastChild);
-		const w = r.getBoundingClientRect();
-		return { gap: w.left - ic.right, middle: Math.abs((w.top + w.bottom) / 2 - (ic.top + ic.bottom) / 2) };`)
-		if got["gap"].(float64) < 5 || got["middle"].(float64) > 2 {
-			t.Errorf("a fact in the composer is %v, want its icon 6 px before its words and level with them", got)
+		const name = document.querySelector("#how .mname").getBoundingClientRect(), caps = [...document.querySelectorAll("#how .mhead .cap")].map((b) => b.getBoundingClientRect());
+		return { n: caps.length, lines: new Set(caps.map((r) => Math.round(r.top))).size, beside: caps[0].left >= name.right && caps[0].top < name.bottom, head: document.querySelector("#how .mhead").offsetHeight };`)
+		if got["n"].(float64) < 2 || got["lines"] != float64(1) || got["beside"] != true || got["head"].(float64) > 52 {
+			t.Errorf("the composer's badges = %v, want one line of them beside the model's name", got)
 		}
 		noErrors(t, ctx)
 	})
+}
+
+// TestBrowserAbilities checks what the site says a model takes and gives: it
+// is of the provider in "Pay with", an icon or a word to a badge in the list,
+// with its whole words under the mouse, and in words in the composer's card.
+func TestBrowserAbilities(t *testing.T) {
+	ts := fakeAPI(t)
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
+	const caps = (r) => [...r.querySelectorAll(".caps > span")].map((g) => [...g.children].map((b) => b.textContent.replace("\u200e", "") || b.dataset.tip).join(",")).join(" > ");
+	const row = (name) => [...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === name);
+	const card = () => [...document.querySelectorAll("#how .mhead .caps > span")].map((g) => [...g.children].map((b) => b.getAttribute("aria-label")).join(", ")).join(" > ");
+	const pay = async (p) => { document.querySelector('#bar [data-seg="pay"] [data-v="' + p + '"]').click(); await wait(700); };
+	const open = async () => { document.querySelector("#how .mhead").click(); await wait(1200); };
+	const out = {};
+	await open();
+	// Pressing a badge is pressing its row.
+	const nano = row("Nano Banana"), tip = nano.querySelector(".cap"), last = [...nano.querySelectorAll(".cap")].at(-1);
+	out.both = [...document.querySelectorAll("#pkrows .cap")].filter((b) => b.querySelector(".ic") && b.textContent).length;
+	out.unsaid = [...document.querySelectorAll("#pkrows .cap")].filter((b) => !b.dataset.tip || b.getAttribute("aria-label") !== b.dataset.tip).length;
+	out.said = !!document.getElementById(nano.querySelector(".fhit").getAttribute("aria-describedby").split(" ").find((x) => x.endsWith("-caps")));
+	last.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); await sleep(400);
+	out.tip = document.querySelector(".tip:not([hidden])")?.textContent ?? "";
+	tip.click(); await wait(1200);
+	out.picked = document.querySelector("#how .mname").textContent;
+	await pay("gemini"); out.gemini = card();
+	await open(); out.geminiRow = caps(row("Nano Banana")); document.querySelector("#picker [data-close]").click(); await wait(700);
+	await pay("openrouter"); out.openrouter = card();
+	await open(); out.openrouterRow = caps(row("Nano Banana"));
+	return out;`)
+	want := map[string]any{
+		"both": float64(0), "unsaid": float64(0), "said": true, "picked": "Nano Banana 3",
+		"gemini":        "Up to 14 photos, A clip > Up to 8K, Transparent background",
+		"openrouter":    "Up to 14 photos > Up to 4K",
+		"openrouterRow": "Up to 14 photos > 4K,+5",
+		"geminiRow":     "Up to 14 photos,A clip > 8K,Transparent background,+6",
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %v, want %v", k, got[k], v)
+		}
+	}
+	if tip, _ := got["tip"].(string); !strings.Contains(tip, "Upscale") {
+		t.Errorf("the hint over the last badge says %q, want the model's tools", tip)
+	}
+	noErrors(t, ctx)
+}
+
+// Recraft's card is a row of versions with its ways to draw under it: a switch
+// stays on from one version to the next, and one that cannot go says why.
+func TestBrowserRecraftCard(t *testing.T) {
+	ts := fakeAPI(t)
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
+	const out = {}, say = (b, sel) => b.querySelector(sel)?.textContent ?? "";
+	const name = () => document.querySelector("#how .mname").textContent;
+	const ver = (x) => [...document.querySelectorAll('#how [data-seg="var"] > button')].find((b) => b.querySelector("bdi").textContent === x);
+	const sw = (k) => document.querySelector('#how [data-k="sw-' + k + '"]');
+	const press = async (b) => { b.click(); await wait(900); };
+	const state = () => [...document.querySelectorAll("#how .swrow")].map((b) => say(b, "b") + " " + (b.getAttribute("aria-checked") === "true" ? "on" : b.disabled ? "off: " + say(b, "small") : "ready")).join("; ");
+	document.querySelector("#how .mhead").click(); await wait(1200);
+	const rows = [...document.querySelectorAll("#pkrows .frow")], row = (n) => rows.find((r) => r.querySelector(".nm").textContent === n);
+	out.rows = rows.map((r) => r.querySelector(".nm").textContent).filter((n) => /Recraft/.test(n)).join(", ");
+	await press(row("Recraft").querySelector(".fhit"));
+	out.versions = [...document.querySelectorAll('#how [data-seg="var"] > button bdi')].map((b) => b.textContent).join(", ");
+	out.start = name() + " | " + state();
+	await press(sw("vector")); out.svg = name() + " | " + state();
+	out.flash = ver("V4.1 Flash V2").disabled + " " + say(ver("V4.1 Flash V2"), "small");
+	await press(ver("V4.1 Pro")); out.pro = name() + " | " + state();
+	await press(sw("vector")); out.off = name();
+	await press(sw("utility")); out.utility = name() + " | " + state();
+	await press(sw("utility"));
+	// A style is drawn as SVG too: both switches on, from version to version.
+	await press(sw("styles")); out.styles = name() + " | " + state();
+	await press(sw("vector")); out.both = name() + " | " + state();
+	await press(ver("V4.1")); out.bothStd = name();
+	await press(sw("styles")); out.svgLeft = name();
+	await press(sw("vector")); await press(ver("V4.1 Flash V2")); out.onFlash = name() + " | " + state();
+	return out;`)
+	for k, v := range map[string]string{
+		"rows":     "Recraft, Recraft Remove Background, Recraft Vectorize Pro",
+		"versions": "V4.1 Pro, V4.1, V4.1 Flash V2",
+		"start":    "Recraft V4.1 | SVG ready; Utility ready; Style from photos ready",
+		"svg":      "Recraft V4.1 Vector | SVG on; Utility off: Not together with SVG; Style from photos ready",
+		"flash":    "true No SVG",
+		"pro":      "Recraft V4.1 Pro Vector | SVG on; Utility off: Not together with SVG; Style from photos ready",
+		"off":      "Recraft V4.1 Pro",
+		"utility":  "Recraft V4.1 Utility Pro | SVG off: Not together with Utility; Utility on; Style from photos off: Not together with Utility",
+		"onFlash":  "Recraft V4.1 Flash V2 | SVG off: SVG only in V4.1 Pro and V4.1; Utility off: Utility only in V4.1 Pro and V4.1; Style from photos off: Style from photos only in V4.1 Pro and V4.1",
+		"styles":   "Recraft V4 Styles Pro | SVG ready; Utility off: Not together with Style from photos; Style from photos on",
+		"both":     "Recraft V4 Styles Pro Vector | SVG on; Utility off: Not together with SVG; Style from photos on",
+		"bothStd":  "Recraft V4 Styles Vector",
+		"svgLeft":  "Recraft V4.1 Vector",
+	} {
+		if got[k] != v {
+			t.Errorf("%s = %v, want %s", k, got[k], v)
+		}
+	}
+	noErrors(t, ctx)
+}
+
+// The payment stands under the price: the providers by their marks, the chosen
+// one by name, what another would cost in its hint. The settings' switches
+// come after everything else.
+func TestBrowserPayUnderThePrice(t *testing.T) {
+	ts := fakeAPI(t)
+	for _, w := range []int64{320, 1440} {
+		ctx := browser(t, ts.URL, w, 900, w < 800)
+		got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
+		await document.fonts.ready; await wait(900);
+		const row = () => document.querySelector('#pay [data-seg="pay"]'), opts = () => [...row().querySelectorAll(":scope > button")], on = () => row().querySelector('[aria-checked="true"]');
+		const shown = (b) => [...b.querySelectorAll(":scope > span:not(.sr)")].map((x) => x.textContent).join("");
+		const off = () => Math.round(Math.abs(row().querySelector(":scope > .ind").getBoundingClientRect().width - on().getBoundingClientRect().width));
+		const out = { n: opts().length, names: opts().map(shown).join("|"), block: off(), page: document.documentElement.scrollWidth - innerWidth };
+		const at = (q) => document.querySelector(q).getBoundingClientRect();
+		out.foot = innerWidth < 960 ? 0 : Math.abs(at("#go").bottom - at("#pay").bottom);
+		const other = opts().find((b) => b !== on());
+		other.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+		out.tip = other.dataset.tip;
+		other.click(); await wait(900);
+		out.then = opts().map(shown).join("|"); out.block2 = off();
+		return out;`)
+		names, _ := got["names"].(string)
+		if got["n"].(float64) < 2 || len(strings.Trim(names, "|")) == 0 || got["then"] == names || got["block"].(float64) > 1 || got["block2"].(float64) > 1 || got["foot"].(float64) > 1 || got["page"].(float64) > 0 {
+			t.Errorf("at %d px the payment = %v", w, got)
+		}
+		if tip, _ := got["tip"].(string); !strings.Contains(tip, "$") || !strings.Contains(tip, "On your own key") {
+			t.Errorf("at %d px the hint of another provider = %q, want its name, price and whose key", w, tip)
+		}
+		noErrors(t, ctx)
+	}
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	order := js[string](t, ctx, pageHelpers+pickerHelpers+`
+	document.querySelectorAll("#kind > button")[1].click(); await wait(900);
+	document.querySelector("#how .mhead").click(); await wait(900);
+	[...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === "PixVerse V6 Max").querySelector(".fhit").click(); await wait(1200);
+	return [...document.querySelectorAll("#how .sets > .sec")].map((x) => (x.querySelector(".tog") ? "switch" : "field")).join(" ");`)
+	if i := strings.Index(order, "switch"); i < 0 || strings.Contains(order[i:], "field") {
+		t.Errorf("PixVerse's settings = %q, want the switches last", order)
+	}
+	noErrors(t, ctx)
+}
+
+// TestBrowserTopazSettings checks an upscaler's two sliders. Upscale goes by steps with a price under each,
+// and "per second" said once beside its name; the frame rate starts at the clip's own, which sends none. An
+// enhancement model that only doubles waits for x2, and while it is on the other steps wait for another.
+func TestBrowserTopazSettings(t *testing.T) {
+	ts := fakeAPI(t)
+	ctx := browserInit(t, ts.URL, 1440, 900, false, `
+	window.__sets = [];
+	const quoteFetch = window.fetch;
+	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) __sets.push(...JSON.parse(o.body).items.filter((x) => x.offer.includes("topaz/upscale/video")).map((x) => x.settings)); return quoteFetch(u, o); };`)
+	s := js[map[string]any](t, ctx, pageHelpers+`
+	const sec = (n) => document.querySelector('#how [data-k="h-f-' + n + '"]');
+	const ticks = (n) => [...sec(n).querySelectorAll(".ticks button")].map((b) => b.querySelector("span").textContent + (b.classList.contains("on") ? "*" : "") + (b.disabled ? "!" : "")).join(" ");
+	const slide = async (n, i) => { const r = sec(n).querySelector("input"); r.value = i; r.dispatchEvent(new Event("input", { bubbles: true })); r.dispatchEvent(new Event("change", { bubbles: true })); await sleep(900); };
+	const model = async (v) => { const q = sec("enhance_model").querySelector("select"); q.value = v; q.dispatchEvent(new Event("change", { bubbles: true })); await sleep(900); };
+	const waits = () => [...sec("enhance_model").querySelectorAll("option")].filter((x) => x.disabled).map((x) => x.textContent).join(", ");
+	document.querySelectorAll("#kind > button")[1].click();
+	await sleep(900);
+	document.querySelector("#how .mhead").click();
+	await sleep(900);
+	[...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === "Topaz Upscale Video").querySelector(".fhit").click();
+	await sleep(1500);
+	const out = { up: ticks("upscale_factor"), fps: ticks("fps"), free: waits() };
+	const prices = [...sec("upscale_factor").querySelectorAll(".ticks small")].map((x) => x.textContent);
+	out.prices = prices.length + (prices.every((x) => /^≈ \$[\d.]+$/.test(x)) ? " prices" : " " + prices.join());
+	out.once = sec("upscale_factor").querySelector(".labr").textContent;
+	out.none = String(__sets.some((x) => "fps" in x));
+	await slide("fps", 5);
+	out.fast = [ticks("fps"), sec("fps").querySelector("input").getAttribute("aria-valuetext"), __sets.at(-1).fps].join(" | ");
+	await slide("fps", 0);
+	out.slow = ticks("fps");
+	await model("gaia_2");
+	out.gaia = [ticks("upscale_factor"), document.querySelector('#how [data-k="h-off-upscale_factor-0"]').textContent].join(" | ");
+	await model("proteus");
+	await slide("upscale_factor", 3);
+	out.three = [ticks("upscale_factor"), waits(), document.querySelector('#how [data-k="h-off-enhance_model-0"]').textContent].join(" | ");
+	return out;`)
+	for k, want := range map[string]string{
+		"up":     "×1 ×1.5 ×2* ×3 ×4",
+		"fps":    "Original* 24 25 30 50 60",
+		"free":   "",
+		"prices": "5 prices",
+		"once":   "price per second",
+		"none":   "false",
+		"fast":   "Original 24 25 30 50 60* | 60 fps | 60",
+		"slow":   "Original* 24 25 30 50 60",
+		"gaia":   "×1! ×1.5! ×2* ×3! ×4! | Gaia 2 only with ×2",
+		"three":  "×1 ×1.5 ×2 ×3* ×4 | Gaia 2, Proteus Natural | Proteus Natural and Gaia 2 only with ×2",
+	} {
+		if s[k] != want {
+			t.Errorf("%s = %q, want %q", k, s[k], want)
+		}
+	}
+	noErrors(t, ctx)
 }

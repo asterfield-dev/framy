@@ -7,7 +7,6 @@ import (
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/catalog/catalogtest"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/jobs"
 )
 
@@ -55,12 +54,6 @@ func TestEveryRunOfACardIsSent(t *testing.T) {
 				continue
 			}
 			cases := catalogtest.Runs(v, m, of)
-			if plan, ok := free.PlanOf(of.ID); ok {
-				for _, c := range cases[:1] {
-					c.Name, c.Run.Free = "free", plan
-					cases = append(cases, c)
-				}
-			}
 			one := len(cases)
 			for n, c := range append(cases, catalogtest.Pairs(v, m, of)...) {
 				r, err := v.Resolve(models, m, of, c.Run)

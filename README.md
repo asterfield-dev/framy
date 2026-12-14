@@ -12,7 +12,7 @@
 <p align="center">
   <a href="#status">Status</a> ·
   <a href="#where-it-works">Where It Works</a> ·
-  <a href="#free-and-your-keys">Free And Your Keys</a> ·
+  <a href="#your-keys">Your Keys</a> ·
   <a href="#how-it-works">How It Works</a> ·
   <a href="#run-it-locally">Run It Locally</a> ·
   <a href="#docs">Docs</a>
@@ -36,7 +36,7 @@ framy is deliberately narrow:
 | An honest price | The provider's price before every run, in USD and in your currency; the actual cost after |
 | Telegram as a first-class place | `/img` and `/edit` in any group, whole albums as input, a preview to confirm, the result in place |
 | Models that change every month | The catalog is data synced from OpenRouter every hour, not code |
-| Not another credit reseller | A small free allowance; everything else runs on your own keys with nothing added |
+| Not another credit reseller | Every run goes on your own keys, with nothing added |
 | Familiar stack | Go, the family's `tg` client, shared Asterfield `core`, one service |
 
 ---
@@ -61,7 +61,7 @@ What it does today:
   message in the DM, past results in any chat by `@framyin_bot` (inline mode),
   and `@framyin_bot` in reply to a photo where the bot is not a member (guest
   mode);
-- the free allowance, and OpenRouter, OpenAI, Gemini, SpaceXSI, Alibaba Token Plan, ElevenLabs and fal.ai on your own keys.
+- OpenRouter, OpenAI, Gemini, SpaceXSI, Alibaba Token Plan, ElevenLabs and fal.ai on your own keys.
 
 Still to come: the editor of a result, a mask for OpenAI edits and public links
 to results. Work is tracked on the
@@ -85,14 +85,14 @@ after that does the message turn into a progress loop and then into the result.
 
 ---
 
-## Free And Your Keys
+## Your Keys
 
-- **Free:** 5 images in any 24 hours and 1 video in any 7 days, on cheap models
-  that still edit well, paid by framy. The video can instead be an edit of a
-  clip up to 5 seconds.
-- **Your keys:** connect OpenRouter with one button, or paste a key from
-  OpenAI, Google AI Studio, SpaceXSI, Alibaba Token Plan, ElevenLabs or fal.ai. Every run then goes to the provider at its own
-  price, and framy adds nothing.
+- framy pays for no run: every run goes on a key you connected. Without one,
+  framy shows the models and their prices and asks you to connect a key
+  before Create.
+- Connect OpenRouter with one button, or paste a key from OpenAI, Google AI
+  Studio, SpaceXSI, Alibaba Token Plan, ElevenLabs or fal.ai. Every run goes
+  to the provider at its own price, and framy adds nothing.
 - Keys are encrypted at rest and never shown again past their last four
   characters.
 
@@ -139,7 +139,7 @@ the database, media and browser checks.
 | Document | Purpose |
 |:--|:--|
 | [framy.ws04.cc](https://framy.ws04.cc) | The site itself |
-| [Design](docs/design.md) | The product: surfaces, accounts, keys, catalog, prices, the free allowance, jobs, `/img` and `/edit`, storage, security |
+| [Design](docs/design.md) | The product: surfaces, accounts, keys, catalog, prices, jobs, `/img` and `/edit`, storage, security |
 | [Research](docs/research/README.md) | Models, providers, Telegram and the build, with sources (in Russian) |
 | [Versioning](docs/versioning.md) | Pre-release and stable version line |
 | [Release process](docs/releases.md) | Changelog, GitHub Release, deploying |

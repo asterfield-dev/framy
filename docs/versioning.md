@@ -144,7 +144,8 @@ so the line was aimed again on 5 November:
 
 ```text
 v0.1.0-alpha.N  the service, the site and the Mini App, images and video,
-                the free allowance, /img and /edit, inline and guest mode
+                the free allowance (until 10 December 2026), /img and
+                /edit, inline and guest mode
 v0.1.0-beta.N   images and video work end to end on the site, in the Mini App
                 and in groups
 v0.1.0-rc.N     a closed week with a few groups, only fixes land
@@ -154,12 +155,9 @@ v1.0.0          first stable production contract
 ```
 
 framy needs a test bot from the first alpha. Every run costs money, so a bad cut
-in the free allowance or in the price estimate is paid for by framy or by
-somebody's key. The test bot runs the pre-releases of `dev` on production's
-schema with framy's own OpenRouter key, the one production pays the free
-allowance with: the free allowance's daily budget and the key's limit are
-counted once over both bots (docs/design.md, Stacks), so a bad cut on the test
-bot spends from production's budget and cannot spend more than it.
+in the price estimate is paid for by somebody's key. The test bot runs the
+pre-releases of `dev` on production's schema; since 10 December 2026 every run
+on either bot goes on the person's own key, and framy has none that pays.
 
 Production has run pre-releases from the first one, the shortcut "Run a
 pre-release in production" above, taken knowingly until `v0.1.0`. For the
@@ -181,7 +179,8 @@ A change is breaking — and needs a `Breaking` changelog entry — when it affe
   decrypted is a connection the person has to make again
 - the `startapp` payload and `callback_data` formats, which live on in messages
   already sent to chats
-- the free allowance: what counts, its windows, its models
+- who pays for a run: since 10 December 2026 only the person's own key, and a
+  request that names the free allowance framy had is refused (`free_gone`)
 - the layout of objects in the R2 bucket and the lifetime of presigned links
 - the HTTP API the site and the Mini App call
 - the ids of catalog models and offers, which jobs and links refer to, and the

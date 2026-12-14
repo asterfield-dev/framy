@@ -27,8 +27,8 @@ func TestPreviewSamples(t *testing.T) {
 		p     Preview
 		paths []string
 	}{
-		{"free-none-ru", Preview{Lang: "ru", Maker: "Microsoft AI", Model: "MAI-Image-2.6 Flash", Chips: []string{"1K", "×1"}, Free: true, Left: 4, Limit: 5, Label: "бесплатно"}, nil},
-		{"free-3-uk", Preview{Lang: "uk", Maker: "Microsoft AI", Model: "MAI-Image-2.6 Flash", Chips: []string{"1K", "×1"}, Free: true, Left: 5, Limit: 5, Label: "безкоштовно"}, photos},
+		{"key-none-ru", Preview{Lang: "ru", Maker: "Microsoft AI", Model: "MAI-Image-2.6 Flash", Chips: []string{"1K", "×1"}, Price: "$0.01", Label: "твой ключ OpenRouter"}, nil},
+		{"key-3-uk", Preview{Lang: "uk", Maker: "Microsoft AI", Model: "MAI-Image-2.6 Flash", Chips: []string{"1K", "×1"}, Price: "$0.01", Label: "твій ключ OpenRouter"}, photos},
 		{"key-169-en", Preview{Lang: "en", Maker: "Google", Model: "Nano Banana Pro", Aspect: "16:9", Chips: []string{"2K", "×1"}, Price: "$0.134", Local: "≈ 5,63 ₴", LocalCode: "≈ 5,63 UAH", Label: "your OpenRouter key"}, nil},
 		{"key-916-ru", Preview{Lang: "ru", Maker: "Black Forest Labs", Model: "FLUX 3 Image Klein", Aspect: "9:16", Chips: []string{"1.5K", "×1"}, Price: "$0.021", Local: "≈ 2,05 ₽", LocalCode: "≈ 2,05 RUB", Label: "твой ключ OpenRouter"}, nil},
 		{"key-1-ja", Preview{Lang: "ja", Maker: "OpenAI", Model: "gpt-image-2.5-sunburst", Aspect: "3:2", Chips: []string{"high", "×1"}, Price: "$0.25", Label: "OpenRouter のキー"}, photos[:1]},

@@ -83,6 +83,7 @@ func newFakeLibrary() *fakeLibrary {
 		case 2:
 			j["status"], j["error"] = "failed", map[string]any{"class": "money", "message": fakeMessage}
 		case 3:
+			// A past run of the free allowance framy had until 10 December 2026.
 			j["status"], j["free"] = "cancelled", true
 		default:
 			res := map[string]any{"id": 1000 + id, "content_type": "image/png", "bytes": 4000, "width": 1024, "height": 1024, "url": "/test/result.png",
@@ -95,7 +96,7 @@ func newFakeLibrary() *fakeLibrary {
 			j["cost"] = map[string]any{"usd": 0.04, "amount": 0.04, "currency": "USD", "label": "$0.040"}
 		}
 		switch i {
-		case 5: // 65, a free video
+		case 5: // 65, a past run of the free allowance
 			j["free"] = true
 		case 6: // 64, made in the direct chat
 			j["surface"] = "dm"
@@ -127,10 +128,6 @@ func (f *fakeLibrary) mount(srv *Server) {
 		writeTestJSON(w, http.StatusOK, map[string]any{
 			"user_id": 1, "name": "Ada", "language": cmp.Or(f.lang, "en"), "currency": "USD",
 			"connections": append([]map[string]any{{"id": "c1", "provider": "openrouter", "last4": "abcd", "status": "ok"}}, f.conns...),
-			"free": map[string]any{
-				"images": map[string]any{"used": 2, "limit": 5, "left": 3, "window_seconds": 86400},
-				"videos": map[string]any{"used": 0, "limit": 1, "left": 1, "window_seconds": 604800},
-			},
 		})
 	})
 	srv.HandleFunc("GET /api/jobs", func(w http.ResponseWriter, r *http.Request) {
@@ -214,7 +211,7 @@ func (f *fakeLibrary) mount(srv *Server) {
 		f.created = append(f.created, in)
 		offer, _ := in["offer"].(string)
 		j := map[string]any{"id": int64(500 + len(f.created)), "seq": 1, "status": "done", "kind": "image", "offer": offer, "model": strings.SplitN(offer, ":", 2)[1],
-			"free": in["pay"] == "free", "prompt": in["prompt"], "settings": in["settings"], "surface": "site", "inputs": []any{}, "created_at": time.Now().UTC(),
+			"free": false, "prompt": in["prompt"], "settings": in["settings"], "surface": "site", "inputs": []any{}, "created_at": time.Now().UTC(),
 			"cost":    map[string]any{"usd": 0.04, "amount": 0.04, "currency": "USD", "label": "$0.040"},
 			"results": []any{map[string]any{"id": 2000 + len(f.created), "content_type": "image/png", "width": 1024, "height": 1024, "url": "/test/result.png", "download": "/test/result.png?download=1"}}}
 		if set, _ := in["settings"].(map[string]any); set["voice"] != nil || in["custom_voice"] != nil {
@@ -531,7 +528,7 @@ func TestBrowserViewer(t *testing.T) {
 	await until(() => vis(document.querySelector("#viewer")) && document.querySelector("#vnav span"));
 	const v = document.querySelector("#viewer");
 	const r = { title: v.querySelector("h3").textContent, img: !!v.querySelector(".vbox img:not(.ph)"), nav: v.querySelector("#vnav span").textContent,
-	  line: v.querySelector(".jline").textContent, facts: [...v.querySelectorAll(".vfacts .fact")].map((e) => e.textContent),
+	  line: v.querySelector(".jline").textContent, facts: [...v.querySelectorAll(".vfacts .vline")].map((e) => e.querySelector("dt").textContent + ": " + e.querySelector("dd").textContent),
 	  dl: v.querySelector(".jacts a.primary")?.getAttribute("href"), del: !!v.querySelector(".jacts button[aria-label=Delete]"),
 	  fits: v.querySelector(".vbox").getBoundingClientRect().bottom <= innerHeight };
 	document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
@@ -546,7 +543,7 @@ func TestBrowserViewer(t *testing.T) {
 		got["closed"] != true || got["after"] != "/library" {
 		t.Errorf("viewer: %v", got)
 	}
-	if fs := got["facts"].([]any); len(fs) != 1 || fs[0] != "1:1" {
+	if fs := got["facts"].([]any); len(fs) != 1 || fs[0] != "Ratio: 1:1" {
 		t.Errorf("facts: %v", fs)
 	}
 
@@ -601,7 +598,7 @@ func TestBrowserViewer(t *testing.T) {
 	const toast2 = document.querySelector(".toast")?.textContent;
 	return { q, q2, toast1, still, toast2, gone: !ids().includes(65), at: location.pathname, open: vis(document.querySelector("#viewer")) };`)
 	const delText = "Delete this run? The result and its files go from framy for good, on the site and in Telegram. What the bot already sent to chats stays there."
-	if got["q"] != delText || got["q2"] != delText+" The free run does not come back." ||
+	if got["q"] != delText || got["q2"] != delText ||
 		got["toast1"] != "The files were not deleted, so the run is still here. Try again." || got["still"] != true ||
 		got["toast2"] != "Deleted" || got["gone"] != true || got["at"] != "/r/64" || got["open"] != true {
 		t.Errorf("delete: %v", got)

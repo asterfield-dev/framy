@@ -13,9 +13,7 @@ import (
 	"time"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
-	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/media"
 	"github.com/asterfield-dev/framy/internal/price"
@@ -45,8 +43,9 @@ type quoteRequest struct {
 // quoteItem is one run as the composer has it now.
 type quoteItem struct {
 	Offer string `json:"offer"`
-	// Pay is "free", "key" or empty. With a payer the answer also says
-	// whether POST /api/jobs would refuse the run now.
+	// Pay is "key" or empty. With a payer the answer also says whether POST
+	// /api/jobs would refuse the run now. "free" is refused with free_gone,
+	// as POST /api/jobs refuses it.
 	Pay      string         `json:"pay"`
 	Prompt   string         `json:"prompt"`
 	Settings map[string]any `json:"settings"`
@@ -84,8 +83,7 @@ type quoteJSON struct {
 	Items    []quoteItemJSON `json:"items"`
 	// Jobs, for a batch, are the items that would go as one job, by their
 	// place in items: [[0,1,2,3],[4]] for five frames of one run at four at
-	// once. Total is the price of the press: the items not on the free
-	// allowance, summed (price.Sum); absent when every item is free.
+	// once. Total is the price of the press: the items summed (price.Sum).
 	Jobs  [][]int       `json:"jobs,omitempty"`
 	Total *estimateJSON `json:"total,omitempty"`
 }
@@ -94,14 +92,13 @@ type quoteJSON struct {
 type quoteItemJSON struct {
 	Offer    string        `json:"offer"`
 	Estimate *estimateJSON `json:"estimate,omitempty"`
-	// Settings are the ones the run would go with: the request's, then on
-	// the free allowance its locked values, and on a key framy's default of
-	// every setting left out (catalog.Defaults), the shape following the
-	// first file.
+	// Settings are the ones the run would go with: the request's, then
+	// framy's default of every setting left out (catalog.Defaults), the
+	// shape following the first file.
 	Settings map[string]any `json:"settings,omitempty"`
 	// Refusal is why POST /api/jobs would refuse the run now, in the shape
-	// of its error answer with the status it would have: {"status": 429,
-	// "error": "free_limit", "frees_at": …}. Absent when it would go. A
+	// of its error answer with the status it would have: {"status": 402,
+	// "error": "no_connection", "provider": …}. Absent when it would go. A
 	// setting the offer does not have (unknown_setting) and files it does not
 	// take (wrong_inputs) are said to anyone; the rest needs a payer and a
 	// person signed in.
@@ -109,8 +106,8 @@ type quoteItemJSON struct {
 }
 
 // quoteRoute is POST /api/quote: what runs would cost, for anyone. A person
-// who is signed in also learns whether each would go: the free allowance
-// left, a connection to the provider. The price is the same price.Of that
+// who is signed in also learns whether each would go: a connection to the
+// provider. The price is the same price.Of that
 // POST /api/jobs keeps, in the currency it would be shown in.
 func (a *API) quoteRoute(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -158,18 +155,13 @@ func (a *API) quoteRoute(w http.ResponseWriter, r *http.Request) {
 		item.Estimate.RateDate = out.RateDate
 		item.Settings = withoutContinuation(one.settings)
 		if req.Batch {
-			pay := payKey
-			if one.isFree {
-				pay = payFree
-			} else {
-				paid = append(paid, est)
-				most[i] = catalog.AtOnce(one.offer)
-				if est.Free {
-					// As createBatch does (atOnce): one image a run.
-					most[i] = 1
-				}
+			paid = append(paid, est)
+			most[i] = catalog.AtOnce(one.offer)
+			if est.Free {
+				// As createBatch does (atOnce): one image a run.
+				most[i] = 1
 			}
-			runKeys[i] = sameRun(one.offer.ID, pay, one.settings, it.Prompt, it.Inputs, it.Files, it.Continues)
+			runKeys[i] = sameRun(one.offer.ID, payKey, one.settings, it.Prompt, it.Inputs, it.Files, it.Continues)
 		}
 		if one.refusal != nil {
 			item.Refusal = refusalJSON(one.refusal)
@@ -242,7 +234,6 @@ type quoted struct {
 	offer    catalog.Offer
 	est      price.Estimate
 	settings map[string]any
-	isFree   bool
 	inputs   []InputAsset
 	refusal  *apiError
 }
@@ -250,7 +241,6 @@ type quoted struct {
 // quoteOne prices one item. fatal is the answer to framy's own failure,
 // logged already.
 func (a *API) quoteOne(r *http.Request, user int64, rd quoteReads, it quoteItem) (quoted, *apiError) {
-	ctx := r.Context()
 	signedIn := rd.signedIn
 	m, offer, ok := offerIn(rd.models, rd.byOffer, it.Offer)
 	if !ok {
@@ -270,15 +260,6 @@ func (a *API) quoteOne(r *http.Request, user int64, rd quoteReads, it quoteItem)
 	for k, v := range it.Settings {
 		settings[k] = v
 	}
-	files := len(it.Inputs) + len(it.Files)
-	var plan free.Plan
-	isFree := false
-	if it.Pay == payFree {
-		plan, isFree = free.PlanOf(offer.ID)
-		if isFree {
-			fillFree(settings, plan, files)
-		}
-	}
 	var source *InputAsset
 	var cannot *apiError
 	switch {
@@ -286,7 +267,7 @@ func (a *API) quoteOne(r *http.Request, user int64, rd quoteReads, it quoteItem)
 	case !signedIn:
 		cannot = newError(http.StatusUnprocessableEntity, codeCannotContinue, "sign in to continue a video of yours").with("continues", it.Continues)
 	default:
-		c, aerr := a.continuation(r, user, it.Continues, m, offer, it.Pay == payFree)
+		c, aerr := a.continuation(r, user, it.Continues, m, offer)
 		switch {
 		case aerr != nil && aerr.status == http.StatusInternalServerError:
 			return quoted{}, aerr
@@ -301,18 +282,16 @@ func (a *API) quoteOne(r *http.Request, user int64, rd quoteReads, it quoteItem)
 	catalog.FillFrames(settings, m, offer, count.Images)
 	count.Frames = frameCount(settings)
 	catalog.FitDuration(settings, m, offer, &count)
-	if !isFree {
-		// The kept files come first, then those still in the browser.
-		sizes := assetSizes(inputs)
-		for _, f := range it.Files {
-			sizes = append(sizes, [2]int{f.Width, f.Height})
-		}
-		fillDefaults(settings, offer, shapeOf(sizes...))
+	// The kept files come first, then those still in the browser.
+	sizes := assetSizes(inputs)
+	for _, f := range it.Files {
+		sizes = append(sizes, [2]int{f.Width, f.Height})
 	}
+	fillDefaults(settings, offer, shapeOf(sizes...))
 	preq := priceRequest(m, it.Prompt, settings, inputs, source)
 	addFiles(&preq, m, it.Files)
 	est := price.Of(m, offer, preq)
-	out := quoted{found: true, m: m, offer: offer, est: est, settings: settings, isFree: isFree, inputs: inputs}
+	out := quoted{found: true, m: m, offer: offer, est: est, settings: settings, inputs: inputs}
 
 	wrong := checkSettings(m, offer, it.Settings)
 	if wrong == nil {
@@ -339,22 +318,8 @@ func (a *API) quoteOne(r *http.Request, user int64, rd quoteReads, it quoteItem)
 	case !signedIn || it.Pay == "":
 	case missing:
 		out.refusal = newError(http.StatusUnprocessableEntity, codeUnknownInput, "an input is not one of your files")
-	case it.Pay == payKey:
+	default:
 		out.refusal = checkConnectionFor(rd.conns, offer)
-	case !isFree:
-		out.refusal = a.notFree(ctx, m, offer.ID)
-	case a.cfg.Allowance != nil:
-		err := a.cfg.Allowance.Check(ctx, jobs.Admission{
-			UserID: user, Offer: offer.ID, Kind: offer.Kind, Settings: settings, Inputs: files,
-			Videos: count.VideoSecs, EstimateUSD: est.Most(), FreeVariant: est.Free,
-		})
-		if err != nil {
-			e := a.refusal(err)
-			if e == nil {
-				return quoted{}, a.internalError(r, err)
-			}
-			out.refusal = e
-		}
 	}
 	return out, nil
 }
@@ -444,8 +409,10 @@ func decodeQuote(r *http.Request) (quoteRequest, *apiError) {
 		switch {
 		case it.Offer == "":
 			return req, badRequest(prefix+"offer", "offer is needed")
-		case it.Pay != "" && it.Pay != payFree && it.Pay != payKey:
-			return req, badRequest(prefix+"pay", `pay is "free", "key" or absent`)
+		case it.Pay == payFreeGone:
+			return req, freeGone(prefix + "pay")
+		case it.Pay != "" && it.Pay != payKey:
+			return req, badRequest(prefix+"pay", `pay is "key" or absent`)
 		case len(it.Inputs)+len(it.Files) > maxInputs:
 			return req, badRequest(prefix+"files", fmt.Sprintf("at most %d input files", maxInputs))
 		case it.Continues < 0:

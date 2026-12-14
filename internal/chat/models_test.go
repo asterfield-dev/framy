@@ -22,7 +22,7 @@ func pricedOffer(provider, model string, usd float64) catalog.Offer {
 	return of
 }
 
-// familyCatalog: the two free models, Nano Banana in two variants the
+// familyCatalog: Nano Banana in two variants the
 // site suggests for an image and a third only Gemini runs, GPT Image that
 // only OpenAI runs, and a model of no family the site does not suggest.
 func familyCatalog() []catalog.Model {
@@ -45,17 +45,11 @@ func familyCatalog() []catalog.Model {
 		{ID: "openai/gpt-image-2.5", Kind: catalog.Image, Name: "GPT Image 2.5", Maker: "OpenAI", Featured: true, Offers: []catalog.Offer{
 			pricedOffer(catalog.OpenAI, "openai/gpt-image-2.5", 0.05),
 		}, Traits: catalog.Traits{Family: &catalog.Family{ID: "gpt-image", Name: "GPT Image", Label: "2.5"}}},
-		{ID: "black-forest-labs/flux-3-image-klein", Kind: catalog.Image, Name: "FLUX 3 Image Klein", Maker: "Black Forest Labs", Free: true, Offers: []catalog.Offer{
-			offerOf(catalog.OpenRouter, "black-forest-labs/flux-3-image-klein", refs(10)),
-		}},
-		{ID: "microsoft/mai-image-2.7-flash", Kind: catalog.Image, Name: "MAI-Image-2.7 Flash", Maker: "Microsoft AI", Free: true, Offers: []catalog.Offer{
-			offerOf(catalog.OpenRouter, "microsoft/mai-image-2.7-flash", refs(5)),
-		}},
 	}
 }
 
-// The list is one row a family with its price: the free ones first, then
-// the site's suggestion, then the rest; a family of two opens on its
+// The list is one row a family with its price: the site's suggestion
+// first, then the rest; a family of two opens on its
 // variants, and what needs a key folds into one row.
 func TestTheListGroupsFamiliesAndFoldsWhatNeedsAKey(t *testing.T) {
 	h := newHarness(t)
@@ -86,12 +80,9 @@ func TestTheListGroupsFamiliesAndFoldsWhatNeedsAKey(t *testing.T) {
 		return out
 	}
 	back := i18n.T("en", "btn.back")
-	free := " · " + i18n.T("en", "card.free")
 	nano, gpt := famHash("nano-banana"), "openai/gpt-image-2.5"
 	if got, want := list(actModel), [][]string{
-		{"FLUX 3 Image Klein" + free, "j:1:" + pick("black-forest-labs/flux-3-image-klein")},
-		{"✓ MAI-Image-2.7 Flash" + free, "j:1:" + pick("microsoft/mai-image-2.7-flash")},
-		{"Nano Banana · " + i18n.T("en", "run.from", "price", "$0.04"), "j:1:" + actFamily + nano},
+		{"✓ Nano Banana · " + i18n.T("en", "run.from", "price", "$0.04"), "j:1:" + actFamily + nano},
 		{"Hy Image 3.5 Preview · $0.03", "j:1:" + pick("tencent/hy-image-3.5-preview")},
 		{i18n.T("en", "panel.more_key", "n", "1"), "j:1:" + actLocked},
 		{back, "j:1:" + actBack},
@@ -103,7 +94,7 @@ func TestTheListGroupsFamiliesAndFoldsWhatNeedsAKey(t *testing.T) {
 	// emoji (core/docs/panels.md, R9).
 	if got, want := list(actFamily+nano), [][]string{
 		{"Pro · $0.13", "j:1:" + pick("google/nano-banana-pro")},
-		{"2.1 · $0.04", "j:1:" + pick("google/nano-banana-2.1")},
+		{"✓ 2.1 · $0.04", "j:1:" + pick("google/nano-banana-2.1")},
 		{"2 Lite · " + i18n.T("en", "run.need_key", "provider", "AI Studio"), "j:1:" + pick("google/nano-banana-2-lite")},
 		{back, "j:1:" + actModel},
 	}; !reflect.DeepEqual(got, want) {
@@ -116,7 +107,7 @@ func TestTheListGroupsFamiliesAndFoldsWhatNeedsAKey(t *testing.T) {
 		t.Fatalf("on a key = %v", got)
 	}
 	// A family gone from the catalog falls back to the list.
-	if got := list(actFamily + famHash("gone")); len(got) != 6 {
+	if got := list(actFamily + famHash("gone")); len(got) != 4 {
 		t.Fatalf("list = %v", got)
 	}
 
@@ -127,8 +118,7 @@ func TestTheListGroupsFamiliesAndFoldsWhatNeedsAKey(t *testing.T) {
 	if r := run(t, h); r.Model != "Nano Banana 2.1" {
 		t.Fatalf("run = %+v", r)
 	}
-	if got := list(actModel); got[0][0] != "FLUX 3 Image Klein"+free || got[1][0] != "MAI-Image-2.7 Flash"+free ||
-		got[2][0] != "✓ Nano Banana · "+i18n.T("en", "run.from", "price", "$0.04") {
+	if got := list(actModel); got[0][0] != "✓ Nano Banana · "+i18n.T("en", "run.from", "price", "$0.04") {
 		t.Fatalf("list = %v", got)
 	}
 	if got := list(actFamily + nano); got[1][0] != "✓ 2.1 · $0.04" {

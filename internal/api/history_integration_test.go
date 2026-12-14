@@ -12,17 +12,17 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/jobs"
 )
 
 // aJob inserts a job of user as the queue leaves it: status, kind and
-// prompt, queued unless it is a draft, ended when its status ends.
+// prompt, queued unless it is a draft, ended when its status ends. isFree
+// makes a run of the free allowance framy had until 10 December 2026.
 func aJob(t *testing.T, pool *pgxpool.Pool, user int64, status, kind, prompt string, isFree bool) int64 {
 	t.Helper()
 	offer, model := paidOffer, "test/image"
 	if isFree {
-		offer, model = freeOffer, "microsoft/mai-image-2.7-flash"
+		offer, model = maiOffer, "microsoft/mai-image-2.7-flash"
 	}
 	var id int64
 	err := pool.QueryRow(context.Background(), `
@@ -163,14 +163,12 @@ func TestTheHistoryIsReadFromTheDatabase(t *testing.T) {
 	}
 }
 
-func TestARemovedJobIsClearedButStillCountsAsFree(t *testing.T) {
+// A removed job keeps only its kind, offer, payer, status, costs and times;
+// a past run of the free allowance framy had is no different.
+func TestARemovedJobIsCleared(t *testing.T) {
 	_, pool := pg(t)
 	ctx := context.Background()
 	d := pgData{pool: pool}
-	allow, err := free.New(free.Config{Pool: pool, DailyBudgetUSD: 1, Log: quiet})
-	if err != nil {
-		t.Fatal(err)
-	}
 	ran := aJob(t, pool, alice, "done", "image", "a free fox", true)
 	anAsset(t, pool, alice, ran, "u/1001/in/c.jpg", true)
 	exec(t, pool, `INSERT INTO chat_run (job_id, chat_id, command_message_id, lang, stage, clip_file_id) VALUES ($1, 42, 7, 'en', 'done', 'clip')`, ran)
@@ -181,10 +179,6 @@ func TestARemovedJobIsClearedButStillCountsAsFree(t *testing.T) {
 	exec(t, pool, `INSERT INTO chat_run (job_id, chat_id, command_message_id, preview_message_id, lang, stage, clip_file_id)
 		VALUES ($1, 42, 8, 9, 'en', 'generating', 'clip')`, undelivered)
 	running := aJob(t, pool, alice, "running", "image", "a running fox", true)
-	before, err := allow.Usage(ctx, alice)
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	for _, id := range []int64{ran, refused, undelivered} {
 		if err := d.Remove(ctx, alice, id); err != nil {
@@ -203,7 +197,7 @@ func TestARemovedJobIsClearedButStillCountsAsFree(t *testing.T) {
 		t.Errorf("left: %q %s %v %v %v", prompt, settings, errText, said, chat)
 	}
 	if class == nil || *class != string(jobs.Moderation) {
-		t.Errorf("the class the allowance counts went: %v", class)
+		t.Errorf("the class went: %v", class)
 	}
 	var inputs, runs int
 	pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM job_input WHERE job_id = $1), (SELECT count(*) FROM chat_run WHERE job_id = $1)`, ran).Scan(&inputs, &runs)
@@ -227,12 +221,9 @@ func TestARemovedJobIsClearedButStillCountsAsFree(t *testing.T) {
 		t.Errorf("the open run: %d %q, %v", preview, clip, err)
 	}
 
-	after, err := allow.Usage(ctx, alice)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if before.Images.Used != 4 || after.Images.Used != before.Images.Used {
-		t.Errorf("free images used %d, then %d: deleting gives no run back", before.Images.Used, after.Images.Used)
+	var isFree bool
+	if err := pool.QueryRow(ctx, `SELECT free FROM job WHERE id = $1`, ran).Scan(&isFree); err != nil || !isFree {
+		t.Errorf("the payer went: %v, %v", isFree, err)
 	}
 
 	for _, tc := range []struct {
@@ -361,52 +352,42 @@ func TestForgettingAnAccount(t *testing.T) {
 	}
 }
 
-// A deleted account's jobs say whose they were only while the free
-// allowance counts them; then the row keeps its kind, cost and times and
-// nothing else of the person's.
+// A deleted account's jobs stop saying whose they were at once, past runs
+// of the free allowance framy had until 10 December 2026 too; the row keeps
+// its kind, cost and times and nothing else of the person's. Only a run
+// whose preview is still in a chat keeps the person until the bot has taken
+// it down.
 func TestADeletedAccountsJobsForgetWhoseTheyWere(t *testing.T) {
 	store, pool := pg(t)
 	ctx := context.Background()
 	d := pgData{pool: pool}
-	allow, err := free.New(free.Config{Pool: pool, DailyBudgetUSD: 1, Log: quiet})
-	if err != nil {
-		t.Fatal(err)
-	}
 	ran := func(kind string, isFree bool, ago string) int64 {
 		id := aJob(t, pool, alice, "done", kind, "a fox", isFree)
 		exec(t, pool, `UPDATE job SET queued_at = now() - $2::interval, finished_at = now() - $2::interval, actual_usd = 0.02 WHERE id = $1`, id, ago)
 		return id
 	}
-	recent := ran("image", true, "2 hours")   // in the 24-hour window
-	old := ran("image", true, "30 hours")     // out of it
-	video := ran("video", true, "2 days")     // in the 7-day window
-	paid := ran("image", false, "10 minutes") // never counted
+	recent := ran("image", true, "2 hours")
+	old := ran("image", true, "30 hours")
+	video := ran("video", true, "2 days")
+	paid := ran("image", false, "10 minutes")
 	exec(t, pool, `UPDATE job SET dedupe_key = 'agent:' || user_id || ':k#0' WHERE id = $1`, paid)
 	draft := aJob(t, pool, alice, "draft", "image", "a draft fox", true)
 	exec(t, pool, `INSERT INTO chat_run (job_id, chat_id, command_message_id, preview_message_id, lang)
 		VALUES ($1, 42, 7, 8, 'en')`, draft)
 	bobs := aJob(t, pool, bob, "done", "image", "bob's fox", true)
-	before, err := allow.Usage(ctx, alice)
-	if err != nil || before.Images.Used != 1 || before.Videos.Used != 1 {
-		t.Fatalf("setup: %+v, %v", before, err)
-	}
 
 	if err := d.Forget(ctx, alice); err != nil {
 		t.Fatal(err)
 	}
-	// A free run is forgotten when it leaves its window; any other at once.
-	var inWindow, now int
-	if err := pool.QueryRow(ctx, `
-		SELECT count(*) FILTER (WHERE id = $1 AND forget_at = queued_at + interval '24 hours'
-		                         OR id = $2 AND forget_at = queued_at + interval '7 days'),
-		       count(*) FILTER (WHERE id = ANY($3) AND forget_at <= now())
-		FROM job`, recent, video, []int64{old, paid, draft}).Scan(&inWindow, &now); err != nil || inWindow != 2 || now != 3 {
-		t.Fatalf("forget_at: %d in the window, %d now; %v", inWindow, now, err)
+	var now int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM job WHERE id = ANY($1) AND forget_at <= now()`,
+		[]int64{recent, old, video, paid, draft}).Scan(&now); err != nil || now != 5 {
+		t.Fatalf("forget_at: %d now; %v", now, err)
 	}
 
 	n, err := store.ForgetJobs(ctx)
-	if err != nil || n != 2 {
-		t.Fatalf("ForgetJobs = %d, %v; want the old run and the paid one", n, err)
+	if err != nil || n != 4 {
+		t.Fatalf("ForgetJobs = %d, %v; want every run but the one in a chat", n, err)
 	}
 	owner := func(id int64) *int64 {
 		t.Helper()
@@ -416,7 +397,7 @@ func TestADeletedAccountsJobsForgetWhoseTheyWere(t *testing.T) {
 		}
 		return u
 	}
-	for _, id := range []int64{old, paid} {
+	for _, id := range []int64{recent, old, video, paid} {
 		if owner(id) != nil {
 			t.Errorf("job %d still says whose it was", id)
 		}
@@ -426,17 +407,12 @@ func TestADeletedAccountsJobsForgetWhoseTheyWere(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM job WHERE id = ANY($1) AND dedupe_key IS NOT NULL`, []int64{old, paid}).Scan(&keyed); err != nil || keyed != 0 {
 		t.Errorf("%d forgotten jobs keep a dedupe key; %v", keyed, err)
 	}
-	for _, id := range []int64{recent, video, bobs} {
-		if owner(id) == nil {
-			t.Errorf("job %d lost its person too early", id)
-		}
-	}
 	// The preview still in the chat keeps it until the bot has taken the
 	// message down, which it does by the person's id.
 	if owner(draft) == nil {
 		t.Error("the run with an open preview lost its person")
 	}
-	// What the budget and the books count stays.
+	// What the books count stays.
 	var kind string
 	var isFree, times bool
 	var cost float64
@@ -444,16 +420,9 @@ func TestADeletedAccountsJobsForgetWhoseTheyWere(t *testing.T) {
 		Scan(&kind, &isFree, &times, &cost); err != nil || kind != "image" || !isFree || !times || cost != 0.02 {
 		t.Errorf("the forgotten row: %s %v %v %v, %v", kind, isFree, times, cost, err)
 	}
-	// Coming back, the runs still in their window count.
-	after, err := allow.Usage(ctx, alice)
-	if err != nil || after != before {
-		t.Errorf("usage %+v, then %+v, %v", before, after, err)
-	}
-
-	// The bot took the preview down; the windows ran out.
+	// The bot took the preview down.
 	exec(t, pool, `DELETE FROM chat_run WHERE job_id = $1`, draft)
-	exec(t, pool, `UPDATE job SET forget_at = now() - interval '1 second' WHERE id IN ($1, $2)`, recent, video)
-	if n, err := store.ForgetJobs(ctx); err != nil || n != 3 {
+	if n, err := store.ForgetJobs(ctx); err != nil || n != 1 {
 		t.Fatalf("ForgetJobs = %d, %v; want the rest of alice's", n, err)
 	}
 	var left int

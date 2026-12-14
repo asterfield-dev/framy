@@ -17,7 +17,6 @@ import (
 	"github.com/asterfield-dev/framy/internal/anim"
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
 	"github.com/asterfield-dev/framy/internal/price"
 )
@@ -111,16 +110,8 @@ func (d draft) seconds() float64 {
 	return 0
 }
 
-// priceLine is what the run costs the person: the free tier left, or the
-// price on their own key.
-func priceLine(lang, pay, provider string, usage free.Meter, e price.Estimate, q fx.Quote) string {
-	switch {
-	case pay == payFree && e.Free:
-		// The free variant: no slot of the person's is taken.
-		return t(lang, "run.free_unmetered")
-	case pay == payFree:
-		return t(lang, "run.free", "left", strconv.Itoa(usage.Left()), "limit", strconv.Itoa(usage.Limit))
-	}
+// priceLine is what the run costs the person: the price on their own key.
+func priceLine(lang, provider string, e price.Estimate, q fx.Quote) string {
 	return t(lang, "run.on_key", "price", priceLabel(lang, e, q), "provider", catalog.ProviderName(provider))
 }
 
@@ -162,7 +153,7 @@ func priceLabel(lang string, e price.Estimate, q fx.Quote) string {
 func previewCaption(lang, prompt string, d draft, labelDrawn bool) string {
 	price := ""
 	if !labelDrawn {
-		price = priceLine(lang, d.pay, d.offer.Provider, d.usage, d.estimate, d.quote)
+		price = priceLine(lang, d.offer.Provider, d.estimate, d.quote)
 	}
 	return lines(promptQuote(prompt), d.noteText(lang), price)
 }
@@ -174,15 +165,6 @@ func previewCard(lang string, d draft) anim.Preview {
 	p.Aspect, p.Chips = settingChips(d.settings)
 	if secs := d.seconds(); d.video() && secs > 0 {
 		p.Chips = append([]string{playTime(secs)}, p.Chips...)
-	}
-	if d.pay == payFree && d.estimate.Free {
-		p.Label, p.Price = t(lang, "run.free_unmetered"), fx.Format(0, fx.USD, lang)
-		return p
-	}
-	if d.pay == payFree {
-		p.Free, p.Left, p.Limit = true, d.usage.Left(), d.usage.Limit
-		p.Label = t(lang, "card.free")
-		return p
 	}
 	p.Label = t(lang, "card.key", "provider", catalog.ProviderName(d.offer.Provider))
 	p.Price, p.Local, p.LocalCode = cardPrice(lang, d.estimate, d.quote)
@@ -290,9 +272,8 @@ func inPairs(buttons []tg.InlineKeyboardButton) [][]tg.InlineKeyboardButton {
 // previewKeyboard is a guest run's keyboard, whose preview is an inline
 // message and so not rich (richKeyboard is the others'): Generate and No,
 // and under them, two to a row where they fit (inPairs), what the run can
-// change. An image run has Model, Settings when there is one to change (a
-// free run has its settings fixed) and, from a prompt and at most
-// one photo, Make a video of them; a video from a prompt has Make an image;
+// change. An image run has Model, Settings when there is one to change
+// and, from a prompt and at most one photo, Make a video of them; a video from a prompt has Make an image;
 // an edit of a clip offers the other length of it, when there is one. A
 // video run has no Model or Settings yet.
 func previewKeyboard(lang string, jobID int64, d draft) *tg.InlineKeyboardMarkup {
@@ -310,10 +291,10 @@ func previewKeyboard(lang string, jobID int64, d draft) *tg.InlineKeyboardMarkup
 		more = append(more, button(t(lang, "run.as_image"), callback(jobID, actImage), ""))
 	default:
 		more = append(more, button(t(lang, "run.model"), callback(jobID, actModel), ""))
-		if d.pay != payFree && len(panelSettings(d.offer, d.many)) > 0 {
+		if len(panelSettings(d.offer, d.many)) > 0 {
 			more = append(more, button(t(lang, "run.settings"), callback(jobID, actSettings), ""))
 		}
-		if d.taken <= free.VideoHeyGen.MaxInputs {
+		if d.taken <= maxStartFrames {
 			more = append(more, button(t(lang, "run.as_video"), callback(jobID, actVideo), ""))
 		}
 	}

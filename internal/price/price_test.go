@@ -232,6 +232,11 @@ func TestEstimates(t *testing.T) {
 		{"k3 edit thinking fast", "openrouter:krea/k3-edit", Request{Settings: set{"resolution": "1K", "thinking_mode": "fast"}, Images: images(1)}, 0.05, 0, Exact},
 		{"k3 edit thinking high", "openrouter:krea/k3-edit", Request{Settings: set{"resolution": "1K", "thinking_mode": "high"}, Images: images(1)}, 0.07, 0, Exact},
 		{"muse image, two of them", "openrouter:meta/muse-image", Request{Settings: set{"aspect_ratio": "1:1", "n": 2.0}, Images: images(3)}, 0.02, 0, Exact},
+		// 4 layers of a 2K picture, 1,680 tokens each, and the photo's 1,120.
+		{"nano banana 3 layers by their number", "fal:google/nano-banana-3/layer-decomposition", Request{Settings: set{"resolution": "2K", "max_layers": 4.0}, Images: images(1)}, 4*1680*0.000035294 + 1120*0.000001764, 0, About},
+		{"nano banana 3 layers at fal.ai's own number", "fal:google/nano-banana-3/layer-decomposition", Request{Settings: set{"resolution": "2K"}, Images: images(1)}, 4*1680*0.000035294 + 1120*0.000001764, 0, About},
+		{"nano banana 3 cutout is the price of one object", "fal:google/nano-banana-3/segment", Request{Settings: set{"resolution": "1K"}, Images: images(1)}, 1120*0.000035294 + 1120*0.000001764, 0, From},
+		{"unlimited svg at the longest it writes", "fal:baidu/unlimited-svg", Request{Images: images(1)}, 3.072, 0, UpTo},
 		{"krea without style references", "openrouter:krea/krea-2-medium", Request{Settings: set{"resolution": "1K"}}, 0.03, 0, Exact},
 		{"recraft styles once per request", "openrouter:recraft/recraft-v4-styles", Request{Images: images(1)}, 0.04, 0, Exact},
 		{"grok low at 2K with a reference", "openrouter:x-ai/grok-imagine-image-2.0", Request{Settings: set{"quality": "low", "resolution": "2K"}, Images: images(1)}, 0.07, 0, Exact},

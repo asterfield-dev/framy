@@ -83,13 +83,13 @@ func TestAgainSendsTheSameRequestAndACommandThatWasAnsweredMakesANewRun(t *testi
 
 	// The same command on purpose makes another run, under a key of its own.
 	var second agentapi.RunResult
-	h.run("again", ids(src)[0], "--no-wait", "--deliver", "--pay", "free").data(t, &second)
+	h.run("again", ids(src)[0], "--no-wait", "--deliver", "--pay", "openai").data(t, &second)
 	h.run("again", ids(src)[0], "--no-wait").data(t, &agentapi.RunResult{})
 	if second.Run.ID == first.Run.ID {
 		t.Errorf("again twice made run %d twice", second.Run.ID)
 	}
 	starts := h.startsSeen()
-	if len(starts) != 3 || !starts[1].Deliver || starts[1].Pay != agentapi.PayFree || starts[2].Deliver || starts[2].Pay != agentapi.PayOpenRouter {
+	if len(starts) != 3 || !starts[1].Deliver || starts[1].Pay != agentapi.PayOpenAI || starts[2].Deliver || starts[2].Pay != agentapi.PayOpenRouter {
 		t.Errorf("starts %+v", starts)
 	}
 	keys := h.f.runs.runKeys
@@ -202,10 +202,10 @@ func TestAgainStopsAtTheGateAndAtARefusedPlan(t *testing.T) {
 	// A plan the server would refuse stops there, a dry run included.
 	h.inspect("wan-3.0")
 	h.f.set(func() {
-		h.f.runs.planRefusal = &agentapi.Error{Code: agentapi.ErrFreeLimit, Message: "no free run left"}
+		h.f.runs.planRefusal = &agentapi.Error{Code: agentapi.ErrNoPayer, Message: "no key of yours can pay for this run"}
 	})
 	for _, args := range [][]string{{"again", id, "--no-wait"}, {"again", id, "--dry-run"}, {"vary", id, "--no-wait"}} {
-		e := h.run(args...).failed(t, agentapi.ExitMoney, agentapi.ErrFreeLimit)
+		e := h.run(args...).failed(t, agentapi.ExitMoney, agentapi.ErrNoPayer)
 		if e["plan"] == nil {
 			t.Errorf("%v: no plan in %v", args, e)
 		}
@@ -406,11 +406,11 @@ func TestVaryThatStopsHalfWayNamesTheRunsStarted(t *testing.T) {
 	h.f.set(func() {
 		h.f.runs.files[77] = fakeFile{contentType: "image/png"}
 		h.f.runs.refuseAfter = 1
-		h.f.runs.startRefusal = &fakeRefusal{status: http.StatusPaymentRequired, body: agentapi.Error{Code: agentapi.ErrFreeLimit}}
+		h.f.runs.startRefusal = &fakeRefusal{status: http.StatusPaymentRequired, body: agentapi.Error{Code: agentapi.ErrNoPayer}}
 	})
 	src := h.sourceRun(agentapi.KindVideo, sourceVideo())
 	r := h.run("vary", ids(src)[0], "--count", "3", "--no-wait", "--out", "somewhere")
-	e := r.failed(t, agentapi.ExitMoney, agentapi.ErrFreeLimit)
+	e := r.failed(t, agentapi.ExitMoney, agentapi.ErrNoPayer)
 	if !strings.Contains(e["message"].(string), "1 of 3 runs started") || e["hint"] != "framy wait 814 --out somewhere" {
 		t.Errorf("error %v", e)
 	}

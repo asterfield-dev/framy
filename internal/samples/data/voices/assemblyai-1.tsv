@@ -1,0 +1,11 @@
+# models: assemblyai/assemblyai-tts-1
+# source: https://www.assemblyai.com/docs/tts/voices.md (13 December 2026)
+aai-antonioluis	Antonio Luis	es-MX	male	adult	deep,calm,soft	narration	A middle-aged man speaking Mexican Spanish with a remarkably deep, low-pitched voice. His delivery is calm and measured, with a smooth, resonant tone ideal for narration
+aai-donatien	Donatien	fr					
+aai-ernest	Ernest	en-US	male	adult	high,clear,soft		A high-pitched, middle-aged American man with a fast-paced, clear delivery and a smooth, steady tone
+aai-gunther	Günther	de-DE	male	adult	soft,clear,expressive		A middle-aged man speaking German from Germany with a smooth, articulate tone. His delivery is soft-spoken yet fast-paced, carried by an expressive, engaging intonation
+aai-kyla	Kyla	en					
+aai-magdalena	Magdalena	de					
+aai-malvina	Malvina	es-MX	female	adult	soft,clear		A middle-aged woman speaking Mexican Spanish with a smooth, articulate voice and a brisk, fast-paced delivery
+aai-nancy	Nancy	en-GB	female	adult	clear		A middle-aged British woman with an even, typical voice. Her delivery is crisp, articulate, and measured
+aai-peter	Peter	en-US	male	adult	clear,soft		A middle-aged man with an even, typical American English voice. His delivery is clear and measured, offering a smooth, steady tone

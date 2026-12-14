@@ -10,13 +10,11 @@ import (
 	"sync"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/asterfield-dev/tg"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
 	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/jobs"
@@ -26,13 +24,13 @@ import (
 	"github.com/asterfield-dev/framy/internal/storage"
 )
 
-func TestATextCommandShowsAPreviewOfTheFreeRun(t *testing.T) {
+func TestATextCommandShowsAPreviewOfTheRunOnTheKey(t *testing.T) {
 	h := newHarness(t)
 	if err := h.command(command("/img a fox"), CommandImage, "a fox"); err != nil {
 		t.Fatal(err)
 	}
 	job := h.store.jobs[1]
-	if job == nil || !job.n.Free || job.n.Surface != jobs.Group || job.n.Offer.ID != free.ImageMAI.Offer ||
+	if job == nil || job.n.Estimate == nil || job.n.Surface != jobs.Group || job.n.Offer.ID != maiOffer ||
 		job.n.Prompt != "a fox" || job.n.DedupeKey != "tg:-100:10" || len(job.n.Inputs) != 0 {
 		t.Fatalf("job = %+v", job)
 	}
@@ -42,12 +40,12 @@ func TestATextCommandShowsAPreviewOfTheFreeRun(t *testing.T) {
 	}
 	p := sent[0]
 	// The card, as a reply to the command, and the prompt under it.
-	if p.chatID != -100 || p.messageID != 10 || p.file != "card photo upload:framy.png" || p.text != `<img src="tg://photo?id=card"/><blockquote>a fox</blockquote>` {
+	if p.chatID != -100 || p.messageID != 10 || p.file != "card photo upload:framy.png" || !strings.HasPrefix(p.text, `<img src="tg://photo?id=card"/><blockquote>a fox</blockquote>`) {
 		t.Fatalf("preview = %+v", p)
 	}
 	card := h.renderer.previews[0]
-	if card.Model != "MAI Image 2.7 Flash" || card.Maker != "Microsoft AI" || !card.Free || card.Left != 5 || card.Limit != 5 ||
-		card.Label != i18n.T("en", "card.free") || len(h.renderer.albums[0]) != 0 {
+	if card.Model != "MAI Image 2.7 Flash" || card.Maker != "Microsoft AI" || card.Price == "" ||
+		card.Label != i18n.T("en", "card.key", "provider", "OpenRouter") || len(h.renderer.albums[0]) != 0 {
 		t.Fatalf("card = %+v", card)
 	}
 	row := p.markup.InlineKeyboard[0]
@@ -69,7 +67,7 @@ func TestACardWithoutItsLabelPutsThePriceInTheCaption(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := h.tg.methods("sendRichMessage")[0]
-	if !strings.Contains(p.text, i18n.T("ja", "run.free", "left", "5", "limit", "5")) {
+	if !strings.Contains(p.text, i18n.T("ja", "run.on_key", "price", "$0.02", "provider", "OpenRouter")) {
 		t.Fatalf("caption = %q", p.text)
 	}
 }
@@ -83,7 +81,7 @@ func TestAReplyToAPhotoTakesThePhoto(t *testing.T) {
 		t.Fatalf("the largest size was not taken: %+v", got)
 	}
 	job := h.store.jobs[1]
-	if len(job.n.Inputs) != 1 || job.n.Offer.ID != free.ImageMAI.Offer {
+	if len(job.n.Inputs) != 1 || job.n.Offer.ID != maiOffer {
 		t.Fatalf("job = %+v", job.n)
 	}
 	if len(h.renderer.albums) != 1 || len(h.renderer.albums[0]) != 1 {
@@ -124,7 +122,7 @@ func TestAnAlbumIsTakenWholeWhenFramyIsAnAdmin(t *testing.T) {
 	job := h.store.jobs[1]
 	// Seven photos are more than MAI takes: Klein takes the album; the video
 	// is no photo to edit.
-	if len(job.n.Inputs) != 7 || job.n.Offer.ID != free.ImageKlein.Offer {
+	if len(job.n.Inputs) != 7 || job.n.Offer.ID != kleinOffer {
 		t.Fatalf("job = %d inputs on %s", len(job.n.Inputs), job.n.Offer.ID)
 	}
 	run, _ := h.store.ChatRun(context.Background(), 1)
@@ -213,7 +211,7 @@ func TestMoreThanTenPhotosAreCut(t *testing.T) {
 	if err := h.command(m, CommandImage, "x"); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(h.store.jobs[1].n.Inputs); n != free.ImageKlein.MaxInputs {
+	if n := len(h.store.jobs[1].n.Inputs); n != 10 {
 		t.Fatalf("%d inputs", n)
 	}
 	sent := h.tg.methods("sendRichMessage")
@@ -222,67 +220,42 @@ func TestMoreThanTenPhotosAreCut(t *testing.T) {
 	}
 }
 
-func TestPastTheFreeTierWithoutAKeyTheReasonIsTheAnswer(t *testing.T) {
-	h := newHarness(t)
-	h.queue.refuse = &free.LimitError{Kind: catalog.Image, Limit: 5, Window: free.ImageWindow, FreesAt: h.now.Add(2*time.Hour + 14*time.Minute + 30*time.Second)}
-	if err := h.command(command("/img a fox"), CommandImage, "a fox"); err != nil {
-		t.Fatal(err)
-	}
-	if len(h.store.jobs) != 0 || len(h.tg.methods("sendRichMessage")) != 0 {
-		t.Fatal("a preview went out")
-	}
-	got := h.tg.methods("sendMessage")
-	// The message says when, in the reader's own time zone, rounded up to the minute.
-	at := h.now.Add(2*time.Hour + 15*time.Minute)
-	tag := fmt.Sprintf(`<tg-time unix="%d" format="dt">%s</tg-time>`, at.Unix(), at.UTC().Format("2006-01-02 15:04 UTC"))
-	if len(got) != 1 || got[0].text != i18n.T("en", "run.limit_at", "limit", "5", "at", tag) || got[0].messageID != 10 {
-		t.Fatalf("answer = %+v", got)
-	}
-}
-
-// An alert holds at most 200 characters, and Telegram refuses a longer one,
-// so the button would answer nothing. The free limit, said in an alert when
-// a button runs past it, fits in every language with every wait it can show.
-func TestTheFreeLimitFitsAnAlert(t *testing.T) {
-	now := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
-	f := &Flow{now: func() time.Time { return now }}
-	waits := []time.Duration{59 * time.Minute, 23*time.Hour + 59*time.Minute, 6*24*time.Hour + 22*time.Hour + time.Minute, free.VideoWindow}
-	for _, lang := range i18n.Codes() {
-		for _, kind := range []catalog.Kind{catalog.Image, catalog.Video} {
-			for _, wait := range waits {
-				text := f.limitText(lang, &free.LimitError{Kind: kind, Limit: 10, FreesAt: now.Add(wait)})
-				if n := utf8.RuneCountInString(text); n > 200 {
-					t.Errorf("%s, %s, %s: %d characters: %s", lang, kind, wait, n, text)
-				}
+// framy pays for no run: without a key /img is answered with the way to
+// connect one, and nothing is drawn or kept.
+func TestWithoutAKeyTheAnswerIsToConnectOne(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		keys Connections
+	}{
+		{"no key", fakeKeys{}},
+		{"no keys at all", nil},
+		{"a refused key", fakeKeys{conns: []keys.Connection{{Provider: catalog.OpenRouter, Status: keys.Invalid}}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.flow.cfg.Keys = c.keys
+			if err := h.command(photoReply("/img a fox"), CommandImage, "a fox"); err != nil {
+				t.Fatal(err)
 			}
-		}
+			if len(h.store.jobs) != 0 || len(h.tg.methods("sendRichMessage")) != 0 || len(h.tg.methods("getFile")) != 0 {
+				t.Fatal("a preview went out, or a photo was read")
+			}
+			got := h.tg.methods("sendMessage")
+			if len(got) != 1 || got[0].text != i18n.T("en", "run.key_first") || got[0].messageID != 10 {
+				t.Fatalf("answer = %+v", got)
+			}
+			if kb := got[0].markup; kb == nil || len(kb.InlineKeyboard) != 1 || !strings.Contains(kb.InlineKeyboard[0][0].URL, "?start="+startSettings+catalog.OpenRouter) {
+				t.Fatalf("keyboard = %+v", got[0].markup)
+			}
+		})
 	}
 }
 
-func TestPastTheFreeTierTheKeyRunsIt(t *testing.T) {
-	h := newHarness(t)
-	h.flow.cfg.Keys = fakeKeys{conns: []keys.Connection{{Provider: catalog.OpenRouter, Status: keys.Valid}}}
-	h.queue.refuse = &free.ClosedError{}
-	if err := h.command(command("/img a fox"), CommandImage, "a fox"); err != nil {
-		t.Fatal(err)
-	}
-	job := h.store.jobs[1]
-	if job == nil || job.n.Free {
-		t.Fatalf("job = %+v", job)
-	}
-	sent := h.tg.methods("sendRichMessage")
-	card := h.renderer.previews[0]
-	if len(sent) != 1 || card.Free || card.Label != i18n.T("en", "card.key", "provider", "OpenRouter") || card.Price == "" {
-		t.Fatalf("preview = %+v, card = %+v", sent, card)
-	}
-}
-
-// Past the free tier a key of another provider than the free model's runs
-// the command on a model it runs: the one the picker suggests first for the
-// run, else the first the list shows. The preview shows it, on that key and
-// at its price, before anything runs.
-func TestPastTheFreeTierAnotherProvidersKeyRunsItsModel(t *testing.T) {
-	limit := &free.LimitError{Kind: catalog.Image, Limit: 5, Window: free.ImageWindow, FreesAt: clock.Add(2 * time.Hour)}
+// A key of another provider than OpenRouter's runs the command on a model
+// it runs: the one the picker suggests first for the run, else the first
+// the list shows. The preview shows it, on that key and at its price,
+// before anything runs.
+func TestAnotherProvidersKeyRunsItsModel(t *testing.T) {
 	for _, c := range []struct {
 		name      string
 		keys      []string
@@ -307,7 +280,6 @@ func TestPastTheFreeTierAnotherProvidersKeyRunsItsModel(t *testing.T) {
 				conns = append(conns, keys.Connection{Provider: p, Status: keys.Valid})
 			}
 			h.flow.cfg.Keys = fakeKeys{conns: conns}
-			h.queue.refuse = limit
 			if err := h.command(command("/img a fox"), CommandImage, "a fox"); err != nil {
 				t.Fatal(err)
 			}
@@ -315,90 +287,25 @@ func TestPastTheFreeTierAnotherProvidersKeyRunsItsModel(t *testing.T) {
 				t.Fatalf("refused: %+v", got)
 			}
 			job := h.store.jobs[1]
-			if job == nil || job.n.Free || job.n.Offer.ID != c.offer || job.n.Estimate == nil {
+			if job == nil || job.n.Offer.ID != c.offer || job.n.Estimate == nil {
 				t.Fatalf("job = %+v", job)
 			}
 			card := h.renderer.previews[0]
-			if card.Free || card.Label != i18n.T("en", "card.key", "provider", c.provider) {
+			if card.Label != i18n.T("en", "card.key", "provider", c.provider) {
 				t.Fatalf("card = %+v", card)
 			}
 		})
 	}
 
-	// With no model a key of theirs runs, the reason stays the answer.
+	// With no model a key of theirs runs, the answer is to connect one.
 	h := newHarness(t)
 	h.store.models = panelCatalog()[2:] // without Nano Banana Pro and GPT Image 2.5
 	h.flow.cfg.Keys = fakeKeys{conns: []keys.Connection{{Provider: catalog.OpenAI, Status: keys.Valid}}}
-	h.queue.refuse = limit
 	if err := h.command(command("/img a fox"), CommandImage, "a fox"); err != nil {
 		t.Fatal(err)
 	}
-	if len(h.store.jobs) != 0 || len(h.tg.methods("sendMessage")) != 1 {
+	if got := h.tg.methods("sendMessage"); len(h.store.jobs) != 0 || len(got) != 1 || got[0].text != i18n.T("en", "run.key_first") {
 		t.Fatalf("jobs %+v, calls %+v", h.store.jobs, h.tg.calls)
-	}
-}
-
-// Past the free tier no model is listed as free: a free model goes on the
-// person's key, at its price, or needs one, as a pick of it would run.
-func TestPastTheFreeTierNoModelIsListedAsFree(t *testing.T) {
-	limit := &free.LimitError{Kind: catalog.Image, Limit: 5, Window: free.ImageWindow, FreesAt: clock.Add(2 * time.Hour)}
-	freeLabel := " · " + i18n.T("en", "card.free")
-	for _, c := range []struct {
-		name, provider, flux string
-	}{
-		{"an OpenRouter key", catalog.OpenRouter, `<tg-button type="callback_data" data="j:1:` + actPickModel + modelHash("black-forest-labs/flux-3-image-klein") + `">FLUX 3 Image Klein</tg-button>`},
-		{"an OpenAI key", catalog.OpenAI, `<tg-button type="disabled">FLUX 3 Image Klein · ` + i18n.T("en", "run.need_key", "provider", "OpenRouter") + `</tg-button>`},
-	} {
-		h := newHarness(t)
-		h.store.models = panelCatalog()
-		h.flow.cfg.Keys = fakeKeys{conns: []keys.Connection{{Provider: c.provider, Status: keys.Valid}}}
-		h.flow.cfg.Allowance = fakeAllowance{left: 0}
-		h.queue.refuse = limit
-		if err := h.command(command("/img a fox"), CommandImage, "a fox"); err != nil {
-			t.Fatal(err)
-		}
-		body := h.tg.methods("sendRichMessage")[0].text
-		if strings.Contains(body, freeLabel) || !strings.Contains(body, c.flux) {
-			t.Fatalf("%s: preview = %s", c.name, body)
-		}
-	}
-
-	// A pick of the free model goes on the key, as its button said.
-	h := newHarness(t)
-	h.store.models = panelCatalog()
-	h.flow.cfg.Keys = fakeKeys{conns: []keys.Connection{{Provider: catalog.OpenRouter, Status: keys.Valid}}}
-	h.flow.cfg.Allowance = fakeAllowance{left: 0}
-	h.queue.refuse = limit
-	if err := h.command(photoReply("/img make it night"), CommandImage, "make it night"); err != nil {
-		t.Fatal(err)
-	}
-	if err := h.press(1, 7, pick("black-forest-labs/flux-3-image-klein")); err != nil {
-		t.Fatal(err)
-	}
-	if n := h.queue.revised[len(h.queue.revised)-1]; n.Free || n.Offer.ID != "openrouter:black-forest-labs/flux-3-image-klein" {
-		t.Fatalf("revision = %+v", n)
-	}
-	// The keyboard's list says the same.
-	h.tg.reset()
-	if err := h.pressPhoto(1, 7, actModel); err != nil {
-		t.Fatal(err)
-	}
-	for _, row := range labels(h.tg.cards()[0].markup) {
-		if strings.Contains(strings.Join(row, "|"), freeLabel) {
-			t.Fatalf("list = %v", labels(h.tg.cards()[0].markup))
-		}
-	}
-}
-
-func TestARefusedKeyDoesNotRunIt(t *testing.T) {
-	h := newHarness(t)
-	h.flow.cfg.Keys = fakeKeys{conns: []keys.Connection{{Provider: catalog.OpenRouter, Status: keys.Invalid}}}
-	h.queue.refuse = &free.ClosedError{}
-	if err := h.command(command("/img a fox"), CommandImage, "a fox"); err != nil {
-		t.Fatal(err)
-	}
-	if got := h.tg.methods("sendMessage"); len(got) != 1 || got[0].text != i18n.T("en", "run.closed") {
-		t.Fatalf("answer = %+v", got)
 	}
 }
 
@@ -499,7 +406,7 @@ func TestTheGroupsLanguageWritesThePreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := h.tg.methods("sendRichMessage")[0]
-	if p.markup.InlineKeyboard[0][0].Text != i18n.T("uk", "run.generate") {
+	if !strings.HasPrefix(p.markup.InlineKeyboard[0][0].Text, i18n.T("uk", "run.generate")+" · ") {
 		t.Fatalf("buttons = %+v", p.markup.InlineKeyboard)
 	}
 }
@@ -582,39 +489,45 @@ func TestGenerateOnAnExpiredDraftDeletesThePreview(t *testing.T) {
 	}
 }
 
-// A free draft made on MAI-Image 2.6 Flash before 1 December 2026, when it
-// stopped being the free model: Generate says so, names the free model now
-// and how to start again, and the preview goes, as an expired one does
-// (#64).
-func TestGenerateOnADraftOfTheFormerFreeModel(t *testing.T) {
-	const was = "microsoft/mai-image-2.6-flash"
+// A draft of the free allowance framy had until 10 December 2026, its
+// preview still in the chat: any press but No says the free runs are over,
+// calls the draft off and takes the preview down. No does what it always
+// did.
+func TestAPressOnADraftOfTheFreeAllowance(t *testing.T) {
+	for _, action := range []string{actGenerate, actModel, actVideo} {
+		t.Run(action, func(t *testing.T) {
+			h := newHarness(t)
+			id := h.preview(t)
+			h.store.jobs[id].free = true
+			if err := h.press(id, 7, action); err != nil {
+				t.Fatal(err)
+			}
+			if len(h.tg.answers) != 1 || h.tg.answers[0] != "alert:"+i18n.T("en", "run.free_gone") {
+				t.Fatalf("answers = %v", h.tg.answers)
+			}
+			if h.store.jobs[id].status != jobs.Cancelled || h.store.stage(id) != db.StageGone || len(h.tg.methods("deleteMessage")) != 1 {
+				t.Fatalf("status %s, stage %s, calls %+v", h.store.jobs[id].status, h.store.stage(id), h.tg.calls)
+			}
+		})
+	}
 	h := newHarness(t)
 	id := h.preview(t)
-	old := offerOf(catalog.OpenRouter, was, refs(5))
-	h.store.models = append(panelCatalog(), catalog.Model{ID: was, Kind: catalog.Image, Name: "MAI-Image-2.6 Flash", Maker: "Microsoft AI", Offers: []catalog.Offer{old}})
-	h.store.jobs[id].n.Offer = old
-	h.queue.generate = free.NotOnAllowance(old.ID)
-	if err := h.press(id, 7, actGenerate); err != nil {
+	h.store.jobs[id].free = true
+	if err := h.press(id, 7, actNo); err != nil {
 		t.Fatal(err)
 	}
-	want := "alert:MAI-Image-2.6 Flash is no longer free: the free model is now MAI-Image-2.7 Flash. Send /img again."
-	if h.tg.answers[0] != want || h.store.stage(id) != db.StageGone || len(h.tg.methods("deleteMessage")) != 1 {
-		t.Fatalf("answers %v, want %q, stage %s, calls %+v", h.tg.answers, want, h.store.stage(id), h.tg.calls)
+	if h.store.jobs[id].status != jobs.Cancelled || h.store.stage(id) != db.StageGone || slices.Contains(h.tg.answers, "alert:"+i18n.T("en", "run.free_gone")) {
+		t.Fatalf("No: status %s, stage %s, answers %v", h.store.jobs[id].status, h.store.stage(id), h.tg.answers)
 	}
-	// In every language the text names both models and the command, and
-	// fits an alert (200 characters).
-	for _, code := range i18n.Codes() {
-		got := againText(db.ChatRun{ChatID: -100, UserID: 7, Lang: code}, "run.no_longer_free", "was", "MAI-Image-2.6 Flash", "now", "MAI-Image-2.7 Flash")
-		if !strings.Contains(got, "MAI-Image-2.6 Flash") || !strings.Contains(got, "MAI-Image-2.7 Flash") || !strings.Contains(got, "/img") || len([]rune(got)) > 200 {
-			t.Errorf("%s: %q", code, got)
-		}
-	}
-	// Any other refusal of the allowance is no such case: the preview stays.
+	// Only the requester's press counts, as on any preview.
 	h = newHarness(t)
 	id = h.preview(t)
-	h.queue.generate = &free.NotFreeError{Reason: "n is locked"}
-	if err := h.press(id, 7, actGenerate); err == nil || h.store.stage(id) != db.StagePreview {
-		t.Fatalf("err %v, stage %s", err, h.store.stage(id))
+	h.store.jobs[id].free = true
+	if err := h.press(id, 8, actGenerate); err != nil {
+		t.Fatal(err)
+	}
+	if h.store.jobs[id].status != jobs.Draft || h.tg.answers[0] != "alert:"+i18n.T("en", "run.not_yours") {
+		t.Fatalf("another's press: %s, %v", h.store.jobs[id].status, h.tg.answers)
 	}
 }
 
@@ -644,18 +557,6 @@ func TestAnExpiredPreviewSaysHowTheRunBegan(t *testing.T) {
 	}
 }
 
-func TestGenerateWhenTheFreeTierRanOut(t *testing.T) {
-	h := newHarness(t)
-	id := h.preview(t)
-	h.queue.generate = &free.LimitError{Limit: 5, FreesAt: h.now.Add(40 * time.Second)}
-	if err := h.press(id, 7, actGenerate); err != nil {
-		t.Fatal(err)
-	}
-	if h.tg.answers[0] != "alert:"+i18n.T("en", "run.limit", "limit", "5", "wait", "1 min") || h.store.stage(id) != db.StagePreview {
-		t.Fatalf("answers %v, stage %s", h.tg.answers, h.store.stage(id))
-	}
-}
-
 func TestNoCancelsAndDeletes(t *testing.T) {
 	h := newHarness(t)
 	id := h.preview(t)
@@ -680,8 +581,9 @@ func TestStopARunningJob(t *testing.T) {
 		offer catalog.Offer
 		want  string
 	}{
-		{"free image", true, catalog.Offer{ID: "openrouter:mai/image", Provider: catalog.OpenRouter, Kind: catalog.Image}, i18n.T("en", "run.stopped_image")},
-		{"free video", true, catalog.Offer{ID: "openrouter:wan/video", Provider: catalog.OpenRouter, Kind: catalog.Video}, i18n.T("en", "run.stopped_video")},
+		// A run of the free allowance framy had until 10 December 2026,
+		// still going: it costs the person nothing, so nothing is said.
+		{"free run", true, catalog.Offer{ID: "openrouter:mai/image", Provider: catalog.OpenRouter, Kind: catalog.Image}, ""},
 		{"own key", false, catalog.Offer{ID: "gemini:gemini-3-pro-image", Provider: catalog.Gemini, Kind: catalog.Image},
 			"The model had already started, so the run goes on and your AI Studio key pays for it. The result goes to your library on the site, not to the chat."},
 	} {
@@ -691,7 +593,7 @@ func TestStopARunningJob(t *testing.T) {
 			if err := h.press(id, 7, actGenerate); err != nil {
 				t.Fatal(err)
 			}
-			h.store.jobs[id].n.Free, h.store.jobs[id].n.Offer = c.free, c.offer
+			h.store.jobs[id].free, h.store.jobs[id].n.Offer = c.free, c.offer
 			h.store.setStatus(id, jobs.Running, "")
 			h.queue.cancelErr = jobs.ErrRunning
 			h.tg.reset()
@@ -701,7 +603,11 @@ func TestStopARunningJob(t *testing.T) {
 			if !h.store.runs[id].Stopped || h.store.stage(id) != db.StageGone || len(h.tg.methods("deleteMessage")) != 1 {
 				t.Fatalf("run %+v, calls %+v", h.store.runs[id], h.tg.calls)
 			}
-			if len(h.tg.answers) != 1 || h.tg.answers[0] != "alert:"+c.want {
+			want := "alert:" + c.want
+			if c.want == "" {
+				want = ""
+			}
+			if len(h.tg.answers) != 1 || h.tg.answers[0] != want {
 				t.Fatalf("answers = %v", h.tg.answers)
 			}
 		})
@@ -927,7 +833,6 @@ func TestAHugeResultIsADocument(t *testing.T) {
 // Animate: no video model takes one as a frame.
 func TestAnSVGIsADocumentWithItsName(t *testing.T) {
 	h := newHarness(t)
-	withHeyGen(h)
 	id := h.generating(t)
 	h.store.setStatus(id, jobs.Done, "")
 	h.files.results[id] = []storage.Asset{{ID: 50, ContentType: "image/svg+xml", Bytes: 40 << 10, Width: 1024, Height: 1024}}
@@ -975,7 +880,8 @@ func TestAFailedRunShowsTheCard(t *testing.T) {
 		{jobs.Failed, jobs.Money, true, "run.failed", retry, false},
 		// A refused key is replaced in the settings.
 		{jobs.Failed, jobs.Key, false, "err.key", []string{rekey}, false},
-		// A free run is paid by framy's key, not the person's.
+		// A past run of the free allowance framy had until 10 December 2026
+		// was paid by framy's key, not the person's.
 		{jobs.Failed, jobs.Key, true, "run.failed", retry, false},
 		{jobs.Expired, "", true, "err.timeout", []string{actRetry, actOther}, false},
 		// A video whose key stopped working while framy asked about it.
@@ -993,7 +899,7 @@ func TestAFailedRunShowsTheCard(t *testing.T) {
 	} {
 		h := newHarness(t)
 		id := h.generating(t)
-		h.store.jobs[id].n.Free = tc.free
+		h.store.jobs[id].free = tc.free
 		h.store.setStatus(id, tc.status, tc.class)
 		h.flow.step(context.Background(), id)
 		if len(h.renderer.cards) != 1 || h.renderer.cards[0] != i18n.T("en", tc.want, "provider", "OpenRouter") {
@@ -1224,29 +1130,6 @@ func TestPromptQuote(t *testing.T) {
 	}
 	if got := promptQuote("<b>x</b>"); got != "<blockquote>&lt;b&gt;x&lt;/b&gt;</blockquote>" {
 		t.Fatalf("prompt not escaped: %q", got)
-	}
-}
-
-// The wait is rounded up: a free run is never promised before it is there.
-func TestTheWaitIsInHoursAndMinutes(t *testing.T) {
-	for _, c := range []struct {
-		lang string
-		d    time.Duration
-		want string
-	}{
-		{"en", 0, "1 min"},
-		{"en", 59*time.Minute + time.Second, "1 h 0 min"},
-		{"en", 23*time.Hour + 59*time.Minute, "23 h 59 min"},
-		// Past a day, days and hours, rounded up to the hour.
-		{"en", 24*time.Hour + time.Minute, "1 d 1 h"},
-		{"en", 6*24*time.Hour + 23*time.Hour + 30*time.Minute, "7 d 0 h"},
-		{"ru", 50 * time.Hour, "2 д 2 ч"},
-		{"ru", 3*time.Hour + 5*time.Minute, "3 ч 5 мин"},
-		{"uk", 12 * time.Minute, "12 хв"},
-	} {
-		if got := waitText(c.lang, c.d); got != c.want {
-			t.Errorf("%s %s: %q, want %q", c.lang, c.d, got, c.want)
-		}
 	}
 }
 

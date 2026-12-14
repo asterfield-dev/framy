@@ -12,7 +12,6 @@ import (
 	"github.com/asterfield-dev/tg"
 
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/metrics"
 )
@@ -32,12 +31,6 @@ type Store interface {
 	DeleteAlbumItemsBefore(context.Context, time.Time) (int64, error)
 	// Currency is the one the person chose, empty while they chose none.
 	Currency(context.Context, int64) (string, error)
-}
-
-// Allowance is what the home panel of a direct chat reads of the free
-// allowance: *free.Allowance.
-type Allowance interface {
-	Usage(ctx context.Context, userID int64) (free.Usage, error)
 }
 
 // Connections is what the home panel reads of a person's provider keys:
@@ -80,7 +73,6 @@ type Bot struct {
 	// migrations are the groups that just became supergroups, which are
 	// not greeted again (onMembership).
 	migrations  *migrations
-	allowance   Allowance
 	connections Connections
 	// appURL is where the Mini App opens, from the home panel's button and
 	// from the menu button. Empty: framy has none to offer.
@@ -105,9 +97,6 @@ type Bot struct {
 // Option gives the bot what the home panel of a direct chat reads or opens.
 // Without one, the panel leaves that line or that button out.
 type Option func(*Bot)
-
-// WithAllowance shows the person what is left of the free allowance.
-func WithAllowance(a Allowance) Option { return func(b *Bot) { b.allowance = a } }
 
 // WithConnections shows which providers the person has connected.
 func WithConnections(c Connections) Option { return func(b *Bot) { b.connections = c } }

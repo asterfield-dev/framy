@@ -14,7 +14,6 @@ import (
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/api"
 	"github.com/asterfield-dev/framy/internal/catalog"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
 	"github.com/asterfield-dev/framy/internal/metrics"
@@ -88,9 +87,10 @@ func TestARunIsTheSitesJobs(t *testing.T) {
 		conns: []string{catalog.OpenRouter},
 		site:  map[string]any{"offer": "openrouter:alibaba/wan-3.0", "inputs": []int64{11, 12}, "settings": map[string]any{"frame_images": []string{"first_frame", "last_frame"}}},
 	}, {
-		name:   "free",
+		name:   "count",
 		req:    agentapi.RunRequest{Model: mai, Fields: map[string]any{"count": 2}},
-		site:   map[string]any{"offer": "openrouter:microsoft/mai-image-2.7-flash", "pay": "free", "settings": map[string]any{}},
+		conns:  []string{catalog.OpenRouter},
+		site:   map[string]any{"offer": "openrouter:microsoft/mai-image-2.7-flash", "settings": map[string]any{}},
 		frames: 2,
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -118,7 +118,7 @@ func TestARunIsTheSitesJobs(t *testing.T) {
 			for i := range site {
 				a, s := agent[i], site[i]
 				if a.Offer.ID != s.Offer.ID || !reflect.DeepEqual(norm(a.Settings), norm(s.Settings)) || !reflect.DeepEqual(a.Estimate, s.Estimate) ||
-					a.Free != s.Free || !slices.Equal(a.Inputs, s.Inputs) || a.Prompt != s.Prompt {
+					!slices.Equal(a.Inputs, s.Inputs) || a.Prompt != s.Prompt {
 					t.Errorf("job %d:\n%+v\nthe site's\n%+v", i, a, s)
 				}
 				if a.Surface != jobs.CLI || a.Batch == "" || a.Batch != agent[0].Batch || a.Deliver || a.FX != nil ||
@@ -310,7 +310,7 @@ func TestARunNeedsWhatWasShown(t *testing.T) {
 	other.Last4 = "zzzz"
 	refused("k3", other, agentapi.ErrPayerChanged)
 	other = shownOf(plan)
-	other.Source, other.Offer = agentapi.PayFree, "openrouter:microsoft/mai-image-2.7-flash"
+	other.Source, other.Offer = agentapi.PayOpenAI, "openai:microsoft/mai-image-2.7-flash"
 	refused("k4", other, agentapi.ErrPayerChanged)
 	if len(w.queue.batches) != 0 {
 		t.Fatalf("a refused run started %d batches", len(w.queue.batches))
@@ -323,26 +323,25 @@ func TestARunNeedsWhatWasShown(t *testing.T) {
 	if code, body, _ := w.run("k5", r); code != http.StatusAccepted {
 		t.Errorf("%d %s", code, body)
 	}
-	// A free run needs nothing shown.
-	free := agentapi.RunRequest{Model: mai, Prompt: "a fox"}
-	if code, body, _ := w.run("k6", free); code != http.StatusAccepted {
-		t.Errorf("free: %d %s", code, body)
-	}
-	// A run nobody can pay is refused with the reason, and starts nothing.
-	usage(w, 5, 0)
+	// A run nobody can pay is refused with the reason, and starts nothing:
+	// framy pays for no run.
 	w.keys.list = nil
 	if e := (func() agentapi.Error {
-		code, body, _ := w.run("k7", free)
+		code, body, _ := w.run("k7", agentapi.RunRequest{Model: mai, Prompt: "a fox"})
 		var e agentapi.Error
 		_ = json.Unmarshal(body, &e)
-		if code != http.StatusTooManyRequests {
+		if code != http.StatusPaymentRequired {
 			t.Errorf("%d %s", code, body)
 		}
 		return e
-	})(); e.Code != codeFreeLimit {
+	})(); e.Code != agentapi.ErrNoPayer {
 		t.Errorf("%+v", e)
 	}
-	if len(w.queue.batches) != 2 {
+	// Nor does pay free, which framy had until 10 December 2026.
+	if code, body, _ := w.run("k8", agentapi.RunRequest{Model: mai, Prompt: "a fox", Pay: agentapi.PayFreeGone}); code != http.StatusUnprocessableEntity || !strings.Contains(string(body), `"free_gone"`) {
+		t.Errorf("pay free: %d %s", code, body)
+	}
+	if len(w.queue.batches) != 1 {
 		t.Errorf("%d batches", len(w.queue.batches))
 	}
 }
@@ -485,34 +484,41 @@ func TestARunsChargeNamesTheKeyThatWentOut(t *testing.T) {
 }
 
 // A run that ended without a file says why: its first job's error, or
-// no_results; a free run's charge says the slots left.
+// no_results. A past run of the free allowance framy had until 10 December
+// 2026 still says the allowance paid it.
 func TestARunWithoutResults(t *testing.T) {
 	w := newWorld(t)
-	run := w.started("free", agentapi.RunRequest{Model: mai, Prompt: "a fox"})
+	w.connect(catalog.OpenRouter, keys.Valid)
+	req := agentapi.RunRequest{Model: mai, Prompt: "a fox"}
+	req.Shown = shownOf(w.quote(agentapi.QuoteRequest{RunRequest: req}).Plan)
+	run := w.started("past", req)
 	finished := time.Date(2026, 12, 1, 12, 1, 0, 0, time.UTC)
-	w.data.set(run.ID, func(s *api.State) { s.Status, s.FinishedAt = jobs.Done, &finished })
-	w.allow.usage.Images = free.Meter{Used: 2, Limit: 5, Window: free.ImageWindow}
+	w.data.set(run.ID, func(s *api.State) { s.Status, s.FinishedAt, s.Free = jobs.Done, &finished, true })
 	_, got := w.getRun(run.ID)
 	if got.Status != agentapi.StatusDone || got.Error == nil || got.Error.Code != agentapi.ErrNoResults {
 		t.Errorf("%+v", got)
 	}
-	if c := got.Charge; c == nil || !c.Free || c.Source != agentapi.PayFree || c.FreeLeft == nil || *c.FreeLeft != 3 || c.Label != "free, 3 of 5 left" {
+	if c := got.Charge; c == nil || !c.Free || c.Source != agentapi.PayFreeGone || c.Last4 != "" || c.Label != "free" {
 		t.Errorf("%+v", got.Charge)
 	}
-	cancelled := w.started("free-2", agentapi.RunRequest{Model: mai, Prompt: "a hare"})
+	hare := agentapi.RunRequest{Model: mai, Prompt: "a hare"}
+	hare.Shown = shownOf(w.quote(agentapi.QuoteRequest{RunRequest: hare}).Plan)
+	cancelled := w.started("past-2", hare)
 	w.data.set(cancelled.ID, func(s *api.State) { s.Status, s.FinishedAt = jobs.Cancelled, &finished })
 	if _, got := w.getRun(cancelled.ID); got.Status != agentapi.StatusCancelled || got.Error == nil || got.Error.Code != agentapi.ErrCancelled {
 		t.Errorf("%+v", got)
 	}
 }
 
-// A refusal of the queue or the allowance starts nothing and is the site's
-// answer.
+// A refusal of the queue starts nothing and is the site's answer.
 func TestARunTheQueueRefuses(t *testing.T) {
 	w := newWorld(t)
-	w.queue.refuse = &free.LimitError{Kind: catalog.Image, Limit: 5, Window: free.ImageWindow, FreesAt: time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)}
-	code, body, _ := w.run("full", agentapi.RunRequest{Model: mai, Prompt: "a fox"})
-	if code != http.StatusTooManyRequests || !strings.Contains(string(body), `"free_limit"`) || !strings.Contains(string(body), `"frees_at"`) {
+	w.connect(catalog.OpenRouter, keys.Valid)
+	w.queue.refuse = jobs.ErrNoInput
+	req := agentapi.RunRequest{Model: mai, Prompt: "a fox"}
+	req.Shown = shownOf(w.quote(agentapi.QuoteRequest{RunRequest: req}).Plan)
+	code, body, _ := w.run("full", req)
+	if code != http.StatusUnprocessableEntity || !strings.Contains(string(body), `"unknown_input"`) {
 		t.Errorf("%d %s", code, body)
 	}
 }

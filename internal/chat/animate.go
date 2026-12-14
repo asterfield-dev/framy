@@ -9,6 +9,7 @@ import (
 
 	"github.com/asterfield-dev/tg"
 
+	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
 	"github.com/asterfield-dev/framy/internal/price"
 	"github.com/asterfield-dev/framy/internal/storage"
@@ -16,8 +17,8 @@ import (
 
 // Animate on an image result (docs/design.md, Actions on a result): the
 // image becomes the start frame of a video. The press makes a new draft with
-// the image's prompt, on the free video or past it on the person's key, and
-// its preview replies to the result. In a group the preview goes to the
+// the image's prompt, on a video model a key of the person's runs, and its
+// preview replies to the result. In a group the preview goes to the
 // requester alone, which the press lets framy do within 15 seconds, admin
 // or not.
 
@@ -77,47 +78,35 @@ func (f *Flow) animate(ctx context.Context, cq *tg.CallbackQuery, run db.ChatRun
 		return answer("")
 	}
 	frame := results[0]
-	plan, model, offer, err := f.videoPlan(ctx)
-	if err != nil {
-		_ = answer("")
-		return err
-	}
 	// The preview answers the result as a command would be answered.
 	m := &tg.Message{
 		MessageID: run.ResultMessageID, Chat: cq.Message.Chat, From: &cq.From,
 		IsTopicMessage: run.ThreadID != 0, MessageThreadID: run.ThreadID,
 	}
-	settings := plan.SettingsFor(1)
-	d := draft{model: model, offer: offer, pay: payFree, settings: settings, taken: 1, images: []price.Image{{Width: frame.Width, Height: frame.Height}},
+	d := draft{offer: catalog.Offer{Kind: catalog.Video}, taken: 1, images: []price.Image{{Width: frame.Width, Height: frame.Height}},
 		many: severalResults(run)}
-	d.estimate = price.Of(model, offer, requestOf(run.Prompt, settings, []storage.Asset{frame}))
 	if d.quote, err = f.quote(ctx, run.UserID, run.Lang); err != nil {
 		_ = answer("")
 		return err
 	}
-	if e, ok := f.ownModel(ctx, run.UserID, run.Lang, run.Prompt, d); ok {
-		d.onOwn(e)
+	refused, err := f.onKey(ctx, run.UserID, run.Lang, run.Prompt, &d)
+	if err != nil {
+		_ = answer("")
+		return err
+	}
+	if refused.text != "" {
+		return f.cfg.Telegram.AnswerCallbackQueryAlert(ctx, cq.ID, refused.text)
 	}
 	// The press is the update: a replayed one makes no second draft.
 	key := stackKey(f.cfg.Stack, "tg:cb:"+cq.ID)
-	refused, err := f.queueDraft(ctx, run.Lang, newJob(m, key, run.Prompt, []int64{frame.ID}, &d), &d, true)
-	switch {
-	case err != nil:
+	if err := f.queueDraft(ctx, newJob(m, key, run.Prompt, []int64{frame.ID}, &d), &d); err != nil {
 		_ = answer("")
 		return err
-	case refused.text != "":
-		return f.cfg.Telegram.AnswerCallbackQueryAlert(ctx, cq.ID, refused.text)
-	case d.id == 0:
+	}
+	if d.id == 0 {
 		return answer("")
 	}
 	f.madeBy(run.JobID, actAnimate)
-	if d.pay == payFree {
-		u, err := f.cfg.Allowance.Usage(ctx, run.UserID)
-		if err != nil {
-			f.log.Warn("free usage unread", "user", run.UserID, "error", err)
-		}
-		d.usage = u.Videos
-	}
 	fail := func(err error) error {
 		_ = answer("")
 		f.cancel(ctx, d.id)

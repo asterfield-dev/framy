@@ -62,8 +62,8 @@ func (f *Flow) refusalKeyboard(lang string, direct bool, r refusal) *tg.InlineKe
 
 // keyFix is what helps a run that failed on the person's own key: the
 // provider refused it, and it is replaced in the settings, or it is out of
-// credits, and it is topped up at the provider. A free run failed on framy's
-// key, which is none of the person's business. The card of a run from the
+// credits, and it is topped up at the provider. A run of the free allowance
+// framy had failed on framy's key, which is none of the person's business. The card of a run from the
 // chat has its top-up already, above Try again (failureKeyboard); a guest's
 // card and a site run's get it here.
 func (f *Flow) keyFix(run db.ChatRun) []tg.InlineKeyboardButton {

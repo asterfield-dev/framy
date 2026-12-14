@@ -37,7 +37,7 @@ func extender() catalog.Model {
 	}
 }
 
-// flux is FLUX Video Edit, the free edit: one clip, as long as it is.
+// flux is FLUX Video Edit: one clip, as long as it is.
 func flux() catalog.Model {
 	of := catalog.Offer{
 		ID: fluxOffer, ModelID: "black-forest-labs/flux-video-edit", Provider: catalog.OpenRouter, ProviderModelID: "black-forest-labs/flux-video-edit",
@@ -45,7 +45,7 @@ func flux() catalog.Model {
 		Routes: []catalog.Route{{SKUs: map[string]string{"duration_seconds": "0.03"}}},
 	}
 	return catalog.Model{
-		ID: of.ModelID, Kind: catalog.Video, Name: "FLUX Video Edit", Free: true, Offers: []catalog.Offer{of},
+		ID: of.ModelID, Kind: catalog.Video, Name: "FLUX Video Edit", Offers: []catalog.Offer{of},
 		Traits: catalog.Traits{SourceVideo: &catalog.SourceVideo{Required: true, MaxSeconds: 10, KeepsLength: true}},
 	}
 }
@@ -185,14 +185,10 @@ func TestAClipOfUnknownLengthIsCutFirst(t *testing.T) {
 }
 
 func TestAQuoteContinuesAVideo(t *testing.T) {
-	a := &fakeAllowance{}
-	r := continueRig(t, withAllowance(a))
+	r := continueRig(t)
 	_, m := quoteOf(t, r, alice, `{"items":[
 		{"offer":"`+extOffer+`","pay":"key","continues":7},
-		{"offer":"`+extOffer+`","pay":"key","continues":99},
-		{"offer":"`+extOffer+`","pay":"free","continues":7},
-		{"offer":"`+fluxOffer+`","pay":"free","inputs":[53]},
-		{"offer":"`+fluxOffer+`","pay":"free","files":[{"content_type":"video/mp4","seconds":4.2,"width":1280,"height":720,"bytes":1000}]}
+		{"offer":"`+extOffer+`","pay":"key","continues":99}
 	]}`)
 	list := items(t, m)
 	if est := list[0]["estimate"].(map[string]any); est["max_usd"] != 1.6 || list[0]["refusal"] != nil {
@@ -201,20 +197,12 @@ func TestAQuoteContinuesAVideo(t *testing.T) {
 	if s, _ := list[0]["settings"].(map[string]any); s == nil || s["previous_job_id"] != nil {
 		t.Errorf("the quote gives the provider's job id away: %v", s)
 	}
-	for i, want := range map[int]string{1: "not one of yours", 2: "your own key"} {
+	for i, want := range map[int]string{1: "not one of yours"} {
 		ref, _ := list[i]["refusal"].(map[string]any)
 		if msg, _ := ref["message"].(string); ref["error"] != "cannot_continue" || !strings.Contains(msg, want) {
 			t.Errorf("item %d: %v", i, list[i])
 		}
 	}
-	// The free edit is asked about with the clips' lengths, kept or not.
-	a.mu.Lock()
-	asked := a.asked
-	a.mu.Unlock()
-	if len(asked) != 2 || len(asked[0].Videos) != 1 || asked[0].Videos[0] != 6 || len(asked[1].Videos) != 1 || asked[1].Videos[0] != 4.2 {
-		t.Errorf("asked: %+v", asked)
-	}
-
 	// Without a person nothing is continued.
 	_, m = quoteOf(t, r, 0, `{"items":[{"offer":"`+extOffer+`","continues":7}]}`)
 	ref, _ := items(t, m)[0]["refusal"].(map[string]any)

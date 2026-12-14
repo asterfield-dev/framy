@@ -229,9 +229,12 @@ type Asset struct {
 	Height      int
 	// Seconds, FPS and Audio are a clip's, as ffprobe read them; Seconds is
 	// 0 for a picture and for a video kept before framy read them.
-	Seconds   float64
-	FPS       float64
-	Audio     bool
+	Seconds float64
+	FPS     float64
+	Audio   bool
+	// About is what a result is among several unlike ones, nil for any
+	// other file.
+	About     *jobs.About
 	SHA256    string
 	CreatedAt time.Time
 	// Thumb is a result's thumbnail, nil until it has one.
@@ -432,7 +435,7 @@ func (s *Store) Keep(ctx context.Context, j jobs.Job, results []jobs.Result) err
 }
 
 func (s *Store) keep(ctx context.Context, j jobs.Job, i int, r jobs.Result) error {
-	a := Asset{UserID: j.UserID, Kind: "result", JobID: j.ID, ContentType: r.ContentType}
+	a := Asset{UserID: j.UserID, Kind: "result", JobID: j.ID, ContentType: r.ContentType, About: r.About}
 	switch {
 	case r.Data != nil:
 		a.ContentType = resultType(r.ContentType, r.Data)
@@ -494,15 +497,15 @@ func (s *Store) keep(ctx context.Context, j jobs.Job, i int, r jobs.Result) erro
 	// it had: the key is the same.
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO asset (user_id, kind, job_id, object_key, content_type, bytes, width, height, sha256, seconds, fps, audio,
-		  thumb_key, thumb_width, thumb_height, thumb_bytes)
-		VALUES ($1, 'result', $2, $3, $4, $5, NULLIF($6, 0), NULLIF($7, 0), $8, NULLIF($9::float8, 0), NULLIF($10::float8, 0), $11, $12, $13, $14, $15)
+		  thumb_key, thumb_width, thumb_height, thumb_bytes, about)
+		VALUES ($1, 'result', $2, $3, $4, $5, NULLIF($6, 0), NULLIF($7, 0), $8, NULLIF($9::float8, 0), NULLIF($10::float8, 0), $11, $12, $13, $14, $15, $16)
 		ON CONFLICT (object_key) DO UPDATE SET bytes = EXCLUDED.bytes, sha256 = EXCLUDED.sha256,
 		  content_type = EXCLUDED.content_type, width = EXCLUDED.width, height = EXCLUDED.height,
-		  seconds = EXCLUDED.seconds, fps = EXCLUDED.fps, audio = EXCLUDED.audio,
+		  seconds = EXCLUDED.seconds, fps = EXCLUDED.fps, audio = EXCLUDED.audio, about = EXCLUDED.about,
 		  thumb_key = COALESCE(EXCLUDED.thumb_key, asset.thumb_key), thumb_width = COALESCE(EXCLUDED.thumb_width, asset.thumb_width),
 		  thumb_height = COALESCE(EXCLUDED.thumb_height, asset.thumb_height), thumb_bytes = COALESCE(EXCLUDED.thumb_bytes, asset.thumb_bytes)`,
 		a.UserID, a.JobID, a.Key, a.ContentType, a.Bytes, a.Width, a.Height, a.SHA256, a.Seconds, a.FPS, a.audio(),
-		thumb, tw, th, tb)
+		thumb, tw, th, tb, a.About)
 	if err != nil {
 		return fmt.Errorf("record the result: %w", err)
 	}

@@ -29,24 +29,20 @@ const (
 // any script and at any length.
 //
 // The words are drawn only where the faces have the letters; the chips, the
-// numbers and the meter of the free allowance need none.
+// numbers need none.
 type Preview struct {
 	Lang   string
 	Maker  string   // "Microsoft AI"
 	Model  string   // "MAI-Image-2.7 Flash"
 	Aspect string   // the result's shape, "16:9"; empty when the model decides
 	Chips  []string // the other settings, short: "1K", "×1"
-	// Free is a run on the free allowance: Left of Limit are left, this run
-	// not yet taken. Otherwise Price is what the person's key pays, in
-	// dollars, and Local the same in their currency, if another.
-	Free         bool
-	Left, Limit  int
+	// Price is what the person's key pays, in dollars, and Local the same
+	// in their currency, if another.
 	Price, Local string
 	// LocalCode is Local with the currency's code for its sign ("≈ 5,63
 	// UAH"), for the signs the faces lack: ₴ and ₽ among them.
 	LocalCode string
-	// Label is the line over the price: "free" or "your OpenRouter key", in
-	// Lang.
+	// Label is the line over the price: "your OpenRouter key", in Lang.
 	Label string
 
 	lang  language.Language
@@ -269,19 +265,6 @@ func (p *Preview) chips() []string {
 func (p *Preview) drawPrice(c *Canvas, x, y float64) {
 	if p.Label != "" {
 		c.Text(Body, 32, p.Label, x, y-74, Left, haze, 1)
-	}
-	if p.Free {
-		const side, step = 34.0, 44.0
-		top := y - side
-		for i := range p.Limit {
-			x0 := x + float64(i)*step
-			c.Rect(x0, top, x0+side, top+side, white, 1)
-			if i >= p.Left {
-				c.Rect(x0+5, top+5, x0+side-5, top+side-5, Field, 1)
-			}
-		}
-		c.Text(Display, 56, fmt.Sprintf("%d/%d", p.Left, p.Limit), x+float64(p.Limit)*step+12, y, Left, white, 1)
-		return
 	}
 	w := c.Text(Display, 84, p.Price, x, y, Left, white, 1)
 	if p.Local != "" {

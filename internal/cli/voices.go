@@ -37,7 +37,7 @@ var voicesCmd = &Command{
 	Repeat: true,
 	Setup: func(fs *flag.FlagSet) Runner {
 		o := &sampleOpts{}
-		fs.StringVar(&o.search, "search", "", "list only the voices whose id, name, description, language or group has this `text`")
+		fs.StringVar(&o.search, "search", "", "list only the voices that have every word of this `text` in their id, name, description, language, group, gender, age, tones or uses")
 		fs.StringVar(&o.voice, "sample", "", "fetch the recording of this `voice` instead of listing the voices")
 		fs.StringVar(&o.file, "o", "", "the `file` the sample is written to, replacing one that is there")
 		fs.StringVar(&o.out, "out", "", "the `folder` the sample goes into as <model>-<voice>.<ext>, without -o (default: framy config's out, ./framy-out)")
@@ -100,7 +100,7 @@ func voicesCommand(ctx context.Context, x *Exec, o *sampleOpts) (any, error) {
 	}
 	samples, err := voiceSamples(ctx, c, card.ID)
 	if !fetch {
-		out := voicesOf(card, samples)
+		out := voicesOf(card, samples.Samples, samples.Voices)
 		out.Voices = searched(out.Voices, o.search)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -115,22 +115,22 @@ func voicesCommand(ctx context.Context, x *Exec, o *sampleOpts) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return x.fetchSample(ctx, c, card, samples, o)
+	return x.fetchSample(ctx, c, card, samples.Samples, o)
 }
 
 // voiceSamples is GET /api/voice-samples of a model.
-func voiceSamples(ctx context.Context, c *client.Client, model string) ([]agentapi.VoiceSample, error) {
+func voiceSamples(ctx context.Context, c *client.Client, model string) (agentapi.VoiceSamples, error) {
 	var s agentapi.VoiceSamples
 	err := c.Do(ctx, client.Request{Method: http.MethodGet, Path: agentapi.PathVoiceSamples, Auth: client.Anonymous,
 		Query: url.Values{"model": {model}}}, &s)
-	return s.Samples, err
+	return s, err
 }
 
-// voicesOf are the voices of a card with what the samples say of them: the
+// voicesOf are the voices of a card with what the server says of them: the
 // values of its voice field in their order. A model that takes a voice as
 // text lists the ones it has a recording of, and takes others too unless its
 // voices are those of a library framy offers (library_voices).
-func voicesOf(card *agentapi.Card, samples []agentapi.VoiceSample) agentapi.ModelVoices {
+func voicesOf(card *agentapi.Card, samples []agentapi.VoiceSample, known []agentapi.KnownVoice) agentapi.ModelVoices {
 	out := agentapi.ModelVoices{Model: card.ID, ShortID: card.ShortID, Voices: []agentapi.ModelVoice{}, Speaking: card.Speaking}
 	at := map[string]int{}
 	add := func(id string) {
@@ -163,20 +163,34 @@ func voicesOf(card *agentapi.Card, samples []agentapi.VoiceSample) agentapi.Mode
 		v := &out.Voices[i]
 		v.Sample, v.Name, v.Description, v.Group, v.Language = true, s.Name, s.Description, s.Group, s.Language
 	}
+	for _, k := range known {
+		i, ok := at[k.Voice]
+		if !ok {
+			continue
+		}
+		v := &out.Voices[i]
+		v.Name, v.Description, v.Language = orDefault(v.Name, k.Name), orDefault(v.Description, k.Description), orDefault(k.Language, v.Language)
+		v.VoiceFacts = k.VoiceFacts
+	}
 	return out
 }
 
-// searched are the voices with text in their id, name, description, language
-// or group, whatever the case; all of them for no text. Fish's library is
-// hundreds of voices.
+// searched are the voices that have every word of text, whatever the case;
+// all of them for no text. Fish's library is hundreds of voices and Seed-TTS
+// a thousand, so a search is by what is wanted: "female warm narration". A
+// gender is compared whole where it is known, as "male" is in "female".
 func searched(voices []agentapi.ModelVoice, text string) []agentapi.ModelVoice {
-	text = strings.ToLower(strings.TrimSpace(text))
-	if text == "" {
+	words := strings.Fields(strings.ToLower(text))
+	if len(words) == 0 {
 		return voices
 	}
 	return slices.DeleteFunc(voices, func(v agentapi.ModelVoice) bool {
-		return !slices.ContainsFunc([]string{v.Voice, v.Name, v.Description, v.Language, v.Group}, func(s string) bool {
-			return strings.Contains(strings.ToLower(s), text)
+		has := strings.ToLower(strings.Join(slices.Concat([]string{v.Voice, v.Name, v.Description, v.Language, v.Group, v.Age}, v.Tones, v.Uses), "\n"))
+		return slices.ContainsFunc(words, func(w string) bool {
+			if v.Gender != "" && (w == "female" || w == "male" || w == "neutral") {
+				return v.Gender != w && !slices.Contains(v.Tones, w)
+			}
+			return !strings.Contains(has, w)
 		})
 	})
 }
@@ -287,6 +301,10 @@ func (v voicesOut) writeText(w io.Writer) {
 		{"voice", func(v agentapi.ModelVoice) string { return v.Voice }},
 		{"name", func(v agentapi.ModelVoice) string { return v.Name }},
 		{"language", func(v agentapi.ModelVoice) string { return v.Language }},
+		{"gender", func(v agentapi.ModelVoice) string { return v.Gender }},
+		{"age", func(v agentapi.ModelVoice) string { return v.Age }},
+		{"tones", func(v agentapi.ModelVoice) string { return strings.Join(v.Tones, ", ") }},
+		{"uses", func(v agentapi.ModelVoice) string { return strings.Join(v.Uses, ", ") }},
 		{"group", func(v agentapi.ModelVoice) string { return v.Group }},
 		{"sample", func(v agentapi.ModelVoice) string {
 			if v.Sample {

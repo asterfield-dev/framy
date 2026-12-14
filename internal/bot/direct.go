@@ -6,14 +6,12 @@ import (
 	"errors"
 	"html"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/asterfield-dev/tg"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
 	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/keys"
@@ -35,9 +33,6 @@ type account struct {
 	// /start settings_<provider>; empty: "Open framy".
 	openText string
 
-	usage    free.Usage
-	hasUsage bool
-
 	connections    []keys.Connection
 	hasConnections bool
 
@@ -45,7 +40,7 @@ type account struct {
 	currency string
 }
 
-// readAccount reads the person's allowance, connections and currency. They
+// readAccount reads the person's connections and currency. They
 // share one short deadline, and a read that fails is logged and left out, so
 // the panel answers whatever the database is doing. The bot knows no country
 // (nothing carries one), so the currency is the person's choice, else the
@@ -54,13 +49,6 @@ func (b *Bot) readAccount(ctx context.Context, userID int64, lang string) accoun
 	a := account{appURL: b.appURL}
 	ctx, cancel := context.WithTimeout(ctx, b.readTimeout)
 	defer cancel()
-	if b.allowance != nil {
-		if usage, err := b.allowance.Usage(ctx, userID); err != nil {
-			b.log.Warn("home panel: the free allowance was not read", "user", userID, "error", err)
-		} else {
-			a.usage, a.hasUsage = usage, true
-		}
-	}
 	if b.connections != nil {
 		list, err := b.connections.List(ctx, userID)
 		switch {
@@ -85,22 +73,9 @@ func (b *Bot) readAccount(ctx context.Context, userID int64, lang string) accoun
 func fact(label, value string) string { return label + " · " + value }
 
 // accountLines are the rows of the home panel that belong to the person.
-//
-// The free windows are written into the strings, as in the bot's description:
-// "24 hours" and "7 days" are translated, not computed, and a test holds them
-// to free.ImageWindow and free.VideoWindow.
 func (v view) accountLines() []string {
 	a := v.account
 	var lines []string
-	if a.hasUsage {
-		left := func(key string, m free.Meter) string {
-			return v.t(key, "left", strconv.Itoa(m.Left()), "limit", strconv.Itoa(m.Limit))
-		}
-		lines = append(lines,
-			fact(v.t("home.free_images"), left("home.free_images_left", a.usage.Images)),
-			fact(v.t("home.free_videos"), left("home.free_videos_left", a.usage.Videos)),
-		)
-	}
 	if a.hasConnections {
 		lines = append(lines, fact(v.t("home.keys"), v.connectionList(a.connections)))
 	}

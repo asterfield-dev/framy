@@ -75,7 +75,7 @@ const mineHelpers = voiceHelpers + `
 const toGemini = async () => {
   if (!(await toVoice())) return false;
   if (phone()) { document.querySelector("#tchip").click(); await wait(700); }
-  const b = document.querySelector("#how [data-seg=pay] [data-v=gemini]");
+  const b = document.querySelector("#bar [data-seg=pay] [data-v=gemini]");
   if (b && b.getAttribute("aria-checked") !== "true") { b.click(); await wait(700); }
   return !!document.querySelector("#how .vfield");
 };

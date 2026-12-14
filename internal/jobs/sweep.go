@@ -31,7 +31,7 @@ func (w *sweepWorker) Work(ctx context.Context, _ *river.Job[sweepArgs]) error {
 //     whose worker died on its last attempt.
 //
 // It runs on River's leader and ends the jobs of both stacks, so that one
-// stopped stack's job holds no slot of the free allowance. Its failures go
+// stopped stack's job holds nothing up. Its failures go
 // into this process's metrics only for its own stack's jobs: each process's
 // counters are its own stack's, and another's is in the log.
 func (q *Queue) sweep(ctx context.Context) (int64, error) {

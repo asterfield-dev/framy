@@ -9,11 +9,10 @@ import (
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
 	"github.com/asterfield-dev/framy/internal/catalog"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/keys"
 )
 
-// status answers GET status: the person, the free meters, each key with
+// status answers GET status: the person, each key with
 // what framy's runs on it cost since it was saved and, for OpenRouter,
 // what it may still spend, the files framy keeps, and the payer a run
 // takes when it names none. What framy does not count here is left out,
@@ -38,15 +37,6 @@ func (a *API) status(w http.ResponseWriter, r *http.Request) {
 		files, bytes := acct.Files, acct.Bytes
 		out.Files, out.Bytes = &files, &bytes
 	}
-	if a.cfg.Allowance != nil {
-		u, err := a.cfg.Allowance.Usage(ctx, user)
-		if err != nil {
-			a.internal(w, r, err)
-			return
-		}
-		images, videos := meterJSON(u.Images), meterJSON(u.Videos)
-		out.FreeImages, out.FreeVideos = &images, &videos
-	}
 	for _, c := range acct.Connections {
 		sp := acct.Spent[c.Provider]
 		conn := agentapi.Connection{
@@ -65,15 +55,6 @@ func (a *API) status(w http.ResponseWriter, r *http.Request) {
 		out.Connections = append(out.Connections, conn)
 	}
 	writeJSON(w, http.StatusOK, out)
-}
-
-func meterJSON(m free.Meter) agentapi.Meter {
-	out := agentapi.Meter{Used: m.Used, Limit: m.Limit, Left: m.Left(), WindowSeconds: int64(m.Window.Seconds())}
-	if !m.FreesAt.IsZero() {
-		at := m.FreesAt.UTC()
-		out.FreesAt = &at
-	}
-	return out
 }
 
 // leftOn is what the person's OpenRouter key may still spend, as

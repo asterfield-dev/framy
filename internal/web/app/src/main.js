@@ -281,7 +281,7 @@ async function main() {
   });
 
   addEventListener("framy:me", () => { syncFlows(); renderTop(); render(); libMe(); linkMe(); if (prefsOpen()) { if (S.signed) renderPrefs(); else closeSheets(true); } });
-  // Back on the page after a while: the free counts and the keys may have changed elsewhere.
+  // Back on the page after a while: the keys may have changed elsewhere.
   let hidAt = 0;
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") { hidAt = Date.now(); return; }

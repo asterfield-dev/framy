@@ -1,0 +1,99 @@
+# models: microsoft/mai-voice-2.1-flash
+# source: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support?tabs=tts (13 December 2026)
+cs-CZ-Grant:MAI-Voice-2.1-Flash	Grant	cs-CZ	male			support,narration,teaching	
+cs-CZ-Harper:MAI-Voice-2.1-Flash	Harper	cs-CZ	female			support,narration,teaching	
+da-DK-Grant:MAI-Voice-2.1-Flash	Grant	da-DK	male			support,teaching,narration	
+da-DK-Harper:MAI-Voice-2.1-Flash	Harper	da-DK	female			support,narration,teaching	
+de-DE-Grant:MAI-Voice-2.1-Flash	Grant	de-DE	male			support,narration,teaching	
+de-DE-Harper:MAI-Voice-2.1-Flash	Harper	de-DE	female			support,narration,teaching	
+de-DE-Klaus:MAI-Voice-2.1-Flash	Klaus	de-DE	male				
+de-DE-Mia:MAI-Voice-2.1-Flash	Mia	de-DE	female				
+en-AU-Isla:MAI-Voice-2.1-Flash	Isla	en-AU	female				
+en-GB-Emily:MAI-Voice-2.1-Flash	Emily	en-GB	neutral			support,narration,teaching	
+en-GB-Harry:MAI-Voice-2.1-Flash	Harry	en-GB	neutral			support,narration,teaching	
+en-IN-Dhruv:MAI-Voice-2.1-Flash	Dhruv	en-IN	male				
+en-IN-Priya:MAI-Voice-2.1-Flash	Priya	en-IN	female				
+en-US-Ethan:MAI-Voice-2.1-Flash	Ethan	en-US	male				
+en-US-Grant:MAI-Voice-2.1-Flash	Grant	en-US	male			support,narration,teaching	
+en-US-Harper:MAI-Voice-2.1-Flash	Harper	en-US	female			support,narration,teaching	
+en-US-Iris:MAI-Voice-2.1-Flash	Iris	en-US	female				
+en-US-Jasper:MAI-Voice-2.1-Flash	Jasper	en-US	male				
+en-US-Olivia:MAI-Voice-2.1-Flash	Olivia	en-US	female				
+en-US-Sage:MAI-Voice-2.1-Flash	Sage	en-US	neutral			support,narration,teaching	
+es-ES-Marta:MAI-Voice-2.1-Flash	Marta	es-ES	female				
+es-MX-Alejo:MAI-Voice-2.1-Flash	Alejo	es-MX	male				
+es-MX-Grant:MAI-Voice-2.1-Flash	Grant	es-MX	male				
+es-MX-Harper:MAI-Voice-2.1-Flash	Harper	es-MX	female			support,narration,teaching	
+es-MX-Valeria:MAI-Voice-2.1-Flash	Valeria	es-MX	female				
+fi-FI-Grant:MAI-Voice-2.1-Flash	Grant	fi-FI	male				
+fi-FI-Harper:MAI-Voice-2.1-Flash	Harper	fi-FI	female			support,narration,teaching	
+fr-FR-Grant:MAI-Voice-2.1-Flash	Grant	fr-FR	male				
+fr-FR-Harper:MAI-Voice-2.1-Flash	Harper	fr-FR	female			support,narration,teaching	
+fr-FR-Marc:MAI-Voice-2.1-Flash	Marc	fr-FR	male				
+fr-FR-Soleil:MAI-Voice-2.1-Flash	Soleil	fr-FR	female				
+hi-IN-Arjun:MAI-Voice-2.1-Flash	Arjun	hi-IN	male				
+hi-IN-Dhruv:MAI-Voice-2.1-Flash	Dhruv	hi-IN	male				
+hi-IN-Grant:MAI-Voice-2.1-Flash	Grant	hi-IN	male			narration	
+hi-IN-Harper:MAI-Voice-2.1-Flash	Harper	hi-IN	female			support,teaching,narration	
+hi-IN-Kavya:MAI-Voice-2.1-Flash	Kavya	hi-IN	female				
+hi-IN-Priya:MAI-Voice-2.1-Flash	Priya	hi-IN	female				
+hu-HU-Bence:MAI-Voice-2.1-Flash	Bence	hu-HU	male				
+hu-HU-Grant:MAI-Voice-2.1-Flash	Grant	hu-HU	male				
+hu-HU-Harper:MAI-Voice-2.1-Flash	Harper	hu-HU	female			support,narration,teaching	
+hu-HU-Levente:MAI-Voice-2.1-Flash	Levente	hu-HU	male				
+hu-HU-Lilla:MAI-Voice-2.1-Flash	Lilla	hu-HU	female				
+hu-HU-Reka:MAI-Voice-2.1-Flash	Reka	hu-HU	female				
+id-ID-Grant:MAI-Voice-2.1-Flash	Grant	id-ID	male			support,narration,teaching	
+id-ID-Harper:MAI-Voice-2.1-Flash	Harper	id-ID	female				
+it-IT-Grant:MAI-Voice-2.1-Flash	Grant	it-IT	male			narration,teaching	
+it-IT-Harper:MAI-Voice-2.1-Flash	Harper	it-IT	female			support,narration	
+it-IT-Luca:MAI-Voice-2.1-Flash	Luca	it-IT	male				
+it-IT-Rosa:MAI-Voice-2.1-Flash	Rosa	it-IT	female				
+ko-KR-Grant:MAI-Voice-2.1-Flash	Grant	ko-KR	male			support,narration,teaching	
+ko-KR-Haena:MAI-Voice-2.1-Flash	Haena	ko-KR	female				
+ko-KR-Harper:MAI-Voice-2.1-Flash	Harper	ko-KR	female			support,narration,teaching	
+ko-KR-Junho:MAI-Voice-2.1-Flash	Junho	ko-KR	male				
+nb-NO-Grant:MAI-Voice-2.1-Flash	Grant	nb-NO	male			teaching	
+nb-NO-Harper:MAI-Voice-2.1-Flash	Harper	nb-NO	female			support,narration	
+nl-NL-Grant:MAI-Voice-2.1-Flash	Grant	nl-NL	male			support,teaching,narration	
+nl-NL-Harper:MAI-Voice-2.1-Flash	Harper	nl-NL	female			support,narration,teaching	
+nl-NL-Sander:MAI-Voice-2.1-Flash	Sander	nl-NL	male				
+pl-PL-Grant:MAI-Voice-2.1-Flash	Grant	pl-PL	male				
+pl-PL-Harper:MAI-Voice-2.1-Flash	Harper	pl-PL	female			support,narration,teaching	
+pt-BR-Caio:MAI-Voice-2.1-Flash	Caio	pt-BR	male				
+pt-BR-Grant:MAI-Voice-2.1-Flash	Grant	pt-BR	male			support,teaching	
+pt-BR-Harper:MAI-Voice-2.1-Flash	Harper	pt-BR	female			narration	
+pt-BR-Luana:MAI-Voice-2.1-Flash	Luana	pt-BR	female				
+pt-BR-Pedro:MAI-Voice-2.1-Flash	Pedro	pt-BR	male				
+pt-BR-Rafael:MAI-Voice-2.1-Flash	Rafael	pt-BR	male				
+pt-PT-Grant:MAI-Voice-2.1-Flash	Grant	pt-PT	male				
+pt-PT-Harper:MAI-Voice-2.1-Flash	Harper	pt-PT	female				
+pt-PT-Rui:MAI-Voice-2.1-Flash	Rui	pt-PT	male				
+ro-RO-Andrei:MAI-Voice-2.1-Flash	Andrei	ro-RO	male				
+ro-RO-Elena:MAI-Voice-2.1-Flash	Elena	ro-RO	female				
+ro-RO-Grant:MAI-Voice-2.1-Flash	Grant	ro-RO	male			support,teaching,narration	
+ro-RO-Harper:MAI-Voice-2.1-Flash	Harper	ro-RO	female			narration	
+ro-RO-Ioana:MAI-Voice-2.1-Flash	Ioana	ro-RO	female				
+ro-RO-Radu:MAI-Voice-2.1-Flash	Radu	ro-RO	male				
+ru-RU-Grant:MAI-Voice-2.1-Flash	Grant	ru-RU	male			support	
+ru-RU-Harper:MAI-Voice-2.1-Flash	Harper	ru-RU	female			narration,teaching	
+ru-RU-Lev:MAI-Voice-2.1-Flash	Lev	ru-RU	male				
+ru-RU-Masha:MAI-Voice-2.1-Flash	Masha	ru-RU	female				
+sv-SE-Grant:MAI-Voice-2.1-Flash	Grant	sv-SE	male				
+sv-SE-Harper:MAI-Voice-2.1-Flash	Harper	sv-SE	female			support,narration,teaching	
+th-TH-Grant:MAI-Voice-2.1-Flash	Grant	th-TH	male			support,narration,teaching	
+th-TH-Harper:MAI-Voice-2.1-Flash	Harper	th-TH	female			support,narration,teaching	
+th-TH-Krit:MAI-Voice-2.1-Flash	Krit	th-TH	male				
+th-TH-Nattapong:MAI-Voice-2.1-Flash	Nattapong	th-TH	male				
+tr-TR-Aydin:MAI-Voice-2.1-Flash	Aydin	tr-TR	male				
+tr-TR-Elif:MAI-Voice-2.1-Flash	Elif	tr-TR	female				
+tr-TR-Grant:MAI-Voice-2.1-Flash	Grant	tr-TR	male			teaching,narration	
+tr-TR-Harper:MAI-Voice-2.1-Flash	Harper	tr-TR	female			support,narration	
+vi-VN-Grant:MAI-Voice-2.1-Flash	Grant	vi-VN	male			support,teaching,narration	
+vi-VN-Harper:MAI-Voice-2.1-Flash	Harper	vi-VN	female			narration	
+zh-CN-Bo:MAI-Voice-2.1-Flash	Bo	zh-CN	male				
+zh-CN-Grant:MAI-Voice-2.1-Flash	Grant	zh-CN	male			support,narration,teaching	
+zh-CN-Harper:MAI-Voice-2.1-Flash	Harper	zh-CN	female			support,narration,teaching	
+zh-CN-Lan:MAI-Voice-2.1-Flash	Lan	zh-CN	female				
+zh-CN-Mei:MAI-Voice-2.1-Flash	Mei	zh-CN	female				
+zh-CN-Wei:MAI-Voice-2.1-Flash	Wei	zh-CN	male				

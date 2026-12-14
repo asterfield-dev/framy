@@ -881,13 +881,13 @@ type RunFiles struct {
 // composer's order; a caller that runs a job uses Resolve. Settings alone:
 //
 //   - fills no default: a field left out is not in the result (Fill, with
-//     the shape of the first file, or the free plan's settings);
+//     the shape of the first file);
 //   - checks count and leaves it out, since it is not a setting of one job
 //     (Jobs splits it);
 //   - takes fast only as a fast model's own value: fast on a model whose
 //     fast mode is another model is bad_value until the run moves there
 //     (FastOffer);
-//   - checks no free plan's locks, and no file but the frames: the roles,
+//   - checks no file but the frames: the roles,
 //     counts and lengths are Inputs.Check's;
 //   - picks the res of a size set by aspect alone without saying which
 //     (FieldsOf reads it back).

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -33,6 +34,7 @@ type voiceFake struct {
 	// Authorization header, which none may.
 	asks, tokens []string
 	samples      map[string][]agentapi.VoiceSample
+	known        map[string][]agentapi.KnownVoice
 	down         bool
 }
 
@@ -53,6 +55,10 @@ func newVoiceFake(t *testing.T) *voiceFake {
 		ttsModel: {{Voice: "Kore", ContentType: "audio/wav", SizeBytes: size, Origin: "synthesized"},
 			{Voice: "Gone", ContentType: "audio/wav", SizeBytes: size, Origin: "synced"}},
 		fishModel: {{Voice: "fish:ab/12", ContentType: "audio/mpeg", SizeBytes: size, Origin: "synced", Name: "Narrator", Group: "official", Language: "en"}},
+	}
+	v.known = map[string][]agentapi.KnownVoice{
+		ttsModel:  {{Voice: "Puck", VoiceFacts: agentapi.VoiceFacts{Gender: "male", Tones: []string{"bright"}}}, {Voice: "Gone", Name: "Gone"}},
+		fishModel: {{Voice: "fish:ab/12", Name: "Not this", Language: "en-GB", VoiceFacts: agentapi.VoiceFacts{Gender: "female", Tones: []string{"warm", "deep"}, Uses: []string{"narration"}}}},
 	}
 	// The harness's fake serves everything else; the sample routes go
 	// through a handler of this test in front of it.
@@ -75,7 +81,7 @@ func newVoiceFake(t *testing.T) *voiceFake {
 		q := r.URL.Query()
 		list := v.samples[q.Get("model")]
 		if r.URL.Path == agentapi.PathVoiceSamples {
-			reply(w, http.StatusOK, agentapi.VoiceSamples{Model: q.Get("model"), Samples: list})
+			reply(w, http.StatusOK, agentapi.VoiceSamples{Model: q.Get("model"), Samples: list, Voices: v.known[q.Get("model")]})
 			return
 		}
 		for i, s := range list {
@@ -229,9 +235,10 @@ func TestVoicesListsAndFetchesASample(t *testing.T) {
 	}
 	var fish agentapi.ModelVoices
 	v.run("voices", "s2-pro").data(t, &fish)
-	want := agentapi.ModelVoice{Voice: "fish:ab/12", Name: "Narrator", Group: "official", Language: "en", Sample: true}
+	want := agentapi.ModelVoice{Voice: "fish:ab/12", Name: "Narrator", Group: "official", Language: "en-GB", Sample: true,
+		VoiceFacts: agentapi.VoiceFacts{Gender: "female", Tones: []string{"warm", "deep"}, Uses: []string{"narration"}}}
 	// A library's voices are the only ones the model takes.
-	if fish.AnyID || len(fish.Voices) != 1 || fish.Voices[0] != want {
+	if fish.AnyID || len(fish.Voices) != 1 || !reflect.DeepEqual(fish.Voices[0], want) {
 		t.Errorf("fish voices %+v", fish)
 	}
 	var found agentapi.ModelVoices
@@ -243,8 +250,18 @@ func TestVoicesListsAndFetchesASample(t *testing.T) {
 	if len(found.Voices) != 1 {
 		t.Errorf("search by name %+v", found.Voices)
 	}
+	// What a voice is like is searched by, every word of it, and a man's is not in "female".
+	for _, c := range []struct {
+		model, text string
+		want        int
+	}{{"s2-pro", "warm FEMALE narration", 1}, {"s2-pro", "male", 0}, {"s2-pro", "warm angry", 0}, {"gemini-3.8-flash-tts", "male bright", 1}} {
+		v.run("voices", c.model, "--search", c.text).data(t, &found)
+		if len(found.Voices) != c.want {
+			t.Errorf("search %q: %+v", c.text, found.Voices)
+		}
+	}
 	v.term = true
-	if r := v.run("voices", "s2-pro"); r.code != 0 || !strings.Contains(r.stdout, "Narrator") || !strings.Contains(r.stdout, "official") {
+	if r := v.run("voices", "s2-pro"); r.code != 0 || !strings.Contains(r.stdout, "Narrator") || !strings.Contains(r.stdout, "official") || !strings.Contains(r.stdout, "warm, deep") {
 		t.Errorf("text: %s", r.stdout)
 	}
 	if r := v.run("model", "gemini-3.8-flash-tts"); !strings.Contains(r.stdout, "a run reads at most 10000 characters") || !strings.Contains(r.stdout, "required") {

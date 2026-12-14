@@ -12,15 +12,13 @@ import (
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/fx"
 	"github.com/asterfield-dev/framy/internal/price"
 )
 
 // The list of models, as the site's picker shows it (docs/design.md, Model
 // picker) cut down to buttons: one row per family with what it costs, the
-// families framy runs for free first, then the site's suggestions for the
-// run, then the rest by name. A family of several variants opens on them;
+// site's suggestions for the run first, then the rest by name. A family of several variants opens on them;
 // the families the person has no key for fold into one row at the end.
 
 // family is a row of the list: the variants of one family the run can
@@ -36,7 +34,7 @@ type priced struct {
 	estimate price.Estimate
 }
 
-func (c priced) runnable() bool { return c.free || c.key }
+func (c priced) runnable() bool { return c.key }
 
 // famHash names a family in a button's data, as modelHash a model.
 func famHash(id string) string { return modelHash("family:" + id) }
@@ -57,10 +55,6 @@ func (fm family) title() string {
 		return fm.list[0].model.Name
 	}
 	return fm.name
-}
-
-func (fm family) free() bool {
-	return slices.ContainsFunc(fm.list, func(c priced) bool { return c.free })
 }
 
 func (fm family) runnable() bool { return slices.ContainsFunc(fm.list, priced.runnable) }
@@ -115,7 +109,6 @@ func (f *Flow) families(run db.ChatRun, s state, list []choice) []family {
 	}
 	slices.SortStableFunc(out, func(a, b family) int {
 		return cmp.Or(
-			cmp.Compare(boolRank(!a.free()), boolRank(!b.free())),
 			cmp.Compare(suggested(a), suggested(b)),
 			cmp.Compare(a.title(), b.title()),
 		)
@@ -123,14 +116,10 @@ func (f *Flow) families(run db.ChatRun, s state, list []choice) []family {
 	return out
 }
 
-// priceOf is what a choice would cost the run: nothing on the free tier,
-// else as pickModel would revise the draft to it.
+// priceOf is what a choice would cost the run, as pickModel would revise
+// the draft to it.
 func (f *Flow) priceOf(run db.ChatRun, s state, c choice) price.Estimate {
 	settings := carried(s.settings, c.offer)
-	if c.free {
-		plan, _ := free.PlanOf(c.offer.ID)
-		settings = plan.SettingsFor(run.Taken)
-	}
 	return price.Of(c.model, c.offer, requestOf(run.Prompt, settings, s.inputs))
 }
 
@@ -221,22 +210,16 @@ func variantLabel(m catalog.Model) string {
 	return m.Name
 }
 
-// choicePrice is what one variant costs on a button: "free", or the price
-// in the person's currency, else in dollars. An unknown price is empty.
+// choicePrice is what one variant costs on a button: the price in the
+// person's currency, else in dollars. An unknown price is empty.
 func choicePrice(lang string, c priced, q fx.Quote) string {
-	if c.free {
-		return t(lang, "card.free")
-	}
 	usd, local, _ := cardPrice(lang, c.estimate, q)
 	return cmp.Or(local, usd)
 }
 
-// famPrice is what a family's row says it costs: "free" when a variant
-// runs on the free tier, the one variant's price, or "from" the lowest.
+// famPrice is what a family's row says it costs: the one variant's price,
+// or "from" the lowest.
 func famPrice(lang string, fm family, q fx.Quote) string {
-	if fm.free() {
-		return t(lang, "card.free")
-	}
 	if len(fm.list) == 1 {
 		return choicePrice(lang, fm.list[0], q)
 	}

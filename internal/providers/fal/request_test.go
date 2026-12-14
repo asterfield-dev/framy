@@ -46,9 +46,9 @@ func TestTheTableHasEveryOfferAndEndpoint(t *testing.T) {
 			}
 		}
 	}
-	// As of 10 December 2026: 86 offers on 155 endpoints.
-	if len(specs) != 86 || len(endpoints) != 155 {
-		t.Errorf("%d offers on %d endpoints, want 86 on 155", len(specs), len(endpoints))
+	// As of 14 December 2026: 95 offers on 165 endpoints.
+	if len(specs) != 95 || len(endpoints) != 165 {
+		t.Errorf("%d offers on %d endpoints, want 95 on 165", len(specs), len(endpoints))
 	}
 }
 
@@ -293,6 +293,43 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 			settings: map[string]any{"enhance_model": "high_fidelity_v3", "subject_detection": "foreground", "face_enhancement": false},
 			inputs:   []jobs.Input{picture}, endpoint: "topaz/upscale/image/precision",
 			want: map[string]any{"model": "High Fidelity V3", "subject_detection": "Foreground", "face_enhancement": false, "enhance_model": absent}},
+		{name: "Nano Banana 3 takes a picture apart into four layers", pmid: "google/nano-banana-3/layer-decomposition", kind: catalog.Image, prompt: str(""),
+			settings: map[string]any{"resolution": "2K", "max_layers": float64(4)},
+			inputs:   []jobs.Input{picture}, endpoint: "google/nano-banana-3/layer-decomposition",
+			want: map[string]any{"image_url": picture.URL, "num_layers": 4, "prompt": absent, "max_layers": absent}},
+		{name: "Nano Banana 3 cuts out what the words name", pmid: "google/nano-banana-3/segment", kind: catalog.Image, prompt: str("the red cup"),
+			inputs: []jobs.Input{picture}, endpoint: "google/nano-banana-3/segment",
+			want: map[string]any{"image_url": picture.URL, "prompt": "the red cup"}},
+		{name: "Nano Banana 3 cuts out the main subject without words", pmid: "google/nano-banana-3/segment", kind: catalog.Image, prompt: str(""),
+			inputs: []jobs.Input{picture}, endpoint: "google/nano-banana-3/segment",
+			want: map[string]any{"prompt": "Extract the main subject of the image."}},
+		{name: "Nano Banana 3 maps the depth, the words a hint", pmid: "google/nano-banana-3/dense-perception", kind: catalog.Image, prompt: str("the glass is opaque"),
+			settings: map[string]any{"map_kind": "depth"}, inputs: []jobs.Input{picture}, endpoint: "google/nano-banana-3/dense-perception",
+			want: map[string]any{"task": "metric_depth", "prompt": "the glass is opaque", "target": absent, "map_kind": absent}},
+		{name: "Nano Banana 3 maps the objects the words name", pmid: "google/nano-banana-3/dense-perception", kind: catalog.Image, prompt: str("car"),
+			settings: map[string]any{"map_kind": "objects"}, inputs: []jobs.Input{picture}, endpoint: "google/nano-banana-3/dense-perception",
+			want: map[string]any{"task": "instance_segmentation", "target": "car", "prompt": absent}},
+		{name: "Unlimited SVG takes a picture and no words", pmid: "baidu/unlimited-svg", kind: catalog.Image, prompt: str("ignored"),
+			inputs: []jobs.Input{picture}, endpoint: "baidu/unlimited-svg",
+			want: map[string]any{"image_url": picture.URL, "prompt": absent}},
+		{name: "Kling 4.5 Preview from words", pmid: "kling/v4.5-preview", kind: catalog.Video,
+			settings: map[string]any{"resolution": "480p", "aspect_ratio": "auto", "duration": float64(45)}, endpoint: "kling/v4.5-preview/text-to-video",
+			want: map[string]any{"resolution": "480p", "aspect_ratio": "auto", "duration": 45}},
+		{name: "Kling 4.5 Preview from a start and an end frame keeps their shape", pmid: "kling/v4.5-preview", kind: catalog.Video,
+			settings: map[string]any{"aspect_ratio": "16:9", "frame_images": frames("first_frame", "last_frame")},
+			inputs:   []jobs.Input{picture, picture2}, endpoint: "kling/v4.5-preview/image-to-video",
+			want: map[string]any{"aspect_ratio": absent, "start_image_url": picture.URL, "end_image_url": picture2.URL}},
+		{name: "Recast Pro puts the photos' person in the clip without words", pmid: "fal-ai/recast-pro", kind: catalog.Video, prompt: str(""),
+			settings: map[string]any{"keep_outfit": true, "resolution": "480p"}, inputs: []jobs.Input{clip, picture, picture2}, endpoint: "fal-ai/recast-pro",
+			want: map[string]any{"video_url": clip.URL, "reference_image_urls": []string{picture.URL, picture2.URL}, "keep_original_outfit": true, "prompt": absent}},
+		{name: "a clip dubbed into Russian", pmid: "bytedance/seed-audio-1.5/video-translation", kind: catalog.Video, prompt: str(""),
+			settings: map[string]any{"language": "ru"}, inputs: []jobs.Input{clip}, endpoint: "bytedance/seed-audio-1.5/video-translation",
+			want: map[string]any{"video_url": clip.URL, "target_language": "ru", "prompt": absent}},
+		{name: "a rough composite of a clip", pmid: "lightricks/ltx-2.5/compositing", kind: catalog.Video, prompt: str(""),
+			inputs: []jobs.Input{clip}, endpoint: "lightricks/ltx-2.5/compositing", want: map[string]any{"video_url": clip.URL, "prompt": absent}},
+		{name: "a recording taken apart", pmid: "bytedance/seed-audio-1.5/stem-separation", kind: catalog.Speech, prompt: str(""),
+			settings: map[string]any{"response_format": "opus"}, inputs: []jobs.Input{sound}, endpoint: "bytedance/seed-audio-1.5/stem-separation",
+			want: map[string]any{"audio_url": sound.URL, "output_format": "ogg_opus", "prompt": absent}},
 		{name: "Layerize sizes by resolution and counts its layers", pmid: "bytedance/seedream/v5.5/layerize", kind: catalog.Image, prompt: str(""),
 			settings: map[string]any{"resolution": "1.5K", "max_layers": float64(30)},
 			inputs:   []jobs.Input{picture}, endpoint: "bytedance/seedream/v5.5/layerize",
@@ -609,9 +646,32 @@ func TestALayeredPictureIsItsBaseAndItsLayers(t *testing.T) {
 			out := outcomeOf([]byte(data), spec, catalog.Image)
 			if out.Err != nil || len(out.Results) != 3 || out.Results[0].URL != "https://v3.fal.media/base.png" ||
 				out.Results[2].URL != "https://v3.fal.media/l2.png" || out.Results[1].ContentType != "image/png" {
-				t.Errorf("outcome %+v", out)
+				t.Fatalf("outcome %+v", out)
+			}
+			for i, want := range []string{"background", "layer 1", "layer 2"} {
+				if a := out.Results[i].About; a == nil || a.Name != want {
+					t.Errorf("result %d is %+v, want %q", i, a, want)
+				}
 			}
 		})
+	}
+	// Seedream's own answer: images are the layers again, the base first
+	// and without a name, and a box it writes oddly loses nothing but itself.
+	named := outcomeOf([]byte(`{"images":[{"url":"https://v3.fal.media/b.png"},{"url":"https://v3.fal.media/c.png"},{"url":"https://v3.fal.media/d.png"}],
+		"layers":[{"image":{"url":"https://v3.fal.media/b.png"},"name":null},
+		{"image":{"url":"https://v3.fal.media/c.png"},"name":"red car","description":"A red\ncar","bounding_box":{"absolute":[10,20.4,110,220]}},
+		{"image":{"url":"https://v3.fal.media/d.png"},"name":"sign","bounding_box":{"absolute":"none"}}]}`), spec, catalog.Image)
+	if named.Err != nil || len(named.Results) != 3 {
+		t.Fatalf("outcome %+v", named)
+	}
+	if a := named.Results[0].About; a == nil || a.Name != "background" {
+		t.Errorf("base %+v", a)
+	}
+	if a := named.Results[1].About; a == nil || a.Name != "red car" || a.Description != "A red car" || !slices.Equal(a.Box, []int{10, 20, 110, 220}) {
+		t.Errorf("car %+v", a)
+	}
+	if a := named.Results[2].About; a == nil || a.Name != "sign" || a.Box != nil {
+		t.Errorf("sign %+v", a)
 	}
 	// A picture model that is not layered takes layers only where nothing
 	// else came.
@@ -622,6 +682,17 @@ func TestALayeredPictureIsItsBaseAndItsLayers(t *testing.T) {
 	out = outcomeOf([]byte(`{"images":[{"url":"https://v3.fal.media/a.png"}],"layers":[{"url":"https://v3.fal.media/l1.png"}]}`), specs["google/nano-banana-2.1"], catalog.Image)
 	if out.Err != nil || len(out.Results) != 1 {
 		t.Errorf("outcome %+v", out)
+	}
+}
+
+func TestARecordingTakenApartIsItsTracks(t *testing.T) {
+	out := outcomeOf([]byte(`{"stems":[{"audio":{"url":"https://v3.fal.media/v.mp3"},"type":"speaker"},{"audio":{"url":"https://v3.fal.media/m.mp3"},"type":"bgm"}]}`),
+		specs["bytedance/seed-audio-1.5/stem-separation"], catalog.Speech)
+	if out.Err != nil || len(out.Results) != 2 || out.Results[1].URL != "https://v3.fal.media/m.mp3" || out.Results[1].ContentType != "audio/mpeg" {
+		t.Fatalf("outcome %+v", out)
+	}
+	if a, b := out.Results[0].About, out.Results[1].About; a == nil || a.Name != "voice" || b == nil || b.Name != "music" {
+		t.Errorf("tracks %+v, %+v", a, b)
 	}
 }
 

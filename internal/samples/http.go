@@ -54,6 +54,9 @@ type Handler struct {
 type List struct {
 	Model   string `json:"model"`
 	Samples []Item `json:"samples"`
+	// Voices are what framy knows of the model's voices, with a sample or
+	// without (VoicesKnown).
+	Voices []Voice `json:"voices"`
 }
 
 // Item is one sample in a List.
@@ -149,7 +152,10 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		h.failed(w, r, err)
 		return
 	}
-	out := List{Model: model, Samples: make([]Item, 0, len(rows))}
+	out := List{Model: model, Samples: make([]Item, 0, len(rows)), Voices: VoicesKnown(model, rows)}
+	if out.Voices == nil {
+		out.Voices = []Voice{}
+	}
 	for _, s := range rows {
 		q := url.Values{"model": {model}, "voice": {s.Voice}}
 		group := s.Group

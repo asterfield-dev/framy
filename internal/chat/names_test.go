@@ -17,7 +17,7 @@ func TestProviderNameInChat(t *testing.T) {
 	if got := previewCard("en", d).Label; got != "your AI Studio key" {
 		t.Errorf("card: %q", got)
 	}
-	if got := priceLine("en", d.pay, d.offer.Provider, d.usage, d.estimate, d.quote); got != "about $0.04 · your AI Studio key" {
+	if got := priceLine("en", d.offer.Provider, d.estimate, d.quote); got != "about $0.04 · your AI Studio key" {
 		t.Errorf("line: %q", got)
 	}
 	if got := i18n.T("en", "run.need_key", "provider", catalog.ProviderName(catalog.Gemini)); got != "AI Studio key needed" {

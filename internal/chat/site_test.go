@@ -14,7 +14,6 @@ import (
 	"github.com/asterfield-dev/tg"
 
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/storage"
 )
@@ -25,11 +24,11 @@ const siteJob = 40
 // siteResult makes job 40 a done site job with the results.
 func siteResult(t *testing.T, h *harness, kind string, results ...storage.Asset) {
 	t.Helper()
-	_, offer, err := h.store.Offer(context.Background(), free.ImageMAI.Offer)
+	_, offer, err := h.store.Offer(context.Background(), maiOffer)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.store.jobs[siteJob] = &fakeJob{n: jobs.New{UserID: 7, Surface: jobs.Site, Prompt: "a fox", Offer: offer, Free: true}, status: jobs.Done}
+	h.store.jobs[siteJob] = &fakeJob{n: jobs.New{UserID: 7, Surface: jobs.Site, Prompt: "a fox", Offer: offer}, status: jobs.Done}
 	h.store.site = append(h.store.site, db.SiteResult{JobID: siteJob, UserID: 7, Prompt: "a fox", Kind: kind, Model: "MAI-Image-2.7 Flash", Deliver: true})
 	h.store.userLang[7] = "en"
 	h.files.results[siteJob] = results
@@ -87,7 +86,6 @@ func TestASiteImageArrivesInTheDM(t *testing.T) {
 // in the DM.
 func TestAnimateOnASiteResult(t *testing.T) {
 	h := newHarness(t)
-	withHeyGen(h)
 	siteResult(t, h, "image", picture)
 	h.flow.sendSite(context.Background())
 	result := h.store.runs[siteJob].ResultMessageID
@@ -97,7 +95,7 @@ func TestAnimateOnASiteResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	job := h.store.jobs[1]
-	if job == nil || job.n.Surface != jobs.DM || job.n.Offer.ID != free.VideoHeyGen.Offer || !reflect.DeepEqual(job.n.Inputs, []int64{picture.ID}) ||
+	if job == nil || job.n.Surface != jobs.DM || job.n.Offer.ID != heygenOffer || !reflect.DeepEqual(job.n.Inputs, []int64{picture.ID}) ||
 		job.n.Prompt != "a fox" {
 		t.Fatalf("job = %+v", job)
 	}

@@ -234,9 +234,9 @@ fields:
   # language from a setting of the request gets one (TakesLanguage).
   - name: language
     flag: --language
-    kinds: [speech]
+    kinds: [speech, video]
     type: text
-    meaning: The language the voice reads in, as a BCP 47 tag such as en, uk or pt-BR. A model without the field hears the language in the words or the voice.
+    meaning: The language the voice reads in, or a video is dubbed into, as a BCP 47 tag such as en, uk or pt-BR. A model without the field hears the language in the words or the voice.
     params: [language]
 
   - name: speed
@@ -566,6 +566,21 @@ fields:
     type: integer
     meaning: Maximum number of output images including the base image when decomposing into layers.
     params: [max_layers]
+
+  - name: map_kind
+    flag: --map-kind
+    kinds: [image]
+    type: enum
+    values: [depth, normals, objects]
+    meaning: "What a map made of a picture shows: its depth, its surfaces' normals, or the objects the prompt names."
+    params: [map_kind]
+
+  - name: keep_outfit
+    flag: --keep-outfit
+    kinds: [video]
+    type: boolean
+    meaning: Dress the new person in the clothes of the one they replace in the video, whatever the prompt says.
+    params: [keep_outfit]
 
   - name: enhance_model
     flag: --enhance-model

@@ -203,10 +203,11 @@ func planFor(j jobs.Job) (plan, error) {
 		return plan{}, refused("the offer %s has no model id", j.OfferID)
 	}
 	t, isTask := tasks[of.ProviderModelID]
+	dish, isRecipe := recipes[of.ProviderModelID]
 	switch {
-	case isTask && video:
+	case (isTask || isRecipe) && video:
 		return plan{}, refused("%s makes pictures, not videos", of.ID)
-	case (!isTask || t.words) && strings.TrimSpace(j.Prompt) == "":
+	case !isRecipe && (!isTask || t.words) && strings.TrimSpace(j.Prompt) == "":
 		return plan{}, refused("the prompt is empty")
 	}
 	p := plan{kind: j.Kind, model: of.ProviderModelID, prompt: j.Prompt, inputs: j.Inputs, task: t.name}
@@ -217,6 +218,9 @@ func planFor(j jobs.Job) (plan, error) {
 			p.prompt = ""
 		}
 		config.ImageConfig = &imageConfig{Task: t.name}
+	}
+	if isRecipe {
+		p.model = "gemini-nano-banana-3"
 	}
 	takesVideo := slices.Contains(of.InputModalities, "video")
 	images := 0
@@ -243,6 +247,9 @@ func planFor(j jobs.Job) (plan, error) {
 	}
 	if t.name == taskUpscale && images == 0 {
 		return plan{}, refused("%s upscales pictures, and the run has none", of.ID)
+	}
+	if isRecipe && images != 1 {
+		return plan{}, refused("%s works on one picture, and the run has %d", of.ID, images)
 	}
 
 	var format responseFormat
@@ -314,9 +321,17 @@ func planFor(j jobs.Job) (plan, error) {
 			p.detail = s
 		case "n":
 			// The catalog allows one; Gemini has no such field.
+		case "max_layers", "map_kind":
+			// A recipe says these in words (recipes.go).
+			if !isRecipe {
+				return plan{}, refused("framy does not send %s to Gemini yet", name)
+			}
 		default:
 			return plan{}, refused("framy does not send %s to Gemini yet", name)
 		}
+	}
+	if isRecipe {
+		dish.cook(&p, j.Prompt, j.Settings, &format, &config)
 	}
 	if format.Background == "transparent" && format.MimeType == "image/jpeg" {
 		return plan{}, refused("a transparent background needs output_format png, and a JPEG has none")

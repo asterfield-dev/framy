@@ -110,7 +110,16 @@ func writeCardText(w io.Writer, c *agentapi.Card) {
 	if c.Description != "" {
 		fmt.Fprintln(w, c.Description)
 	}
+	if len(c.Does) > 0 {
+		fmt.Fprintf(w, "does: %s\n", strings.Join(c.Does, ", "))
+	}
+	if u := reachText(c.UpTo); u != "" {
+		fmt.Fprintf(w, "up to: %s\n", u)
+	}
 	price := "at the defaults: " + estimateText(c.Price)
+	if c.Weight != "" {
+		price += " (" + c.Weight + " for its kind)"
+	}
 	if c.TypicalSeconds > 0 {
 		price += "; typically " + secondsText(c.TypicalSeconds)
 	}
@@ -237,8 +246,6 @@ func defaultText(f agentapi.CardField) string {
 			return "default from the first input"
 		}
 		return "default from the first input, else " + v
-	case agentapi.SetByPlan:
-		return "default " + v + ", which the free plan locks"
 	case agentapi.SetByDefault, "":
 		if f.Default == nil {
 			return "no default"
@@ -356,10 +363,6 @@ func inputText(in agentapi.CardInput) string {
 func paySourceText(p agentapi.PaySource) string {
 	var parts []string
 	switch {
-	case p.Source == agentapi.PayFree && p.Connected:
-		parts = append(parts, "the free allowance")
-	case p.Source == agentapi.PayFree:
-		parts = append(parts, "the free allowance, once signed in")
 	case p.Connected:
 		k := "key"
 		if p.Last4 != "" {
@@ -375,9 +378,6 @@ func paySourceText(p agentapi.PaySource) string {
 	if p.Offer != "" {
 		parts = append(parts, "offer "+p.Offer)
 	}
-	if len(p.Locks) > 0 {
-		parts = append(parts, "locks "+comboText(p.Locks))
-	}
 	if len(p.Only) > 0 {
 		flags := make([]string, len(p.Only))
 		for i, n := range p.Only {
@@ -389,23 +389,14 @@ func paySourceText(p agentapi.PaySource) string {
 }
 
 // modelMarks are the words of the list and the card on a model's state.
-// freeMark is the mark of a model on the free allowance.
-const freeMark = "on the free allowance"
-
 func modelMarks(m agentapi.ModelInfo) []string {
 	var marks []string
-	if m.Free {
-		marks = append(marks, freeMark)
-	}
 	if m.Payable != nil {
 		if *m.Payable {
 			marks = append(marks, "payable now")
 		} else {
 			marks = append(marks, "not payable now")
 		}
-	}
-	if m.Suggested {
-		marks = append(marks, "suggested")
 	}
 	if m.Outdated != "" {
 		marks = append(marks, "outdated by "+m.Outdated)

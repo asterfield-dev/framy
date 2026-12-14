@@ -28,7 +28,9 @@ type Continuation struct {
 	Provider      string
 	ProviderJobID string
 	Status        jobs.Status
-	Free          bool
+	// Free: the job ran on the free allowance framy had until 10 December
+	// 2026, on framy's own key.
+	Free bool
 	// Video is the job's first video result, nil when it has none kept.
 	Video *InputAsset
 }
@@ -43,16 +45,13 @@ type continued struct {
 // The earlier video goes on: on the same model, through the same provider,
 // on the person's own key, since the provider keeps the job under the key
 // that made it.
-func (a *API) continuation(r *http.Request, user, id int64, m catalog.Model, offer catalog.Offer, isFree bool) (continued, *apiError) {
+func (a *API) continuation(r *http.Request, user, id int64, m catalog.Model, offer catalog.Offer) (continued, *apiError) {
 	refuse := func(msg string) (continued, *apiError) {
 		return continued{}, newError(http.StatusUnprocessableEntity, codeCannotContinue, msg).with("continues", id)
 	}
 	setting, known := catalog.ContinueSetting(offer.Provider)
-	switch {
-	case !m.Traits.Continue || !known:
+	if !m.Traits.Continue || !known {
 		return refuse(m.ID + " does not continue a video")
-	case isFree:
-		return refuse("a run that continues a video goes on your own key")
 	}
 	c, err := a.data.Continuation(r.Context(), user, id)
 	if errors.Is(err, ErrNotFound) {
@@ -70,7 +69,7 @@ func (a *API) continuation(r *http.Request, user, id int64, m catalog.Model, off
 		return refuse(fmt.Sprintf("job %d was made through %s; it goes on through the same provider", id, c.Provider))
 	case c.Free:
 		// It was made on framy's key, which the person's run cannot reach.
-		return refuse(fmt.Sprintf("job %d ran on the free allowance, and only a run on your own key goes on", id))
+		return refuse(fmt.Sprintf("job %d ran on framy's key, on the free allowance framy had, and a video goes on only under the key that made it", id))
 	case c.ProviderJobID == "":
 		return refuse(fmt.Sprintf("the provider gave job %d no id to go on from", id))
 	case c.Video == nil:

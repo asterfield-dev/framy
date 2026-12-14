@@ -2,12 +2,15 @@
 package fal
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"mime"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
@@ -18,20 +21,39 @@ import (
 type file struct {
 	URL         string `json:"url"`
 	ContentType string `json:"content_type"`
+	// about is what the file is among several, from the fields beside it.
+	about *jobs.About
 }
 
 // layer is a layer of a picture split into layers: a file, or a file under
 // image, as endpoints write it.
 type layer struct {
 	file
-	Image *file `json:"image"`
+	Image       *file  `json:"image"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	// Box is read apart: a box framy cannot read must not lose the file.
+	Box json.RawMessage `json:"bounding_box"`
 }
 
-func (l layer) link() file {
-	if l.URL == "" && l.Image != nil {
-		return *l.Image
+// link is the file of the nth layer, from 0, the lowest, with what the
+// answer says of it.
+func (l layer) link(n int) file {
+	f := l.file
+	if f.URL == "" && l.Image != nil {
+		f = *l.Image
 	}
-	return l.file
+	var at struct {
+		Absolute []float64 `json:"absolute"`
+	}
+	var box []int
+	if json.Unmarshal(l.Box, &at) == nil {
+		for _, v := range at.Absolute {
+			box = append(box, int(math.Round(v)))
+		}
+	}
+	f.about = jobs.NewAbout(cmp.Or(strings.TrimSpace(l.Name), jobs.LayerName(n)), l.Description, box)
+	return f
 }
 
 // result is the part of a model's output framy reads. Models name their
@@ -44,6 +66,12 @@ type result struct {
 	AudioFile *file   `json:"audio_file"`
 	AudioURL  any     `json:"audio_url"`
 	Layers    []layer `json:"layers"`
+	// Stems are the tracks of a sound taken apart.
+	Stems []struct {
+		Audio       file   `json:"audio"`
+		Type        string `json:"type"`
+		Description string `json:"description"`
+	} `json:"stems"`
 	// SVG is the layered SVG of Nano Banana 3's SVG Layering, which comes
 	// beside a PNG preview framy leaves out.
 	SVG *file `json:"svg"`
@@ -87,8 +115,14 @@ func outcomeOf(data []byte, spec offerSpec, kind catalog.Kind) jobs.Outcome {
 		// A layered picture is its base picture and its layers; layers alone
 		// are the result where nothing else came.
 		if spec.IncludeLayers || len(files) == 0 && hidden == 0 {
-			for _, l := range r.Layers {
-				files = append(files, l.link())
+			// Where the base picture came on its own, the layers are counted
+			// from the one above it.
+			from := 0
+			if len(files) > 0 && len(r.Layers) > 0 && !slices.ContainsFunc(files, func(f file) bool { return f.URL == r.Layers[0].link(0).URL }) {
+				from, files[0].about = 1, jobs.NewAbout(jobs.LayerName(0), "", nil)
+			}
+			for i, l := range r.Layers {
+				files = append(files, l.link(i+from))
 			}
 		}
 	case outVideo:
@@ -103,6 +137,12 @@ func outcomeOf(data []byte, spec offerSpec, kind catalog.Kind) jobs.Outcome {
 			files = append(files, *r.Audio)
 		case r.AudioFile != nil:
 			files = append(files, *r.AudioFile)
+		case len(r.Stems) > 0:
+			for _, s := range r.Stems {
+				f := s.Audio
+				f.about = jobs.NewAbout(cmp.Or(stemNames[s.Type], s.Type), s.Description, nil)
+				files = append(files, f)
+			}
 		default:
 			switch a := r.AudioURL.(type) {
 			case string:
@@ -117,12 +157,20 @@ func outcomeOf(data []byte, spec offerSpec, kind catalog.Kind) jobs.Outcome {
 	var o jobs.Outcome
 	var lost []error
 	seenURL := map[string]bool{}
+	// The same file may come twice, once with no word on what it is.
+	about := map[string]*jobs.About{}
+	for _, f := range files {
+		if f.about != nil {
+			about[strings.TrimSpace(f.URL)] = f.about
+		}
+	}
 	for i, f := range files {
 		if u := strings.TrimSpace(f.URL); u != "" {
 			if seenURL[u] {
 				continue
 			}
 			seenURL[u] = true
+			f.about = about[u]
 		}
 		res, err := resultOf(f, want)
 		if err != nil {
@@ -155,8 +203,12 @@ func resultOf(f file, want string) (jobs.Result, error) {
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
 		return jobs.Result{}, errors.New("not an https link")
 	}
-	return jobs.Result{ContentType: contentType(f.ContentType, u.Path, want), URL: u.String()}, nil
+	return jobs.Result{ContentType: contentType(f.ContentType, u.Path, want), URL: u.String(), About: f.about}, nil
 }
+
+// stemNames are Seed Audio's track types in the words framy uses (its
+// schema on fal.ai, "speaker, sfx or bgm", read 14 December 2026).
+var stemNames = map[string]string{"speaker": "voice", "sfx": "effects", "bgm": "music"}
 
 // contentType is the file's type: fal's word when it is of the kind the
 // run makes, else the link's extension, else the kind's usual one.

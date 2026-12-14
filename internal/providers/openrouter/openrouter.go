@@ -70,8 +70,8 @@ type Config struct {
 	Referer    string
 	Title      string
 	Categories string
-	// Key returns the key that pays for the job: framy's own for the free
-	// allowance, the person's connection otherwise. An *jobs.Error keeps its
+	// Key returns the key that pays for the job: the person's connection,
+	// never one of framy's. An *jobs.Error keeps its
 	// class; any other error fails the job as internal. The key never reaches
 	// a log or an error.
 	Key func(ctx context.Context, j jobs.Job) (string, error)

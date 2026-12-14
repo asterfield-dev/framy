@@ -455,6 +455,8 @@ func TestEveryDescriptorSettingIsSentOrRefusedNeverDropped(t *testing.T) {
 				value = param.Values[len(param.Values)-1]
 			case param.Type == catalog.Boolean:
 				value = true
+			case param.Type == catalog.Range && param.Max != nil:
+				value = *param.Max
 			default:
 				t.Fatalf("%s: %s is a %s, which this test does not know", id, name, param.Type)
 			}

@@ -18,7 +18,7 @@ careful with people's keys, and production-minded.
   polling that records people and chats in `core`, `Preflight`, `/healthz`,
   `/metrics` on its own listener, the family's panels on `/start`, the hourly
   model catalog sync, the price estimate, the currency rates, the job queue
-  on River, the free allowance, the encrypted store of people's keys, the
+  on River, the encrypted store of people's keys, the
   adapters of OpenRouter (images, and video with its webhook), OpenAI
   (images), Gemini (images, and Omni's video), SpaceXSI (`xai`: images,
   video and speech), Alibaba Token Plan (`alibaba`: images, video and speech),
@@ -106,21 +106,20 @@ screen, a command or a table, check how the siblings do it.
 
 ## Money And Keys
 
-- A run is paid either by the free allowance or by one of the person's own
-  connections, and the person sees which before it starts. Never run one
-  person's job on another person's key, and never fall back from a person's
-  key to framy's.
+- A run is paid by one of the person's own connections, and the person sees
+  which before it starts. Never run one person's job on another person's key.
+  framy has no key of its own that pays for a run.
 - framy adds nothing to the provider's price. The estimate before a run and the
   cost after it come from the provider's pricing and its reported usage. Never
   round in framy's favour, and always label an estimate as one.
-- The free allowance **(owner)**: 5 images in any 24 hours and 1 video in any
-  7 days per Telegram user id, across every surface, on the models the design
-  names. The video can instead be an edit of a clip up to 5 s on FLUX Video
-  Edit. It is counted from `job`, not stored separately, and a global daily
-  budget ($1, `FREE_DAILY_BUDGET_USD`) and the limit on framy's OpenRouter key
-  close it. `internal/free` checks it inside the transaction that creates or
-  queues a free job. Changing the counts, the windows or the models is the
-  owner's call.
+- framy pays for nothing **(owner, 10 December 2026)**: every run, on every
+  surface, goes on a key the person connected, and a person without one is
+  led to connect one. There is no free allowance, no budget and no key of
+  framy's that pays. An OpenRouter `:free` route on the person's own key
+  stays: it costs them nothing, and OpenRouter's daily limit on it ends a
+  run as `free_daily`. Past jobs with `job.free` (the allowance framy had
+  until 10 December 2026) still render, and the column stays. A request
+  that names the old allowance (`pay: free`) is refused with `free_gone`.
 - People's keys are encrypted at rest with AES-GCM under a KEK read from a file.
   Only the last four characters are ever shown. A key never appears in a log
   line, an error, a metric label, a job row or a message.
@@ -388,8 +387,8 @@ overlay. After a change to either, write it again and run the browser tests:
 FRAMY_WRITE_SITE_CATALOG=1 go test -run TestWriteTheSiteCatalog ./internal/api/
 ```
 
-`TestTheSiteCatalogHasTheFreeAllowance` fails when its free models are not
-the server's.
+`TestTheSiteCatalogIsTheServers` fails when the file is not what the server
+gives.
 
 The live R2 check runs by hand against the real buckets, where the token is:
 `go test -tags r2live -run Live ./internal/r2` with `R2_ACCOUNT_ID`,

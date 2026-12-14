@@ -201,12 +201,12 @@ func TestBrowserArabicSides(t *testing.T) {
 		document.querySelector("#meBtn").click();
 		for (let i = 0; i < 40 && !document.querySelector("#prefsBody .srow.bad"); i++) await wait(100);
 		await wait(600);
-		const bad = document.querySelector("#prefsBody .srow.bad"), tog = document.querySelector("#prefsBody .tog[aria-checked=true] .knob");
+		const bad = document.querySelector("#prefsBody .srow.bad > .sinfo"), tog = document.querySelector("#prefsBody .tog[aria-checked=true] .knob");
 		const k = tog && getComputedStyle(tog, "::after");
 		return { stripe: bad ? getComputedStyle(bad).boxShadow : "", knob: k ? new DOMMatrix(k.transform).e : 0 };`)
-		stripe, knob := "3px 0px 0px 0px", 16.0
+		stripe, knob := "4px 0px 0px 0px", 16.0
 		if rtl {
-			stripe, knob = "-3px 0px 0px 0px", -16
+			stripe, knob = "-4px 0px 0px 0px", -16
 		}
 		if !strings.Contains(fmt.Sprint(s["stripe"]), stripe) {
 			t.Errorf("%s %d: the mark of a dead key is %v, want an inset %s", c.lang, c.w, s["stripe"], stripe)
@@ -226,9 +226,9 @@ const n = document.querySelector("#pnum").getBoundingClientRect(), g = document.
 return { text: cap.textContent, cut: cap.scrollWidth > cap.clientWidth + 1, inside: c.left >= d.left && c.right <= d.right && c.bottom <= d.bottom,
   apart: document.dir === "rtl" ? g.right <= n.left : n.right <= g.left, page: document.documentElement.scrollWidth - innerWidth };`
 
-// TestBrowserPriceLine checks the line under the price on a narrow phone: how
-// many free runs a sign-in gives, in a long language, and when the next free
-// run comes, which is only the time when it is today.
+// TestBrowserPriceLine checks the line under the price on a narrow phone:
+// who pays for a run, said to a visitor in a long language, and beside it
+// Connect for a person with no key, the price apart from the button.
 func TestBrowserPriceLine(t *testing.T) {
 	ts := fakeAPI(t)
 	for _, lang := range []string{"de", "uk", "en"} {
@@ -239,29 +239,26 @@ func TestBrowserPriceLine(t *testing.T) {
 		}
 		noErrors(t, ctx)
 	}
-	// Signed in with no key and the free images used up: the line says when the next one comes.
+	// Signed in with no key: the button connects OpenRouter, apart from the price.
 	f := &fakePrefs{}
 	ts = fakeSite(t, f.mount)
 	ctx := browserAs(t, ts.URL, 320, 568, opened{phone: true})
 	got := js[map[string]any](t, ctx, pageHelpers+`
 	const p = document.querySelector("#prompt");
 	p.value = "a fox in the snow"; p.dispatchEvent(new Event("input"));
-	await until(() => /^Next free run/.test(document.querySelector("#pcap").textContent));
+	await until(() => /Connect/.test(document.querySelector("#go").textContent));
 	await wait(400);
-	const at = Date.parse((await (await fetch("/api/me")).json()).free.images.frees_at);
-	const today = new Date(at).toDateString() === new Date().toDateString();
-	const want = new Intl.DateTimeFormat("en", today ? { hour: "numeric", minute: "2-digit" } : { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }).format(at);
-	const r = (() => {`+barWhole+`})();
-	return { ...r, want: "Next free run: " + want };`)
-	if got["text"] != got["want"] || got["cut"] != false || got["inside"] != true || got["apart"] != true {
-		t.Errorf("free runs used up: %v", got)
+	return (() => {`+barWhole+`})();`)
+	if got["cut"] != false || got["inside"] != true || got["apart"] != true {
+		t.Errorf("no key: %v", got)
 	}
 	noErrors(t, ctx)
 }
 
-// TestBrowserAddTile checks the tile that adds files on a phone: its word
-// stays inside it in every language, and the empty slots of a video stay
-// squares of a thumbnail's size.
+// TestBrowserAddTile checks what adds files on a phone, with none yet: its
+// word stays inside it in every language, and it and the empty slots of a
+// video are cells as high as a line of the form, on one row, to the edges
+// of the words' block.
 func TestBrowserAddTile(t *testing.T) {
 	ts := fakeAPI(t)
 	for _, lang := range []string{"de", "ru", "en"} {
@@ -269,7 +266,7 @@ func TestBrowserAddTile(t *testing.T) {
 		inLang(t, ctx, lang)
 		got := js[map[string]any](t, ctx, pageHelpers+`
 		const tile = () => {
-		  const b = document.querySelector("#files .addfile:not(.slotadd)"), r = b.getBoundingClientRect(), rg = document.createRange();
+		  const b = document.querySelector("#ptools .pattach"), r = b.getBoundingClientRect(), rg = document.createRange();
 		  rg.selectNodeContents(b);
 		  const w = rg.getBoundingClientRect();
 		  return { inside: w.left >= r.left && w.right <= r.right, w: Math.round(r.width), h: Math.round(r.height), onScreen: r.right <= innerWidth };
@@ -277,10 +274,11 @@ func TestBrowserAddTile(t *testing.T) {
 		const image = tile();
 		document.querySelectorAll("#kind > button")[1].click();
 		await wait(700);
-		const slots = [...document.querySelectorAll("#files .slotadd")].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
-		return { image, slots };`)
+		const slots = [...document.querySelectorAll("#files .slotadd")].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height), b.scrollWidth <= b.clientWidth]; });
+		const edge = document.querySelector("#pwrap").getBoundingClientRect(), ends = [...document.querySelectorAll("#files .fgroup.empty")].map((b) => b.getBoundingClientRect());
+		return { image, slots, whole: Math.abs(Math.min(...ends.map((r) => r.left)) - edge.left) <= 1 && Math.abs(Math.max(...ends.map((r) => r.right)) - edge.right) <= 1 };`)
 		img := got["image"].(map[string]any)
-		if img["inside"] != true || img["onScreen"] != true || img["w"].(float64) < 52 || img["h"] != float64(52) {
+		if img["inside"] != true || img["onScreen"] != true || img["w"].(float64) < 52 || img["h"] != float64(46) {
 			t.Errorf("%s: the add tile: %v", lang, img)
 		}
 		slots := got["slots"].([]any)
@@ -288,9 +286,12 @@ func TestBrowserAddTile(t *testing.T) {
 			t.Errorf("%s: a video shows no slot to add to", lang)
 		}
 		for _, s := range slots {
-			if fmt.Sprint(s) != "[52 52]" {
-				t.Errorf("%s: a slot's add tile is %v, want 52 by 52", lang, s)
+			if at := s.([]any); at[0] != slots[0].([]any)[0] || at[1] != float64(46) || at[2] != true {
+				t.Errorf("%s: the slots' buttons are %v (top, height, whole), want one row 46 high", lang, slots)
 			}
+		}
+		if got["whole"] != true {
+			t.Errorf("%s: the slots do not fill the width of the words' block", lang)
 		}
 		noErrors(t, ctx)
 	}
@@ -720,7 +721,9 @@ func TestBrowserContrast(t *testing.T) {
 	}
 	ctx := browserAs(t, ts.URL, 1440, 900, opened{})
 	check("composer", ctx, ``)
-	check("picker", ctx, `
+	// A model is dimmed when it cannot take the photos attached.
+	check("picker", ctx, dropHelpers+`
+	await dropPhotos(3);
 	document.querySelector("#how .mhead").click();
 	await wait(900);
 	if (!document.querySelector("#pkrows .frow.dim")) throw new Error("no dimmed model in the picker");`)
@@ -830,7 +833,8 @@ func TestBrowserDockFocus(t *testing.T) {
 		}
 		p := seen[i-1]
 		// The next control stands lower, or on the same line further on.
-		sameLine := s["y"].(float64) < p["y"].(float64)+p["h"].(float64)/2 && s["y"].(float64) > p["y"].(float64)-p["h"].(float64)/2
+		// The button is as tall as the price and the providers beside it.
+		sameLine := s["y"].(float64) < p["y"].(float64)+p["h"].(float64)/2 && s["y"].(float64)+s["h"].(float64) > p["y"].(float64)+p["h"].(float64)/2
 		if s["y"].(float64) < p["y"].(float64)-1 && !sameLine || sameLine && s["x"].(float64) <= p["x"].(float64) {
 			t.Errorf("Tab goes from %v (%v, %v) back to %v (%v, %v)", p["name"], p["x"], p["y"], s["name"], s["x"], s["y"])
 		}
@@ -967,10 +971,10 @@ func TestBrowserPhoneNames(t *testing.T) {
 		got := js[map[string]any](t, ctx, pageHelpers+`
 		for (let i = 0; i < 3; i++) { document.querySelector("#stage .addf").click(); await wait(600); }
 		const set = document.querySelector("#dtools .chipbtn.set"), cnt = set.querySelector(".cnt");
-		// Every model's name as the chip writes it: the family's and the variant's where the family has several.
+		// Every model's name as the chip writes it (vname): the family's and the variant's where the family has several, its own where it begins with the variant's.
 		const cat = await (await fetch("/api/catalog")).json(), fams = {}, names = [];
 		for (const m of cat.models) { if (m.fast_of) continue; const f = m.family || {}; (fams[f.id || m.id] ||= { name: f.name || m.name, n: 0 }).n++; }
-		for (const m of cat.models) { if (m.fast_of) continue; const f = m.family || {}, fam = fams[f.id || m.id]; names.push(fam.n > 1 ? fam.name + " " + (f.label || m.name) : m.name); }
+		for (const m of cat.models) { if (m.fast_of) continue; const f = m.family || {}, fam = fams[f.id || m.id]; l = f.label || m.name; names.push(fam.n > 1 && !m.name.startsWith(l) ? fam.name + " " + l : m.name); }
 		const chip = document.querySelector("#dtools .chipbtn:not(.set)"), sp = chip.querySelector(".nm > span"), cut = [];
 		const check = () => { for (const n of names) { sp.textContent = n; if (sp.scrollWidth > sp.clientWidth + 0.5 || sp.scrollHeight > sp.clientHeight + 0.5) cut.push(n); } };
 		check();
@@ -1059,7 +1063,7 @@ func TestBrowserActionRows(t *testing.T) {
 		ts := fakeSite(t, runs.mount)
 		ctx := browserAs(t, ts.URL, c.w, 844, opened{lang: c.lang, phone: true})
 		inLang(t, ctx, c.lang)
-		for _, p := range []string{"done", "done:joined", "fail:money", "refuse:free_limit", "fail:key"} {
+		for _, p := range []string{"done", "done:joined", "fail:money", "refuse:connection_invalid", "fail:key"} {
 			bad := js[[]string](t, ctx, pageHelpers+runHelpers+rowHelpers+`
 			const s = await press(`+jsString(p)+`, () => document.querySelector("#stage .jbox.done, #stage .jbox.failed"));
 			if (s.timeout) return ["no end"];

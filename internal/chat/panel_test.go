@@ -3,6 +3,7 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
 	"slices"
 	"strings"
@@ -12,7 +13,6 @@ import (
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/db"
-	"github.com/asterfield-dev/framy/internal/free"
 	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
@@ -29,7 +29,8 @@ func offerOf(provider, model string, params map[string]catalog.Param) catalog.Of
 	return catalog.Offer{ID: catalog.OfferID(provider, model), ModelID: model, Provider: provider, ProviderModelID: model, Kind: catalog.Image, Params: params}
 }
 
-// panelCatalog: the two free models, a featured one on OpenRouter and
+// panelCatalog: MAI-Image 2.7 Flash, the pick for an image, and FLUX 3
+// Image Klein, both priced; a featured one on OpenRouter and
 // Gemini with settings, one only OpenAI runs, one that takes no photo, and
 // a video model, which the panel of /img leaves out.
 func panelCatalog() []catalog.Model {
@@ -54,12 +55,12 @@ func panelCatalog() []catalog.Model {
 		{ID: "heygen/heygen-video-1", Kind: catalog.Video, Name: "HeyGen Video", Featured: true, Offers: []catalog.Offer{
 			offerOf(catalog.OpenRouter, "heygen/heygen-video-1", nil),
 		}},
-		{ID: "black-forest-labs/flux-3-image-klein", Kind: catalog.Image, Name: "FLUX 3 Image Klein", Maker: "Black Forest Labs", Free: true, Offers: []catalog.Offer{
-			offerOf(catalog.OpenRouter, "black-forest-labs/flux-3-image-klein", refs(10)),
+		{ID: "black-forest-labs/flux-3-image-klein", Kind: catalog.Image, Name: "FLUX 3 Image Klein", Maker: "Black Forest Labs", Featured: true, Offers: []catalog.Offer{
+			withPrice(offerOf(catalog.OpenRouter, "black-forest-labs/flux-3-image-klein", refs(10)), 0.014),
 		}},
-		{ID: "microsoft/mai-image-2.7-flash", Kind: catalog.Image, Name: "MAI-Image-2.7 Flash", Maker: "Microsoft AI", Free: true, Offers: []catalog.Offer{
-			offerOf(catalog.OpenRouter, "microsoft/mai-image-2.7-flash", refs(5)),
-		}},
+		{ID: "microsoft/mai-image-2.7-flash", Kind: catalog.Image, Name: "MAI-Image-2.7 Flash", Maker: "Microsoft AI", Featured: true, Offers: []catalog.Offer{
+			withPrice(offerOf(catalog.OpenRouter, "microsoft/mai-image-2.7-flash", refs(5)), 0.0195),
+		}, Traits: catalog.Traits{Recommend: map[string]int{catalog.ForImage: 1}}},
 	}
 }
 
@@ -120,18 +121,18 @@ func TestTheBotsSettingLinesAreTheSettingsItShows(t *testing.T) {
 	}
 }
 
-// A free run has its settings fixed, so its preview has the model and no
-// settings; a run on the key has both. The keyboard keeps Generate, No and
-// Make a video.
+// A preview has the model, and its settings when the model has any: MAI
+// here has none, Nano Banana Pro has two. The keyboard keeps Generate with
+// its price, No and Make a video.
 func TestThePreviewHasModelAndSettingsWhenThereAreAny(t *testing.T) {
-	onFree := newHarness(t)
-	onFree.store.models = panelCatalog()
-	if err := onFree.command(command("/img a fox"), CommandImage, "a fox"); err != nil {
+	onKey := newHarness(t)
+	onKey.store.models = panelCatalog()
+	if err := onKey.command(command("/img a fox"), CommandImage, "a fox"); err != nil {
 		t.Fatal(err)
 	}
-	p := onFree.tg.methods("sendRichMessage")[0]
+	p := onKey.tg.methods("sendRichMessage")[0]
 	if got := labels(p.markup); !reflect.DeepEqual(got, [][]string{
-		{i18n.T("en", "run.generate"), i18n.T("en", "run.no")}, {i18n.T("en", "run.as_video")},
+		{i18n.T("en", "run.generate") + " · $0.02", i18n.T("en", "run.no")}, {i18n.T("en", "run.as_video")},
 	}) || p.markup.InlineKeyboard[1][0].CallbackData != "j:1:v" {
 		t.Fatalf("keyboard = %v", got)
 	}
@@ -187,11 +188,11 @@ func TestModelOpensAPanelOnlyTheRequesterSees(t *testing.T) {
 	if !strings.HasPrefix(p.text, "<blockquote>make it night</blockquote>") {
 		t.Fatalf("caption = %q", p.text)
 	}
-	// One to a row with its price, the free ones first, the current one
-	// marked; a model the photo does not suit and the video are left out;
-	// OpenAI's needs a key, so it folds into the last row.
+	// One to a row with its price, the current one marked; a model the
+	// photo does not suit and the video are left out; OpenAI's needs a key,
+	// so it folds into the last row.
 	got := labels(p.markup)
-	want := [][]string{{"FLUX 3 Image Klein · free"}, {"✓ MAI-Image-2.7 Flash · free"}, {"Nano Banana Pro"},
+	want := [][]string{{"✓ MAI-Image-2.7 Flash · $0.02"}, {"FLUX 3 Image Klein · $0.014"}, {"Nano Banana Pro"},
 		{i18n.T("en", "panel.more_key", "n", "1")}, {i18n.T("en", "btn.back")}}
 	if len(got) != len(want) {
 		t.Fatalf("list = %v", got)
@@ -239,14 +240,15 @@ func TestPickingAModelRevisesTheDraftAndRedrawsTheCard(t *testing.T) {
 		t.Fatalf("revised = %+v", h.queue.revised)
 	}
 	// framy's defaults for the shape of the photo, as the site gives them,
-	// with the one result the free run had.
+	// with the one result a run in a group makes, its count as the draft
+	// read back from JSON had it.
 	n := h.queue.revised[0]
-	want := map[string]any{"aspect_ratio": "auto", "resolution": "1K", "n": 1}
-	if n.Offer.ID != "openrouter:google/nano-banana-pro" || n.Free || n.Estimate == nil || !reflect.DeepEqual(n.Settings, want) {
+	want := map[string]any{"aspect_ratio": "auto", "resolution": "1K", "n": 1.0}
+	if n.Offer.ID != "openrouter:google/nano-banana-pro" || n.Estimate == nil || !reflect.DeepEqual(n.Settings, want) {
 		t.Fatalf("revision = %+v", n)
 	}
 	card := h.renderer.previews[len(h.renderer.previews)-1]
-	if card.Model != "Nano Banana Pro" || card.Free || card.Label != i18n.T("en", "card.key", "provider", "OpenRouter") {
+	if card.Model != "Nano Banana Pro" || card.Label != i18n.T("en", "card.key", "provider", "OpenRouter") {
 		t.Fatalf("card = %+v", card)
 	}
 	if photos := h.renderer.albums[len(h.renderer.albums)-1]; len(photos) != 1 {
@@ -288,15 +290,15 @@ func TestAModelWithoutAKeyAsksForOne(t *testing.T) {
 	}
 }
 
-func TestTheSettingsOfAFreeRunAreFixed(t *testing.T) {
+// Settings open a panel for the requester alone, as Model does: every run
+// is on a key now, and none has its settings fixed.
+func TestSettingsOpenAPanelOnlyTheRequesterSees(t *testing.T) {
 	h := panelHarness(t)
 	if err := h.pressPhoto(1, 7, actSettings); err != nil {
 		t.Fatal(err)
 	}
-	if got := h.tg.answers; len(got) != 1 || got[0] != "alert:"+i18n.T("en", "panel.free_fixed") {
-		t.Fatalf("answers = %q", got)
-	}
-	if len(h.tg.calls) != 0 {
+	sent := h.tg.methods("sendPhoto")
+	if len(sent) != 1 || sent[0].ephemeral == nil || sent[0].ephemeral.ReceiverUserID != 7 {
 		t.Fatalf("calls = %+v", h.tg.calls)
 	}
 }
@@ -334,7 +336,7 @@ func TestASettingChangesTheRunOnTheKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := h.queue.revised[len(h.queue.revised)-1]
-	if n.Free || n.Settings["aspect_ratio"] != "16:9" || n.Settings["n"] != 1 || n.Offer.ID != "openrouter:google/nano-banana-pro" {
+	if n.Settings["aspect_ratio"] != "16:9" || n.Settings["n"] != 1 || n.Offer.ID != "openrouter:google/nano-banana-pro" {
 		t.Fatalf("revision = %+v", n)
 	}
 	if card := h.renderer.previews[len(h.renderer.previews)-1]; card.Aspect != "16:9" {
@@ -354,22 +356,6 @@ func TestASettingChangesTheRunOnTheKey(t *testing.T) {
 	}
 	if len(h.queue.revised) != revised || len(h.tg.calls) != 0 {
 		t.Fatalf("revised again: %+v", h.tg.calls)
-	}
-}
-
-// A free model past the tier runs on the person's key when they have one.
-func TestAFreeModelPastTheTierGoesOnTheKey(t *testing.T) {
-	h := panelHarness(t)
-	if err := h.pressPhoto(1, 7, actModel); err != nil {
-		t.Fatal(err)
-	}
-	h.queue.refuse = &free.LimitError{Limit: 5}
-	if err := h.pressPanel(1, 7, pick("black-forest-labs/flux-3-image-klein")); err != nil {
-		t.Fatal(err)
-	}
-	n := h.queue.revised[len(h.queue.revised)-1]
-	if n.Free || n.Offer.ID != free.ImageKlein.Offer || n.Settings["resolution"] != "1K" {
-		t.Fatalf("revision = %+v", n)
 	}
 }
 
@@ -792,7 +778,7 @@ func TestACardNotDrawnPutsTheDraftBack(t *testing.T) {
 		t.Fatalf("answers = %q", got)
 	}
 	after := h.store.jobs[1].n
-	if after.Offer.ID != before.Offer.ID || !after.Free || !reflect.DeepEqual(after.Settings, before.Settings) ||
+	if after.Offer.ID != before.Offer.ID || !reflect.DeepEqual(after.Settings, before.Settings) ||
 		after.Estimate == nil || !reflect.DeepEqual(*after.Estimate, *before.Estimate) {
 		t.Fatalf("draft = %+v, was %+v", after, before)
 	}
@@ -809,7 +795,7 @@ func TestACardNotDrawnPutsTheDraftBack(t *testing.T) {
 	if err := h.press(1, 7, actPickSetting+"resolution.2"); err == nil {
 		t.Fatal("no error")
 	}
-	if got := h.store.jobs[1].n; got.Offer.ID != onKey.Offer.ID || got.Free || !reflect.DeepEqual(got.Settings, onKey.Settings) {
+	if got := h.store.jobs[1].n; got.Offer.ID != onKey.Offer.ID || !sameSettings(got.Settings, onKey.Settings) {
 		t.Fatalf("draft = %+v, was %+v", got, onKey)
 	}
 }
@@ -821,8 +807,8 @@ func TestADraftThatWillNotGoBackIsCancelled(t *testing.T) {
 	h := panelHarness(t)
 	preview := run(t, h).PreviewMessageID
 	h.tg.fail["editMessageRich"] = errBoom
-	// The free run went to the key; going back to the free tier is refused.
-	h.queue.refuse = &free.LimitError{Kind: catalog.Image, Limit: 5}
+	// The pick goes through; putting the draft back is refused.
+	h.queue.reviseErr, h.queue.revisedOK = errBoom, 1
 	if err := h.press(1, 7, pick("google/nano-banana-pro")); err == nil {
 		t.Fatal("no error")
 	}
@@ -847,7 +833,7 @@ func TestAnEditWithNoAnswerIsDrawnAgainFromTheDraftPutBack(t *testing.T) {
 	if err := h.press(1, 7, pick("google/nano-banana-pro")); err == nil {
 		t.Fatal("no error")
 	}
-	if got := h.store.jobs[1].n; got.Offer.ID != before.Offer.ID || !got.Free {
+	if got := h.store.jobs[1].n; got.Offer.ID != before.Offer.ID {
 		t.Fatalf("draft = %+v, was %+v", got, before)
 	}
 	edits := h.tg.methods("editMessageRich")
@@ -910,4 +896,12 @@ func TestFalKeyInChat(t *testing.T) {
 			t.Errorf("%s: in providerOrder %v, billing %q", p, slices.Contains(providerOrder, p), billing[p])
 		}
 	}
+}
+
+// sameSettings compares settings as the database keeps them, in JSON, where
+// a count read back is a float64 and one just chosen is an int.
+func sameSettings(a, b map[string]any) bool {
+	x, _ := json.Marshal(a)
+	y, _ := json.Marshal(b)
+	return string(x) == string(y)
 }

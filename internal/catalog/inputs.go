@@ -137,6 +137,9 @@ func InputsOf(m Model, of Offer) Inputs {
 	switch s := m.Traits.SourceVideo; {
 	case refs.Video > 0 && takes("video"):
 		in.Videos = clipInputs(refs.Video, refs.VideoClip)
+		if mb := int64(refs.VideoMB[of.Provider]) * 1_000_000; mb > 0 && (in.Videos.MaxBytes == 0 || mb < in.Videos.MaxBytes) {
+			in.Videos.MaxBytes = mb
+		}
 	case s != nil && takes("video"):
 		v := &ClipInputs{Max: 1, Role: RoleSource}
 		if s.Required {
