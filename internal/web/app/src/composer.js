@@ -429,20 +429,21 @@ function fitWords(p) {
 /* What goes with the words (owner, 12 December 2026): what to leave out and the seed stand at the foot of
    the prompt, each a button until it is wanted. What to leave out opens a second line under the words, and
    the seed's button turns into its field. Only a model that takes one has its button; what was typed stays
-   for the next model that does. */
-const ASIDE = new Set(["negative_prompt", "negativePrompt", "seed"]);
+   for the next model that does. How a voice reads the text has that second line too, always open (owner,
+   14 December 2026): no model takes both. */
+const ASIDE = new Set(["negative_prompt", "negativePrompt", "seed", "instructions"]);
 // A tool with no prompt keeps its seed among the settings, and so does one frame's sheet on a phone, which
 // covers the prompt.
 const inSettings = (m, pay) => textless(m, pay) || (isPhone() && !!scopeFr());
 const opened = new Set();
 // Veo writes negativePrompt and the others negative_prompt: the words are the same ones for both.
-const twins = (name) => (name === "seed" ? ["seed"] : ["negative_prompt", "negativePrompt"]);
+const twins = (name) => (/^negative/.test(name) ? ["negative_prompt", "negativePrompt"] : [name]);
 let bitsAre = "";
 function renderBits(m, pay) {
   const o = offerOf(m, pay), s = settings(m, pay), fr = scopeFr();
   const names = textless(m, pay) ? [] : fieldsOf(o).filter((x) => ASIDE.has(x));
   const neg = names.find((x) => x !== "seed"), seed = names.includes("seed");
-  const negOn = !!neg && (s[neg] !== undefined || opened.has("neg")), seedOn = seed && (s.seed !== undefined || opened.has("seed"));
+  const say = neg === "instructions", negOn = say || !!neg && (s[neg] !== undefined || opened.has("neg")), seedOn = seed && (s.seed !== undefined || opened.has("seed"));
   // This frame's own, where the others have another.
   const own = (name) => !!fr && name in fr.own.wanted && String(fr.own.wanted[name] ?? "") !== String(S.wanted[name] ?? "");
   const is = JSON.stringify([neg, negOn, neg && own(neg), seed, seedOn, seed && own("seed"), fr?.id]);
@@ -461,14 +462,15 @@ function renderBits(m, pay) {
       $(key === "seed" ? "#pbits input" : "#pneg textarea")?.focus({ preventScroll: true });
     } }, ic(SICON[name]), h("span", {}, label(name)));
     $("#pneg").hidden = !negOn;
-    $("#pneg").replaceChildren(...(negOn ? [ic(SICON[neg]), bitField(neg, "neg"), back(neg), cross(neg, "neg")].filter(Boolean) : []));
+    $("#pneg").replaceChildren(...(negOn ? [ic(SICON[neg]), say ? h("span", { class: "pl", "aria-hidden": "true" }, label(neg)) : null, bitField(neg, "neg"), back(neg), say ? null : cross(neg, "neg")].filter(Boolean) : []));
     $("#pbits").replaceChildren(...[neg && !negOn ? open(neg, "neg") : null, neg && !negOn ? back(neg) : null,
       seedOn ? h("span", { class: "pseed" }, ic(SICON.seed), bitField("seed", "seed"), cross("seed", "seed")) : seed ? open("seed", "seed") : null,
       seed ? back("seed") : null].filter(Boolean));
   }
   for (const [el, v] of [[$("#pneg textarea"), neg && s[neg]], [$("#pbits input"), s.seed]])
     if (el && el !== document.activeElement && el.value !== String(v ?? "")) el.value = v ?? "";
-  $("#pwrap").classList.toggle("bits", names.length > 0);
+  $("#pwrap").classList.toggle("bits", names.length > 0 && !say);
+  $("#pwrap").classList.toggle("say", say);
   // On a phone a seed alone, not set, is an icon in the corner and takes no row of its own.
   $("#pwrap").classList.toggle("lone", seed && !neg && !seedOn && !own("seed"));
   $("#prompt").rows = names.length ? 2 : 3;
@@ -476,7 +478,7 @@ function renderBits(m, pay) {
 function bitField(name, key) {
   const el = key === "seed"
     ? h("input", { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 10, placeholder: t("set.seed_any"), "aria-label": label(name) })
-    : h("textarea", { rows: 1, maxlength: 330, placeholder: t("set.leave_out_hint"), "aria-label": label(name), spellcheck: "true" });
+    : h("textarea", { rows: 1, maxlength: wordsOf(name).max, placeholder: t(wordsOf(name).hint), "aria-label": label(name), spellcheck: "true" });
   el.addEventListener("input", () => { const x = typed(el, key === "seed"); for (const n of twins(name)) setWanted(n, x); if (key !== "seed") fitWords(el); });
   el.addEventListener("change", () => act(() => render()));
   // Left empty, it is a button again: a moment later, so the press that left it lands where it was aimed.
@@ -844,8 +846,8 @@ function voiceField(m, o, s, name) {
   const choose = () => openVoices({ m, o, name, cur: mv ? undefined : v ?? null, chosen: wanted()[name] === v, want: voiceLang(), pick, none: optional ? "voice.none" : p.type === "text" ? "voice.default" : null, back, mine });
   const control = h("div", { class: "vfield" },
     h("button", { type: "button", class: "vchoose", "aria-haspopup": "dialog", "aria-label": `${lab}: ${cur ? cur.name : t(optional ? "voice.none" : "voice.default")}`, onclick: choose },
-      h("span", { class: "vn" }, h("bdi", {}, cur ? cur.name : t(optional ? "voice.none" : "voice.default"))),
-      cur?.mine ? h("small", {}, t("mine.yours")) : cur && voiceLike(cur) ? h("small", {}, voiceLike(cur)) : null, ic("chev")),
+      h("span", { class: "vt" }, h("span", { class: "vn" }, h("bdi", {}, cur ? cur.name : t(optional ? "voice.none" : "voice.default"))),
+        cur?.mine ? h("small", {}, t("mine.yours")) : cur && voiceLike(cur) ? h("small", {}, voiceLike(cur)) : null), ic("chev")),
     cur && !cur.mine ? sampleBtn(m, cur) : null);
   const out = [fieldSec(name, lab, SICON[name], fieldBits(name, v, null), control)];
   // With two voices the text is a script, its lines named by who speaks.
@@ -895,8 +897,9 @@ function languageField(m, s) {
 const WORDS = { instructions: { hint: "set.instructions_hint", max: 500 }, keyterms: { hint: "set.keyterms_hint", max: 500 },
   source_language: { hint: "set.source_language_hint", max: 12, line: true }, language: { hint: "set.language_hint", max: 12, line: true },
   system_prompt: { hint: "set.system_prompt_hint", max: 2000 } };
+const wordsOf = (name) => WORDS[name] || { hint: "set.leave_out_hint", max: 330 };
 function openField(name, v) {
-  const seed = name === "seed", w = WORDS[name] || { hint: "set.leave_out_hint", max: 330 };
+  const seed = name === "seed", w = wordsOf(name);
   const el = seed
     ? h("input", { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 10, value: v ?? "", placeholder: t("set.seed_any"), "aria-label": label(name) })
     : w.line ? h("input", { type: "text", autocomplete: "off", autocapitalize: "off", spellcheck: "false", dir: "ltr", maxlength: w.max, value: v ?? "", placeholder: t(w.hint), "aria-label": label(name) })

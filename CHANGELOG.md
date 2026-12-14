@@ -64,6 +64,10 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   without a recording has no dead play button, voices that can be heard and
   voices their maker describes stand first, and AssemblyAI's go by name
   ("Oriol", not `aai-oriol`).
+- **How a voice reads the text stands under the text.** Delivery (tone,
+  pace, feeling) is a line of the prompt's own box, always open, on the
+  phone too, where it was behind the settings. The voice chosen shows its
+  whole name, with what it is like on a line of its own.
 - **695 more voices can be heard.** The recordings ByteDance publishes now
   cover the 515 short names of Seed-TTS 3.0's voices ("rory_en") and all
   180 voices of Seed Audio 1.5, whose recordings are of the same speakers

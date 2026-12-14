@@ -134,8 +134,14 @@ textarea#prompt:focus-visible {outline: none;}
 #pneg textarea::placeholder {color: var(--muted);}
 #pneg:has(textarea:focus-visible) {border-top-color: var(--ink);}
 #pneg .ownmark {align-self: center;}
+/* How a voice reads the text: the count of the text stays by the text, over the line. */
+#pwrap.say {display: flex; flex-direction: column;}
+#pwrap.say textarea#prompt {min-height: 62px; padding-bottom: 6px;}
+#pwrap.say > #pneg {order: 2; margin-inline-end: 16px; padding-bottom: 6px;}
+#pneg > .pl {display: none; padding: 5px 0; font-size: 16px; line-height: 22px; font-weight: 600; white-space: nowrap;}
 @media (min-width: 960px) {
   #pwrap.tools > .pfoot {display: flex;}
+  #pneg > .pl {display: block;}
   #pwrap.tools textarea#prompt {min-height: 62px; padding-bottom: 6px;}
   #pwrap.tools .ptools {display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted);}
   .composer .files.nofiles {display: none;}
@@ -1264,15 +1270,15 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 .pcount {position: absolute; inset-inline-end: 10px; bottom: 8px; font: 700 15px/1 var(--display); letter-spacing: .02em; font-variant-numeric: tabular-nums; color: var(--muted); pointer-events: none;}
 .pcount.near {color: var(--soft);}
 .pcount.over {color: var(--ink); background: var(--line); padding: 3px 5px;}
-#pwrap:has(> .pcount:not([hidden])):not(.tools, .bits) textarea#prompt {padding-bottom: 32px;}
+#pwrap:has(> .pcount:not([hidden])):not(.tools, .bits, .say) textarea#prompt {padding-bottom: 32px;}
+#pwrap.say > .pcount {position: static; order: 1; align-self: flex-end; margin: 4px 16px 6px;}
+@media (min-width: 960px) { #pwrap.say.tools > .pcount {margin: -31px 16px 16px;} }
 /* With the count in the corner, the buttons stand from the other side. */
 #pwrap:has(> .pcount:not([hidden])) > .pfoot {padding-inline-end: 112px;}
 #pwrap:has(> .pcount:not([hidden])) .pbits {margin-inline-start: 0;}
 /* A voice in the form: its name opens the sheet of voices, and its sample plays beside it. */
 .vfield {display: flex; gap: var(--gap); min-width: 0;}
-.vchoose {flex: 1; min-width: 0; min-height: var(--row); padding: 6px 12px; display: flex; align-items: center; gap: 8px; background: var(--deep); font-weight: 600;}
-.vchoose .vn {min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
-.vchoose small {min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--muted);}
+.vchoose {flex: 1; min-width: 0; min-height: var(--row); padding: 5px 12px; display: flex; align-items: center; gap: 8px; background: var(--deep); text-align: start;}
 .vchoose > .ic {margin-inline-start: auto;}
 .vplay {flex: none; width: var(--row); min-height: var(--row); display: grid; place-items: center; background: var(--deep);}
 .vplay.on {background: var(--ink); color: var(--field);}
