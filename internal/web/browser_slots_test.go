@@ -952,6 +952,9 @@ func TestBrowserHDRWaitsFor1080p(t *testing.T) {
 	[...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "Kling").querySelector(".fhit").click();
 	await until(() => document.querySelector("#picker").hidden);
 	await wait(900);
+	// The row opens on 4.5, which has no HDR; 4.0 beside it has.
+	[...document.querySelectorAll("#how [data-seg=var] > button")].find((b) => b.textContent.includes("4.0")).click();
+	await wait(900);
 	const hdr = document.querySelector('#how .tog[aria-label="HDR"]');
 	return { model: model(), run: own()?.settings?.resolution + " " + (own()?.settings?.hdr ?? "none"),
 	  shown: !!hdr, disabled: !!hdr?.disabled, on: hdr?.getAttribute("aria-checked") ?? "", says: hdr?.querySelector("small")?.textContent ?? "" };`)

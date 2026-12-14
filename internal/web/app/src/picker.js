@@ -98,25 +98,28 @@ function clearSearch() { listUpdate(() => { query = ""; $("#pksearch").value = "
 const focusId = () => (FOR ? FOR.cur : M()?.id);
 const lowUsd = (f) => Math.min(...shown(f).map((v) => { const e = lowest(bestItems(v.m)); return !e || e.kind === "unknown" ? Infinity : e.usd; }));
 
+// How many rows a list just opened draws at once, a screenful, and how many in each task after.
+const FIRST = 18, STEP = 12;
+let drawing = 0;
 function renderPicker(o = {}) {
   const box = $("#pkrows"), wide = isWide(), ql = query.trim().toLowerCase();
   const fams = C.FAM.filter((f) => f.kind === K() && (!ql || famText(f).includes(ql)) && shown(f).length);
   found = [];
-  const rows = [], ghead = (k, icon, title, cnt) => h("div", { class: "ghead", "data-k": "g-" + k }, icon, title, cnt ? h("span", { class: "cnt" }, cnt) : null);
+  // Each row is drawn by a function of its own: a list just opened draws them a few at a time.
+  const rows = [], row = (f) => () => famRow(f, wide), ghead = (k, icon, title, cnt) => h("div", { class: "ghead", "data-k": "g-" + k }, icon, title, cnt ? h("span", { class: "cnt" }, cnt) : null);
   // A group of the list in the order of makers: its name is a cell beside its rows, as tall as they are,
   // without its mark: the rows have theirs, most often the same one.
   const group = (k, title, fs) => {
-    const rs = fs.map((f) => famRow(f, wide));
-    rs[0].classList.add("first");
-    rows.push(h("div", { class: "ghead side", "data-k": "g-" + k, style: { "--n": rs.length } }, h("span", {}, title)), ...rs);
+    rows.push(() => h("div", { class: "ghead side", "data-k": "g-" + k, style: { "--n": fs.length } }, h("span", {}, title)),
+      ...fs.map((f, i) => () => { const el = famRow(f, wide); el.classList.toggle("first", !i); return el; }));
   };
   const count = (fs) => fmtNum(fs.reduce((a, f) => a + rowOf(f).length, 0));
   if (!ql) {
     const many = !FOR && S.kind === "image" && images().length > 5;
     const recKey = many ? "many_photos" : K();
     const rec = (C.recommend[recKey] || []).map((id) => C.byId[id]).filter((m) => m && C.famOf[m.id] && (FOR || !refuses(m)));
-    if (rec.length) rows.push(ghead("rec", ic("spark"), many ? t("pick.rec_photos", { n: images().length }) : t("pick.rec")),
-      h("div", { class: "recs", "data-k": "recs" }, rec.map((m) => recCard(m, wide))));
+    if (rec.length) rows.push(() => ghead("rec", ic("spark"), many ? t("pick.rec_photos", { n: images().length }) : t("pick.rec")),
+      () => h("div", { class: "recs", "data-k": "recs" }, rec.map((m) => recCard(m, wide))));
   }
   // The models that only work on a file of the person's and belong to no other: after every maker.
   const makes = fams.filter((f) => !f.util), utils = fams.filter((f) => f.util);
@@ -125,9 +128,9 @@ function renderPicker(o = {}) {
     const byPrice = (a, b) => a.fromFile - b.fromFile || low.get(a) - low.get(b), sorted = makes.sort(byPrice);
     utils.sort(byPrice);
     found = [...sorted];
-    if (sorted.length) rows.push(ghead("all", ic("sort"), ql ? t("pick.found") : t("pick.cheap_first"), count(sorted)), ...sorted.map((f) => famRow(f, wide)));
+    if (sorted.length) rows.push(() => ghead("all", ic("sort"), ql ? t("pick.found") : t("pick.cheap_first"), count(sorted)), ...sorted.map(row));
   } else {
-    if (ql && fams.length) rows.push(ghead("all", ic("search"), t("pick.found"), count(fams)));
+    if (ql && fams.length) rows.push(() => ghead("all", ic("search"), t("pick.found"), count(fams)));
     for (const mk of [...new Set(makes.map((f) => f.maker))].sort(byName)) {
       const fs = makes.filter((f) => f.maker === mk).sort((a, b) => a.fromFile - b.fromFile || a.order - b.order);
       found.push(...fs);
@@ -136,14 +139,22 @@ function renderPicker(o = {}) {
   }
   if (utils.length) {
     found.push(...utils);
-    if (S.sort === "price") rows.push(ghead("tools", ic("sliders"), t("pick.tools_" + K()), count(utils)), ...utils.map((f) => famRow(f, wide)));
+    if (S.sort === "price") rows.push(() => ghead("tools", ic("sliders"), t("pick.tools_" + K()), count(utils)), ...utils.map(row));
     else group("tools", t("pick.tools_" + K()), utils);
   }
-  if (!fams.length) rows.push(h("div", { class: "pkempty", "data-k": "none" }, h("p", {}, t("pick.nothing", { q: query.trim() })),
+  if (!fams.length) rows.push(() => h("div", { class: "pkempty", "data-k": "none" }, h("p", {}, t("pick.nothing", { q: query.trim() })),
     h("button", { type: "button", class: "x", onclick: clearSearch }, ic("close"), t("pick.reset"))));
   box.classList.toggle("sided", S.sort !== "price");
-  box.replaceChildren(...rows);
-  if (o.fresh) rise(rows.flatMap((r) => (r.classList.contains("recs") ? [...r.children] : [r])).slice(0, 16), wide ? { x: 24, y: 0, step: 26, delay: 90, dur: DUR.l } : { y: 14, step: 26, delay: 90 });
+  const now = ++drawing, first = rows.splice(0, o.fresh ? FIRST : rows.length).map((f) => f());
+  box.replaceChildren(...first);
+  // The rest comes after the sheet's first frame, below what is in sight.
+  const more = () => {
+    if (now !== drawing) return;
+    box.append(...rows.splice(0, STEP).map((f) => f()));
+    if (rows.length) setTimeout(more);
+  };
+  if (rows.length) requestAnimationFrame(() => setTimeout(more));
+  if (o.fresh) rise(first.flatMap((r) => (r.classList.contains("recs") ? [...r.children] : [r])).slice(0, 16), wide ? { x: 24, y: 0, step: 26, delay: 90, dur: DUR.l } : { y: 14, step: 26, delay: 90 });
   renderDetail();
   placeSegs($("#picker"));
 }
