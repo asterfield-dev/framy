@@ -11,6 +11,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.31 - 2026-12-14
+
 ### Breaking
 
 - **The agent API and the CLI have no free allowance.** framy pays for no
