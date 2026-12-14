@@ -971,10 +971,10 @@ func TestBrowserPhoneNames(t *testing.T) {
 		got := js[map[string]any](t, ctx, pageHelpers+`
 		for (let i = 0; i < 3; i++) { document.querySelector("#stage .addf").click(); await wait(600); }
 		const set = document.querySelector("#dtools .chipbtn.set"), cnt = set.querySelector(".cnt");
-		// Every model's name as the chip writes it: the family's and the variant's where the family has several.
+		// Every model's name as the chip writes it (vname): the family's and the variant's where the family has several, its own where it begins with the variant's.
 		const cat = await (await fetch("/api/catalog")).json(), fams = {}, names = [];
 		for (const m of cat.models) { if (m.fast_of) continue; const f = m.family || {}; (fams[f.id || m.id] ||= { name: f.name || m.name, n: 0 }).n++; }
-		for (const m of cat.models) { if (m.fast_of) continue; const f = m.family || {}, fam = fams[f.id || m.id]; names.push(fam.n > 1 ? fam.name + " " + (f.label || m.name) : m.name); }
+		for (const m of cat.models) { if (m.fast_of) continue; const f = m.family || {}, fam = fams[f.id || m.id]; l = f.label || m.name; names.push(fam.n > 1 && !m.name.startsWith(l) ? fam.name + " " + l : m.name); }
 		const chip = document.querySelector("#dtools .chipbtn:not(.set)"), sp = chip.querySelector(".nm > span"), cut = [];
 		const check = () => { for (const n of names) { sp.textContent = n; if (sp.scrollWidth > sp.clientWidth + 0.5 || sp.scrollHeight > sp.clientHeight + 0.5) cut.push(n); } };
 		check();
