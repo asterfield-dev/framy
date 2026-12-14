@@ -170,7 +170,7 @@ func (a *API) fieldsRoute(w http.ResponseWriter, r *http.Request) {
 
 // fieldsOf is GET fields: the vocabulary as catalog/fields.yaml has it.
 func fieldsOf(v catalog.Vocabulary) agentapi.Fields {
-	out := agentapi.Fields{Fields: []agentapi.FieldDef{}, Roles: []agentapi.RoleDef{}}
+	out := agentapi.Fields{Fields: []agentapi.FieldDef{}, Roles: []agentapi.RoleDef{}, Does: agentapi.Abilities}
 	for _, f := range v.Fields {
 		d := agentapi.FieldDef{Name: f.Name, Flag: f.Flag, Type: f.Type, Meaning: f.Meaning, Unit: f.Unit, Min: f.Min, Max: f.Max}
 		for _, k := range f.Kinds {

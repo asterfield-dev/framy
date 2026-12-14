@@ -1004,6 +1004,8 @@ type RoleDef struct {
 type Fields struct {
 	Fields []FieldDef `json:"fields"`
 	Roles  []RoleDef  `json:"roles"`
+	// Does are what models do, which --can takes as well.
+	Does []Ability `json:"does,omitempty"`
 }
 
 // Estimate is a price with how far to trust it, in USD, as the server's
@@ -1056,8 +1058,29 @@ type ModelInfo struct {
 	TypicalSeconds int       `json:"typical_seconds,omitempty"`
 	// Payable says the person can pay for a run now: a connected key that
 	// runs it. Absent for nobody signed in.
-	Payable    *bool  `json:"payable,omitempty"`
-	Suggested  bool   `json:"suggested,omitempty"`
+	Payable *bool `json:"payable,omitempty"`
+	// PriceFor is what Price is the price of: "5 s at 720p", "1K, medium
+	// effort", "1000 characters". Two prices compare only for the same.
+	PriceFor string `json:"price_for,omitempty"`
+	// USDPerSecond is a video's price over the seconds it is for, so clips
+	// of other lengths compare; absent where the length or the price is not
+	// known.
+	USDPerSecond float64 `json:"usd_per_second,omitempty"`
+	// Does names what the model is for (Abilities): create, upscale, depth.
+	// A model without create only works on a file of the person's.
+	Does []string `json:"does,omitempty"`
+	// Weight is light, medium or heavy: where its price stands among the
+	// current models of its kind that create, the cheapest third light, the
+	// dearest third heavy; a video by the second. It says what a run costs,
+	// and nothing of how good it is. Absent for a tool and where no price is
+	// known.
+	Weight string `json:"weight,omitempty"`
+	// Family is the line of models it is of, and Variant its name there:
+	// Nano Banana, 2.1 Pro. Absent for a model that stands alone.
+	Family  string `json:"family,omitempty"`
+	Variant string `json:"variant,omitempty"`
+	// UpTo is the most the model takes or makes.
+	UpTo       *Reach `json:"up_to,omitempty"`
 	Outdated   string `json:"outdated_by,omitempty"`
 	Deprecated bool   `json:"deprecated,omitempty"`
 	ShutsDown  string `json:"shuts_down,omitempty"`
@@ -1066,6 +1089,100 @@ type ModelInfo struct {
 	// agent must know changes. The CLI's inspect gate keeps it, and can
 	// tell a changed card from the list alone.
 	CardVersion string `json:"card_version"`
+}
+
+// The weights of a model (ModelInfo.Weight).
+const (
+	WeightLight  = "light"
+	WeightMedium = "medium"
+	WeightHeavy  = "heavy"
+)
+
+// Reach is the most a model makes or takes, each left out where the model
+// has no such limit to name.
+type Reach struct {
+	// Res is its largest resolution, as the field res says it: 4K, 1080p.
+	Res string `json:"res,omitempty"`
+	// Seconds is its longest clip, and InputSeconds the longest clip or
+	// sound it takes as --source.
+	Seconds      float64 `json:"seconds,omitempty"`
+	InputSeconds float64 `json:"input_seconds,omitempty"`
+	// Refs is how many pictures --ref takes.
+	Refs int `json:"refs,omitempty"`
+	// Chars is the longest text a voice reads in one run.
+	Chars int `json:"chars,omitempty"`
+}
+
+// What a model does (ModelInfo.Does), for --can beside the roles and the
+// fields.
+const (
+	DoesCreate      = "create"
+	DoesEdit        = "edit"
+	DoesAnimate     = "animate"
+	DoesStyle       = "style"
+	DoesContinue    = "continue"
+	DoesExtend      = "extend"
+	DoesTransparent = "transparent"
+	DoesSVG         = "svg"
+	DoesVectorize   = "vectorize"
+	DoesGIF         = "gif"
+	DoesUpscale     = "upscale"
+	DoesCutout      = "cutout"
+	DoesLayers      = "layers"
+	DoesDepth       = "depth"
+	DoesNormals     = "normals"
+	DoesObjects     = "objects"
+	DoesReframe     = "reframe"
+	DoesRelight     = "relight"
+	DoesCamera      = "camera"
+	DoesComposite   = "composite"
+	DoesRecast      = "recast"
+	DoesAvatar      = "avatar"
+	DoesDialogue    = "dialogue"
+	DoesClone       = "clone"
+	DoesVoiceChange = "voice_change"
+	DoesIsolate     = "isolate"
+	DoesStems       = "stems"
+	DoesDub         = "dub"
+)
+
+// Ability is one thing models do, with what it means.
+type Ability struct {
+	Name    string `json:"name"`
+	Meaning string `json:"meaning"`
+}
+
+// Abilities are what models do, in the order framy lists them. The words
+// of a meaning are found by --search too.
+var Abilities = []Ability{
+	{DoesCreate, "makes a picture, a clip or a voice from words alone"},
+	{DoesEdit, "changes a picture (--ref) or a clip (--source) of yours as you describe"},
+	{DoesAnimate, "makes a clip from a picture of yours as its first frame (--start)"},
+	{DoesStyle, "draws in the style of pictures of yours (--ref)"},
+	{DoesContinue, "goes on from a clip it made (--continue)"},
+	{DoesExtend, "makes a clip of yours (--source) longer"},
+	{DoesTransparent, "gives a picture on a transparent background, with alpha"},
+	{DoesSVG, "gives a vector picture, an SVG"},
+	{DoesVectorize, "turns a picture of yours into an SVG"},
+	{DoesGIF, "draws the frames of an animated GIF"},
+	{DoesUpscale, "enlarges a picture or a clip of yours to a higher resolution"},
+	{DoesCutout, "cuts objects out of a picture of yours, or removes its background"},
+	{DoesLayers, "splits a picture of yours into layers, the background painted in"},
+	{DoesDepth, "a depth map of a picture of yours: how far each pixel is; framy depth reads it in meters"},
+	{DoesNormals, "a surface normal map of a picture of yours, for 3D and relighting"},
+	{DoesObjects, "a segmentation map of a picture of yours, each object in a colour of its own: a mask"},
+	{DoesReframe, "turns a clip of yours to another aspect ratio, such as vertical"},
+	{DoesRelight, "changes the light of a clip of yours"},
+	{DoesCamera, "animates a photo of yours with a camera move"},
+	{DoesComposite, "makes a rough composite clip of yours a seamless shot"},
+	{DoesRecast, "puts another person into a clip of yours"},
+	{DoesAvatar, "makes a person in a photo speak a sound of yours, a talking head with lip sync"},
+	{DoesDialogue, "reads a dialogue in two voices"},
+	{DoesClone, "speaks with the voice of a recording of yours (--clone)"},
+	{DoesVoiceChange, "says a recording of yours in another voice"},
+	{DoesIsolate, "leaves only the voice in a recording of yours: removes noise and music"},
+	{DoesStems, "separates a recording of yours into voices, effects and music"},
+	{DoesDub, "translates or revoices the speech of a recording or a clip of yours"},
 }
 
 // ModelSummary is one line of GET models.
@@ -1082,27 +1199,61 @@ type Models struct {
 	Models []ModelSummary `json:"models"`
 }
 
-// Picks is the data of framy pick: the models of GET models that fit the
-// need, best first, at most --limit of them. The CLI ranks them from the
-// list's data alone: with --fast the shortest typical time first; then
-// those that are current and that the person can pay for now, the
-// catalog's suggestions, the cheapest.
+// ModelBrief is one line of framy models and framy pick unless --full asks
+// for the ModelSummary: what a choice needs, in as few words as it takes.
+type ModelBrief struct {
+	// ID is what --model takes: the short id where the model has one.
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
+	// Price is the price's label with what it is for: "about $0.034 for 1K,
+	// medium effort".
+	Price        string  `json:"price"`
+	USDPerSecond float64 `json:"usd_per_second,omitempty"`
+	// Weight, Does and Takes are ModelInfo's weight and does, and the roles.
+	Weight string   `json:"weight,omitempty"`
+	Does   []string `json:"does"`
+	Takes  []string `json:"takes,omitempty"`
+	// UpTo is ModelInfo's reach in words: "4K, 14 refs".
+	UpTo           string `json:"up_to,omitempty"`
+	TypicalSeconds int    `json:"typical_seconds,omitempty"`
+	Note           string `json:"note,omitempty"`
+	Payable        *bool  `json:"payable,omitempty"`
+	Outdated       string `json:"outdated_by,omitempty"`
+	Deprecated     bool   `json:"deprecated,omitempty"`
+	ShutsDown      string `json:"shuts_down,omitempty"`
+}
+
+// ModelsBrief is the data of framy models.
+type ModelsBrief struct {
+	Models []ModelBrief `json:"models"`
+	// Older is how many outdated and deprecated models fit and are left out;
+	// --all lists them.
+	Older int `json:"older_left_out,omitempty"`
+}
+
+// Picks is the data of framy pick: a few of the models that fit the need,
+// at most --limit of them. Nothing in it is framy's opinion: the CLI
+// chooses from the list's data alone, the same way for every model
+// (docs/agents.md, Choosing a model). With --fast the shortest typical time
+// comes first; otherwise the picks are spread over the prices of the current
+// models the person can pay for now, the cheapest first and the dearest
+// last, so each is another trade of price against what it does.
 type Picks struct {
 	Picks []Pick `json:"picks"`
-	// Fit is how many models fit the need; Picks are the first of them.
+	// Fit is how many models fit the need; Picks are some of them.
 	Fit int `json:"fit"`
-	// Next is the command that shows the first pick's card.
+	// Next is the command that lists every model that fits.
 	Next string `json:"next,omitempty"`
 }
 
-// Pick is one model of Picks with the reason for its place, one line the
-// CLI writes from the line's data: "suggested by framy; cheapest that
-// fits; payable now", and with --fast the typical time first, "typically
-// ~45 s; fastest that fits". The price and the typical time are the
-// line's own.
+// Pick is one model of Picks with the reason it is there, one line the CLI
+// writes from the line's data: "cheapest that fits", "3.2x the cheapest;
+// newest of Nano Banana", and with --fast the typical time first.
 type Pick struct {
-	ModelSummary
+	ModelBrief
 	Reason string `json:"reason"`
+	// Model is the whole line of GET models, with --full.
+	Model *ModelSummary `json:"model,omitempty"`
 }
 
 // Card is GET models/{id}: everything an agent needs to run one model.

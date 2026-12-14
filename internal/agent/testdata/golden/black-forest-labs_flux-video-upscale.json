@@ -15,6 +15,15 @@
       "source": 1
     }
   },
+  "price_for": "your clip of 5 s",
+  "does": [
+    "upscale"
+  ],
+  "family": "FLUX Video",
+  "variant": "Upscale",
+  "up_to": {
+    "input_seconds": 20
+  },
   "card_version": "5d0e493bfb16a2fd",
   "description": "FLUX Video Upscale is a video upscaling model from Black Forest Labs.",
   "pay": [

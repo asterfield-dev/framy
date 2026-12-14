@@ -110,7 +110,16 @@ func writeCardText(w io.Writer, c *agentapi.Card) {
 	if c.Description != "" {
 		fmt.Fprintln(w, c.Description)
 	}
+	if len(c.Does) > 0 {
+		fmt.Fprintf(w, "does: %s\n", strings.Join(c.Does, ", "))
+	}
+	if u := reachText(c.UpTo); u != "" {
+		fmt.Fprintf(w, "up to: %s\n", u)
+	}
 	price := "at the defaults: " + estimateText(c.Price)
+	if c.Weight != "" {
+		price += " (" + c.Weight + " for its kind)"
+	}
 	if c.TypicalSeconds > 0 {
 		price += "; typically " + secondsText(c.TypicalSeconds)
 	}
@@ -388,9 +397,6 @@ func modelMarks(m agentapi.ModelInfo) []string {
 		} else {
 			marks = append(marks, "not payable now")
 		}
-	}
-	if m.Suggested {
-		marks = append(marks, "suggested")
 	}
 	if m.Outdated != "" {
 		marks = append(marks, "outdated by "+m.Outdated)

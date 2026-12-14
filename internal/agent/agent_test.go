@@ -288,18 +288,30 @@ func TestTheList(t *testing.T) {
 		t.Fatal("a null list in the model list")
 	}
 	ids := map[string]agentapi.ModelSummary{}
-	suggestedFirst := true
-	for i, s := range all.Models {
+	kinds, tools := []string{}, map[string]bool{}
+	for _, s := range all.Models {
 		ids[s.ID] = s
-		if i > 0 && s.Suggested && !all.Models[i-1].Suggested {
-			suggestedFirst = false
+		if len(kinds) == 0 || kinds[len(kinds)-1] != s.Kind {
+			kinds = append(kinds, s.Kind)
+		}
+		// What creates comes before the tools of its kind.
+		if tooled(s.Does) {
+			tools[s.Kind] = true
+		} else if tools[s.Kind] {
+			t.Errorf("%s creates, after a tool", s.ID)
+		}
+		if len(s.Does) == 0 {
+			t.Errorf("%s does nothing framy can name", s.ID)
 		}
 		if s.Payable != nil || s.CardVersion == "" || s.FieldNames == nil || s.Roles == nil {
 			t.Errorf("%s: payable %v, version %q", s.ID, s.Payable, s.CardVersion)
 		}
 	}
-	if !suggestedFirst || !all.Models[0].Suggested {
-		t.Fatal("the suggestions do not come first")
+	if !slices.Equal(kinds, []string{agentapi.KindImage, agentapi.KindVideo, agentapi.KindSpeech}) {
+		t.Fatalf("the list goes %v", kinds)
+	}
+	if _, body := h.get("models", false); bytes.Contains(body, []byte("suggest")) {
+		t.Fatal("the list puts a model forward")
 	}
 	if _, ok := ids["alibaba/wan-3.0-prime"]; ok {
 		t.Fatal("a fast mode is a line of its own")
@@ -347,14 +359,45 @@ func TestTheList(t *testing.T) {
 		t.Fatal("sort=name is not by name")
 	}
 
-	// A language keeps the voices that speak it, the suggested ones first:
-	// S3 Pro for Ukrainian, Gemini 3.8 Flash for Belarusian, which S3 Pro
-	// does not speak; a voice whose maker lists no languages stays.
-	for lang, first := range map[string]string{"uk": "fish-audio/s3-pro", "be": "google/gemini-3.8-flash-tts", "pt-BR": "fish-audio/s3-pro"} {
-		got := check("language="+lang, func(s agentapi.ModelSummary) bool { return s.Kind == agentapi.KindSpeech })
-		if got[0].ID != first || !got[0].Suggested {
-			t.Errorf("language=%s opens on %s", lang, got[0].ID)
+	// What a model does, by --can and by a search of what is said of it.
+	for query, want := range map[string]string{
+		"can=depth": "google/gemini-nano-banana-3-maps", "can=layers": "bytedance-seed/seedream-5-5-layerize",
+		"can=svg&kind=image": "recraft/recraft-vectorize-pro", "can=voice-change": "elevenlabs/voice-changer-v2",
+		"search=depth": "google/gemini-nano-banana-3-maps", "search=Remove+background": "bria/rmbg-3", "search=google+layers": "google/gemini-nano-banana-3-layers",
+	} {
+		got := check(query, func(agentapi.ModelSummary) bool { return true })
+		if !slices.ContainsFunc(got, func(s agentapi.ModelSummary) bool { return s.ID == want }) {
+			t.Errorf("%s does not find %s", query, want)
 		}
+	}
+	check("can=upscale", func(s agentapi.ModelSummary) bool { return slices.Contains(s.Does, agentapi.DoesUpscale) })
+	var none agentapi.Models
+	if h.decode("models?search=zeppelin", false, &none); none.Models == nil || len(none.Models) != 0 {
+		t.Errorf("a search of nothing gave %v", none.Models)
+	}
+
+	// Every weight is in use in every kind, and a tool has none.
+	weights := map[string]int{}
+	for _, s := range all.Models {
+		if s.Weight != "" {
+			weights[s.Kind+" "+s.Weight]++
+			if tooled(s.Does) {
+				t.Errorf("the tool %s weighs %s", s.ID, s.Weight)
+			}
+		}
+	}
+	for _, k := range kinds {
+		for _, w := range []string{agentapi.WeightLight, agentapi.WeightMedium, agentapi.WeightHeavy} {
+			if weights[k+" "+w] < 3 {
+				t.Errorf("%s %s: %d models", k, w, weights[k+" "+w])
+			}
+		}
+	}
+
+	// A language keeps the voices that speak it: S3 Pro speaks Ukrainian and
+	// no Belarusian; a voice whose maker lists no languages stays.
+	for _, lang := range []string{"uk", "be", "pt-BR"} {
+		got := check("language="+lang, func(s agentapi.ModelSummary) bool { return s.Kind == agentapi.KindSpeech })
 		has := func(id string) bool {
 			return slices.ContainsFunc(got, func(s agentapi.ModelSummary) bool { return s.ID == id })
 		}

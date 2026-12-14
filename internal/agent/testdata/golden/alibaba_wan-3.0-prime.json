@@ -13,6 +13,18 @@
     "discount": 0.3,
     "list_usd": 0.7
   },
+  "price_for": "5 s, 720p",
+  "usd_per_second": 0.098,
+  "does": [
+    "create",
+    "animate"
+  ],
+  "weight": "medium",
+  "up_to": {
+    "res": "1080p",
+    "seconds": 30,
+    "refs": 10
+  },
   "card_version": "6b62c9c275552fc9",
   "description": "Wan 3.0 Prime is a fast-mode variant of Wan 3.0 from Alibaba. It supports text-to-video and first-frame image-to-video generation.",
   "pay": [

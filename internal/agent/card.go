@@ -28,9 +28,6 @@ type view struct {
 	offers []offerView
 	card   agentapi.Card
 	roles  []string
-	// suggest is the model's best place among the catalog's suggestions, 0
-	// when it is suggested nowhere.
-	suggest int
 	// gated is the view with capability-gated offers (ElevenLabs Pro+ Image &
 	// Video) included, nil when the model has no gated offers or has only
 	// gated offers (gatedOnly).
@@ -139,6 +136,7 @@ func build(models []catalog.Model, v catalog.Vocabulary) *catalogView {
 	for s := range shared {
 		delete(cv.byShort, s)
 	}
+	weigh(cv.views)
 	return cv
 }
 
@@ -191,11 +189,6 @@ func (b builder) viewOf(m catalog.Model, rawOffers []catalog.Offer) *view {
 		est, r, files, _ := b.estimate(m, vw.offers[i].of, nil, nil)
 		vw.offers[i].est, vw.offers[i].at = est, atOf(r, "", defaults, files)
 	}
-	for _, place := range m.Traits.Recommend {
-		if vw.suggest == 0 || place < vw.suggest {
-			vw.suggest = place
-		}
-	}
 
 	c := agentapi.Card{ModelInfo: infoOf(m), Description: m.Description}
 	if d := m.Traits.Deprecated; d != nil {
@@ -221,6 +214,8 @@ func (b builder) viewOf(m catalog.Model, rawOffers []catalog.Offer) *view {
 		c.Rules = append(c.Rules, cloneRules(m)...)
 	}
 	c.CardVersion = versionOf(c)
+	c.Does = doesOf(m, vw.offers, c)
+	c.UpTo = reachOf(c)
 	vw.card = c
 	for _, r := range b.v.Roles {
 		if slices.ContainsFunc(c.Inputs, func(in agentapi.CardInput) bool { return in.Role == r.Name }) {
@@ -234,10 +229,10 @@ func (b builder) viewOf(m catalog.Model, rawOffers []catalog.Offer) *view {
 func infoOf(m catalog.Model) agentapi.ModelInfo {
 	info := agentapi.ModelInfo{
 		ID: m.ID, ShortID: catalog.ShortIDOf(m), Kind: string(m.Kind), Name: m.Name, Maker: m.Maker,
-		Note: noteOf(m.ID), Suggested: len(m.Traits.Recommend) > 0,
+		Note: noteOf(m.ID),
 	}
 	if f := m.Traits.Family; f != nil {
-		info.Outdated = f.OutdatedBy
+		info.Outdated, info.Family, info.Variant = f.OutdatedBy, f.Name, f.Label
 	}
 	if d := m.Traits.Deprecated; d != nil {
 		info.Deprecated, info.ShutsDown = true, d.ShutsDown
@@ -958,6 +953,8 @@ func (vw *view) infoFor(p payer, typical map[string]int) agentapi.ModelInfo {
 		e := estimateOf(best.est)
 		e.At = best.at
 		info.Price = &e
+		info.PriceFor = priceFor(vw.card, best.at)
+		info.USDPerSecond = perSecond(vw.card, best.est, best.at)
 	}
 	if best != nil {
 		info.TypicalSeconds = typical[best.of.ID]
