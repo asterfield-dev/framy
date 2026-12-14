@@ -5,7 +5,7 @@ import { $ } from "./dom.js";
 import { t } from "./i18n.js";
 import { api, watchJob, isFinal, outsOf } from "./api.js";
 import { S, M, reopenText, payOf, settings, fastOf, going, clip, contFits, keyOk, runItem, plan, paidItems, newFrame, next, renewFiles, holdFiles, freeLinks, customOf, ownVoice, frt } from "./state.js";
-import { C, offerOf, PNAME, framesOf, photoLimit, textless } from "./catalog.js";
+import { C, offerOf, PNAME, framesOf, photoLimit, textless, noteVoices } from "./catalog.js";
 import { priced, knownTotal, priceText, clearPrices } from "./price.js";
 import { act, render, renderBar, toComposer } from "./composer.js";
 import { renderStage, runChanged, showStage } from "./stage.js";
@@ -415,6 +415,7 @@ function restore(run, pay = run.pay) {
     S.model[run.kind] = run.model;
     S.pay[run.model] = pay;
     Object.assign(S.wanted, run.settings);
+    noteVoices(run.model, run.settings);
     if (run.custom) S.myVoice[run.offer] = run.custom;
   }
   const keep = new Set(run.files);
@@ -442,6 +443,7 @@ function restoreFrames(run) {
   S.pay[first.model] = first.pay;
   Object.assign(S.wanted, first.settings);
   S.frames[run.kind] = fms.map((fm) => newFrame({ model: fm.model, pay: fm.pay, wanted: { ...fm.settings } }));
+  for (const fm of fms) noteVoices(fm.model, fm.settings);
   for (const fm of fms) if (fm.custom) S.myVoice[fm.offer] = fm.custom;
 }
 export function editPrompt(run = S.run) {

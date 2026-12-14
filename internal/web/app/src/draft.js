@@ -8,7 +8,7 @@
 // the load, up to KEEP in all. What could not be kept is said, so nobody
 // presses Create on less than they put together.
 import { S, MAXFR, newFrame, autoModel, ownDefault, holdLinks, settleSlots } from "./state.js";
-import { C } from "./catalog.js";
+import { C, voiceMaker } from "./catalog.js";
 
 const KEY = "framy.compose", MARK = "framy.held", DB = "framy-draft", STORE = "files";
 const KEEP = 100 * 1048576; // the most of the person's files kept for a load
@@ -50,7 +50,7 @@ export async function keepDraft() {
     // A model the page picks anyway is left out: after signing in, the person's default comes first.
     const model = {};
     for (const k of ["image", "video"]) if (S.model[k] && S.model[k] !== ownChoice(k)) model[k] = S.model[k];
-    const d = { v: 1, at: Date.now(), kind: S.kind, model, pay: S.pay, wanted: S.wanted,
+    const d = { v: 1, at: Date.now(), kind: S.kind, model, pay: S.pay, wanted: S.wanted, voices: [...voiceMaker],
       frames: { image: S.frames.image.map((fr) => fr.own), video: S.frames.video.map((fr) => fr.own) },
       cut: S.cut, cont: S.cont, files, lost };
     sessionStorage.setItem(KEY, JSON.stringify(d));
@@ -77,6 +77,7 @@ export async function takeDraft() {
   for (const k of ["image", "video"]) { const id = d.model?.[k]; if (id && C.byId[id] && C.famOf[id]) S.model[k] = id; }
   if (d.pay && typeof d.pay === "object") Object.assign(S.pay, d.pay);
   if (d.wanted && typeof d.wanted === "object") Object.assign(S.wanted, d.wanted);
+  if (Array.isArray(d.voices)) for (const [v, maker] of d.voices) voiceMaker.set(v, maker);
   for (const k of ["image", "video"]) {
     const owns = Array.isArray(d.frames?.[k]) ? d.frames[k].slice(0, MAXFR[k]) : [];
     if (owns.length) S.frames[k] = owns.map((o) => newFrame({ wanted: {}, ...o }));

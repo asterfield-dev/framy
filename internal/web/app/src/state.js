@@ -1,7 +1,7 @@
 // What the composer holds and the rules that follow from it: which model and
 // payment, the settings a run goes with, which files go, and what the one
 // button does now.
-import { C, pays, offerOf, settings as settingsOf, photoLimit, needsImage, needsSound, needsVideo, takesVideo, takesAudio, framesOf, refsOf, refClipsOf, soundsOf, PNAME, textLimit, textless, takesSource, gateFlows, OPTIONAL } from "./catalog.js";
+import { C, pays, offerOf, settings as settingsOf, photoLimit, needsImage, needsSound, needsVideo, takesVideo, takesAudio, framesOf, refsOf, refClipsOf, soundsOf, PNAME, textLimit, textless, takesSource, gateFlows, OPTIONAL, noteVoices } from "./catalog.js";
 import { t, lang, fmtNum, fmtSecs } from "./i18n.js";
 import { known, need, priced, knownTotal } from "./price.js";
 
@@ -68,6 +68,7 @@ export function setModelHere(id) {
 export function setPayHere(m, p) { const fr = scopeFr(); if (fr) fr.own.pay = p; else S.pay[m.id] = p; }
 // A chosen setting also keeps the payment it was chosen under.
 export function setWantedHere(name, x) {
+  noteVoices(M().id, { [name]: x });
   const fr = scopeFr();
   if (fr) { fr.own.pay ??= frPay(fr); fr.own.wanted[name] = x; return; }
   const m = M();
@@ -483,6 +484,8 @@ export const SAMPLE_AUDIO = { content_type: "audio/mpeg", seconds: 60 };
 const SAMPLE_CLIP = { kind: "video", meta: { content_type: "video/mp4", seconds: 10, width: 1280, height: 720, fps: 24 } };
 const SAMPLE_SOUND = { kind: "audio", meta: { content_type: "audio/mpeg", seconds: 10 } };
 function perFile(m, o) {
+  // A voice laid over a video (Seed Audio's dubbing) is billed by the video too.
+  if (m.kind === "speech") return (o?.inputs?.videos?.min || 0) >= 1 && !textless(m, o.provider) ? SAMPLE_CLIP : null;
   if (m.kind !== "video") return null;
   // Aleph's result has no length to set either, and is priced by the clip; an extension has one.
   if ((o?.inputs?.videos?.min || 0) >= 1 && (m.traits?.source_video?.keeps_length || !o.params.duration)) return SAMPLE_CLIP;

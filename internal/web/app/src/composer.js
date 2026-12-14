@@ -52,7 +52,8 @@ export function act(fn) {
     if (S.showJob && runOver(S.run)) S.showJob = false;
     ACTING++;
     try { fn(); renderStage(); } finally { ACTING--; }
-    a(); b(); c(); d();
+    // All four read where things stand now before any of them moves one: one layout, not four.
+    for (const move of [a, b, c, d].map((x) => x(true))) move();
   });
 }
 
@@ -213,6 +214,9 @@ function draw() {
   $("#kindic").replaceChildren(ic(S.kind));
   $("#file").accept = acceptOf(m, pay);
   const voice = m.kind === "speech";
+  // The form of a voice is two whole blocks, the text and the model with all that is set of it (owner, 14
+  // December 2026); the image and the video are to follow.
+  for (const el of [$("#pwrap"), $("#how")]) el.classList.toggle("whole", voice);
   // A tool that works on a file takes no words: its prompt is not there.
   // Words go to a press unless every frame of it is a tool that takes none (next() asks the same).
   $("#prompt").hidden = plan().every((it) => textless(it.m, it.pay));
@@ -225,6 +229,8 @@ function draw() {
   renderFiles(m, pay);
   renderPay(m, pay);
   if (howShown()) { renderHow(m, pay); howStale = false; } else howStale = true;
+  // The prompt's height is read once all of the form is in its place, not between its parts.
+  fitPrompt();
   renderBar();
   if (!ACTING) renderStage();
   placeSegs($("#composer"));
@@ -314,7 +320,6 @@ function renderFiles(m, pay) {
     box.hidden = true;
     $("#pwrap").classList.remove("tools");
     $("#ptools").replaceChildren();
-    fitPrompt();
     return;
   }
   box.hidden = false;
@@ -361,7 +366,6 @@ function renderFiles(m, pay) {
   box.classList.toggle("nofiles", none);
   $("#pwrap").classList.toggle("tools", none);
   $("#ptools").replaceChildren(...(none ? [h("button", { type: "button", class: "pattach", "aria-label": t("files.add_named"), onclick: () => $("#file").click() }, ic("plus"), t("files.add")), h("span", {}, t("files.or_drop"))] : []));
-  fitPrompt();
 }
 // A video is made from what is in its slots: Start, then End, or References.
 // A clip the model edits, and an editor with nothing yet, keep the plain row.
@@ -730,7 +734,7 @@ function clipModeBlock(m, pay) {
 const PRICED = new Set(["resolution", "quality", "duration", "size", "generate_audio", "thinking_level", "thinking_mode", "google_search", "image_search", "upscale_factor", "creativity", "fast",
   "hdr", "reasoning_level", "num_inference_steps"]);
 // Long lists of a provider's own names (languages, sounds, camera moves, styles, an upscaler's models) are picked from the system's list.
-const LISTED = new Set(["language", "audio_filter", "audio_space", "camera_motion", "art_style", "enhance_model"]);
+const LISTED = new Set(["language", "audio_filter", "audio_space", "camera_motion", "art_style", "enhance_model", "target_accent"]);
 const unpriced = new Map(); // offer id -> Set of names found not to change the price
 function settingsBlock(m, pay) {
   const o = offerOf(m, pay), s = settings(m, pay), box = h("div", { class: "sets", "data-k": "h-sets" });
@@ -888,8 +892,8 @@ function clearBg(name, p) {
   return p.default && p.default !== "transparent" ? String(p.default) : vs.includes("auto") ? "auto" : "opaque";
 }
 /* The voice, and the second one where the offer takes two (owner, 14 December 2026): a plus at the
-   end of the first voice's line opens the sheet for another, which stands under it with a cross to
-   take it away. With two the text is a script, its lines named by who speaks. */
+   end of the first voice's line opens the sheet for another, which stands beside it with a cross to
+   take it away. With two the text is a script, its lines named by who speaks, as the empty prompt says. */
 function voiceField(m, o, s, name) {
   const two = "second_voice", takes = !!o.params[two] && picksVoice(o, two), v2 = takes ? s[two] : null;
   const why = takes ? waitWhy(m, payOf(m), o, s, two) : null, first = voiceLine(m, o, s, name), lab = voiceLabel(m, name);
@@ -908,9 +912,10 @@ function voiceField(m, o, s, name) {
     if (why) hint(add, why);
     first.el.append(add);
   }
-  const out = [fieldSec(name, lab, SICON[name], [...fieldBits(name, s[name], null), ...fieldBits(two, v2, null)], h("div", { class: "vfields" }, first.el, on ? second.el : null))];
-  if (on) out.push(h("p", { class: "snote", "data-k": "h-script" }, t("voice.script_hint")));
-  return out;
+  const row = fieldSec(name, lab, SICON[name], [...fieldBits(name, s[name], null), ...fieldBits(two, v2, null)], h("div", { class: "vfields" + (on ? " pair" : "") }, first.el, on ? second.el : null));
+  // Two voices share the line, with no name of the setting before them: it is said to a screen reader.
+  if (on) { row.classList.add("pair"); row.querySelector(".lt").classList.add("sr"); }
+  return [row];
 }
 // Voice Changer: the voice picked is the one the recording is turned into.
 const voiceLabel = (m, name) => (name === "voice" && sourceSound(m, payOf(m)) ? t("set.voice_target") : label(name));
@@ -1228,7 +1233,7 @@ export function renderBar() {
   // Before a voice has its text, the bar's price is of a thousand characters, and says so;
   // an audio tool without a file is priced per minute.
   else if (kind === "speech" && textless(m, payOf(m)) && !going(m, payOf(m)).length) parts = [t("bar.per_min")];
-  else if (kind === "speech" && !S.said && !textless(m, payOf(m))) parts = [t("bar.per_1k")];
+  else if (kind === "speech" && !S.said && !textless(m, payOf(m)) && !runItem(m).per) parts = [t("bar.per_1k")];
   else if (unknown && ready) parts = [t("bar.unknown")];
   // Signed out, the line says who pays: framy pays for no run.
   else if (!S.signed) parts = [t("bar.own_key")];

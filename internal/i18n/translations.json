@@ -19439,24 +19439,6 @@
     "ja": "{name}を試聴",
     "ar": "استمع إلى {name}"
   },
-  "web.voice.script_hint": {
-    "en": "Start each line with the speaker’s name and a colon. Whoever speaks first takes the first voice.",
-    "ru": "Начинай каждую строку с имени и двоеточия. Кто говорит первым, тот читает первым голосом.",
-    "uk": "Починай кожен рядок з імені та двокрапки. Хто говорить першим, той читає першим голосом.",
-    "es": "Empieza cada línea con el nombre de quien habla y dos puntos. Quien habla primero usa la primera voz.",
-    "fr": "Commence chaque ligne par le nom de la personne et deux-points. La première à parler prend la première voix.",
-    "de": "Beginne jede Zeile mit dem Namen und einem Doppelpunkt. Wer zuerst spricht, bekommt die erste Stimme.",
-    "it": "Inizia ogni riga con il nome di chi parla e i due punti. Chi parla per primo ha la prima voce.",
-    "pl": "Zaczynaj każdy wiersz od imienia i dwukropka. Kto mówi pierwszy, dostaje pierwszy głos.",
-    "cs": "Začni každý řádek jménem a dvojtečkou. Kdo mluví první, dostane první hlas.",
-    "tr": "Her satıra konuşanın adı ve iki nokta ile başla. İlk konuşan ilk sesi alır.",
-    "sv": "Börja varje rad med namnet och ett kolon. Den som talar först får den första rösten.",
-    "be": "Пачынай кожны радок з імя і двукроп’я. Хто гаворыць першым, той чытае першым голасам.",
-    "ca": "Comença cada línia amb el nom de qui parla i dos punts. Qui parla primer fa servir la primera veu.",
-    "zh": "每行以说话人的名字和冒号开头。先说话的人用第一个声音。",
-    "ja": "各行を話し手の名前とコロンで始めます。先に話す人が1人目の声になります。",
-    "ar": "ابدأ كل سطر باسم المتحدث ونقطتين. من يتكلم أولًا يأخذ الصوت الأول."
-  },
   "web.voice.stop": {
     "en": "Stop {name}",
     "ru": "Остановить {name}",

@@ -64,6 +64,10 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   without a recording has no dead play button, voices that can be heard and
   voices their maker describes stand first, and AssemblyAI's go by name
   ("Oriol", not `aai-oriol`).
+- **The form of a voice is two whole blocks**, the text, and the model
+  with its voices and settings, each setting a line of the same height with
+  its name and value in columns. Two voices stand side by side. The
+  accent of Voice Changer v2 is a list, not a slider.
 - **How a voice reads the text stands under the text.** Delivery (tone,
   pace, feeling) is a line of the prompt's own box, always open, on the
   phone too, where it was behind the settings. The voice chosen shows its
@@ -78,6 +82,11 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - **The second voice of Fish's models is used.** Where the voice is free
   text (Fish S2 Pro, S2.1 Pro, S3 Pro, Drama 3) the site forgot the second
   voice a person chose, so a dialogue could not be made there.
+- **A voice of one maker is not sent to another.** A voice of Fish's
+  library stayed chosen after a change to an ElevenLabs model, which has
+  no such voice, and went with the run. It is kept for Fish's models.
+- **Seed Audio 1.5 Video Dubbing shows its price per second of video**
+  before a clip is attached, where it read $0.
 - **695 more voices can be heard.** The recordings ByteDance publishes now
   cover the 515 short names of Seed-TTS 3.0's voices ("rory_en") and all
   180 voices of Seed Audio 1.5, whose recordings are of the same speakers

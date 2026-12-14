@@ -691,6 +691,15 @@ func TestBrowserVoicePicker(t *testing.T) {
 	out.two = lines(); out.asked = __voices.at(-1);
 	$q("#how .vfield.two .vbtn").click(); await wait(700);
 	out.alone = lines(); out.focus = document.activeElement.id; out.script = !!$q("#how [data-k=h-script]");
+	// A voice of one maker's library goes to no other maker's model, and is there again on the way back.
+	const model = async (q) => {
+	  if (phone()) { $q("#tune:not([hidden]) .x")?.click(); await wait(700); }
+	  (phone() ? $q("#mchip") : $q("#mhead")).click(); await wait(800);
+	  const i = $q("#picker input[type=search]"); i.value = q; i.dispatchEvent(new Event("input", { bubbles: true })); await wait(500);
+	  $q("#pkrows .frow .fhit").click(); await wait(1200);
+	  return (await voiceField()).querySelector(".vn").textContent;
+	};
+	out.eleven = await model("Multilingual v2"); out.fish = await model("S2.1 Pro");
 	return out;`)
 			want := map[string]any{
 				"lang": "en", "langs": []any{"All languages · 22", "English · 21", "Russian · 1"},
@@ -700,13 +709,16 @@ func TestBrowserVoicePicker(t *testing.T) {
 				"men": 11.0, "ads": 10.0, "raspy": []any{"Nigel"}, "male": 10.0,
 				"none": []any{0.0, "No voice is like that. Take a filter off."}, "code": []any{"Voice 3"},
 				"all": []any{"Жанна", "Nigel"}, "ru": "female · warm · Russian",
-				"two": "Жанна 46,Nigel 46", "asked": "ru1,gb1", "alone": "Жанна 46", "focus": "v2add", "script": false,
+				"two": "Жанна 46,Nigel 46", "asked": "ru1,gb1", "alone": "Жанна 46", "focus": "v2add", "script": false, "fish": "Жанна",
 				"dock": "Жанна,true,true", "room": true, "chosen": "Жанна", "like": "female · warm",
 			}
 			for k, w := range want {
 				if !reflect.DeepEqual(got[k], w) {
 					t.Errorf("%s is %v, want %v", k, got[k], w)
 				}
+			}
+			if got["eleven"] == "Жанна" || got["eleven"] == "ru1" || got["eleven"] == "" {
+				t.Errorf("ElevenLabs reads with Fish's voice: %v", got["eleven"])
 			}
 			if tc.phone {
 				touched := got["touch"].(map[string]any)

@@ -171,16 +171,22 @@ document.addEventListener("keydown", (e) => {
    on the stage) scales from its old size where o.box allows it. */
 export function morph(root, mutate, o = {}) { const fin = snap(root, o); mutate(); fin(); }
 const keyed = (root) => [...root.querySelectorAll("[data-k]")].filter((el) => !el.closest(".mirror"));
+// snap's end, and follow's, only reads when it is called with later, and gives back the writes: several of
+// them then share one layout.
 export function snap(root, o = {}) {
-  if (!root || !motion()) return () => {};
+  if (!root || !motion()) return () => () => {};
   const old = new Map();
   const chainOf = (el) => { const c = []; for (let a = el.parentElement; a && a !== root; a = a.parentElement) c.push(a.getAttribute("class") || ""); return c; };
   for (const el of keyed(root)) old.set(el.dataset.k, { el, r: el.getBoundingClientRect(), chain: chainOf(el) });
   const r0 = root.getBoundingClientRect();
-  return () => {
+  const read = () => {
     const r1 = root.getBoundingClientRect(), seen = new Set(), news = [], moved = new Map(), now = keyed(root);
     const rm = o.rel ? { dx: r0.left - r1.left, dy: r0.top - r1.top } : { dx: 0, dy: 0 };
     const at = new Map(now.map((el) => [el, el.getBoundingClientRect()]));
+    const left = root.scrollLeft, top = root.scrollTop;
+    return () => write(r1, seen, news, moved, now, rm, at, left, top);
+  };
+  const write = (r1, seen, news, moved, now, rm, at, left, top) => {
     const leaving = [...old.keys()].some((k) => !now.some((el) => el.dataset.k === k)), wait = leaving ? o.after || 0 : 0;
     for (const el of now) {
       const k = el.dataset.k, p = old.get(k), b = at.get(el);
@@ -203,7 +209,7 @@ export function snap(root, o = {}) {
       // One that had no box (hidden, as the empty row of files) was never seen and leaves without a trace.
       if (seen.has(k) || !p.r.width || !p.r.height) continue;
       const g = p.el;
-      const pos = { position: "absolute", left: p.r.left - r1.left + root.scrollLeft + "px", top: p.r.top - r1.top + root.scrollTop + "px",
+      const pos = { position: "absolute", left: p.r.left - r1.left + left + "px", top: p.r.top - r1.top + top + "px",
         width: p.r.width + "px", height: p.r.height + "px", margin: "0", pointerEvents: "none" };
       g.removeAttribute("data-k"); g.setAttribute("aria-hidden", "true"); g.inert = true;
       let host = g;
@@ -222,6 +228,7 @@ export function snap(root, o = {}) {
       if (a) a.finished.then(done, done); else done();
     }
   };
+  return (later) => (later ? read() : read()());
 }
 
 // A name that changes rolls: the old one leaves upward, the new one comes from below (or the other way).
@@ -328,13 +335,16 @@ export function fly(src, r0, dst) {
 // Blocks of a column glide to where they now stand when one above them grows or shrinks.
 export function follow(host) {
   const was = new Map();
-  if (!host || !motion()) return () => {};
+  if (!host || !motion()) return () => () => {};
   for (const el of host.children) if (el.offsetParent) was.set(el, el.getBoundingClientRect().top);
-  return () => {
+  const read = () => {
+    const moves = [];
     for (const [el, t] of was) {
       if (!el.offsetParent || el.getAnimations().length) continue;
       const dy = t - el.getBoundingClientRect().top;
-      if (Math.abs(dy) > 1) anim(el, [{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: DUR.m, easing: EASE });
+      if (Math.abs(dy) > 1) moves.push([el, dy]);
     }
+    return () => { for (const [el, dy] of moves) anim(el, [{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: DUR.m, easing: EASE }); };
   };
+  return (later) => (later ? read() : read()());
 }

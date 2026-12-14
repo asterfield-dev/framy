@@ -305,11 +305,11 @@ textarea#prompt:focus-visible {outline: none;}
 .rt .shp.auto {border-style: dashed;}
 .rt.more {grid-template-rows: none; color: var(--soft); font-size: 13px;}
 input[type="range"] {-webkit-appearance: none; appearance: none; width: 100%; height: 36px; background: transparent;}
-input[type="range"] {--fill: linear-gradient(to right, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--deep) 0);}
-[dir="rtl"] input[type="range"] {--fill: linear-gradient(to left, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--deep) 0);}
+input[type="range"] {--fill: linear-gradient(to right, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--track, var(--deep)) 0);}
+[dir="rtl"] input[type="range"] {--fill: linear-gradient(to left, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--track, var(--deep)) 0);}
 /* Past --cut the values wait for another setting: the track is dashed there. */
-input[type="range"].cut {--fill: linear-gradient(to right, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--deep) 0 calc(10px + (100% - 20px) * var(--cut)), transparent 0), repeating-linear-gradient(to right, var(--deep) 0 4px, transparent 0 8px);}
-[dir="rtl"] input[type="range"].cut {--fill: linear-gradient(to left, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--deep) 0 calc(10px + (100% - 20px) * var(--cut)), transparent 0), repeating-linear-gradient(to left, var(--deep) 0 4px, transparent 0 8px);}
+input[type="range"].cut {--fill: linear-gradient(to right, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--track, var(--deep)) 0 calc(10px + (100% - 20px) * var(--cut)), transparent 0), repeating-linear-gradient(to right, var(--track, var(--deep)) 0 4px, transparent 0 8px);}
+[dir="rtl"] input[type="range"].cut {--fill: linear-gradient(to left, var(--muted) calc(10px + (100% - 20px) * var(--f, 0)), var(--track, var(--deep)) 0 calc(10px + (100% - 20px) * var(--cut)), transparent 0), repeating-linear-gradient(to left, var(--track, var(--deep)) 0 4px, transparent 0 8px);}
 input[type="range"]::-webkit-slider-runnable-track {height: 4px; background: var(--fill);}
 input[type="range"]::-moz-range-track {height: 4px; background: var(--fill);}
 input[type="range"]::-webkit-slider-thumb {-webkit-appearance: none; width: 20px; height: 20px; margin-top: -8px; background: var(--ink); border: 0; border-radius: 0;}
@@ -1412,3 +1412,59 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 .jbox.cell.vw .c {padding: 0 12px 10px;}
 .li .cover.voice.wait .vwave {opacity: .8;}
 .li .cover.voice .c .ic {color: var(--ink);}
+
+/* The form of a voice (owner, 14 December 2026): two whole blocks, the text, and the model with its voices
+   and settings. Everything set is a line of the block, 46 px high, its name in one column and its value in
+   another, and nothing between the blocks but the one gap. */
+.how.whole {gap: var(--gap); padding-top: 0; --track: var(--line);}
+.whole > [data-k="h-frames"] {margin-bottom: 14px;}
+.whole .mhead {display: flex; gap: 10px; min-height: 50px; padding: 4px 14px;}
+.whole .mhead > .lg {width: 26px; height: 26px; background: none; font-size: 17px;}
+.whole .mhead > .lg > i {width: 100%; height: 100%;}
+.whole .mt {flex: 1; display: flex; align-items: center; gap: 12px;}
+.whole .mname {flex: 0 1 auto; min-width: 0; font-size: 18px; white-space: nowrap; text-overflow: ellipsis;}
+/* What the model takes and can do, in words after its name: as many as the line has room for. */
+.whole .caps {flex: 1 1 0; height: 20px; gap: 4px 12px; overflow: hidden;}
+.whole .caps > span {display: contents;}
+.whole .cap, .whole .cap.i {min-width: 0; height: 20px; padding: 0; background: none; color: var(--muted); font-size: 14px; font-weight: 500; line-height: 20px;}
+.whole .mvars {padding: 0 14px 12px;}
+.whole .sets, .whole .secondary {gap: var(--gap);}
+.whole .sets > :not(.sec, .secondary, .word, .morebtn) {margin: 0; padding: 8px 14px; background: var(--deep);}
+.whole .sec.row {display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; column-gap: 12px; min-height: var(--row); padding: 0 14px; background: var(--deep);}
+.whole .sec.row > .lab {flex-wrap: wrap; align-items: center; row-gap: 2px; min-height: 0; padding: 4px 0; color: var(--soft); font-size: 14px; line-height: 1.2;}
+.whole .sec.row > .lab .lt {flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; hyphens: auto;}
+.whole .sec.row > .lab .labr {flex-basis: 100%; margin: 0;}
+.whole .rends {display: none;}
+.whole .rline {gap: 10px; height: var(--row);}
+.whole .rline b {min-width: 44px;}
+.whole .sfield select {padding-inline: 0 26px; background: none;}
+.whole .sfield > .ic {inset-inline-end: 0;}
+.whole .ofield :is(input, textarea) {padding-inline: 0; background: none;}
+.whole .sets .seg > button {min-height: 32px; background: var(--field);}
+.whole .sec.row > .seg {margin: 7px 0;}
+.whole .knob {background: var(--field);}
+.whole .morebtn {justify-self: stretch; height: var(--row); padding: 0 14px; background: var(--deep);}
+.whole .morebtn > .chev {margin-inline-start: auto;}
+/* The voice's name and the rest of its line are one press, and the plus or the cross ends it. */
+.whole .vchoose {padding: 0;}
+.whole .vfield {margin-inline-end: -14px;}
+.whole .vfield:not(:has(> .vbtn)) > .vchoose {padding-inline-end: 14px;}
+.whole .vfield:has(> .vbtn) > .vchoose {padding-inline-end: 12px;}
+.whole .vbtn {border-inline-start: var(--gap) solid var(--field); width: calc(var(--row) + var(--gap));}
+.whole .vbtn.gap {outline: 0; opacity: .6;}
+.whole .sec.row.pair {grid-template-columns: minmax(0, 1fr); padding: 0;}
+.whole .sec.row.pair > .lab {padding: 0; min-height: 0;}
+.whole .sec.row.pair > .lab > .ic {display: none;}
+.whole .sec.row.pair > .lab:has(> .labr) {padding: 8px 14px 4px;}
+.whole .sec.row.pair > .lab:not(:has(> .labr)) {position: absolute;}
+.vfields.pair {grid-template-columns: repeat(2, minmax(0, 1fr)); background: var(--field);}
+.vfields.pair > .vfield {margin: 0; gap: 0; background: var(--deep);}
+.whole .vfields.pair .vchoose {padding-inline: 14px;}
+.vfields.pair .vchoose > .ic {display: none;}
+.whole .vfields.pair .vbtn {width: 40px; border: 0; color: var(--muted);}
+.whole .vfields.pair .vbtn .ic {width: 11px; height: 11px;}
+@media (max-width: 359px) { .vfields.pair {grid-template-columns: minmax(0, 1fr);} }
+/* The files' button stands under the words it goes with, on their edge, and says no more than its name. */
+#pwrap.whole > .pfoot {padding-inline-start: 16px;}
+#pwrap.whole .ptools > span {display: none;}
+@media (max-width: 959px) { #pwrap.whole > .pfoot {padding-inline-start: 14px;} }

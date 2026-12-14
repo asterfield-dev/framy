@@ -215,6 +215,13 @@ const FACTORS = [1, 1.5, 2, 3, 4];
 export const upscales = (p, v) => [...new Set([...FACTORS.filter((x) => x >= p.min && x <= p.max), ...(v == null ? [] : [+v])])].sort((a, b) => a - b);
 // The voices are picked in a sheet of their own, after hearing them.
 export const VOICES = new Set(["voice", "second_voice"]);
+// Whose library each voice chosen here is of, by the maker in the model's id. A voice that is free text has
+// no list to be missing from, so a voice of Fish's would go to ElevenLabs as a code nobody there knows:
+// it goes to its own maker's models only, and is there again on the way back.
+export const voiceMaker = new Map();
+const makerId = (id) => String(id).split("/")[0];
+export function noteVoices(id, set) { for (const k of VOICES) if (typeof set?.[k] === "string" && set[k]) voiceMaker.set(set[k], makerId(id)); }
+const strange = (m, name, v) => VOICES.has(name) && voiceMaker.has(v) && voiceMaker.get(v) !== makerId(m.id);
 export const SEED_MAX = 2147483647;
 const openVal = (name, v) => (name === "seed" ? (Number.isInteger(v) && v >= 0 && v <= SEED_MAX ? v : undefined) : typeof v === "string" && v.trim() ? v : undefined);
 const NEG = (name) => (name === "negativePrompt" ? "negative_prompt" : name);
@@ -496,7 +503,7 @@ export function settings(m, pay, wanted, src) {
     if (o.params[name].type !== "text" && (OPTIONAL.has(name) || ownWay(o, name))) { const v = pickVal(o.params[name], wanted[name]); if (v !== undefined) out[name] = v; continue; }
     // A voice that is free text (Fish's library) goes as chosen, and without a choice the model reads with its own.
     // The language of a voice that reads any is its own to hear unless the person names one.
-    if (o.params[name].type === "text") { if (typeof wanted[name] === "string" && wanted[name] && !(name === "language" && wanted[name] === "auto")) out[name] = wanted[name]; continue; }
+    if (o.params[name].type === "text") { if (typeof wanted[name] === "string" && wanted[name] && !strange(m, name, wanted[name]) && !(name === "language" && wanted[name] === "auto")) out[name] = wanted[name]; continue; }
     const w = pickVal(o.params[name], wanted[name]);
     out[name] = w !== undefined ? w : defOf(o, name, src);
   }
