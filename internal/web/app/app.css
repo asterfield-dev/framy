@@ -1575,6 +1575,9 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 .how .vfields.pair .vbtn .ic {width: 11px; height: 11px;}
 .how .morebtn {justify-self: stretch; height: var(--row); padding: 0 14px; background: var(--deep); font-size: 14px;}
 .how .morebtn > .chev {margin-inline-start: auto;}
+/* The fold of the tools few need is a line like theirs. */
+.how .swrows > .morebtn {color: inherit; font-weight: 700;}
+.how .swrows > .morebtn > .ic {width: 14px; height: 14px; color: var(--muted);}
 /* A phone has no width for tiles or named steps beside their name: they stand under it, all the width. */
 @media (max-width: 959px) {
   .how .sec.row:is(.cells, .stepped) {grid-template-columns: minmax(0, 1fr);}

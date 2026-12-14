@@ -521,6 +521,10 @@ type References struct {
 	// VideoClip and AudioClip bound the attached videos and sounds.
 	VideoClip *Clip `json:"video_clip,omitempty" yaml:"video_clip,omitempty"`
 	AudioClip *Clip `json:"audio_clip,omitempty" yaml:"audio_clip,omitempty"`
+	// VideoMB is the size of a clip a provider takes, in the makers'
+	// megabytes, where it is less than VideoClip's: fal.ai sends Nano
+	// Banana a clip inside the request, 15 MB at most.
+	VideoMB map[string]int `json:"video_mb,omitempty" yaml:"video_mb,omitempty"`
 	// FrameRequired: a video model that makes a video only from a start
 	// frame, so a run needs a picture. OpenRouter's frame_images says only
 	// that one is taken.
@@ -874,6 +878,9 @@ type Family struct {
 	// that model. A tool of no version its maker names (LTX 2.5 Upscale, of
 	// Pro or of Fast) has none, and is chosen beside the models.
 	Of string `json:"of,omitempty" yaml:"of"`
+	// Rare: a tool few people need, which the site folds away under "More
+	// tools" of the model's card.
+	Rare bool `json:"rare,omitempty" yaml:"rare"`
 	// Keep says why no newer variant outdates this one: what it does that
 	// they do not, or that it came out after them.
 	Keep string `json:"-" yaml:"keep"`

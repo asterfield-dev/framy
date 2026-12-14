@@ -206,8 +206,8 @@ One vocabulary for every model **(owner)**: one name means one thing everywhere,
 | `shape_stacking` | `--shape-stacking` | How the shapes of an SVG are layered: `hierarchical` overlaps them, `cut_out` keeps them apart (fal.ai) | `shape_stacking` |
 | `preserve_alpha` | `--preserve-alpha` | Keep the input picture's transparency on the upscaled result (fal.ai) | `preserve_alpha` |
 | `input_sharpness` | `--input-sharpness` | How sharp the input picture is for its size, 0.1 (upscaled before) to 1 (sharp) (fal.ai) | `input_sharpness` |
-| `max_layers` | `--max-layers` | At most how many pictures a split into layers makes, the base included (fal.ai) | `max_layers` |
-| `map_kind` | `--map-kind` | What a map made of a picture shows: `depth`, `normals` or `objects`, the ones the prompt names (fal.ai) | `map_kind` |
+| `max_layers` | `--max-layers` | At most how many pictures a split into layers makes, the base included | `max_layers` |
+| `map_kind` | `--map-kind` | What a map made of a picture shows: `depth`, `normals` or `objects`, the ones the prompt names. See Maps below | `map_kind` |
 | `keep_outfit` | `--keep-outfit` | Dress the new person in the clothes of the one they replace in the video (fal.ai) | `keep_outfit` |
 | `enhance_model` | `--enhance-model` | The upscaler's enhancement model preset (fal.ai) | `enhance_model` |
 | `face_enhancement` | `--face-enhancement` | Restore and enhance faces while upscaling (fal.ai) | `face_enhancement` |
@@ -246,6 +246,16 @@ Rules of the mapping:
 - **Nothing silent.** A field the model does not have is refused (`unsupported_field`), never dropped; when no offer of the model has it, `supported_by` lists the models of the same kind that do. A value it does not take is refused (`bad_value`) with the values it takes or its range. Every plan and every run reports each field the run sends as set by the agent (`you`), filled by the default the card names (`default`), taken from an input (`input`: `aspect` from the start frame, Veo's 8 s `duration` from a picture as `--ref`), or chosen to go with another field the agent set (`derived`: `aspect` 16:9 for `--res 4K`, which does not come at 1:1), and lists under `unused` the offer's other fields: framy sends nothing for them, and the provider decides them (a card names such a field's default `provider`). `catalog.Vocabulary.Resolve` decides both, for the quote, the run and the card alike.
 - **Defaults are the composer's.** `catalog.Defaults` and `catalog.Fill` decide what a field nobody set becomes, on the site, in chat and here alike, so the same choices cost the same and send the same. A setting the composer does not draw is sent as nothing, and the card says the provider decides.
 - **New parameters.** The hourly sync logs a parameter of a shown offer that the vocabulary does not map (`catalog field not mapped`), as it logs a price it cannot read. Until it is mapped, the model's card shows the parameter under `unmapped` with OpenRouter's name and the run cannot set it. A mapped parameter the offer cannot send yet is shown there too and logged as `catalog field cannot be sent`: a video's own setting on OpenRouter (Veo's `negativePrompt`) goes under its one upstream's tag, and while the catalog does not know that tag the adapter refuses it, so `--avoid` is not offered. Only an answer that names no single upstream does that: when the hourly read of the tag fails, the sync keeps the tag of the catalog before, so one bad answer changes no card.
+
+### Maps
+
+`framy image --ref room.jpg --model gemini-nano-banana-3-maps --map-kind depth` turns a picture into a map of the same shape, pixel for pixel, as a PNG. Words are optional: what to segment, or what to mind ("ignore the glass"). Through AI Studio the colours are Google's (its image generation page, 14 December 2026), so a map reads back into numbers:
+
+- `depth`: a rainbow by meters, black 0, dark red 0.38, red 0.80, orange 1.28, yellow 1.83, yellow-green 2.47, green 3.23, aquamarine 4.14, cyan 5.28, sky blue 6.73, blue 8.71, violet 11.6, magenta 16.5, pink 27.4, pale pink 50, white at infinity. A tool that wants a grey map, near light and far dark, needs it converted first.
+- `normals`: the camera's space, +x right, +y up, +z to the viewer: R = (1 - nx)/2 * 255, G = (1 + ny)/2 * 255, B = (1 + nz)/2 * 255.
+- `objects`: each object in a flat colour of its own, the rest black.
+
+fal.ai says the same of its maps, a rainbow from 0 m to infinity and camera-space normals, and does not publish the colours' distances.
 
 ## Model cards
 

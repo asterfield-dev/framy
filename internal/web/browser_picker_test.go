@@ -459,8 +459,8 @@ func TestBrowserAbilities(t *testing.T) {
 		"both": float64(0), "unsaid": float64(0), "said": true, "picked": "Nano Banana 3",
 		"gemini":        "Up to 14 photos, A clip > Up to 8K, Transparent background",
 		"openrouter":    "Up to 14 photos > Up to 4K",
-		"openrouterRow": "Up to 14 photos > 4K,+2",
-		"geminiRow":     "Up to 14 photos,A clip > 8K,Transparent background,+3",
+		"openrouterRow": "Up to 14 photos > 4K,+5",
+		"geminiRow":     "Up to 14 photos,A clip > 8K,Transparent background,+6",
 	}
 	for k, v := range want {
 		if got[k] != v {

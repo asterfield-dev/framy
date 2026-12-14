@@ -657,7 +657,14 @@ function variantBlock(m, pay) {
   else if (v.note && v.id === m.id && !f.work.includes(v) && v.tool) kids.push(h("p", { class: "mnote info tool" }, ic("info"), h("span", {}, h("bdi", {}, v.note))));
   // A tool of a version its maker does not name is off to the version it was turned on from; while it is on, none is chosen.
   if (f.vers.includes(v)) f.last = v;
-  const sw = [gif, ...modeRows(f, v, modes), ...switchesOf(v.id).filter((x) => !modesOf(x).length).map((x) => toolSwitch(x, v, x.id === m.id)), ...f.work.map((x) => toolSwitch(x, f.last || f.def, x === v))].filter(Boolean);
+  const own = switchesOf(v.id).filter((x) => !modesOf(x).length), away = own.filter((x) => x.rare && (S.moreTools || x.id !== m.id)), tool = (x) => toolSwitch(x, v, x.id === m.id);
+  const sw = [gif, ...modeRows(f, v, modes), ...own.filter((x) => !away.includes(x)).map(tool), ...f.work.map((x) => toolSwitch(x, f.last || f.def, x === v))].filter(Boolean);
+  // A tool few need (Nano Banana 3's maps) is folded away, and in sight while it is on.
+  if (away.length) {
+    sw.push(h("button", { type: "button", class: "morebtn", "data-k": "sw-more", "aria-expanded": String(!!S.moreTools), onclick: () => act(() => { S.moreTools = !S.moreTools; render(); }) },
+      ic("plus"), t("var.more_tools"), ic("chevd", "chev" + (S.moreTools ? " flip" : ""))));
+    if (S.moreTools) sw.push(...away.map(tool));
+  }
   if (sw.length) kids.push(h("div", { class: "swrows" }, sw));
   return kids.length ? h("div", { class: "mvars" }, kids) : null;
 }

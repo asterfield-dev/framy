@@ -439,6 +439,7 @@ Where OpenRouter's rates are not enough, a model's `price` in `catalog/overlay.y
 - `openai_input_patches`: GPT Image 2 and 2.5 count an input image in 32 px patches, a token each, at most this many (1,536). OpenAI does not publish the count; the one worked out on OpenAI's forum, with a small image magnified to a long side of 1024 and a canvas over 3:1 counted as 3:1, matched a run on the test bot (a 1280×853 photo, 1,080 tokens);
 - `input_tokens_per_mp`: tokens an input image takes per megapixel, for a model that counts them by size (MAI, about 1,050 measured, 1,100 set);
 - `variants`: the settings a dearer rate or a video SKU is for, such as Krea's style references or FLUX Video Upscale's creative rate, so it is not taken otherwise;
+- `video_mb` (beside `references`): the size of a clip one provider takes, where it is less than the maker's: fal.ai sends Nano Banana a clip inside the request, 15 MB at most;
 - `count`: the setting that says how many results a per-result price is for, at its default until one is chosen: Nano Banana 3 Layers' `max_layers`;
 - `up_to`: the most a run can come to, where the maker bills what it wrote and only the limit is known (Unlimited SVG, by its output tokens); the estimate says "up to";
 - `skip`: a billable framy never sends, with the reason, such as Riverflow 2's fonts;
@@ -481,6 +482,8 @@ Amounts are written in the person's language as CLDR writes them, the way the br
 Whether `CF-IPCountry` reaches the service through the Cloudflare Tunnel is not checked yet; until it is, nothing but this default depends on it.
 
 **Where the payment is chosen (owner, 13 December 2026).** Under the price, beside the button: the marks of the model's providers in a row, the chosen one with its name, one press from one to another. A provider whose key is missing or broken has a dashed frame, and the button then says to connect it. What another would cost and the state of its key are in its hint, and in its name for a screen reader. A model of one provider shows its mark and name with nothing to press. Until then it was a row among the settings, with a price under each name. A discount (the listed price struck through, and the percent) stands by the price it is of. The button is as tall as the two lines together, its foot on the foot of the marks, on a phone too, and what the price means goes under both there; where "On your own key" has no room beside the marks, it is in the name and the hint of each.
+
+**Rare tools (owner, 14 December 2026).** A tool few people need is marked `rare` in the overlay (Nano Banana 3's cutouts, layers and maps; agents use these first): the model's card folds it under "More tools", shows it as the other switches while it is on, and the picker finds it by name.
 
 **Names under a slider (owner, 14 December 2026).** A setting with an order, such as GPT Image's quality, is a slider and never a row of cells. A name of two words that has no room goes in two lines, then the prices under the names leave, and only then is a name a dot until it is chosen.
 

@@ -31,6 +31,7 @@ metadata:
 
 - Inputs are roles, each a flag that takes a file (a path, or `@123` for a file framy has): `--ref` (a picture, clip or sound the model follows), `--start`, `--end` (first and last frame of a video), `--source` (the video or sound to edit or transform). Editing a picture is `framy image --ref`, editing a video is `framy video --source`, going on from a video is `--continue <run>`. There is no edit command.
 - Settings are one vocabulary on every model: `--aspect`, `--res`, `--duration`, `--sound`, `--count`, `--seed`, `--format` and more. `framy fields` lists them with their meanings, and the card says which the model has. Use only these names, never a provider's (`aspect_ratio`, `size`). A field the model lacks is refused (`unsupported_field`) and so is a value it does not take (`bad_value`); both name what is allowed.
+- Nano Banana 3 also takes a picture apart, each a model of its own that needs one `--ref` and no words: `gemini-nano-banana-3-maps` (`--map-kind depth`, `normals` or `objects`; depth is a rainbow, black at 0 m to white at infinity), `gemini-nano-banana-3-cutout` and `gemini-nano-banana-3-layers`.
 - A dry run reads local files and uploads nothing. Only the real run uploads.
 
 ## Voices

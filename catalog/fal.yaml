@@ -570,9 +570,8 @@ models:
 
   # Three more endpoints of Nano Banana 3 on fal.ai (layer-decomposition,
   # segment and dense-perception: their schemas and llms.txt, read 14 December
-  # 2026), at the model's own token rates. Google names no task for them: on
-  # its own API they are prompts to the model itself (Gemini API's image
-  # generation page, read the same day), so they are fal.ai's only. The aspect
+  # 2026), at the model's own token rates. On Google's own API they are prompts to
+  # the model itself, which framy writes (catalog/gemini.yaml). The aspect
   # ratio stays the photo's, fal.ai's own auto.
   - id: google/nano-banana-3/layer-decomposition
     kind: image
@@ -830,13 +829,13 @@ models:
     skus:
       duration_seconds_720p: "0.094"
 
-  # Kling 4.5 Preview (kling/v4.5-preview/text-to-video and /image-to-video,
+  # Kling 4.5, which Kling still calls a preview (kling/v4.5-preview/text-to-video and /image-to-video,
   # out on 14 December 2026, their schemas and pages read that day): words, a
   # start frame, an end frame; no references, no 4K. 480p is Kling's Draft
   # Mode; making the 1080p of a draft (draft-to-video) is not wired.
   - id: kling/v4.5-preview
     kind: video
-    name: Kling 4.5 Preview
+    name: Kling 4.5
     description: Video of 3 to 45 seconds from text, a start frame or a start and an end frame, at 1080p or as a 480p draft.
     input_modalities: [text, image]
     supported_parameters:

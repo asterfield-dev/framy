@@ -48,7 +48,7 @@ export function loadCatalog(cat) {
     // is in the language the server guessed for the request, which can be another.
     f.vars.push({ id: m.id, m, gen: fm.gen || "", tier: fm.tier || "", label: fm.label || m.name,
       get note() { return has("note." + m.id) ? t("note." + m.id) : m.note || ""; },
-      tool: fm.tool || "", fmt: fm.format || "", of: fm.of || "", rank: fm.rank ?? 0, outBy: fm.outdated_by, isDef: !!fm.default });
+      tool: fm.tool || "", rare: !!fm.rare, fmt: fm.format || "", of: fm.of || "", rank: fm.rank ?? 0, outBy: fm.outdated_by, isDef: !!fm.default });
   });
   C.FAM.forEach((f, i) => {
     f.idx = i;
@@ -100,7 +100,7 @@ export const vname = (m) => { if (m.words) return vname(m.words); const f = C.fa
 export const famText = (f) => (f.name + " " + f.maker + " " + f.vars.map((v) => v.m.name + " " + v.label + (v.tool || v.m.tool ? " " + toolName({ ...v, tool: v.tool || v.m.tool }) : "")).join(" ")).toLowerCase();
 
 /* Marks: a model's own where it has one, else its maker's, else a monogram. */
-const MAKER_LOGO = { "Alibaba": "alibaba", "AssemblyAI": "assemblyai", "Black Forest Labs": "bfl", "ByteDance": "bytedance", "Canopy Labs": "canopylabs", "Deepgram": "deepgram", "ElevenLabs": "elevenlabs", "Fish Audio": "fishaudio",
+const MAKER_LOGO = { "Alibaba": "alibaba", "AssemblyAI": "assemblyai", "Baidu": "baidu", "Creatify": "creatify", "Kandinsky": "kandinsky", "Black Forest Labs": "bfl", "ByteDance": "bytedance", "Canopy Labs": "canopylabs", "Deepgram": "deepgram", "ElevenLabs": "elevenlabs", "Fish Audio": "fishaudio",
   "Bria": "bria", "Google": "google", "HeyGen": "heygen", "Ideogram": "ideogram", "Kling": "kling", "Krea": "krea", "Lightricks": "lightricks", "Meta": "meta", "Microsoft AI": "microsoft", "MiniMax": "minimax", "Mistral": "mistral", "OpenAI": "openai", "PixVerse": "pixverse",
   "Qwen": "qwen", "Recraft": "recraft", "Runway": "runway", "Sand AI": "sandai", "Sesame": "sesame", "Sourceful": "sourceful", "Speechify": "speechify", "TBC": "tbc", "Tencent": "tencent", "Topaz": "topaz", "Topaz Labs": "topaz", "VEED": "veed", "Vidu": "vidu", "SpaceXSI": "xai" };
 const FAMILY_LOGO = { "nano-banana": "nanobanana", "flux": "flux", "grok-image": "grok", "grok-video": "grok", "hailuo": "hailuo", "happyhorse": "happyhorse", "qwen-image": "qwen", "gemini-omni": "gemini", "seedream": "doubao", "seedance": "jimeng" };

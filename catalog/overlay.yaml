@@ -82,7 +82,9 @@ families:
   happywan: {name: HappyWan, default: alibaba/happywan, newest_only: true}
   # 4.5 Preview is a line of its own: it takes no references, edits nothing and
   # makes no 4K, so 4.0 is not outdated by it and the row opens on 4.0.
-  kling: {name: Kling, default: kling/kling-4.0}
+  # 4.5 is the main one, under its number alone: Kling still calls it a
+  # preview, which a person need not read (owner, 14 December 2026).
+  kling: {name: Kling, default: kling/kling-4.5}
   ltx: {name: LTX}
   # FLUX 3.1 Video takes the place of both FLUX 3 models: it is cheaper at
   # every resolution, has a fast mode of its own, and takes clips and sounds
@@ -312,7 +314,7 @@ models:
     # Video-to-image on the direct offer: one clip beside the prompt, sent
     # inline. Google names no length; 60 s is framy's own bound, so the
     # tokens of the clip stay a few cents.
-    references: {video: 1, video_clip: {max_seconds: 60, max_mb: 50}}
+    references: {video: 1, video_clip: {max_seconds: 60, max_mb: 50}, video_mb: {fal: 15}}
     # Only the direct offer has thinking_level.
     effort: {parameter: thinking_level, values: [minimal, medium, high]}
     price:
@@ -348,13 +350,15 @@ models:
       tokens:
         output_image: {1K: 1120, 2K: 1680}
 
-  # fal.ai's other endpoints of Nano Banana 3 (14 December 2026): each is the
-  # model at one job on a photo of the person's, so each is a switch of it.
+  # The model at one job on a photo of the person's, so each is a switch of
+  # it: a prompt of Google's own on the direct offer, an endpoint on fal.ai
+  # (14 December 2026). The site folds all three away under More tools
+  # (owner, the same day); maps are for agents first.
   google/gemini-nano-banana-3-layers:
     name: Nano Banana 3 Layers
     maker: Google
-    family: {id: nano-banana, gen: "3", tier: flash, label: 3 Layers, tool: layerize, of: google/gemini-nano-banana-3}
-    offers: [fal:google/nano-banana-3/layer-decomposition]
+    family: {id: nano-banana, gen: "3", tier: flash, label: 3 Layers, tool: layerize, of: google/gemini-nano-banana-3, rare: true}
+    offers: [gemini:gemini-nano-banana-3-layers, fal:google/nano-banana-3/layer-decomposition]
     effort: {parameter: thinking_level, values: [minimal, medium, high]}
     price:
       count: max_layers
@@ -365,8 +369,8 @@ models:
   google/gemini-nano-banana-3-cutout:
     name: Nano Banana 3 Cutout
     maker: Google
-    family: {id: nano-banana, gen: "3", tier: flash, label: 3 Cutout, tool: cutout, of: google/gemini-nano-banana-3}
-    offers: [fal:google/nano-banana-3/segment]
+    family: {id: nano-banana, gen: "3", tier: flash, label: 3 Cutout, tool: cutout, of: google/gemini-nano-banana-3, rare: true}
+    offers: [gemini:gemini-nano-banana-3-cutout, fal:google/nano-banana-3/segment]
     effort: {parameter: thinking_level, values: [minimal, medium, high]}
     price:
       from: each object cut out is a picture of its own
@@ -375,8 +379,8 @@ models:
   google/gemini-nano-banana-3-maps:
     name: Nano Banana 3 Maps
     maker: Google
-    family: {id: nano-banana, gen: "3", tier: flash, label: 3 Maps, tool: maps, of: google/gemini-nano-banana-3}
-    offers: [fal:google/nano-banana-3/dense-perception]
+    family: {id: nano-banana, gen: "3", tier: flash, label: 3 Maps, tool: maps, of: google/gemini-nano-banana-3, rare: true}
+    offers: [gemini:gemini-nano-banana-3-maps, fal:google/nano-banana-3/dense-perception]
     effort: {parameter: thinking_level, values: [minimal, medium, high]}
     price:
       tokens: *nano_banana_3_tokens
@@ -387,7 +391,7 @@ models:
     # Video-to-image on the direct offer: one clip beside the prompt, sent
     # inline. Google names no length; 60 s is framy's own bound, so the
     # tokens of the clip stay a few cents.
-    references: {video: 1, video_clip: {max_seconds: 60, max_mb: 50}}
+    references: {video: 1, video_clip: {max_seconds: 60, max_mb: 50}, video_mb: {fal: 15}}
     # Only the direct offer has thinking_level.
     effort: {parameter: thinking_level, values: [minimal, medium, high]}
     price:
@@ -1292,7 +1296,6 @@ models:
     name: Kandinsky Image SR 2.0
     maker: Kandinsky
     tool: upscale
-    mark: huggingface
     offers: [fal:kandinsky/image-sr/v2]
 
   recraft/recraft-vectorize-pro:
@@ -1418,9 +1421,8 @@ models:
   kling/kling-4.0:
     name: Kling 4.0
     maker: Kling
-    family: {id: kling, gen: "4.0", tier: std, label: "4.0"}
+    family: {id: kling, gen: "4.0", tier: std, label: "4.0", keep: "4K, HDR, references and edits of a clip, which 4.5 does not make (14 December 2026)"}
     offers: [fal:kling/v4]
-    featured: true
     references:
       image: 10
       video: 5
@@ -1430,11 +1432,12 @@ models:
         duration_seconds_1080p_hdr: {hdr: true}
         duration_seconds_4k_hdr: {hdr: true}
 
-  kling/kling-4.5-preview:
-    name: Kling 4.5 Preview
+  kling/kling-4.5:
+    name: Kling 4.5
     maker: Kling
-    family: {id: kling, gen: "4.5", tier: std, label: 4.5 Preview, line: preview}
+    family: {id: kling, gen: "4.5", tier: std, label: "4.5"}
     offers: [fal:kling/v4.5-preview]
+    featured: true
 
   kling/kling-4.0-flash:
     name: Kling 4.0 Flash
@@ -1581,7 +1584,6 @@ models:
     name: Kandinsky 6.0 Pro
     family: {id: kandinsky, gen: "6", tier: pro, label: 6.0 Pro}
     maker: Kandinsky
-    mark: huggingface
     offers: [fal:fal-ai/kandinsky6-pro]
     picks_length: {min: 5, max: 5}
 
@@ -1650,7 +1652,6 @@ models:
     name: Kandinsky Video SR 2.0
     family: {id: kandinsky, gen: "2", tier: std, label: Video SR 2.0, tool: upscale}
     maker: Kandinsky
-    mark: huggingface
     offers: [fal:kandinsky/video-sr/v2]
     source_video: {required: true, max_seconds: 15, keeps_length: true}
 
@@ -1895,10 +1896,11 @@ models:
       audio_source: true
       audio_clip: {max_seconds: 59.6, max_mb: 25}
 
+  # Outdated by 2.0 (owner, 14 December 2026), at the same price and up to 2K.
   creatify/aurora:
     name: Creatify Aurora
     maker: Creatify
-    family: {id: aurora, gen: "1", tier: std, label: "1.0", keep: "Adjustable visual and audio guidance controls"}
+    family: {id: aurora, gen: "1", tier: std, label: "1.0"}
     offers: [elevenlabs:creatify-aurora]
     references:
       image: 1

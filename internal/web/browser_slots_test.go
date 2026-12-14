@@ -1101,6 +1101,47 @@ func TestBrowserToolsOfAModel(t *testing.T) {
 	out.seedream = [seg("var"), state()].join(" | ");
 	await flip("Split into layers");
 	out.layers = [seg("var"), state()].join(" | ");
+	return out;`)
+	for k, want := range map[string]string{
+		"names":    "Nano Banana, Krea 3, Recraft, Bria Upscale Exact, RMBG 3.0, Recraft Remove Background, Recraft Vectorize Pro, Topaz Upscale Image",
+		"last":     "Photo tools",
+		"topaz":    "Enlarges an image of yours up to 4 times without redrawing it",
+		"found":    "Seedream, Nano Banana",
+		"off":      "Nano Banana 3 | Layered SVG, Upscale",
+		"up":       "Nano Banana 3 Upscale | Layered SVG, Upscale*",
+		"svg":      "Nano Banana 3 SVG | Layered SVG*, Upscale",
+		"back":     "Nano Banana 3 | Layered SVG, Upscale",
+		"row":      "Nano Banana",
+		"again":    "Nano Banana 3 | Layered SVG, Upscale",
+		"photo":    "Layered SVG!Takes no photos, Upscale",
+		"krea":     "Krea 3 |  | 2",
+		"words":    "Krea 3 |  | 0",
+		"seedream": " | Split into layers",
+		"layers":   " | Split into layers*",
+	} {
+		if s[k] != want {
+			t.Errorf("%s = %q, want %q", k, s[k], want)
+		}
+	}
+	noErrors(t, ctx)
+}
+
+// TestBrowserToolsOfAVideoModel checks the same of the video models, whose tools
+// work on a clip.
+func TestBrowserToolsOfAVideoModel(t *testing.T) {
+	ts := fakeAPI(t)
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
+	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
+	const rows = () => [...document.querySelectorAll("#pkrows .frow")], nm = (r) => r.querySelector(".nm").textContent;
+	const open = async () => { document.querySelector("#how .mhead").click(); await wait(800); };
+	const choose = async (n) => { await open(); rows().find((r) => nm(r) === n).querySelector(".fhit").click(); await until(() => document.querySelector("#picker").hidden); await wait(700); };
+	const name = () => document.querySelector("#how .mname").textContent;
+	const togs = () => [...document.querySelectorAll('#how .mcard .swrow')];
+	const state = () => togs().map((b) => b.getAttribute("aria-label") + (b.getAttribute("aria-checked") === "true" ? "*" : "") + (b.disabled ? "!" + b.querySelector("small").textContent : "")).join(", ");
+	const flip = async (n) => { togs().find((b) => b.getAttribute("aria-label") === n).click(); await wait(900); };
+	const seg = (k) => [...document.querySelectorAll('#how [data-seg="' + k + '"] > button')].map((b) => b.querySelector("bdi").textContent + (b.getAttribute("aria-checked") === "true" ? "*" : "")).join(", ");
+	const out = {};
 	document.querySelectorAll("#kind > button")[1].click();
 	await wait(900);
 	await open();
@@ -1120,23 +1161,8 @@ func TestBrowserToolsOfAModel(t *testing.T) {
 	out.ltxOff = [name(), seg("var")].join(" | ");
 	return out;`)
 	for k, want := range map[string]string{
-		"names":     "Nano Banana, Krea 3, Recraft, Bria Upscale Exact, RMBG 3.0, Recraft Remove Background, Recraft Vectorize Pro, Topaz Upscale Image",
-		"last":      "Photo tools",
-		"topaz":     "Enlarges an image of yours up to 4 times without redrawing it",
-		"found":     "Seedream, Nano Banana",
 		"clipTools": "Clip tools, Aleph 2.0, Recast Pro, Seed Audio 1.5 Video Translation, Topaz Upscale Video, VEED Reframe",
 		"aleph":     "Changes a clip of yours of 2 to 30 s as you describe",
-		"off":       "Nano Banana 3 | Cut out objects, Split into layers, Depth or object map, Layered SVG, Upscale",
-		"up":        "Nano Banana 3 Upscale | Cut out objects, Split into layers, Depth or object map, Layered SVG, Upscale*",
-		"svg":       "Nano Banana 3 SVG | Cut out objects, Split into layers, Depth or object map, Layered SVG*, Upscale",
-		"back":      "Nano Banana 3 | Cut out objects, Split into layers, Depth or object map, Layered SVG, Upscale",
-		"row":       "Nano Banana",
-		"again":     "Nano Banana 3 | Cut out objects, Split into layers, Depth or object map, Layered SVG, Upscale",
-		"photo":     "Cut out objects, Split into layers, Depth or object map, Layered SVG!Takes no photos, Upscale",
-		"krea":      "Krea 3 |  | 2",
-		"words":     "Krea 3 |  | 0",
-		"seedream":  " | Split into layers",
-		"layers":    " | Split into layers*",
 		"ltx":       "LTX 2.5 Pro | 2.5 Pro*, 2.5 Fast | Blend a composite, Edit, Reframe, Upscale",
 		"ltxUp":     "LTX 2.5 Upscale | 2.5 Pro, 2.5 Fast | Blend a composite, Edit, Reframe, Upscale*",
 		"ltxOff":    "LTX 2.5 Fast | 2.5 Pro, 2.5 Fast*",
@@ -1214,6 +1240,39 @@ func TestBrowserPhotoToolWithAHint(t *testing.T) {
 	}
 	if m := got["model"].(map[string]any); m["first"] != false || m["says"] != "Describe the image" {
 		t.Errorf("FLUX asks: %v", m)
+	}
+	noErrors(t, ctx)
+}
+
+// TestBrowserRareTools checks the fold of the tools few need, Nano Banana 3's
+// cutouts, layers and maps (owner, 14 December 2026): shut at first, one that
+// is on stays in its place while the fold is open and in sight once it is shut.
+func TestBrowserRareTools(t *testing.T) {
+	ts := fakeAPI(t)
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
+	document.querySelector("#how .mhead").click(); await wait(800);
+	[...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === "Nano Banana").querySelector(".fhit").click(); await wait(1200);
+	const togs = () => [...document.querySelectorAll("#how .mcard .swrow")], more = () => document.querySelector('#how [data-k="sw-more"]');
+	const state = () => document.querySelector("#how .mname").textContent + " | " + more().getAttribute("aria-expanded") + " | " +
+	  togs().map((b) => b.getAttribute("aria-label") + (b.getAttribute("aria-checked") === "true" ? "*" : "")).join(", ");
+	const out = { shut: state() };
+	more().click(); await wait(500);
+	out.open = state();
+	togs().at(-1).click(); await wait(1000);
+	out.on = state() + " | " + !!document.querySelector('#how [data-k*="map_kind"]');
+	more().click(); await wait(500);
+	out.kept = state();
+	return out;`)
+	for k, want := range map[string]string{
+		"shut": "Nano Banana 3 | false | Layered SVG, Upscale",
+		"open": "Nano Banana 3 | true | Layered SVG, Upscale, Cut out objects, Split into layers, Depth or object map",
+		"on":   "Nano Banana 3 Maps | true | Layered SVG, Upscale, Cut out objects, Split into layers, Depth or object map* | true",
+		"kept": "Nano Banana 3 Maps | false | Depth or object map*, Layered SVG, Upscale",
+	} {
+		if s[k] != want {
+			t.Errorf("%s = %q, want %q", k, s[k], want)
+		}
 	}
 	noErrors(t, ctx)
 }

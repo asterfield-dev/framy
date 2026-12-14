@@ -96,7 +96,9 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		"bytedance/seedance-2.0":      "bytedance/seedance-2.5",
 		"bytedance/seedance-2.0-fast": "bytedance/seedance-2.5-flash",
 		"bytedance/seedance-2.0-mini": "bytedance/seedance-2.5-flash",
-		"kling/kling-o3-4k":           "kling/kling-4.0",
+		"kling/kling-o3-4k":           "kling/kling-4.5",
+		// Aurora 1.0 (owner, 14 December 2026).
+		"creatify/aurora": "creatify/aurora-2",
 	} {
 		if got := family(id).OutdatedBy; got != by {
 			t.Errorf("%s outdated by %q, want %s", id, got, by)
@@ -120,7 +122,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 	}
 	for fam, want := range map[string]string{
 		"flux": "black-forest-labs/flux-3-1-image", "recraft": "recraft/recraft-v4.1", "mai": "microsoft/mai-image-2.7",
-		"wan": "alibaba/wan-3.0", "seedance": "bytedance/seedance-2.5", "krea-3": "krea/krea-3", "kling": "kling/kling-4.0",
+		"wan": "alibaba/wan-3.0", "seedance": "bytedance/seedance-2.5", "krea-3": "krea/krea-3", "kling": "kling/kling-4.5",
 		"grok-image": "x-ai/grok-imagine-image-2.0",
 		// The row opens on 2.6 (owner, 6 November).
 		"gpt-image": "openai/gpt-image-2.6-sunburst",

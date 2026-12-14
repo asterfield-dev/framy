@@ -28,14 +28,18 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 ### Added
 
 - **Nine models of fal.ai that came out by 14 December 2026** (fal.ai's model
-  list and prices read that day). Kling 4.5 Preview makes clips at $0.049 a
-  second at 480p and $0.197 at 1080p, beside Kling 4.0, which the row still
-  opens on. Nano Banana 3 has three more switches: cut out objects, split
-  into layers, and a depth or object map. LTX 2.5 blends a composite, from
+  list and prices read that day). Kling 4.5 makes clips at $0.049 a second at
+  480p and $0.197 at 1080p, and the row opens on it; Kling 4.0 stays beside it
+  for 4K, references and edits of a clip. Nano Banana 3 has three more
+  switches, folded under More tools: cut out objects, split into layers, and
+  a map of depth, normals or objects. They go through AI Studio too, where Google
+  has them as prompts to the model. LTX 2.5 blends a composite, from
   $0.20 a second. Recast Pro puts another person into a clip, $0.12 to $0.48
   a second. Unlimited SVG turns an image into an SVG for up to $3.07. Seed
   Audio 1.5 dubs a clip into another language for $0.90 a minute, and splits
   a recording into tracks for $0.05 a minute of each.
+- **Marks of Baidu, Creatify and Kandinsky**, which had a letter or Hugging
+  Face's mark in their place.
 - **Every result of one run on the stage.** A photo split into layers and a
   recording split into tracks showed only the first; now each has its frame
   and its Download, with Download all under them.
@@ -204,6 +208,9 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   resolutions are that shape's, with one too large for so many frames saying
   how many it takes. The background, which a GIF has none of, is gone from
   its form.
+- **Creatify Aurora 1.0 is outdated** by 2.0, at the same price.
+- **A clip for Nano Banana through fal.ai is at most 15 MB**, as fal.ai takes
+  it, and a larger one is refused before the run rather than by fal.ai.
 - **Krea 2 stands in Krea 3's row**, outdated by it, instead of a row of its
   own: Large, Medium and Medium Turbo are among its older versions.
 - **Names under a slider no longer run into each other**: a name of two words

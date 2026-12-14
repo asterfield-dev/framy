@@ -119,6 +119,52 @@ models:
       - {billable: output_text, unit: token, cost_usd: 0.0000075}
       - {billable: output_image, unit: token, cost_usd: 0.00003}
 
+  # Three more jobs of Nano Banana 3, each a prompt of Google's own to the
+  # model (internal/providers/gemini, recipes; Gemini API image generation
+  # page, 14 December 2026), so at its rates. Words are optional. High
+  # thinking is what Google's examples of layers and maps ask for.
+  - id: gemini-nano-banana-3-layers
+    kind: image
+    name: Nano Banana 3 Layers
+    description: Split an image into 3 to 6 full-size PNG layers, the repainted background first and each object on transparency.
+    input_modalities: [text, image]
+    supported_parameters:
+      resolution: {type: enum, values: [1K, 2K, 4K, 8K], default: 2K}
+      max_layers: {type: range, default: 4, min: 3, max: 6}
+      thinking_level: {type: enum, values: [minimal, medium, high], default: high}
+      input_references: {type: range, min: 1, max: 1}
+      media_resolution: {type: enum, values: [low, medium, high, ultra_high]}
+    pricing: &nano_banana_3_jobs
+      - {billable: input_text, unit: token, cost_usd: 0.0000015}
+      - {billable: input_image, unit: token, cost_usd: 0.0000015}
+      - {billable: output_text, unit: token, cost_usd: 0.0000075}
+      - {billable: output_image, unit: token, cost_usd: 0.00003}
+
+  - id: gemini-nano-banana-3-cutout
+    kind: image
+    name: Nano Banana 3 Cutout
+    description: Cut the objects you name out of an image, each a PNG of its own on transparency, in its place in the frame.
+    input_modalities: [text, image]
+    supported_parameters:
+      resolution: {type: enum, values: [1K, 2K, 4K, 8K], default: 2K}
+      thinking_level: {type: enum, values: [minimal, medium, high], default: medium}
+      input_references: {type: range, min: 1, max: 1}
+      media_resolution: {type: enum, values: [low, medium, high, ultra_high]}
+    pricing: *nano_banana_3_jobs
+
+  - id: gemini-nano-banana-3-maps
+    kind: image
+    name: Nano Banana 3 Maps
+    description: Turn an image into a map of its depth, of its surfaces' normals or of the objects you name, pixel for pixel.
+    input_modalities: [text, image]
+    supported_parameters:
+      map_kind: {type: enum, values: [depth, normals, objects], default: depth}
+      resolution: {type: enum, values: [1K, 2K, 4K, 8K], default: 2K}
+      thinking_level: {type: enum, values: [minimal, medium, high], default: high}
+      input_references: {type: range, min: 1, max: 1}
+      media_resolution: {type: enum, values: [low, medium, high, ultra_high]}
+    pricing: *nano_banana_3_jobs
+
   - id: gemini-nano-banana-2.1
     kind: image
     name: Nano Banana 2.1
