@@ -36,7 +36,7 @@ export function ratioOf(set, m) {
 function frameLabel(m, pay, set) {
   if (m?.kind !== "speech") return ratioLabel(set);
   const o = offerOf(m, pay), mv = customOf(o);
-  if (!picksVoice(o)) return "";
+  if (!o?.params.voice || !picksVoice(o)) return "";
   return mv ? mv.name || mv.provider_voice_id : set.voice != null ? nameOf(m, set.voice) : t("voice.default");
 }
 function ratioLabel(set) {

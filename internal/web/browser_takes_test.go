@@ -409,7 +409,7 @@ func TestBrowserVoiceTakesOnlySounds(t *testing.T) {
 // TestBrowserPickerOpensInEveryKind opens the model picker in each kind,
 // the voice first, at a phone's width and a desktop's, on a catalog whose
 // voice family names one language for one variant and none for the others
-// (Eleven: Flash v2 English, v4 none), the shape that kept the picker of
+// (Eleven: v4 Turbo English, v4 none), the shape that kept the picker of
 // v0.1.0-alpha.15 from opening. Every family's card is shown on the way.
 func TestBrowserPickerOpensInEveryKind(t *testing.T) {
 	ts := fakeSiteWith(t, nil, func(cat map[string]any) {
@@ -418,9 +418,9 @@ func TestBrowserPickerOpensInEveryKind(t *testing.T) {
 			tr, _ := m["traits"].(map[string]any)
 			sp, _ := tr["speaking"].(map[string]any)
 			switch m["id"] {
-			case "elevenlabs/eleven-v4", "elevenlabs/eleven-v4-turbo", "elevenlabs/eleven-flash-v2.5":
+			case "elevenlabs/eleven-v4":
 				delete(sp, "languages")
-			case "elevenlabs/eleven-flash-v2":
+			case "elevenlabs/eleven-v4-turbo":
 				sp["languages"] = []any{"en"}
 			}
 		}
@@ -454,6 +454,68 @@ func TestBrowserPickerOpensInEveryKind(t *testing.T) {
 			if kind == "speech" {
 				if e, _ := got["eleven"].(string); got["eleven"] == nil || strings.Contains(e, "English") {
 					t.Errorf("%d: Eleven's row says %v: one variant's language is not the family's", w, got["eleven"])
+				}
+			}
+		}
+		noErrors(t, ctx)
+	}
+}
+
+// TestBrowserVoiceTools checks that what else a voice model does is a switch
+// of it, as a video's upscale is: ElevenLabs' tools are in the Eleven card and
+// Seed Audio's dubbing in its own, none a row of the picker. On, the run goes
+// to the tool, which waits for a file; off, it is back to the version.
+func TestBrowserVoiceTools(t *testing.T) {
+	_, ts := speechSite(t)
+	for _, w := range []int64{390, 1440} {
+		ctx := browser(t, ts.URL, w, 900, w < 500)
+		got := js[map[string]any](t, ctx, voiceHelpers+pickerHelpers+`
+	const out = {};
+	await toVoice();
+	const pick = async (n) => { await openPicker(); famRow(n).querySelector(".fhit").click(); await wait(1200); };
+	const card = () => [...document.querySelectorAll("#how .swrow")].map((b) => b.querySelector("b").textContent + (b.getAttribute("aria-checked") === "true" ? "*" : "")).join(", ");
+	await openPicker();
+	out.rows = [...document.querySelectorAll("#pkrows .frow .nm")].map((e) => e.textContent);
+	document.querySelector("#picker [data-close]").click(); await wait(700);
+	await pick("Eleven");
+	out.eleven = card();
+	return out;`)
+		rows := ""
+		for _, r := range got["rows"].([]any) {
+			rows += r.(string) + "; "
+		}
+		for _, gone := range []string{"Dubbing", "Voice Changer", "Voice Isolator"} {
+			if strings.Contains(rows, gone) {
+				t.Errorf("%d: %s is a row of the picker: %s", w, gone, rows)
+			}
+		}
+		if w > 600 {
+			if got["eleven"] != "Remove noise, Dubbing, Change the voice" {
+				t.Errorf("the switches of Eleven: %v", got["eleven"])
+			}
+			more := js[map[string]any](t, ctx, voiceHelpers+pickerHelpers+`
+	const out = {}, name = () => document.querySelector("#how .mname").textContent;
+	const flip = async (n) => { [...document.querySelectorAll("#how .swrow")].find((b) => b.querySelector("b").textContent === n).click(); await wait(1000); };
+	await flip("Dubbing"); out.on = name();
+	// With no words to write the file comes first, the names to keep stand under it, and the seed does where there is one.
+	const under = () => [...document.querySelectorAll("#files + #pwrap > #pneg:not([hidden]) .pl, #files + #pwrap .pattach")].map((e) => e.textContent).join(",");
+	const rows = () => [...document.querySelectorAll("#how .sets .sec.row .lt")].map((e) => e.textContent).join(", ");
+	out.dubUnder = under(); out.dub = rows();
+	await flip("Dubbing"); out.off = name();
+	out.words = !!document.querySelector("#pwrap + #files");
+	await flip("Change the voice"); out.seed2 = under(); out.speech = rows();
+	document.querySelector('#how [data-v="singing"]').click(); await wait(1000); out.singing = rows();
+	await flip("Change the voice");
+	await openPicker(); famRow("Seed Audio").querySelector(".fhit").click(); await wait(1200);
+	out.seed = name(); await flip("Voice a clip"); out.clip = name();
+	return out;`)
+			if more["on"] != "Dubbing v2" || more["off"] != "Eleven v4" || more["seed"] != "Seed Audio 1.5" || more["clip"] != "Seed Audio 1.5 Video Dubbing" {
+				t.Errorf("the switches: %v", more)
+			}
+			for k, v := range map[string]any{"words": true, "dubUnder": "Key terms", "dub": "Dub into, Source language, Cloning strength", "seed2": "Seed",
+				"speech": "Turn into, Mode, Accent, Accent strength, Melody, Cadence, Remove noise", "singing": "Turn into, Mode, Pitch, Remove noise"} {
+				if more[k] != v {
+					t.Errorf("%s: %v, want %v", k, more[k], v)
 				}
 			}
 		}

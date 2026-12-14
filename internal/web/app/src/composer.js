@@ -429,23 +429,24 @@ function fitWords(p) {
    the prompt, each a button until it is wanted. What to leave out opens a second line under the words, and
    the seed's button turns into its field. Only a model that takes one has its button; what was typed stays
    for the next model that does. How a voice reads the text has that second line too, always open (owner,
-   14 December 2026): no model takes both. */
+   14 December 2026), and so have the names a dubbing keeps: no model takes two of them. A tool that takes no
+   words has the same lines under its file, which stands where the words would. */
 const NORM = "apply_text_normalization";
-const ASIDE = new Set(["negative_prompt", "negativePrompt", "seed", "instructions", NORM]);
-// A tool with no prompt keeps its seed among the settings, and so does one frame's sheet on a phone, which
-// covers the prompt.
-const inSettings = (m, pay) => textless(m, pay) || (isPhone() && !!scopeFr());
+const ASIDE = new Set(["negative_prompt", "negativePrompt", "seed", "instructions", "keyterms", NORM]);
+const SAID = new Set(["instructions", "keyterms"]); // a line always open
+// One frame's sheet on a phone covers the prompt, so there they are among the settings.
+const inSettings = () => isPhone() && !!scopeFr();
 const opened = new Set();
 // Veo writes negativePrompt and the others negative_prompt: the words are the same ones for both.
 const twins = (name) => (/^negative/.test(name) ? ["negative_prompt", "negativePrompt"] : [name]);
 let bitsAre = "";
 function renderBits(m, pay) {
   const o = offerOf(m, pay), s = settings(m, pay), fr = scopeFr();
-  const names = textless(m, pay) ? [] : fieldsOf(o).filter((x) => ASIDE.has(x));
+  const names = fieldsOf(o).filter((x) => ASIDE.has(x));
   const norm = names.includes(NORM), normOn = norm && opened.has("norm");
   if (!norm) opened.delete("norm");
   const neg = names.find((x) => x !== "seed" && x !== NORM), seed = names.includes("seed");
-  const say = neg === "instructions", negOn = say || !!neg && (s[neg] !== undefined || opened.has("neg")), seedOn = seed && (s.seed !== undefined || opened.has("seed"));
+  const say = SAID.has(neg), negOn = say || !!neg && (s[neg] !== undefined || opened.has("neg")), seedOn = seed && (s.seed !== undefined || opened.has("seed"));
   // This frame's own, where the others have another.
   const own = (name) => !!fr && name in fr.own.wanted && String(fr.own.wanted[name] ?? "") !== String(S.wanted[name] ?? "");
   const is = JSON.stringify([neg, negOn, neg && own(neg), seed, seedOn, seed && own("seed"), norm && s[NORM], normOn, norm && own(NORM), fr?.id]);
@@ -475,7 +476,11 @@ function renderBits(m, pay) {
   $("#pwrap").classList.toggle("say", say);
   $("#pwrap").classList.toggle("foot", say && (seed || norm));
   // On a phone a seed alone, not set, is an icon in the corner and takes no row of its own.
-  $("#pwrap").classList.toggle("lone", seed && !neg && !norm && !seedOn && !own("seed"));
+  const box = $("#pwrap"), wordless = $("#prompt").hidden;
+  box.classList.toggle("lone", seed && !neg && !norm && !seedOn && !own("seed") && !wordless);
+  // With no words to write the file comes first, and what goes with it under it.
+  box.hidden = wordless && !names.length;
+  if (wordless) { if (box.previousElementSibling !== $("#files")) $("#files").after(box); } else if (box.nextElementSibling !== $("#files")) $("#files").before(box);
   $("#prompt").rows = names.length ? 2 : 3;
 }
 // How numbers and short forms are read out belongs to the words too (owner, 14 December 2026): a button
@@ -676,7 +681,7 @@ function modeRows(f, v, ks) {
     return switchRow({ k, icon: TOOL_IC[k], name, note: one.note, price: priceNow((on ? inModes(v, ks) : to || one).m), why, on, press: () => pickVar(to || v) });
   });
 }
-const TOOL_IC = { vector: "vector", utility: "target", styles: "spark", upscale: "res", svg: "vector", layerize: "layers", camera: "film", relight: "spark", edit: "edit", extend: "expand", reframe: "ratio", background: "checker", vectorize: "vector" };
+const TOOL_IC = { vector: "vector", utility: "target", styles: "spark", upscale: "res", svg: "vector", layerize: "layers", camera: "film", relight: "spark", edit: "edit", extend: "expand", reframe: "ratio", background: "checker", vectorize: "vector", dub: "speech", dub_clip: "film", voice_change: "again", denoise: "spark" };
 // The model of what is being set up: the frame's own, or the common one.
 export const setModel = setModelHere;
 // A variant: the block slides, the name rolls in the direction of the move.
@@ -731,15 +736,16 @@ function clipModeBlock(m, pay) {
 const PRICED = new Set(["resolution", "quality", "duration", "size", "generate_audio", "thinking_level", "thinking_mode", "google_search", "image_search", "upscale_factor", "creativity", "fast",
   "hdr", "reasoning_level", "num_inference_steps"]);
 // Long lists of a provider's own names (languages, sounds, camera moves, styles, an upscaler's models) are picked from the system's list.
-const LISTED = new Set(["language", "audio_filter", "audio_space", "camera_motion", "art_style", "enhance_model", "target_accent"]);
+const LISTED = new Set(["language", "audio_filter", "audio_space", "audio_bg", "camera_motion", "art_style", "enhance_model", "target_accent"]);
 const unpriced = new Map(); // offer id -> Set of names found not to change the price
 function settingsBlock(m, pay) {
   const o = offerOf(m, pay), s = settings(m, pay), box = h("div", { class: "sets", "data-k": "h-sets" });
   // A setting that goes only with another stays in sight while it does not, saying with what
   // (waitWhy). A GIF's frames are the GIF's own form, which its switch in the card opens.
+  // Speech and singing are two forms of the voice changer: each shows its own settings only (owner, 14 December 2026).
   // A voice cloned from a clip names no voice of the model's.
-  const clones = cloning(m, pay), hasImg = images().length > 0, waits = (x) => !GIF_FORM.has(x) && !!waitWhy(m, pay, o, s, x);
-  const names = [...fieldsOf(o).filter((x) => (applies(o, x, s) || waits(x)) && (!ASIDE.has(x) || inSettings(m, pay)) && !(x === "output_format" && makesGif(o))), ...("fast" in s || waits("fast") ? ["fast"] : [])]
+  const clones = cloning(m, pay), hasImg = images().length > 0, waits = (x) => !GIF_FORM.has(x) && !byMode(o, x) && !!waitWhy(m, pay, o, s, x);
+  const names = [...fieldsOf(o).filter((x) => (applies(o, x, s) || waits(x)) && (!ASIDE.has(x) || inSettings()) && !(x === "output_format" && makesGif(o))), ...("fast" in s || waits("fast") ? ["fast"] : [])]
     // A voice's one format, a single resolution or a single length is no choice: the card says the length.
     .filter((x) => (x !== "response_format" && x !== "resolution" && !(x === "duration" && o.params[x].type === "enum")) || (o.params[x].values || []).length > 1)
     .filter((x) => !fmtInBar(o, x))
@@ -780,6 +786,7 @@ function toggleMore() {
 }
 const setWanted = setWantedHere;
 const GIF_FORM = new Set(["frame_count", "frame_duration_ms"]);
+const byMode = (o, name) => !!o.params[name]?.only?.voice_changer_mode;
 // Why a setting waits for another, in a few words, else null: it goes only with some
 // values of another (Param.Only), Ideogram's precise edit keeps the photo's shape and
 // background (the adapter leaves both out), a voice of the person's speaks alone, and Fast
@@ -821,6 +828,7 @@ function settingField(m, pay, o, s, name) {
   if (name === "size") return sizeFields(m, pay, o, s);
   if (name === "frame_count") return framesField(o, s);
   if (name === "frame_duration_ms") return frameLenField(o, s);
+  if (name === "source_language" && o.params.language?.values) return sourceField(o, s[name]);
   if (OPEN.has(name)) return openField(name, s[name]);
   // A voice's language is a word of its own: a list where the model names its languages, else a code to type.
   if (name === "language" && o.params.language?.type === "text") return languageField(m, s);
@@ -866,7 +874,7 @@ function settingField(m, pay, o, s, name) {
     control.setAttribute("aria-label", t("fact.transparent"));
   } else if (name === "aspect_ratio") control = ratioControl(name, p, v, set, src);
   else if (!lens && ownWay(o, name)) control = ownControl(name, p, v, set);
-  else if (LISTED.has(name) && p.type === "enum" && p.values.length > 5) control = selectControl(name, p, v, set, off);
+  else if (LISTED.has(name) && p.type === "enum" && p.values.length > 4) control = selectControl(name, p, v, set, off);
   else if (p.type === "enum" && (name === "quality" || name === "thinking_level" || name === "resolution" || name === "upscale_factor") && p.values.length >= 3)
     control = stepSlider(name, ordered(p.values), v, (x) => setWanted(name, x), priceWith, (x) => off(x)?.say(show(name, x)) || null, off);
   // Sound is a switch, as Fast is (owner, 10 December 2026).
@@ -979,11 +987,17 @@ function languageField(m, s) {
   const v = typeof s.language === "string" && langs.includes(s.language) ? s.language : "auto", name = "language";
   return fieldSec(name, label(name), SICON[name], fieldBits(name, v, null), selectControl(name, { values: ["auto", ...langs] }, v, (x) => act(() => { setWanted(name, x); render(); })));
 }
+// The language a recording is in: the model hears it itself, or it is one of those it dubs into, without their countries.
+function sourceField(o, v) {
+  const name = "source_language", langs = o.params.language.values.filter((x) => !x.includes("-"));
+  if (v && !langs.includes(v)) langs.push(v);
+  return fieldSec(name, label(name), SICON[name], [], selectControl(name, { values: ["auto", ...langs] }, v || "auto", (x) => act(() => { setWanted(name, x === "auto" ? null : x); render(); })));
+}
 // A seed or what to leave out: typed, kept as it is typed, and the page drawn again only when
 // the field is left, so the field keeps the caret. Neither changes the price.
 // What each free-text setting says in its empty field, how long it may be, and whether it is one line (a code) or a few.
 const WORDS = { instructions: { hint: "set.instructions_hint", max: 500 }, keyterms: { hint: "set.keyterms_hint", max: 500 },
-  source_language: { hint: "set.source_language_hint", max: 12, line: true }, language: { hint: "set.language_hint", max: 12, line: true },
+  language: { hint: "set.language_hint", max: 12, line: true },
   system_prompt: { hint: "set.system_prompt_hint", max: 2000 } };
 const wordsOf = (name) => WORDS[name] || { hint: "set.leave_out_hint", max: 330 };
 function openField(name, v) {
@@ -1236,8 +1250,8 @@ export function renderBar() {
   if (nx.why) parts = [nx.why];
   // Before a voice has its text, the bar's price is of a thousand characters, and says so;
   // an audio tool without a file is priced per minute.
-  else if (kind === "speech" && textless(m, payOf(m)) && !going(m, payOf(m)).length) parts = [t("bar.per_min")];
-  else if (kind === "speech" && !S.said && !textless(m, payOf(m)) && !runItem(m).per) parts = [t("bar.per_1k")];
+  else if (kind === "speech" && textless(m, payOf(m)) && !going(m, payOf(m)).length) parts = [runItem(m).min ? "" : t("bar.per_min")];
+  else if (kind === "speech" && !S.said && !textless(m, payOf(m)) && !runItem(m).min && !m.traits?.speaking?.model_picks_length) parts = [t("bar.per_1k")];
   else if (unknown && ready) parts = [t("bar.unknown")];
   // Signed out, the line says who pays: framy pays for no run.
   else if (!S.signed) parts = [t("bar.own_key")];

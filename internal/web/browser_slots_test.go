@@ -588,7 +588,7 @@ func TestBrowserSeedAndLeaveOut(t *testing.T) {
 	out.next = [model(), seed()?.value ?? "-", avoid()?.value ?? "-"].join("|");
 	document.querySelector('#how [data-k="sw-upscale"]').click();
 	await wait(1200);
-	out.tool = [document.querySelector("#pwrap").getBoundingClientRect().height, document.querySelector("#how .ofield.seed input")?.value].join("|");
+	out.tool = [document.querySelector(".pseed input")?.value, !!document.querySelector("#files + #pwrap"), !!document.querySelector("#how .ofield.seed")].join("|");
 	await choose("Kandinsky", "Kandinsky 6.0 Pro");
 	// The cross takes the seed away; what to leave out, emptied and left, is a button again.
 	document.querySelector(".pseed .bx").click();
@@ -612,8 +612,8 @@ func TestBrowserSeedAndLeaveOut(t *testing.T) {
 	if s["next"] != "Kandinsky 6.0 Pro|123|text, blur" {
 		t.Errorf("on the next model: %v, want Veo's seed and words to leave out", s["next"])
 	}
-	if s["tool"] != "0|123" {
-		t.Errorf("a tool with no prompt: the box's height and the seed among the settings %v, want 0|123", s["tool"])
+	if s["tool"] != "123|true|false" {
+		t.Errorf("a tool with no prompt: its seed, whether it stands under the file, and whether among the settings: %v, want 123|true|false", s["tool"])
 	}
 	if s["empty"] != "[null,null]" || s["cleared"] != "[null,null]" {
 		t.Errorf("empty, the run carried %v, and emptied again %v", s["empty"], s["cleared"])

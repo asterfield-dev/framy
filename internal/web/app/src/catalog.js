@@ -163,9 +163,9 @@ export function photoLimit(m, pay) {
 export const SHOWN = ["output_format", "frame_count", "frame_duration_ms", "aspect_ratio", "size", "resolution", "quality", "duration", "generate_audio", "thinking_level", "thinking_mode", "complexity", "background", "google_search", "image_search", "creativity", "upscale_factor",
   "negative_prompt", "negativePrompt", "seed",
   // A voice's (docs/design.md, Voice): who reads, a second reader for a script, the language, the format, the pace and the direction in words.
-  "voice", "second_voice", "language", "response_format", "speed", "instructions",
+  "voice", "second_voice", "language", "response_format", "speed", "pitch", "volume", "instructions",
   // ElevenLabs' voice: how steady, how close to the voice, how much style, the text's numbers and the sound around the voice.
-  "stability", "similarity_boost", "style", "use_speaker_boost", "apply_text_normalization", "audio_filter", "audio_space", "audio_reverb", "audio_bg", "audio_distance", "audio_pan",
+  "stability", "similarity_boost", "style", "use_speaker_boost", "apply_text_normalization", "audio_filter", "audio_bg", "audio_space", "audio_reverb", "audio_distance", "audio_pan",
   // Voice Changer's noise, Dubbing's source language, how close the voices stay, and the names it should get right.
   "remove_background_noise", "source_language", "cloning_strength", "keyterms",
   // Voice Changer v2's: speech or singing, the sung pitch, the accent, the melody and the pace it takes from the new voice.
@@ -177,10 +177,10 @@ export const SHOWN = ["output_format", "frame_count", "frame_duration_ms", "aspe
   "reasoning_level", "hdr", "fps", "camera_motion", "art_style", "enable_thinking", "auto_fix", "codec", "bitrate_mode", "keep_audio",
   "edit_precision", "effect_strength", "system_prompt",
   "multi_clip", "extend_output", "num_inference_steps", "image_creativity", "shape_stacking", "preserve_alpha", "input_sharpness",
-  "max_layers", "enhance_model", "face_enhancement", "subject_detection", "pitch", "volume", "expressiveness_boost"];
+  "max_layers", "enhance_model", "face_enhancement", "subject_detection", "expressiveness_boost"];
 export const SECONDARY = new Set(["background", "thinking_level", "thinking_mode", "complexity", "google_search", "image_search", "creativity", "negative_prompt", "negativePrompt", "seed",
   "response_format", "speed", "instructions",
-  "stability", "similarity_boost", "style", "use_speaker_boost", "apply_text_normalization", "audio_filter", "audio_space", "audio_reverb", "audio_bg", "audio_distance", "audio_pan",
+  "stability", "similarity_boost", "style", "use_speaker_boost", "apply_text_normalization", "audio_filter", "audio_bg", "audio_space", "audio_reverb", "audio_distance", "audio_pan",
   "remove_background_noise", "source_language", "cloning_strength", "keyterms", "guidance_scale", "audio_guidance_scale",
   "pitch_shift_semitones", "target_accent", "accent_strength", "melody_strength", "cadence_strength",
   // A camera move stays in sight: on Hailuo's camera controls it is what the model is for.
@@ -385,7 +385,7 @@ export function show(name, v, set) {
   if (VOICES.has(name)) return voiceName(null, v);
   if (name === "instructions") { const x = String(v).trim().replace(/\s+/g, " "); return t("val.direction", { text: x.length > 40 ? x.slice(0, 39).trimEnd() + "…" : x }); }
   if (name === "language") return v === "auto" ? t("val.auto") : langName(String(v));
-  if (name === "source_language") return langName(String(v).trim());
+  if (name === "source_language") return v === "auto" ? t("val.auto") : langName(String(v).trim());
   if (name === "keyterms" || name === "system_prompt") { const x = String(v).trim().replace(/\s+/g, " "); return x.length > 40 ? x.slice(0, 39).trimEnd() + "…" : x; }
   if (name === "response_format") return String(v).toUpperCase();
   if (name === "speed" || name === "volume") return "×" + fmtNum(+v);
@@ -590,7 +590,7 @@ export function extras(m, pay, listed) {
 }
 // A model made for one thing says it in words: what it makes of what is brought.
 export function purpose(m) {
-  if (m.kind === "speech") return !textless(m, m.offers[0].provider) ? "" : t(m.offers.some((o) => o.inputs?.videos) ? "fact.dub_media" : m.offers.some((o) => o.params.voice) ? "fact.voice_change" : "fact.voice_isolate");
+  if (m.kind === "speech") return "";
   if (m.kind === "image") return needsImage(m) && !m.words ? t("fact.from_photo") : "";
   return needsVideo(m) ? t("fact.edits_clip") : needsSound(m) && needsImage(m) ? t("fact.photo_sound") : "";
 }

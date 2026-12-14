@@ -208,13 +208,18 @@ func TestTheVoiceLineup(t *testing.T) {
 	for id, by := range map[string]string{
 		"elevenlabs/eleven-v4":                "",
 		"elevenlabs/eleven-v4-turbo":          "",
-		"elevenlabs/eleven-flash-v2.5":        "",
-		"elevenlabs/eleven-flash-v2":          "", // kept: English only, phoneme tags
+		"elevenlabs/eleven-flash-v2.5":        "elevenlabs/eleven-v4-turbo", // owner, 14 December 2026
+		"elevenlabs/eleven-flash-v2":          "elevenlabs/eleven-v4-turbo",
 		"elevenlabs/eleven-v3":                "elevenlabs/eleven-v4",
 		"elevenlabs/eleven-v3-conversational": "elevenlabs/eleven-v4-turbo",
 		"elevenlabs/eleven-multilingual-v2":   "elevenlabs/eleven-v4",
-		"elevenlabs/eleven-turbo-v2.5":        "elevenlabs/eleven-flash-v2.5",
-		"elevenlabs/eleven-turbo-v2":          "elevenlabs/eleven-flash-v2",
+		"elevenlabs/eleven-turbo-v2.5":        "elevenlabs/eleven-v4-turbo",
+		"elevenlabs/eleven-turbo-v2":          "elevenlabs/eleven-v4-turbo",
+		"elevenlabs/voice-changer-v2":         "",
+		"elevenlabs/voice-changer":            "elevenlabs/voice-changer-v2",
+		"elevenlabs/voice-changer-en":         "elevenlabs/voice-changer-v2",
+		"elevenlabs/voice-isolator":           "",
+		"elevenlabs/dubbing":                  "",
 		"google/gemini-3.8-flash-tts":         "",
 		"google/gemini-3.8-flash-lite-tts":    "",
 		"google/gemini-2.5-pro-tts":           "google/gemini-3.8-flash-tts",

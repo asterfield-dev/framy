@@ -424,7 +424,7 @@ export const contFits = (m, pay) => !!S.cont && m.kind === "video" && m.id === S
 // What the composer quotes for the run: the run as POST /api/jobs would get it.
 // A file framy keeps goes by its id; one still in the browser, or a clip to be
 // cut, by what the browser read of it.
-export function runItem(m0 = M(), pay = payOf(m0), set0 = settings(m0, pay)) {
+export function runItem(m0 = M(), pay = payOf(m0), set0 = settings(m0, pay), beside = false) {
   const { m, set } = fastOf(m0, pay, set0), files = [], inputs = [];
   // A voice is priced by its text: the one typed, or before there is one, a
   // thousand characters, which the bar and the picker say.
@@ -444,15 +444,20 @@ export function runItem(m0 = M(), pay = payOf(m0), set0 = settings(m0, pay)) {
     const tool = textless(m, pay);
     it.pay = S.signed ? "key" : "";
     it.prompt = tool ? "" : S.said || SAMPLE;
-    if (tool && !files.length && !inputs.length) files.push(SAMPLE_AUDIO);
+    const alone = beside || (S.frames[S.kind] || []).length < 2, sp = m.traits?.speaking;
+    if (tool && !files.length && !inputs.length) { files.push(SAMPLE_AUDIO); if (alone) it.min = SAMPLE_AUDIO.seconds / 60; }
+    // A model that picks the length itself (Seed Audio) is billed by the minute, whatever the text: its "up to" is of
+    // the longest it makes, which is said of a run with its text, not of the model.
+    if (sp?.model_picks_length && alone && (beside || !S.said)) it.min = sp.max_seconds / 60;
   }
-  // A video as long as the clip or the sound it is made from is priced per second of one before one is attached.
+  // A video as long as the clip or the sound it is made from is priced per second of one before one is attached,
+  // and a voice laid over a clip per minute, as every voice that is billed by its length.
   const sample = perFile(m, o);
-  if (sample && !sent.some((f) => f.kind === sample.kind)) { files.push(sample.meta); it.per = sample.meta.seconds; }
+  if (sample && !sent.some((f) => f.kind === sample.kind)) { files.push(sample.meta); if (voice) it.min = sample.meta.seconds / 60; else it.per = sample.meta.seconds; }
   return it;
 }
 // The same model and payment with other settings, for the prices beside a choice.
-export const altItem = (m, pay, set) => ({ ...runItem(m, pay, set), pay: "" });
+export const altItem = (m, pay, set) => ({ ...runItem(m, pay, set, true), pay: "" });
 
 /* A voice of the person's (mine.js): the voices kept at the offer's
    provider, the one chosen on the offer while it is still kept, and whether

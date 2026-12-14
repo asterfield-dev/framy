@@ -29,7 +29,7 @@ const priceSettings = (s = {}) => Object.fromEntries(Object.entries(s).filter(([
 // A voice is priced by its words (bytes for Fish, a Han character as two for
 // Qwen), so its text is in the key as a short hash of it with its length.
 const hashOf = (s) => { let x = 0x811c9dc5; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 0x01000193); return (x >>> 0).toString(36) + ":" + s.length; };
-export const keyOf = (it) => JSON.stringify([it.offer, it.pay || "", priceSettings(it.settings), it.files || [], it.inputs || [], it.continues || 0, it.prompt ? hashOf(it.prompt) : 0, it.per || 0]);
+export const keyOf = (it) => JSON.stringify([it.offer, it.pay || "", priceSettings(it.settings), it.files || [], it.inputs || [], it.continues || 0, it.prompt ? hashOf(it.prompt) : 0, it.per || 0, it.min || 0]);
 export const known = (it) => recall(cache, keyOf(it));
 // What a run on a key costs: its own answer, else that of the same run with no
 // payer named, which the prices beside a choice ask for. The server prices the
@@ -112,7 +112,7 @@ async function flush() {
 /* How a price reads: the server's label in the person's currency, with its kind. */
 export function priceText(e) {
   if (!e || e.kind === "unknown") return t("price.unknown");
-  const p = e.per_s ? t("price.per_s", { p: e.label || usd(e.usd) }) : e.label || usd(e.usd);
+  const l = e.label || usd(e.usd), p = e.per_s ? t("price.per_s", { p: l }) : e.per_min ? t("price.per_min", { p: l }) : l;
   return e.kind === "about" ? t("price.about", { p }) : e.kind === "up_to" ? t("price.up_to", { p }) : e.kind === "from" ? t("price.from", { p }) : p;
 }
 // A video as long as the clip or the sound it is made from is priced, before one is attached, per
@@ -129,7 +129,15 @@ function perSecond(x, n) {
   if (!mine) f.currency = "USD";
   return { ...x, estimate: f };
 }
-const answer = (it, x) => (it.per ? perSecond(x, it.per) : x);
+// A sound is priced by the minute the same way (it.min, how many the run was asked for): a tool of a recording
+// before it has one, and a model that picks the length, whose "up to" over its longest is its rate.
+function perMinute(x, n) {
+  const r = perSecond(x, n);
+  if (r === x || !r) return r;
+  const { per_s, ...e } = r.estimate, up = e.kind === "up_to";
+  return { ...r, estimate: { ...e, ...(up ? { kind: "exact", usd: e.max_usd, amount: e.max_amount } : {}), per_min: true } };
+}
+const answer = (it, x) => (it.per ? perSecond(x, it.per) : it.min ? perMinute(x, it.min) : x);
 // Dollars, never rounded down (as fx.Format, which browser_money_test.go holds this to): the hint
 // when the person's currency is another. Nothing, a negative, NaN and infinity are all "0".
 function num(a) {
@@ -170,7 +178,7 @@ export function sumOf(es) {
 }
 const hint = (e) => {
   const d = e && e.currency && e.currency !== "USD" && e.kind !== "unknown" ? usd(e.kind === "up_to" ? e.max_usd : e.usd) : null;
-  return d && e.per_s ? t("price.per_s", { p: d }) : d;
+  return d && e.per_s ? t("price.per_s", { p: d }) : d && e.per_min ? t("price.per_min", { p: d }) : d;
 };
 
 // A price element for one run: filled now if known, else when the answer comes.
@@ -206,7 +214,7 @@ export function needTotal(items) {
   askedT.add(k);
   api("/api/quote", { method: "POST", headers: inWords(), body: { items, batch: true } }).then((r) => {
     // A sum with a run priced per second (perSecond) is no sum of what the press costs.
-    remember(totals, k, { total: items.some((it) => it.per) ? null : r.total || null, jobs: r.jobs || [] });
+    remember(totals, k, { total: items.some((it) => it.per || it.min) ? null : r.total || null, jobs: r.jobs || [] });
     failedT.delete(k);
     (r.items || []).forEach((x, i) => { if (items[i]) remember(cache, keyOf(items[i]), answer(items[i], x)); });
     for (const fn of listeners) fn();

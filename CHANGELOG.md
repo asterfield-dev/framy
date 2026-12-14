@@ -55,6 +55,13 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   /api/jobs`, in a batch and in the agent API. Many files scroll in a place
   of their own, and the limit of uploads is 40 a minute with a burst of 100
   for a person (it was 20 and 20), so all of them go up at one press.
+- **A voice's settings stand by what they are about.** A tool that takes no
+  words (Dubbing, Voice Changer, an upscaler) has its seed under its file,
+  where the prompt has it, and Dubbing its key terms. Voice Changer v2 shows
+  the settings of the mode chosen, Speech or Singing, and not the other's.
+  Dubbing's source language is a list, with Auto first, in place of a code
+  to type. Background sound is a list as Filter and Space are, and Reverb
+  stands under Space.
 - **Voices in the library are lines, not tiles.** Each is played where it
   stands, one at a time, with its words, its voice and its length; a press
   of several is one line with its count. The player of a voice is one line
@@ -113,6 +120,15 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   recommended models stand in three columns with their names, facts and
   prices on the same lines, each with what its price is for. A maker's only
   model goes by its own name (S3 Pro, not Fish Audio twice).
+- **What else a voice model does is a switch of it**, as an upscale is of a
+  video model. Dubbing, changing the voice and removing noise are switches
+  of Eleven, and voicing a clip is one of Seed Audio 1.5; they were models
+  of their own in the list. Each says what it does and what a minute costs.
+- **Seed Audio is priced per minute** ($0.15), which is how it is billed.
+  The list said "up to $0.90 for 1,000 characters", the price of its
+  longest result. A run with its text still says the most it can cost.
+- **Eleven Flash v2.5 and Flash v2 are outdated** by v4 Turbo, and stand
+  among the old versions.
 - **The format of the file stands by the price**, for a voice and a video
   alike (MP4 or MOV on Seedance 2.5): on a wide screen it is a small list
   beside who is paid, by the Create button, and no longer a row of the
@@ -134,7 +150,7 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - **A voice of one maker is not sent to another.** A voice of Fish's
   library stayed chosen after a change to an ElevenLabs model, which has
   no such voice, and went with the run. It is kept for Fish's models.
-- **Seed Audio 1.5 Video Dubbing shows its price per second of video**
+- **Seed Audio 1.5 Video Dubbing shows its price per minute of video**
   before a clip is attached, where it read $0.
 - **695 more voices can be heard.** The recordings ByteDance publishes now
   cover the 515 short names of Seed-TTS 3.0's voices ("rory_en") and all

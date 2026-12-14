@@ -328,12 +328,12 @@ func TestAToolOfAHiddenModelStandsInTheRow(t *testing.T) {
 // under its model's switch, and in the picker's row of a tool on its own. So
 // every tool and every current variant of a row has one, and an outdated
 // variant, which shows what replaced it, a model alone in its row and a hidden
-// one have none: that would be a line in 16 languages nobody reads. The site shows no voice
-// yet, so the voices' notes come with their picker (#116).
+// one have none: that would be a line in 16 languages nobody reads. Of the
+// voices only the tools have notes: a voice model says its languages and voices.
 func TestEveryVariantInARowHasANote(t *testing.T) {
 	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
 	inRow := func(m Model) bool {
-		return m.Traits.Family != nil && shown(m) && m.Traits.FastOf == "" && m.Kind != Speech
+		return m.Traits.Family != nil && shown(m) && m.Traits.FastOf == "" && (m.Kind != Speech || m.Traits.Family.Tool != "")
 	}
 	// A tool says what it does wherever it stands: in its model's row, as its
 	// model's switch, or on its own. A model says what sets it apart from the

@@ -148,25 +148,21 @@ function renderPicker(o = {}) {
   placeSegs($("#picker"));
 }
 
-// A voice is priced by its text (or a thousand characters before there is one),
-// and an audio tool by its recording (or a minute before one is attached).
+// A voice is priced by its text (or a thousand characters before there is one).
 function perWord(f) {
   if (f.kind === "image") return t("pick.per_image");
   if (f.kind !== "speech") return t("pick.per_video");
-  if (f.cur.every((v) => textless(v.m, v.m.offers[0].provider))) {
-    return t(going(f.def.m, payOf(f.def.m)).length ? "pick.per_clip" : "pick.per_min");
-  }
   return t(S.said ? "pick.per_text" : "pick.per_1k");
 }
 // A row is its models, and is priced by them: a tool of the row (an edit, an upscale) works on a file of the
 // person's.
-// A price per second (state.js, perFile) has its "per second" on the line under it, not beside the figure.
+// A price per second or per minute (state.js, runItem) says so on the line under it, not beside the figure.
 function rowOf(f) {
   const all = shown(f), own = all.filter((v) => !v.tool);
   return own.length ? own : all;
 }
 function famPrice(f, id, items = rowOf(f).flatMap((v) => bestItems(v.m))) {
-  return h("span", { class: "fprice", id }, h("b", {}, minEl(items, { text: (e) => priceText({ ...e, per_s: false }) })), h("small", {}, minEl(items, { wait: "", text: (e) => (e.kind === "unknown" ? t("pick.no_price") : (e.discount ? "−" + Math.round(e.discount * 100) + "% · " : "") + (e.per_s ? t("pick.per_s") : perWord(f))) })));
+  return h("span", { class: "fprice", id }, h("b", {}, minEl(items, { text: (e) => priceText({ ...e, per_s: false, per_min: false }) })), h("small", {}, minEl(items, { wait: "", text: (e) => (e.kind === "unknown" ? t("pick.no_price") : (e.discount ? "−" + Math.round(e.discount * 100) + "% · " : "") + (e.per_s ? t("pick.per_s") : e.per_min ? t("pick.per_min") : perWord(f))) })));
 }
 function recCard(m, wide) {
   const f = C.famOf[m.id], why = fit(m);
