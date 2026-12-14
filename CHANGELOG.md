@@ -11,6 +11,14 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Fixed
+
+- **Prices are back in the list of models.** v0.1.0-alpha.31 showed "…" in
+  place of every price there, and by tools and voices priced per second or
+  per minute: the page sent two fields of its own with the question, and the
+  server refuses a question with a field it does not know, with up to 200
+  prices in it. No run was priced or charged wrongly.
+
 ## v0.1.0-alpha.31 - 2026-12-14
 
 ### Breaking

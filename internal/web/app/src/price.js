@@ -79,6 +79,9 @@ addEventListener("online", () => {
 // The server writes the amounts. Signed out, it knows the browser's language only, and the page can be in
 // another: "0,25 $" stood beside the page's own "0.11 $".
 const inWords = () => ({ "Accept-Language": lang });
+// What framy is asked of a run: per and min are the page's own, how its answer is shown (perSecond, perMinute),
+// and framy refuses a request, with every price in it, for a field it does not know.
+const asked = ({ per, min, ...it }) => it;
 async function flush() {
   timer = 0;
   const batch = [...waiting.entries()].slice(0, 200);
@@ -88,7 +91,7 @@ async function flush() {
   inflight++;
   let ok = false;
   try {
-    const r = await api("/api/quote", { method: "POST", headers: inWords(), body: { items: batch.map(([, it]) => it) } });
+    const r = await api("/api/quote", { method: "POST", headers: inWords(), body: { items: batch.map(([, it]) => asked(it)) } });
     (r.items || []).forEach((x, i) => { const k = batch[i]?.[0]; if (k) { remember(cache, k, answer(batch[i][1], x)); failed.delete(k); } });
     ok = true;
   } catch (e) {
@@ -212,7 +215,7 @@ export function needTotal(items) {
   // One that did not come is asked again when the page looks for it after its wait.
   if ((failedT.get(k)?.at || 0) > Date.now()) return null;
   askedT.add(k);
-  api("/api/quote", { method: "POST", headers: inWords(), body: { items, batch: true } }).then((r) => {
+  api("/api/quote", { method: "POST", headers: inWords(), body: { items: items.map(asked), batch: true } }).then((r) => {
     // A sum with a run priced per second (perSecond) is no sum of what the press costs.
     remember(totals, k, { total: items.some((it) => it.per || it.min) ? null : r.total || null, jobs: r.jobs || [] });
     failedT.delete(k);

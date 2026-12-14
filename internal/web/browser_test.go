@@ -19,11 +19,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -91,6 +93,58 @@ func fakeSiteWith(t *testing.T, signed func(*Server), edit func(cat map[string]a
 	return ts
 }
 
+// quoteTakes refuses a quote with a field the server does not know, as the
+// server does: one such field in one run loses the price of every run asked
+// with it, which a fake that let it pass hid until v0.1.0-alpha.31. The
+// fields are the server's: TestTheSitesQuoteFieldsAreTheServers of
+// internal/api holds testdata/quote-fields.json to them.
+func quoteTakes(body []byte) error {
+	raw, err := os.ReadFile("testdata/quote-fields.json")
+	if err != nil {
+		return err
+	}
+	var known struct{ Request, Item, File []string }
+	if err := json.Unmarshal(raw, &known); err != nil {
+		return err
+	}
+	var req map[string]json.RawMessage
+	if err := json.Unmarshal(body, &req); err != nil {
+		return err
+	}
+	only := func(m map[string]json.RawMessage, names []string) error {
+		for k := range m {
+			if !slices.Contains(names, k) {
+				return fmt.Errorf("unknown field %q", k)
+			}
+		}
+		return nil
+	}
+	if err := only(req, known.Request); err != nil {
+		return err
+	}
+	var items []map[string]json.RawMessage
+	if err := json.Unmarshal(req["items"], &items); err != nil {
+		return err
+	}
+	for _, it := range items {
+		if err := only(it, known.Item); err != nil {
+			return err
+		}
+		var files []map[string]json.RawMessage
+		if it["files"] != nil {
+			if err := json.Unmarshal(it["files"], &files); err != nil {
+				return err
+			}
+		}
+		for _, f := range files {
+			if err := only(f, known.File); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // fakeQuote prices every run by a hash of what it asks, so each choice has its
 // own price and the same choice always the same one.
 func fakeQuote(w http.ResponseWriter, r *http.Request) {
@@ -102,7 +156,12 @@ func fakeQuote(w http.ResponseWriter, r *http.Request) {
 		} `json:"items"`
 		Batch bool `json:"batch"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+	body, _ := io.ReadAll(r.Body)
+	err := json.Unmarshal(body, &in)
+	if err == nil {
+		err = quoteTakes(body)
+	}
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
