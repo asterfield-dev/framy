@@ -5,7 +5,9 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -20,20 +22,21 @@ const thumbs = () => document.querySelectorAll("#files .thumb").length;
 const toastText = () => document.querySelector(".toast")?.textContent || "";
 `
 
-// TestBrowserTwoDropsKeepTheLimit drops ten photos and ten more before the
-// first ten are read: the composer takes sixteen, as it does from one drop,
+// TestBrowserTwoDropsKeepTheLimit drops forty photos and forty more before the
+// first forty are read: the composer takes seventy, as it does from one drop,
 // and says why the rest stayed out.
 func TestBrowserTwoDropsKeepTheLimit(t *testing.T) {
 	ts := fakeAPI(t)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	got := js[map[string]any](t, ctx, pageHelpers+slotHelpers+filesHelpers+`
-	const ten = async (k) => Promise.all([...Array(10)].map((_, i) => png(40 + k * 10 + i, 30)));
-	const a = await ten(0), b = await ten(1);
+	const forty = async (k) => Promise.all([...Array(40)].map((_, i) => png(40 + k * 40 + i, 30)));
+	const a = await forty(0), b = await forty(1);
 	drop(a); drop(b);
-	await wait(2000);
+	await until(() => thumbs() > 40 && toastText(), 8000);
+	await wait(500);
 	return { thumbs: thumbs(), toast: toastText() };`)
-	if got["thumbs"].(float64) != 16 || got["toast"] != "No more than 16 photos." {
-		t.Errorf("two drops of ten: %v, want 16 files and the toast", got)
+	if got["thumbs"].(float64) != 70 || got["toast"] != "No more than 70 files" {
+		t.Errorf("two drops of forty: %v, want 70 files and the toast", got)
 	}
 	noErrors(t, ctx)
 }
@@ -141,4 +144,28 @@ func TestBrowserFilesOnlyWhereSeen(t *testing.T) {
 		}
 		noErrors(t, ctx)
 	})
+}
+
+// TestBrowserManyFiles checks the most files a run takes, 70 (HappyWan's 50
+// photos, 10 clips and 10 sounds): the 71st is refused in words, and the tiles
+// scroll in a place of their own, so the model and the price stay in reach.
+func TestBrowserManyFiles(t *testing.T) {
+	ts := fakeSite(t, newFakeLibrary().mount)
+	for _, w := range []int64{1440, 390} {
+		ctx := browser(t, ts.URL, w, 900, w < 960)
+		got := js[map[string]any](t, ctx, pageHelpers+`
+	const c = document.createElement("canvas"); c.width = c.height = 8; c.getContext("2d").fillRect(0, 0, 8, 8);
+	const png = await new Promise((ok) => c.toBlob(ok, "image/png")), dt = new DataTransfer();
+	for (let i = 0; i < 71; i++) dt.items.add(new File([png], "p" + i + ".png", { type: "image/png" }));
+	const inp = document.querySelector("#file"); inp.files = dt.files; inp.dispatchEvent(new Event("change", { bubbles: true }));
+	await until(() => document.querySelectorAll("#files .thumb").length >= 70, 8000);
+	await wait(500);
+	const tall = [...document.querySelectorAll("#files .gt, #files .ftiles")].map((e) => e.clientHeight).filter(Boolean);
+	return { n: document.querySelectorAll("#files .thumb").length, toast: document.querySelector(".toast")?.textContent || "", tall: Math.max(...tall), files: document.querySelector("#files").offsetHeight,
+	  wide: document.documentElement.scrollWidth - innerWidth };`)
+		if got["n"] != float64(70) || !strings.Contains(fmt.Sprint(got["toast"]), "70") || got["tall"].(float64) > 264 || got["files"].(float64) > 700 || got["wide"].(float64) > 0 {
+			t.Errorf("at %d with 71 photos: %v", w, got)
+		}
+		noErrors(t, ctx)
+	}
 }

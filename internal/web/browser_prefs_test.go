@@ -399,7 +399,12 @@ const prefsHelpers = `
 const sheet = () => document.querySelector("#prefs");
 const rowOf = (p) => document.querySelector('#prefsBody [data-p="' + p + '"]');
 const rowText = (p) => { const r = rowOf(p); return r ? { sub: r.querySelector(".l > span").textContent,
-  btns: [...r.querySelectorAll(":scope > button")].map((b) => b.textContent.trim()), bad: r.classList.contains("bad") } : null; };
+  btns: [...r.querySelectorAll(".sacts > button")].map((b) => b.textContent.trim()), bad: r.classList.contains("bad") } : null; };
+// The figures of a key: what went through it in 30 days and in all.
+const figs = (p) => [...rowOf(p).querySelectorAll(".figs > span")].map((x) => x.querySelector("small").textContent + " " + x.querySelector("b").textContent).join(", ");
+// A list of the settings by its label, and a choice in it as the keyboard makes one.
+const list = (label) => sheet().querySelector('select[aria-label="' + label + '"]');
+const choose = (label, v) => { const s = list(label); s.value = v; s.dispatchEvent(new Event("change")); };
 const form = (p) => document.querySelector('#prefsBody [data-k="pk-' + p + '"]');
 const note = (k) => document.querySelector('#prefsBody [data-k="' + k + '"]')?.textContent || "";
 const btn = (root, label) => [...(root || document).querySelectorAll("button")].find((b) => b.textContent.trim() === label);
@@ -410,7 +415,7 @@ async function typeKey(p, v) {
   await wait(50);
 }
 const defRow = (k) => { const r = document.querySelector('#prefsBody [data-k="p-def-' + k + '"]'); return r ? { title: r.querySelector(".l b").textContent, sub: r.querySelector(".l > span").textContent,
-  btns: [...r.querySelectorAll(":scope > button")].map((b) => b.textContent.trim()) } : null; };
+  btns: [...r.querySelectorAll(".sacts > button")].map((b) => b.textContent.trim()) } : null; };
 const kerr = (p) => form(p)?.querySelector(".kerr")?.textContent || "";
 const toastText = () => document.querySelector(".toast")?.textContent || "";
 async function yes() { const b = await until(() => !document.querySelector("#ask").hidden && document.querySelector("#ask .yes")); const q = document.querySelector("#ask h2").textContent; b.click(); await wait(100); return q; }
@@ -434,7 +439,7 @@ func TestBrowserPrefs(t *testing.T) {
 	document.querySelector("#meBtn").click();
 	await until(() => !sheet().hidden && rowOf("gemini"));
 	await wait(500);
-	return { or: rowText("openrouter"), oa: rowText("openai"), ge: rowText("gemini"), xa: rowText("xai"), al: rowText("alibaba"), el: rowText("elevenlabs"), fa: rowText("fal"), groups: [...document.querySelectorAll("#prefs .group")].map((g) => g.textContent),
+	return { or: rowText("openrouter"), oa: rowText("openai"), ge: rowText("gemini"), xa: rowText("xai"), al: rowText("alibaba"), el: rowText("elevenlabs"), fa: rowText("fal"), groups: [...document.querySelectorAll("#prefs .group h4")].map((g) => g.textContent),
 	  out: !!btn(sheet(), "Sign out"), who: note("p-out"), store: note("p-store") };`)
 	// Each says what the key needs to make anything, which the check on save
 	// cannot see: credits, or a project with billing.
@@ -445,7 +450,7 @@ func TestBrowserPrefs(t *testing.T) {
 		fmt.Sprint(s["al"]) != "map[bad:false btns:[Key] sub:Token Plan subscription (uses plan credits)]" ||
 		fmt.Sprint(s["el"]) != "map[bad:false btns:[Key] sub:Voices on any plan; images and videos on Pro or above]" ||
 		!i18n.Has("web.key.fal_sub") || fmt.Sprint(s["fa"]) != "map[bad:false btns:[Key] sub:"+i18n.T("en", "web.key.fal_sub")+"]" ||
-		fmt.Sprint(s["groups"]) != "[Model keys Default models Telegram Currency Language Devices and agents Account]" ||
+		fmt.Sprint(s["groups"]) != "[Model keys Default models General Devices and agents Account]" ||
 		s["out"] != true || s["who"] != "AAdaA sign-in lasts 30 days after your last visitSign out everywhere" ||
 		s["store"] != "Files stored: 1230 MB · images, videos and uploads" {
 		t.Errorf("settings: %v", s)
@@ -584,14 +589,13 @@ func TestBrowserPrefs(t *testing.T) {
 	// The currency goes to the server, and the prices follow; Auto, which
 	// names what it gives, goes back to the currency of the country.
 	s = prefs(t, ctx, `
-	const on = () => sheet().querySelector('[data-seg="cur"] [aria-checked="true"]').dataset.v;
-	const first = on();
-	sheet().querySelector('[data-seg="cur"] [data-v="EUR"]').click();
+	const on = () => list("Currency").value, first = on();
+	choose("Currency", "EUR");
 	await until(() => on() === "EUR");
 	await wait(300);
-	const names = [...sheet().querySelectorAll('[data-seg="cur"] small')].map((x) => x.textContent);
-	sheet().querySelector('[data-seg="cur"] [data-v="auto"]').click();
-	await until(() => on() === "auto");
+	const names = [...list("Currency").options].map((x) => x.textContent);
+	choose("Currency", "");
+	await until(() => on() === "");
 	await wait(300);
 	return { first, names, back: on() };`)
 	f.with(func() {
@@ -599,7 +603,7 @@ func TestBrowserPrefs(t *testing.T) {
 			t.Errorf("currency sent: %v", f.patches)
 		}
 	})
-	if s["first"] != "auto" || s["back"] != "auto" || !strings.Contains(fmt.Sprint(s["names"]), "Euro") || !strings.HasPrefix(fmt.Sprint(s["names"]), "[UAH ") {
+	if s["first"] != "" || s["back"] != "" || !strings.Contains(fmt.Sprint(s["names"]), "Euro") || !strings.HasPrefix(fmt.Sprint(s["names"]), "[Auto · UAH ") {
 		t.Errorf("currency: %v", s)
 	}
 
@@ -831,7 +835,7 @@ func TestBrowserSignOutEverywhere(t *testing.T) {
 	s := prefs(t, ctx, `
 	document.querySelector("#meBtn").click();
 	await until(() => !sheet().hidden);
-	const row = [...document.querySelectorAll('#prefsBody [data-k="p-out"] > button')].map((b) => b.textContent.trim());
+	const row = [...document.querySelectorAll('#prefsBody [data-k="p-out"] .sacts > button')].map((b) => b.textContent.trim());
 	btn(sheet(), "Sign out everywhere").click();
 	const q = await yes();
 	await until(() => toastText());
@@ -955,7 +959,7 @@ func TestBrowserPrefsLanguage(t *testing.T) {
 	document.querySelector("#prompt").value = "a fox"; document.querySelector("#prompt").dispatchEvent(new Event("input"));
 	document.querySelector("#meBtn").click();
 	await until(() => !sheet().hidden);
-	const sel = sheet().querySelector("select.pick");
+	const sel = sheet().querySelector('[data-k="p-lang"] select');
 	`+leave+`
 	sel.value = "ru"; sel.dispatchEvent(new Event("change"));
 	return {};`)
@@ -963,8 +967,8 @@ func TestBrowserPrefsLanguage(t *testing.T) {
 	s := prefs(t, ctx, `
 	await until(() => !sheet().hidden);
 	await wait(300);
-	return { lang: document.documentElement.lang, title: sheet().querySelector("h3").textContent, sel: sheet().querySelector("select.pick").value,
-	  prompt: document.querySelector("#prompt").value, opts: sheet().querySelector("select.pick").options.length, kept: localStorage.getItem("framy.language") };`)
+	return { lang: document.documentElement.lang, title: sheet().querySelector("h3").textContent, sel: sheet().querySelector('[data-k="p-lang"] select').value,
+	  prompt: document.querySelector("#prompt").value, opts: sheet().querySelector('[data-k="p-lang"] select').options.length, kept: localStorage.getItem("framy.language") };`)
 	f.with(func() {
 		if len(f.patches) != 1 || f.patches[0]["language"] != "ru" {
 			t.Errorf("language sent: %v", f.patches)
@@ -975,14 +979,14 @@ func TestBrowserPrefsLanguage(t *testing.T) {
 	}
 	// Automatic again: the language core resolves, and the list says Automatic.
 	prefs(t, ctx, `
-	const sel = sheet().querySelector("select.pick");
+	const sel = sheet().querySelector('[data-k="p-lang"] select');
 	`+leave+`
 	sel.value = ""; sel.dispatchEvent(new Event("change"));
 	return {};`)
 	reloaded(t, ctx)
 	s = prefs(t, ctx, `
 	await until(() => !sheet().hidden);
-	return { lang: document.documentElement.lang, sel: sheet().querySelector("select.pick").value, shown: sheet().querySelector("select.pick").selectedOptions[0].textContent,
+	return { lang: document.documentElement.lang, sel: sheet().querySelector('[data-k="p-lang"] select').value, shown: sheet().querySelector('[data-k="p-lang"] select').selectedOptions[0].textContent,
 	  kept: localStorage.getItem("framy.language") };`)
 	if s["lang"] != "en" || s["sel"] != "" || s["shown"] != "Automatic" || s["kept"] != "en" {
 		t.Errorf("automatic: %v", s)
@@ -1034,9 +1038,9 @@ func TestBrowserPrefsDefaults(t *testing.T) {
 	await until(() => !sheet().hidden && defRow("image"));
 	await wait(500);
 	const tog = sheet().querySelector('[data-k="p-tg"] .tog');
-	return { oa: rowText("openai").sub, ge: rowText("gemini").sub, image: defRow("image"), video: defRow("video"), composer: name(),
-	  tg: note("p-tg"), on: tog.getAttribute("aria-checked"), lang: sheet().querySelector("select.pick").value };`)
-	if s["oa"] != "Key …ab12 · worksThrough framy: $0.42 in all, $0.10 in 30 days" || s["ge"] != "Key …cd34 · accepted" ||
+	return { oa: rowText("openai").sub, figs: figs("openai"), ge: rowText("gemini").sub, image: defRow("image"), video: defRow("video"), composer: name(),
+	  tg: note("p-tg"), on: tog.getAttribute("aria-checked"), lang: sheet().querySelector('[data-k="p-lang"] select').value };`)
+	if s["oa"] != "Key …ab12 · works" || s["figs"] != "30 days $0.10, In all $0.42" || s["ge"] != "Key …cd34 · accepted" ||
 		fmt.Sprint(s["image"]) != "map[btns:[Change] sub:MAI-Image 2.7 Flash, framy’s choice title:Images]" ||
 		fmt.Sprint(s["video"]) != "map[btns:[Change] sub:FLUX Video 3.1, framy’s choice title:Videos]" || s["composer"] != "MAI-Image 2.7 Flash" ||
 		s["tg"] != "Send results to the chatWhat you make on the site also comes to your chat with framy" || s["on"] != "true" || s["lang"] != "" {
@@ -1162,14 +1166,8 @@ func TestBrowserPrefsPhone(t *testing.T) {
 	const body = document.querySelector("#prefsBody"), w = body.getBoundingClientRect();
 	const out = [...body.querySelectorAll("button, input, select, .l, .kerr")].filter(vis).filter((el) => { const r = el.getBoundingClientRect(); return r.left < w.left - 0.5 || r.right > w.right + 0.5; })
 	  .map((el) => el.textContent.trim().slice(0, 30) || el.tagName);
-	// A row's buttons that go under its text start where the text does, the one
-	// that did not fit beside the one before as well: Sign out everywhere.
-	const under = [...body.querySelectorAll(".srow.btns")].filter(vis).flatMap((row) => {
-	  const l = row.querySelector(".l").getBoundingClientRect().left;
-	  return [...row.querySelectorAll(":scope > button, :scope > select")].filter(vis).filter((b) => b.getBoundingClientRect().left < l - 0.5).map((b) => b.textContent.trim().slice(0, 30));
-	});
-	return { out, under, scroll: body.scrollWidth - body.clientWidth, page: document.documentElement.scrollWidth - innerWidth };`)
-		if len(s["out"].([]any)) > 0 || len(s["under"].([]any)) > 0 || s["scroll"].(float64) > 0 || s["page"].(float64) > 0 {
+	return { out, scroll: body.scrollWidth - body.clientWidth, page: document.documentElement.scrollWidth - innerWidth };`)
+		if len(s["out"].([]any)) > 0 || s["scroll"].(float64) > 0 || s["page"].(float64) > 0 {
 			t.Errorf("%dx%d: %v", size[0], size[1], s)
 		}
 		noErrors(t, ctx)
@@ -1208,12 +1206,11 @@ func TestBrowserPrefsPhone(t *testing.T) {
 	noErrors(t, ctx)
 }
 
-// TestBrowserPrefsRows checks where the buttons of the settings stand. On a
-// phone they go under the text in every row, at its edge, so the text has
-// the width and the buttons one place; the switch of the DM stays at the end
-// of its line. On a computer they stand at the end of the text's line, but
-// for a key with a problem, whose warning needs the width. Deleting the
-// account is framed and has the bin, unlike any other button.
+// TestBrowserPrefsRows checks where the buttons of the settings stand. Each is
+// a cell of its row: at the end of its line and as tall as it, and under the
+// line for a key that is connected, where the buttons share the width. Every
+// one takes a finger on a phone. Deleting the account is framed and has the
+// bin, unlike any other button.
 func TestBrowserPrefsRows(t *testing.T) {
 	f := &fakePrefs{}
 	ts := fakeSite(t, func(srv *Server) {
@@ -1230,20 +1227,21 @@ func TestBrowserPrefsRows(t *testing.T) {
 		document.querySelector("#meBtn").click();
 		for (let i = 0; i < 40 && !document.querySelector("#prefsBody .srow"); i++) await wait(100);
 		await wait(900);
-		const bad = [], phone = `+fmt.Sprint(c.phone)+`;
+		const bad = [], phone = `+fmt.Sprint(c.phone)+`, rect = (e) => e.getBoundingClientRect();
 		for (const r of document.querySelectorAll("#prefsBody .srow")) {
-		  const l = r.querySelector(".l").getBoundingClientRect(), row = r.getBoundingClientRect(), name = r.querySelector(".l b").textContent;
-		  for (const b of r.querySelectorAll(":scope > button, :scope > select")) {
-		    const br = b.getBoundingClientRect(), under = br.top >= l.bottom - 1;
-		    if (b.matches(".tog")) { if (under || br.right < row.right - 12) bad.push(name + ": the switch is not at the end of its line"); continue; }
-		    if (phone && !under) bad.push(name + ": " + b.textContent + " beside the text");
-		    if (!phone && under !== r.matches(".bad")) bad.push(name + ": " + b.textContent + (under ? " under the text" : " beside a warning"));
+		  const info = rect(r.querySelector(".sinfo")), row = rect(r), name = r.querySelector(".l b").textContent, cells = [...(r.querySelector(".sacts")?.children || [])].filter(vis);
+		  if (!cells.length) continue;
+		  const under = r.matches(".on") || (!phone && !!r.closest(".kadds"));
+		  for (const b of cells) {
+		    const br = rect(b), what = name + ": " + (b.textContent.trim() || b.className);
+		    if (under ? br.top < info.bottom - 1 : Math.abs(br.top - row.top) > 1 || Math.abs(br.bottom - row.bottom) > 1) bad.push(what + (under ? " is not under its line" : " is not as tall as its line"));
+		    if (phone && br.height < 44) bad.push(what + " is " + br.height + " px tall");
 		  }
-		  const first = r.querySelector(":scope > button:not(.tog), :scope > select");
-		  if (first && phone && Math.abs(first.getBoundingClientRect().left - l.left) > 1) bad.push(name + ": the buttons are not at the text's edge");
+		  if (Math.abs(rect(cells.at(-1)).right - row.right) > 1) bad.push(name + ": the last button is not at the row's end");
+		  if (under && Math.abs(rect(cells[0]).left - row.left) > 1) bad.push(name + ": the first button is not at the row's start");
 		}
-		const del = document.querySelector("#prefsBody .srow > button.danger"), cs = del && getComputedStyle(del);
-		const plain = [...document.querySelectorAll("#prefsBody .srow > button:not(.danger, .primary, .tog)")].map((b) => getComputedStyle(b));
+		const del = document.querySelector("#prefsBody .sacts > button.danger"), cs = del && getComputedStyle(del);
+		const plain = [...document.querySelectorAll("#prefsBody .sacts > button:not(.danger, .primary, .tog)")].map((b) => getComputedStyle(b));
 		if (!del || cs.borderTopWidth !== "2px" || cs.backgroundColor !== "rgba(0, 0, 0, 0)" || !del.querySelector(".ic.trash") ||
 		  plain.some((p) => p.borderTopWidth === cs.borderTopWidth || p.backgroundColor === cs.backgroundColor)) bad.push("the delete button looks like the others");
 		return bad;`)

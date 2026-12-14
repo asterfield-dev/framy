@@ -3,7 +3,7 @@
 // the player of a voice framy made. A sample plays from framy's own address,
 // which sends the browser on to the file in R2; one plays at a time.
 import { $, h, ic, keepFocus, isPhone } from "./dom.js";
-import { anim, rise, motion, opt, placeSegs, DUR, LOOP, EASE } from "./motion.js";
+import { anim, rise, motion, opt, placeSegs, DUR, WAVE, EASE, SPRING } from "./motion.js";
 import { t, lang as pageLang, fmtNum, fmtRegion, byName } from "./i18n.js";
 import { api } from "./api.js";
 import { openSheet, closeSheets } from "./ui.js";
@@ -39,6 +39,16 @@ export const nameOf = (m, id) => {
   return voiceName(m, id, smp?.known.get(k)?.name || smp?.by.get(k)?.name || "");
 };
 
+// The name as an element that corrects itself: a library's voice (Fish) is an id until its list is read. An id no
+// list names shows as its beginning.
+export function voiceEl(m, id) {
+  const el = h("span", { class: "vname", dir: "auto" }), short = (x) => (/^[0-9a-f]{24,}$/i.test(x) ? x.slice(0, 8) + "…" : x);
+  const paint = () => { const read = needSamples(m?.id, paint), name = m ? nameOf(m, id) : String(id); el.textContent = read ? short(name) : /^[0-9a-f]{24,}$/i.test(name) ? "…" : name; };
+  paint();
+  if (el.textContent === "…" && !reading.has(m?.id)) el.textContent = short(String(id));
+  return el;
+}
+
 /* The voices of an offer, in order: the setting's own values, or, where the
    voice is free text (Fish), the voices framy has samples of. Each with what
    its maker says it is like: language, gender, age, tones and uses. */
@@ -70,7 +80,7 @@ function stopSample() {
   audio.pause();
   const b = playing;
   playing = null;
-  if (b) paintPlay(b, false);
+  if (b) { paintPlay(b, false); if (b._bar) b._bar.style.transform = "scaleX(0)"; }
 }
 function paintPlay(b, on) {
   const label = t(on ? "voice.stop" : "voice.play", { name: b._name });
@@ -94,7 +104,7 @@ function toggleSample(b, s) {
     audio = new Audio();
     audio.preload = "none";
     audio.addEventListener("ended", stopSample);
-    audio.addEventListener("error", () => { const p = playing; stopSample(); if (p) { p.disabled = true; p.title = t("voice.no_sample"); } });
+    audio.addEventListener("error", () => { const p = playing; stopSample(); if (p) { p.disabled = true; p.title = p._lost || t("voice.no_sample"); } });
   }
   audio.src = s.url;
   playing = b;
@@ -119,6 +129,19 @@ function sampleBtn(m, v) {
   return b;
 }
 export const stopSamples = stopSample;
+// Plays a voice framy made right in a list, with the samples' one element: url gives its link at the press, since
+// links run out, and bar is drawn as far as it has played.
+export function resultBtn(name, url, bar) {
+  const b = h("button", { type: "button", class: "vplay", onclick: async (e) => {
+    e.stopPropagation(); e.preventDefault();
+    if (playing === b) { stopSample(); return; }
+    const u = await url();
+    if (u && b.isConnected) toggleSample(b, { url: u });
+  } });
+  b._name = name; b._bar = bar; b._lost = t("lib.gone");
+  paintPlay(b, false);
+  return b;
+}
 
 /* The sheet of voices: a search by name or by what a voice is like, filters
    where the makers say enough of their voices, and a row a voice. A press on a
@@ -323,11 +346,16 @@ function choose(id) {
   finish();
 }
 
-// Still bars of a voice's own height, the same for the same run each time.
+// Still bars, the same for the same run each time, in swells as speech goes: a drawing of a voice, not its measure.
 export function waveBars(seed, n) {
-  let k = 0;
-  for (const c of String(seed ?? "")) k = (k * 31 + c.codePointAt(0)) % 9973;
-  return Array.from({ length: n }, (_, i) => { const b = h("i"); b.style.setProperty("--k", (0.3 + 0.7 * Math.abs(Math.sin(i * 1.7 + k))).toFixed(3)); return b; });
+  let k = 7;
+  for (const c of String(seed ?? "")) k = (k * 31 + c.codePointAt(0)) % 2147483647;
+  const rnd = () => (k = (k * 48271) % 2147483647) / 2147483647, w = 4 + rnd() * 3, at = rnd() * 6;
+  return Array.from({ length: n }, (_, i) => {
+    const b = h("i"), swell = 0.35 + 0.65 * Math.abs(Math.sin(at + i / w));
+    b.style.setProperty("--k", (0.14 + 0.86 * swell * (0.35 + 0.65 * rnd())).toFixed(3));
+    return b;
+  });
 }
 
 /* A voice being made: the bars of a player with a wave running along them,
@@ -336,24 +364,31 @@ export function waveBars(seed, n) {
    reduced motion the bars stand still. */
 export function voiceWait(seed, n = 28) {
   const bars = h("span", { class: "vwave going", "aria-hidden": "true" }, waveBars(seed, n));
-  if (motion()) [...bars.children].forEach((b, i) => b.animate([{ transform: "scaleY(.3)" }, { transform: "scaleY(1)" }, { transform: "scaleY(.3)" }],
-    { duration: LOOP, easing: EASE, iterations: Infinity, delay: -LOOP * (n - i) / n }));
+  if (motion()) [...bars.children].forEach((b, i) => b.animate([{ transform: "scaleY(.12)" }, { transform: "scaleY(1)" }, { transform: "scaleY(.12)" }],
+    { duration: WAVE, easing: EASE, iterations: Infinity, delay: -WAVE * (n - i) / n }));
   return bars;
 }
+// The track of a voice is one line in every state (owner, 14 December 2026): a cell at the start, the bars, and what
+// is said at the end. Before the run the bars are flat, while it is made a wave runs along them, and then they are
+// the player's, so nothing on the stage moves from its place.
+export const TRACK = 72;
+export const voiceFlat = () => h("span", { class: "vwave flat", "aria-hidden": "true" }, Array.from({ length: TRACK }, () => h("i")));
+export const voiceTrack = (bars, said, icon = "speech") => [h("span", { class: "vcell", "aria-hidden": "true" }, ic(icon)), bars, said];
 
-/* The player of a voice framy made: play, a bar to seek on and the time, in
-   the look of the video's. With reduced motion nothing moves but the bar. */
+/* The player of a voice framy made (owner, 14 December 2026): one line, Play, the bars to seek on, which turn
+   white as far as it has played, and the time. With reduced motion nothing moves but that. */
 export function voicePlayer(res, o = {}) {
   const a = h("audio", { src: res.url, preload: o.preload || "metadata" });
   const pp = h("button", { type: "button", class: "ib pp", onclick: (e) => { e.stopPropagation(); if (a.paused) { stopSample(); a.play().catch(() => {}); } else a.pause(); } });
-  const fill = h("i"), track = h("div", { class: "ptrack", role: "slider", tabindex: "0", "aria-label": t("player.seek"), "aria-valuemin": "0" }, h("span", { class: "pseg" }, fill));
+  const bars = h("span", { class: "vwave", "aria-hidden": "true" }, waveBars(res.id ?? res.url, TRACK));
+  const track = h("div", { class: "ptrack", role: "slider", tabindex: "0", "aria-label": t("player.seek"), "aria-valuemin": "0" }, bars);
   const time = h("span", { class: "ptime" });
-  const bars = h("div", { class: "vwave", "aria-hidden": "true" }, waveBars(res.id ?? res.url, 28));
-  const el = h("div", { class: "vplayer" + (o.small ? " small" : "") }, bars, h("div", { class: "pbar", dir: "ltr" }, pp, track, time), a);
-  let dur = +res.seconds || 0, shown = -1, raf = 0, scrub = null;
+  const el = h("div", { class: "vplayer" + (o.small ? " small" : ""), dir: "ltr" }, pp, track, h("span", { class: "pside" }, time, o.name ? h("small", { dir: "auto" }, o.name) : null), a);
+  let dur = +res.seconds || 0, shown = -1, lit = 0, raf = 0, scrub = null;
   const paint = () => {
-    const now = scrub ?? a.currentTime ?? 0, k = dur > 0 ? Math.min(1, now / dur) : 0;
-    fill.style.transform = `scaleX(${k})`;
+    const now = scrub ?? a.currentTime ?? 0, n = bars.children.length, to = dur > 0 ? Math.round(Math.min(1, now / dur) * n) : 0;
+    for (; lit < to; lit++) bars.children[lit].classList.add("on");
+    for (; lit > to; lit--) bars.children[lit - 1].classList.remove("on");
     const sec = Math.floor(now);
     if (sec !== shown) {
       shown = sec;
@@ -367,8 +402,6 @@ export function voicePlayer(res, o = {}) {
     const on = !a.paused, label = t(on ? "player.pause" : "player.play");
     pp.replaceChildren(ic(on ? "pause" : "play")); pp.setAttribute("aria-label", label); pp.title = label;
     el.classList.toggle("on", on);
-    if (on && motion()) for (const b of bars.children) b.animate([{ transform: "scaleY(1)" }, { transform: "scaleY(.35)" }, { transform: "scaleY(1)" }], { duration: LOOP, iterations: Infinity, delay: -Math.random() * LOOP });
-    else for (const b of bars.children) for (const x of b.getAnimations()) x.cancel();
   };
   const loop = () => { raf = 0; if (!el.isConnected) return; paint(); if (!a.paused) raf = requestAnimationFrame(loop); };
   a.addEventListener("loadedmetadata", () => { if (Number.isFinite(a.duration) && a.duration > 0) { dur = a.duration; shown = -1; paint(); o.onDuration?.(dur); } });
@@ -376,7 +409,7 @@ export function voicePlayer(res, o = {}) {
   a.addEventListener("pause", () => { setPP(); paint(); });
   a.addEventListener("ended", () => { setPP(); paint(); });
   a.addEventListener("seeked", paint);
-  const at = (x) => { const r = track.getBoundingClientRect(); return Math.min(1, Math.max(0, (x - r.left) / (r.width || 1))) * dur; };
+  const at = (x) => { const r = bars.getBoundingClientRect(); return Math.min(1, Math.max(0, (x - r.left) / (r.width || 1))) * dur; };
   track.addEventListener("pointerdown", (e) => { if (!dur || e.button > 0) return; e.preventDefault(); e.stopPropagation(); try { track.setPointerCapture(e.pointerId); } catch {} scrub = at(e.clientX); paint(); });
   track.addEventListener("pointermove", (e) => { if (scrub == null) return; scrub = at(e.clientX); paint(); });
   const drop = () => { if (scrub == null) return; a.currentTime = scrub; scrub = null; paint(); };
@@ -396,6 +429,11 @@ export function voicePlayer(res, o = {}) {
     e.preventDefault(); e.stopPropagation(); pp.click();
   });
   setPP(); paint();
-  if (motion()) anim(bars, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.m });
+  // The sound opens from its start: each bar grows out of the line a beat after the one before.
+  if (motion()) {
+    [...bars.children].forEach((b, i, all) => anim(b, [{ transform: "scaleY(.08)" }, { transform: "none" }], { duration: DUR.m, delay: DUR.l * i / all.length, fill: "backwards" }));
+    anim(pp.firstChild, [{ opacity: 0, transform: "scale(.6)" }, { opacity: 1, transform: "none" }], { duration: DUR.m, easing: SPRING });
+    anim(time, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.m, delay: DUR.s, fill: "backwards" });
+  }
   return el;
 }

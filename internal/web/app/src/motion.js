@@ -13,6 +13,8 @@ export const motion = () => !reduced.matches;
 export const DUR = { xs: 150, s: 240, m: 340, l: 440 };
 // A motion that repeats (the spinner) has a period, which is not a step of the rhythm.
 export const LOOP = 900;
+// Once along the bars of a voice being made: slower, as it crosses the whole line.
+export const WAVE = 2 * LOOP;
 export const EASE = "cubic-bezier(.2,.8,.2,1)"; // coming in and moving: fast, then settling
 export const OUT = "cubic-bezier(.45,0,.9,.5)"; // leaving: slow, then gone
 export const SPRING = "cubic-bezier(.34,1.42,.55,1)"; // a thing with weight: a little past, then back
@@ -193,14 +195,25 @@ export function snap(root, o = {}) {
       seen.add(k);
       if (!p || !p.r.width || !p.r.height) { news.push(el); continue; }
       const up = el.parentElement?.closest("[data-k]"), pm = up && root.contains(up) ? moved.get(up) : null;
-      moved.set(el, { dx: p.r.left - b.left, dy: p.r.top - b.top });
+      const scales = typeof o.box === "function" ? o.box(el) : o.box;
+      // A wrapper whose width changed and which does not scale does not go sideways: moved at its new width
+      // (a phone's strip, as wide as the window), it stuck out of the page and widened it. What is in it goes by itself.
+      const still = typeof o.box === "function" && !scales && Math.abs(p.r.width - b.width) > 1;
+      moved.set(el, { dx: still ? (pm || rm).dx : p.r.left - b.left, dy: p.r.top - b.top });
       if (el.dataset.km === "stay") continue;
-      const resized = o.box && b.width && b.height && (Math.abs(p.r.width - b.width) > 1 || Math.abs(p.r.height - b.height) > 1);
-      const dx = p.r.left - b.left - (pm || rm).dx, dy = p.r.top - b.top - (pm || rm).dy;
+      const resized = scales && b.width && b.height && (Math.abs(p.r.width - b.width) > 1 || Math.abs(p.r.height - b.height) > 1);
+      const dx = still ? 0 : p.r.left - b.left - (pm || rm).dx, dy = p.r.top - b.top - (pm || rm).dy;
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && !resized) continue;
+      const sx = p.r.width / b.width, sy = p.r.height / b.height;
       const from = resized
-        ? { transformOrigin: "0 0", transform: `translate(${dx}px, ${dy}px) scale(${p.r.width / b.width}, ${p.r.height / b.height})` }
+        ? { transformOrigin: "0 0", transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` }
         : { transform: `translate(${dx}px, ${dy}px)` };
+      // What a box says keeps its own shape while the box around it changes (o.keep): the scale is undone step by step.
+      for (const c of resized && o.keep ? el.querySelectorAll(o.keep) : []) {
+        const ease = curve(o.ease || EASE), N = 20, kf = [];
+        for (let i = 0; i <= N; i++) { const e = ease(i / N); kf.push({ transform: `scale(${1 / (sx + (1 - sx) * e)}, ${1 / (sy + (1 - sy) * e)})` }); }
+        c.animate(kf, { duration: o.dur || DUR.m, easing: "linear", delay: wait, fill: "backwards" });
+      }
       el.animate([from, { transformOrigin: "0 0", transform: "none" }], { duration: o.dur || DUR.m, easing: o.ease || EASE, delay: wait, fill: "backwards" });
     }
     news.forEach((el, i) => o.enter?.(el, i, wait));

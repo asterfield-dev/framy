@@ -130,12 +130,14 @@ func DefaultLimits() Limits {
 		ClassDeviceStart: {IP: perMinute(6, 3)},
 		ClassDevicePoll:  {Key: every(DevicePollEvery, 2)},
 		ClassDevice:      {IP: perMinute(20, 10), Person: perMinute(10, 5)},
-		ClassUpload:      {IP: perMinute(40, 40), Person: perMinute(20, 20)},
-		ClassJob:         {IP: perMinute(20, 20), Person: perMinute(10, 10)},
-		ClassHook:        {IP: perSecond(20, 100)},
-		ClassHealth:      {IP: perSecond(1, 10)},
-		ClassCLI:         {IP: perMinute(30, 20)},
-		ClassSample:      {IP: perMinute(120, 60)},
+		// A run takes up to 70 files (internal/api, maxInputs), each a request
+		// or two of this class, and they go up at one press.
+		ClassUpload: {IP: perMinute(80, 110), Person: perMinute(40, 100)},
+		ClassJob:    {IP: perMinute(20, 20), Person: perMinute(10, 10)},
+		ClassHook:   {IP: perSecond(20, 100)},
+		ClassHealth: {IP: perSecond(1, 10)},
+		ClassCLI:    {IP: perMinute(30, 20)},
+		ClassSample: {IP: perMinute(120, 60)},
 	}
 }
 

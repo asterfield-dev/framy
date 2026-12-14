@@ -12,7 +12,9 @@ import { looksLikeClip, clipTypeOk, readClip, MAX_CLIP, openCut, looksLikeSound,
 import { motion } from "./motion.js";
 
 let seq = 1;
-const MAX_FILES = 16;
+// As many as the model that takes the most does (HappyWan: 50 photos, 10 clips and 10 sounds), and as many as
+// framy takes in a run (internal/api, maxInputs). What the model chosen takes is said on each file (state.js, route).
+const MAX_FILES = 70;
 // A side longer than this is drawn smaller before it goes up (docs/design.md, Attachments).
 const MAX_SIDE = 2048;
 
@@ -139,7 +141,7 @@ async function addNow(list, slot) {
   const frame = slot === "start" || slot === "end";
   if (frame) list = list.filter(looksLikePhoto).slice(0, 1);
   const roomNow = () => MAX_FILES - S.files.length + (frame ? inSlot(slot).length : 0), room = roomNow();
-  if (list.length > room) toast(t("files.too_many", { n: MAX_FILES }));
+  if (list.length > room) toast(t("why.max_files", { n: MAX_FILES }));
   const got = [];
   for (const file of list.slice(0, Math.max(0, room))) {
     // A voice takes a sound alone (the voice to clone, or what a tool works on), and a clip where the model dubs one: a photo dropped there is refused.
@@ -168,7 +170,7 @@ async function addNow(list, slot) {
   }
   // A run brought back from the library may have filled the composer while these were read.
   const over = got.splice(Math.max(0, roomNow()));
-  if (over.length) { toast(t("files.too_many", { n: MAX_FILES })); for (const f of over) if (f.url?.startsWith("blob:")) URL.revokeObjectURL(f.url); }
+  if (over.length) { toast(t("why.max_files", { n: MAX_FILES })); for (const f of over) if (f.url?.startsWith("blob:")) URL.revokeObjectURL(f.url); }
   if (!got.length) return;
   const clip0 = got.find((f) => f.kind === "video"), snd0 = got.some((f) => f.kind === "audio"), kind0 = S.kind;
   // Files put to a voice are its own: the voice to clone or what a tool works on, and nothing of the other kinds.

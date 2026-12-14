@@ -730,3 +730,49 @@ func TestBrowserVoicePicker(t *testing.T) {
 		})
 	}
 }
+
+// TestBrowserLibraryVoiceLines checks the voices of the library: lines a
+// person plays where they stand, one at a time, and a press of several that
+// is one line with its count. A sound is never asked for as a picture, in the
+// list, in the viewer or under it, which once left broken tiles.
+func TestBrowserLibraryVoiceLines(t *testing.T) {
+	for _, w := range []int64{1440, 390} {
+		f, ts := voiceSite(t)
+		// Runs 60 and 59 are one press: two voices in one job, one in the other.
+		for i, id := range []int64{60, 59} {
+			_, j := f.find(id)
+			j["kind"], j["offer"], j["model"], j["status"] = "speech", "gemini:gemini-3.8-flash-tts", voiceModel, "done"
+			j["prompt"], j["batch"] = "One text, three voices.", "v1"
+			j["settings"], j["frames"], j["results"] = map[string]any{"voice": "Kore"}, []int{0, 2}, []any{voiceResult(1), voiceResult(2)}
+			if i == 1 {
+				j["settings"], j["frames"], j["results"] = map[string]any{"voice": "Puck"}, []int{1}, []any{voiceResult(3)}
+			}
+			delete(j, "error")
+		}
+		ctx := browserInit(t, ts.URL+"/library", w, 900, w < 960, quietPlay)
+		got := js[map[string]any](t, ctx, voiceHelpers+`
+	await settled();
+	const lines = () => [...document.querySelectorAll("#library .li.line")], of = (text) => lines().find((e) => e.textContent.includes(text));
+	const asked = () => performance.getEntriesByType("resource").filter((r) => r.name.includes("voice.wav") && r.initiatorType === "img").length + document.querySelectorAll("img[src*='voice.wav']").length;
+	for (let i = 0; i < 20 && !of("One text"); i++) { document.querySelector("#library").lastElementChild.scrollIntoView(); scrollTo(0, 1e6); await wait(300); }
+	const press = of("One text"), one = of("run 58"), r = { tall: lines().map((e) => Math.round(e.getBoundingClientRect().height)).filter((x) => x > 62) };
+	r.press = press.textContent; r.n = lines().filter((e) => e.textContent.includes("One text")).length;
+	const play = (e) => e.querySelector(".cover button");
+	play(one).click(); await wait(200);
+	r.first = [play(one).getAttribute("aria-pressed"), play(press).getAttribute("aria-pressed")].join();
+	play(press).click(); await wait(200);
+	r.second = [play(one).getAttribute("aria-pressed"), play(press).getAttribute("aria-pressed")].join();
+	r.stayed = location.pathname;
+	press.querySelector("a").click(); await wait(900);
+	const v = document.querySelector("#viewer");
+	r.path = location.pathname; r.picks = [...v.querySelectorAll(".vpicks button")].map((b) => b.textContent.trim()).join();
+	r.player = Math.round(v.querySelector(".vplayer").getBoundingClientRect().height); r.still = !document.querySelector("#library .cover button[aria-pressed=true]");
+	r.asked = asked(); r.wide = wide();
+	return r;`)
+		if len(got["tall"].([]any)) > 0 || got["n"] != float64(1) || !strings.Contains(fmt.Sprint(got["press"]), "×3") || got["first"] != "true,false" || got["second"] != "false,true" ||
+			got["stayed"] != "/library" || got["path"] != "/r/60" || got["picks"] != "Kore,Puck,Kore" || got["player"].(float64) > 90 || got["still"] != true || got["asked"] != float64(0) || got["wide"] != true {
+			t.Errorf("at %d the voices of the library: %v", w, got)
+		}
+		noErrors(t, ctx)
+	}
+}

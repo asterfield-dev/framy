@@ -121,7 +121,7 @@ func TestStricterClassesAreByPathAndOption(t *testing.T) {
 		{"a webhook, by its path", ClassHook, req{method: "POST", target: "/hooks/or/job1"}, 100, Limits{ClassDefault: {IP: wide}}},
 		{"health, by its path", ClassHealth, req{target: "/healthz"}, 10, Limits{ClassDefault: {IP: wide}}},
 		{"job creation, by Limit", ClassJob, req{method: "POST", target: "/api/jobs"}, 20, Limits{ClassDefault: {IP: wide}}},
-		{"an upload, by Limit", ClassUpload, req{method: "POST", target: "/api/uploads"}, 40, Limits{ClassDefault: {IP: wide}}},
+		{"an upload, by Limit", ClassUpload, req{method: "POST", target: "/api/uploads"}, 110, Limits{ClassDefault: {IP: wide}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newSite(t, Config{Now: newClock().Now, Limits: tc.limits})

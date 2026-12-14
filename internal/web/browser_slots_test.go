@@ -1124,10 +1124,10 @@ func TestBrowserToolsOfAModel(t *testing.T) {
 	return out;`)
 	for k, want := range map[string]string{
 		"names":     "Nano Banana, Krea 3, Recraft, Bria Upscale Exact, RMBG 3.0, Recraft Remove Background, Recraft Vectorize Pro, Topaz Upscale Image",
-		"last":      "Photo tools6",
+		"last":      "Photo tools",
 		"topaz":     "Enlarges an image of yours up to 4 times without redrawing it",
 		"found":     "Seedream",
-		"clipTools": "Clip tools3, Aleph 2.0, Topaz Upscale Video, VEED Reframe",
+		"clipTools": "Clip tools, Aleph 2.0, Topaz Upscale Video, VEED Reframe",
 		"aleph":     "Changes a clip of yours of 2 to 30 s as you describe",
 		"off":       "Nano Banana 3 | Layered SVG, Upscale",
 		"up":        "Nano Banana 3 Upscale | Layered SVG, Upscale*",

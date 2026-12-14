@@ -333,6 +333,7 @@ input[type="range"]::-moz-range-thumb {width: 20px; height: 20px; background: va
 @media (min-width: 900px) {
   .sheet {inset-inline-start: auto; top: 0; width: 500px; border-top: 0; border-inline-start: 1px solid var(--line);}
   .sheet.wide {width: min(1020px, 100%);}
+  #viewer {width: min(1160px, 100%);}
 }
 .sheet header {display: flex; align-items: center; gap: 12px; padding: 14px max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px));}
 .sheet h3 {margin: 0; margin-inline-end: auto; font-size: 20px; font-weight: 700;}
@@ -594,8 +595,9 @@ input.search:focus-visible {outline-offset: -2px;}
 .jbox.done {background: transparent;}
 .jbox > img, .jbox > video {display: block; width: 100%; height: 100%; object-fit: contain;}
 /* The halftone of the run fills the frame (halftone.js); what the run is at stands under the figure. */
-.jbox > canvas.ht {position: absolute; inset: 0; display: block; width: 100%; height: 100%;}
-.jbox.ht .c {position: absolute; left: 0; right: 0; bottom: 0; gap: 4px; padding: 0 24px 22px;}
+/* It lies over the result while it opens it, under what the run says. */
+.jbox > canvas.ht {position: absolute; inset: 0; z-index: 1; display: block; width: 100%; height: 100%; pointer-events: none;}
+.jbox.ht .c {position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; gap: 4px; padding: 0 24px 22px;}
 /* A frame too small for its words and its figure has the words under it, on the field (stage.js, caption). */
 .preview > .c.under {display: grid; justify-items: center; gap: 4px; min-width: 0; max-width: 100%; text-align: center;}
 @media (min-width: 960px) { .preview > .c.under {justify-items: start; text-align: start;} }
@@ -736,8 +738,72 @@ input.search:focus-visible {outline-offset: -2px;}
 /* The settings: rows of the deep colour, each with its buttons at the end;
    a key goes in under its row, as one field with its check. */
 #prefsBody {position: relative; container: prefs / inline-size;}
-#prefs .group {margin: 18px 0 6px; font-size: 14px; font-weight: 600; color: var(--soft);}
-#prefs .group:first-child {margin-top: 0;}
+#prefs .ptop, #prefs .pcols {display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap);}
+#prefs .pcol {display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--gap); min-width: 0;}
+@container prefs (min-width: 800px) { #prefs .ptop, #prefs .pcols {grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); column-gap: 14px;} }
+#prefs .group {display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; min-height: 24px; margin: 16px 0 4px;}
+#prefs .group h4 {margin: 0; font-size: 17px; font-weight: 700; line-height: 1.2;}
+#prefs .gsum {display: flex; align-items: baseline; gap: 10px; font-size: 13px; color: var(--muted); text-align: end;}
+#prefs .gsum b {font: 700 24px/.9 var(--display); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap;}
+#prefs :focus-visible {outline-offset: -2px;}
+#prefs .srow {align-items: stretch; gap: var(--gap); min-height: 56px; padding: 0; background: none;}
+#prefs .sinfo {flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px 14px; background: var(--deep);}
+#prefs .sinfo > :is(.ic, .lgi, .lg) {flex: none; width: 22px; height: 22px; background-color: transparent; color: var(--ink);}
+#prefs .sinfo > .lgi {background-color: currentColor;}
+#prefs .sinfo > .lg > i {width: 100%; height: 100%;}
+#prefs .sinfo > .ic {width: 18px; height: 18px; margin-inline: 2px; color: var(--muted);}
+#prefs .sinfo > .av {flex: none; width: 36px; height: 36px; display: grid; place-items: center; background: var(--ink); color: var(--field); font-weight: 700; object-fit: cover;}
+#prefs .l b {font-size: 15px; line-height: 1.3;}
+#prefs .l > span {font-size: 13px; line-height: 1.35;}
+#prefs .sacts {display: flex; gap: var(--gap);}
+#prefs .sacts > :is(button, a) {flex: 1 1 auto; min-width: 0; padding: 6px 14px; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--deep); color: var(--ink); font-size: 14px; font-weight: 600; line-height: 1.2; text-decoration: none;}
+#prefs .sacts > button.primary, #prefs .kform button.primary {background: var(--ink); color: var(--field);}
+#prefs .sacts > button:disabled > span {opacity: .55;}
+#prefs .sacts .ic {flex: none; width: 14px; height: 14px;}
+#prefs .sacts > .tog {flex: none; width: 72px; height: auto;}
+#prefs .tog[aria-checked="false"] .knob {background: var(--field);}
+/* A key: its name over what is known of it, and what it cost at the end of the line; under it, what can be done. */
+#prefs .kcell {display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); min-width: 0;}
+#prefs .pcol > .kcell + .kcell {margin-top: 4px;}
+#prefs .srow.on, #prefs .kadds .srow {flex-direction: column;}
+#prefs .srow.on > .sinfo {min-height: 60px;}
+#prefs .srow.on > .sinfo > .lgi, #prefs .kadds .sinfo > .lgi {width: 24px; height: 24px;}
+#prefs .srow.on .l b {font-size: 17px;}
+#prefs .srow.on > .sacts > *, #prefs .kadds .sacts > * {flex: 1 1 0; min-height: 40px;}
+#prefs .srow.on > .sacts > .klink {flex: 1.2 1 0; color: var(--muted); font-weight: 500;}
+#prefs .klink > span {min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+#prefs .figs {flex: none; display: flex; gap: 18px; text-align: end;}
+#prefs .figs > span {display: grid; gap: 3px; justify-items: end;}
+#prefs .figs b {font: 700 22px/1 var(--display); font-variant-numeric: tabular-nums; white-space: nowrap;}
+#prefs .figs small {font-size: 12px; line-height: 1; color: var(--muted); white-space: nowrap;}
+#prefs .srow.bad {box-shadow: none;}
+#prefs .srow.bad > .sinfo {box-shadow: inset 4px 0 0 var(--ink);}
+[dir="rtl"] #prefs .srow.bad > .sinfo {box-shadow: inset -4px 0 0 var(--ink);}
+#prefs .srow.bad .l .warn {color: var(--ink);}
+#prefs .kadds {display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); grid-auto-flow: dense; gap: var(--gap);}
+#prefs .kadds:has(.kform) {grid-template-columns: minmax(0, 1fr);}
+#prefs .kadds > .whole {grid-column: 1 / -1;}
+#prefs .kadds .srow {height: 100%;}
+#prefs .kadds .sinfo {align-items: flex-start; padding-block: 12px;}
+/* A list: the whole cell is the system's list to press. */
+#prefs .psel {position: relative; flex: none; width: 200px; background: var(--deep);}
+#prefs .psel select {width: 100%; height: 100%; min-height: 44px; padding: 0 38px 0 14px; background: none; color: var(--ink); font-size: 14px; font-weight: 600; appearance: none; -webkit-appearance: none; cursor: pointer; text-overflow: ellipsis;}
+[dir="rtl"] #prefs .psel select {padding: 0 14px 0 38px;}
+#prefs .psel option {background: var(--deep);}
+#prefs .psel > .ic {position: absolute; inset-inline-end: 14px; top: calc(50% - 7px); width: 14px; height: 14px; pointer-events: none;}
+@container prefs (max-width: 440px) {
+  #prefs .figs {gap: 12px;}
+  #prefs .figs b {font-size: 19px;}
+  #prefs .psel {width: 158px;}
+  /* The way out keeps its icon, and a provider to add its button at the end of its line. */
+  #prefs .srow.on > .sacts > .klink {flex: none; width: var(--row); padding: 0;}
+  #prefs .klink > span {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);}
+  #prefs .srow.on > .sacts > * {min-height: 44px;}
+  #prefs .kadds .srow {flex-direction: row;}
+  #prefs .kadds .sinfo {align-items: center; padding-block: 8px;}
+}
+@media (hover: hover) { #prefs .sacts > :is(button, a):not(.primary, :disabled):hover, #prefs .psel:hover {background-color: var(--lift);} }
+@media (prefers-reduced-motion: no-preference) { #prefs .sacts > :is(button, a), #prefs .psel {transition: background-color var(--dur-xs);} }
 .srow {display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 10px; padding-inline-start: 12px; background: var(--deep);}
 .srow > .ic, .srow > .lgi {flex: none; width: 20px; height: 20px; margin-inline: 8px; color: var(--soft);}
 .srow > .av {flex: none; width: 28px; height: 28px; margin-inline: 4px; display: grid; place-items: center; background: var(--ink); color: var(--field); font-weight: 700; object-fit: cover;}
@@ -750,41 +816,25 @@ input.search:focus-visible {outline-offset: -2px;}
 .srow > button .ic {width: 16px; height: 16px;}
 .srow > button.primary {background: var(--ink); color: var(--field);}
 /* Deleting the account is the one button framed rather than filled, with the bin: it ends everything else here. */
-.srow > button.danger {background: none; border: 2px solid var(--ink);}
+#prefs .sacts > button.danger {background: none; border: 2px solid var(--ink);}
 .srow > button:disabled, .kform button:disabled {opacity: .55; cursor: default;}
-.srow > button[data-wait] {min-width: 108px;}
-.srow > button.fixw {min-width: 148px;}
 .srow.bad {box-shadow: inset 3px 0 0 var(--soft);}
 [dir="rtl"] .srow.bad {box-shadow: inset -3px 0 0 var(--soft);}
 .srow .l button.link-t {display: inline; height: auto; padding: 0; background: none; font-size: inherit;}
-.srow select.pick {flex: none; height: 40px; max-width: 46%; padding: 0 10px; background: var(--field); color: var(--ink); font-weight: 600;}
 .srow .l .spent {display: block; margin-top: 2px; font-size: 13px; color: var(--soft);}
-.srow > button.tog {height: 44px; padding: 0 4px; background: none;}
-/* Narrow, or a key with a problem to read: the buttons of every row go under the text,
-   each line of them where the text starts. The row is indented by the mark's
-   place and the mark sits back in it, so a button that does not fit beside
-   the one before starts under the text too, not under the mark. */
-.srow.btns.bad {flex-wrap: wrap; row-gap: 10px; padding-inline-start: 62px;}
-.srow.btns.bad > .ic, .srow.btns.bad > .lgi {margin-inline-start: -42px;}
-.srow.btns.bad .l {flex-basis: 100%;}
-@container prefs (max-width: 440px) {
-  .srow.btns {flex-wrap: wrap; row-gap: 10px; padding-inline-start: 62px;}
-  .srow.btns > .ic, .srow.btns > .lgi {margin-inline-start: -42px;}
-  .srow.btns .l {flex-basis: 100%;}
-}
-.kform {display: grid; grid-template-columns: minmax(0, 1fr) auto 40px; gap: 6px; margin-top: calc(-1 * var(--gap)); padding: 0 10px 12px; padding-inline-start: 12px; background: var(--deep);}
-.kform input {min-width: 0; height: 40px; padding: 0 12px; background: var(--field); color: var(--ink); letter-spacing: .04em;}
+.kform {display: grid; grid-template-columns: minmax(0, 1fr) auto var(--row); gap: var(--gap);}
+.kform input {min-width: 0; height: var(--row); padding: 0 14px; background: var(--deep); color: var(--ink); letter-spacing: .04em;}
 .kform input::placeholder {color: var(--muted); letter-spacing: 0;}
-.kform input[aria-invalid="true"] {box-shadow: inset 0 0 0 1px var(--soft);}
-.kform button {height: 40px; padding: 0 14px; display: flex; align-items: center; justify-content: center; gap: 6px; background: var(--field); font-weight: 600;}
-.kform button.primary {min-width: 108px; background: var(--ink); color: var(--field);}
+.kform input[aria-invalid="true"] {box-shadow: inset 0 0 0 2px var(--soft);}
+.kform button {height: var(--row); padding: 0 14px; display: flex; align-items: center; justify-content: center; gap: 6px; background: var(--deep); font-size: 14px; font-weight: 600;}
+.kform button.primary {min-width: 108px;}
 .kform button.sq {padding: 0;}
-.kform .khint, .kform .kerr {grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--muted);}
+.kform button.sq .ic {width: 14px; height: 14px;}
+.kform .khint, .kform .kerr {grid-column: 1 / -1; margin: 0; padding: 10px 14px; background: var(--deep); font-size: 13px; color: var(--muted);}
 .kform .kerr {display: flex; gap: 6px; color: var(--soft);}
 #prefs .note {margin: 0; padding: 6px 2px 0; font-size: 14px; color: var(--muted);}
 #prefs .note.said {display: flex; gap: 6px; color: var(--soft);}
 #prefs .note a, .kform .khint a {color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; overflow-wrap: anywhere;}
-.seg.cur > button small {white-space: normal; text-align: center;}
 /* The sessions of the settings: the one the page runs on wears a tag. */
 .srow .l .here {display: inline-block; margin-inline-start: 8px; padding: 0 7px; background: var(--ink); color: var(--field); font-size: 12px; font-weight: 700; line-height: 18px; vertical-align: 2px;}
 
@@ -854,8 +904,8 @@ main.confirm .srow .l b.lcode {font: 700 44px/1.1 var(--display); letter-spacing
 main.library {display: grid; gap: 18px; padding: 6px 0 calc(48px + env(safe-area-inset-bottom, 0px));}
 .libhead {display: flex; flex-wrap: wrap; align-items: center; gap: 12px;}
 .libhead h1 {margin: 0; margin-inline-end: auto; font: 700 36px/1 var(--display);}
-.libhead .seg {width: 340px; max-width: 100%;}
-.libhead .seg > button {min-height: 42px;}
+/* Each kind is as wide as its word: "Картинки" is not cut to the width of "Всё". */
+.libhead .seg > button {flex: 0 0 auto; min-height: 42px; padding: 6px 14px; white-space: nowrap;}
 .lsearch {position: relative; display: flex; align-items: center; width: 280px; max-width: 100%;}
 .lsearch > .ic {position: absolute; inset-inline-start: 12px; width: 16px; height: 16px; color: var(--muted); pointer-events: none;}
 .lsearch input {flex: 1; min-width: 0; height: 42px; padding: 0; padding-inline: 38px 40px; background: var(--deep); font-size: 15px;}
@@ -878,6 +928,7 @@ main.library {display: grid; gap: 18px; padding: 6px 0 calc(48px + env(safe-area
   .lfind .lsearch {flex: 1 1 0; width: 0; min-width: 120px;}
 }
 /* Four kinds of runs do not fit a phone's row with their words: two rows of two. */
+@media (max-width: 959px) { .libhead .seg > button {flex: 1 1 auto;} }
 @media (max-width: 479px) { .libhead .seg {display: grid; grid-template-columns: 1fr 1fr;} }
 .lday {display: grid; gap: 12px;}
 .lday + .lday {margin-top: 10px;}
@@ -931,6 +982,24 @@ main.library {display: grid; gap: 18px; padding: 6px 0 calc(48px + env(safe-area
 .li .m {display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 13px; color: var(--muted);}
 .li .m > span {white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
 .li:focus-visible {outline-offset: 4px;}
+/* The voices of a day: cells 54 px high, two to a line where there is room, the first square to play one right here. */
+.liblines {display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: var(--gap);}
+.li.line {position: relative; grid-template-columns: 54px minmax(0, 1fr) auto auto; align-items: center; align-content: stretch; gap: 0; min-height: 54px; background: var(--deep); cursor: pointer; contain-intrinsic-size: auto 54px;}
+.li.line > .lhit {position: absolute; inset: 0;}
+.li.line > .lhit:focus-visible {outline-offset: -2px;}
+.li.line .cover {aspect-ratio: auto; align-self: stretch; place-items: stretch; background: none; border-inline-end: var(--gap) solid var(--field);}
+.li.line .cover > .ic {place-self: center; width: 16px; height: 16px; color: var(--muted);}
+.li.line .vplay {position: relative; width: auto; height: auto; background: none;}
+.li.line .vplay.on {background: var(--ink); color: var(--field);}
+.li.line .lt {display: grid; gap: 2px; min-width: 0; padding: 6px 14px;}
+.li.line .p {font-weight: 600; line-height: 1.25;}
+.li.line .m b {color: var(--soft);}
+.li.line :is(.lx, .ltime) {padding-inline-end: 14px; font: 700 17px/1 var(--display); letter-spacing: .02em; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap;}
+.li.line > .vbar {position: absolute; inset: auto 0 0; inset-inline-start: 54px; height: 3px; background: var(--ink); transform: scaleX(0); transform-origin: 0 50%; pointer-events: none;}
+[dir="rtl"] .li.line > .vbar {transform-origin: 100% 50%;}
+.li.line .vwave {gap: 3px; padding: 14px 10px;}
+@media (hover: hover) { .li.line:hover, .li.line .vplay:not(.on):hover {background-color: var(--lift);} .li.line:hover .p {text-decoration: none;} }
+@media (prefers-reduced-motion: no-preference) { .li.line, .li.line .vplay {transition: background-color var(--dur-xs);} }
 @media (hover: hover) {
   .tab:not([aria-current="page"]):hover, .libmore .x:hover, .lempty .x:hover, .lbulk .x:not(:disabled):hover, .lfail[aria-pressed="false"]:hover {background-color: var(--line);}
   .li:hover .p {text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;}
@@ -950,27 +1019,58 @@ main.library {display: grid; gap: 18px; padding: 6px 0 calc(48px + env(safe-area
 #viewer h3 {min-width: 20px; height: 24px; display: flex; flex-wrap: wrap; align-content: flex-start; row-gap: 24px; overflow: hidden;}
 #viewer h3 > .ic {flex: none; width: 20px; height: 20px; margin-block: 2px; margin-inline-end: -20px;}
 #viewer h3 > .t {position: relative; white-space: nowrap; line-height: 24px; background: var(--field);}
-.vrun {display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0;}
+/* Cells on the grid of the form (owner, 14 December 2026): the result at one side; at the other the model with what
+   it cost, the actions two to a line, the words, and the settings as lines of a name and a value. */
+.vrun {display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0;}
 @media (min-width: 900px) {
-  .vrun {grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start;}
+  .vrun {grid-template-columns: minmax(0, 1fr) 356px; align-items: start;}
   .vside {position: sticky; top: 0;}
 }
-.vmain {display: grid; justify-items: center; gap: 10px; min-width: 0;}
+.vmain {display: grid; justify-items: center; gap: var(--gap); min-width: 0;}
 .vbox {position: relative; background: #00262B; overflow: hidden;}
 .vbox > img, .vbox > video {position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain;}
-.vside {display: grid; gap: 12px; align-content: start; min-width: 0;}
-.vpicks {display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;}
-.vpicks button {position: relative; width: 56px; height: 56px; display: grid; place-items: center; background: var(--deep); color: var(--muted); overflow: hidden;}
+.vside {display: grid; gap: var(--gap); align-content: start; min-width: 0;}
+.vside > :is(.jline, .jwhy, .vwhen, .vins, .ground), .vrun .jprompt {padding: 12px 14px; background: var(--deep);}
+.vside > :is(.jprompt, .vfacts, .vins):not(:first-child) {margin-top: 6px;}
+.vside :focus-visible, .vmain > .jprompt :focus-visible {outline-offset: -2px;}
+.vside > .jline {flex-wrap: nowrap; gap: 10px; min-height: 54px; font-size: 14px;}
+.vside > .jline > .lg {width: 26px; height: 26px; background: none; font-size: 17px;}
+.vside > .jline > .lg > i {width: 100%; height: 100%;}
+.vside > .jline > b {flex: 1; min-width: 0; font-size: 18px; line-height: 1.2; color: var(--ink);}
+.vside > .jline > .cost {font: 700 22px/1 var(--display); letter-spacing: .01em; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap;}
+.vside > .jacts {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));}
+.vside > .jacts > :is(button, a) {height: auto; min-height: var(--row); padding: 6px 12px; font-size: 14px; line-height: 1.2; text-align: start;}
+.vside > .jacts > :is(button, a) > .t {white-space: normal; overflow: visible; overflow-wrap: anywhere;}
+.vside > .jacts > :last-child:nth-child(odd) {grid-column: 1 / -1;}
+.vside > .jacts > .busy {grid-column: 1 / -1; padding: 6px 14px; background: var(--deep);}
+.vpicks {display: flex; flex-wrap: wrap; gap: var(--gap); width: 100%;}
+.vpicks button {position: relative; flex: 1 1 64px; max-width: 120px; height: 64px; display: grid; place-items: center; background: var(--deep); color: var(--muted); overflow: hidden;}
 .vpicks button img {position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;}
-.vpicks button[aria-pressed="true"] {outline: 2px solid var(--ink); outline-offset: -2px;}
+.vpicks button[aria-pressed="true"] {color: var(--ink);}
+/* The takes of a voice are named by who reads them. */
+.vpicks.says button {flex: 1 1 130px; max-width: none; height: auto; min-height: var(--row); padding: 6px 12px; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; text-align: start;}
+.vpicks.says button > .ic {flex: none; width: 14px; height: 14px;}
+.vpicks.says button > .vname {min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+.vpicks.says button[aria-pressed="true"] {background: var(--ink); color: var(--field);}
+.vpicks.says button::after {display: none;}
+.vpicks button[aria-pressed="true"]::after {content: ""; position: absolute; inset: 0; border: 3px solid var(--ink);}
 .vpicks button[aria-pressed="false"] img {opacity: .6;}
-.vfacts {gap: 6px 14px;}
-.vwhen {font-size: 14px; color: var(--muted);}
-.vins {display: grid; gap: 6px;}
+.vrun .jprompt {gap: 12px;}
+.vrun .jprompt > .tx {display: block; margin: 0; overflow: visible; color: var(--ink); font-size: 15px; line-height: 1.45; white-space: pre-wrap;}
+.vmain > .jprompt {width: 100%; padding: 16px 18px 18px;}
+.vmain > .jprompt > .tx {font-size: 18px; line-height: 1.5;}
+.vfacts {display: grid; gap: var(--gap); margin: 0;}
+.vline {display: grid; grid-template-columns: 134px minmax(0, 1fr); gap: 0 12px; align-items: baseline; min-height: 40px; padding: 10px 14px; background: var(--deep); font-size: 14px; line-height: 1.4;}
+.vline > dt {color: var(--soft); overflow-wrap: anywhere;}
+.vline > dd {margin: 0; min-width: 0; font-weight: 600; overflow-wrap: anywhere;}
+.vline > dd > span[dir] {white-space: pre-wrap;}
+.vline > dd:has(> span[dir="auto"]:not(.vname)) {font-weight: 500;}
+.vside > .vwhen {margin: 0; font-size: 13px; color: var(--muted);}
+.vins {display: grid; gap: 8px;}
 .vins .gl {font-size: 13px; color: var(--muted);}
-.vins .gt {display: flex; flex-wrap: wrap; gap: 6px;}
-.vins .thumb {width: 52px; height: 52px;}
-#viewBody .jprompt > .tx {display: block; overflow: visible; -webkit-line-clamp: none; color: var(--soft);}
+.vins .gt {display: flex; flex-wrap: wrap; gap: var(--gap);}
+.vins .thumb {width: 62px; height: 62px; background: var(--field);}
+.vsound {width: 100%;}
 #viewBody .jacts, #full .jacts {flex-wrap: wrap;}
 #viewBody .jacts button:disabled, #full .jacts button:disabled {opacity: .55;}
 #viewBody .jacts > button > .t .usd, #full .jacts > button > .t .usd {font-weight: 600;}
@@ -1038,7 +1138,8 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 .chipbtn .more {flex: none; font-size: 13px; color: var(--muted);}
 .chipbtn .cnt {font-weight: 700;}
 .shead {display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 36px;}
-.shead .scopetip {margin-inline-end: auto;}
+.shead > :is(.scopetip, .back) {margin-inline-end: auto;}
+.shead > .back + .scopetip {margin-inline-start: -2px;}
 .scopetip {display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0; padding-inline-start: 10px; background: var(--ink); color: var(--field); font-size: 14px; font-weight: 600; min-width: 0;}
 .scopetip .t {white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
 .scopetip button {width: 34px; height: 36px; display: grid; place-items: center; color: var(--field);}
@@ -1102,12 +1203,13 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
    of a header) it reaches that far around its drawing, into the space beside it and never over a
    neighbour. A cross on a tile reaches outward, and inward no farther than the tile's middle. */
 @media (pointer: coarse) {
-  :where(.pill, .jprompt > .cp, .x, .signin, .me, .logo, .lfail, .tab, .agentbtn, .link, .morebtn, .scopetip button, .vnav .ib, .link-t, .mnote button, .dold button, .seg.kind > button, .sets .ratios.one > .rt, .seg.pays > button) {position: relative;}
-  :where(.pill, .jprompt > .cp, .x, .signin, .me, .logo, .lfail, .tab, .agentbtn, .link, .morebtn, .scopetip button, .vnav .ib, .link-t, .mnote button, .dold button, .seg.kind > button, .sets .ratios.one > .rt, .seg.pays > button, .jbox.cell > .tdl)::after {
+  :where(.jprompt > .cp, .x, .signin, .me, .logo, .lfail, .tab, .agentbtn, .link, .morebtn, .scopetip button, .vnav .ib, .link-t, .mnote button, .dold button, .seg.kind > button, .sets .ratios.one > .rt, .seg.pays > button) {position: relative;}
+  :where(.jprompt > .cp, .x, .signin, .me, .logo, .lfail, .tab, .agentbtn, .link, .morebtn, .scopetip button, .vnav .ib, .link-t, .mnote button, .dold button, .seg.kind > button, .sets .ratios.one > .rt, .seg.pays > button, .jbox.cell > .tdl)::after {
     content: ""; position: absolute; inset: min(0px, calc(50% - 22px)) var(--reach, 0px);}
   /* A link in a line of text reaches 10 px over and under it, as far as the gaps around such lines go. */
   :is(.link-t, .mnote button, .dold button)::after {inset-block: -10px;}
-  .pill {height: 36px; min-width: 40px; justify-content: center; --reach: -2px;}
+  /* As tall as a finger in itself: a reach past its edges would take the presses of the row over it. */
+  .pill {height: 44px; min-width: 44px;}
   .fvars {gap: 8px 4px;}
   .jprompt > .cp {--reach: -8px;}
   .vnav .ib {--reach: -3px;}
@@ -1124,10 +1226,10 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
   .libhead .seg > button {min-height: 44px;}
   .lsearch input {height: 44px; padding-inline-end: 44px;}
   .lsearch .clr {inset-inline-end: 0; width: 44px; height: 44px;}
-  .srow > button, .srow select.pick, .kform input, .kform button, .ofield input {height: 44px;}
-  .kform {grid-template-columns: minmax(0, 1fr) auto 44px;}
+  .srow > button, .ofield input {height: 44px;}
+  #prefs .sacts > :is(button, a) {min-height: 44px;}
   .pbar .ib {width: 44px; height: 44px; min-height: 44px;}
-  .ptrack {height: 44px;}
+  .ptrack {min-height: 44px;}
   .glang {height: 44px;}
 }
 @media (pointer: coarse) and (max-width: 959px) {
@@ -1291,30 +1393,82 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 .mgo {width: 100%; margin-top: 14px;}
 .mgo:disabled {opacity: .55; cursor: default;}
 @media (hover: hover) { .wordbox:not(:disabled):hover, .mclip:hover, .vdrop:hover {background-color: var(--line);} }
-/* A voice framy made: still bars over the player's own bar, which move while it plays. Stripes and gaps 7 : 4. */
-.vplayer {position: relative; width: 100%; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: #00262B; user-select: none; -webkit-user-select: none; container-type: inline-size;}
+/* A voice framy made, on one line: Play, the bars to seek on, white as far as it has played, and the time. Stripes
+   and gaps 7 : 4. On the stage the line is as high as its frame, in the viewer 72 px. */
+.vplayer {position: relative; width: 100%; height: 100%; min-height: 56px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: stretch; background: var(--deep); user-select: none; -webkit-user-select: none; container-type: inline-size;}
 .vplayer > audio {display: none;}
+.vplayer > .pp {width: 72px; height: auto; min-height: 0; border-inline-end: var(--gap) solid var(--field); background: var(--ink); color: var(--field);}
+.vplayer > .pp .ic {width: 20px; height: 20px;}
+.vplayer > .ptrack {height: auto; padding: 0;}
+.vplayer > .pside {align-self: center; display: grid; justify-items: end; gap: 4px; padding: 0 18px 0 0;}
+.pside > .ptime {padding: 0; font-size: 22px;}
+.pside > small {max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--soft);}
+.vplayer.small > .pp {width: 56px;}
+.vplayer.small .ptime {font-size: 19px;}
+.vsound > .vplayer {height: 72px;}
 .vwave {display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 0; padding: 12px 16px; overflow: hidden;}
 .vwave > i {flex: 0 1 7px; height: calc(var(--k, .5) * 70%); min-height: 4px; background: var(--line); transform-origin: 50% 50%;}
-.vplayer.on .vwave > i {background: var(--soft);}
-.vplayer .pbar {position: static;}
-.vplayer.small .vwave {padding: 8px;}
-.vbox.sound {background: transparent;}
-.vbox.sound > .vplayer {position: absolute; inset: 0;}
+.vplayer .vwave {flex: 1; min-width: 0; align-self: stretch; justify-content: space-between;}
+.vplayer .vwave > i {max-height: 64px; background: rgba(255, 255, 255, .34);}
+.vplayer .vwave > i.on {background: var(--ink);}
+@container (max-width: 520px) { .vplayer .vwave > i:nth-child(even) {display: none;} .vplayer .ptime {font-size: 17px;} .vplayer > .pside {padding-right: 12px;} .pside > small {max-width: 96px;} .vplayer > .pp {width: 56px;} }
+.jbox.snd {background: var(--deep);}
+.jbox.cell.snd {cursor: default;}
 .jbox > .vplayer {position: absolute; inset: 0;}
-.li .cover.voice {place-items: stretch;}
-.li .cover.voice .vwave {position: absolute; inset: 0; padding: 18% 12px; opacity: .55;}
-.li .cover.voice .c {position: relative; align-self: center; justify-self: center;}
-/* A voice on its way: its player's bars in a wave (voice.js, voiceWait), what the run is at under them. */
-.vwait {position: absolute; inset: 0; display: grid; background: #00262B;}
-.vwait > .vwave {height: 100%; padding: 14px 16px 64px;}
-.vwave.going > i {background: var(--soft);}
-.jbox.vw .c {position: absolute; left: 0; right: 0; bottom: 0; gap: 4px; padding: 0 24px 16px;}
-.jbox.vw .c b {font-size: clamp(18px, 2.4vw, 28px);}
-.jbox.cell .vwait > .vwave {padding: 8px 8px 48px;}
-.jbox.cell.vw .c {padding: 0 12px 10px;}
-.li .cover.voice.wait .vwave {opacity: .8;}
-.li .cover.voice .c .ic {color: var(--ink);}
+/* The track of a voice (voice.js, voiceTrack): one line in every state, as its player is. A cell at the start, the
+   bars, and what is said at the end. Flat before the run and after one that failed, a wave while it is made. */
+:is(.ghost, .jbox).vw {display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: stretch; justify-items: stretch; place-items: stretch;}
+.vcell {width: 72px; display: grid; place-items: center; border-inline-end: var(--gap) solid var(--field); color: var(--soft);}
+.vcell .ic {width: 22px; height: 22px;}
+.jbox.failed > .vcell .ic {color: var(--ink);}
+.vw > .vwave {justify-content: space-between; align-self: stretch; min-width: 0;}
+.vw > .vwave > i {max-height: 64px; background: rgba(255, 255, 255, .34);}
+.vw > .vwave.flat > i {height: 4px; min-height: 4px; background: rgba(255, 255, 255, .2);}
+.vw > .vwave.going > i {background: var(--ink);}
+.vw > .c, .jbox.cell.vw > .c {position: relative; align-self: center; justify-items: end; gap: 5px; max-width: 280px; padding: 0 18px 0 4px; text-align: end;}
+[dir="rtl"] .vw > .c, [dir="rtl"] .jbox.cell.vw > .c {padding: 0 4px 0 18px;}
+.vw > .c b {font: 700 24px/1 var(--display); color: var(--ink);}
+.vw > .c small {font-size: 13px; line-height: 1.3; color: var(--soft);}
+.vmain > .jbox.vw {width: 100%; height: 72px;}
+.ghost.vw .c small {display: block;}
+.cell.vw > .vcell, .cell.snd > .vplayer > .pp {width: 64px;}
+.jbox.cell:is(.vw, .snd) > .num {background: none;}
+.jbox.cell.snd > .num {color: var(--field);}
+/* The cross of a take stands in its first cell, over the icon, clear of the words at the end. */
+.ghost.vw > .frm, .strip .ghost.vw > .frm {inset: 0 auto 0 0; transform: none; width: 64px; height: auto; background: var(--lift);}
+[dir="rtl"] .ghost.vw > .frm {inset: 0 0 0 auto;}
+.ghost.vw .fown {flex-wrap: nowrap; justify-content: flex-end; margin-top: 0;}
+@media (max-width: 959px) {
+  .vcell {width: 56px;}
+  .vw > .c, .jbox.cell.vw > .c {max-width: 190px; padding-inline: 2px 14px;}
+  .vw > .c b {font-size: 20px;}
+  .vw > .vwave {padding-inline: 12px;}
+  .vw > .vwave > i:nth-child(even) {display: none;}
+  /* Why a voice failed needs the line more than its flat bars do. */
+  .jbox.failed.vw {grid-template-columns: auto minmax(0, 1fr);}
+  .jbox.failed.vw > .vwave {display: none;}
+  .jbox.failed.vw > .c {max-width: none; justify-items: start; padding-inline: 14px; text-align: start;}
+  .stage > .jfoot {width: 100%; justify-self: center;}
+}
+
+/* Under a result or a run (owner, 14 December 2026): cells, as the form and the viewer are. What made it and the price
+   in one, why it failed in another, then the buttons, filling the line to both ends. */
+.stage:has(> .jfoot) {gap: 6px;}
+.stage > .jfoot {gap: var(--gap);}
+.stage > .jfoot > :is(.jline, .jwhy, .jprompt) {padding: 10px 14px; background: var(--deep);}
+.stage > .jfoot > .jline {flex-wrap: nowrap; gap: 10px; min-height: 46px; margin: 0; padding-block: 6px;}
+.jline > .lg {flex: none; width: 22px; height: 22px; background: none; font-size: 15px;}
+.jline > .lg > i {width: 100%; height: 100%;}
+.stage .jline > b {min-width: 0; margin-inline-end: auto; font-size: 16px; line-height: 1.2; color: var(--ink);}
+.stage .jline > .cost {font: 700 22px/1 var(--display); letter-spacing: .01em; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap;}
+.jline > .sep {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);}
+.stage > .jfoot > .ground {margin-top: 6px;}
+.stage > .jfoot > .jacts > .busy {flex: 1; min-height: 46px; padding: 8px 14px; background: var(--deep); color: var(--soft); line-height: 1.35;}
+.stage .jacts > .busy .ic {flex: none;}
+@media (min-width: 960px) {
+  .stage :is(.jacts, .sqs) > :is(button, a) {flex: 1 1 auto; height: auto; min-height: 46px; justify-content: center;}
+  .stage .jacts.two :is(button, a) {flex-basis: calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols)); padding-inline: 8px;}
+}
 
 /* The form (owner, 14 December 2026): two whole blocks, the words, and the model with all that is set of it.
    The second is cells on one grid with only the family's gap between them: the model, its versions and
@@ -1481,6 +1635,11 @@ textarea#prompt:focus-visible {outline: 2px solid var(--ink); outline-offset: -2
 .fgroup.empty .addfile .ic {width: 14px; height: 14px; color: var(--muted);}
 .fgroup.slot.over {outline: 2px solid var(--ink); outline-offset: -2px;}
 .slotor {flex: none; display: grid; place-items: center; min-height: var(--row); padding: 0 12px; background: var(--deep); font-size: 13px; color: var(--muted);}
+/* Many files: four rows of tiles, the rest by a scroll of their own, and the form keeps its place. */
+@media (min-width: 960px) {
+  .fgroup > .gt:has(> .thumb:nth-of-type(13)), .composer .ftiles:has(> .thumb:nth-of-type(25)) {max-height: 260px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent;}
+  .composer .ftiles:has(> .thumb:nth-of-type(25)) {display: flex; flex-wrap: wrap; flex: 1 1 100%; gap: var(--gap);}
+}
 @media (min-width: 960px) and (max-height: 880px) { #pwrap:is(.tools, .bits) textarea#prompt {min-height: 58px;} }
 @media (max-width: 959px) {
   .composer .files {margin-top: -6px;}

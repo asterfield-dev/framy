@@ -8,17 +8,17 @@ import { $, $$, h, ic, isWide, isPhone, keepFocus, markOf, findMark } from "./do
 import { anim, morph, opt, placeSegs, leadSeg, motion, OUT, DUR, LOOP } from "./motion.js";
 import { t, lang, fmtNum, fmtSecs, fmtRel, fmtDay, fmtWhen } from "./i18n.js";
 import { api, isFinal, outsOf } from "./api.js";
-import { C, vname, famLogo, lg, show, SICON, SHOWN, VOICES, factEl, ratioNum, ratioOfSize } from "./catalog.js";
+import { C, vname, famLogo, lg, show, SHOWN, VOICES, label, ratioNum, ratioOfSize } from "./catalog.js";
 import { S, reopenText, frt } from "./state.js";
 import { failure } from "./errors.js";
 import { known, priceEl, priceText, onPrices, sumOf, knownTotal, needTotal } from "./price.js";
 import { thumbMedia } from "./clips.js";
-import { player } from "./player.js";
+import { player, fmtClock } from "./player.js";
 import { isGif, gifView, gifButton } from "./gif.js";
 import { grounding } from "./ground.js";
 import { openSheet, closeSheets, toast, ask, layer, goBack, inHistory, takeEntry } from "./ui.js";
-import { view, B, actRow, ticking, renderStage, refit, VOICE_RATIO } from "./stage.js";
-import { voicePlayer, voiceWait, waveBars, nameOf as voiceOf } from "./voice.js";
+import { view, B, actRow, ticking, renderStage, refit } from "./stage.js";
+import { voicePlayer, voiceWait, voiceFlat, voiceTrack, TRACK, voiceEl, resultBtn, stopSamples } from "./voice.js";
 import { showLink } from "./link.js";
 import { runOfJob, runOfBatch, frameRun, again, removeJob, signIn, closeMini, shownOf, onLeave, copyPrompt, refreshMe } from "./run.js";
 
@@ -48,6 +48,7 @@ function nameTab() {
 // address: push it, replace it, or leave it (a load, the back button).
 export function go(v, how = "push") {
   if (S.view !== v) {
+    stopSamples();
     S.view = v;
     $("#app").dataset.view = v;
     $("#create").hidden = v !== "create";
@@ -344,10 +345,21 @@ function days(list) {
   }
   return out;
 }
-const dayEl = (g) => h("section", { class: "lday" }, h("h2", { "data-k": "ld-" + g.k }, dayName(g.d)), h("div", { class: "libgrid" }, g.runs.map((e) => (e.batch ? pressTile(e.jobs) : tile(e.jobs[0])))));
+// A voice has nothing to look at: the voices of a day are lines under one another (owner, 14 December 2026), the
+// pictures and videos a grid, and the block with the newest run stands first.
+const isLine = (e) => e.jobs[0].kind === "speech" && !e.jobs.some((j) => outsOf(j).some((r) => r.content_type?.startsWith("video/")));
+function dayEl(g) {
+  const pics = g.runs.filter((e) => !isLine(e)), says = g.runs.filter(isLine);
+  const blocks = [pics.length ? h("div", { class: "libgrid" }, pics.map((e) => (e.batch ? pressTile(e.jobs) : tile(e.jobs[0])))) : null,
+    says.length ? h("div", { class: "liblines" }, says.map((e) => voiceLine(e.jobs))) : null];
+  if (isLine(g.runs[0])) blocks.reverse();
+  return h("section", { class: "lday" }, h("h2", { "data-k": "ld-" + g.k }, dayName(g.d)), blocks);
+}
 
 const nameOf = (id) => String(id || "").split("/").pop();
-const coverOf = (j) => { const r = outsOf(j)[0]; return r ? r.thumb?.url || (j.kind !== "image" ? "" : r.url || "") : ""; };
+// The picture that stands for a result: its thumbnail, or the result itself when that is a picture. A sound or a video is never one.
+const picOf = (r) => (r ? r.thumb?.url || (r.content_type?.startsWith("image/") ? r.url || "" : "") : "");
+const coverOf = (j) => picOf(outsOf(j)[0]);
 const sigOf = (j) => [j.status, outsOf(j).length, coverOf(j), outsOf(j)[0]?.url ? 1 : 0, j.cost?.label || "", j.error?.class || "", j.retry_at || "", j.prompt].join("|");
 // Where a run stands, or its price once it is done. A past run of the free
 // allowance framy had until 10 December 2026 (j.free) cost the person
@@ -383,14 +395,6 @@ function tile(j) {
 }
 function cover(j) {
   const res = outsOf(j)[0], movie = !!res?.content_type?.startsWith("video/"), vid = j.kind === "video" || movie;
-  // A voice's tile: a still wave, its voice, and its length where framy knows it; the viewer plays it.
-  // A voice tool that gave a video (Dubbing of a clip) is a video's tile.
-  if (j.status === "done" && res && j.kind === "speech" && !movie) {
-    const m = C.byId[j.model], v = j.settings?.voice;
-    return h("span", { class: "cover voice" }, h("span", { class: "vwave still", "aria-hidden": "true" }, waveBars(j.id, 24)),
-      h("span", { class: "c" }, ic("speech"), v != null ? h("b", {}, m ? voiceOf(m, v) : String(v)) : null, res.url ? null : h("small", {}, t("lib.gone"))),
-      res.seconds ? h("span", { class: "badge" }, ic("play"), fmtSecs(res.seconds)) : null);
-  }
   if (j.status === "done" && res) {
     const src = coverOf(j), kids = [];
     if (src) {
@@ -407,10 +411,36 @@ function cover(j) {
     return h("span", { class: "cover" }, kids);
   }
   const wait = j.status === "queued" || j.status === "running", stop = j.status === "cancelled";
-  // A voice on its way: the bars of its player in a wave, not a picture's frame.
-  if (wait && j.kind === "speech") return h("span", { class: "cover none wait voice" }, voiceWait(j.id, 24), h("span", { class: "c" }, ic("speech"), h("b", {}, said(j))));
   return h("span", { class: "cover none" + (wait ? " wait" : " fail") }, h("i"), h("i"), h("i"), h("i"),
     h("span", { class: "c" }, ic(wait ? "clock" : stop ? "stop" : "warn"), h("b", {}, said(j))));
+}
+// A voice, or a press of several: Play, its words, who reads them, the model and the price, and how long it is.
+function voiceLine(js) {
+  const first = js[0], key = first.batch ? "b:" + first.batch : first.id, sig = "v" + js.map(sigOf).join("#"), old = TILES.get(key);
+  if (old && old._sig === sig && old.dataset.k && !old.inert) return old;
+  const done = js.find((j) => j.status === "done" && outsOf(j)[0]), going = js.find((j) => !isFinal(j.status)), now = () => L.jobs.find((x) => x.id === (done || first).id) || done || first;
+  const ids = [...new Set(js.map((j) => j.model))], m = C.byId[ids[0]], f = m && C.famOf[m.id], bar = h("i", { class: "vbar" });
+  const v = (done || first).settings?.voice, n = js.reduce((a, j) => a + (j.status === "done" ? outsOf(j).length : 0), 0), res = done && outsOf(done)[0];
+  // Its link is read again once it may have run out.
+  const link = async () => {
+    let j = now();
+    if (Date.now() - (j._at || 0) > 50 * 60e3) try { j = await api(`/api/jobs/${j.id}`); took(j, true); } catch {}
+    return outsOf(j)[0]?.url;
+  };
+  const cv = going ? h("span", { class: "cover voice wait" }, voiceWait(first.id, 5))
+    : res?.url ? h("span", { class: "cover voice" }, resultBtn(first.prompt || t("kind.speech"), link, bar)) : h("span", { class: "cover voice" }, ic(res ? "speech" : first.status === "cancelled" ? "stop" : "warn"));
+  const says = going || !done ? said(going || first) : "", price = js.length > 1 ? pressSaid(js) : said(first), gone = res && !res.url;
+  const a = h("div", { class: "li line", "data-k": "li-" + first.id,
+    onclick: (e) => { if (!S.mini && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) return; e.preventDefault(); openView(L.jobs.find((x) => x.id === first.id) || first, true); } },
+  h("a", { class: "lhit", href: "/r/" + first.id, "aria-label": first.prompt || t("kind.speech") }),
+  cv, h("div", { class: "lt" }, h("p", { class: "p", "aria-hidden": "true" }, first.prompt || t("kind.speech")),
+    h("span", { class: "m" }, f ? lg(famLogo(f), f.maker, "s") : null,
+      h("span", {}, says ? h("b", {}, says) : v != null && js.length === 1 ? voiceEl(m, v) : null, says || (v != null && js.length === 1) ? " · " : "",
+        [(m ? vname(m) : nameOf(ids[0])) + (ids.length > 1 ? " +" + fmtNum(ids.length - 1) : ""), says ? "" : price, gone ? t("lib.gone") : "", first.surface === "guest" ? t("lib.guest") : ""].filter(Boolean).join(" · ")))),
+  n > 1 ? h("span", { class: "lx" }, "×" + fmtNum(n)) : null, res?.seconds ? h("span", { class: "ltime" }, fmtClock(res.seconds)) : null, bar);
+  a._sig = sig;
+  TILES.set(key, a);
+  return a;
 }
 // A press of several frames: its results together in one cover, its models
 // (the first by name), and what it cost or where it stands.
@@ -436,7 +466,7 @@ function pressCover(js) {
   const n = Math.max(...js.flatMap((j) => j.frames || [0])) + 1, pics = [];
   for (let i = 0; i < n; i++) {
     const j = js.find((x) => x.frames?.includes(i)), r = j?.status === "done" ? outsOf(j)[j.frames.indexOf(i)] : null;
-    const src = r ? r.thumb?.url || (j.kind === "video" ? "" : r.url || "") : "";
+    const src = picOf(r);
     if (src) pics.push([j, src]);
   }
   if (!pics.length) return cover(js.find((j) => !isFinal(j.status)) || js.find((j) => j.status === "done") || js[0]);
@@ -642,6 +672,7 @@ async function openRun(id, pushed) {
   } finally { if (V.want === id) V.want = 0; }
 }
 function openView(j, push, pushed = push) {
+  stopSamples();
   V.want = 0;
   setRun(j); V.pushed = !S.mini && pushed;
   if (push) setPath("/r/" + V.id, "push", { lib: 1 });
@@ -698,7 +729,6 @@ function nav() {
 function ratioOf(j) {
   const r = outsOf(j)[V.i] || outsOf(j)[0];
   const movie = !!r?.content_type?.startsWith("video/");
-  if (j.kind === "speech" && !movie) return VOICE_RATIO;
   if (r?.width && r?.height) return r.width / r.height;
   const s = j.settings || {};
   if (s.size && /x/.test(s.size)) return ratioNum(ratioOfSize(s.size));
@@ -708,15 +738,15 @@ function ratioOf(j) {
 }
 // A voice on its way keeps its wave while the viewer is drawn again for it, so the wave never restarts.
 let waiting = null;
-const waitOf = (j) => (waiting?._id === j.id ? waiting : (waiting = Object.assign(h("div", { class: "vwait" }, voiceWait(j.id)), { _id: j.id })));
+const waitOf = (j) => (waiting?._id === j.id ? waiting : (waiting = Object.assign(voiceWait(j.id, TRACK), { _id: j.id })));
 // The result, or the frame with what the run is at, as on the stage but without the dots.
 function mediaOf(j, v) {
   const res = v.res;
   if (v.done && res.url) {
     // A video has its own player, with its own whole screen.
     if (res.content_type?.startsWith("video/")) return h("div", { class: "vbox vfit" }, player(res));
-    // A voice plays here with its length, and the text it read is beside it.
-    if (res.content_type?.startsWith("audio/")) return h("div", { class: "vbox vfit sound" }, voicePlayer(res));
+    // A voice is a line that plays, over the text it read.
+    if (isVoice(res)) return h("div", { class: "vsound" }, voicePlayer(res));
     const gif = isGif(res) ? gifView(res, j.prompt || "") : null, el = gif ? gif._img : h("img", { src: res.url, alt: j.prompt || "", decoding: "async" });
     // The thumbnail stands in while the original loads.
     const ph = res.thumb?.url ? h("img", { class: "ph", src: res.thumb.url, alt: "" }) : null;
@@ -726,7 +756,7 @@ function mediaOf(j, v) {
     return h("div", { class: "vbox vfit zoom" }, ph, gif || el, big, gif ? gifButton(gif) : null);
   }
   const st = v.status || h("div", { class: "c" }, ic(j.kind), h("b", {}, t("lib.gone")));
-  if (j.kind === "speech" && !v.fail) return h("div", { class: "jbox vfit vw" }, waitOf(j), st);
+  if (j.kind === "speech") return h("div", { class: "jbox vw" + (v.fail ? " failed" : "") }, voiceTrack(v.fail ? voiceFlat() : waitOf(j), st, v.fail ? "warn" : "speech"));
   return h("div", { class: "jbox vfit" + (v.fail ? " failed" : "") }, h("i"), h("i"), h("i"), h("i"), st);
 }
 // The largest box of the run's shape that fits beside (or, on a phone, over) what it says.
@@ -828,15 +858,19 @@ function fill() {
   nav();
   const v = view(run, { res: V.i, again: againBtn });
   const cost = j.free ? "" : j.cost?.label ? j.cost.label : v.zero ? zeroOf(j.estimate?.label) : j.estimate && !v.fail ? priceText(j.estimate) : "";
-  const line = h("p", { class: "jline" }, [m ? vname(m) : nameOf(j.model), cost].filter(Boolean).join(" · "));
+  const f = m && C.famOf[m.id];
+  const line = h("p", { class: "jline" }, f ? lg(famLogo(f), f.maker) : null, h("b", {}, m ? vname(m) : nameOf(j.model)), cost ? h("span", { class: "cost" }, cost) : null);
   const [text, note] = v.why || [];
   const why = text || note ? h("div", { class: "jwhy" }, h("p", {}, text, text && note ? " " : "", note ? h("span", { class: "note" }, note) : null)) : null;
-  const acts = h("div", { class: "jacts acts" }, actRow([...v.acts, isFinal(j.status) ? B("trash", t("view.delete"), del, "sq") : null], true));
-  const prompt = j.prompt ? h("p", { class: "jprompt" }, h("span", { class: "tx" }, j.prompt),
+  // The actions are cells, two to a line; one left over takes the line.
+  const acts = h("div", { class: "jacts acts" }, [...v.acts, isFinal(j.status) ? B("trash", t("view.delete"), del, "sq") : null].filter(Boolean));
+  const prompt = j.prompt ? h("div", { class: "jprompt" }, h("p", { class: "tx", dir: "auto" }, j.prompt),
     h("button", { type: "button", class: "cp", "aria-label": t("act.copy"), title: t("act.copy"), onclick: () => copyPrompt(j.prompt) }, ic("copy"))) : null;
-  $("#viewBody").replaceChildren(h("div", { class: "vrun", "data-run": j.id },
-    h("div", { class: "vmain" }, mediaOf(j, v), picks(j)),
-    h("div", { class: "vside" }, line, why, acts, grounding(j), prompt, facts(j), inputs(j))));
+  // The words of a voice are what was made: they stand under its player, not among the settings.
+  const says = j.kind === "speech";
+  $("#viewBody").replaceChildren(h("div", { class: "vrun" + (says ? " says" : ""), "data-run": j.id },
+    h("div", { class: "vmain" }, mediaOf(j, v), picks(j), says ? prompt : null),
+    h("div", { class: "vside" }, line, why, acts, grounding(j), says ? null : prompt, facts(j), inputs(j))));
   size();
   ticking();
 }
@@ -847,26 +881,29 @@ function picks(j) {
   if (rs.length < 2) return null;
   return h("div", { class: "vpicks", role: "group", "aria-label": t("stage.label") }, rs.map((r, i) =>
     h("button", { type: "button", "aria-pressed": String(i === V.i), "aria-label": t("view.result", { n: fmtNum(i + 1) }), onclick: () => { if (V.i !== i) { V.i = i; fill(); } } },
-      r.thumb?.url || (r.url && !r.content_type?.startsWith("video/")) ? h("img", { src: r.thumb?.url || r.url, alt: "" }) : ic(j.kind))));
+      picOf(r) ? h("img", { src: picOf(r), alt: "" }) : ic(j.kind))));
 }
 // A press: a small picture for each frame, or what became of it, and the frame shown at its own address.
 function framePicks(p) {
   if (p.frames.length < 2) return null;
-  return h("div", { class: "vpicks", role: "group", "aria-label": t("stage.label") }, p.frames.map((_, f) => {
+  const says = p.kind === "speech";
+  return h("div", { class: "vpicks" + (says ? " says" : ""), role: "group", "aria-label": t("stage.label") }, p.frames.map((fm, f) => {
     const sub = frameRun(p, f), j = sub.job, r = j?.status === "done" ? outsOf(j)[sub.k] : null;
-    const src = r ? r.thumb?.url || (r.url && !r.content_type?.startsWith("video/") ? r.url : "") : "";
+    const src = picOf(r);
     const pick = () => { if (V.f === f) return; setRun(V.j, f); setPath("/r/" + V.id, "replace", V.pushed ? { lib: 1 } : null); fill(); };
     return h("button", { type: "button", "aria-pressed": String(f === V.f), "aria-label": frt("n", { n: fmtNum(f + 1) }, p.kind), onclick: pick },
-      src ? h("img", { src, alt: "" }) : ic(j && (j.status === "failed" || j.status === "cancelled") ? "warn" : p.kind));
+      src ? h("img", { src, alt: "" }) : ic(j && (j.status === "failed" || j.status === "cancelled") ? "warn" : p.kind),
+      says && fm.settings?.voice != null ? voiceEl(C.byId[fm.model], fm.settings.voice) : null);
   }));
 }
+const isVoice = (r) => !!r?.content_type?.startsWith("audio/");
 // What the whole screen goes between: the results of the run, or of every frame of the press.
 function fullItems() {
   if (V.press) return V.press.frames.map((_, f) => {
     const sub = frameRun(V.press, f), r = sub.job?.status === "done" ? outsOf(sub.job)[sub.k] : null;
-    return r?.url ? { j: sub.job, res: r, run: sub, again: againBtn, f } : null;
+    return r?.url && !isVoice(r) ? { j: sub.job, res: r, run: sub, again: againBtn, f } : null;
   }).filter(Boolean);
-  return V.j ? outsOf(V.j).filter((r) => r.url).map((res) => ({ j: V.j, res, run: V.run, again: againBtn })) : [];
+  return V.j ? outsOf(V.j).filter((r) => r.url && !isVoice(r)).map((res) => ({ j: V.j, res, run: V.run, again: againBtn })) : [];
 }
 const fullStart = () => (V.press ? Math.max(0, fullItems().findIndex((it) => it.f === V.f)) : V.i);
 /* The whole screen for a run's results: a swipe or the arrows go between
@@ -974,13 +1011,14 @@ addEventListener("resize", () => { if (FULL) FULL.strip.scrollLeft = dirOf() * F
 
 // Where a run was made, when not on the site.
 const WHERE = new Set(["mini_app", "dm", "group", "guest"]);
+// What a setting holds where its name stands beside it: the words of a direction whole, a seed as its number.
+const WORDS = new Set(["instructions", "negative_prompt", "negativePrompt", "system_prompt", "keyterms", "seed"]);
 function facts(j) {
-  const s = j.settings || {}, out = [];
-  const m = C.byId[j.model];
-  for (const n of SHOWN) if (s[n] != null && s[n] !== "") out.push(factEl([SICON[n] || "info", VOICES.has(n) && m ? voiceOf(m, s[n]) : show(n, s[n], s)]));
-  const when = fmtWhen(Date.parse(j.created_at));
-  const where = WHERE.has(j.surface) ? t("view.where_" + j.surface) : "";
-  return [out.length ? h("div", { class: "facts vfacts" }, out) : null, h("p", { class: "vwhen" }, when, where ? h("br") : null, where)];
+  const s = j.settings || {}, m = C.byId[j.model];
+  const row = (name, v) => h("div", { class: "vline" }, h("dt", {}, name), h("dd", {}, v));
+  const out = SHOWN.filter((n) => s[n] != null && s[n] !== "").map((n) => row(label(n), VOICES.has(n) ? voiceEl(m, s[n]) : WORDS.has(n) ? h("span", { dir: "auto" }, String(s[n])) : show(n, s[n], s)));
+  const when = fmtWhen(Date.parse(j.created_at)), where = WHERE.has(j.surface) ? t("view.where_" + j.surface) : "";
+  return [out.length ? h("dl", { class: "vfacts" }, out) : null, h("p", { class: "vwhen" }, when, where ? h("br") : null, where)];
 }
 // The files the run took, the ones framy still keeps.
 function inputs(j) {

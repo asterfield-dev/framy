@@ -33,8 +33,11 @@ import (
 // to fill the database; the providers have limits of their own, and the
 // adapters refuse what a provider would, before anything is paid.
 const (
-	maxPrompt   = 32000 // characters
-	maxInputs   = 16
+	maxPrompt = 32000 // characters
+	// maxInputs is what the model that takes the most does: HappyWan, 50
+	// photos, 10 clips and 10 sounds. A model's own limits
+	// are checked after it. files.js and internal/agent have the same number.
+	maxInputs   = 70
 	maxSettings = 32
 	maxSetting  = 1000 // bytes of a setting's name or text value
 	// maxListSetting is the most values a list setting may hold.

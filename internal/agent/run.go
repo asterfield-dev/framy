@@ -70,7 +70,7 @@ const (
 
 // The limits of a run's request, as the site's.
 const (
-	maxInputs = 16
+	maxInputs = 70
 )
 
 // refusal is an answer that is not a success.

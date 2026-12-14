@@ -200,28 +200,23 @@ func TestBrowserMoreRatiosKeepsFocus(t *testing.T) {
 	noErrors(t, ctx)
 }
 
-// TestBrowserArrowsSaveTheLastCurrency checks the arrows through the
-// currencies, a choice at every press, end saved on the one the person
-// stopped at. The saves go one at a time and the newest last: sent together
-// they could be kept out of order, the account on one currency and the page
-// on another.
+// TestBrowserArrowsSaveTheLastCurrency checks the arrows through the list of
+// currencies, which choose at every press where the system's list does, end
+// saved on the one the person stopped at. The saves go one at a time and the
+// newest last: sent together they could be kept out of order, the account on
+// one currency and the page on another.
 func TestBrowserArrowsSaveTheLastCurrency(t *testing.T) {
 	f := &fakePrefs{patchLate: 300 * time.Millisecond}
 	ts := fakeSite(t, f.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
-	prefs(t, ctx, `
-	document.querySelector("#meBtn").click();
-	await until(() => !sheet().hidden && sheet().querySelector('[data-seg="cur"] [aria-checked="true"]'));
-	await wait(500);
-	sheet().querySelector('[data-seg="cur"] [aria-checked="true"]').focus();
-	return {};`)
-	for i := 0; i < 3; i++ {
-		press(t, ctx, "ArrowRight", "ArrowRight", 39)
-	}
 	s := prefs(t, ctx, `
+	document.querySelector("#meBtn").click();
+	await until(() => !sheet().hidden && list("Currency"));
+	await wait(500);
+	list("Currency").focus();
+	for (const c of ["USD", "UAH", "EUR"]) { choose("Currency", c); await wait(60); }
 	await wait(1800);
-	const a = document.activeElement;
-	return { on: sheet().querySelector('[data-seg="cur"] [aria-checked="true"]')?.dataset.v || "", focus: a?.dataset?.v || a?.tagName || "" };`)
+	return { on: list("Currency").value, focus: document.activeElement === list("Currency") ? list("Currency").value : document.activeElement?.tagName || "" };`)
 	f.with(func() {
 		last := ""
 		if len(f.patches) > 0 {

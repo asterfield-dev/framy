@@ -201,12 +201,12 @@ func TestBrowserArabicSides(t *testing.T) {
 		document.querySelector("#meBtn").click();
 		for (let i = 0; i < 40 && !document.querySelector("#prefsBody .srow.bad"); i++) await wait(100);
 		await wait(600);
-		const bad = document.querySelector("#prefsBody .srow.bad"), tog = document.querySelector("#prefsBody .tog[aria-checked=true] .knob");
+		const bad = document.querySelector("#prefsBody .srow.bad > .sinfo"), tog = document.querySelector("#prefsBody .tog[aria-checked=true] .knob");
 		const k = tog && getComputedStyle(tog, "::after");
 		return { stripe: bad ? getComputedStyle(bad).boxShadow : "", knob: k ? new DOMMatrix(k.transform).e : 0 };`)
-		stripe, knob := "3px 0px 0px 0px", 16.0
+		stripe, knob := "4px 0px 0px 0px", 16.0
 		if rtl {
-			stripe, knob = "-3px 0px 0px 0px", -16
+			stripe, knob = "-4px 0px 0px 0px", -16
 		}
 		if !strings.Contains(fmt.Sprint(s["stripe"]), stripe) {
 			t.Errorf("%s %d: the mark of a dead key is %v, want an inset %s", c.lang, c.w, s["stripe"], stripe)

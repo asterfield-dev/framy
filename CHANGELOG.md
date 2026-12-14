@@ -48,6 +48,37 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ### Changed
 
+- **A run takes up to 70 files**, where it took 16: as many as the model
+  that takes the most does (HappyWan: 50 photos, 10 clips and 10 sounds; as
+  of 14 December 2026). Each model's own limits are the same, and the site
+  says on a file why it does not go. The same on the site, in `POST
+  /api/jobs`, in a batch and in the agent API. Many files scroll in a place
+  of their own, and the limit of uploads is 40 a minute with a burst of 100
+  for a person (it was 20 and 20), so all of them go up at one press.
+- **Voices in the library are lines, not tiles.** Each is played where it
+  stands, one at a time, with its words, its voice and its length; a press
+  of several is one line with its count. The player of a voice is one line
+  everywhere, on the stage and in the viewer, with the sound drawn as bars
+  that fill as it plays.
+- **What stands under a result is cells too.** The model with its mark and
+  the price are one line as wide as the result, and the buttons under it
+  fill the line to both ends, or two lines of equal cells where they do not
+  fit. A frame a little narrower than the stage has them end where it ends.
+- **A voice on the stage is one line in every state**: flat before the run,
+  a wave while it is made, its own bars once it plays, and flat with a
+  warning when it failed, in the place of an empty frame with corners.
+  Several takes stand one under another, each with its voice where they
+  differ.
+- **The viewer is made of cells, as the form is**: the model and the price
+  on one line, the actions two to a line, then the prompt, the settings by
+  name and the files it was made from. A voice has its words under its
+  player, and its instructions are written whole.
+- **The settings are new.** The connected keys stand first, each with its
+  last four characters, its state, what went through it in 30 days and in
+  all, and its buttons, with the sum of 30 days over them; the providers
+  not connected come under them. The default models, the chat, the language,
+  the currency, the devices and the account have a column of their own on a
+  wide screen. The currency is a list, as the language is.
 - **A voice is found by what it is like.** The sheet of voices has a search
   by name or by sound ("low, warm"), filters by language, gender and use,
   and under each name what its maker says of the voice: gender, age, tone
@@ -230,6 +261,15 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ### Fixed
 
+- **Voices no longer show as broken pictures in the library**: a press of
+  several voices (S3 Pro most of all, made by an agent) asked for its sounds
+  as pictures, in its tile and under the viewer. A voice known by a long id
+  says its name once the list of voices is read, not the id.
+- **A result shows through the dots from the start.** The whole picture
+  flashed for a moment before they began, and the cells under a new run
+  covered the foot of its frame while it took its place.
+- **The filters of the library keep their words whole**: "Images" in a long
+  language ran out of its button.
 - **A tool that works on a clip has a price before one is attached**: an
   edit, an upscale or a reframe that keeps the clip's length (FLUX Video
   Edit and Upscale, Grok Imagine Video Edit, Aleph 2.0, Topaz, LTX 2.5's

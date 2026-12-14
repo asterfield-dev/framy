@@ -528,7 +528,7 @@ func TestBrowserViewer(t *testing.T) {
 	await until(() => vis(document.querySelector("#viewer")) && document.querySelector("#vnav span"));
 	const v = document.querySelector("#viewer");
 	const r = { title: v.querySelector("h3").textContent, img: !!v.querySelector(".vbox img:not(.ph)"), nav: v.querySelector("#vnav span").textContent,
-	  line: v.querySelector(".jline").textContent, facts: [...v.querySelectorAll(".vfacts .fact")].map((e) => e.textContent),
+	  line: v.querySelector(".jline").textContent, facts: [...v.querySelectorAll(".vfacts .vline")].map((e) => e.querySelector("dt").textContent + ": " + e.querySelector("dd").textContent),
 	  dl: v.querySelector(".jacts a.primary")?.getAttribute("href"), del: !!v.querySelector(".jacts button[aria-label=Delete]"),
 	  fits: v.querySelector(".vbox").getBoundingClientRect().bottom <= innerHeight };
 	document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
@@ -543,7 +543,7 @@ func TestBrowserViewer(t *testing.T) {
 		got["closed"] != true || got["after"] != "/library" {
 		t.Errorf("viewer: %v", got)
 	}
-	if fs := got["facts"].([]any); len(fs) != 1 || fs[0] != "1:1" {
+	if fs := got["facts"].([]any); len(fs) != 1 || fs[0] != "Ratio: 1:1" {
 		t.Errorf("facts: %v", fs)
 	}
 
