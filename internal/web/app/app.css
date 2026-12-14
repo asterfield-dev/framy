@@ -198,6 +198,8 @@ textarea#prompt::placeholder {color: var(--muted);}
 [dir="rtl"] .steps .ticks button:last-child {transform: translateX(calc(100% - 10px));}
 .steps .ticks button.on {color: var(--ink); font-weight: 700;}
 .steps .ticks small {font-size: 11px; font-weight: 400; color: var(--muted);}
+/* Six steps or more stand closer, so their prices are set tight. */
+.steps .ticks:has(> :nth-child(6)) small {font-size: 10.5px; letter-spacing: 0; word-spacing: -.12em;}
 .steps .ticks button.gap {color: var(--muted); font-weight: 400;}
 .steps .ticks button.gap span {text-decoration: underline dashed 1px; text-underline-offset: 3px;}
 .rng {display: grid;}
@@ -1582,6 +1584,7 @@ textarea#prompt:focus-visible {outline: 2px solid var(--ink); outline-offset: -2
 #pneg[hidden] {display: none;}
 #pneg > .ic {width: 14px; height: 14px; color: var(--muted);}
 #pneg > .pl {min-width: 96px; color: var(--soft); font-size: 14px; font-weight: 500; line-height: 1.2;}
+@media (max-width: 359px) { #pneg > .pl {max-width: 92px;} }
 #pneg > textarea {display: block; width: 100%; padding: 12px 14px 12px 4px;}
 [dir="rtl"] #pneg > textarea {padding: 12px 4px 12px 14px;}
 #pneg:has(> :nth-child(4)) {grid-template-columns: 14px minmax(0, max-content) minmax(0, 1fr) auto;}

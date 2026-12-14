@@ -125,6 +125,18 @@ func TestAuditPricingFixes(t *testing.T) {
 		approx("seedream fal 4 outputs 1 ref", e.USD, 4*(0.0525+0.012), 1e-6)
 	})
 
+	// OpenRouter's line above 2K (14 December 2026) is no price of the sizes it offers.
+	t.Run("Seedream 5.5 on OpenRouter by size", func(t *testing.T) {
+		m, of := find("bytedance-seed/seedream-5-5", "openrouter:bytedance-seed/seedream-5-5")
+		for res, want := range map[string]float64{"1K": 0.02, "1.5K": 0.02, "2K": 0.035} {
+			e := Of(m, of, Request{Settings: map[string]any{"resolution": res}})
+			approx("seedream 5.5 "+res, e.USD, want, 1e-6)
+			if e.Kind != Exact {
+				t.Errorf("seedream 5.5 %s is priced %q, want exact", res, e.Kind)
+			}
+		}
+	})
+
 	t.Run("Seedream 5.0 Pro fal bills references after the first, per output", func(t *testing.T) {
 		m, of := find("bytedance-seed/seedream-5-0-pro", "fal:bytedance/seedream/v5/pro/us")
 		one := Of(m, of, Request{

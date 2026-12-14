@@ -32,7 +32,13 @@ makers:
 # why a variant stays current anyway. A model its maker deprecated gives way
 # to the successor named under deprecated, when that is in the same family.
 families:
-  flux: {name: FLUX}
+  # FLUX 3.1 is the row's only current model (owner, 14 December 2026): it
+  # costs less than FLUX.2 Pro, Flex and Max, and FLUX 3 Klein is the small
+  # version of FLUX 3, which 3.1 outdates (docs.bfl.ai). Klein is still
+  # the cheaper one at 2K and 4K: $0.014 and $0.036 against $0.020 and
+  # $0.055 of 3.1's fast mode with its launch discount (OpenRouter's
+  # endpoints, 14 December 2026).
+  flux: {name: FLUX, newest_only: true}
   gpt-image: {name: GPT Image}
   mai: {name: MAI-Image}
   # Nano Banana 3 is better and no dearer than every older variant: $30 a
@@ -48,7 +54,13 @@ families:
   recraft: {name: Recraft, default: recraft/recraft-v4.1}
   h3-image: {name: H3 Image}
   riverflow: {name: Riverflow}
-  seedream: {name: Seedream}
+  # Seedream 5.5 is the row's only current model (owner, 14 December 2026):
+  # under half the price of 5.0 Pro at 1K and 2K, and above it on Arena's
+  # text-to-image board (arena.ai, 29 November 2026). 5.0 Flash is still
+  # cheaper ($0.018 at any size, references free) and 5.0 Lite makes 4K,
+  # which 5.5 does not (OpenRouter's endpoints, 14 December 2026): both stay
+  # among the older versions.
+  seedream: {name: Seedream, newest_only: true}
   grok-image: {name: Grok Imagine Image}
   krea-2: {name: Krea 2, default: krea/krea-2-medium}
   qwen-image: {name: Qwen Image}
@@ -100,10 +112,9 @@ recommend:
   # Flash replaced 2.6 Flash (owner, 1 December). Nano Banana 3 replaced 2.1,
   # here and for many photos (owner, 8 December 2026).
   image: [microsoft/mai-image-2.7-flash, google/gemini-nano-banana-3, openai/gpt-image-2.6-flare]
-  # FLUX 3 Klein stays first: FLUX 3.1's fast mode is cheaper at 1K
-  # ($0.0075 against $0.009) only while BFL's launch discount lasts, to 17
-  # December 2026 (4 December 2026).
-  many_photos: [black-forest-labs/flux-3-image-klein, google/gemini-nano-banana-3, openai/gpt-image-2.6-flare]
+  # FLUX 3.1 takes FLUX 3 Klein's place, which it outdates (owner, 14
+  # December 2026): 10 references too.
+  many_photos: [black-forest-labs/flux-3-1-image, google/gemini-nano-banana-3, openai/gpt-image-2.6-flare]
   # Seedance 2.0 Mini replaced Veo 3.1 Fast (owner, 28 October), when Google
   # seemed to be closing it. It is not: Vertex keeps it to May 2027 at least.
   # Kling 3.0 Pro has had no live endpoint on OpenRouter since 24 November
@@ -686,13 +697,16 @@ models:
     family: {id: recraft, gen: "2", tier: std, label: V2}
   # 12 November 2026: 1K, 1.5K and 2K, up to 10 references at $0.008 each,
   # a transparent background. Its high_resolution line is taken as 5.0
-  # Pro's, above 2,360,000 output pixels, which only 2K passes.
+  # Pro's, above 2,360,000 output pixels, which only 2K passes. Its
+  # ultra_high_resolution line ($0.079, on OpenRouter on 14 December 2026)
+  # has no size beside it there; framy takes it for 4K, the step over the
+  # 2K OpenRouter's enum ends at, so no size offered today costs that.
   bytedance-seed/seedream-5-5:
     family: {id: seedream, gen: "5.5", tier: std, label: "5.5"}
     offers: [fal:bytedance/seedream/v5.5]
     featured: true
     price:
-      variants: {high_resolution: {resolution: 2K}}
+      variants: {high_resolution: {resolution: 2K}, ultra_high_resolution: {resolution: 4K}}
   bytedance-seed/seedream-5-0-flash:
     family: {id: seedream, gen: "5", tier: flash, label: 5.0 Flash}
     references: {image: 10}

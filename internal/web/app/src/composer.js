@@ -429,11 +429,11 @@ function fitWords(p) {
    the prompt, each a button until it is wanted. What to leave out opens a second line under the words, and
    the seed's button turns into its field. Only a model that takes one has its button; what was typed stays
    for the next model that does. How a voice reads the text has that second line too, always open (owner,
-   14 December 2026), and so have the names a dubbing keeps: no model takes two of them. A tool that takes no
+   14 December 2026), and so have the names a dubbing keeps and the standing rules of a picture: no model takes two of them. A tool that takes no
    words has the same lines under its file, which stands where the words would. */
 const NORM = "apply_text_normalization";
-const ASIDE = new Set(["negative_prompt", "negativePrompt", "seed", "instructions", "keyterms", NORM]);
-const SAID = new Set(["instructions", "keyterms"]); // a line always open
+const ASIDE = new Set(["negative_prompt", "negativePrompt", "seed", "instructions", "keyterms", "system_prompt", NORM]);
+const SAID = new Set(["instructions", "keyterms", "system_prompt"]); // a line always open
 // One frame's sheet on a phone covers the prompt, so there they are among the settings.
 const inSettings = () => isPhone() && !!scopeFr();
 const opened = new Set();

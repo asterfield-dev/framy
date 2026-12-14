@@ -165,6 +165,20 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   (Veo 3.1, Omni 1.2, Grok Imagine Video), stay on their list or slider,
   dashed, with a line saying why. Ideogram 4.6's ratio and background in a
   precise edit and a second voice beside your own voice show the same way.
+- **FLUX 3.1 is the only current FLUX for images.** FLUX 3 Klein and
+  FLUX.2 Max, Pro and Flex join FLUX 3 and FLUX.2 Klein 4B among the older
+  versions, still there to choose. For more than five photos framy suggests
+  FLUX 3.1 first, in place of FLUX 3 Klein.
+- **Seedream 5.5 is the only current Seedream.** 5.0 Pro, 5.0 Flash and
+  5.0 Lite join 4.5 among the older versions, still there to choose: 5.0
+  Lite is the one that makes 4K.
+- **The system instruction stands under the prompt** (Nano Banana 3, its SVG
+  and 2.1 on fal.ai), a line of its own as a voice's delivery is, and no
+  longer among the sliders.
+- **Seedream 5.5 through OpenRouter is priced by its size again.**
+  OpenRouter added a price for pictures over 2K on 14 December 2026, and
+  framy showed every size as "up to $0.079": 1K and 1.5K are $0.02, 2K
+  $0.035.
 - **FLUX Video is one row in the picker**: FLUX 3.1 Video, which it opens
   on, with BFL's Video Edit and Video Upscale as tools of the row. FLUX 3
   Video and 3 Max Video are shown as outdated by 3.1 (cheaper at 720p and

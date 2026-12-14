@@ -49,14 +49,13 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 	}
 	for id, by := range map[string]string{
 		// The same tier of a newer generation.
-		"black-forest-labs/flux.2-klein-4b": "black-forest-labs/flux-3-image-klein",
-		"black-forest-labs/flux-3-image":    "black-forest-labs/flux-3-1-image",
-		"google/gemini-3.1-flash-image":     "google/gemini-nano-banana-3",
-		"google/gemini-nano-banana-2.1":     "google/gemini-nano-banana-3",
-		"recraft/recraft-v4-pro-vector":     "recraft/recraft-v4.1-pro-vector",
-		"recraft/recraft-v4.1-flash":        "recraft/recraft-v4.1-flash-v2",
-		"microsoft/mai-image-2.6":           "microsoft/mai-image-2.7",
-		"microsoft/mai-image-2.6-flash":     "microsoft/mai-image-2.7-flash",
+		"black-forest-labs/flux-3-image": "black-forest-labs/flux-3-1-image",
+		"google/gemini-3.1-flash-image":  "google/gemini-nano-banana-3",
+		"google/gemini-nano-banana-2.1":  "google/gemini-nano-banana-3",
+		"recraft/recraft-v4-pro-vector":  "recraft/recraft-v4.1-pro-vector",
+		"recraft/recraft-v4.1-flash":     "recraft/recraft-v4.1-flash-v2",
+		"microsoft/mai-image-2.6":        "microsoft/mai-image-2.7",
+		"microsoft/mai-image-2.6-flash":  "microsoft/mai-image-2.7-flash",
 		// 2.5 gave way to 2.6 (owner, 1 December 2026): no keep.
 		"openai/gpt-image-2.5-sunburst": "openai/gpt-image-2.6-sunburst",
 		"openai/gpt-image-2.5-flare":    "openai/gpt-image-2.6-flare",
@@ -69,6 +68,19 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		"black-forest-labs/flux-video-edit": "black-forest-labs/flux-3-1-video",
 		"recraft/recraft-v2":                "recraft/recraft-v4.1",
 		"minimax/hailuo-2.3":                "minimax/hailuo-3",
+		// FLUX is newest_only: 3.1 outdates every tier of 3 and 2 (owner, 14
+		// December 2026).
+		"black-forest-labs/flux-3-image-klein": "black-forest-labs/flux-3-1-image",
+		"black-forest-labs/flux.2-max":         "black-forest-labs/flux-3-1-image",
+		"black-forest-labs/flux.2-pro":         "black-forest-labs/flux-3-1-image",
+		"black-forest-labs/flux.2-flex":        "black-forest-labs/flux-3-1-image",
+		"black-forest-labs/flux.2-klein-4b":    "black-forest-labs/flux-3-1-image",
+		// Seedream is newest_only: 5.5 outdates Pro, Flash and Lite of 5.0
+		// (owner, 14 December 2026).
+		"bytedance-seed/seedream-5-0-pro":   "bytedance-seed/seedream-5-5",
+		"bytedance-seed/seedream-5-0-flash": "bytedance-seed/seedream-5-5",
+		"bytedance-seed/seedream-5-0-lite":  "bytedance-seed/seedream-5-5",
+		"bytedance-seed/seedream-4.5":       "bytedance-seed/seedream-5-5",
 		// Nano Banana is newest_only: 3 outdates Pro and 2 Lite, of other
 		// tiers (owner, 10 December 2026).
 		"google/gemini-3-pro-image":          "google/gemini-nano-banana-3",
@@ -90,12 +102,10 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 	if f := modelByID(t, early, "google/gemini-omni-1.1-flash").Traits.Family; f == nil || f.OutdatedBy != "google/gemini-omni-1.2-flash" {
 		t.Errorf("omni 1.1 family = %+v; 1.2 takes its place", f)
 	}
-	// A newer generation of another tier leaves a variant current: 2.1
-	// does not outdate FLUX.2 Pro, nor V4.1 V4 Styles, a way to draw of its own, nor
-	// Seedance 2.5 Flash 2.0 Fast. A variant the overlay keeps stays current
-	// too.
+	// A newer generation of another tier leaves a variant current: V4.1 does
+	// not outdate V4 Styles, a way to draw of its own. A variant the overlay
+	// keeps stays current too.
 	for _, id := range []string{
-		"black-forest-labs/flux.2-pro",
 		"recraft/recraft-v4-styles", "qwen/qwen-image-2.1-pro",
 	} {
 		if by := family(id).OutdatedBy; by != "" {
@@ -152,7 +162,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 	}
 	want := map[string][]string{
 		ForImage:      {"microsoft/mai-image-2.7-flash", "google/gemini-nano-banana-3", "openai/gpt-image-2.6-flare"},
-		ForManyPhotos: {"black-forest-labs/flux-3-image-klein", "google/gemini-nano-banana-3", "openai/gpt-image-2.6-flare"},
+		ForManyPhotos: {"black-forest-labs/flux-3-1-image", "google/gemini-nano-banana-3", "openai/gpt-image-2.6-flare"},
 		ForVideo:      {"black-forest-labs/flux-3-1-video", "bytedance/seedance-2.5-flash", "alibaba/happywan"},
 		ForVideoEdit:  {"black-forest-labs/flux-video-edit", "runway/aleph-2", "bytedance/seedance-2.5"},
 		ForSpeech:     {"fish-audio/s3-pro", "google/gemini-3.8-flash-tts", "elevenlabs/eleven-v4"},
