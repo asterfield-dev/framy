@@ -629,8 +629,8 @@ func (o Overlay) validatePicker() error {
 				return fmt.Errorf("overlay: model %s: line, format and tool are lowercase words", id)
 			case f.Tool != "" && o.Families[f.ID].Default == id:
 				return fmt.Errorf("overlay: model %s: a tool is not what family %s opens on", id, f.ID)
-			case f.Rare && f.Of == "":
-				return fmt.Errorf("overlay: model %s: rare is for a tool of a model", id)
+			case f.Rare && f.Tool == "":
+				return fmt.Errorf("overlay: model %s: rare is for a tool", id)
 			case f.Of != "" && f.Tool == "":
 				return fmt.Errorf("overlay: model %s: of is a tool's, and the model names no tool", id)
 			}

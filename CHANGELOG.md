@@ -33,8 +33,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   for 4K, references and edits of a clip. Nano Banana 3 has three more
   switches, folded under More tools: cut out objects, split into layers, and
   a map of depth, normals or objects. They go through AI Studio too, where Google
-  has them as prompts to the model. LTX 2.5 blends a composite, from
-  $0.20 a second. Recast Pro puts another person into a clip, $0.12 to $0.48
+  has them as prompts to the model. LTX 2.5 blends a rough
+  composite of the person's own, folded away too, from $0.20 a second. Recast Pro puts another person into a clip, $0.12 to $0.48
   a second. Unlimited SVG turns an image into an SVG for up to $3.07. Seed
   Audio 1.5 dubs a clip into another language for $0.90 a minute, and splits
   a recording into tracks for $0.05 a minute of each.

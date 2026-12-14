@@ -1163,8 +1163,8 @@ func TestBrowserToolsOfAVideoModel(t *testing.T) {
 	for k, want := range map[string]string{
 		"clipTools": "Clip tools, Aleph 2.0, Recast Pro, Seed Audio 1.5 Video Translation, Topaz Upscale Video, VEED Reframe",
 		"aleph":     "Changes a clip of yours of 2 to 30 s as you describe",
-		"ltx":       "LTX 2.5 Pro | 2.5 Pro*, 2.5 Fast | Blend a composite, Edit, Reframe, Upscale",
-		"ltxUp":     "LTX 2.5 Upscale | 2.5 Pro, 2.5 Fast | Blend a composite, Edit, Reframe, Upscale*",
+		"ltx":       "LTX 2.5 Pro | 2.5 Pro*, 2.5 Fast | Edit, Reframe, Upscale",
+		"ltxUp":     "LTX 2.5 Upscale | 2.5 Pro, 2.5 Fast | Edit, Reframe, Upscale*",
 		"ltxOff":    "LTX 2.5 Fast | 2.5 Pro, 2.5 Fast*",
 	} {
 		if s[k] != want {

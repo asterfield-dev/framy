@@ -1516,7 +1516,7 @@ models:
 
   lightricks/ltx-2.5-compositing:
     name: LTX 2.5 Compositing
-    family: {id: ltx, gen: "2.5", tier: std, label: 2.5 Compositing, tool: composite}
+    family: {id: ltx, gen: "2.5", tier: std, label: 2.5 Compositing, tool: composite, rare: true}
     maker: Lightricks
     offers: [fal:lightricks/ltx-2.5/compositing]
     source_video: {required: true, max_seconds: 20, max_mib: 95, keeps_length: true}

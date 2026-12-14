@@ -657,8 +657,9 @@ function variantBlock(m, pay) {
   else if (v.note && v.id === m.id && !f.work.includes(v) && v.tool) kids.push(h("p", { class: "mnote info tool" }, ic("info"), h("span", {}, h("bdi", {}, v.note))));
   // A tool of a version its maker does not name is off to the version it was turned on from; while it is on, none is chosen.
   if (f.vers.includes(v)) f.last = v;
-  const own = switchesOf(v.id).filter((x) => !modesOf(x).length), away = own.filter((x) => x.rare && (S.moreTools || x.id !== m.id)), tool = (x) => toolSwitch(x, v, x.id === m.id);
-  const sw = [gif, ...modeRows(f, v, modes), ...own.filter((x) => !away.includes(x)).map(tool), ...f.work.map((x) => toolSwitch(x, f.last || f.def, x === v))].filter(Boolean);
+  const own = [...switchesOf(v.id).filter((x) => !modesOf(x).length), ...f.work], away = own.filter((x) => x.rare && (S.moreTools || x.id !== m.id));
+  const tool = (x) => (f.work.includes(x) ? toolSwitch(x, f.last || f.def, x === v) : toolSwitch(x, v, x.id === m.id));
+  const sw = [gif, ...modeRows(f, v, modes), ...own.filter((x) => !away.includes(x)).map(tool)].filter(Boolean);
   // A tool few need (Nano Banana 3's maps) is folded away, and in sight while it is on.
   if (away.length) {
     sw.push(h("button", { type: "button", class: "morebtn", "data-k": "sw-more", "aria-expanded": String(!!S.moreTools), onclick: () => act(() => { S.moreTools = !S.moreTools; render(); }) },
