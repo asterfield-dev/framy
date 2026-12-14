@@ -201,8 +201,8 @@ func logoURL(t *testing.T, mark string) string {
 }
 
 // TestBrowserPickerMarks checks the marks of the picker: a model has the one
-// the overlay's `mark` gives it, and a maker's group is headed by the maker's
-// own mark, never by the mark of one of its models, here Hugging Face's.
+// the overlay's `mark` gives it, and a maker's name beside its models has none:
+// most often it would be the same mark twice.
 func TestBrowserPickerMarks(t *testing.T) {
 	ts := fakeAPI(t)
 	// Every model is given the Hugging Face mark, as an open-weight model
@@ -211,13 +211,10 @@ func TestBrowserPickerMarks(t *testing.T) {
 	got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
 	await openPicker();
 	const mark = (el) => el?.querySelector(".lg > i")?.style.getPropertyValue("--m") || "";
-	const head = (mk) => mark(document.querySelector('#pkrows .ghead[data-k="g-m-' + mk + '"]'));
-	const row = (name) => mark(famRow(name));
-	return { meta: head("Meta"), bfl: head("Black Forest Labs"), minimax: head("MiniMax"), flux: row("FLUX") };`)
-	for key, mark := range map[string]string{"meta": "meta", "bfl": "bfl", "minimax": "minimax", "flux": "huggingface"} {
-		if got[key] != logoURL(t, mark) {
-			t.Errorf("%s shows another mark than %s", key, mark)
-		}
+	const heads = [...document.querySelectorAll("#pkrows .ghead.side")];
+	return { heads: heads.length, marks: heads.filter((x) => x.querySelector(".lg, .ic")).length, flux: mark(famRow("FLUX")) };`)
+	if got["heads"].(float64) < 5 || got["marks"] != float64(0) || got["flux"] != logoURL(t, "huggingface") {
+		t.Errorf("%v of %v makers have a mark, want none; FLUX shows %v, want Hugging Face's", got["marks"], got["heads"], got["flux"])
 	}
 	noErrors(t, ctx)
 
@@ -227,9 +224,9 @@ func TestBrowserPickerMarks(t *testing.T) {
 	await openPicker();
 	const mark = (el) => el?.querySelector(".lg > i")?.style.getPropertyValue("--m") || "";
 	const muse = [...document.querySelectorAll("#pkrows .frow")].find((r) => /muse/i.test(r.querySelector(".nm").textContent));
-	return { muse: mark(muse), meta: mark(document.querySelector('#pkrows .ghead[data-k="g-m-Meta"]')) };`)
-	if got["muse"] != logoURL(t, "muse") || got["meta"] != logoURL(t, "meta") {
-		t.Errorf("Muse Image shows %v and its group %v, want Muse's mark and Meta's", got["muse"], got["meta"])
+	return { muse: mark(muse) };`)
+	if got["muse"] != logoURL(t, "muse") {
+		t.Errorf("Muse Image shows %v, want Muse's mark", got["muse"])
 	}
 	noErrors(t, ctx)
 }
@@ -402,7 +399,7 @@ func TestBrowserPickerPhoneRows(t *testing.T) {
 			const cut = [...document.querySelectorAll("#pkrows .fsub, #pkrows .cap, #pkrows .caps, #pkrows .rcard .why")].filter(vis)
 			  .filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent);
 			const type = (sel) => { const s = getComputedStyle(document.querySelector(sel)); return [s.fontFamily, s.fontSize, s.fontWeight].join(" "); };
-			return { cut, rec: [type("#pkrows .rcard .nm"), type("#pkrows .rcard .cap"), type("#pkrows .rcard .pr")],
+			return { cut, rec: [type("#pkrows .rcard .nm"), type("#pkrows .rcard .cap"), type("#pkrows .rcard .fprice b")],
 			  fam: [type("#pkrows .frow .nm"), type("#pkrows .frow .cap"), type("#pkrows .frow .fprice b")] };`)
 			if cut, _ := got["cut"].([]any); len(cut) > 0 {
 				t.Errorf("cut short on a phone: %v", cut)

@@ -112,7 +112,6 @@ export function famLogo(f) {
   return [own, MAKER_LOGO[f.maker]].filter(Boolean);
 }
 // A maker's group is headed by the maker's mark where it has one, never by the mark of one of its models.
-export const makerLogo = (maker, f) => (MAKER_LOGO[maker] ? [MAKER_LOGO[maker]] : famLogo(f));
 const monogram = (maker) => (maker || "?").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 function maskOf(slug) { const i = h("i", { "aria-hidden": "true" }); i.style.setProperty("--m", `url("${LOGOS[slug]}")`); return i; }
 export function lg(chain, maker, cls = "") {

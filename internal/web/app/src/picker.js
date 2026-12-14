@@ -4,7 +4,7 @@
 import { $, $$, h, ic, isWide, keepFocus } from "./dom.js";
 import { anim, rise, morph, opt, placeSegs, placeSeg, fly, ticker, EASE, OUT, SPRING, DUR } from "./motion.js";
 import { t, fmtNum, fmtList, byName, lang, spaced } from "./i18n.js";
-import { C, PNAME, vname, homeOf, toolName, famText, famLogo, makerLogo, lg, provMark, deprecation, textless, abilities, extras, purpose, badges, said } from "./catalog.js";
+import { C, PNAME, vname, homeOf, toolName, famText, famLogo, lg, provMark, deprecation, textless, abilities, extras, purpose, badges, said } from "./catalog.js";
 import { S, M, asRun, images, payOf, keyOk, settings, altItem, misfit, famMisfit, refuses, going } from "./state.js";
 import { minEl, lowest, need, priceText } from "./price.js";
 import { openSheet, closeSheets, tips } from "./ui.js";
@@ -103,6 +103,13 @@ function renderPicker(o = {}) {
   const fams = C.FAM.filter((f) => f.kind === K() && (!ql || famText(f).includes(ql)) && shown(f).length);
   found = [];
   const rows = [], ghead = (k, icon, title, cnt) => h("div", { class: "ghead", "data-k": "g-" + k }, icon, title, cnt ? h("span", { class: "cnt" }, cnt) : null);
+  // A group of the list in the order of makers: its name is a cell beside its rows, as tall as they are,
+  // without its mark: the rows have theirs, most often the same one.
+  const group = (k, title, fs) => {
+    const rs = fs.map((f) => famRow(f, wide));
+    rs[0].classList.add("first");
+    rows.push(h("div", { class: "ghead side", "data-k": "g-" + k, style: { "--n": rs.length } }, h("span", {}, title)), ...rs);
+  };
   const count = (fs) => fmtNum(fs.reduce((a, f) => a + rowOf(f).length, 0));
   if (!ql) {
     const many = !FOR && S.kind === "image" && images().length > 5;
@@ -124,15 +131,17 @@ function renderPicker(o = {}) {
     for (const mk of [...new Set(makes.map((f) => f.maker))].sort(byName)) {
       const fs = makes.filter((f) => f.maker === mk).sort((a, b) => a.fromFile - b.fromFile || a.order - b.order);
       found.push(...fs);
-      rows.push(ghead("m-" + mk, lg(makerLogo(mk, fs[0]), mk, "s"), mk, count(fs)), ...fs.map((f) => famRow(f, wide)));
+      group("m-" + mk, mk, fs);
     }
   }
   if (utils.length) {
     found.push(...utils);
-    rows.push(ghead("tools", ic("sliders"), t("pick.tools_" + K()), count(utils)), ...utils.map((f) => famRow(f, wide)));
+    if (S.sort === "price") rows.push(ghead("tools", ic("sliders"), t("pick.tools_" + K()), count(utils)), ...utils.map((f) => famRow(f, wide)));
+    else group("tools", t("pick.tools_" + K()), utils);
   }
   if (!fams.length) rows.push(h("div", { class: "pkempty", "data-k": "none" }, h("p", {}, t("pick.nothing", { q: query.trim() })),
     h("button", { type: "button", class: "x", onclick: clearSearch }, ic("close"), t("pick.reset"))));
+  box.classList.toggle("sided", S.sort !== "price");
   box.replaceChildren(...rows);
   if (o.fresh) rise(rows.flatMap((r) => (r.classList.contains("recs") ? [...r.children] : [r])).slice(0, 16), wide ? { x: 24, y: 0, step: 26, delay: 90, dur: DUR.l } : { y: 14, step: 26, delay: 90 });
   renderDetail();
@@ -156,15 +165,16 @@ function rowOf(f) {
   const all = shown(f), own = all.filter((v) => !v.tool);
   return own.length ? own : all;
 }
-function famPrice(f, id) {
-  const items = rowOf(f).flatMap((v) => bestItems(v.m));
+function famPrice(f, id, items = rowOf(f).flatMap((v) => bestItems(v.m))) {
   return h("span", { class: "fprice", id }, h("b", {}, minEl(items, { text: (e) => priceText({ ...e, per_s: false }) })), h("small", {}, minEl(items, { wait: "", text: (e) => (e.kind === "unknown" ? t("pick.no_price") : (e.discount ? "−" + Math.round(e.discount * 100) + "% · " : "") + (e.per_s ? t("pick.per_s") : perWord(f))) })));
 }
 function recCard(m, wide) {
   const f = C.famOf[m.id], why = fit(m);
   return h("button", { type: "button", class: "rcard" + (why ? " dim" : ""), "aria-current": String(homeOf(focusId())?.id === m.id), onclick: (e) => choose(C.varOf[m.id], e.currentTarget), onpointermove: hoverFam(f, wide, m.id), onfocus: focusFam(f, m.id) },
-    lg(famLogo(f), f.maker), h("span", { class: "nm" }, vname(m)), h("span", { class: "why" }, why || badges(asRun(m), payOf(asRun(m)))), h("span", { class: "pr" }, minEl(bestItems(m))));
+    lg(famLogo(f), f.maker), h("span", { class: "nm" }, vname(m)), h("span", { class: "why" }, why || badges(asRun(m), payOf(asRun(m)))), famPrice(f, null, bestItems(m)));
 }
+// A family named as its maker, with one model of it on offer, goes by the model: "Fish Audio" twice says less than "S3 Pro".
+const nameOf = (f) => { const vs = versions(f); return f.title === f.maker && vs.length === 1 ? vname(vs[0].m) : f.title; };
 // A family is one row: the whole row picks it, the variants are pills inside it.
 // A screen reader hears the row's button with what the row shows, its facts
 // and its price, and a pill as the variant's whole name with its price.
@@ -180,7 +190,7 @@ function famRow(f, wide) {
   const sub = why ? [ic("warn"), why] : f.util && f.def.note ? f.def.note : purpose(pick.m);
   // The badges are those of the model the row picks; a tool in a group of its own is said by its note.
   const caps = f.util ? null : badges(pick.m, payOf(pick.m));
-  if (caps) { caps.id = id + "-caps"; caps.onclick = (e) => e.currentTarget.parentNode.querySelector(".fhit").click(); }
+  if (caps) { caps.id = id + "-caps"; caps.onclick = (e) => e.currentTarget.closest(".frow").querySelector(".fhit").click(); }
   const olds = S.sort === "price" || query.trim() ? oldShown(f) : [];
   // A pill's price is written when the pill gets the focus, where it is
   // heard: the picker opens without a price to keep for every variant. An
@@ -196,11 +206,12 @@ function famRow(f, wide) {
   };
   const pills = all.filter((v) => !v.tool);
   const vars = pills.length > 1 || olds.length ? h("div", { class: "fvars" }, pills.length > 1 ? pills.map((v) => pill(v, false)) : null, olds.map((v) => pill(v, true))) : null;
+  const name = nameOf(f);
   return h("div", { class: "frow" + (why ? " dim" : ""), "aria-current": String(mine), "data-k": "fam-" + f.idx, onpointermove: hoverFam(f, wide) },
-    h("button", { type: "button", class: "fhit", "aria-label": t("pick.choose_name", { name: f.title }), "aria-describedby": [sub && sub.length ? id + "-sub" : "", caps ? id + "-caps" : "", id + "-pr"].filter(Boolean).join(" "),
+    h("button", { type: "button", class: "fhit", "aria-label": t("pick.choose_name", { name }), "aria-describedby": [sub && sub.length ? id + "-sub" : "", caps ? id + "-caps" : "", id + "-pr"].filter(Boolean).join(" "),
       onclick: (e) => choose(pick, e.currentTarget.parentNode), onfocus: focusFam(f) }),
-    lg(famLogo(f), f.maker), h("span", { class: "fbody" }, h("span", { class: "nm" }, f.title), sub && sub.length ? h("span", { class: "fsub" + (why ? " why" : ""), id: id + "-sub" }, sub) : null),
-    caps, famPrice(f, id + "-pr"), vars, prices.length ? h("span", { hidden: true }, prices) : null);
+    lg(famLogo(f), f.maker), h("span", { class: "fbody" }, h("span", { class: "nm" }, name), sub && sub.length ? h("span", { class: "fsub" + (why ? " why" : ""), id: id + "-sub" }, sub) : null, caps),
+    famPrice(f, id + "-pr"), vars, prices.length ? h("span", { hidden: true }, prices) : null);
 }
 
 let detFam = null;
@@ -256,7 +267,7 @@ function detail(f) {
   const isCur = cur === asRun(m).id, why = fit(m), many = f.vars.length > 1;
   const sub = [f.maker, f.vers.length > 1 ? t("pick.versions", { n: vs.filter((v) => !v.tool).length || vs.length }) : ""].filter(Boolean).join(" · ");
   return h("div", { class: "det" },
-    h("div", { class: "dhead" }, lg(famLogo(f), f.maker, "l"), h("div", {}, h("h4", {}, f.title), h("div", { class: "mk" }, sub))),
+    h("div", { class: "dhead" }, lg(famLogo(f), f.maker, "l"), h("div", {}, h("h4", {}, nameOf(f)), h("div", { class: "mk" }, sub))),
     vs.length > 1 ? vlist(f, sel, pickIt) : null,
     dep ? h("p", { class: "dwarn" }, ic("clock"), h("span", {}, dep.text))
       : sel.by ? h("p", { class: "dwarn" }, ic("clock"), h("span", {}, spaced(t("var.outdated", { v: sel.by.label })), h("button", { type: "button", class: "link-t", onclick: () => pickIt(sel.by) }, t("pick.see", { v: sel.by.label })))) : null,

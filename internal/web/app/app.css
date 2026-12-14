@@ -355,122 +355,127 @@ input[type="range"]::-moz-range-thumb {width: 20px; height: 20px; background: va
 @media (min-width: 900px) {
   .pk {grid-template-columns: minmax(0, 1fr) 380px;}
 }
-.pktools {display: flex; gap: var(--gap); margin-bottom: 6px;}
+/* The list of models is cells on the grid of the form (owner, 14 December 2026): the maker's name stands in
+   a column beside its models, a model is one cell with what it takes and gives under its name, and its
+   versions are cells under it. Nothing in a cell has a box of its own. */
+.pktools {display: flex; gap: var(--gap);}
 input.search {flex: 1; min-width: 0; height: var(--row); padding: 0 14px; background: var(--deep);}
 input.search::placeholder {color: var(--muted);}
-.pktools .seg {flex: none; width: 250px;}
-.pktools .seg > button {flex-direction: row; gap: 7px; font-size: 14px;}
-.pktools .seg > button {flex: none; white-space: nowrap; padding: 6px 14px;}
+input.search:focus-visible {outline-offset: -2px;}
+.pktools .seg {flex: none;}
+.pktools .seg > button {flex: 1 1 auto; flex-direction: row; gap: 7px; padding: 6px 14px; font-size: 14px; white-space: nowrap;}
 @media (max-width: 560px) {
   .pktools {flex-direction: column;}
   .pktools .seg {width: 100%;}
-  .pktools .seg > button {flex: 1 1 0;}
   input.search {flex: none;}
 }
-#pkrows {position: relative; display: grid; gap: var(--gap); --lgw: 44px;}
-.ghead {display: flex; align-items: center; gap: 10px; margin: 22px 0 8px; font-size: 14px; font-weight: 600; color: var(--soft);}
-.ghead:first-child {margin-top: 6px;}
-.ghead > .ic {width: 15px; height: 15px;}
+#pkrows {position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); --lgw: 26px;}
+#pkrows .lg {width: var(--lgw); height: var(--lgw); background: none; color: inherit;}
+#pkrows .lg > i {width: 100%; height: 100%;}
+.ghead {display: flex; align-items: center; gap: 8px; min-height: 40px; margin-top: 6px; font-size: 14px; font-weight: 600; color: var(--soft);}
+.ghead:first-child {margin-top: 0;}
+.ghead > .ic {width: 14px; height: 14px;}
 .ghead .cnt {margin-inline-start: auto; font-weight: 400; color: var(--muted);}
-.recs {display: grid; gap: var(--gap);}
-.rcard {display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "lg nm pr" "lg why pr"; column-gap: 14px; row-gap: 3px; align-items: center; padding: 12px 14px; background: var(--deep); text-align: start;}
-.rcard .lg {grid-area: lg;}
-.rcard .nm {grid-area: nm; font: 700 24px/1 var(--display);}
-.rcard .why {grid-area: why; font-size: 14px; color: var(--soft);}
-.rcard .pr {grid-area: pr; font: 700 20px/1 var(--display); text-align: end;}
+.ghead.side {align-items: start; min-height: 32px; padding: 8px 14px; background: var(--deep); font-weight: 500; line-height: 16px;}
+.ghead.side > span {position: sticky; top: 11px; min-width: 0; overflow-wrap: anywhere;}
+.frow.first {margin-top: 6px;}
 @media (min-width: 640px) {
-  .recs {grid-template-columns: repeat(3, minmax(0, 1fr));}
-  .rcard {grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "lg pr" "nm nm" "why why"; grid-template-rows: auto auto 1fr; align-items: start; row-gap: 8px; padding: 16px;}
-  .rcard .nm {margin-top: 10px; font-size: 28px;}
-  .rcard .why {align-self: end;}
+  #pkrows.sided {grid-template-columns: 134px minmax(0, 1fr);}
+  #pkrows.sided > :not(.side, .frow) {grid-column: 1 / -1;}
+  #pkrows.sided > .frow {grid-column: 2;}
+  .ghead.side {grid-column: 1; grid-row: span var(--n); padding-block: 11px;}
+}
+@media (max-width: 639px) { .frow.first {margin-top: 0;} }
+/* The suggestions: three columns whose names, facts and prices stand on one line each, the price a cell. */
+.recs {display: grid; gap: var(--gap);}
+.rcard {display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "lg nm pr" "lg why pr"; column-gap: 12px; row-gap: 3px; align-items: center; min-height: 58px; padding: 9px 14px; background: var(--deep); text-align: start;}
+.rcard .lg {grid-area: lg;}
+.rcard .nm {grid-area: nm; font: 700 16px/1.2 var(--text);}
+.rcard .why {grid-area: why; font-size: 13px; color: var(--muted);}
+.rcard .fprice {grid-area: pr;}
+@media (min-width: 640px) {
+  .recs {grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto auto auto;}
+  .rcard {grid-row: span 4; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-template-areas: "lg" "nm" "why" "pr"; row-gap: 0; align-items: start; padding: 16px 0 0;}
+  .rcard > * {margin-inline: 14px;}
+  #pkrows .rcard .lg {width: 36px; height: 36px;}
+  .rcard .nm {margin-top: 18px; font: 700 28px/1 var(--display); text-wrap: balance;}
+  .rcard .why {margin-block: 8px 14px;}
+  .rcard .fprice {margin: 0; padding: 0 14px; min-height: 58px; align-content: center; justify-items: start; text-align: start; border-top: var(--gap) solid var(--field);}
+  .rcard .fprice b {font-size: 22px;}
 }
 .rcard[aria-current="true"] {background: var(--ink); color: var(--field);}
-.rcard[aria-current="true"] .why {color: var(--line);}
-.frow {position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; row-gap: 8px; align-items: center; padding: 10px 14px; background: var(--deep);
+.frow {position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; align-items: center; min-height: 58px; padding: 9px 14px; background: var(--deep);
   /* The rows under the fold are not laid out until they are scrolled to: the list opens in half the work. */
-  content-visibility: auto; contain-intrinsic-height: auto 62px;}
+  content-visibility: auto; contain-intrinsic-height: auto 58px;}
 .frow > :not(.fhit) {position: relative; pointer-events: none;}
-.frow .fvars, .frow .det {pointer-events: auto;}
+.frow :is(.fvars, .caps) {pointer-events: auto;}
+.frow .caps {cursor: pointer;}
 .fhit {position: absolute; inset: 0;}
-.fhit:focus-visible {outline: 2px solid var(--ink); outline-offset: -2px;}
-.frow[aria-current="true"]::before {content: ""; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 4px; background: var(--ink); z-index: 1;}
-.frow > .lg {width: 40px; height: 40px;}
-.fbody {display: grid; gap: 2px; min-width: 0;}
-.fbody .nm {font-size: 16px; font-weight: 700; line-height: 1.2;}
-.fsub {font-size: 13px; color: var(--muted);}
-.frow > .caps {grid-column: 2 / -1; grid-row: 2; pointer-events: auto; cursor: pointer;}
-.rcard[aria-current="true"] .cap {color: var(--ink);}
-.frow.dim .cap, .rcard.dim .cap {color: var(--muted);}
-@media (min-width: 640px) {
-  .frow:has(> .caps) {grid-template-columns: auto minmax(0, 1fr) auto auto;}
-  .frow > .caps {grid-column: 3; grid-row: 1; justify-content: end; max-width: 250px;}
-  .frow > .caps ~ .fprice {min-width: 76px;}
-}
+/* The button of a row is its first line to the edges; the versions under it are buttons of their own. */
+.frow > .fhit {position: relative; inset: auto; grid-area: 1 / 1 / 2 / -1; align-self: stretch; margin: -9px -14px;}
+.frow > .lg {grid-area: 1 / 1;}
+.frow > .fbody {grid-area: 1 / 2;}
+.frow > .fprice {grid-area: 1 / 3;}
+.fhit:focus-visible {z-index: 1; outline: 2px solid var(--ink); outline-offset: -2px;}
+/* The model chosen is white, as every choice: its version's cell where the row has them, else the row. */
+.frow[aria-current="true"]:not(:has(.pill[aria-pressed="true"])) {background: var(--ink); color: var(--field);}
+.frow[aria-current="true"]:not(:has(.pill[aria-pressed="true"])) > .fhit:focus-visible {outline-color: var(--field);}
+.fbody {display: flex; flex-wrap: wrap; align-items: center; gap: 3px 12px; min-width: 0;}
+.fbody > .nm {flex: 1 0 100%; font-size: 16px; font-weight: 700; line-height: 1.2;}
+.fsub {font-size: 13px; line-height: 18px; color: var(--muted);}
+#pkrows .caps {gap: 2px 10px;}
+#pkrows .caps > span {display: contents;}
+#pkrows .cap {min-width: 0; height: 18px; padding: 0; background: none; color: var(--muted); font-size: 13px; font-weight: 500; line-height: 18px;}
+#pkrows :is(.rcard[aria-current="true"], .frow[aria-current="true"]:not(:has(.pill[aria-pressed="true"]))) :is(.why, .cap, .fsub, .fprice small) {color: var(--line);}
 .fsub.why {display: inline-flex; align-items: center; gap: 6px; color: var(--ink); white-space: normal;}
 .fsub .ic {width: 14px; height: 14px;}
-.fprice {display: grid; gap: 2px; justify-items: end; text-align: end;}
+.fprice {display: grid; gap: 3px; justify-items: end; text-align: end;}
 .fprice b {font: 700 18px/1 var(--display); white-space: nowrap;}
-.fprice small {font-size: 12px; color: var(--muted); white-space: nowrap;}
-.fvars {grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px;}
-.frow .det {grid-column: 1 / -1;}
-.pill {height: 28px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; background: var(--field); font-size: 13px; font-weight: 600; white-space: nowrap;}
+.fprice small {font-size: 12px; line-height: 1.2; color: var(--muted); white-space: nowrap;}
+.fvars {grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--gap); margin: 9px -14px -9px; padding-top: var(--gap); background: var(--field);}
+.pill {flex: 1 1 auto; height: 34px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: var(--deep); font-size: 13px; font-weight: 600; white-space: nowrap;}
 .pill[aria-pressed="true"] {background: var(--ink); color: var(--field);}
-.pill.wide {color: var(--soft);}
-.pill.old {background: transparent; outline: 1px dashed rgba(184, 212, 216, .5); outline-offset: -1px; color: var(--muted); font-weight: 500;}
-.pill .ic {width: 14px; height: 14px;}
+.pill.old:not([aria-pressed="true"]) {color: var(--muted); font-weight: 400;}
+.pill:focus-visible {outline-offset: -2px;}
 /* A model the person cannot run as things are is dimmed by its colours, not faded: its name and price
    stay readable, and the line under the name says what it needs. */
 .frow.dim > .lg, .rcard.dim > .lg {opacity: .45;}
-.frow.dim .nm, .frow.dim .fprice b, .frow.dim .pill:not([aria-pressed="true"]), .rcard.dim:not([aria-current="true"]) :is(.nm, .pr) {color: var(--muted);}
+.frow.dim:not([aria-current="true"]) :is(.nm, .fprice b, .pill), .rcard.dim:not([aria-current="true"]) :is(.nm, .fprice b) {color: var(--muted);}
 @media (max-width: 520px) {
-  .frow {padding: 10px 12px;}
-  .fvars {grid-column: 1 / -1;}
   /* The line under the price ("or from $0.095 with a key") takes two lines
      rather than the room of the facts beside it. */
   .fprice small {max-width: 9em; white-space: normal; text-wrap: balance;}
 }
-/* On a phone the suggestions are rows as the families are, in the same
-   type: the name a label, the price a figure. */
-@media (max-width: 639px) {
-  .rcard {column-gap: 12px; row-gap: 2px; padding: 10px 14px;}
-  .rcard .lg {width: 40px; height: 40px;}
-  .rcard .nm {font: 700 16px/1.2 var(--text);}
-  .rcard .why {font-size: 13px; color: var(--muted);}
-  .rcard .pr {font-size: 18px;}
-}
-@media (max-width: 520px) { .rcard {padding: 10px 12px;} }
 .pkd {display: none;}
 @media (min-width: 900px) {
   .pkd {display: block; position: sticky; top: 0;}
-  .det.inline {display: none;}
 }
-.det {display: grid; gap: 18px; padding: 18px; background: var(--deep);}
-.det.inline {grid-column: 1 / -1; padding: 4px 14px 18px;}
-.dhead {display: flex; gap: 14px; align-items: center;}
-.dhead h4 {margin: 0; font: 700 36px/.9 var(--display);}
-.dhead .mk {margin-top: 5px; font-size: 14px; color: var(--muted);}
-.det.inline .dhead {display: none;}
+/* The card of a family: its name, its versions, what is said of the one shown, and its facts as lines of the form. */
+.det {display: grid; gap: var(--gap);}
+.dhead {display: flex; gap: 14px; align-items: center; min-height: 78px; padding: 14px; background: var(--deep);}
+.dhead > .lg {width: 40px; height: 40px; background: none;}
+.dhead > .lg > i {width: 100%; height: 100%;}
+.dhead h4 {margin: 0; font: 700 32px/.95 var(--display);}
+.dhead .mk {margin-top: 4px; font-size: 14px; color: var(--muted);}
 .vlist {display: grid; gap: var(--gap);}
-.vl {display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 12px; background: var(--field); text-align: start;}
+.vl {display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 2px 12px; min-height: var(--row); padding: 8px 14px; background: var(--deep); text-align: start;}
+.vl:focus-visible {outline-offset: -2px;}
 .vl b {font-weight: 700;}
-.vl .n {font-size: 14px; color: var(--soft); line-height: 1.35;}
-.vl .p {grid-column: 2; grid-row: 1 / span 2; align-self: center; font-weight: 700;}
-.vres {font-size: 15px; color: var(--soft);}
-.vres b {color: var(--ink);}
-.dwarn {display: flex; gap: 8px; padding: 10px 12px; background: var(--field); font-size: 14px; color: var(--soft);}
-.dwarn .ic {width: 14px; height: 14px; margin-top: 2px; flex: none;}
-.dl {display: grid;}
-.dl > div {display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15px;}
-.dl > div > span:first-child {display: flex; align-items: center; gap: 8px; color: var(--muted);}
-.dl > div > span:first-child .ic {width: 14px; height: 14px;}
-.dl > div > span:last-child {font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;}
+.vl .n {font-size: 13px; color: var(--muted); line-height: 1.35; text-wrap: pretty;}
+.vl .p {grid-column: 2; grid-row: 1 / span 2; align-self: center; font: 700 18px/1 var(--display);}
+.dwarn, .ddesc, .dold {margin: 0; padding: 12px 14px; background: var(--deep); font-size: 14px; line-height: 1.45; color: var(--soft);}
+.dwarn {display: flex; gap: 8px;}
+.dwarn .ic {width: 14px; height: 14px; margin-top: 3px; flex: none;}
+.dl {display: grid; gap: var(--gap); margin-top: 6px;}
+.dl > div {display: grid; grid-template-columns: 106px minmax(0, 1fr); align-items: center; gap: 12px; min-height: var(--row); padding: 8px 14px; background: var(--deep); font-size: 14px;}
+.dl > div > span:first-child {color: var(--soft);}
+.dl > div > span:last-child {font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px;}
 .prov {display: inline-flex; align-items: center; gap: 6px;}
-.dnote {font-size: 14px; color: var(--muted);}
-.dold {font-size: 14px; color: var(--muted); line-height: 1.8;}
+.dold {color: var(--muted);}
 .dold button {color: var(--soft); text-decoration: underline dotted; text-underline-offset: 4px;}
 .dold button[aria-pressed="true"] {color: var(--ink); font-weight: 600; text-decoration-style: solid;}
-.det .choose {height: 52px; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--ink); color: var(--field); font-weight: 700; font-size: 16px;}
-.det .choose:disabled {background: var(--field); color: var(--muted);}
+.det .choose {height: 52px; margin-top: 6px; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--ink); color: var(--field); font-weight: 700; font-size: 16px;}
+.det .choose:disabled {background: var(--deep); color: var(--muted);}
 @media (min-width: 960px) and (max-height: 880px) {
   .steps input[type="range"] {height: 26px;}
 }
@@ -483,10 +488,10 @@ input.search::placeholder {color: var(--muted);}
   .morebtn .chev {transition: transform var(--dur-m) var(--spring);}
 }
 @media (hover: hover) {
-  .seg > button:not(:disabled):hover, .rt:hover, .mhead:hover, .frow:hover, .rcard:not([aria-current="true"]):hover, .acts button:not(.primary):hover, .link:not(:disabled):hover, .ib:hover, .addfile:hover, .pattach:hover, .me:hover, .x:hover, .chipbtn:hover, .agentbtn:hover {background-color: var(--line);}
-  .pill:not([aria-pressed="true"]):hover {background-color: var(--line);}
+  .seg > button:not(:disabled):hover, .rt:hover, .mhead:hover, .acts button:not(.primary):hover, .link:not(:disabled):hover, .ib:hover, .addfile:hover, .pattach:hover, .me:hover, .x:hover, .chipbtn:hover, .agentbtn:hover {background-color: var(--line);}
+  .pill:not([aria-pressed="true"]):hover, .rcard:not([aria-current="true"]):hover, .vl:not([aria-checked="true"]):hover,
+  .frow:hover:not(:has(.fvars:hover)):not([aria-current="true"]:not(:has(.pill[aria-pressed="true"]))) {background-color: var(--lift);}
   .acopy:hover {background-color: var(--soft);}
-  .vl:hover {background-color: var(--line);}
   .morebtn:hover, .dold button:hover {color: var(--ink);}
 }
 
@@ -1149,7 +1154,6 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
   button :is(.lg > i, .lgi, .dot) {background-color: ButtonText;}
   button:disabled :is(.lg > i, .lgi, .dot) {background-color: GrayText;}
   :is([role="radio"][aria-checked="true"], .tab[aria-current="page"], .rcard[aria-current="true"], .pill[aria-pressed="true"]) :is(.lg > i, .lgi, .dot) {background-color: HighlightText;}
-  .frow[aria-current="true"]::before {background-color: Highlight;}
   .frow[aria-current="true"] > .fhit {border: 2px solid Highlight;}
   .ghost[aria-pressed="true"], .vpicks button[aria-pressed="true"] {outline: 3px solid Highlight; outline-offset: -3px;}
   .ghost[aria-pressed="true"] > i {border-color: Highlight;}

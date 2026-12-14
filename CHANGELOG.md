@@ -75,6 +75,13 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   the picker still says it, and so does a run the model refused. Two voices
   stand side by side. The accent of Voice Changer v2 is a list, not a
   slider.
+- **The list of models looks as the form does**: cells on one grid, for
+  images, videos and voices. The maker stands in a column beside its
+  models, what a model takes and gives is a plain line under its name, its
+  versions are cells under it, and the one chosen is white. The
+  recommended models stand in three columns with their names, facts and
+  prices on the same lines, each with what its price is for. A maker's only
+  model goes by its own name (S3 Pro, not Fish Audio twice).
 - **The format of the file stands by the price**, for a voice and a video
   alike (MP4 or MOV on Seedance 2.5): on a wide screen it is a small list
   beside who is paid, by the Create button, and no longer a row of the
