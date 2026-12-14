@@ -110,10 +110,10 @@ function track() {
   requestAnimationFrame(track);
 }
 // The button that plays a voice's sample, or nothing where framy has none.
-export function sampleBtn(m, v, cls = "") {
+function sampleBtn(m, v) {
   const s = v.sample || samplesOf(m.id)?.by.get(v.id);
   if (!s) return null;
-  const b = h("button", { type: "button", class: "vplay" + (cls ? " " + cls : ""), onclick: (e) => { e.stopPropagation(); toggleSample(b, s); } });
+  const b = h("button", { type: "button", class: "vplay", onclick: (e) => { e.stopPropagation(); toggleSample(b, s); } });
   b._name = v.name;
   paintPlay(b, false);
   return b;

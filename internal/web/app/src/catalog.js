@@ -492,7 +492,8 @@ export function settings(m, pay, wanted, src) {
   if (!o) return out;
   for (const name of fieldsOf(o)) {
     if (OPEN.has(name)) { const v = openVal(name, wanted[name]); if (v !== undefined) out[name] = v; continue; }
-    if (OPTIONAL.has(name) || ownWay(o, name)) { const v = pickVal(o.params[name], wanted[name]); if (v !== undefined) out[name] = v; continue; }
+    // A second voice that is free text is read below, as the first is.
+    if (o.params[name].type !== "text" && (OPTIONAL.has(name) || ownWay(o, name))) { const v = pickVal(o.params[name], wanted[name]); if (v !== undefined) out[name] = v; continue; }
     // A voice that is free text (Fish's library) goes as chosen, and without a choice the model reads with its own.
     // The language of a voice that reads any is its own to hear unless the person names one.
     if (o.params[name].type === "text") { if (typeof wanted[name] === "string" && wanted[name] && !(name === "language" && wanted[name] === "auto")) out[name] = wanted[name]; continue; }

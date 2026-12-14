@@ -19367,24 +19367,6 @@
     "ja": "サンプルなし",
     "ar": "لا توجد عينة"
   },
-  "web.voice.none": {
-    "en": "No second voice",
-    "ru": "Без второго голоса",
-    "uk": "Без другого голосу",
-    "es": "Sin segunda voz",
-    "fr": "Sans deuxième voix",
-    "de": "Ohne zweite Stimme",
-    "it": "Senza seconda voce",
-    "pl": "Bez drugiego głosu",
-    "cs": "Bez druhého hlasu",
-    "tr": "İkinci ses yok",
-    "sv": "Ingen andra röst",
-    "be": "Без другога голасу",
-    "ca": "Sense segona veu",
-    "zh": "不用第二个声音",
-    "ja": "2人目なし",
-    "ar": "بلا صوت ثانٍ"
-  },
   "web.voice.none_listed": {
     "en": "The model lists no voices. It reads in its own.",
     "ru": "Модель не даёт списка голосов. Она читает своим.",

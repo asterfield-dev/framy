@@ -18,7 +18,7 @@ import { addFiles, removeFile, fitModel, looksLikePhoto } from "./files.js";
 import { generate, signIn, closeMini, keepPrompt } from "./run.js";
 import { openCut, thumbMedia, frameEl, looksLikeClip, looksLikeSound, fmtPart } from "./clips.js";
 import { openPrefs } from "./prefs.js";
-import { needSamples, voicesOf, nameOf, sampleBtn, openVoices, voiceLike } from "./voice.js";
+import { needSamples, voicesOf, nameOf, openVoices, voiceLike } from "./voice.js";
 import { needMine, wordEl, openMine, dropMine } from "./mine.js";
 
 const FORM = { rel: true, dur: DUR.m, after: 90,
@@ -750,7 +750,8 @@ function settingsBlock(m, pay) {
     .filter((x) => !(o.id === "fal:bria/fibo-2" && hasImg && (x === "art_style" || x === "resolution")))
     .filter((x) => !(clones && VOICES.has(x)))
     // A model with no voice to choose has no voice field: it speaks with its one.
-    .filter((x) => !VOICES.has(x) || picksVoice(o, x));
+    // A second voice is added from the line of the first (voiceField).
+    .filter((x) => !VOICES.has(x) || picksVoice(o, x) && x !== "second_voice");
   if (clones) box.append(h("p", { class: "snote clone", "data-k": "h-clone" }, ic("audio"), h("span", {}, t("voice.from_clip"))));
   const prim = names.filter((x) => !SECONDARY.has(x)), sec = names.filter((x) => SECONDARY.has(x));
   // A model that picks the length itself says so where the length would be; one whose length is always
@@ -886,17 +887,44 @@ function clearBg(name, p) {
   if (name !== "background" || !vs.includes("transparent") || vs.length < 2 || !vs.every((x) => ["auto", "opaque", "transparent"].includes(x))) return "";
   return p.default && p.default !== "transparent" ? String(p.default) : vs.includes("auto") ? "auto" : "opaque";
 }
-/* A voice: its name, its sample to hear, and the sheet of every voice to pick
-   another after hearing it. A second voice can be none; a voice that is free
-   text (Fish's library) can be the model's own. */
+/* The voice, and the second one where the offer takes two (owner, 14 December 2026): a plus at the
+   end of the first voice's line opens the sheet for another, which stands under it with a cross to
+   take it away. With two the text is a script, its lines named by who speaks. */
 function voiceField(m, o, s, name) {
-  const v = s[name], p = o.params[name], optional = OPTIONAL.has(name);
-  // Voice Changer: the voice picked is the one the recording is turned into.
-  const lab = name === "voice" && sourceSound(m, payOf(m)) ? t("set.voice_target") : label(name);
+  const two = "second_voice", takes = !!o.params[two] && picksVoice(o, two), v2 = takes ? s[two] : null;
+  const why = takes ? waitWhy(m, payOf(m), o, s, two) : null, first = voiceLine(m, o, s, name), lab = voiceLabel(m, name);
+  if (!takes) return [fieldSec(name, lab, SICON[name], fieldBits(name, s[name], null), first.el)];
+  const second = voiceLine(m, o, s, two), on = v2 != null && !why;
+  if (on) {
+    second.el.classList.add("two");
+    const drop = `${t("files.remove")}: ${second.name}`;
+    second.el.append(h("button", { type: "button", class: "vbtn", "aria-label": drop, "data-tip": drop, onclick: () => {
+      act(() => { setWanted(two, null); render(); });
+      $("#v2add")?.focus({ preventScroll: true });
+    } }, ic("close")));
+  } else {
+    // What it waits for is said on a press too, so it takes one: a finger has no hover.
+    const add = h("button", { type: "button", class: "vbtn" + (why ? " gap" : ""), id: "v2add", "aria-label": label(two), "aria-disabled": why ? "true" : null, "data-tip": why ? null : label(two), onclick: () => { if (!why) second.choose(); } }, ic("plus"));
+    if (why) hint(add, why);
+    first.el.append(add);
+  }
+  const out = [fieldSec(name, lab, SICON[name], [...fieldBits(name, s[name], null), ...fieldBits(two, v2, null)], h("div", { class: "vfields" }, first.el, on ? second.el : null))];
+  if (on) out.push(h("p", { class: "snote", "data-k": "h-script" }, t("voice.script_hint")));
+  return out;
+}
+// Voice Changer: the voice picked is the one the recording is turned into.
+const voiceLabel = (m, name) => (name === "voice" && sourceSound(m, payOf(m)) ? t("set.voice_target") : label(name));
+/* A voice's line: its name, what it is like, and the sheet of every voice, where each is heard
+   (owner, 14 December 2026: not in the form). A voice that is free text (Fish's library) can be the model's own. */
+function voiceLine(m, o, s, name) {
+  const v = s[name], p = o.params[name], optional = OPTIONAL.has(name), lab = voiceLabel(m, name);
   // A voice the person keeps at the offer's provider (mine.js) stands in for the model's.
   const own = name === "voice" && keeps(o) && S.signed, mv = own ? customOf(o) : null;
   const cur = mv ? { id: mv.provider_voice_id, name: mv.name || mv.provider_voice_id, mine: true } : v == null ? null : voicesOf(m, o, name).find((x) => x.id === String(v)) || { id: String(v), name: nameOf(m, v) };
-  const pick = (id) => act(() => { if (own) delete S.myVoice[o.id]; setWanted(name, id); render(); });
+  const pick = (id) => {
+    act(() => { if (own) delete S.myVoice[o.id]; setWanted(name, id); render(); });
+    if (optional && v == null) anim($("#how .vfield.two"), [{ opacity: 0, transform: "translateY(-8px)" }, { opacity: 1, transform: "none" }], { duration: DUR.m });
+  };
   // On a phone the sheet of voices opens over the settings' and goes back to them.
   const back = isPhone() ? ((id) => () => openTune(id))(S.scope[S.kind]) : null;
   const mine = own ? {
@@ -905,16 +933,12 @@ function voiceField(m, o, s, name) {
     add: () => openMine({ provider: o.provider, back, then: (x) => act(() => { S.myVoice[o.id] = x.id; render(); }) }),
     drop: (x, done) => dropMine(x, () => { act(() => render()); done(); }),
   } : null;
-  const choose = () => openVoices({ m, o, name, cur: mv ? undefined : v ?? null, chosen: wanted()[name] === v, want: voiceLang(), pick, none: optional ? "voice.none" : p.type === "text" ? "voice.default" : null, back, mine });
-  const control = h("div", { class: "vfield" },
-    h("button", { type: "button", class: "vchoose", "aria-haspopup": "dialog", "aria-label": `${lab}: ${cur ? cur.name : t(optional ? "voice.none" : "voice.default")}`, onclick: choose },
-      h("span", { class: "vt" }, h("span", { class: "vn" }, h("bdi", {}, cur ? cur.name : t(optional ? "voice.none" : "voice.default"))),
-        cur?.mine ? h("small", {}, t("mine.yours")) : cur && voiceLike(cur) ? h("small", {}, voiceLike(cur)) : null), ic("chev")),
-    cur && !cur.mine ? sampleBtn(m, cur) : null);
-  const out = [fieldSec(name, lab, SICON[name], fieldBits(name, v, null), control)];
-  // With two voices the text is a script, its lines named by who speaks.
-  if (name === "second_voice" && v != null) out.push(h("p", { class: "snote", "data-k": "h-script" }, t("voice.script_hint")));
-  return out;
+  const choose = () => openVoices({ m, o, name, cur: mv ? undefined : v ?? null, chosen: wanted()[name] === v, want: voiceLang(), pick, none: !optional && p.type === "text" ? "voice.default" : null, back, mine });
+  const el = h("div", { class: "vfield" },
+    h("button", { type: "button", class: "vchoose", "aria-haspopup": "dialog", "aria-label": `${lab}: ${cur ? cur.name : t("voice.default")}`, onclick: choose },
+      h("span", { class: "vt" }, h("span", { class: "vn" }, h("bdi", {}, cur ? cur.name : t("voice.default"))),
+        cur?.mine ? h("small", {}, t("mine.yours")) : cur && voiceLike(cur) ? h("small", { title: voiceLike(cur) }, voiceLike(cur)) : null), ic("chev")));
+  return { el, choose, name: cur?.name || "" };
 }
 // A long list of values (the languages of SpaceXSI's voice) is the system's own list to pick from.
 function selectControl(name, p, v, set, off = () => null) {

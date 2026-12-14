@@ -641,7 +641,10 @@ func TestBrowserVoicePicker(t *testing.T) {
 			}, func(cat map[string]any) {
 				cat["recommend"].(map[string]any)["speech"] = []any{"fish-audio/s2.1-pro"}
 			})
-			ctx := browserInit(t, ts.URL, tc.w, tc.h, tc.phone, quietPlay)
+			ctx := browserInit(t, ts.URL, tc.w, tc.h, tc.phone, quietPlay+`
+	window.__voices = [];
+	const fetch1 = window.fetch;
+	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) for (const it of JSON.parse(o.body).items) __voices.push([it.settings?.voice, it.settings?.second_voice].join()); return fetch1(u, o); };`)
 			got := js[map[string]any](t, ctx, voiceHelpers+touchHelpers+`
 	const out = {}, $q = (s) => document.querySelector(s);
 	const names = () => [...document.querySelectorAll("#vrows .vrow:not([data-k=v-none]) .vn")].map((e) => e.textContent);
@@ -678,6 +681,16 @@ func TestBrowserVoicePicker(t *testing.T) {
 	await wait(900);
 	out.chosen = (await voiceField()).querySelector(".vn").textContent;
 	out.like = (await voiceField()).querySelector("small")?.textContent;
+	// A second voice is added from the plus of the first, goes with the run and is taken away again.
+	$q("#v2add").click(); await wait(1200);
+	$q("#vlang").value = ""; $q("#vlang").dispatchEvent(new Event("change", { bubbles: true })); await wait(200);
+	[...document.querySelectorAll("#vrows .vpick")].find((b) => b.textContent.includes("Nigel")).click();
+	await wait(300); $q("#vdock .vgo").click(); await wait(1200);
+	await voiceField();
+	const lines = () => [...document.querySelectorAll("#how .vfield")].map((b) => b.querySelector(".vn").textContent + " " + Math.round(b.getBoundingClientRect().height)).join();
+	out.two = lines(); out.asked = __voices.at(-1);
+	$q("#how .vfield.two .vbtn").click(); await wait(700);
+	out.alone = lines(); out.focus = document.activeElement.id; out.script = !!$q("#how [data-k=h-script]");
 	return out;`)
 			want := map[string]any{
 				"lang": "en", "langs": []any{"All languages · 22", "English · 21", "Russian · 1"},
@@ -687,6 +700,7 @@ func TestBrowserVoicePicker(t *testing.T) {
 				"men": 11.0, "ads": 10.0, "raspy": []any{"Nigel"}, "male": 10.0,
 				"none": []any{0.0, "No voice is like that. Take a filter off."}, "code": []any{"Voice 3"},
 				"all": []any{"Жанна", "Nigel"}, "ru": "female · warm · Russian",
+				"two": "Жанна 46,Nigel 46", "asked": "ru1,gb1", "alone": "Жанна 46", "focus": "v2add", "script": false,
 				"dock": "Жанна,true,true", "room": true, "chosen": "Жанна", "like": "female · warm",
 			}
 			for k, w := range want {
