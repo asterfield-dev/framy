@@ -196,12 +196,18 @@ textarea#prompt::placeholder {color: var(--muted);}
 [dir="rtl"] .steps .ticks button {transform: translateX(50%);}
 [dir="rtl"] .steps .ticks button:first-child {transform: translateX(10px);}
 [dir="rtl"] .steps .ticks button:last-child {transform: translateX(calc(100% - 10px));}
+/* A name of two words in two lines, where one has no room for all of them (fitTicks). */
+.steps .ticks.two {height: 46px;}
+.steps .ticks.two button {text-align: center;}
+.steps .ticks.two button > span {width: min-content; white-space: normal;}
+.steps .ticks.two small {font-size: 10.5px; letter-spacing: 0; word-spacing: -.12em;}
 .steps .ticks button.on {color: var(--ink); font-weight: 700;}
 .steps .ticks small {font-size: 11px; font-weight: 400; color: var(--muted);}
 /* Six steps or more stand closer, so their prices are set tight. */
 .steps .ticks:has(> :nth-child(6)) small {font-size: 10.5px; letter-spacing: 0; word-spacing: -.12em;}
-/* Only the chosen step says its unit, and a name with no room is a dot (fitTicks). */
+/* Only the chosen step says its unit, a step with no room for its price goes without, and one with none for its name is a dot (fitTicks). */
 .steps .ticks button:not(.on) .un {display: none;}
+.steps .ticks button.bare small {display: none;}
 .steps .ticks button.hush {visibility: hidden;}
 .steps .ticks button.hush::before {content: ""; visibility: visible; position: absolute; top: 8px; width: 4px; height: 4px; background: var(--muted);}
 .steps .ticks button.gap {color: var(--muted); font-weight: 400;}

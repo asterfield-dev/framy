@@ -138,6 +138,8 @@ const (
 	FieldPreserveAlpha    = "preserve_alpha"
 	FieldInputSharpness   = "input_sharpness"
 	FieldMaxLayers        = "max_layers"
+	FieldMapKind          = "map_kind"
+	FieldKeepOutfit       = "keep_outfit"
 	FieldEnhanceModel     = "enhance_model"
 	FieldFaceEnhancement  = "face_enhancement"
 	FieldSubjectDetection = "subject_detection"

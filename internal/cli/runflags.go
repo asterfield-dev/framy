@@ -101,7 +101,7 @@ var boolFields = []string{
 	agentapi.FieldHDR, agentapi.FieldEnableThinking, agentapi.FieldAutoFix,
 	agentapi.FieldKeepAudio,
 	agentapi.FieldMultiClip, agentapi.FieldPreserveAlpha,
-	agentapi.FieldFaceEnhancement,
+	agentapi.FieldFaceEnhancement, agentapi.FieldKeepOutfit,
 }
 
 // runFieldNames are the fields a run has a flag for, in the order of the
@@ -127,7 +127,7 @@ var runFieldNames = []string{
 	agentapi.FieldArtStyle, agentapi.FieldMultiClip,
 	agentapi.FieldExtendOutput, agentapi.FieldSteps, agentapi.FieldImageCreativity,
 	agentapi.FieldShapeStacking, agentapi.FieldPreserveAlpha, agentapi.FieldInputSharpness, agentapi.FieldMaxLayers,
-	agentapi.FieldEnhanceModel, agentapi.FieldFaceEnhancement, agentapi.FieldSubjectDetection,
+	agentapi.FieldMapKind, agentapi.FieldKeepOutfit, agentapi.FieldEnhanceModel, agentapi.FieldFaceEnhancement, agentapi.FieldSubjectDetection,
 	agentapi.FieldPitch, agentapi.FieldVolume, agentapi.FieldExpressiveness,
 }
 

@@ -5,6 +5,7 @@
 package web
 
 import (
+	"fmt"
 	"testing"
 )
 
@@ -35,11 +36,11 @@ const note = (name) => [...document.querySelectorAll('#how [data-k^="h-off-' + n
 const since = (mark, name) => __quotes.slice(mark).flatMap((q) => q.items).filter((it) => it.offer && name in (it.settings || {})).map((it) => String(it.settings[name]));
 `
 
-// TestBrowserWaitingSetting checks a setting with Param.Only that is not a
-// switch: GPT Image 2.6's background goes only with a picture's format, so a
-// GIF shows it in its place, saying it is not in a GIF, with nothing to press,
-// and sends none. A picture does not show the GIF's frames: the GIF's switch
-// opens them.
+// TestBrowserWaitingSetting checks the settings a GIF of GPT Image 2.6 and a
+// picture keep to themselves (owner, 14 December 2026): the background goes
+// only with a picture's format, so a GIF has no row of it, sends none and asks
+// no price of one, and a picture does not show the GIF's frames: the GIF's
+// switch opens them.
 func TestBrowserWaitingSetting(t *testing.T) {
 	runs := &fakeRuns{openai: true}
 	ts := fakeSite(t, runs.mount)
@@ -52,17 +53,62 @@ func TestBrowserWaitingSetting(t *testing.T) {
 	await wait(900);
 	const mark = __quotes.length;
 	await wait(600);
-	return { model: model(), picture: picture.bg + " " + picture.frames, frames: !!row("frame_count"), says: waits("background"),
-	  pressable: row("background")?.querySelectorAll("button, input, select").length ?? -1, sent: own()?.settings?.background ?? "none",
+	return { model: model(), picture: picture.bg + " " + picture.frames, frames: !!row("frame_count"), background: !!row("background"), sent: own()?.settings?.background ?? "none",
 	  quoted: since(0, "output_format").length > 0 && since(mark, "background").length === 0 };`)
-	want := map[string]any{"model": "GPT Image 2.6 Flare", "picture": "true false", "frames": true, "says": "Not in a GIF",
-		"pressable": float64(0), "sent": "none", "quoted": true}
+	want := map[string]any{"model": "GPT Image 2.6 Flare", "picture": "true false", "frames": true, "background": false,
+		"sent": "none", "quoted": true}
 	for k, v := range want {
 		if s[k] != v {
 			t.Errorf("%s = %v, want %v (all: %v)", k, s[k], v, s)
 		}
 	}
 	noErrors(t, ctx)
+}
+
+// TestBrowserQualityNames checks the five qualities of GPT Image 2.6 under
+// their slider (owner, 14 December 2026): whichever is chosen, at any width,
+// each is there by its name, none a dot, none over the next, and the row keeps
+// its height as the thumb moves.
+func TestBrowserQualityNames(t *testing.T) {
+	ts := fakeSite(t, (&fakeRuns{openai: true}).mount)
+	for _, tc := range []struct {
+		w    int64
+		lang string
+	}{{1440, "ru"}, {390, "de"}, {320, "ru"}, {320, "be"}} {
+		w, lang := tc.w, tc.lang
+		t.Run(fmt.Sprint(w, "/", lang), func(t *testing.T) {
+			ctx := browserInit(t, ts.URL, w, 900, w < 960, "localStorage.setItem('framy.language', '"+lang+"');")
+			got := js[map[string]any](t, ctx, pageHelpers+`
+				const seen = (s) => [...document.querySelectorAll(s)].find((e) => e.offsetParent);
+				seen("#how .mhead, #dtools .chipbtn:not(.set)").click();
+				await wait(900);
+				[...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "GPT Image").querySelector(".fhit").click();
+				await wait(800);
+				const go = seen("#picker .det .choose");
+				if (go && !go.disabled) go.click();
+				await until(() => document.querySelector("#picker").hidden);
+				await wait(900);
+				seen("#dtools .chipbtn.set")?.click();
+				await wait(900);
+				const row = () => document.querySelector('[data-k="h-f-quality"] .ticks');
+				const bad = [], heights = new Set();
+				for (let i = 0; i < 5; i++) {
+				  row().children[i].click();
+				  await wait(500);
+				  const bs = [...row().children], at = bs.map((b) => b.firstElementChild.getBoundingClientRect());
+				  heights.add(row().getBoundingClientRect().height);
+				  bs.forEach((b, k) => {
+				    if (b.classList.contains("hush") || !at[k].width) bad.push(i + ": no name at " + k);
+				    if (k && at[k].left < at[k - 1].right + 2) bad.push(i + ": " + b.textContent + " runs into the one before");
+				  });
+				}
+				return { bad: bad.join("; "), heights: heights.size, names: row().children.length };`)
+			if got["bad"] != "" || got["heights"] != float64(1) || got["names"] != float64(5) {
+				t.Errorf("%v", got)
+			}
+			noErrors(t, ctx)
+		})
+	}
 }
 
 // TestBrowserWaitingValues checks values with Param.Needs: past 10 s LTX 2.5

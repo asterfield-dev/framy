@@ -277,7 +277,7 @@ func TestBrowserPickerKeyboard(t *testing.T) {
 	got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
 	await wait(700);
 	const at = document.activeElement.id;
-	const row = famRow("FLUX"), hit = row.querySelector(".fhit");
+	const row = famRow("GPT Image"), hit = row.querySelector(".fhit");
 	hit.focus();
 	await wait(100);
 	const card = document.querySelector("#pkd h4")?.textContent || "";
@@ -293,13 +293,13 @@ func TestBrowserPickerKeyboard(t *testing.T) {
 	if got["at"] != "pksearch" {
 		t.Errorf("the picker opens with the focus on %q, want the search", got["at"])
 	}
-	if got["card"] != "FLUX" {
-		t.Errorf("with the focus on FLUX's row the card shows %q", got["card"])
+	if got["card"] != "GPT Image" {
+		t.Errorf("with the focus on GPT Image's row the card shows %q", got["card"])
 	}
 	if s, _ := got["hit"].(string); !regexp.MustCompile(`photos, .*\|.*\$\d`).MatchString(s) {
-		t.Errorf("FLUX's row is described as %q, want its facts and its price", s)
+		t.Errorf("GPT Image's row is described as %q, want its facts and its price", s)
 	}
-	if got["pillName"] != "FLUX "+got["pill"].(string) {
+	if got["pillName"] != "GPT Image "+got["pill"].(string) {
 		t.Errorf("the variant %q is named %q, want its whole name", got["pill"], got["pillName"])
 	}
 	if s, _ := got["pillSaid"].(string); !regexp.MustCompile(`\$\d`).MatchString(s) {

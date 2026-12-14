@@ -470,7 +470,7 @@ func TestMetaAndFields(t *testing.T) {
 	}
 	var f agentapi.Fields
 	h.decode("fields", false, &f)
-	if len(f.Fields) != 73 || len(f.Roles) != 4 {
+	if len(f.Fields) != 75 || len(f.Roles) != 4 {
 		t.Fatalf("%d fields, %d roles", len(f.Fields), len(f.Roles))
 	}
 	for _, d := range f.Fields {
@@ -514,7 +514,7 @@ func TestTheVocabularyIsTheContracts(t *testing.T) {
 		agentapi.FieldArtStyle, agentapi.FieldMultiClip,
 		agentapi.FieldExtendOutput, agentapi.FieldSteps, agentapi.FieldImageCreativity,
 		agentapi.FieldShapeStacking, agentapi.FieldPreserveAlpha, agentapi.FieldInputSharpness, agentapi.FieldMaxLayers,
-		agentapi.FieldEnhanceModel, agentapi.FieldFaceEnhancement, agentapi.FieldSubjectDetection,
+		agentapi.FieldMapKind, agentapi.FieldKeepOutfit, agentapi.FieldEnhanceModel, agentapi.FieldFaceEnhancement, agentapi.FieldSubjectDetection,
 		agentapi.FieldPitch, agentapi.FieldVolume, agentapi.FieldExpressiveness,
 	}
 	if !slices.Equal(fields, want) {

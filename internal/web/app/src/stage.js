@@ -139,7 +139,7 @@ function drawStage() {
   const st = $("#stage");
   if (!st) return;
   const run = S.run;
-  if (run && S.showJob) { if (run.multi) renderPress(st, run); else renderRun(st, run); ticking(); return; }
+  if (run && S.showJob) { if (run.multi || several(run)) renderPress(st, run); else renderRun(st, run); ticking(); return; }
   ticking();
   const m = M();
   if (!m) return;
@@ -466,8 +466,12 @@ function doneActs(run, j, res, o = {}) {
 
 /* A press of several frames: each result stands in place of its frame, in
    its own shape. A frame that gave nothing leaves, and the note under the
-   frames says which and why; the others go on. */
+   frames says which and why; the others go on. One run that gives several
+   results (the layers of a picture, the tracks of a recording) shows them
+   all the same way once it is done. */
+const several = (run) => !run.multi && run.phase === "job" && run.job?.status === "done" && outsOf(run.job).length > 1;
 function cellsOf(run) {
+  if (!run.multi) return outsOf(run.job).map((res, i) => { const sub = { ...run, k: i }; return { i, fm: run, sub, v: view(sub, { res: i }), r: runRatio(sub, res) }; });
   return run.frames.map((fm, i) => {
     const sub = frameRun(run, i), v = view(sub, { res: sub.k });
     return { i, fm, sub, v, r: runRatio(sub, v.done ? v.res : null) };
@@ -507,7 +511,7 @@ function runCell(run, c, mixed, items) {
   const { v, sub, i } = c, j = sub.job, going = sub.phase === "job" && !isFinal(j.status), id = `p${run.n}-${i}`;
   let media = null, pp = null;
   // Voices of one press that differ are named on their lines.
-  const voices = new Set(run.frames.map((fm) => fm.settings?.voice));
+  const voices = new Set((run.frames || []).map((fm) => fm.settings?.voice));
   if (v.done) {
     const res = v.res, vid = res.content_type?.startsWith("video/"), gif = isGif(res), key = `p${run.n}-${i}-${res.id}`;
     media = keepMedia(key, () => (vid ? cellVideo(res) : isSound(res) ? voicePlayer(res, { small: true, name: voices.size > 1 && sub.settings?.voice != null ? voiceEl(C.byId[sub.model], sub.settings.voice) : null }) : gif ? gifView(res, run.prompt || "") : h("img", { src: res.url, alt: run.prompt || "", decoding: "async" })));
@@ -541,7 +545,7 @@ function renderPress(st, run) {
   // Refused before any job, or stopped while the files went up: one frame says it for all.
   if (run.phase === "refused" || run.phase === "cancelled") return renderRun(st, run);
   const cells = cellsOf(run), live = cells.filter((c) => !c.v.fail), failed = cells.filter((c) => c.v.fail);
-  const models = [...new Set(run.frames.map((fm) => fm.model))], mixed = models.length > 1, items = doneItems(cells);
+  const models = [...new Set((run.frames || [run]).map((fm) => fm.model))], mixed = models.length > 1, items = doneItems(cells);
   // Nothing came: the first frame's reason stands for the press, and Again runs all of it.
   if (!live.length) return renderRun(st, failed[0].sub);
   // Google's suggestions and the sources of each grounded job go under the results and their

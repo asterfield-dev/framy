@@ -162,7 +162,7 @@ One vocabulary for every model **(owner)**: one name means one thing everywhere,
 | `fast` | `--fast` | The model's faster, dearer mode where it has one | a model of its own, such as Wan 3.0 Prime |
 | `voice` | `--voice` | Whose voice reads the text of a voice run: a name the card lists, or the maker's id where it takes any | `voice` |
 | `second_voice` | `--second-voice` | The voice of the second speaker, on a model that reads a dialogue of two | `second_voice` |
-| `language` | `--language` | The language of the text, a tag such as `en` or `pt-BR` (anything else is `bad_value`), on a model that takes it rather than hear it in the words or the voice | `language`, also where only the overlay's `speaking.language_from: setting` says the model takes one |
+| `language` | `--language` | The language of the text, or the one a video is dubbed into, a tag such as `en` or `pt-BR` (anything else is `bad_value`), on a model that takes it rather than hear it in the words or the voice | `language`, also where only the overlay's `speaking.language_from: setting` says the model takes one |
 | `speed` | `--speed` | How fast the voice reads, 1 being its own pace | `speed` |
 | `direction` | `--direction` | How to read the text: tone, mood, pace in words | `instructions` |
 | `stability` | `--stability` | Voice consistency, 0 to 1; lower is more expressive, higher is steadier | `stability` |
@@ -207,6 +207,8 @@ One vocabulary for every model **(owner)**: one name means one thing everywhere,
 | `preserve_alpha` | `--preserve-alpha` | Keep the input picture's transparency on the upscaled result (fal.ai) | `preserve_alpha` |
 | `input_sharpness` | `--input-sharpness` | How sharp the input picture is for its size, 0.1 (upscaled before) to 1 (sharp) (fal.ai) | `input_sharpness` |
 | `max_layers` | `--max-layers` | At most how many pictures a split into layers makes, the base included (fal.ai) | `max_layers` |
+| `map_kind` | `--map-kind` | What a map made of a picture shows: `depth`, `normals` or `objects`, the ones the prompt names (fal.ai) | `map_kind` |
+| `keep_outfit` | `--keep-outfit` | Dress the new person in the clothes of the one they replace in the video (fal.ai) | `keep_outfit` |
 | `enhance_model` | `--enhance-model` | The upscaler's enhancement model preset (fal.ai) | `enhance_model` |
 | `face_enhancement` | `--face-enhancement` | Restore and enhance faces while upscaling (fal.ai) | `face_enhancement` |
 | `subject_detection` | `--subject-detection` | What an enhancement works on: `all`, `foreground` or `background` (fal.ai) | `subject_detection` |

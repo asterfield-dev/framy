@@ -5,14 +5,16 @@
 # and Seed Audio 1.5 Video Dubbing from their schemas and model pages on 8
 # December; Nano Banana 3, Seedream 5.0 Pro, MiniMax H3 Image, Recraft
 # Remove Background, Magi 2, FLUX 3.1 Video and VEED Reframe from theirs on
-# 10 December. fal.ai hosts other makers'
+# 10 December; Kling 4.5 Preview, Nano Banana 3's layers, cutouts and maps,
+# Recast Pro, Unlimited SVG, LTX 2.5 Compositing and Seed Audio 1.5's tracks
+# and video translation from theirs on 14 December. fal.ai hosts other makers'
 # models: an offer here is one model, and fal.ai's several endpoints of it
 # (text to video, image to video, reference to video, edit) are one offer
 # whose request picks the endpoint from the inputs (internal/providers/fal).
 provider: fal
 
 models:
-  # ---- Images (33 offers) ----
+  # ---- Images (37 offers) ----
 
   - id: blackforestlabs/flux-3.1
     kind: image
@@ -566,6 +568,68 @@ models:
       - {billable: output_image, unit: image, variant: 1.5k, cost_usd: 0.03}
       - {billable: output_image, unit: image, variant: 2k, cost_usd: 0.0405}
 
+  # Three more endpoints of Nano Banana 3 on fal.ai (layer-decomposition,
+  # segment and dense-perception: their schemas and llms.txt, read 14 December
+  # 2026), at the model's own token rates. Google names no task for them: on
+  # its own API they are prompts to the model itself (Gemini API's image
+  # generation page, read the same day), so they are fal.ai's only. The aspect
+  # ratio stays the photo's, fal.ai's own auto.
+  - id: google/nano-banana-3/layer-decomposition
+    kind: image
+    name: Nano Banana 3 Layers
+    description: Split an image into 3 to 6 full-size PNG layers, the repainted background first and each object on transparency.
+    input_modalities: [text, image]
+    supported_parameters:
+      resolution: {type: enum, default: 2K, values: [1K, 2K, 4K, 8K]}
+      max_layers: {type: range, default: 4, min: 3, max: 6}
+      thinking_level: {type: enum, default: high, values: [minimal, medium, high]}
+      seed: {type: range, min: 0, max: 2147483647}
+      input_references: {type: range, min: 1, max: 1}
+    pricing: &nano_banana_3_tools
+      - {billable: input_text, unit: token, cost_usd: 0.000001764}
+      - {billable: input_image, unit: token, cost_usd: 0.000001764}
+      - {billable: output_text, unit: token, cost_usd: 0.000008823}
+      - {billable: output_image, unit: token, cost_usd: 0.000035294}
+
+  - id: google/nano-banana-3/segment
+    kind: image
+    name: Nano Banana 3 Cutout
+    description: Cut the objects you name out of an image, each a PNG of its own on transparency, in its place in the frame.
+    input_modalities: [text, image]
+    supported_parameters:
+      resolution: {type: enum, default: 2K, values: [1K, 2K, 4K, 8K]}
+      thinking_level: {type: enum, default: medium, values: [minimal, medium, high]}
+      seed: {type: range, min: 0, max: 2147483647}
+      input_references: {type: range, min: 1, max: 1}
+    pricing: *nano_banana_3_tools
+
+  - id: google/nano-banana-3/dense-perception
+    kind: image
+    name: Nano Banana 3 Maps
+    description: Turn an image into a map of its depth, of its surfaces' normals or of the objects you name, pixel for pixel.
+    input_modalities: [text, image]
+    supported_parameters:
+      map_kind: {type: enum, default: depth, values: [depth, normals, objects]}
+      resolution: {type: enum, default: 2K, values: [1K, 2K, 4K, 8K]}
+      thinking_level: {type: enum, default: high, values: [minimal, medium, high]}
+      seed: {type: range, min: 0, max: 2147483647}
+      input_references: {type: range, min: 1, max: 1}
+    pricing: *nano_banana_3_tools
+
+  # Unlimited SVG by Baidu (baidu/unlimited-svg, out on 2 December 2026; its
+  # schema and llms.txt read 14 December 2026): $0.1 for 1,000 tokens of the
+  # SVG it writes, 30,720 of them at most.
+  - id: baidu/unlimited-svg
+    kind: image
+    name: Unlimited SVG
+    description: Convert an image to an editable SVG, its shapes, colours and overlaps drawn as vectors.
+    input_modalities: [image]
+    supported_parameters:
+      seed: {type: range, min: 0, max: 2147483647}
+      input_references: {type: range, min: 1, max: 1}
+    pricing:
+      - {billable: output_image, unit: token, cost_usd: 0.0001}
+
   # Recraft Remove Background (recraft/remove-background, out on 9 December
   # 2026; its schema and model page read 10 December 2026): $0.01 a
   # picture.
@@ -617,7 +681,7 @@ models:
       - {billable: output_text, unit: token, cost_usd: 0.000008823}
       - {billable: output_image, unit: token, cost_usd: 0.000035294}
 
-  # ---- Videos (42 offers) ----
+  # ---- Videos (46 offers) ----
 
   - id: alibaba/happy-wan
     kind: video
@@ -766,6 +830,24 @@ models:
     skus:
       duration_seconds_720p: "0.094"
 
+  # Kling 4.5 Preview (kling/v4.5-preview/text-to-video and /image-to-video,
+  # out on 14 December 2026, their schemas and pages read that day): words, a
+  # start frame, an end frame; no references, no 4K. 480p is Kling's Draft
+  # Mode; making the 1080p of a draft (draft-to-video) is not wired.
+  - id: kling/v4.5-preview
+    kind: video
+    name: Kling 4.5 Preview
+    description: Video of 3 to 45 seconds from text, a start frame or a start and an end frame, at 1080p or as a 480p draft.
+    input_modalities: [text, image]
+    supported_parameters:
+      duration: {type: range, default: 5, min: 3, max: 45}
+      resolution: {type: enum, default: 1080p, values: [480p, 1080p]}
+      aspect_ratio: {type: enum, default: "16:9", values: [auto, "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"]}
+      frame_images: {type: enum, values: [first_frame, last_frame]}
+    skus:
+      duration_seconds_480p: "0.049"
+      duration_seconds_1080p: "0.197"
+
   - id: fal-ai/kling-video/o3/4k
     kind: video
     name: Kling O3 4K
@@ -875,6 +957,53 @@ models:
       duration_seconds_1080p: "0.08"
       duration_seconds_4k: "0.30"
       duration_seconds_8k: "1.20"
+
+  # LTX 2.5 Compositing (its schema and llms.txt, read 14 December 2026):
+  # billed by the second of the clip and by its shorter side, $0.20 up to
+  # 720p, $0.40 up to 1080p, $0.80 up to 1440p, $1.60 up to 2160p. Clips of
+  # up to 100 MB and 20 s at a constant 20 to 60 fps.
+  - id: lightricks/ltx-2.5/compositing
+    kind: video
+    name: LTX 2.5 Compositing
+    description: Turn a rough composite of a clip into a seamless shot, keeping its timing and its sound.
+    input_modalities: [video]
+    supported_parameters: {}
+    skus:
+      duration_seconds: "0.20"
+
+  # Recast Pro by fal.ai (fal-ai/recast-pro, out on 7 December 2026; its
+  # schema and llms.txt read 14 December 2026): photos are not billed. Words
+  # are needed only to say who becomes whom.
+  - id: fal-ai/recast-pro
+    kind: video
+    name: Recast Pro
+    description: Put the person or the animal of your photos in place of the one in a clip of 5 to 45 seconds, keeping the motion, the camera and the sound.
+    input_modalities: [text, image, video]
+    supported_parameters:
+      resolution: {type: enum, default: 720p, values: [480p, 720p, 1080p]}
+      keep_outfit: {type: boolean, default: false}
+      input_references: {type: range, min: 1, max: 10}
+    skus:
+      duration_seconds_480p: "0.12"
+      duration_seconds_720p: "0.24"
+      duration_seconds_1080p: "0.48"
+
+  # Seed Audio 1.5 Video Translation (its schema and llms.txt, read 14
+  # December 2026): Chinese or English speech of a clip of 4 to 360 s, up to
+  # 200 MB, into another language: $0.90 a minute. The answer holds the clip
+  # and its sound apart; framy keeps the clip.
+  - id: bytedance/seed-audio-1.5/video-translation
+    kind: video
+    name: Seed Audio 1.5 Video Translation
+    description: Dub a clip with Chinese or English speech into another language, the voices kept.
+    input_modalities: [video]
+    supported_parameters:
+      language:
+        type: enum
+        required: true
+        values: [zh, en, ja, ko, de, fr, pt-BR, th, id, vi, ms, fil, it, ru, nl, pl, tr, sv, es-ES, es-MX, ar, pt-PT, fi, da, "no", cs, hu, el, ro, hi]
+    skus:
+      duration_seconds: "0.015"
 
   - id: lightricks/ltx-2.5/reframe
     kind: video
@@ -1422,6 +1551,20 @@ models:
       volume: {type: range, default: 1, min: 0.5, max: 2}
     pricing:
       - {billable: input_video, unit: second, cost_usd: 0.01}
+
+  # Seed Audio 1.5 Stem Separation (its schema and llms.txt, read 14 December
+  # 2026): a WAV or MP3 of 2 to 360 s and up to 90 MB, $0.05 a minute for
+  # each track that comes back. With fal.ai's own words it looks for three:
+  # voices, effects and music, and the estimate counts those.
+  - id: bytedance/seed-audio-1.5/stem-separation
+    kind: speech
+    name: Seed Audio 1.5 Stems
+    description: Take a recording apart into voices, sound effects and music, each a track of its own.
+    input_modalities: [audio]
+    supported_parameters:
+      response_format: {type: enum, default: mp3, values: [mp3, wav, opus]}
+    pricing:
+      - {billable: input_audio, unit: second, cost_usd: 0.0025}
 
   - id: elevenlabs/tts/eleven-v4
     kind: speech

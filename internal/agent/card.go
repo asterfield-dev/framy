@@ -286,9 +286,12 @@ func (b builder) estimate(m catalog.Model, of catalog.Offer, fields map[string]a
 			all = append(all, f)
 		}
 	}
+	// Only a voice has a recording or a picture that stands for a field.
+	var voices []catalog.RunFile
 	if m.Kind == catalog.Speech {
-		fields = withRequired(b.v.Map(m, of), fields, all)
+		voices = all
 	}
+	fields = withRequired(b.v.Map(m, of), fields, voices)
 	r, err := resolveOffer(b.v, b.models, m, of, catalog.Run{Fields: fields, Files: all})
 	if err != nil {
 		return price.Estimate{Offer: of.ID, Kind: price.Unknown}, r, all, false

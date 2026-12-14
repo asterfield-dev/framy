@@ -25,6 +25,23 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   `free`. OpenRouter's `:free` routes on the person's own key stay, as
   does `free_daily`.
 
+### Added
+
+- **Nine models of fal.ai that came out by 14 December 2026** (fal.ai's model
+  list and prices read that day). Kling 4.5 Preview makes clips at $0.049 a
+  second at 480p and $0.197 at 1080p, beside Kling 4.0, which the row still
+  opens on. Nano Banana 3 has three more switches: cut out objects, split
+  into layers, and a depth or object map. LTX 2.5 blends a composite, from
+  $0.20 a second. Recast Pro puts another person into a clip, $0.12 to $0.48
+  a second. Unlimited SVG turns an image into an SVG for up to $3.07. Seed
+  Audio 1.5 dubs a clip into another language for $0.90 a minute, and splits
+  a recording into tracks for $0.05 a minute of each.
+- **Every result of one run on the stage.** A photo split into layers and a
+  recording split into tracks showed only the first; now each has its frame
+  and its Download, with Download all under them.
+- **`map_kind` and `keep_outfit`** in the agent API, `--map-kind` and
+  `--keep-outfit` in the CLI, and `language` for a video that is dubbed.
+
 ### Removed
 
 - **The free allowance** (5 images a day and 1 video a week on framy's
@@ -187,8 +204,11 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   resolutions are that shape's, with one too large for so many frames saying
   how many it takes. The background, which a GIF has none of, is gone from
   its form.
-- **Names under a slider no longer run into each other**: one with no room is
-  a dot until it is chosen. Four providers no longer push into Create, and the
+- **Krea 2 stands in Krea 3's row**, outdated by it, instead of a row of its
+  own: Large, Medium and Medium Turbo are among its older versions.
+- **Names under a slider no longer run into each other**: a name of two words
+  goes in two lines, and only one that has no room even so is a dot until it
+  is chosen. Four providers no longer push into Create, and the
   model's card fits a phone of 320 px.
 - **RMBG 3.0 and Seedream's Split into layers ask for the photo first**, and
   say that the words are optional: what to keep or remove, what to put on

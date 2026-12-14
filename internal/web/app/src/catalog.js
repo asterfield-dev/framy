@@ -143,10 +143,10 @@ export const textless = (m, pay) => {
   const i = offerOf(m, pay)?.input_modalities;
   return !!i?.length && !i.includes("text");
 };
-// A tool that works on a photo alone and takes words only as a hint: what to keep of the background, which
-// parts go to layers. What its prompt asks for.
-const HINTED = { background: "prompt.background", layerize: "prompt.layerize" };
-export const hinted = (m, pay) => (m?.kind === "image" && needsImage(m) && !textless(m, pay) && HINTED[m.tool || C.varOf[m.id]?.tool]) || "";
+// A tool that works on the files alone and takes words only as a hint: what to keep of the background, which
+// parts go to layers, who in a clip becomes whom. What its prompt asks for.
+const HINTED = { background: "prompt.background", layerize: "prompt.layerize", cutout: "prompt.cutout", maps: "prompt.maps", recast: "prompt.recast" };
+export const hinted = (m, pay) => (m && needsImage(m) && !textless(m, pay) && HINTED[m.tool || C.varOf[m.id]?.tool]) || "";
 // A voice tool that is given a sound, or a clip, to work on: no voice to read the words with.
 export const takesSource = (m, pay) => m?.kind === "speech" && ["audio", "videos"].some((k) => offerOf(m, pay)?.inputs?.[k]);
 const maxOf = (m, f) => Math.max(0, ...m.offers.map(f));
@@ -181,7 +181,7 @@ export const SHOWN = ["output_format", "frame_count", "frame_duration_ms", "aspe
   "reasoning_level", "hdr", "fps", "camera_motion", "art_style", "enable_thinking", "auto_fix", "codec", "bitrate_mode", "keep_audio",
   "edit_precision", "effect_strength", "system_prompt",
   "multi_clip", "extend_output", "num_inference_steps", "image_creativity", "shape_stacking", "preserve_alpha", "input_sharpness",
-  "max_layers", "enhance_model", "face_enhancement", "subject_detection", "expressiveness_boost"];
+  "max_layers", "map_kind", "keep_outfit", "enhance_model", "face_enhancement", "subject_detection", "expressiveness_boost"];
 export const SECONDARY = new Set(["background", "thinking_level", "thinking_mode", "complexity", "google_search", "image_search", "creativity", "negative_prompt", "negativePrompt", "seed",
   "response_format", "speed", "instructions",
   "stability", "similarity_boost", "style", "use_speaker_boost", "apply_text_normalization", "audio_filter", "audio_bg", "audio_space", "audio_reverb", "audio_distance", "audio_pan",
@@ -242,7 +242,7 @@ export const SICON = { output_format: "loop", frame_count: "frames", frame_durat
   codec: "sliders", bitrate_mode: "bars", keep_audio: "audio", edit_precision: "sliders", effect_strength: "sliders", system_prompt: "edit",
   multi_clip: "frames",
   extend_output: "expand", num_inference_steps: "bars", image_creativity: "spark", shape_stacking: "vector",
-  preserve_alpha: "checker", input_sharpness: "sliders", max_layers: "layers", enhance_model: "res", face_enhancement: "spark",
+  preserve_alpha: "checker", input_sharpness: "sliders", max_layers: "layers", map_kind: "layers", keep_outfit: "checker", enhance_model: "res", face_enhancement: "spark",
   subject_detection: "search", pitch: "audio", volume: "audio", expressiveness_boost: "spark" };
 // How far a slider moves at a step: a share from 0 to 1 by a twentieth, a pan by a tenth, a guidance by a half,
 // how close the dubbed voices stay by a whole number. fal.ai's: a picture's sharpness and a voice's
@@ -255,7 +255,7 @@ const SHARES = new Set(["stability", "similarity_boost", "style", "audio_distanc
   "accent_strength", "melody_strength", "cadence_strength"]);
 // Switches that read as on or off.
 const ONOFF = new Set(["use_speaker_boost", "remove_background_noise", "hdr", "enable_thinking", "auto_fix", "keep_audio",
-  "multi_clip", "preserve_alpha", "face_enhancement"]);
+  "multi_clip", "preserve_alpha", "face_enhancement", "keep_outfit"]);
 // A provider's presets, named in its own words: a value without a line of its own reads as its id in words
 // ("dolly_in" as "Dolly in"), an upscaler's model as its name ("dione_dv" as "Dione DV").
 const PRESETS = new Set(["camera_motion", "art_style", "enhance_model", "shape_stacking", "extend_output", "subject_detection", "edit_precision", "bitrate_mode"]);

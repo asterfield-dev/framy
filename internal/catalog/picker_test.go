@@ -120,7 +120,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 	}
 	for fam, want := range map[string]string{
 		"flux": "black-forest-labs/flux-3-1-image", "recraft": "recraft/recraft-v4.1", "mai": "microsoft/mai-image-2.7",
-		"wan": "alibaba/wan-3.0", "seedance": "bytedance/seedance-2.5", "krea-2": "krea/krea-2-medium",
+		"wan": "alibaba/wan-3.0", "seedance": "bytedance/seedance-2.5", "krea-3": "krea/krea-3", "kling": "kling/kling-4.0",
 		"grok-image": "x-ai/grok-imagine-image-2.0",
 		// The row opens on 2.6 (owner, 6 November).
 		"gpt-image": "openai/gpt-image-2.6-sunburst",

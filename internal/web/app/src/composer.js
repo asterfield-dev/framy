@@ -219,7 +219,7 @@ function draw() {
   $("#prompt").hidden = plan().every((it) => textless(it.m, it.pay));
   // The text of a voice is the run: what was typed is the price's as soon as the composer is drawn.
   if (voice) { S.said = $("#prompt").value.trim(); needSamples(m.id, () => { if (M()?.id === m.id) render(); }); needMine(() => { if (S.kind === "speech") render(); }); }
-  $("#prompt").placeholder = voice ? t(settings(m, pay).second_voice ? "prompt.script" : "prompt.speech") : contFits(m, pay) ? t("prompt.cont") : needsVideo(m) ? t("prompt.clip") : m.kind === "video" ? t("prompt.video") : hinted(m, pay) ? t(hinted(m, pay)) : images().length ? t("prompt.photo") : t("prompt.image");
+  $("#prompt").placeholder = voice ? t(settings(m, pay).second_voice ? "prompt.script" : "prompt.speech") : contFits(m, pay) ? t("prompt.cont") : hinted(m, pay) ? t(hinted(m, pay)) : needsVideo(m) ? t("prompt.clip") : m.kind === "video" ? t("prompt.video") : images().length ? t("prompt.photo") : t("prompt.image");
   countText();
   renderBits(m, pay);
   renderTools(m, pay);
@@ -682,7 +682,7 @@ function modeRows(f, v, ks) {
     return switchRow({ k, icon: TOOL_IC[k], name, note: one.note, price: priceNow((on ? inModes(v, ks) : to || one).m), why, on, press: () => pickVar(to || v) });
   });
 }
-const TOOL_IC = { vector: "vector", utility: "target", styles: "spark", upscale: "res", svg: "vector", layerize: "layers", camera: "film", relight: "spark", edit: "edit", extend: "expand", reframe: "ratio", background: "checker", vectorize: "vector", dub: "speech", dub_clip: "film", voice_change: "again", denoise: "spark" };
+const TOOL_IC = { vector: "vector", utility: "target", styles: "spark", upscale: "res", svg: "vector", layerize: "layers", cutout: "without", maps: "image", recast: "again", composite: "layers", stems: "bars", camera: "film", relight: "spark", edit: "edit", extend: "expand", reframe: "ratio", background: "checker", vectorize: "vector", dub: "speech", dub_clip: "film", voice_change: "again", denoise: "spark" };
 // The model of what is being set up: the frame's own, or the common one.
 export const setModel = setModelHere;
 // A variant: the block slides, the name rolls in the direction of the move.
@@ -1086,7 +1086,8 @@ function stepSlider(name, vals, v, store, sub, gapOf = () => null, off = () => n
       h("span", {}, say(x)), sub(x))));
   [...ticks.children].forEach((b, i) => b.style.setProperty("--i", i));
   const mark = (i) => { [...ticks.children].forEach((b, k) => b.classList.toggle("on", k === i)); fitTicks(ticks); };
-  ticksSeen.observe(ticks);
+  // Its prices come later than its names, so each step is watched with the row.
+  for (const x of [ticks, ...ticks.children]) ticksSeen.observe(x);
   fillRange(r);
   r.addEventListener("input", () => { if (off(vals[+r.value])) r.value = nearestOk(vals, +r.value, off); const x = vals[+r.value]; store(x); mark(+r.value); fillRange(r); r.setAttribute("aria-valuetext", aloud(x)); renderBar(); });
   r.addEventListener("change", () => act(() => render()));
@@ -1094,18 +1095,33 @@ function stepSlider(name, vals, v, store, sub, gapOf = () => null, off = () => n
   box.style.setProperty("--n", vals.length);
   return box;
 }
-// Names under a slider never run into each other: the chosen one, the first and the last come first, the
-// rest while there is room, and a name with none is a dot under its place.
+// Names under a slider never run into each other: where one line has no room for them all, a name of two
+// words breaks into two lines. Whether it does is measured with no step chosen, so the row keeps its height
+// as the thumb moves. Short of room even then, a step gives up its price and only after it its name, for a
+// dot under its place: the chosen one, the first and the last come before the rest.
 function fitTicks(box) {
-  const bs = [...box.children];
-  for (const b of bs) b.classList.remove("hush");
-  const at = bs.map((b) => b.getBoundingClientRect()), kept = [];
-  for (const i of new Set([Math.max(0, bs.findIndex((b) => b.classList.contains("on"))), 0, bs.length - 1, ...bs.keys()])) {
-    if (kept.every((k) => at[i].right + 4 <= at[k].left || at[i].left >= at[k].right + 4)) kept.push(i);
-    else bs[i].classList.add("hush");
-  }
+  const bs = [...box.children], on = bs.findIndex((b) => b.classList.contains("on"));
+  const over = (els, order, gap) => {
+    const at = els.map((b) => b.getBoundingClientRect()), kept = [];
+    return order.filter((i) => {
+      if (!kept.every((k) => at[i].right + gap <= at[k].left || at[i].left >= at[k].right + gap)) return true;
+      kept.push(i);
+      return false;
+    });
+  };
+  for (const b of bs) b.classList.remove("hush", "bare", "on");
+  box.classList.remove("two");
+  if (bs.some((b) => / /.test(b.firstElementChild.textContent.trim())) && over(bs, [...bs.keys()], 8).length) box.classList.add("two");
+  bs[on]?.classList.add("on");
+  const order = [...new Set([Math.max(0, on), 0, bs.length - 1, ...bs.keys()])];
+  for (const i of over(bs, order, 2)) bs[i].classList.add("bare");
+  for (const i of over(bs.map((b) => b.firstElementChild), order, 3)) bs[i].classList.add("hush");
 }
-const ticksSeen = new ResizeObserver((es) => { for (const e of es) if (e.target.isConnected) fitTicks(e.target); });
+// The fit changes the sizes it watches, so it waits for the next frame.
+const ticksSeen = new ResizeObserver((es) => {
+  const rows = new Set(es.map((e) => e.target.closest(".ticks")));
+  requestAnimationFrame(() => { for (const x of rows) if (x?.isConnected) fitTicks(x); });
+});
 // What the label says on its right: the value is this frame's own, which frames
 // have their own, how the shape follows the photo.
 function fieldBits(name, v, src) {

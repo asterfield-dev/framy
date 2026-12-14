@@ -61,7 +61,7 @@ func focused(t *testing.T, ctx context.Context) map[string]any {
 func TestBrowserChoiceIsOneTabStop(t *testing.T) {
 	ts := fakeAPI(t)
 	ctx := browser(t, ts.URL, 1440, 900, false)
-	js[bool](t, ctx, pageHelpers+pickerHelpers+`await wait(600); await chooseFam("FLUX"); document.querySelector("#prompt").focus(); return true;`)
+	js[bool](t, ctx, pageHelpers+pickerHelpers+`await wait(600); await chooseFam("Recraft"); document.querySelector("#prompt").focus(); return true;`)
 	var stops []map[string]any
 	for i := 0; i < 60; i++ {
 		press(t, ctx, "Tab", "Tab", 9)

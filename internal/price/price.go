@@ -249,6 +249,9 @@ func route(m catalog.Model, of catalog.Offer, r catalog.Route, req Request) Esti
 	if c.hints.From != "" && e.Kind != Unknown {
 		e.Kind, e.Note = From, c.hints.From
 	}
+	if c.hints.UpTo != "" && e.Kind != Unknown {
+		e.Kind, e.Note = UpTo, c.hints.UpTo
+	}
 	if of.Provider == catalog.ElevenLabs && (of.Kind == catalog.Image || of.Kind == catalog.Video) && e.Note == "" {
 		e.Note = "reference USD equivalent; ElevenLabs bills credits"
 	}
@@ -336,6 +339,14 @@ func (c *calc) number(name string) (float64, bool) {
 
 // count is how many results a run makes.
 func (c *calc) count() float64 {
+	if c.hints.Count != "" {
+		if n, ok := c.number(c.hints.Count); ok && n >= 1 {
+			return n
+		}
+		if n, ok := toFloat(c.of.Params[c.hints.Count].Default); ok {
+			return n
+		}
+	}
 	if n, ok := c.number("n"); ok && n >= 1 {
 		return n
 	}

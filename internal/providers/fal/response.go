@@ -44,6 +44,10 @@ type result struct {
 	AudioFile *file   `json:"audio_file"`
 	AudioURL  any     `json:"audio_url"`
 	Layers    []layer `json:"layers"`
+	// Stems are the tracks of a sound taken apart.
+	Stems []struct {
+		Audio file `json:"audio"`
+	} `json:"stems"`
 	// SVG is the layered SVG of Nano Banana 3's SVG Layering, which comes
 	// beside a PNG preview framy leaves out.
 	SVG *file `json:"svg"`
@@ -103,6 +107,10 @@ func outcomeOf(data []byte, spec offerSpec, kind catalog.Kind) jobs.Outcome {
 			files = append(files, *r.Audio)
 		case r.AudioFile != nil:
 			files = append(files, *r.AudioFile)
+		case len(r.Stems) > 0:
+			for _, s := range r.Stems {
+				files = append(files, s.Audio)
+			}
 		default:
 			switch a := r.AudioURL.(type) {
 			case string:

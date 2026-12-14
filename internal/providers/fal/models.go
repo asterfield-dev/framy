@@ -19,7 +19,9 @@ import (
 // Dubbing were read on 8 December 2026, their prices and units from their
 // model pages; Nano Banana 3, Seedream 5.0 Pro (US), MiniMax H3 Image,
 // Recraft Remove Background, Magi 2, FLUX 3.1 Video and VEED Reframe on 10
-// December 2026, the same way. A price is only the fallback of a run's
+// December 2026, the same way; Kling 4.5 Preview, Nano Banana 3's layers,
+// cutouts and maps, Recast Pro, Unlimited SVG, LTX 2.5 Compositing and Seed
+// Audio 1.5's tracks and video translation on 14 December 2026. A price is only the fallback of a run's
 // cost; the pricing API's answer at the time of the run wins.
 var specs = map[string]offerSpec{
 	// ---- Pictures ----
@@ -51,6 +53,31 @@ var specs = map[string]offerSpec{
 	},
 	"google/nano-banana-3/svg-layering": {
 		Modes: map[mode]modeSpec{T2I: {Endpoint: "google/nano-banana-3/svg-layering", UnitPrice: 1.0}},
+	},
+	// The answer is the layers alone, the repainted background first.
+	"google/nano-banana-3/layer-decomposition": {
+		Modes:          map[mode]modeSpec{I2I: {Endpoint: "google/nano-banana-3/layer-decomposition", UnitPrice: 1.0}},
+		PromptOptional: true,
+		ImageField:     "image_url",
+		Rename:         map[string]string{"max_layers": "num_layers"},
+	},
+	"google/nano-banana-3/segment": {
+		Modes:          map[mode]modeSpec{I2I: {Endpoint: "google/nano-banana-3/segment", UnitPrice: 1.0}},
+		PromptOptional: true,
+		ImageField:     "image_url",
+		// fal needs to be told what to cut out.
+		Fixed: map[string]any{"prompt": "Extract the main subject of the image."},
+	},
+	"google/nano-banana-3/dense-perception": {
+		Modes:          map[mode]modeSpec{I2I: {Endpoint: "google/nano-banana-3/dense-perception", UnitPrice: 1.0}},
+		PromptOptional: true,
+		ImageField:     "image_url",
+		Rename:         map[string]string{"map_kind": "task"},
+		Values: map[string]map[string]any{"map_kind": {
+			"depth": "metric_depth", "normals": "surface_normals", "objects": "instance_segmentation",
+		}},
+		Fixed:  map[string]any{"task": "metric_depth"},
+		Adjust: perceptionTarget,
 	},
 	"krea/v3/text-to-image":         krea(T2I, "krea/v3/text-to-image"),
 	"krea/v3/edit":                  krea(I2I, "krea/v3/edit"),
@@ -184,6 +211,11 @@ var specs = map[string]offerSpec{
 		PromptField: "-",
 		ImageField:  "image_url",
 	},
+	"baidu/unlimited-svg": {
+		Modes:       map[mode]modeSpec{I2I: {Endpoint: "baidu/unlimited-svg", UnitPrice: 0.1}},
+		PromptField: "-",
+		ImageField:  "image_url",
+	},
 	"topaz/upscale/image/precision": {
 		Modes:       map[mode]modeSpec{I2I: {Endpoint: "topaz/upscale/image/precision", UnitPrice: 0.01}},
 		PromptField: "-",
@@ -242,6 +274,18 @@ var specs = map[string]offerSpec{
 		RefVideoField:   "video_urls",
 		ResLower:        true,
 	},
+	// Frames and words only: no references, no clips. An image-to-video run
+	// takes its shape from the frame.
+	"kling/v4.5-preview": {
+		Modes: map[mode]modeSpec{
+			T2V: {Endpoint: "kling/v4.5-preview/text-to-video", UnitPrice: 0.049},
+			I2V: {Endpoint: "kling/v4.5-preview/image-to-video", UnitPrice: 0.049, Omit: []string{"aspect_ratio"}},
+		},
+		PromptOptional:  true,
+		StartFrameField: "start_image_url",
+		EndFrameField:   "end_image_url",
+		ResLower:        true,
+	},
 	"fal-ai/kling-video/o3/4k": {
 		Modes: map[mode]modeSpec{
 			T2V: {Endpoint: "fal-ai/kling-video/o3/4k/text-to-video", UnitPrice: 0.42},
@@ -281,6 +325,27 @@ var specs = map[string]offerSpec{
 		Modes:       map[mode]modeSpec{V2V: {Endpoint: "lightricks/ltx-2.5/reframe", UnitPrice: 0.1}},
 		PromptField: "-",
 		VideoField:  "video_url",
+	},
+	"lightricks/ltx-2.5/compositing": {
+		Modes:       map[mode]modeSpec{V2V: {Endpoint: "lightricks/ltx-2.5/compositing", UnitPrice: 0.2}},
+		PromptField: "-",
+		VideoField:  "video_url",
+	},
+	"fal-ai/recast-pro": {
+		Modes:          map[mode]modeSpec{V2V: {Endpoint: "fal-ai/recast-pro", UnitPrice: 0.12}},
+		PromptOptional: true,
+		VideoField:     "video_url",
+		RefImageField:  "reference_image_urls",
+		ResLower:       true,
+		Rename:         map[string]string{"keep_outfit": "keep_original_outfit"},
+	},
+	// The clip in another language, with its own picture; the sound alone,
+	// which comes beside it, framy does not keep.
+	"bytedance/seed-audio-1.5/video-translation": {
+		Modes:       map[mode]modeSpec{V2V: {Endpoint: "bytedance/seed-audio-1.5/video-translation", UnitPrice: 0.9}},
+		PromptField: "-",
+		VideoField:  "video_url",
+		Rename:      map[string]string{"language": "target_language"},
 	},
 	"blackforestlabs/flux-3-max/video": {
 		Modes: map[mode]modeSpec{
@@ -472,6 +537,14 @@ var specs = map[string]offerSpec{
 		Rename:        map[string]string{"response_format": "output_format"},
 		Values:        map[string]map[string]any{"response_format": {"opus": "ogg_opus"}},
 	},
+	// fal's unit is a minute of the sound for each track that comes back.
+	"bytedance/seed-audio-1.5/stem-separation": {
+		Modes:         map[mode]modeSpec{TTS: {Endpoint: "bytedance/seed-audio-1.5/stem-separation", UnitPrice: 0.05}},
+		PromptField:   "-",
+		RefAudioField: "audio_url",
+		Rename:        map[string]string{"response_format": "output_format"},
+		Values:        map[string]map[string]any{"response_format": {"opus": "ogg_opus"}},
+	},
 	"elevenlabs/tts/eleven-v4":         elevenTTS("elevenlabs/tts/eleven-v4", 0.08),
 	"elevenlabs/tts/eleven-v4-turbo":   elevenTTS("elevenlabs/tts/eleven-v4-turbo", 0.04),
 	"google/gemini-3.8-flash-tts":      geminiVoice("google/gemini-3.8-flash-tts", 0.045),
@@ -495,6 +568,19 @@ func withAuto(sizes map[string]any) map[string]any {
 		out[k] = v
 	}
 	return out
+}
+
+// perceptionTarget puts the words of a map of objects where fal reads what
+// to look for; the other maps take them as a hint.
+func perceptionTarget(r *request) error {
+	if r.setting("map_kind") != "objects" {
+		return nil
+	}
+	if words, ok := r.body["prompt"]; ok {
+		r.body["target"] = words
+		delete(r.body, "prompt")
+	}
+	return nil
 }
 
 func flux31Image() offerSpec {

@@ -482,3 +482,44 @@ func TestBrowserBackMini(t *testing.T) {
 	}
 	noErrors(t, ctx)
 }
+
+// TestBrowserOneRunOfSeveral checks one run that gives several results, as
+// the layers of a picture or the tracks of a recording: the stage shows each
+// of them, a picture opens among them all, and Download all saves them.
+func TestBrowserOneRunOfSeveral(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		w, h  int64
+		phone bool
+	}{{"desktop", 1440, 900, false}, {"phone", 390, 844, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			runs := &fakeRuns{}
+			ts := fakeSite(t, runs.mount)
+			ctx := browser(t, ts.URL, tc.w, tc.h, tc.phone)
+			s := js[map[string]any](t, ctx, pageHelpers+runHelpers+framesHelpers+`
+	const tiles = (what) => document.querySelectorAll("#stage .jbox.cell.done " + what).length;
+	const a = await press("done:layers", () => tiles("img") === 3);
+	const out = { layers: tiles("img"), acts: a.acts.slice(0, 3).join(","), line: a.line, saves: document.querySelectorAll("#stage .jbox.cell > a.tdl").length };
+	hit(cells()[1]).click();
+	for (let i = 0; i < 20 && document.querySelector("#full").hidden; i++) await wait(100);
+	out.full = document.querySelector("#full .cnt").textContent;
+	document.querySelector("#full .fbar .x").click();
+	for (let i = 0; i < 20 && !document.querySelector("#full").hidden; i++) await wait(100);
+	const b = await press("done:tracks", () => document.querySelectorAll("#stage .jbox.cell.done.snd").length === 3);
+	out.tracks = document.querySelectorAll("#stage .jbox.cell.done.snd").length;
+	const r = [...document.querySelectorAll("#stage .jbox.cell")].map((c) => c.getBoundingClientRect());
+	out.apart = r.every((x, i) => r.every((y, j) => i === j || x.right <= y.left || y.right <= x.left || x.bottom <= y.top || y.bottom <= x.top));
+	out.fits = document.documentElement.scrollWidth <= innerWidth;
+	out.late = !!(a.timeout || b.timeout);
+	return out;`)
+			want := map[string]any{"layers": float64(3), "acts": "Download all,Again,Edit the prompt", "saves": float64(3), "full": "2 of 3",
+				"tracks": float64(3), "apart": true, "fits": true, "late": false}
+			for k, v := range want {
+				if s[k] != v {
+					t.Errorf("%s = %v, want %v (all: %v)", k, s[k], v, s)
+				}
+			}
+			noErrors(t, ctx)
+		})
+	}
+}

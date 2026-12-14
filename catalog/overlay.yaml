@@ -62,7 +62,6 @@ families:
   # among the older versions.
   seedream: {name: Seedream, newest_only: true}
   grok-image: {name: Grok Imagine Image}
-  krea-2: {name: Krea 2, default: krea/krea-2-medium}
   # Qwen Image 3 and 3 Pro are the row's current models; 2.1, though it came
   # out after 3, and Wan 2.7 Image stand below them as outdated (owner, 14
   # December 2026). Wan's gen 1 only places it below Qwen; its labels keep
@@ -81,7 +80,9 @@ families:
   # December 2026). HappyWan's gen 2 only places it above HappyHorse 1.1;
   # the labels keep each model's own name.
   happywan: {name: HappyWan, default: alibaba/happywan, newest_only: true}
-  kling: {name: Kling}
+  # 4.5 Preview is a line of its own: it takes no references, edits nothing and
+  # makes no 4K, so 4.0 is not outdated by it and the row opens on 4.0.
+  kling: {name: Kling, default: kling/kling-4.0}
   ltx: {name: LTX}
   # FLUX 3.1 Video takes the place of both FLUX 3 models: it is cheaper at
   # every resolution, has a fast mode of its own, and takes clips and sounds
@@ -90,7 +91,10 @@ families:
   ideogram: {name: Ideogram}
   ideogram-vector: {name: Ideogram}
   # One model each, and its tools.
-  krea-3: {name: Krea 3}
+  # Krea 2 stands in Krea 3's row, outdated by it (owner, 14 December 2026):
+  # 3 costs less than 2 Medium, makes 2K against 1K, and edits photos. Only 2
+  # Medium Turbo is cheaper, and it stays to be chosen among the older ones.
+  krea-3: {name: Krea 3, newest_only: true}
   kandinsky: {name: Kandinsky}
   # Voices.
   eleven: {name: Eleven}
@@ -344,6 +348,39 @@ models:
       tokens:
         output_image: {1K: 1120, 2K: 1680}
 
+  # fal.ai's other endpoints of Nano Banana 3 (14 December 2026): each is the
+  # model at one job on a photo of the person's, so each is a switch of it.
+  google/gemini-nano-banana-3-layers:
+    name: Nano Banana 3 Layers
+    maker: Google
+    family: {id: nano-banana, gen: "3", tier: flash, label: 3 Layers, tool: layerize, of: google/gemini-nano-banana-3}
+    offers: [fal:google/nano-banana-3/layer-decomposition]
+    effort: {parameter: thinking_level, values: [minimal, medium, high]}
+    price:
+      count: max_layers
+      tokens: &nano_banana_3_tokens
+        output_image: {1K: 1120, 2K: 1680, 4K: 3780, 8K: 11340}
+        input_image: {"*": 1120}
+
+  google/gemini-nano-banana-3-cutout:
+    name: Nano Banana 3 Cutout
+    maker: Google
+    family: {id: nano-banana, gen: "3", tier: flash, label: 3 Cutout, tool: cutout, of: google/gemini-nano-banana-3}
+    offers: [fal:google/nano-banana-3/segment]
+    effort: {parameter: thinking_level, values: [minimal, medium, high]}
+    price:
+      from: each object cut out is a picture of its own
+      tokens: *nano_banana_3_tokens
+
+  google/gemini-nano-banana-3-maps:
+    name: Nano Banana 3 Maps
+    maker: Google
+    family: {id: nano-banana, gen: "3", tier: flash, label: 3 Maps, tool: maps, of: google/gemini-nano-banana-3}
+    offers: [fal:google/nano-banana-3/dense-perception]
+    effort: {parameter: thinking_level, values: [minimal, medium, high]}
+    price:
+      tokens: *nano_banana_3_tokens
+
   google/gemini-nano-banana-2.1:
     family: {id: nano-banana, gen: "2.1", tier: flash, label: "2.1"}
     offers: [gemini:gemini-nano-banana-2.1, fal:google/nano-banana-2.1]
@@ -492,15 +529,15 @@ models:
   # Krea's dearer variants are for style references and moodboards, which
   # framy does not send.
   krea/krea-2-large:
-    family: {id: krea-2, gen: "2", tier: large, label: Large}
+    family: {id: krea-3, gen: "2", tier: large, label: Krea 2 Large}
     price:
       variants: {style_references: {image_style_references: "*"}, moodboards: {moodboards: "*"}}
   krea/krea-2-medium:
-    family: {id: krea-2, gen: "2", tier: medium, label: Medium}
+    family: {id: krea-3, gen: "2", tier: medium, label: Krea 2 Medium}
     price:
       variants: {style_references: {image_style_references: "*"}, moodboards: {moodboards: "*"}}
   krea/krea-2-medium-turbo:
-    family: {id: krea-2, gen: "2", tier: turbo, label: Medium Turbo}
+    family: {id: krea-3, gen: "2", tier: turbo, label: Krea 2 Medium Turbo}
     price:
       variants: {style_references: {image_style_references: "*"}, moodboards: {moodboards: "*"}}
   # thinking_mode is a pass-through of Krea's route on OpenRouter, framy's
@@ -522,8 +559,7 @@ models:
       variants: {high_thinking_surcharge: {thinking_mode: high}}
 
   # Krea 3 from words alone, which OpenRouter does not carry (its Images API
-  # list, 8 December 2026). A row of its own,
-  # with K3 Edit as its edit of a photo: Krea 2's variants are a line of their own.
+  # list, 8 December 2026), with K3 Edit as its edit of a photo.
   krea/krea-3:
     name: Krea 3
     family: {id: krea-3, gen: "3", tier: std, label: Krea 3}
@@ -1267,6 +1303,18 @@ models:
     tool: vectorize
     offers: [fal:recraft/vectorize/pro]
 
+  # The estimate is of the longest SVG it writes: fal.ai bills the tokens of
+  # the one it wrote, which no one knows before the run.
+  baidu/unlimited-svg:
+    name: Unlimited SVG
+    maker: Baidu
+    tool: vectorize
+    offers: [fal:baidu/unlimited-svg]
+    price:
+      up_to: fal.ai bills the length of the SVG
+      tokens:
+        output_image: {"*": 30720}
+
   recraft/recraft-remove-background:
     name: Recraft Remove Background
     maker: Recraft
@@ -1382,6 +1430,12 @@ models:
         duration_seconds_1080p_hdr: {hdr: true}
         duration_seconds_4k_hdr: {hdr: true}
 
+  kling/kling-4.5-preview:
+    name: Kling 4.5 Preview
+    maker: Kling
+    family: {id: kling, gen: "4.5", tier: std, label: 4.5 Preview, line: preview}
+    offers: [fal:kling/v4.5-preview]
+
   kling/kling-4.0-flash:
     name: Kling 4.0 Flash
     maker: Kling
@@ -1456,6 +1510,37 @@ models:
     maker: Lightricks
     offers: [fal:lightricks/ltx-2.5/upscale]
     source_video: {required: true, max_seconds: 60, max_mib: 200, keeps_length: true}
+
+  lightricks/ltx-2.5-compositing:
+    name: LTX 2.5 Compositing
+    family: {id: ltx, gen: "2.5", tier: std, label: 2.5 Compositing, tool: composite}
+    maker: Lightricks
+    offers: [fal:lightricks/ltx-2.5/compositing]
+    source_video: {required: true, max_seconds: 20, max_mib: 95, keeps_length: true}
+    price:
+      from: fal.ai charges more for a clip above 720p, up to $1.60 a second at 4K
+
+  # It puts people in a clip and is no model's edit: it stands with the tools
+  # of no model, as Aleph does.
+  fal/recast-pro:
+    name: Recast Pro
+    maker: fal.ai
+    tool: recast
+    mark: fal
+    offers: [fal:fal-ai/recast-pro]
+    source_video: {required: true, min_seconds: 5, max_seconds: 45, max_mib: 200, keeps_length: true}
+    references:
+      image: 10
+      image_required: true
+
+  # A video of the person's comes back in another language. The voices' family
+  # holds voices only, so it stands with the video tools.
+  bytedance-seed/seed-audio-1-5-video-translation:
+    name: Seed Audio 1.5 Video Translation
+    maker: ByteDance
+    tool: dub
+    offers: [fal:bytedance/seed-audio-1.5/video-translation]
+    source_video: {required: true, min_seconds: 4, max_seconds: 60, max_mib: 190, keeps_length: true}
 
   lightricks/ltx-2.5-reframe:
     name: LTX 2.5 Reframe
@@ -2078,6 +2163,17 @@ models:
     source_video: {required: true, min_seconds: 4, max_seconds: 60, max_mib: 190}
     references: {audio: 6, audio_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 180, max_mb: 15}}
     speaking: {language_from: text, max_chars: 10000}
+
+  bytedance-seed/seed-audio-1-5-stems:
+    name: Seed Audio 1.5 Stems
+    maker: ByteDance
+    family: {id: seed-audio, gen: "1.5", tier: std, label: 1.5 Stems, tool: stems, of: bytedance-seed/seed-audio-1-5}
+    offers: [fal:bytedance/seed-audio-1.5/stem-separation]
+    references:
+      audio: 1
+      audio_required: true
+      audio_source: true
+      audio_clip: {min_seconds: 2, max_seconds: 60, max_mb: 50}
 
   bytedance-seed/seed-audio-1-0:
     family: {id: seed-audio, gen: "1", tier: std, label: "1.0"}

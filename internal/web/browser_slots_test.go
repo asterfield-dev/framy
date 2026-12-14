@@ -1101,9 +1101,6 @@ func TestBrowserToolsOfAModel(t *testing.T) {
 	out.seedream = [seg("var"), state()].join(" | ");
 	await flip("Split into layers");
 	out.layers = [seg("var"), state()].join(" | ");
-	[...document.querySelectorAll('#how [data-seg="var"] > button')][1].click();
-	await wait(700);
-	out.older = [seg("var"), state()].join(" | ");
 	document.querySelectorAll("#kind > button")[1].click();
 	await wait(900);
 	await open();
@@ -1126,23 +1123,22 @@ func TestBrowserToolsOfAModel(t *testing.T) {
 		"names":     "Nano Banana, Krea 3, Recraft, Bria Upscale Exact, RMBG 3.0, Recraft Remove Background, Recraft Vectorize Pro, Topaz Upscale Image",
 		"last":      "Photo tools",
 		"topaz":     "Enlarges an image of yours up to 4 times without redrawing it",
-		"found":     "Seedream",
-		"clipTools": "Clip tools, Aleph 2.0, Topaz Upscale Video, VEED Reframe",
+		"found":     "Seedream, Nano Banana",
+		"clipTools": "Clip tools, Aleph 2.0, Recast Pro, Seed Audio 1.5 Video Translation, Topaz Upscale Video, VEED Reframe",
 		"aleph":     "Changes a clip of yours of 2 to 30 s as you describe",
-		"off":       "Nano Banana 3 | Layered SVG, Upscale",
-		"up":        "Nano Banana 3 Upscale | Layered SVG, Upscale*",
-		"svg":       "Nano Banana 3 SVG | Layered SVG*, Upscale",
-		"back":      "Nano Banana 3 | Layered SVG, Upscale",
+		"off":       "Nano Banana 3 | Cut out objects, Split into layers, Depth or object map, Layered SVG, Upscale",
+		"up":        "Nano Banana 3 Upscale | Cut out objects, Split into layers, Depth or object map, Layered SVG, Upscale*",
+		"svg":       "Nano Banana 3 SVG | Cut out objects, Split into layers, Depth or object map, Layered SVG*, Upscale",
+		"back":      "Nano Banana 3 | Cut out objects, Split into layers, Depth or object map, Layered SVG, Upscale",
 		"row":       "Nano Banana",
-		"again":     "Nano Banana 3 | Layered SVG, Upscale",
-		"photo":     "Layered SVG!Takes no photos, Upscale",
+		"again":     "Nano Banana 3 | Cut out objects, Split into layers, Depth or object map, Layered SVG, Upscale",
+		"photo":     "Cut out objects, Split into layers, Depth or object map, Layered SVG!Takes no photos, Upscale",
 		"krea":      "Krea 3 |  | 2",
 		"words":     "Krea 3 |  | 0",
-		"seedream":  "5.5*, 5.0 Pro, 5.0 Flash, 5.0 Lite | Split into layers",
-		"layers":    "5.5*, 5.0 Pro, 5.0 Flash, 5.0 Lite | Split into layers*",
-		"older":     "5.5, 5.0 Pro*, 5.0 Flash, 5.0 Lite | ",
-		"ltx":       "LTX 2.5 Pro | 2.5 Pro*, 2.5 Fast | Edit, Reframe, Upscale",
-		"ltxUp":     "LTX 2.5 Upscale | 2.5 Pro, 2.5 Fast | Edit, Reframe, Upscale*",
+		"seedream":  " | Split into layers",
+		"layers":    " | Split into layers*",
+		"ltx":       "LTX 2.5 Pro | 2.5 Pro*, 2.5 Fast | Blend a composite, Edit, Reframe, Upscale",
+		"ltxUp":     "LTX 2.5 Upscale | 2.5 Pro, 2.5 Fast | Blend a composite, Edit, Reframe, Upscale*",
 		"ltxOff":    "LTX 2.5 Fast | 2.5 Pro, 2.5 Fast*",
 	} {
 		if s[k] != want {

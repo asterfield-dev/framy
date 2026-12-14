@@ -644,6 +644,12 @@ type PriceHints struct {
 	// From: the listed rates are the least a run costs, and the provider
 	// sets the rest after it, as Riverflow 2.5 does.
 	From string `json:"from,omitempty" yaml:"from"`
+	// UpTo: the listed rates are read at the most a run takes, and the
+	// provider bills what it took, as Unlimited SVG does.
+	UpTo string `json:"up_to,omitempty" yaml:"up_to"`
+	// Count names the setting that says how many pictures a run makes, for a
+	// model that takes it in place of n: the layers of a split.
+	Count string `json:"count,omitempty" yaml:"count"`
 	// FreeImages: a per-image price starts after this many images, as
 	// OpenRouter's page says of HeyGen ("after first 2") and Hailuo H3
 	// ("first 5 free"); the SKU's name does not say it.

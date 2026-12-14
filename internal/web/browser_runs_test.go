@@ -348,6 +348,21 @@ func (f *fakeRuns) create(w http.ResponseWriter, r *http.Request) {
 			"retry_at": time.Now().Add(30 * time.Second).UTC()}))
 	case p == "running", p == "stream:404", p == "stream:401", p == "stream:expired":
 		steps = append(steps, at("running", nil))
+	case p == "done:layers", p == "done:tracks":
+		// One run that gives several results: a picture's layers, a recording's tracks.
+		var results []map[string]any
+		for i := range 3 {
+			if p == "done:tracks" {
+				results = append(results, voiceResult(20+i))
+				continue
+			}
+			results = append(results, map[string]any{"id": 20 + i, "content_type": "image/png", "url": "/test/result.png", "download": "/test/result.png?download=1", "width": 1024, "height": 768})
+		}
+		kind := map[string]any{"results": results, "cost": map[string]any{"usd": 0.04, "amount": 0.04, "currency": "USD", "label": "$0.040"}}
+		if p == "done:tracks" {
+			kind["kind"] = "speech"
+		}
+		steps = append(steps, at("running", nil), at("done", kind))
 	case p == "done:video":
 		url := "http://" + r.Host + "/test/clip.mp4"
 		steps = append(steps, at("running", map[string]any{"kind": "video"}), at("done", map[string]any{"kind": "video",
