@@ -11,6 +11,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.32 - 2026-12-15
+
 ### Fixed
 
 - **Prices are back in the list of models.** v0.1.0-alpha.31 showed "…" in
