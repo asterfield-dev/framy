@@ -312,7 +312,7 @@ var pathRoots = map[string]reflect.Type{
 var extraKeys = []string{
 	agentapi.ExtraUserCode, agentapi.ExtraVerificationURI, agentapi.ExtraVerificationURIComplete,
 	agentapi.ExtraExpiresAt, agentapi.ExtraBrowser, agentapi.ExtraResumed, agentapi.ExtraRetryAfter,
-	agentapi.ExtraChecks, agentapi.ExtraRemoved, agentapi.ExtraPath,
+	agentapi.ExtraChecks, agentapi.ExtraRemoved, agentapi.ExtraPath, agentapi.ExtraLine,
 }
 
 // jsonPath is a dotted name such as error.card or charge.label.

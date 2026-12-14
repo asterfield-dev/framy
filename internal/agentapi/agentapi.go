@@ -353,6 +353,9 @@ const (
 	// ExtraSource is what a checksum_mismatch of framy update compared the
 	// download with: ChecksumServer or ChecksumGitHub.
 	ExtraSource = "source"
+
+	// ExtraLine is the line of the file of --prompts an error is about.
+	ExtraLine = "line"
 )
 
 // What extra.source of checksum_mismatch says.

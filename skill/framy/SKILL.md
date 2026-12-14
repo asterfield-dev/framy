@@ -44,7 +44,7 @@ metadata:
 
 ## Several runs at once
 
-`framy image --prompts shots.txt --model <id> --dry-run` (`video` and `speech` too) prices up to 20 runs in one answer: a line is a prompt, or a JSON object with its own fields, as `{"prompt": "a fox", "aspect": "16:9", "ref": "812-1"}`. Tell the person the one total, then run it without `--dry-run`: it starts them all and waits for them. For one request in several variants use `--count` or `framy vary`.
+`framy image --prompts shots.txt --model <id> --dry-run` (`video` and `speech` too) prices up to 20 runs in one answer: a line is a prompt, or a JSON object with its own fields, as `{"prompt": "a fox", "aspect": "16:9", "ref": "812-1"}`. Tell the person the one total, then run it without `--dry-run`: it starts them all and waits for them. If it stops midway (`error.runs` lists what started), never run it again as it is, which would charge those again: give it only the lines from `extra.line` on. For one request in several variants use `--count` or `framy vary`.
 
 ## Voices
 

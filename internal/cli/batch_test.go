@@ -104,7 +104,7 @@ func TestPromptsStopMidwayWithWhatStarted(t *testing.T) {
 		h.f.runs.startRefusal = &fakeRefusal{status: 402, body: agentapi.Error{Code: agentapi.ErrConnectionInvalid}}
 	})
 	e := h.run("video", "--prompts", listOf(t, "runs.txt", "a fox\na hen\na cat"), "--model", "wan-3.0", "--no-wait").failed(t, agentapi.ExitMoney, agentapi.ErrConnectionInvalid)
-	if runs, _ := e["runs"].([]any); len(runs) != 1 || !strings.Contains(e["message"].(string), "line 2") {
+	if runs, _ := e["runs"].([]any); len(runs) != 1 || !strings.Contains(e["message"].(string), "only the lines from 2 on") || extra(e)["line"] != float64(2) {
 		t.Errorf("error %v", e)
 	}
 }

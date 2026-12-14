@@ -193,7 +193,7 @@ type batchKey struct {
 func (x *Exec) onLine(n int, err error) error {
 	f := x.failure(err)
 	f.Message = fmt.Sprintf("line %d: %s", n, f.Message)
-	return f.with("line", n)
+	return f.with(agentapi.ExtraLine, n)
 }
 
 func startBatch(ctx context.Context, x *Exec, rf *runFlags, o *runOpts, kind string) (any, error) {
@@ -311,7 +311,15 @@ func startBatch(ctx context.Context, x *Exec, rf *runFlags, o *runOpts, kind str
 	for i, r := range runs {
 		run, _, err := x.postRun(ctx, c, reqs[i], r.same)
 		if err != nil {
-			return nil, x.onLine(r.line.n, x.repeatRefused(err, started, len(runs), &o.wait))
+			err = x.repeatRefused(err, started, len(runs), &o.wait)
+			if len(started) > 0 {
+				// The runs before this one have their answers, so the whole
+				// command again would start and charge them again.
+				f := x.failure(err)
+				f.Message += fmt.Sprintf("; the command as it is would start them again, so give --prompts only the lines from %d on", r.line.n)
+				err = f
+			}
+			return nil, x.onLine(r.line.n, err)
 		}
 		r.rec.forgetShown()
 		started = append(started, run)
