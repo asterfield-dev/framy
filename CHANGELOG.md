@@ -179,6 +179,20 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   OpenRouter added a price for pictures over 2K on 14 December 2026, and
   framy showed every size as "up to $0.079": 1K and 1.5K are $0.02, 2K
   $0.035.
+- **Qwen Image 3 and 3 Pro are the row's current models.** 2.1 Pro, 2.1
+  Turbo and Wan 2.7 Image, which had a row of its own, join its older
+  versions.
+- **The settings of a GIF are simpler.** The frames are a row of cells to
+  press or drag, which plays the loop; any shape can be chosen, and the
+  resolutions are that shape's, with one too large for so many frames saying
+  how many it takes. The background, which a GIF has none of, is gone from
+  its form.
+- **Names under a slider no longer run into each other**: one with no room is
+  a dot until it is chosen. Four providers no longer push into Create, and the
+  model's card fits a phone of 320 px.
+- **RMBG 3.0 and Seedream's Split into layers ask for the photo first**, and
+  say that the words are optional: what to keep or remove, what to put on
+  layers.
 - **FLUX Video is one row in the picker**: FLUX 3.1 Video, which it opens
   on, with BFL's Video Edit and Video Upscale as tools of the row. FLUX 3
   Video and 3 Max Video are shown as outdated by 3.1 (cheaper at 720p and

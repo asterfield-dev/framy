@@ -1200,3 +1200,24 @@ func TestBrowserNothingToChoose(t *testing.T) {
 	}
 	noErrors(t, ctx)
 }
+
+// TestBrowserPhotoToolWithAHint checks a tool that works on a photo and takes
+// words only as a hint (RMBG 3.0): the photo is asked for first, and the
+// prompt under it says what it is for and that it may stay empty.
+func TestBrowserPhotoToolWithAHint(t *testing.T) {
+	ts := fakeSite(t, nil)
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
+	const state = () => ({ first: document.querySelector("#files").nextElementSibling?.id === "pwrap", says: document.querySelector("#prompt").placeholder, hint: document.querySelector("#files .fhint")?.textContent || "" });
+	await chooseFam("RMBG 3.0");
+	const tool = state();
+	await chooseFam("FLUX");
+	return { tool, model: state() };`)
+	if s := fmt.Sprint(got["tool"]); s != "map[first:true hint:Add a photo to work on. says:What to keep or remove (optional)]" {
+		t.Errorf("RMBG 3.0 asks: %s", s)
+	}
+	if m := got["model"].(map[string]any); m["first"] != false || m["says"] != "Describe the image" {
+		t.Errorf("FLUX asks: %v", m)
+	}
+	noErrors(t, ctx)
+}

@@ -63,8 +63,11 @@ families:
   seedream: {name: Seedream, newest_only: true}
   grok-image: {name: Grok Imagine Image}
   krea-2: {name: Krea 2, default: krea/krea-2-medium}
-  qwen-image: {name: Qwen Image}
-  wan-image: {name: Wan Image}
+  # Qwen Image 3 and 3 Pro are the row's current models; 2.1, though it came
+  # out after 3, and Wan 2.7 Image stand below them as outdated (owner, 14
+  # December 2026). Wan's gen 1 only places it below Qwen; its labels keep
+  # Wan's own names.
+  qwen-image: {name: Qwen Image, newest_only: true}
   # Veo 3.1 stands in the Gemini Omni row, outdated by Omni 1.2 Flash
   # (owner, 10 December 2026): Google's newer video model. Veo's gen 1 only
   # places it below Omni 1.2; its labels keep Veo's own names.
@@ -763,18 +766,18 @@ models:
       input_tokens_per_mp: 3020
 
   qwen/qwen-image-2.1-pro:
-    family: {id: qwen-image, gen: "2.1", tier: pro, label: 2.1 Pro, keep: "came out after Qwen Image 3, and Alibaba sells both lines"}
+    family: {id: qwen-image, gen: "2.1", tier: pro, label: 2.1 Pro}
 
   # Wan 2.7 Image (1 April 2026): Tongyi Lab's image line, on Alibaba Token
   # Plan only (not on OpenRouter as of 5 December 2026). Kept non-featured so
   # it does not crowd the main picks.
   alibaba/wan-2.7-image:
     name: Wan 2.7 Image
-    family: {id: wan-image, gen: "2.7", tier: std, label: "2.7"}
+    family: {id: qwen-image, gen: "1", tier: std, label: Wan 2.7 Image}
     offers: [alibaba:wan2.7-image]
   alibaba/wan-2.7-image-pro:
     name: Wan 2.7 Image Pro
-    family: {id: wan-image, gen: "2.7", tier: pro, label: 2.7 Pro}
+    family: {id: qwen-image, gen: "1", tier: pro, label: Wan 2.7 Image Pro}
     offers: [alibaba:wan2.7-image-pro]
 
   # Video. Reference counts, continuation and the face policy are filled in

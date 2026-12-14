@@ -200,6 +200,10 @@ textarea#prompt::placeholder {color: var(--muted);}
 .steps .ticks small {font-size: 11px; font-weight: 400; color: var(--muted);}
 /* Six steps or more stand closer, so their prices are set tight. */
 .steps .ticks:has(> :nth-child(6)) small {font-size: 10.5px; letter-spacing: 0; word-spacing: -.12em;}
+/* Only the chosen step says its unit, and a name with no room is a dot (fitTicks). */
+.steps .ticks button:not(.on) .un {display: none;}
+.steps .ticks button.hush {visibility: hidden;}
+.steps .ticks button.hush::before {content: ""; visibility: visible; position: absolute; top: 8px; width: 4px; height: 4px; background: var(--muted);}
 .steps .ticks button.gap {color: var(--muted); font-weight: 400;}
 .steps .ticks button.gap span {text-decoration: underline dashed 1px; text-underline-offset: 3px;}
 .rng {display: grid;}
@@ -217,10 +221,14 @@ textarea#prompt::placeholder {color: var(--muted);}
 .rline input[type="range"] {flex: 1; min-width: 0; height: 44px;}
 .rline b {min-width: 48px; text-align: end; font-size: 16px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;}
 .rends {display: flex; justify-content: space-between; margin-top: -8px; padding-inline-end: 62px; font-size: 12px; color: var(--muted);}
-/* A GIF's loop under its frames: a cell a frame, lit in turn for as long as a frame shows
-   (src/composer.js); with reduced motion they stand at half. */
-.gloop {display: flex; gap: 3px; margin-top: 10px; padding-inline-end: 62px;}
-.gloop > i {flex: 1 1 0; max-width: 28px; height: 8px; background: var(--ink); opacity: .5;}
+/* A GIF's frames: a cell a frame, the filled ones lit in turn for as long as a frame shows
+   (src/composer.js). The slider lies over them, unseen. */
+.gpick {position: relative; flex: 1; min-width: 0; height: 100%; display: grid; align-items: center;}
+.gpick > input[type="range"] {position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer;}
+.gloop {display: flex; gap: 3px; height: 20px;}
+.gloop > i {flex: 1 1 0; background: var(--line);}
+.gloop > i.in {background: var(--ink);}
+.gpick:has(input:focus-visible) > .gloop {outline: 2px solid var(--ink); outline-offset: 4px;}
 .secondary {display: grid;}
 .lab {font-size: 13px;}
 .sets .seg > button {min-height: 44px; padding: 4px 8px; font-size: 14px;}
@@ -284,6 +292,12 @@ input[type="range"]::-moz-range-thumb {width: 20px; height: 20px; background: va
 .pay {display: flex; align-items: center; gap: 6px; min-width: 0;}
 .seg.pays > button, .pay1 {flex: none; min-height: 28px; min-width: 32px; padding: 0 8px; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 600; white-space: nowrap;}
 .pay1 {min-width: 0; padding: 0; color: var(--soft);}
+/* Four who can pay leave a long name of the button less room: it gives up its keys, then takes two lines. */
+@media (min-width: 960px) {
+  .bar:has(.pays > button:nth-of-type(4)) > .price {flex: 1 0 204px;}
+  .bar:has(.pays > button:nth-of-type(4)) > .go {flex: 0 1 auto; padding: 0 16px; line-height: 1.15;}
+  .bar:has(.pays > button:nth-of-type(4)) > .go .kbd {display: none;}
+}
 .seg.pays > button.off {background: transparent; outline: 1px dashed rgba(184, 212, 216, .5); outline-offset: -1px;}
 /* The format of the file, beside who is paid: as small as the choices there. */
 .pfmt {position: relative; display: flex;}
@@ -1262,6 +1276,8 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
   .ghost[aria-pressed="true"], .vpicks button[aria-pressed="true"] {outline: 3px solid Highlight; outline-offset: -3px;}
   .ghost[aria-pressed="true"] > i {border-color: Highlight;}
   .steps .ticks button.on {color: Highlight;}
+  .gloop > i {border: 1px solid CanvasText;}
+  .gloop > i.in {background-color: Highlight;}
   input[type="range"] {forced-color-adjust: none; --fill: linear-gradient(to right, Highlight calc(10px + (100% - 20px) * var(--f, 0)), GrayText 0);}
   [dir="rtl"] input[type="range"] {--fill: linear-gradient(to left, Highlight calc(10px + (100% - 20px) * var(--f, 0)), GrayText 0);}
   input[type="range"]::-webkit-slider-thumb {background: ButtonText;}
@@ -1481,7 +1497,7 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 .how > .sec[data-k="h-model"] {gap: var(--gap);}
 .how > [data-k="h-model"] > .lab {min-height: 36px; align-items: center; padding: 0 14px; background: var(--deep);}
 .how :focus-visible {outline-offset: -2px;}
-.how .mcard {gap: var(--gap); background: none;}
+.how .mcard {grid-template-columns: minmax(0, 1fr); gap: var(--gap); background: none;}
 .how .mhead {display: flex; gap: 10px; min-height: 50px; padding: 4px 14px; background: var(--deep);}
 .how .mhead > .lg {width: 26px; height: 26px; background: none; font-size: 17px;}
 .how .mhead > .lg > i {width: 100%; height: 100%;}
@@ -1511,7 +1527,7 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 .how .rends {display: none;}
 .how .rline {gap: 10px; height: var(--row);}
 .how .rline b {min-width: 44px;}
-.how .gloop {margin: 0 0 14px; padding-inline-end: 54px;}
+.how .rline:has(> .gpick) b {min-width: 20px;}
 .how .ofield :is(input, textarea) {padding-inline: 0; background: none;}
 /* A list: the whole line is the system's list to press, its value in the value's column. */
 .how .sfield {position: static; height: var(--row);}

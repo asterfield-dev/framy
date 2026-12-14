@@ -5,7 +5,7 @@ import { $, $$, h, ic, isPhone, inFlow, MAC, keepFocus } from "./dom.js";
 import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll, follow, EASE, SPRING, OUT, motion, DUR } from "./motion.js";
 import { t, fmtNum, fmtIn, fmtSecs, fmtList, spaced } from "./i18n.js";
 import { C, PNAME, vname, homeOf, switchesOf, MODES, modesOf, inModes, modeName, toolName, famLogo, lg, provMark, pays, offerOf, badges, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
-  label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, needsImage, OPEN, SEED_MAX, GIF, applies, waitsFor, needsOf, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, stepOf, framesOf, makesGif, clipFormat, ownWay, ownValues, upscales } from "./catalog.js";
+  label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, needsImage, OPEN, SEED_MAX, GIF, gifFits, applies, waitsFor, needsOf, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, hinted, stepOf, framesOf, makesGif, clipFormat, ownWay, ownValues, upscales } from "./catalog.js";
 import { S, M, blocked, images, clip, going, payOf, usable, keyOk, connection, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
   maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths, lengthWhy, editModel, clipModes, clipMode,
   FR, MAXFR, scopeFr, newFrame, common, wanted, setModelHere, setPayHere, setWantedHere, tidy, ownBits, hasOwn, plan, paidItems, cutLimits, cutNeeded, renewFiles, renewRefused,
@@ -219,7 +219,7 @@ function draw() {
   $("#prompt").hidden = plan().every((it) => textless(it.m, it.pay));
   // The text of a voice is the run: what was typed is the price's as soon as the composer is drawn.
   if (voice) { S.said = $("#prompt").value.trim(); needSamples(m.id, () => { if (M()?.id === m.id) render(); }); needMine(() => { if (S.kind === "speech") render(); }); }
-  $("#prompt").placeholder = voice ? t(settings(m, pay).second_voice ? "prompt.script" : "prompt.speech") : contFits(m, pay) ? t("prompt.cont") : needsVideo(m) ? t("prompt.clip") : m.kind === "video" ? t("prompt.video") : images().length ? t("prompt.photo") : t("prompt.image");
+  $("#prompt").placeholder = voice ? t(settings(m, pay).second_voice ? "prompt.script" : "prompt.speech") : contFits(m, pay) ? t("prompt.cont") : needsVideo(m) ? t("prompt.clip") : m.kind === "video" ? t("prompt.video") : hinted(m, pay) ? t(hinted(m, pay)) : images().length ? t("prompt.photo") : t("prompt.image");
   countText();
   renderBits(m, pay);
   renderTools(m, pay);
@@ -353,11 +353,11 @@ function renderFiles(m, pay) {
   }
   const seen = S.files.filter((f, i) => shown(i)).length;
   // What is asked of a tool that works on a file, before it has one.
-  const ask = textless(m, pay) ? t(m.kind === "image" ? "files.photo_hint" : m.kind === "video" ? (!needsVideo(m) ? "files.lip_hint" : needsImage(m) ? "files.clip_photo_hint" : "files.clip_hint") : inputsOf(m, pay).videos ? "files.dub_hint" : offerOf(m, pay)?.params?.voice ? "files.source_voice_changer" : "files.source_hint") : "";
+  const ask = textless(m, pay) || hinted(m, pay) ? t(m.kind === "image" ? "files.photo_hint" : m.kind === "video" ? (!needsVideo(m) ? "files.lip_hint" : needsImage(m) ? "files.clip_photo_hint" : "files.clip_hint") : inputsOf(m, pay).videos ? "files.dub_hint" : offerOf(m, pay)?.params?.voice ? "files.source_voice_changer" : "files.source_hint") : "";
   const note = why.length ? why.join(" ") : seen ? (cutting ? "" : t("files.kept")) : ask ? ask : cont || slots ? "" : t(S.kind === "speech" ? "files.voice_hint" : "files.hint");
   if (note) box.append(h("p", { class: "fhint" + (why.length ? "" : " quiet"), "data-k": "f-hint" }, note));
   // A tool without a prompt keeps its files in sight: the file is all it has to start from.
-  const none = !seen && !cont && !slots && !textless(m, pay);
+  const none = !seen && !cont && !slots && !textless(m, pay) && !hinted(m, pay);
   box.classList.toggle("nofiles", none);
   $("#pwrap").classList.toggle("tools", none);
   $("#ptools").replaceChildren(...(none ? [h("button", { type: "button", class: "pattach", "aria-label": t("files.add_named"), onclick: () => $("#file").click() }, ic("plus"), h("span", {}, t("files.add")))] : []));
@@ -478,9 +478,10 @@ function renderBits(m, pay) {
   // On a phone a seed alone, not set, is an icon in the corner and takes no row of its own.
   const box = $("#pwrap"), wordless = $("#prompt").hidden;
   box.classList.toggle("lone", seed && !neg && !norm && !seedOn && !own("seed") && !wordless);
-  // With no words to write the file comes first, and what goes with it under it.
+  // With no words to write, or only a hint, the file comes first, and what goes with it under it.
+  const fileFirst = plan().every((it) => textless(it.m, it.pay) || hinted(it.m, it.pay));
   box.hidden = wordless && !names.length;
-  if (wordless) { if (box.previousElementSibling !== $("#files")) $("#files").after(box); } else if (box.nextElementSibling !== $("#files")) $("#files").before(box);
+  if (fileFirst) { if (box.previousElementSibling !== $("#files")) $("#files").after(box); } else if (box.nextElementSibling !== $("#files")) $("#files").before(box);
   $("#prompt").rows = names.length ? 2 : 3;
 }
 // How numbers and short forms are read out belongs to the words too (owner, 14 December 2026): a button
@@ -742,9 +743,10 @@ function settingsBlock(m, pay) {
   const o = offerOf(m, pay), s = settings(m, pay), box = h("div", { class: "sets", "data-k": "h-sets" });
   // A setting that goes only with another stays in sight while it does not, saying with what
   // (waitWhy). A GIF's frames are the GIF's own form, which its switch in the card opens.
-  // Speech and singing are two forms of the voice changer: each shows its own settings only (owner, 14 December 2026).
+  // Speech and singing are two forms of the voice changer: each shows its own settings only, and so do a
+  // GIF and a picture, which alone has a background (owner, 14 December 2026).
   // A voice cloned from a clip names no voice of the model's.
-  const clones = cloning(m, pay), hasImg = images().length > 0, waits = (x) => !GIF_FORM.has(x) && !byMode(o, x) && !!waitWhy(m, pay, o, s, x);
+  const clones = cloning(m, pay), hasImg = images().length > 0, waits = (x) => !GIF_FORM.has(x) && !byMode(o, x) && !notInGif(o, s, x) && !!waitWhy(m, pay, o, s, x);
   const names = [...fieldsOf(o).filter((x) => (applies(o, x, s) || waits(x)) && (!ASIDE.has(x) || inSettings()) && !(x === "output_format" && makesGif(o))), ...("fast" in s || waits("fast") ? ["fast"] : [])]
     // A voice's one format, a single resolution or a single length is no choice: the card says the length.
     .filter((x) => (x !== "response_format" && x !== "resolution" && !(x === "duration" && o.params[x].type === "enum")) || (o.params[x].values || []).length > 1)
@@ -786,6 +788,7 @@ function toggleMore() {
 }
 const setWanted = setWantedHere;
 const GIF_FORM = new Set(["frame_count", "frame_duration_ms"]);
+const notInGif = (o, s, name) => makesGif(o) && s.output_format === GIF && !!o.params[name]?.only?.output_format;
 const byMode = (o, name) => !!o.params[name]?.only?.voice_changer_mode;
 // Why a setting waits for another, in a few words, else null: it goes only with some
 // values of another (Param.Only), Ideogram's precise edit keeps the photo's shape and
@@ -800,7 +803,6 @@ function waitWhy(m, pay, o, s, name) {
   if (o.id === "fal:ideogram/v4.6" && images().length && s.edit_precision === "high" && (name === "aspect_ratio" || name === "background"))
     return t("set.only_regular", { v: label(name) });
   if (name === "second_voice" && customOf(o)) return t("set.alone_own");
-  if (makesGif(o) && s.output_format === GIF && o.params[name]?.only?.output_format) return t("gif.without");
   const w = waitsFor(o, name, s);
   return w ? onlyWith(label(name), w) : null;
 }
@@ -876,7 +878,9 @@ function settingField(m, pay, o, s, name) {
   else if (!lens && ownWay(o, name)) control = ownControl(name, p, v, set);
   else if (LISTED.has(name) && p.type === "enum" && p.values.length > 4) control = selectControl(name, p, v, set, off);
   else if (p.type === "enum" && (name === "quality" || name === "thinking_level" || name === "resolution" || name === "upscale_factor") && p.values.length >= 3)
-    control = stepSlider(name, ordered(p.values), v, (x) => setWanted(name, x), priceWith, (x) => off(x)?.say(show(name, x)) || null, off);
+    control = stepSlider(name, ordered(p.values), v, (x) => setWanted(name, x), priceWith, (x) => off(x)?.say(show(name, x)) || null, off,
+      // Five words under a slider leave the last one room for a short form.
+      (x) => (x === "max" && p.values.length > 4 ? t("val.max_short") : show(name, x)));
   // Sound is a switch, as Fast is (owner, 10 December 2026).
   else if (p.type === "boolean") control = toggle(name, !!v, set, name === "multi_clip" ? h("small", { class: "says" }, t("set.multi_clip_sub")) : priceWith(!v));
   else if (p.type === "enum" && p.values.length <= 5) control = h("div", { class: "seg" + (p.values.length > 4 ? " wrapping" : ""), role: "radiogroup", "aria-label": label(name), "data-seg": key },
@@ -1081,7 +1085,8 @@ function stepSlider(name, vals, v, store, sub, gapOf = () => null, off = () => n
     h("button", { type: "button", tabindex: -1, disabled: !!off(x), class: (i === i0 ? "on" : "") + (gapOf(x) ? " gap" : ""), title: gapOf(x) || null, onclick: () => act(() => { store(x); render(); }) },
       h("span", {}, say(x)), sub(x))));
   [...ticks.children].forEach((b, i) => b.style.setProperty("--i", i));
-  const mark = (i) => [...ticks.children].forEach((b, k) => b.classList.toggle("on", k === i));
+  const mark = (i) => { [...ticks.children].forEach((b, k) => b.classList.toggle("on", k === i)); fitTicks(ticks); };
+  ticksSeen.observe(ticks);
   fillRange(r);
   r.addEventListener("input", () => { if (off(vals[+r.value])) r.value = nearestOk(vals, +r.value, off); const x = vals[+r.value]; store(x); mark(+r.value); fillRange(r); r.setAttribute("aria-valuetext", aloud(x)); renderBar(); });
   r.addEventListener("change", () => act(() => render()));
@@ -1089,6 +1094,18 @@ function stepSlider(name, vals, v, store, sub, gapOf = () => null, off = () => n
   box.style.setProperty("--n", vals.length);
   return box;
 }
+// Names under a slider never run into each other: the chosen one, the first and the last come first, the
+// rest while there is room, and a name with none is a dot under its place.
+function fitTicks(box) {
+  const bs = [...box.children];
+  for (const b of bs) b.classList.remove("hush");
+  const at = bs.map((b) => b.getBoundingClientRect()), kept = [];
+  for (const i of new Set([Math.max(0, bs.findIndex((b) => b.classList.contains("on"))), 0, bs.length - 1, ...bs.keys()])) {
+    if (kept.every((k) => at[i].right + 4 <= at[k].left || at[i].left >= at[k].right + 4)) kept.push(i);
+    else bs[i].classList.add("hush");
+  }
+}
+const ticksSeen = new ResizeObserver((es) => { for (const e of es) if (e.target.isConnected) fitTicks(e.target); });
 // What the label says on its right: the value is this frame's own, which frames
 // have their own, how the shape follows the photo.
 function fieldBits(name, v, src) {
@@ -1119,30 +1136,29 @@ function gifSwitch(m, pay) {
     price: here ? priceEl(altItem(m, pay, settings(m, pay, { ...wanted(), output_format: GIF }))) : null,
     press: () => act(() => { setWanted("output_format", on ? stillOf(o) : GIF); render(); }) });
 }
-// The frames: a slider of whole frames, and under it the loop they make, a cell a frame lit in
-// turn for as long as a frame shows. With reduced motion the cells stand still.
+// The frames: a row of cells, as many as a GIF takes, the ones it has filled. They are the slider
+// itself, and play the loop: each is lit in turn for as long as a frame shows. With reduced motion
+// they stand still.
 function framesField(o, s) {
   const p = o.params.frame_count, v = s.frame_count;
-  const r = h("input", { type: "range", min: p.min, max: p.max, step: 1, value: v, "aria-label": label("frame_count"), "aria-valuetext": show("frame_count", v) });
-  const cur = h("b", {}, show("frame_count", v)), strip = h("span", { class: "gloop", "aria-hidden": "true" });
-  const draw = (n) => loopStrip(strip, n, s.frame_duration_ms);
-  fillRange(r);
-  draw(v);
+  // From 1, so that a press on a cell gives as many frames; fewer than a GIF takes go back to its least.
+  const r = h("input", { type: "range", min: 1, max: p.max, step: 1, value: v, "aria-label": label("frame_count"), "aria-valuemin": p.min, "aria-valuetext": show("frame_count", v) });
+  const cur = h("b", {}, fmtNum(v)), strip = h("span", { class: "gloop", "aria-hidden": "true" }, Array.from({ length: p.max }, () => h("i")));
+  loopStrip(strip, v, s.frame_duration_ms);
   r.addEventListener("input", () => {
-    const n = +r.value;
+    const n = Math.max(p.min, +r.value);
+    r.value = n;
     setWanted("frame_count", n);
-    cur.textContent = show("frame_count", n);
-    r.setAttribute("aria-valuetext", cur.textContent);
-    fillRange(r);
-    draw(n);
+    cur.textContent = fmtNum(n);
+    r.setAttribute("aria-valuetext", show("frame_count", n));
+    loopStrip(strip, n, s.frame_duration_ms);
     const gl = $("#how [data-gl]");
     if (gl) gl.textContent = loopText(n, s.frame_duration_ms);
     renderBar();
   });
   r.addEventListener("change", () => act(() => render()));
-  const control = h("div", { class: "rng" }, h("div", { class: "rline" }, r, cur),
-    h("div", { class: "rends", "aria-hidden": "true" }, h("span", {}, show("frame_count", p.min)), h("span", {}, show("frame_count", p.max))), strip);
-  return fieldSec("frame_count", label("frame_count"), SICON.frame_count, fieldBits("frame_count", v, null), control);
+  return fieldSec("frame_count", label("frame_count"), SICON.frame_count, fieldBits("frame_count", v, null),
+    h("div", { class: "rng" }, h("div", { class: "rline" }, h("span", { class: "gpick" }, strip, r), cur)));
 }
 // How long a frame shows, in named steps around OpenAI's 200 ms, and on the right the loop's length.
 const FRAME_MS = [50, 100, 200, 300, 500, 1000];
@@ -1159,18 +1175,24 @@ function frameLenField(o, s) {
     if (strip) loopStrip(strip, s.frame_count, x);
   };
   return fieldSec("frame_duration_ms", label("frame_duration_ms"), SICON.frame_duration_ms, [...fieldBits("frame_duration_ms", v, null), loop],
-    stepSlider("frame_duration_ms", vals, v, store, () => null));
+    // Only the chosen length says its unit: six of them leave no room for it on each.
+    stepSlider("frame_duration_ms", vals, v, store, () => null, undefined, undefined, (x) => {
+      const n = fmtNum(x, { useGrouping: false }), [a, b = ""] = show("frame_duration_ms", x).split(n);
+      return [a && h("span", { class: "un" }, a), n, b && h("span", { class: "un" }, b)].filter(Boolean);
+    }));
 }
 const loopText = (n, ms) => t("gif.loop", { s: fmtSecs((n * ms) / 1000) });
 function loopStrip(strip, n, ms) {
-  strip.replaceChildren(...Array.from({ length: n }, () => h("i")));
-  if (!motion()) return;
-  const cells = [...strip.children], all = n * ms;
-  cells.forEach((c, i) => c.animate([{ opacity: 0.25, offset: 0 }, { opacity: 0.25, offset: i / n }, { opacity: 1, offset: i / n },
-    { opacity: 1, offset: (i + 1) / n }, { opacity: 0.25, offset: (i + 1) / n }, { opacity: 0.25, offset: 1 }], { duration: all, iterations: Infinity }));
+  [...strip.children].forEach((c, i) => {
+    c.classList.toggle("in", i < n);
+    for (const a of c.getAnimations()) a.cancel();
+    if (i < n && motion()) c.animate([{ opacity: 0.4, offset: 0 }, { opacity: 0.4, offset: i / n }, { opacity: 1, offset: i / n },
+      { opacity: 1, offset: (i + 1) / n }, { opacity: 0.4, offset: (i + 1) / n }, { opacity: 0.4, offset: 1 }], { duration: n * ms, iterations: Infinity });
+  });
 }
 /* GPT Image's one "size" is both the shape and the resolution; here they are two rows like everywhere else.
-   A GIF's are the frame sizes whose sheet fits its frames (settings, fitSize). */
+   A GIF's are the frame sizes whose sheet fits its frames (settings, fitSize): any shape can be chosen, and
+   the resolutions are that shape's, two or three of them, one too large for so many frames saying how many it takes. */
 function sizeFields(m, pay, o, s) {
   const gif = s.output_format === GIF && o.params.size.gif_values;
   const all = (gif ? gifSizes(o, s.frame_count) : o.params.size.values).map(String), v = String(s.size), src = sourceRatio(), sizeK = gif ? frameK : pictureK;
@@ -1180,14 +1202,26 @@ function sizeFields(m, pay, o, s) {
   const byK = (r) => all.filter((x) => ratioOfSize(x) === r).sort((a, b) => Math.abs(resScore(sizeK(a)) - resScore(ck)) - Math.abs(resScore(sizeK(b)) - resScore(ck)))[0];
   const byR = (k) => all.filter((x) => sizeK(x) === k).sort((a, b) => Math.abs(Math.log(ratioNum(ratioOfSize(a)) / ratioNum(cr))) - Math.abs(Math.log(ratioNum(ratioOfSize(b)) / ratioNum(cr))))[0];
   const shapes = ratioControl("size-r", { values: R }, cr, (r) => set(find(r, ck) || byK(r)), null,
-    (r) => (find(r, ck) ? null : t("set.only_in", { v: r, list: fmtList(K.filter((k) => find(r, k))) })));
+    (r) => (gif || find(r, ck) ? null : t("set.only_in", { v: r, list: fmtList(K.filter((k) => find(r, k))) })));
+  const shape = fieldSec("size", label("aspect_ratio"), "ratio", fieldBits("size", v, src), shapes);
+  if (gif) {
+    const p = o.params.frame_count;
+    // The most frames, of no more than there are, that a size goes with.
+    const most = (x) => { let n = s.frame_count; while (n >= p.min && !gifFits(x, n)) n--; return n; };
+    const cells = gif.map(String).filter((x) => ratioOfSize(x) === cr && (gifFits(x, s.frame_count) || most(x) >= p.min)).sort((a, b) => resScore(a) - resScore(b));
+    return [shape, fieldSec("size-k", label("resolution"), "res", [], h("div", { class: "seg stack", role: "radiogroup", "aria-label": label("resolution"), "data-seg": "set-size-k" }, cells.map((x) => {
+      const fits = gifFits(x, s.frame_count);
+      return opt({ key: "set-size-k", v: x, on: x === v, cls: fits ? null : "gap", disabled: !fits, pick: () => set(x) }, frameK(x),
+        h("small", {}, fits ? priceEl(altItem(m, pay, { ...s, size: x })) : t("gif.up_to", { n: fmtNum(most(x)) })));
+    })))];
+  }
   const has = (k) => R.filter((r) => find(r, k));
   // Under a step there is room for two shapes: the rest are in its hint.
   const few = (k) => (has(k).length > 2 ? has(k).slice(0, 2).join(", ") + "…" : fmtList(has(k)));
   const kseg = stepSlider("resolution", K, ck, (k) => setWanted("size", find(cr, k) || byR(k)),
     (k) => h("small", {}, find(cr, k) ? priceEl(altItem(m, pay, { ...s, size: find(cr, k) })) : few(k)),
     (k) => (find(cr, k) ? null : t("set.only_at", { v: k, list: fmtList(has(k)) })));
-  return [fieldSec("size", label("aspect_ratio"), "ratio", fieldBits("size", v, src), shapes), fieldSec("size-k", label("resolution"), "res", [], kseg)];
+  return [shape, fieldSec("size-k", label("resolution"), "res", [], kseg)];
 }
 function ratioControl(name, p, v, set, src, gapOf = () => null) {
   const COMMON = ["auto", "1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16"];

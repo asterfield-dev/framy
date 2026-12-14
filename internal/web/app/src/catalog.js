@@ -143,6 +143,10 @@ export const textless = (m, pay) => {
   const i = offerOf(m, pay)?.input_modalities;
   return !!i?.length && !i.includes("text");
 };
+// A tool that works on a photo alone and takes words only as a hint: what to keep of the background, which
+// parts go to layers. What its prompt asks for.
+const HINTED = { background: "prompt.background", layerize: "prompt.layerize" };
+export const hinted = (m, pay) => (m?.kind === "image" && needsImage(m) && !textless(m, pay) && HINTED[m.tool || C.varOf[m.id]?.tool]) || "";
 // A voice tool that is given a sound, or a clip, to work on: no voice to read the words with.
 export const takesSource = (m, pay) => m?.kind === "speech" && ["audio", "videos"].some((k) => offerOf(m, pay)?.inputs?.[k]);
 const maxOf = (m, f) => Math.max(0, ...m.offers.map(f));

@@ -81,6 +81,12 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		"bytedance-seed/seedream-5-0-flash": "bytedance-seed/seedream-5-5",
 		"bytedance-seed/seedream-5-0-lite":  "bytedance-seed/seedream-5-5",
 		"bytedance-seed/seedream-4.5":       "bytedance-seed/seedream-5-5",
+		// Qwen Image 2.1 and Wan 2.7 Image, in Qwen Image's row (owner, 14
+		// December 2026).
+		"qwen/qwen-image-2.1-pro":   "qwen/qwen-image-3-pro",
+		"qwen/qwen-image-2.1-turbo": "qwen/qwen-image-3-pro",
+		"alibaba/wan-2.7-image":     "qwen/qwen-image-3",
+		"alibaba/wan-2.7-image-pro": "qwen/qwen-image-3-pro",
 		// Nano Banana is newest_only: 3 outdates Pro and 2 Lite, of other
 		// tiers (owner, 10 December 2026).
 		"google/gemini-3-pro-image":          "google/gemini-nano-banana-3",
@@ -106,7 +112,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 	// not outdate V4 Styles, a way to draw of its own. A variant the overlay
 	// keeps stays current too.
 	for _, id := range []string{
-		"recraft/recraft-v4-styles", "qwen/qwen-image-2.1-pro",
+		"recraft/recraft-v4-styles",
 	} {
 		if by := family(id).OutdatedBy; by != "" {
 			t.Errorf("%s is outdated by %s", id, by)
