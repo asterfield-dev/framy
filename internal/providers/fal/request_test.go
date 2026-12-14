@@ -646,9 +646,32 @@ func TestALayeredPictureIsItsBaseAndItsLayers(t *testing.T) {
 			out := outcomeOf([]byte(data), spec, catalog.Image)
 			if out.Err != nil || len(out.Results) != 3 || out.Results[0].URL != "https://v3.fal.media/base.png" ||
 				out.Results[2].URL != "https://v3.fal.media/l2.png" || out.Results[1].ContentType != "image/png" {
-				t.Errorf("outcome %+v", out)
+				t.Fatalf("outcome %+v", out)
+			}
+			for i, want := range []string{"background", "layer 1", "layer 2"} {
+				if a := out.Results[i].About; a == nil || a.Name != want {
+					t.Errorf("result %d is %+v, want %q", i, a, want)
+				}
 			}
 		})
+	}
+	// Seedream's own answer: images are the layers again, the base first
+	// and without a name, and a box it writes oddly loses nothing but itself.
+	named := outcomeOf([]byte(`{"images":[{"url":"https://v3.fal.media/b.png"},{"url":"https://v3.fal.media/c.png"},{"url":"https://v3.fal.media/d.png"}],
+		"layers":[{"image":{"url":"https://v3.fal.media/b.png"},"name":null},
+		{"image":{"url":"https://v3.fal.media/c.png"},"name":"red car","description":"A red\ncar","bounding_box":{"absolute":[10,20.4,110,220]}},
+		{"image":{"url":"https://v3.fal.media/d.png"},"name":"sign","bounding_box":{"absolute":"none"}}]}`), spec, catalog.Image)
+	if named.Err != nil || len(named.Results) != 3 {
+		t.Fatalf("outcome %+v", named)
+	}
+	if a := named.Results[0].About; a == nil || a.Name != "background" {
+		t.Errorf("base %+v", a)
+	}
+	if a := named.Results[1].About; a == nil || a.Name != "red car" || a.Description != "A red car" || !slices.Equal(a.Box, []int{10, 20, 110, 220}) {
+		t.Errorf("car %+v", a)
+	}
+	if a := named.Results[2].About; a == nil || a.Name != "sign" || a.Box != nil {
+		t.Errorf("sign %+v", a)
 	}
 	// A picture model that is not layered takes layers only where nothing
 	// else came.
@@ -666,7 +689,10 @@ func TestARecordingTakenApartIsItsTracks(t *testing.T) {
 	out := outcomeOf([]byte(`{"stems":[{"audio":{"url":"https://v3.fal.media/v.mp3"},"type":"speaker"},{"audio":{"url":"https://v3.fal.media/m.mp3"},"type":"bgm"}]}`),
 		specs["bytedance/seed-audio-1.5/stem-separation"], catalog.Speech)
 	if out.Err != nil || len(out.Results) != 2 || out.Results[1].URL != "https://v3.fal.media/m.mp3" || out.Results[1].ContentType != "audio/mpeg" {
-		t.Errorf("outcome %+v", out)
+		t.Fatalf("outcome %+v", out)
+	}
+	if a, b := out.Results[0].About, out.Results[1].About; a == nil || a.Name != "voice" || b == nil || b.Name != "music" {
+		t.Errorf("tracks %+v, %+v", a, b)
 	}
 }
 

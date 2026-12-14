@@ -25,10 +25,11 @@ const (
 	defaultLayers = 4
 	recipeSize    = "2K"
 	recipeType    = "image/png"
+	layersOffer   = "gemini-nano-banana-3-layers"
 )
 
 var recipes = map[string]recipe{
-	"gemini-nano-banana-3-layers": {say: sayLayers, thinking: "high"},
+	layersOffer:                   {say: sayLayers, thinking: "high"},
 	"gemini-nano-banana-3-cutout": {say: sayCutout, background: "transparent"},
 	"gemini-nano-banana-3-maps":   {say: sayMap, thinking: "high"},
 }

@@ -141,7 +141,11 @@ func runStatus(states []api.State) string {
 }
 
 func fileOf(f api.Result, links map[int64]string) agentapi.File {
-	return agentapi.File{ID: f.ID, ContentType: f.ContentType, Bytes: f.Bytes, Width: f.Width, Height: f.Height, Seconds: f.Seconds, URL: links[f.ID]}
+	out := agentapi.File{ID: f.ID, ContentType: f.ContentType, Bytes: f.Bytes, Width: f.Width, Height: f.Height, Seconds: f.Seconds, URL: links[f.ID]}
+	if a := f.About; a != nil {
+		out.Name, out.Description, out.Box = a.Name, a.Description, a.Box
+	}
+	return out
 }
 
 // jobError is why a job ended without results: its error class, or

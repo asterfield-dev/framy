@@ -265,24 +265,15 @@ func sheetCommand(ctx context.Context, x *Exec, o *waitOpts, frames int, density
 		stem = strconv.FormatInt(target.run, 10)
 	default:
 		// One result of a run is a file of the person's.
-		var r agentapi.Run
-		if err := c.Do(ctx, client.Request{Method: http.MethodGet, Path: runPath(target.run, ""), Auth: client.Bearer}, &r); err != nil {
-			return nil, x.sheetFailure(err, target)
-		}
-		// Numbered as the downloads number them.
-		i := -1
-		for k, f := range r.Results {
-			if resultNumber(k, f) == target.result {
-				i = k
-				break
+		f, err := x.resultFile(ctx, c, target.run, target.result)
+		if err != nil {
+			fl := x.failure(err)
+			if fl.Code == agentapi.ErrUsage {
+				fl.Field = "run"
 			}
+			return nil, x.sheetFailure(fl, target)
 		}
-		if i < 0 {
-			f := usageError("run %d has no result %d; it has %s", target.run, target.result, plural(len(r.Results), "result"))
-			f.Field = "run"
-			return nil, f.hint("framy get " + strconv.FormatInt(target.run, 10))
-		}
-		req.Files = []int64{r.Results[i].ID}
+		req.Files = []int64{f.ID}
 		stem = fmt.Sprintf("%d-%d", target.run, target.result)
 	}
 	sh, err := x.makeSheet(ctx, c, req, dir, stem)

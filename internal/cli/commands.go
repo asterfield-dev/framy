@@ -36,6 +36,7 @@ func init() {
 		againCmd,
 		varyCmd,
 		sheetCmd,
+		depthCmd,
 		openCmd,
 		skillCmd,
 		updateCmd,
@@ -118,12 +119,22 @@ type commandHelpOut struct {
 	Summary string     `json:"summary"`
 	Usage   string     `json:"usage"`
 	Flags   []flagHelp `json:"flags"`
-	Example string     `json:"example"`
+	// Fields are the flags of a run's fields, named only: each takes a
+	// value of its field, which framy fields explains.
+	Fields     []string `json:"field_flags,omitempty"`
+	FieldsNote string   `json:"field_flags_note,omitempty"`
+	Example    string   `json:"example"`
 }
+
+const fieldFlagsNote = "each takes a value of its field; framy model <id> says which ones a model takes and their values, framy fields what they mean"
 
 func commandHelp(c *Command, fs *flag.FlagSet) commandHelpOut {
 	h := commandHelpOut{Name: c.Name, Summary: c.Summary, Usage: c.Usage, Example: c.Example, Flags: []flagHelp{}}
 	fs.VisitAll(func(f *flag.Flag) {
+		if _, ok := f.Value.(*fieldFlag); ok {
+			h.Fields, h.FieldsNote = append(h.Fields, dashed(f.Name)), fieldFlagsNote
+			return
+		}
 		typ, usage := flag.UnquoteUsage(f)
 		if typ == "" {
 			typ = "bool"
@@ -165,6 +176,18 @@ func (h commandHelpOut) writeText(w io.Writer) {
 			}
 			fmt.Fprintln(w, strings.TrimRight(line, " "))
 		}
+	}
+	if len(h.Fields) > 0 {
+		fmt.Fprintf(w, "\nFlags of fields (%s):\n", h.FieldsNote)
+		line := " "
+		for _, n := range h.Fields {
+			if len(line)+1+len(n) > 100 {
+				fmt.Fprintln(w, line)
+				line = " "
+			}
+			line += " " + n
+		}
+		fmt.Fprintln(w, line)
 	}
 	fmt.Fprintf(w, "\nExample:\n  %s\n", h.Example)
 }

@@ -724,11 +724,18 @@ func TestAResultIsKeptAsItsBytesSay(t *testing.T) {
 	}))
 	defer links.Close()
 	err := h.store.Keep(ctx, jobs.Job{ID: jobID, UserID: alice}, []jobs.Result{
-		{ContentType: "image/png", Data: jpg.Bytes()},
+		{ContentType: "image/png", Data: jpg.Bytes(), About: jobs.NewAbout("red car", "A red car", []int{1, 2, 3, 4})},
 		{ContentType: "image/webp", URL: links.URL},
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	// What a result is among several is kept with it; one like the others
+	// has nothing to keep.
+	var about string
+	if err := h.pool.QueryRow(ctx, `SELECT string_agg(COALESCE(about->>'name' || ' ' || (about->'box'->>3), 'none'), ', ' ORDER BY id)
+		FROM framy.asset WHERE job_id = $1`, jobID).Scan(&about); err != nil || about != "red car 4, none" {
+		t.Errorf("about %q %v", about, err)
 	}
 	got, err := h.store.Results(ctx, jobID)
 	if err != nil || len(got) != 2 {

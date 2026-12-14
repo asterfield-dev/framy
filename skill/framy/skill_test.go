@@ -406,7 +406,7 @@ func TestTheCheckCatchesDrift(t *testing.T) {
 	_, body := parts(t)
 	for _, tc := range []struct{ name, from, to, want string }{
 		{"a command", "`framy status`", "`framy frobnicate`", "no command"},
-		{"a flag", "`--can ref`", "`--can-do ref`", "not a flag"},
+		{"a flag", "`--can start,end,sound`", "`--can-do start`", "not a flag"},
 		{"a code", "`wait_timeout`", "`wait_forever`", "neither docs"},
 		{"a one-word code in a row", "| 1 | framy or the provider failed |", "| 1 | `busy`, framy or the provider failed |", "busy"},
 		{"a code in the wrong row", "| 7 | `wait_timeout` |", "| 7 | `timeout` |", "timeout"},

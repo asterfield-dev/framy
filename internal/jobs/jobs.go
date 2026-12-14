@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/fx"
@@ -274,6 +275,59 @@ type Result struct {
 	ContentType string
 	URL         string
 	Data        []byte
+	// About says what this one is where the run gives several unlike ones;
+	// nil for a result like the others.
+	About *About
+}
+
+// About is what one result of a run is: a layer of a picture taken apart, a
+// track of a recording (docs/agents.md, Results).
+type About struct {
+	// Name is what it is in a word or a few: background, red car, speaker.
+	Name string `json:"name,omitempty"`
+	// Description is the provider's longer word on it.
+	Description string `json:"description,omitempty"`
+	// Box is where a layer lies in the picture, in pixels of the first
+	// result: left, top, right, bottom. Absent for a layer as large as the
+	// picture.
+	Box []int `json:"box,omitempty"`
+}
+
+// The most of a provider's words on a result framy keeps.
+const (
+	maxAboutName        = 80
+	maxAboutDescription = 400
+)
+
+// NewAbout is About with a provider's words made safe to keep and to print:
+// one line each and no longer than a label should be; nil when nothing is
+// left. A box that is no box is dropped.
+func NewAbout(name, description string, box []int) *About {
+	a := About{Name: oneLine(name, maxAboutName), Description: oneLine(description, maxAboutDescription)}
+	if len(box) == 4 && box[0] >= 0 && box[1] >= 0 && box[2] > box[0] && box[3] > box[1] {
+		a.Box = box
+	}
+	if a.Name == "" && a.Description == "" && a.Box == nil {
+		return nil
+	}
+	return &a
+}
+
+// LayerName is the name of the nth layer of a picture, from 0, where the
+// provider gives none: the repainted background comes first.
+func LayerName(n int) string {
+	if n == 0 {
+		return "background"
+	}
+	return fmt.Sprintf("layer %d", n)
+}
+
+func oneLine(s string, limit int) string {
+	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) || !unicode.IsPrint(r) }), " ")
+	if r := []rune(s); len(r) > limit {
+		s = strings.TrimSpace(string(r[:limit]))
+	}
+	return s
 }
 
 // Sink keeps a run's results in framy's storage the moment they are ready:

@@ -9,13 +9,16 @@ import (
 	"io"
 	"io/fs"
 	"math"
+	"net/http"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/asterfield-dev/framy/internal/agentapi"
+	"github.com/asterfield-dev/framy/internal/cli/client"
 	"github.com/asterfield-dev/framy/internal/cli/filemeta"
 	"github.com/asterfield-dev/framy/internal/cli/shellarg"
 )
@@ -74,7 +77,8 @@ import (
 //     three states: not given, --sound for true, --sound=false for false.
 //     "--sound false" is a usage error that says to write --sound=false
 //     (Main checks it for every flag that is true or false).
-//   - Roles take a local path or @<file id>; --ref may be given again and
+//   - Roles take a local path, a result of a run as its file is named
+//     (812-1), or @<file id>; --ref may be given again and
 //     again, --start, --end and --source once. A local file whose name
 //     starts with @ is ./@name. A path that is not a file is a usage error
 //     before anything is sent.
@@ -169,6 +173,10 @@ type inputFile struct {
 	Path string
 	// File is the file id of @123, 0 for a path.
 	File int64
+	// Run and Result are a result named as the files are, 812-1, until
+	// resultInputs finds its file id.
+	Run    int64
+	Result int
 	// Clone: it came as --clone, a recording of a voice, which goes in the
 	// role ref.
 	Clone bool
@@ -203,7 +211,7 @@ func addRunFlags(fs *flag.FlagSet) *runFlags {
 	}
 	fs.Var(&anyField{r: r}, "field", "any field of framy fields as `name=value`, one the CLI has no flag for included; give it again for more")
 	for _, role := range runRoles {
-		usage := "a `file` in the role " + role + ": a local path, or @<file id> for one of yours (./@name for a file named with @)"
+		usage := "a `file` in the role " + role + ": a local path, a result of a run as <run>-<n> (812-1), or @<file id> (./@name for a file named with @)"
 		if role == agentapi.RoleRef {
 			usage += "; give it again for more"
 		}
@@ -221,7 +229,7 @@ const cloneName = "clone"
 // addCloneFlag declares --clone: a sound in the role ref, which a voice
 // model speaks with. framy speech and framy quote take it.
 func addCloneFlag(fs *flag.FlagSet, r *runFlags) {
-	fs.Var(&cloneFlag{r: r}, cloneName, "a `file` with a recording of the voice to clone: a local sound, or @<file id>; give it again where the model takes more. A run needs --voice-consent")
+	fs.Var(&cloneFlag{r: r}, cloneName, "a `file` with a recording of the voice to clone: a local sound, a result as <run>-<n>, or @<file id>; give it again where the model takes more. A run needs --voice-consent")
 }
 
 // cloneFlag adds to the same list as the roles, so the recordings keep the
@@ -320,7 +328,11 @@ func (f *roleFlag) Set(s string) error {
 	return nil
 }
 
-// parseInputArg reads a role's value: @123 is a file id, anything else a
+// resultRef is a result as its file is named: <run>-<n>.
+var resultRef = regexp.MustCompile(`^([1-9][0-9]{0,17})-([1-9][0-9]{0,3})$`)
+
+// parseInputArg reads a role's value: @123 is a file id, 812-1 the first
+// result of run 812, unless a local file is named so, and anything else a
 // local path. A local file named with a leading @ is ./@name.
 func parseInputArg(role, s string) (inputFile, error) {
 	if rest, ok := strings.CutPrefix(s, "@"); ok {
@@ -333,7 +345,67 @@ func parseInputArg(role, s string) (inputFile, error) {
 	if s == "" {
 		return inputFile{}, errors.New("it needs a file: a local path, or @<file id>")
 	}
+	if m := resultRef.FindStringSubmatch(s); m != nil {
+		if _, err := os.Stat(s); err != nil {
+			run, _ := strconv.ParseInt(m[1], 10, 64)
+			n, _ := strconv.Atoi(m[2])
+			return inputFile{Role: role, Run: run, Result: n}, nil
+		}
+	}
 	return inputFile{Role: role, Path: s}, nil
+}
+
+// resultInputs gives each input named as a result (812-1) its file id, by
+// asking for its run, each run once.
+func (x *Exec) resultInputs(ctx context.Context, files []inputFile) ([]inputFile, error) {
+	out := slices.Clone(files)
+	for i, in := range out {
+		if in.Run == 0 || in.File != 0 {
+			continue
+		}
+		c, err := x.SignedIn()
+		if err != nil {
+			return nil, err
+		}
+		f, err := x.resultFile(ctx, c, in.Run, in.Result)
+		if err != nil {
+			fl := x.failure(err)
+			fl.Message = fmt.Sprintf("%s %d-%d: %s", in.flag(), in.Run, in.Result, fl.Message)
+			fl.Field = in.Role
+			return nil, fl
+		}
+		out[i].File = f.ID
+	}
+	return out, nil
+}
+
+// resultFile is the nth result of a run of the person's.
+func (x *Exec) resultFile(ctx context.Context, c *client.Client, run int64, n int) (agentapi.File, error) {
+	r, ok := x.asked[run]
+	if !ok {
+		err := c.Do(ctx, client.Request{Method: http.MethodGet, Path: runPath(run, ""), Auth: client.Bearer}, &r)
+		if client.IsCode(err, agentapi.ErrNotFound) {
+			return agentapi.File{}, fail(agentapi.ErrNotFound, "no run of yours has the id %d", run).hint("framy jobs")
+		}
+		if err != nil {
+			return agentapi.File{}, err
+		}
+		if x.asked == nil {
+			x.asked = map[int64]agentapi.Run{}
+		}
+		x.asked[run] = r
+	}
+	// Numbered as the downloads number them.
+	for i, f := range r.Results {
+		if resultNumber(i, f) == n {
+			return f, nil
+		}
+	}
+	id := strconv.FormatInt(run, 10)
+	if !ended(r) {
+		return agentapi.File{}, usageError("run %d is %s and has no result %d yet", run, r.Status, n).hint("framy wait " + id)
+	}
+	return agentapi.File{}, usageError("run %d has no result %d; it has %s", run, n, plural(len(r.Results), "result")).hint("framy get " + id)
 }
 
 // prompt is the prompt: the command's one argument, or the text of
@@ -504,7 +576,11 @@ func (r *runFlags) spec(ctx context.Context, x *Exec, kind, prompt string) (runS
 		req.Continue = c
 	}
 
-	for _, in := range r.files {
+	given, err := x.resultInputs(ctx, r.files)
+	if err != nil {
+		return runSpec{}, err
+	}
+	for _, in := range given {
 		if in.Path == "" {
 			continue
 		}
@@ -530,7 +606,7 @@ func (r *runFlags) spec(ctx context.Context, x *Exec, kind, prompt string) (runS
 			return runSpec{}, f
 		}
 	}
-	return runSpec{Request: req, Files: slices.Clone(r.files)}, nil
+	return runSpec{Request: req, Files: given}, nil
 }
 
 // payer is --pay, else framy config's pay.

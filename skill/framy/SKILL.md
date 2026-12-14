@@ -19,7 +19,7 @@ metadata:
 ## The pipeline
 
 1. `framy status`: the connected keys and their spending. With no key connected nothing can run: ask the person to connect one in the settings on the site.
-2. Choose a model, never from memory: models come and go every hour. `framy pick --kind image` (or `video`, `speech`; also `--can ref` for a picture edit, `--can start,end,sound`, `--max-usd 0.10`, `--fast`) lists fitting models best first, each with a reason. `framy models` lists everything.
+2. Choose a model, never from memory or by a famous name: models come and go every hour. `framy pick --kind image` (or `video`, `speech`) gives a few that fit, spread from the cheapest to the dearest, each with a reason. See Choosing a model.
 3. `framy model <id>`: the card with every input, field, value, default and price. Read it before you set a field. Its `example` is a command that runs the model.
 4. `framy image "a red fox" --model <id> --dry-run`: the plan, with the payer, every field resolved and the price. Nothing is made or charged. If `plan.refusal` is set the run would be refused: fix that first. `plan.estimate` is the price of the whole run, every `--count` result included. Use `framy video` for a clip, `framy speech` for a voice (Voices below), and `framy quote --models a,b,c` to price one run on several models.
 5. The same command without `--dry-run` makes it. Add `--no-wait` for a video or anything slow: `data.run.id` is then what `framy wait` takes.
@@ -27,12 +27,24 @@ metadata:
 7. For another result or a change, one thing at a time: `framy again <run>` (the same request, the same seed), `framy vary <run> --count 4` (4 runs, each with a new seed; the model needs a `seed` field), either also from the `<run>-<n>.framy.json` beside a result, `framy video --continue <run>` to go on from a clip, or the same command with one field changed. Dry-run these too (`framy vary <run> --count 4 --dry-run`) and apply the money rule as for a new run. A command that got an answer, run again, starts a new run and costs again: for another result of the same request use `again` or `vary`. A command whose outcome is unknown (exit 6, interrupted) can be run again as it is, when its hint is that command: within 10 minutes it returns the same run, not a second charge. `vary` is the exception: its hint is `framy jobs --running`, which also lists a run of it whose answer was lost.
 8. Tell the person what was made, where the files are, and what it cost and who paid: `charge.label` of the run says it the way they read it. `url` of the run is its page on the site.
 
+## Choosing a model
+
+- Say what the job is: `--can` takes an ability (`edit`, `animate`, `transparent`, `svg`, `upscale`, `cutout`, `layers`, `depth`, `reframe`, `relight`, `avatar`, `dub`, `stems`, `isolate` and more; `framy fields` has them all under `does`), a role or a field (`--can start,end,sound`). `framy models --search "lip sync"` looks by words. Many jobs have a tool made for them: look before you ask a general model in words.
+- Read the facts of each: `does`, `up_to` (the most it gives), `takes`, `price` with `price_for` (`usd_per_second` for a video), and `weight`: `light`, `medium` or `heavy` is its price beside the others of its kind, not its quality. framy recommends no model, so neither a price nor a place in the list says which is better.
+- Match the weight to the job: a light model with a low `--res` for drafts, tries and many variants; a heavier one for a final picture, small text, many references, a long or exact clip. When you are not sure, dry-run two or three with `framy quote --models a,b,c` and tell the person the choice and the prices.
+
 ## Inputs and fields
 
-- Inputs are roles, each a flag that takes a file (a path, or `@123` for a file framy has): `--ref` (a picture, clip or sound the model follows), `--start`, `--end` (first and last frame of a video), `--source` (the video or sound to edit or transform). Editing a picture is `framy image --ref`, editing a video is `framy video --source`, going on from a video is `--continue <run>`. There is no edit command.
+- Inputs are roles, each a flag that takes a file (a path, `812-1` for the first result of run 812, or `@123` for a file framy has): `--ref` (a picture, clip or sound the model follows), `--start`, `--end` (first and last frame of a video), `--source` (the video or sound to edit or transform). Editing a picture is `framy image --ref`, editing a video is `framy video --source`, going on from a video is `--continue <run>`. There is no edit command.
 - Settings are one vocabulary on every model: `--aspect`, `--res`, `--duration`, `--sound`, `--count`, `--seed`, `--format` and more. `framy fields` lists them with their meanings, and the card says which the model has. Use only these names, never a provider's (`aspect_ratio`, `size`). A field the model lacks is refused (`unsupported_field`) and so is a value it does not take (`bad_value`); both name what is allowed.
-- Nano Banana 3 also takes a picture apart, each a model of its own that needs one `--ref` and no words: `gemini-nano-banana-3-maps` (`--map-kind depth`, `normals` or `objects`; depth is a rainbow, black at 0 m to white at infinity), `gemini-nano-banana-3-cutout` and `gemini-nano-banana-3-layers`.
+- Nano Banana 3 also takes a picture apart, each a model of its own that needs one `--ref` and no words: `gemini-nano-banana-3-maps` (`--map-kind depth`, `normals` or `objects`), `gemini-nano-banana-3-cutout` and `gemini-nano-banana-3-layers`.
+- A depth map comes as a rainbow. `framy depth 812-1 --at 640,360` (or a file) turns it into meters, free and on this machine: the nearest, median and farthest distance, a grid, any pixel, and grey maps as files. They are the model's estimate.
+- Where results are unlike (layers, tracks), each has a `name` (`background`, `red car`, `voice`), and a layer a `box`.
 - A dry run reads local files and uploads nothing. Only the real run uploads.
+
+## Several runs at once
+
+`framy image --prompts shots.txt --model <id> --dry-run` (`video` and `speech` too) prices up to 20 runs in one answer: a line is a prompt, or a JSON object with its own fields, as `{"prompt": "a fox", "aspect": "16:9", "ref": "812-1"}`. Tell the person the one total, then run it without `--dry-run`: it starts them all and waits for them. For one request in several variants use `--count` or `framy vary`.
 
 ## Voices
 
@@ -48,12 +60,13 @@ A run on a model whose current card this machine has not shown is refused with `
 
 - The plan names the payer: one of the person's own keys; framy pays for no run. `--pay openrouter|openai|gemini|xai|alibaba|elevenlabs|fal` names one (`xai` is SpaceXSI, `alibaba` is Alibaba Token Plan, `elevenlabs` is ElevenLabs, `fal` is fal.ai; ElevenLabs image and video models need an ElevenLabs Pro+ key with Image & Video permission); the default `auto` takes the cheapest key. `--pay free` is refused with `free_gone`: framy had a free allowance until 10 December 2026.
 - Before a paid run (`again`, `vary` and `--continue` included) whose `plan.estimate.shown` is over 0.25 USD, or whose estimate is `from` or `unknown`, tell the person the price, the payer and that it is an estimate if it is one, and wait for their yes, unless they already agreed to a budget in this conversation. A video costs more than an image: dry-run every one.
+- `--max-usd 0.20` on a run, `again`, `vary` or `--prompts` refuses it before any charge (`over_cap`, exit 4) when all of it could cost more. Give it when the person named a budget.
 - Never loop on a refusal, and never repeat a refused command unchanged, with one exception: after `payer_changed` or `price_changed` (exit 4), show the person the new plan in `error.plan`, and once they agree under the rule above, run the `hint`, which is the same command with `--dry-run`, then the command without it. A run sends what its dry run showed, so a payer or a price that changed since is refused again, never charged.
 - Never switch `--pay` to get past a refusal or to spend a key the person did not expect.
 
 ## Waiting
 
-`framy wait <run>...` follows runs and gives up waiting (not the runs) after `--timeout`, 100 s by default, because a shell tool may stop a command after about two minutes. Keep `--timeout` under your shell tool's own limit; to wait longer, raise that limit first. Exit 7 (`wait_timeout`) means the runs go on, or their files did not all come, listed in `error.runs`: run `framy wait` on them again, it is safe to repeat and goes on from where a file stopped. A run without `--no-wait` waits the same way. `framy jobs --running` lists runs in progress, `framy cancel <run>` stops the queued ones. A run that made some results and lost others ends with the code of the failed job, and `data` of its result line holds the results that came: `framy get <run>` brings the files, and its `charge` says what they cost.
+`framy wait <run>...` follows runs and gives up waiting (not the runs) after `--timeout`, 100 s by default, because a shell tool may stop a command after about two minutes. Keep `--timeout` under your shell tool's own limit; to wait longer, raise that limit first. Exit 7 (`wait_timeout`) means the runs go on, or their files did not all come, listed in `error.runs`: run `framy wait` on them again, it is safe to repeat and goes on from where a file stopped. A run without `--no-wait` waits the same way. `framy jobs --running` lists runs in progress (a line each; `framy get <run>` gives one whole), `framy cancel <run>` stops the queued ones. A run that made some results and lost others ends with the code of the failed job, and `data` of its result line holds the results that came: `framy get <run>` brings the files, and its `charge` says what they cost.
 
 ## Exit codes
 
@@ -63,7 +76,7 @@ A run on a model whose current card this machine has not shown is refused with `
 | 1 | framy or the provider failed | Tell the person. Trying again may cost money |
 | 2 | The command was wrong, or an id does not exist | Fix the command (`framy <command> --help`) |
 | 3 | The person must act: sign in (see Sign in), `cli_too_old` (run `framy update`), or use the site | Tell them what to do and wait for them |
-| 4 | Paying: nothing to pay with (`no_payer`), a key that cannot pay, `--pay free` (`free_gone`), the price or the payer changed | Tell the person what `message` says and their choices: connect or replace a key on the site, or tell you which payer to use. Never switch the payer yourself |
+| 4 | Paying: nothing to pay with (`no_payer`), a key that cannot pay, `--pay free` (`free_gone`), the price or the payer changed, over `--max-usd` (`over_cap`) | Tell the person what `message` says and their choices: connect or replace a key on the site, or tell you which payer to use. Never switch the payer yourself |
 | 5 | Refused: a field, a value, an input, or the provider | Change what was refused, as `field`, `allowed`, `min` and `max` say. For `moderation`, `faces` or `region`, tell the person what was refused and change the prompt or inputs only as they say. Never reword a prompt to get it past a filter |
 | 6 | framy or the provider is busy or down, or the network failed | Run the `hint` once, after `extra.retry_after` seconds when it is there: the same command only when the hint is that command, `framy jobs --running` when a run may have started. If it exits 6 again, stop and tell the person |
 | 7 | `wait_timeout` | `framy wait` on `error.runs` again |

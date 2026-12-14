@@ -352,6 +352,10 @@ func TestRecipesOfNanoBanana3(t *testing.T) {
 			if out := sub.Outcome; out == nil || out.Err != nil || len(out.Results) != 2 {
 				t.Fatalf("outcome %+v, want every picture of the answer", sub.Outcome)
 			}
+			if a, b := sub.Outcome.Results[0].About, sub.Outcome.Results[1].About; tc.offer == "layers" && (a == nil || a.Name != "background" || b == nil || b.Name != "layer 1") ||
+				tc.offer != "layers" && (a != nil || b != nil) {
+				t.Errorf("named %+v, %+v", a, b)
+			}
 			if u.body["model"] != "gemini-nano-banana-3" {
 				t.Errorf("model %v", u.body["model"])
 			}

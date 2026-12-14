@@ -25,8 +25,35 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   `free`. OpenRouter's `:free` routes on the person's own key stay, as
   does `free_daily`.
 
+- **framy puts no model forward to an agent.** `GET models`, `framy models`
+  and `framy pick` have no `suggested` field and no suggestions first: the
+  list goes by kind, maker and family, and a pick is spread over the prices.
+- **`framy models`, `framy pick` and `framy jobs` answer in short**: a line
+  for each model or run. `--full` gives what they gave before. `framy
+  models` leaves the older versions out and says how many; `--all` shows
+  them. The flags of fields in `--help` are named in one list.
+
 ### Added
 
+- **An agent sees what a model can do and what it weighs.** Each model says
+  what it `does` (28 abilities, from `create` and `edit` to `depth`, `stems`
+  and `dub`), the most it gives (`up_to`), what its price is for, a video's
+  price per second, and its `weight`: light, medium or heavy by price among
+  its kind. `--can` takes an ability, and `--search "lip sync"` looks by
+  words.
+- **`--max-usd`** on `framy image`, `video`, `speech`, `again` and `vary`
+  refuses a command that could cost more (`over_cap`, exit 4) before
+  anything is uploaded or charged.
+- **`--prompts <file>`** starts up to 20 different runs from one command, a
+  prompt or a JSON object a line. A dry run gives one price for all of them,
+  and none starts when one would be refused.
+- **A result is an input by its name**: `--ref 812-1` is the first result of
+  run 812, with nothing uploaded again.
+- **Layers and tracks say what they are**: each has a `name` (`background`,
+  `red car`, `voice`, `music`), in the run and in its sidecar, and a layer its
+  place in the picture (migration `058_result_about.sql`).
+- **`framy depth`** reads a rainbow depth map into meters and writes it as a
+  grey map and a 16-bit one in millimeters, on the person's machine and free.
 - **Nine models of fal.ai that came out by 14 December 2026** (fal.ai's model
   list and prices read that day). Kling 4.5 makes clips at $0.049 a second at
   480p and $0.197 at 1080p, and the row opens on it; Kling 4.0 stays beside it
@@ -332,6 +359,7 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ### Fixed
 
+- **The CLI saves an SVG as `.svg`**, where it wrote `.bin`.
 - **Voices no longer show as broken pictures in the library**: a press of
   several voices (S3 Pro most of all, made by an agent) asked for its sounds
   as pictures, in its tile and under the viewer. A voice known by a long id

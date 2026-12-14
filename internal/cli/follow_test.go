@@ -648,9 +648,9 @@ func TestJobs(t *testing.T) {
 		h.f.runs.runs[all[3]].run.Status = agentapi.StatusQueued
 	})
 	// Each page is read afresh: a page without before leaves it out.
-	jobs := func(args ...string) agentapi.Runs {
+	jobs := func(args ...string) agentapi.RunsBrief {
 		t.Helper()
-		var page agentapi.Runs
+		var page agentapi.RunsBrief
 		h.run(append([]string{"jobs"}, args...)...).data(t, &page)
 		return page
 	}
@@ -661,6 +661,15 @@ func TestJobs(t *testing.T) {
 	page = jobs("--limit", "2", "--before", ids(page.Before)[0])
 	if len(page.Runs) != 2 || page.Runs[0].ID != all[2] {
 		t.Errorf("page %+v", page)
+	}
+	if r := page.Runs[0]; r.Prompt == "" || r.Model == "" || r.Results != 1 || r.Kind != agentapi.KindImage {
+		t.Errorf("a run in short %+v", r)
+	}
+	// --full is the runs whole.
+	var full agentapi.Runs
+	h.run("jobs", "--full", "--limit", "2").data(t, &full)
+	if len(full.Runs) != 2 || len(full.Runs[0].Jobs) == 0 || full.Runs[0].Request.Prompt == "" || full.Before != all[3] {
+		t.Errorf("full %+v", full)
 	}
 	page = jobs("--status", "running")
 	if len(page.Runs) != 1 || page.Runs[0].ID != all[1] || page.Before != 0 {

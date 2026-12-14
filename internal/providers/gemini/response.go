@@ -293,6 +293,11 @@ func outcome(of catalog.Offer, raw []byte, key string) jobs.Outcome {
 			}
 			continue
 		}
+		if of.ProviderModelID == layersOffer {
+			// The recipe asks for the repainted background first, then the
+			// rest from the back to the front.
+			res.About = jobs.NewAbout(jobs.LayerName(i), "", nil)
+		}
 		out.Results = append(out.Results, res)
 	}
 	if len(out.Results) == 0 {

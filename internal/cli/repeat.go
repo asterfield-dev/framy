@@ -102,6 +102,7 @@ type repeatOpts struct {
 	// consent is --voice-consent: a run that spoke with a voice that is not
 	// the model's own asks for the person's word again.
 	consent string
+	cap     capFlag
 	// count is vary's --count.
 	count int
 	wait  waitOpts
@@ -116,6 +117,7 @@ func addRepeatFlags(fs *flag.FlagSet, vary bool) *repeatOpts {
 	fs.BoolVar(&o.deliver, "deliver", false, "send the results to your Telegram chat with framy as well, unless you turned those messages off")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "plan it and print the plan and its price (and the card, when this machine has not shown it); nothing runs")
 	fs.BoolVar(&o.noWait, "no-wait", false, "end once the runs started, with their ids; framy wait waits for them and downloads their files")
+	addCapFlag(fs, &o.cap)
 	addConsentFlag(fs, &o.consent)
 	addWaitFlags(fs, &o.wait)
 	return o
@@ -199,6 +201,10 @@ func repeat(ctx context.Context, x *Exec, o *repeatOpts, vary bool) (any, error)
 			return nil, stop(err)
 		}
 		plan = timesRuns(one, n)
+	}
+
+	if f := o.cap.check(plan); f != nil {
+		return nil, stop(f)
 	}
 
 	if o.dryRun {

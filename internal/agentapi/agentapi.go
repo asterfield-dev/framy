@@ -243,6 +243,7 @@ const (
 	ErrBadValue         = "bad_value"              // the model does not take the value; Field, Allowed or Min and Max
 	ErrUnknownModel     = "unknown_model"          // no shown model has this id or short id
 	ErrNoPayer          = "no_payer"               // no source the person has can pay for this run; Sources
+	ErrOverCap          = "over_cap"               // the CLI: the run could cost more than its --max-usd; Plan
 	ErrPayerChanged     = "payer_changed"          // the run would now be paid by another source, offer or key; Plan
 	ErrNotForAgents     = "not_for_agents"         // a cli token on a route outside CLIRoutes
 	ErrCLITooOld        = "cli_too_old"            // Meta.MinCLI is newer than the client
@@ -470,6 +471,7 @@ var exitCodes = map[string]int{
 	ErrPaidPlanRequired:    ExitMoney,
 	"picture_too_large":    ExitRefused,
 	ErrPriceChanged:        ExitMoney,
+	ErrOverCap:             ExitMoney,
 	ErrShuttingDown:        ExitUnavailable,
 	ErrSignIn:              ExitPerson,
 	ErrStorageUnavailable:  ExitUnavailable,
@@ -732,6 +734,32 @@ type DryRun struct {
 	Runs int `json:"runs,omitempty"`
 }
 
+// MaxBatch is how many runs --prompts starts at once.
+const MaxBatch = 20
+
+// BatchPlan is the data of a dry run of --prompts: every run it would
+// start, and what they cost together.
+type BatchPlan struct {
+	Runs []BatchRun `json:"runs"`
+	// Estimate is the price of all of them.
+	Estimate Estimate `json:"estimate"`
+	// Cards are those of the models this machine has not shown.
+	Cards []*Card `json:"cards,omitempty"`
+	// Consent is there when a run needs the person's word (Plan.Consent).
+	Consent *ConsentWording `json:"consent,omitempty"`
+}
+
+// BatchRun is one run of a BatchPlan.
+type BatchRun struct {
+	// Line is its line in the file of prompts, from 1.
+	Line   int    `json:"line"`
+	Prompt string `json:"prompt"`
+	Model  string `json:"model"`
+	Payer  Payer  `json:"payer"`
+	Price  string `json:"price"`
+	Count  int    `json:"count"`
+}
+
 // RunResult is a finished run as the CLI prints it, with the local paths of
 // what it downloaded.
 type RunResult struct {
@@ -763,18 +791,22 @@ type Sidecar struct {
 	Format int   `json:"format"`
 	Run    int64 `json:"run"`
 	// Result is the result's number in its run, from 1; File its file.
-	Result    int            `json:"result"`
-	File      int64          `json:"file"`
-	Kind      string         `json:"kind,omitempty"`
-	Model     string         `json:"model"`
-	Prompt    string         `json:"prompt"`
-	Seed      *int64         `json:"seed,omitempty"`
-	Fields    map[string]any `json:"fields"`
-	Pay       string         `json:"pay,omitempty"`
-	Charge    *Charge        `json:"charge,omitempty"`
-	Parents   []Input        `json:"parents"`
-	Continue  *Continue      `json:"continue,omitempty"`
-	CreatedAt time.Time      `json:"created_at"`
+	Result int   `json:"result"`
+	File   int64 `json:"file"`
+	// Name, Description and Box are the result's own (File).
+	Name        string         `json:"name,omitempty"`
+	Description string         `json:"description,omitempty"`
+	Box         []int          `json:"box,omitempty"`
+	Kind        string         `json:"kind,omitempty"`
+	Model       string         `json:"model"`
+	Prompt      string         `json:"prompt"`
+	Seed        *int64         `json:"seed,omitempty"`
+	Fields      map[string]any `json:"fields"`
+	Pay         string         `json:"pay,omitempty"`
+	Charge      *Charge        `json:"charge,omitempty"`
+	Parents     []Input        `json:"parents"`
+	Continue    *Continue      `json:"continue,omitempty"`
+	CreatedAt   time.Time      `json:"created_at"`
 }
 
 // Events of a line of NDJSON.
@@ -1625,6 +1657,14 @@ type File struct {
 	Width       int     `json:"width,omitempty"`
 	Height      int     `json:"height,omitempty"`
 	Seconds     float64 `json:"seconds,omitempty"`
+	// Name says what a result is where a run gives several unlike ones: a
+	// layer ("background", "red car") or a track ("voice", "effects",
+	// "music"), with the provider's Description of it. Box is where a layer
+	// lies in the picture, in pixels of the first result: left, top, right,
+	// bottom; absent for a layer as large as the picture.
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
+	Box         []int  `json:"box,omitempty"`
 	// URL is a presigned link for the owner, good for minutes.
 	URL string `json:"url,omitempty"`
 }
@@ -1696,6 +1736,56 @@ type Run struct {
 type Runs struct {
 	Runs   []Run `json:"runs"`
 	Before int64 `json:"before,omitempty"`
+}
+
+// RunsBrief is the data of framy jobs; framy jobs --full gives Runs.
+type RunsBrief struct {
+	Runs   []RunBrief `json:"runs"`
+	Before int64      `json:"before,omitempty"`
+}
+
+// RunBrief is a run in a line; framy get gives it whole.
+type RunBrief struct {
+	ID     int64  `json:"id"`
+	Status string `json:"status"`
+	Kind   string `json:"kind,omitempty"`
+	Model  string `json:"model,omitempty"`
+	// Prompt is its start.
+	Prompt string `json:"prompt,omitempty"`
+	// Results is how many it has.
+	Results int `json:"results"`
+	// Charge is what it cost, in words.
+	Charge string `json:"charge,omitempty"`
+	// Error is the code of what failed.
+	Error     string    `json:"error,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// DepthReading is the data of framy depth: a rainbow depth map in meters.
+type DepthReading struct {
+	Source string `json:"source"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+	// Grey is the 8-bit map, near light; Millimeters the 16-bit one, whose
+	// value is the distance in millimeters.
+	Grey        string `json:"grey"`
+	Millimeters string `json:"millimeters"`
+	// Meters, all of them the model's estimate.
+	Nearest  float64 `json:"nearest_m"`
+	Median   float64 `json:"median_m"`
+	Farthest float64 `json:"farthest_m"`
+	// Grid is the median of each third by third of the picture, rows from
+	// the top.
+	Grid  [][]float64  `json:"grid_m"`
+	At    []DepthPoint `json:"at"`
+	Notes []string     `json:"notes"`
+}
+
+// DepthPoint is the distance at a pixel.
+type DepthPoint struct {
+	X      int     `json:"x"`
+	Y      int     `json:"y"`
+	Meters float64 `json:"meters"`
 }
 
 // EventRun is the event name of GET events: "event: run", with a Run as

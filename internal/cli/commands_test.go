@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -361,6 +362,14 @@ func TestHelp(t *testing.T) {
 		if !names[n] {
 			t.Errorf("login's help lacks %s: %+v", n, lh.Flags)
 		}
+	}
+
+	// The flags of fields are named in a line, not explained one by one.
+	var ih commandHelpOut
+	h.run("image", "--help").data(t, &ih)
+	if !slices.Contains(ih.Fields, "--res") || ih.FieldsNote == "" || slices.ContainsFunc(ih.Flags, func(f flagHelp) bool { return f.Name == "--res" }) ||
+		!slices.ContainsFunc(ih.Flags, func(f flagHelp) bool { return f.Name == "--max-usd" }) {
+		t.Errorf("image --help: %+v", ih)
 	}
 
 	h.term = true

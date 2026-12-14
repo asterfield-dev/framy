@@ -86,7 +86,11 @@ type uploads map[string]int64
 func (x *Exec) uploadInputs(ctx context.Context, c *client.Client, files []inputFile, metas []agentapi.Input) ([]agentapi.Input, uploads, error) {
 	out := make([]agentapi.Input, 0, len(files))
 	done := uploads{}
-	byAbs := map[string]int64{}
+	// Several runs of one command share what went up.
+	if x.upped == nil {
+		x.upped = map[string]int64{}
+	}
+	byAbs := x.upped
 	for i, in := range files {
 		if in.Path == "" {
 			out = append(out, agentapi.Input{Role: in.Role, File: in.File})

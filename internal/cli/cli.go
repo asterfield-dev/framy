@@ -201,6 +201,10 @@ type Exec struct {
 	// could start it twice.
 	keyLost string
 	vocab   *agentapi.Fields
+	// asked are the runs already read for an input named as a result, and
+	// upped the files already uploaded, by absolute path.
+	asked map[int64]agentapi.Run
+	upped map[string]int64
 	// stdinPrompt is the prompt read from stdin (--prompt-file -), which a
 	// hint gives back inline: the hint's command has no stdin to read.
 	stdinPrompt *string

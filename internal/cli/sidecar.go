@@ -45,7 +45,7 @@ func sidecarName(run int64, n int) string {
 func sidecarOf(r agentapi.Run, f agentapi.File, n int) agentapi.Sidecar {
 	req := r.Request
 	s := agentapi.Sidecar{
-		Format: agentapi.SidecarFormat, Run: r.ID, Result: n, File: f.ID,
+		Format: agentapi.SidecarFormat, Run: r.ID, Result: n, File: f.ID, Name: f.Name, Description: f.Description, Box: f.Box,
 		Kind: req.Kind, Model: req.Model, Prompt: req.Prompt, Pay: req.Pay,
 		Fields: map[string]any{}, Parents: []agentapi.Input{}, CreatedAt: r.CreatedAt.UTC(),
 	}

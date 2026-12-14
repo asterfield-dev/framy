@@ -160,7 +160,7 @@ func TestJobsRunningSeesARunThatJustStarted(t *testing.T) {
 			}
 		}
 	})
-	var page agentapi.Runs
+	var page agentapi.RunsBrief
 	h.run("jobs", "--running").data(t, &page)
 	if len(page.Runs) != 1 || page.Runs[0].ID != run || page.Runs[0].Status != agentapi.StatusRunning {
 		t.Errorf("page %+v", page)

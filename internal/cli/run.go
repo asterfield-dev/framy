@@ -7,10 +7,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -91,7 +93,55 @@ type runOpts struct {
 	noWait  bool
 	// consent is --voice-consent.
 	consent string
+	// cap is --max-usd.
+	cap capFlag
+	// prompts is --prompts, a file of several runs (batch.go).
+	prompts string
 	wait    waitOpts
+}
+
+// capFlag is --max-usd of a run: the most it may cost.
+type capFlag struct{ usd *float64 }
+
+func (f *capFlag) String() string {
+	if f == nil || f.usd == nil {
+		return ""
+	}
+	return strconv.FormatFloat(*f.usd, 'f', -1, 64)
+}
+
+func (f *capFlag) Set(s string) error {
+	v, err := strconv.ParseFloat(strings.TrimPrefix(strings.TrimSpace(s), "$"), 64)
+	if err != nil || v < 0 || math.IsInf(v, 0) || math.IsNaN(v) {
+		return errors.New("it is a number of dollars, 0 or more, such as 0.25")
+	}
+	f.usd = &v
+	return nil
+}
+
+func addCapFlag(fs *flag.FlagSet, into *capFlag) {
+	fs.Var(into, "max-usd", "the most the whole command may cost, in `dollars`: a run whose estimate could be over it, or has no upper bound, is refused before anything is uploaded or charged")
+}
+
+// check refuses a plan whose price could be over the cap: the most the
+// estimate says, and a price that is only a floor or not known has no most.
+func (f *capFlag) check(p agentapi.Plan) *Failure {
+	if f.usd == nil {
+		return nil
+	}
+	e := p.Estimate
+	var out *Failure
+	switch {
+	case e.Kind == agentapi.EstimateUnknown || e.Kind == agentapi.EstimateFrom:
+		out = fail(agentapi.ErrOverCap, "the price is %s, which has no upper bound, so framy cannot keep it within --max-usd %s; nothing ran", estimateText(&e), f)
+	case max(e.MaxUSD, e.USD) > *f.usd+1e-9:
+		out = fail(agentapi.ErrOverCap, "the run costs %s, over --max-usd %s; nothing ran. A lower --res, --duration, --effort or --count, or another model, costs less", estimateText(&e), f)
+	default:
+		return nil
+	}
+	out.Field, out.Max, out.Plan = "max_usd", f.usd, &p
+	out.Hint = fmt.Sprintf("framy pick --kind %s --max-usd %s", p.Kind, f)
+	return out
 }
 
 func runSetup(fs *flag.FlagSet, kind string) Runner {
@@ -99,6 +149,8 @@ func runSetup(fs *flag.FlagSet, kind string) Runner {
 	o := &runOpts{}
 	fs.BoolVar(&o.dryRun, "dry-run", false, "plan the run and print the plan (and the card, when this machine has not shown it); nothing runs and nothing is uploaded")
 	fs.BoolVar(&o.noWait, "no-wait", false, "end once the run started, with its id; framy wait waits for it and downloads its files")
+	addCapFlag(fs, &o.cap)
+	fs.StringVar(&o.prompts, "prompts", "", fmt.Sprintf("a `file` of up to %d runs, or - for stdin, in place of the prompt: a prompt per line, or a JSON object per line with its prompt and what differs, as {\"prompt\": \"a fox\", \"aspect\": \"16:9\", \"ref\": \"fox.png\"}; --dry-run prices them all together", agentapi.MaxBatch))
 	if kind == agentapi.KindSpeech {
 		addCloneFlag(fs, rf)
 		addConsentFlag(fs, &o.consent)
@@ -115,25 +167,15 @@ func runSetup(fs *flag.FlagSet, kind string) Runner {
 func startRun(ctx context.Context, x *Exec, rf *runFlags, o *runOpts, kind string) (any, error) {
 	ctx, cancel := o.wait.begin(ctx, x)
 	defer cancel()
+	if o.prompts != "" {
+		return startBatch(ctx, x, rf, o, kind)
+	}
 	prompt, err := rf.prompt(x)
 	if err != nil {
 		return nil, err
 	}
-	if !rf.model.set {
-		f := usageError("a run needs a model: --model <id>; framy pick --kind %s suggests one", kind).hint("framy pick --kind " + kind)
-		f.Field = "model"
-		return nil, f
-	}
-	hasSource := slices.ContainsFunc(rf.files, func(in inputFile) bool { return in.Role == agentapi.RoleSource })
-	if kind == agentapi.KindSpeech && strings.TrimSpace(prompt) == "" && !hasSource {
-		f := usageError("a voice run needs the text to read, as the argument or with --prompt-file <path|-> (or --source for voice tools)")
-		f.Field = "prompt"
-		return nil, f
-	}
-	if strings.TrimSpace(prompt) == "" && len(rf.files) == 0 {
-		f := usageError("a run needs a prompt, as the argument or with --prompt-file; only a run with an input file (an edit, an upscale) may go without one")
-		f.Field = "prompt"
-		return nil, f
+	if err := rf.complete(kind, prompt); err != nil {
+		return nil, err
 	}
 	c, err := x.SignedIn()
 	if err != nil {
@@ -170,6 +212,10 @@ func startRun(ctx context.Context, x *Exec, rf *runFlags, o *runOpts, kind strin
 	plan, err := x.quotePlan(ctx, c, ask)
 	if err != nil {
 		return nil, stop(err)
+	}
+
+	if f := o.cap.check(plan); f != nil {
+		return nil, stop(f)
 	}
 
 	if o.dryRun {
@@ -230,6 +276,28 @@ func startRun(ctx context.Context, x *Exec, rf *runFlags, o *runOpts, kind strin
 	// names the run to wait for, not the command, which would start
 	// another.
 	return x.waitRuns(ctx, c, x.Out.Stream(), []agentapi.Run{run}, dir, &o.wait)
+}
+
+// complete says what a run lacks before anything is asked: its model, and a
+// prompt where no file stands for it.
+func (rf *runFlags) complete(kind, prompt string) error {
+	if !rf.model.set {
+		f := usageError("a run needs a model: --model <id>; framy pick --kind %s suggests one", kind).hint("framy pick --kind " + kind)
+		f.Field = "model"
+		return f
+	}
+	hasSource := slices.ContainsFunc(rf.files, func(in inputFile) bool { return in.Role == agentapi.RoleSource })
+	if kind == agentapi.KindSpeech && strings.TrimSpace(prompt) == "" && !hasSource {
+		f := usageError("a voice run needs the text to read, as the argument or with --prompt-file <path|-> (or --source for voice tools)")
+		f.Field = "prompt"
+		return f
+	}
+	if strings.TrimSpace(prompt) == "" && len(rf.files) == 0 {
+		f := usageError("a run needs a prompt, as the argument or with --prompt-file; only a run with an input file (an edit, an upscale) may go without one")
+		f.Field = "prompt"
+		return f
+	}
+	return nil
 }
 
 const replayedText = "the same command started this run before; nothing new started"
@@ -537,8 +605,12 @@ func writeRunText(w io.Writer, rr agentapi.RunResult) {
 	if rr.Sheet != "" {
 		fmt.Fprintf(w, "sheet: %s\n", rr.Sheet)
 	}
-	for _, f := range rr.Files {
-		fmt.Fprintf(w, "  %s\n", f)
+	for i, f := range rr.Files {
+		line := "  " + f
+		if len(rr.Files) == len(r.Results) && r.Results[i].Name != "" {
+			line += "  (" + r.Results[i].Name + ")"
+		}
+		fmt.Fprintln(w, line)
 	}
 	if rr.Joined != "" {
 		fmt.Fprintf(w, "  %s (joined with the video it goes on from)\n", rr.Joined)
