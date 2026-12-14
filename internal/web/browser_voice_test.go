@@ -543,6 +543,64 @@ func TestBrowserVoiceDefaults(t *testing.T) {
 	})
 }
 
+// TestBrowserVoiceWords: text normalization is a button at the foot of the
+// text. Pressed, its choices roll out; one pressed is kept and the button comes
+// back with it, Escape closes them with nothing changed, and a price is asked
+// with what was chosen. The file's format is a list by who is paid on a wide
+// screen, and among the settings on a phone.
+func TestBrowserVoiceWords(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		w, h  int64
+		phone bool
+	}{{"phone", 390, 844, true}, {"small phone", 320, 568, true}, {"desktop", 1440, 900, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeLibrary()
+			ts := fakeSiteWith(t, func(srv *Server) { f.mount(srv) }, func(cat map[string]any) {
+				cat["recommend"].(map[string]any)["speech"] = []any{"elevenlabs/eleven-v4"}
+			})
+			ctx := browserInit(t, ts.URL, tc.w, tc.h, tc.phone, quietPlay+`
+	window.__norm = [];
+	const fetch1 = window.fetch;
+	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) for (const it of JSON.parse(o.body).items) __norm.push(it.settings?.apply_text_normalization); return fetch1(u, o); };`)
+			got := js[map[string]any](t, ctx, voiceHelpers+`
+	const out = {}, $q = (s) => document.querySelector(s);
+	await toVoice();
+	[...document.querySelectorAll("#pay [role=radio]")].find((b) => b.dataset.v === "fal").click();
+	await wait(600);
+	const chip = () => $q("#pbits .pnb")?.textContent, inside = () => { const a = $q("#pbits").getBoundingClientRect(), b = $q("#pwrap").getBoundingClientRect(); return a.left >= b.left && a.right <= b.right && wide(); };
+	out.first = [chip(), inside()].join();
+	$q("#pbits .pnb").click(); await wait(700);
+	out.open = [[...document.querySelectorAll("#pbits .pnc > .seg > button")].map((b) => b.textContent).join("/"), $q("#pbits .pnorm [aria-checked=true]").textContent, inside()].join();
+	$q("#pbits .pnorm [data-v=off]").click(); await wait(1200);
+	out.off = [chip(), $q("#pbits .pnb").classList.contains("set"), !!$q("#pbits .pnorm"), inside()].join();
+	out.asked = __norm.at(-1);
+	$q("#pbits .pnb").click(); await wait(700);
+	$q("#pbits .pnorm [aria-checked=true]").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(700);
+	out.escape = [chip(), document.activeElement === $q("#pbits .pnb")].join();
+	const list = $q("#pay .pfmt select");
+	out.list = list ? [...list.options].map((x) => x.textContent).join() : "";
+	if (list) { list.value = "opus"; list.dispatchEvent(new Event("change", { bubbles: true })); await wait(500); out.format = $q("#pay .pfmt select").value; }
+	out.row = !!$q("#how [data-seg=set-response_format]");
+	return out;`)
+			want := map[string]any{
+				"first": "Text normalizationAuto,true", "open": "Auto/On/Off,Auto,true", "off": "Text normalizationOff,true,false,true", "asked": "off",
+				"escape": "Text normalizationOff,true", "list": "MP3,OPUS", "format": "opus", "row": false,
+			}
+			if tc.phone {
+				want["list"] = ""
+				delete(want, "format")
+			}
+			for k, w := range want {
+				if !reflect.DeepEqual(got[k], w) {
+					t.Errorf("%s is %v, want %v", k, got[k], w)
+				}
+			}
+			noErrors(t, ctx)
+		})
+	}
+}
+
 // TestBrowserVoicePicker sifts a library as Fish's by what its voices are
 // like: the list opens in the page's language, the language, the gender and
 // the use narrow it, a word of a tone finds its voices, the most used come

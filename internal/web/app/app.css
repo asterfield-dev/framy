@@ -127,6 +127,20 @@ textarea#prompt:focus-visible {outline: none;}
 .pseed:has(input:focus-visible) {outline: 2px solid var(--ink); outline-offset: 2px;}
 .bx {width: 32px; height: 32px; flex: none; display: grid; place-items: center;}
 .bx .ic {width: 10px; height: 10px;}
+/* Text normalization: a button with its value, white where it is not the model's own; opened, its icon and the choices. */
+.pnb {max-width: 100%; min-width: 0;}
+.pnl {min-width: 0; overflow: hidden; text-overflow: ellipsis;}
+.pnv {color: var(--muted); font-weight: 500;}
+.pnb.set {background: var(--ink); color: var(--field);}
+.pnb.set .pnv {color: inherit; font-weight: 700;}
+.pbits:has(> .pnb):not(:has(> .pseed)) {flex-wrap: nowrap; min-width: 0;}
+.pnorm {display: flex; gap: var(--gap); pointer-events: auto;}
+.pni {position: relative; z-index: 1; width: 32px; display: grid; place-items: center; background: var(--field);}
+.pni .ic {width: 12px; height: 12px;}
+.pnc {display: flex;}
+.pnc.roll {overflow: clip;}
+@media (max-width: 359px) { .pbits:has(> .pnorm) > [data-b="seed"] {display: none;} }
+.pnc .seg > button {flex: none; min-height: 32px; padding: 0 12px; background: var(--field); font-size: 14px;}
 .pseed .bx:focus-visible {outline-color: var(--field); outline-offset: -4px;}
 #pneg {display: flex; align-items: flex-start; gap: 10px; margin: 0 8px 0 16px; padding-top: 6px; border-top: 2px solid var(--line);}
 #pneg > .ic {margin-top: 9px; width: 14px; height: 14px; color: var(--muted);}
@@ -332,6 +346,12 @@ input[type="range"]::-moz-range-thumb {width: 20px; height: 20px; background: va
 .seg.pays > button, .pay1 {flex: none; min-height: 28px; min-width: 32px; padding: 0 8px; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 600; white-space: nowrap;}
 .pay1 {min-width: 0; padding: 0; color: var(--soft);}
 .seg.pays > button.off {background: transparent; outline: 1px dashed rgba(184, 212, 216, .5); outline-offset: -1px;}
+/* The format of a voice's file, beside who is paid: as small as the choices there. */
+.pfmt {position: relative; display: flex;}
+.pfmt select {height: 28px; padding: 0 24px 0 8px; background: var(--deep); font-size: 14px; font-weight: 600; appearance: none; -webkit-appearance: none; cursor: pointer;}
+.pfmt > .ic {position: absolute; inset-inline-end: 8px; top: 9px; width: 10px; height: 10px; pointer-events: none;}
+[dir="rtl"] .pfmt select {padding: 0 8px 0 24px;}
+@media (hover: hover) { .pfmt select:hover {background: var(--line);} }
 .go .kbd {font-size: 12px; font-weight: 500; color: var(--line); margin-inline-start: 2px; direction: ltr; unicode-bidi: isolate;}
 .go:disabled .kbd {color: inherit;}
 .go {flex: none; min-width: 150px; height: 58px; padding: 0 22px; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--ink); color: var(--field); font-size: 17px; font-weight: 700;}
@@ -572,6 +592,11 @@ input.search::placeholder {color: var(--muted);}
   #pwrap.bits textarea#prompt {min-height: 42px; padding-bottom: 4px;}
   #pwrap .pattach, .pseed {height: 36px;}
   .pseed input {font-size: 16px;}
+  /* Room is short: the value shows only where it is not the model's own, and while one is being chosen the count gives way. */
+  .pnb:not(.set) > .pnv, .pni {display: none;}
+  .pnc .seg > button {min-height: 36px;}
+  #pwrap:has(.pnorm) > .pcount {visibility: hidden;}
+  #pwrap:has(.pnorm) > .pfoot.pfoot {padding-inline-end: 8px;}
   .bx {width: 36px; height: 36px;}
   #pneg {margin-inline-start: 14px;}
   #pneg textarea {max-height: 20vh; overflow: auto;}

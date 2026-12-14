@@ -67,7 +67,11 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - **How a voice reads the text stands under the text.** Delivery (tone,
   pace, feeling) is a line of the prompt's own box, always open, on the
   phone too, where it was behind the settings. The voice chosen shows its
-  whole name, with what it is like on a line of its own.
+  whole name, with what it is like on a line of its own. On a wide screen
+  the format of the file is a small list beside who is paid, by the Create
+  button, and no longer a row of the settings. Text normalization
+  (ElevenLabs) is a button at the foot of the text, beside the seed, and
+  its choices roll out of it.
 - **695 more voices can be heard.** The recordings ByteDance publishes now
   cover the 515 short names of Seed-TTS 3.0's voices ("rory_en") and all
   180 voices of Seed Audio 1.5, whose recordings are of the same speakers

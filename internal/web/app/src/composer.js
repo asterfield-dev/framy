@@ -431,7 +431,8 @@ function fitWords(p) {
    the seed's button turns into its field. Only a model that takes one has its button; what was typed stays
    for the next model that does. How a voice reads the text has that second line too, always open (owner,
    14 December 2026): no model takes both. */
-const ASIDE = new Set(["negative_prompt", "negativePrompt", "seed", "instructions"]);
+const NORM = "apply_text_normalization";
+const ASIDE = new Set(["negative_prompt", "negativePrompt", "seed", "instructions", NORM]);
 // A tool with no prompt keeps its seed among the settings, and so does one frame's sheet on a phone, which
 // covers the prompt.
 const inSettings = (m, pay) => textless(m, pay) || (isPhone() && !!scopeFr());
@@ -442,11 +443,13 @@ let bitsAre = "";
 function renderBits(m, pay) {
   const o = offerOf(m, pay), s = settings(m, pay), fr = scopeFr();
   const names = textless(m, pay) ? [] : fieldsOf(o).filter((x) => ASIDE.has(x));
-  const neg = names.find((x) => x !== "seed"), seed = names.includes("seed");
+  const norm = names.includes(NORM), normOn = norm && opened.has("norm");
+  if (!norm) opened.delete("norm");
+  const neg = names.find((x) => x !== "seed" && x !== NORM), seed = names.includes("seed");
   const say = neg === "instructions", negOn = say || !!neg && (s[neg] !== undefined || opened.has("neg")), seedOn = seed && (s.seed !== undefined || opened.has("seed"));
   // This frame's own, where the others have another.
   const own = (name) => !!fr && name in fr.own.wanted && String(fr.own.wanted[name] ?? "") !== String(S.wanted[name] ?? "");
-  const is = JSON.stringify([neg, negOn, neg && own(neg), seed, seedOn, seed && own("seed"), fr?.id]);
+  const is = JSON.stringify([neg, negOn, neg && own(neg), seed, seedOn, seed && own("seed"), norm && s[NORM], normOn, norm && own(NORM), fr?.id]);
   // Drawn anew only when it changes, so a field being typed in keeps its caret.
   if (is !== bitsAre) {
     bitsAre = is;
@@ -465,15 +468,61 @@ function renderBits(m, pay) {
     $("#pneg").replaceChildren(...(negOn ? [ic(SICON[neg]), say ? h("span", { class: "pl", "aria-hidden": "true" }, label(neg)) : null, bitField(neg, "neg"), back(neg), say ? null : cross(neg, "neg")].filter(Boolean) : []));
     $("#pbits").replaceChildren(...[neg && !negOn ? open(neg, "neg") : null, neg && !negOn ? back(neg) : null,
       seedOn ? h("span", { class: "pseed" }, ic(SICON.seed), bitField("seed", "seed"), cross("seed", "seed")) : seed ? open("seed", "seed") : null,
-      seed ? back("seed") : null].filter(Boolean));
+      seed ? back("seed") : null, norm ? normBit(o, s[NORM], normOn) : null, norm ? back(NORM) : null].filter(Boolean));
   }
   for (const [el, v] of [[$("#pneg textarea"), neg && s[neg]], [$("#pbits input"), s.seed]])
     if (el && el !== document.activeElement && el.value !== String(v ?? "")) el.value = v ?? "";
   $("#pwrap").classList.toggle("bits", names.length > 0 && !say);
   $("#pwrap").classList.toggle("say", say);
   // On a phone a seed alone, not set, is an icon in the corner and takes no row of its own.
-  $("#pwrap").classList.toggle("lone", seed && !neg && !seedOn && !own("seed"));
+  $("#pwrap").classList.toggle("lone", seed && !neg && !norm && !seedOn && !own("seed"));
   $("#prompt").rows = names.length ? 2 : 3;
+}
+// How numbers and short forms are read out belongs to the words too (owner, 14 December 2026): a button
+// with what is chosen, and its choices roll out from under its icon until one is pressed.
+function normBit(o, v, on) {
+  if (!on) return h("button", { type: "button", class: "pattach pnb" + (v === o.params[NORM].default ? "" : " set"), "data-b": "norm", "aria-expanded": "false", "aria-label": `${label(NORM)}: ${show(NORM, v)}`, onclick: openNorm },
+    ic(SICON[NORM]), h("span", { class: "pnl" }, label(NORM)), h("span", { class: "pnv" }, show(NORM, v)));
+  const key = "set-" + NORM;
+  const seg = h("div", { class: "seg", role: "radiogroup", "aria-label": label(NORM), "data-seg": key }, o.params[NORM].values.map((x) => opt({ key, v: x, on: x === v, pick: () => {
+    act(() => { setWanted(NORM, x); render(); });
+    // Chosen with the arrows, it stays until the focus leaves; pressed, it is done once the block has come.
+    if (!normKeys) setTimeout(closeNorm, DUR.l);
+  } }, show(NORM, x))));
+  return h("span", { class: "pnorm", onfocusout: () => setTimeout(() => { if (document.hasFocus() && !document.activeElement?.closest(".pnorm")) closeNorm(); }, 200),
+    onpointerdown: () => { normKeys = false; },
+    onkeydown: (e) => { normKeys = true; if (e.key === "Escape" || e.key === "Enter" && e.target.getAttribute("aria-checked") === "true") { e.preventDefault(); e.stopPropagation(); closeNorm(true); } } },
+    h("span", { class: "pni", "aria-hidden": "true" }, ic(SICON[NORM])), h("span", { class: "pnc" }, seg));
+}
+let normKeys = false; // the choice is being walked with the keyboard
+const aside = () => (document.documentElement.dir === "rtl" ? "translateX(100%)" : "translateX(-100%)");
+const awayNorm = (e) => { if (!e.target.closest?.(".pnorm")) closeNorm(); };
+function openNorm() {
+  opened.add("norm");
+  normKeys = false;
+  act(() => render());
+  document.addEventListener("pointerdown", awayNorm);
+  const c = $("#pbits .pnc"), seg = c?.firstChild;
+  if (!seg) return;
+  const a = anim(seg, [{ transform: aside() }, { transform: "none" }], { duration: DUR.l });
+  if (a) { c.classList.add("roll"); a.onfinish = a.oncancel = () => c.classList.remove("roll"); }
+  seg.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true });
+}
+function closeNorm(back) {
+  const c = $("#pbits .pnc");
+  document.removeEventListener("pointerdown", awayNorm);
+  if (!c || c._going) return;
+  c._going = true;
+  const done = () => {
+    opened.delete("norm");
+    act(() => render());
+    const b = $("#pbits .pnb");
+    if (back) b?.focus({ preventScroll: true });
+    for (const x of b?.querySelectorAll("span") || []) anim(x, [{ opacity: 0, transform: "translateX(-6px)" }, { opacity: 1, transform: "none" }]);
+  };
+  c.classList.add("roll");
+  const a = anim(c.firstChild, [{ transform: "none" }, { transform: aside() }], { duration: DUR.s, easing: OUT, fill: "forwards" });
+  if (a) a.onfinish = done; else done();
 }
 function bitField(name, key) {
   const el = key === "seed"
@@ -650,7 +699,19 @@ function renderPay(m, pay) {
       opt({ key: "pay", v: p, on: pay === p, cls: usable(m, p) ? "" : "off", pick: () => act(() => { setPayHere(m, p); render(); }) }, chip(p))));
   // The hint is read when it is asked for: a price comes after the row.
   for (const el of one ? [row] : row.children) { el.dataset.tip = ""; el.addEventListener("pointerenter", () => { el.dataset.tip = [...el.querySelectorAll("span")].filter((x) => !x.closest(".usd, .lgi")).map((x) => x.textContent.trim()).filter(Boolean).join(": "); }); }
-  $("#pay").replaceChildren(row, ...(fr?.own.pay ? [ownMark(fr, () => delete fr.own.pay)] : []));
+  $("#pay").replaceChildren(row, ...(fr?.own.pay ? [ownMark(fr, () => delete fr.own.pay)] : []), ...formatPick(m, pay, fr));
+}
+// The file a voice comes as is chosen last, so it stands by the button that makes it (owner, 14 December
+// 2026): a small list beside who is paid. On a phone, where that line has no room, it is in the settings.
+const fmtInBar = (o, name) => name === "response_format" && !isPhone() && (o.params[name]?.values || []).length > 1;
+function formatPick(m, pay, fr) {
+  const o = offerOf(m, pay), name = "response_format";
+  if (!fmtInBar(o, name)) return [];
+  const vals = o.params[name].values, v = settings(m, pay)[name];
+  const sel = h("select", { "aria-label": label(name), onchange: (e) => act(() => { setWanted(name, vals.find((x) => String(x) === e.target.value)); render(); }) },
+    vals.map((x) => h("option", { value: String(x) }, show(name, x))));
+  sel.value = String(v);
+  return [h("span", { class: "pfmt", "data-tip": label(name) }, sel, ic("chevd")), ...(fr && name in fr.own.wanted ? [ownMark(fr, () => delete fr.own.wanted[name])] : [])];
 }
 
 // What the model does with the clip attached to work on: edit it, the default, or go on from it.
@@ -680,6 +741,7 @@ function settingsBlock(m, pay) {
   const names = [...fieldsOf(o).filter((x) => (applies(o, x, s) || waits(x)) && (!ASIDE.has(x) || inSettings(m, pay)) && !(x === "output_format" && makesGif(o))), ...("fast" in s || waits("fast") ? ["fast"] : [])]
     // A voice's one format, a single resolution or a single length is no choice: the card says the length.
     .filter((x) => (x !== "response_format" && x !== "resolution" && !(x === "duration" && o.params[x].type === "enum")) || (o.params[x].values || []).length > 1)
+    .filter((x) => !fmtInBar(o, x))
     // Edit precision applies only when editing an attached picture.
     .filter((x) => x !== "edit_precision" || hasImg)
     // Kling keep_audio applies only when a clip is attached.
