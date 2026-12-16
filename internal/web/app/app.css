@@ -7,8 +7,8 @@
 :root {--field: #00606E; --deep: #00454F; --line: #0B7280; --lift: #00535F; --ink: #FFFFFF; --soft: #D9E7E9; --muted: #B8D4D8;
   --gap: 2px; --row: 46px;
   /* The rhythm of motion: the same values as DUR and SPRING in src/motion.js (a test keeps them together). */
-  --dur-xs: 150ms; --dur-s: 240ms; --dur-m: 340ms; --dur-l: 440ms;
-  --spring: cubic-bezier(.34,1.42,.55,1);
+  --dur-xs: 100ms; --dur-s: 170ms; --dur-m: 220ms; --dur-l: 300ms;
+  --spring: cubic-bezier(.28,1.12,.42,1);
   --display: "Sofia Sans Extra Condensed", "Arial Narrow", sans-serif;
   --text: "Sofia Sans", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
@@ -54,6 +54,7 @@ p {margin: 0;}
 .seg.wrapping {flex-wrap: wrap;}
 .seg.wrapping > button {flex: 1 0 calc(33.3% - var(--gap)); text-align: center;}
 .seg.wrapping:has(> button:nth-of-type(4):last-of-type) > button {flex-basis: calc(50% - var(--gap));}
+.ind, .ind > .mirror {transform-origin: 0 0;}
 .ind {position: absolute; left: 0; top: 0; z-index: 3; background: var(--ink); pointer-events: none; overflow: hidden;}
 .ind > .mirror {position: absolute; left: 0; top: 0; margin: 0;}
 .seg > .ind > .mirror {max-width: none; min-width: 0;}
@@ -178,7 +179,7 @@ textarea#prompt::placeholder {color: var(--muted);}
 .swrow > .ic {width: 16px; height: 16px; color: var(--muted);}
 .swt {display: grid; gap: 1px;}
 .swt b {font-size: 14px; font-weight: 700; line-height: 1.25;}
-.swt small {font-size: 12px; color: var(--soft); line-height: 1.3; text-wrap: pretty;}
+.swt small {font-size: 13px; color: var(--soft); line-height: 1.3; text-wrap: pretty;}
 .swp {font-size: 13px; color: var(--muted); white-space: nowrap;}
 .swrow[aria-checked="true"] :is(.ic, .swp) {color: var(--ink);}
 .swrow.gap :is(b, small) {color: var(--muted); font-weight: 500;}
@@ -202,7 +203,7 @@ textarea#prompt::placeholder {color: var(--muted);}
 .steps .ticks.two button > span {width: min-content; white-space: normal;}
 .steps .ticks.two small {font-size: 10.5px; letter-spacing: 0; word-spacing: -.12em;}
 .steps .ticks button.on {color: var(--ink); font-weight: 700;}
-.steps .ticks small {font-size: 11px; font-weight: 400; color: var(--muted);}
+.steps .ticks small {font-size: 12px; font-weight: 400; color: var(--muted);}
 /* Six steps or more stand closer, so their prices are set tight. */
 .steps .ticks:has(> :nth-child(6)) small {font-size: 10.5px; letter-spacing: 0; word-spacing: -.12em;}
 /* Only the chosen step says its unit, a step with no room for its price goes without, and one with none for its name is a dot (fitTicks). */
@@ -311,7 +312,8 @@ input[type="range"]::-moz-range-thumb {width: 20px; height: 20px; background: va
 .pfmt > .ic {position: absolute; inset-inline-end: 8px; top: 9px; width: 10px; height: 10px; pointer-events: none;}
 [dir="rtl"] .pfmt select {padding: 0 8px 0 24px;}
 @media (hover: hover) { .pfmt select:hover {background: var(--line);} }
-.go .kbd {font-size: 12px; font-weight: 500; color: var(--line); margin-inline-start: 2px; direction: ltr; unicode-bidi: isolate;}
+/* Avoid a system-wide glyph search for the shortcut on the first keystroke. */
+.go .kbd {font-family: "Sofia Sans", "Apple Symbols", "Segoe UI Symbol", system-ui, sans-serif; font-size: 12px; font-weight: 500; color: var(--line); margin-inline-start: 2px; direction: ltr; unicode-bidi: isolate;}
 .go:disabled .kbd {color: inherit;}
 .go {flex: none; min-width: 150px; height: 58px; padding: 0 22px; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--ink); color: var(--field); font-size: 17px; font-weight: 700;}
 .go:disabled {background: var(--deep); color: var(--muted);}
@@ -319,6 +321,7 @@ input[type="range"]::-moz-range-thumb {width: 20px; height: 20px; background: va
 .usd {font-variant-numeric: tabular-nums; unicode-bidi: isolate;}
 .tip {position: fixed; z-index: 70; padding: 5px 9px; background: var(--ink); color: var(--field); font-size: 14px; font-weight: 600; white-space: nowrap; pointer-events: none;}
 .stage {position: relative; display: grid; gap: 28px; align-content: start;}
+.stage:has(> .shead) {gap: 8px;}
 .link {color: inherit; text-decoration: none; display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; background: var(--deep); font-weight: 600; font-size: 14px; justify-self: start;}
 .link:disabled {opacity: .4;}
 .preview {display: grid; gap: 12px;}
@@ -337,12 +340,17 @@ input[type="range"]::-moz-range-thumb {width: 20px; height: 20px; background: va
 .ghost {container-type: size;}
 @container (max-height: 149.98px) { .ghost .c > .ic {display: none;} }
 @container (max-height: 99.98px) { .ghost .c small {display: none;} }
+@container (max-height: 160px) {
+  .preview > .ghost:not(.vw) > .c small {display: none;}
+}
 @media (min-width: 960px) {
   .stage {position: sticky; top: 12px;}
+  .stage:has(.preview > .ghost.vw) {gap: var(--gap);}
+  .stage:has(.preview > .ghost.vw) .shead {background: var(--lift);}
+  .stage:has(.preview > .ghost.vw) .addf {min-height: var(--row);}
 }
 @media (min-width: 960px) {
   .composer > .bar {position: sticky; top: 0; z-index: 6; margin: -6px 0; padding: 8px 0 10px; background: var(--field);}
-  .composer > .bar.stuck {box-shadow: 0 1px 0 var(--line);}
 }
 @media (hover: none) {
   .kbd {display: none;}
@@ -356,6 +364,10 @@ input[type="range"]::-moz-range-thumb {width: 20px; height: 20px; background: va
   .sheet {inset-inline-start: auto; top: 0; width: 500px; border-top: 0; border-inline-start: 1px solid var(--line);}
   .sheet.wide {width: min(1020px, 100%);}
   #viewer {width: min(1160px, 100%);}
+}
+@media (max-width: 899px) {
+  .sheet > header {touch-action: pan-x pinch-zoom;}
+  .sheet > header h3 {user-select: none; -webkit-user-select: none;}
 }
 .sheet header {display: flex; align-items: center; gap: 12px; padding: 14px max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px));}
 .sheet h3 {margin: 0; margin-inline-end: auto; font-size: 20px; font-weight: 700;}
@@ -454,7 +466,7 @@ input.search:focus-visible {outline-offset: -2px;}
 .fsub .ic {width: 14px; height: 14px;}
 .fprice {display: grid; gap: 3px; justify-items: end; text-align: end;}
 .fprice b {font: 700 18px/1 var(--display); white-space: nowrap;}
-.fprice small {font-size: 12px; line-height: 1.2; color: var(--muted); white-space: nowrap;}
+.fprice small {font-size: 13px; line-height: 1.2; color: var(--muted); white-space: nowrap;}
 .fvars {grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--gap); margin: 9px -14px -9px; padding-top: var(--gap); background: var(--field);}
 .pill {flex: 1 1 auto; height: 34px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: var(--deep); font-size: 13px; font-weight: 600; white-space: nowrap;}
 .pill[aria-pressed="true"] {background: var(--ink); color: var(--field);}
@@ -924,6 +936,7 @@ main.confirm .srow .l b.lcode {font: 700 44px/1.1 var(--display); letter-spacing
 
 /* The library: the runs by day, a grid of covers with the prompt and the model under each. */
 main.library {display: grid; gap: 18px; padding: 6px 0 calc(48px + env(safe-area-inset-bottom, 0px));}
+.libitems {display: grid; gap: 18px; min-width: 0; position: relative;}
 .libhead {display: flex; flex-wrap: wrap; align-items: center; gap: 12px;}
 .libhead h1 {margin: 0; margin-inline-end: auto; font: 700 36px/1 var(--display);}
 /* Each kind is as wide as its word: "Картинки" is not cut to the width of "Всё". */
@@ -1152,9 +1165,7 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 .fseg .dot {position: absolute; inset-inline-end: 5px; top: 5px; width: 6px; height: 6px; background: currentColor;}
 .addfr {flex: none; min-width: var(--row); min-height: var(--row); padding: 0 12px; display: flex; align-items: center; justify-content: center; gap: 12px; background: var(--deep); font-weight: 600;}
 .addfr:disabled {opacity: .35;}
-.addfr.wide {width: 100%; justify-content: flex-start; padding: 10px 14px; min-height: 60px; text-align: start;}
-.addfr.wide > span {display: grid; gap: 1px;}
-.addfr.wide small {font-size: 13px; font-weight: 400; color: var(--muted);}
+.addfr.wide {width: 100%; justify-content: flex-start; padding-inline: 14px;}
 .fnote {font-size: 14px; color: var(--muted); line-height: 1.45;}
 .preview > .fnote {justify-self: start;}
 .chipbtn .more {flex: none; font-size: 13px; color: var(--muted);}

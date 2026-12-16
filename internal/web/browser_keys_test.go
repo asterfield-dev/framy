@@ -22,6 +22,7 @@ import (
 // a video's length: the slider goes by a value's place in the list, and a
 // screen reader is told the value, "6 s", not the place, "4".
 func TestBrowserSliderSaysTheValue(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
@@ -59,9 +60,10 @@ func focused(t *testing.T, ctx context.Context) map[string]any {
 // Tab, as a radio group is, so the keyboard gets from the prompt to Create
 // without a stop at every option.
 func TestBrowserChoiceIsOneTabStop(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	ctx := browser(t, ts.URL, 1440, 900, false)
-	js[bool](t, ctx, pageHelpers+pickerHelpers+`await wait(600); await chooseFam("Recraft"); document.querySelector("#prompt").focus(); return true;`)
+	js[bool](t, ctx, pageHelpers+pickerHelpers+`await wait(); await chooseFam("Recraft"); document.querySelector("#prompt").focus(); return true;`)
 	var stops []map[string]any
 	for i := 0; i < 60; i++ {
 		press(t, ctx, "Tab", "Tab", 9)
@@ -95,6 +97,7 @@ func TestBrowserChoiceIsOneTabStop(t *testing.T) {
 // the next option is chosen and keeps the focus, though the form is drawn
 // again; Home and End go to the ends; in Arabic the left arrow is the next.
 func TestBrowserArrowsChoose(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	for _, tc := range []struct {
 		lang, next, nextCode string
@@ -105,16 +108,16 @@ func TestBrowserArrowsChoose(t *testing.T) {
 	} {
 		t.Run(tc.lang, func(t *testing.T) {
 			ctx := browserInit(t, ts.URL, 1440, 900, false, catalogInit(tc.lang, `(c) => c`))
-			js[bool](t, ctx, pageHelpers+`await wait(600); document.querySelector("#kind [aria-checked=true]").focus(); return true;`)
+			js[bool](t, ctx, pageHelpers+`await wait(); document.querySelector("#kind [aria-checked=true]").focus(); return true;`)
 			press(t, ctx, tc.next, tc.nextCode, tc.vk)
-			js[bool](t, ctx, pageHelpers+`await wait(700); return true;`)
+			js[bool](t, ctx, pageHelpers+`await wait(); return true;`)
 			if f := focused(t, ctx); f["seg"] != "kind" || f["v"] != "video" || !f["on"].(bool) || !f["live"].(bool) {
 				t.Fatalf("after the next arrow on Image the focus is on %v", f)
 			}
 			// A row of tiles: the ratio of a picture.
 			ok := js[bool](t, ctx, pageHelpers+pickerHelpers+`
 			document.querySelector("#kind [data-v=image]").click();
-			await wait(800);
+			await wait();
 			await chooseFam("FLUX");
 			const g = [...document.querySelectorAll("#how .ratios[data-seg]")].find(vis);
 			if (!g) return false;
@@ -126,7 +129,7 @@ func TestBrowserArrowsChoose(t *testing.T) {
 			before := js[[]any](t, ctx, `return [...document.querySelector("#how .ratios[data-seg]").querySelectorAll(":scope > [role=radio]")].map((r) => r.dataset.v);`)
 			start := focused(t, ctx)
 			press(t, ctx, tc.next, tc.nextCode, tc.vk)
-			js[bool](t, ctx, pageHelpers+`await wait(700); return true;`)
+			js[bool](t, ctx, pageHelpers+`await wait(); return true;`)
 			f := focused(t, ctx)
 			at := -1
 			for i, v := range before {
@@ -138,12 +141,12 @@ func TestBrowserArrowsChoose(t *testing.T) {
 				t.Errorf("after the next arrow on %v the focus is on %v, want %v chosen", start["v"], f, before[(at+1)%len(before)])
 			}
 			press(t, ctx, "End", "End", 35)
-			js[bool](t, ctx, pageHelpers+`await wait(700); return true;`)
+			js[bool](t, ctx, pageHelpers+`await wait(); return true;`)
 			if f := focused(t, ctx); f["v"] != before[len(before)-1] || !f["on"].(bool) {
 				t.Errorf("after End the focus is on %v, want the last ratio %v chosen", f, before[len(before)-1])
 			}
 			press(t, ctx, "Home", "Home", 36)
-			js[bool](t, ctx, pageHelpers+`await wait(700); return true;`)
+			js[bool](t, ctx, pageHelpers+`await wait(); return true;`)
 			if f := focused(t, ctx); f["v"] != before[0] || !f["on"].(bool) {
 				t.Errorf("after Home the focus is on %v, want the first ratio %v chosen", f, before[0])
 			}
@@ -156,6 +159,7 @@ func TestBrowserArrowsChoose(t *testing.T) {
 // the focus: each step sets the video's length, and the form drawn again
 // after it gave the focus back to the top of the page.
 func TestBrowserSliderKeepsFocus(t *testing.T) {
+	t.Parallel()
 	ts := fakeAPI(t)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	js[bool](t, ctx, pageHelpers+pickerHelpers+`
@@ -166,7 +170,7 @@ func TestBrowserSliderKeepsFocus(t *testing.T) {
 	last := focused(t, ctx)["value"]
 	for i := 0; i < 2; i++ {
 		press(t, ctx, "ArrowRight", "ArrowRight", 39)
-		js[bool](t, ctx, pageHelpers+`await wait(700); return true;`)
+		js[bool](t, ctx, pageHelpers+`await wait(); return true;`)
 		f := focused(t, ctx)
 		if f["tag"] != "INPUT" || f["k"] != "h-f-duration" || !f["live"].(bool) {
 			t.Fatalf("after step %d the focus is on %v, not the slider", i+1, f)
@@ -183,6 +187,7 @@ func TestBrowserSliderKeepsFocus(t *testing.T) {
 // keeps the focus when the form is drawn again with them: it is the button
 // that shows fewer then, in the same place.
 func TestBrowserMoreRatiosKeepsFocus(t *testing.T) {
+	t.Parallel()
 	ts := fakeAPI(t)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	js[bool](t, ctx, pageHelpers+pickerHelpers+`
@@ -191,7 +196,7 @@ func TestBrowserMoreRatiosKeepsFocus(t *testing.T) {
 	return true;`)
 	enter(t, ctx)
 	got := js[map[string]any](t, ctx, pageHelpers+`
-	await wait(700);
+	await wait();
 	const a = document.activeElement;
 	return { more: a.matches("#how .ratios .rt.more"), text: a.textContent, all: document.querySelectorAll("#how .ratios[data-seg] > [role=radio]").length };`)
 	if text, _ := got["text"].(string); !got["more"].(bool) || !strings.HasPrefix(text, "−") || got["all"].(float64) <= 8 {
@@ -206,13 +211,14 @@ func TestBrowserMoreRatiosKeepsFocus(t *testing.T) {
 // newest last: sent together they could be kept out of order, the account on
 // one currency and the page on another.
 func TestBrowserArrowsSaveTheLastCurrency(t *testing.T) {
+	t.Parallel()
 	f := &fakePrefs{patchLate: 300 * time.Millisecond}
 	ts := fakeSite(t, f.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	s := prefs(t, ctx, `
 	document.querySelector("#meBtn").click();
 	await until(() => !sheet().hidden && list("Currency"));
-	await wait(500);
+	await wait();
 	list("Currency").focus();
 	for (const c of ["USD", "UAH", "EUR"]) { choose("Currency", c); await wait(60); }
 	await wait(1800);
@@ -239,6 +245,7 @@ func TestBrowserArrowsSaveTheLastCurrency(t *testing.T) {
 // moved it, so a press changed the part from the wrong end. Each edge is a
 // stop for Tab instead.
 func TestBrowserClipEdgesKeepTheirArrows(t *testing.T) {
+	functional(t)
 	// Signed in with a key, which every run goes on.
 	f := &fakePrefs{}
 	ts := fakeSite(t, func(srv *Server) {
@@ -258,7 +265,7 @@ func TestBrowserClipEdgesKeepTheirArrows(t *testing.T) {
 	for (let i = 0; i < 50 && !pick; i++) { await wait(100); pick = [...document.querySelectorAll("#files .fhint.cut button")].find(vis); }
 	if (!pick) return { error: "no button to pick a part: " + JSON.stringify({ thumbs: thumbs(), files: document.querySelector("#files")?.textContent, model: document.querySelector("#how .mname")?.textContent, kind: document.querySelector("#kind [aria-checked=true]")?.dataset.v }) };
 	pick.click();
-	await wait(900);
+	await wait();
 	const edges = [...document.querySelectorAll("#cutter .edges:not(.mirror) > [role=radio]")];
 	edges.find((r) => r.dataset.v === "start").focus();
 	return { tabs: edges.map((r) => r.tabIndex), at: edges.map((r) => r.querySelector("small").textContent) };`)
@@ -267,7 +274,7 @@ func TestBrowserClipEdgesKeepTheirArrows(t *testing.T) {
 	}
 	press(t, ctx, "ArrowRight", "ArrowRight", 39)
 	after := js[map[string]any](t, ctx, pageHelpers+`
-	await wait(500);
+	await wait();
 	const edges = [...document.querySelectorAll("#cutter .edges:not(.mirror) > [role=radio]")], a = document.activeElement;
 	return { on: edges.find((r) => r.getAttribute("aria-checked") === "true")?.dataset.v || "", focus: a?.dataset?.v || a?.tagName || "", at: edges.map((r) => r.querySelector("small").textContent) };`)
 	if tabs, _ := got["tabs"].([]any); len(tabs) != 2 || tabs[0] != 0.0 || tabs[1] != 0.0 {
@@ -329,6 +336,7 @@ return a.localName + ":" + (a.getAttribute("aria-label") || a.textContent.trim()
 // resolution slider after another, a model chosen in the picker (back on the
 // model's card), a tab of the header and a filter of the library.
 func TestBrowserKeyboardChoices(t *testing.T) {
+	t.Parallel()
 	f := newFakeLibrary()
 	ts := fakeSite(t, f.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -356,7 +364,7 @@ func TestBrowserKeyboardChoices(t *testing.T) {
 
 	// A model chosen in the picker with Enter: the picker closes and the focus is on the model's card again.
 	keys(t, ctx, "#mhead", kb.Enter)
-	js[bool](t, ctx, pageHelpers+`const q = document.querySelector("#pksearch"); q.value = "klein"; q.dispatchEvent(new Event("input")); await wait(500); return true;`)
+	js[bool](t, ctx, pageHelpers+`const q = document.querySelector("#pksearch"); q.value = "klein"; q.dispatchEvent(new Event("input")); await wait(); return true;`)
 	keys(t, ctx, `#pkrows .frow .fhit`, kb.Enter)
 	at("#mhead")
 	if js[bool](t, ctx, `return !document.querySelector("#picker").hidden;`) {
@@ -411,6 +419,7 @@ func tabRound(t *testing.T, ctx context.Context, within string, n int) []string 
 // answers, and on Escape gives the focus back to Delete; closing the viewer
 // gives it back to the run's tile.
 func TestBrowserKeyboardDialogs(t *testing.T) {
+	t.Parallel()
 	f := newFakeLibrary()
 	ts := fakeSite(t, f.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)

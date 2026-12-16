@@ -25,6 +25,7 @@ import (
 // that can. Omni says the model picks the length, and the wait shows the
 // time that went by.
 func TestBrowserVideoSlots(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSiteWith(t, func(srv *Server) {
 		runs.mount(srv)
@@ -61,7 +62,7 @@ func TestBrowserVideoSlots(t *testing.T) {
 	// The empty row of files was hidden: nothing of it leaves on the switch,
 	// least of all its hint squeezed into a column at the page's edge.
 	out.ghost = [...document.querySelectorAll("[aria-hidden='true']")].some((e) => e.textContent.includes("or a clip to change"));
-	await wait(800);
+	await wait();
 	out.empty = groups();
 	out.loose = !!document.querySelector("#files .addfile:not(.slotadd)");
 	await dropOn("start", [await png(64, 36)]);
@@ -82,20 +83,20 @@ func TestBrowserVideoSlots(t *testing.T) {
 	out.swap = groups();
 	const p = document.querySelector("#prompt");
 	p.value = "done"; p.dispatchEvent(new Event("input"));
-	await wait(400);
+	await wait();
 	document.querySelector("#go").click();
 	for (let i = 0; i < 60 && !__sent.length; i++) await wait(100);
 	const j = __sent[0];
 	out.job = j ? { inputs: j.inputs, frames: j.settings.frame_images, offer: j.offer } : null;
-	await wait(1500);
+	await wait();
 	// Back to the composer: without the start frame, the end frame becomes the start.
 	[...document.querySelectorAll("#stage .jacts button")].find((b) => b.textContent.trim() === "Edit")?.click();
-	await wait(900);
+	await wait();
 	document.querySelector('#files [data-k="g-start"] .thumb .rm').click();
-	await wait(900);
+	await wait();
 	out.promoted = groups();
 	document.querySelector('#files [data-k="g-start"] .thumb .rm').click();
-	await wait(900);
+	await wait();
 	out.cleared = groups();
 	return out;`))
 	merge(step(`
@@ -103,23 +104,23 @@ func TestBrowserVideoSlots(t *testing.T) {
 	await dropOn("ref", [await png(40, 40), await png(41, 40), await png(42, 40), await png(43, 40)]);
 	out.refs = groups(); out.m3 = model(); out.f3 = frames(); out.n3 = (own()?.files || []).length;
 	out.list3 = await listed();
-	for (const b of [...document.querySelectorAll("#files .thumb .rm")]) { b.click(); await wait(300); }
-	await wait(600);
+	for (const b of [...document.querySelectorAll("#files .thumb .rm")]) { b.click(); await wait(); }
+	await wait();
 	// Omni picks the length itself.
 	document.querySelector("#how .mhead").click();
-	await wait(700);
+	await wait();
 	const q = document.querySelector("#pksearch");
 	q.value = "Gemini Omni"; q.dispatchEvent(new Event("input", { bubbles: true }));
-	await wait(800);
+	await wait();
 	document.querySelector("#pkrows .frow .fhit").click();
-	await wait(900);
+	await wait();
 	out.omni = document.querySelector("#how [data-k='h-f-duration']")?.textContent || "";
 	return out;`))
 	// Omni runs on an AI Studio key, which this person has not connected: the
 	// wait is checked on a model of their OpenRouter key.
 	merge(step(`
 	document.querySelectorAll("#kind > button")[0].click();
-	await wait(800);
+	await wait();
 	const r = await press("running", (s) => s.label === "Making it");
 	return { took: r.sub };`))
 	if s["empty"] != "start:0+ ref:0+" || s["loose"] != false || s["ghost"] != false {
@@ -187,6 +188,7 @@ func omniPicksTheLength(cat map[string]any) {
 // models that take no sound, and goes up as a clip does, by the bucket and
 // POST /api/videos, its id joining the run's inputs.
 func TestBrowserVideoSounds(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	var put, took atomic.Int32
 	var asked atomic.Int64
@@ -248,13 +250,13 @@ func TestBrowserVideoSounds(t *testing.T) {
 	s := step(`
 	const out = {};
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(800);
+	await wait();
 	await dropOn("start", [await png(64, 36)]);
 	// A sound dropped anywhere is a reference, and the start frame becomes one too.
 	const dt = new DataTransfer();
 	dt.items.add(wav(3));
 	document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
-	await wait(1300);
+	await wait();
 	out.groups = groups(); out.model = model();
 	const it = own();
 	out.pay = it?.pay; out.frames = frames();
@@ -270,7 +272,7 @@ func TestBrowserVideoSounds(t *testing.T) {
 	merge(step(`
 	const p = document.querySelector("#prompt");
 	p.value = "with a sound"; p.dispatchEvent(new Event("input"));
-	await wait(400);
+	await wait();
 	document.querySelector("#go").click();
 	for (let i = 0; i < 80 && !__sent.length; i++) await wait(100);
 	const j = __sent[0];
@@ -300,6 +302,7 @@ func TestBrowserVideoSounds(t *testing.T) {
 // upscale is billed by it, and without it the price is a range up to 60
 // frames a second. A file whose index says none goes without.
 func TestBrowserClipFrameRate(t *testing.T) {
+	functional(t)
 	ts := fakeSite(t, func(srv *Server) { (&fakeRuns{}).mount(srv) })
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	js[bool](t, ctx, `
@@ -313,15 +316,15 @@ func TestBrowserClipFrameRate(t *testing.T) {
 	s := js[map[string]any](t, ctx, pageHelpers+runHelpers+slotHelpers+clipHelpers+`
 	const out = {};
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(800);
+	await wait();
 	const drop = async (f) => {
 	  const dt = new DataTransfer();
 	  dt.items.add(f);
 	  document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
-	  await wait(1500);
+	  await wait();
 	  return (own()?.files || []).find((x) => x.content_type?.startsWith("video/")) || null;
 	};
-	const rm = async () => { for (const b of [...document.querySelectorAll("#files .thumb .rm")]) { b.click(); await wait(300); } await wait(500); };
+	const rm = async () => { for (const b of [...document.querySelectorAll("#files .thumb .rm")]) { b.click(); await wait(); } await wait(); };
 	// 60 frames of 1001/30000 s after a sound track: 29.97 a second.
 	out.mp4 = await drop(mp4(60, 30000, 1001, "video/mp4", "c.mp4"));
 	await rm();
@@ -368,6 +371,7 @@ const mp4 = (n, scale, delta, type, name) => new File([
 // asks for 8 s then, and the person's own choice comes back with the
 // references gone.
 func TestBrowserReferencesSetTheLength(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSiteWith(t, func(srv *Server) {
 		runs.mount(srv)
@@ -393,24 +397,24 @@ func TestBrowserReferencesSetTheLength(t *testing.T) {
 	const why = () => [...document.querySelectorAll('#how [data-k^="h-off-duration-"]')].map((x) => x.textContent).join(" / ");
 	const veo = (from) => __quotes.slice(from).flatMap((q) => q.items).filter((it) => it.offer === "openrouter:google/veo-3.1");
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(800);
+	await wait();
 	document.querySelector("#how .mhead").click();
-	await wait(700);
+	await wait();
 	const q = document.querySelector("#pksearch");
 	q.value = "Veo"; q.dispatchEvent(new Event("input", { bubbles: true }));
-	await wait(800);
+	await wait();
 	document.querySelector("#pkrows .frow .fhit").click();
-	await wait(900);
+	await wait();
 	out.model = model();
 	[...document.querySelectorAll("#how [data-seg='set-duration'] > button")].find((b) => b.textContent.startsWith("4"))?.click();
-	await wait(900);
+	await wait();
 	out.words = lengths();
 	const from = __quotes.length;
 	await dropOn("ref", [await png(40, 40), await png(41, 40)]);
 	out.refs = groups(); out.model2 = model(); out.withRefs = lengths(); out.why = why();
 	out.asked = [...new Set(veo(from).map((it) => it.settings?.duration))];
-	for (const b of [...document.querySelectorAll("#files .thumb .rm")]) { b.click(); await wait(300); }
-	await wait(900);
+	for (const b of [...document.querySelectorAll("#files .thumb .rm")]) { b.click(); await wait(); }
+	await wait();
 	out.after = lengths();
 	return out;`)
 	if s["model"] != "Veo 3.1" || s["model2"] != "Veo 3.1" || s["refs"] != "ref:2+" {
@@ -437,6 +441,7 @@ func TestBrowserReferencesSetTheLength(t *testing.T) {
 // above them goes as the nearest, 6 s, and the choice comes back with the
 // frame gone.
 func TestBrowserFramesSetTheLength(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSiteWith(t, func(srv *Server) {
 		runs.mount(srv)
@@ -473,24 +478,24 @@ func TestBrowserFramesSetTheLength(t *testing.T) {
 	const why = () => [...document.querySelectorAll('#how [data-k^="h-off-duration-"]')].map((x) => x.textContent).join(" / ");
 	const veo = (from) => __quotes.slice(from).flatMap((q) => q.items).filter((it) => it.offer === "openrouter:google/veo-3.1" && it.pay);
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(800);
+	await wait();
 	document.querySelector("#how .mhead").click();
-	await wait(700);
+	await wait();
 	const q = document.querySelector("#pksearch");
 	q.value = "Veo"; q.dispatchEvent(new Event("input", { bubbles: true }));
-	await wait(800);
+	await wait();
 	document.querySelector("#pkrows .frow .fhit").click();
-	await wait(900);
+	await wait();
 	out.model = model();
 	[...document.querySelectorAll("#how [data-seg='set-duration'] > button")].find((b) => b.textContent.startsWith("8"))?.click();
-	await wait(900);
+	await wait();
 	out.words = lengths();
 	const from = __quotes.length;
 	await dropOn("start", [await png(64, 36)]);
 	out.groups = groups(); out.withFrame = lengths(); out.why = why();
 	out.asked = [...new Set(veo(from).map((it) => it.settings?.duration))];
-	for (const b of [...document.querySelectorAll("#files .thumb .rm")]) { b.click(); await wait(300); }
-	await wait(900);
+	for (const b of [...document.querySelectorAll("#files .thumb .rm")]) { b.click(); await wait(); }
+	await wait();
 	out.after = lengths();
 	return out;`)
 	if s["model"] != "Veo 3.1" || s["groups"] != "start:1 end:0+" {
@@ -514,6 +519,7 @@ func TestBrowserFramesSetTheLength(t *testing.T) {
 // and the next run carries both. Emptied, each is a button again and is not
 // sent. The next model that takes them has them too, whatever its name for them.
 func TestBrowserSeedAndLeaveOut(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -530,41 +536,41 @@ func TestBrowserSeedAndLeaveOut(t *testing.T) {
 	const help = pageHelpers + slotHelpers + `
 	const out = {};
 	const open = (it) => JSON.stringify([it?.settings?.seed ?? null, it?.settings?.negativePrompt ?? null]);
-	const type = async (el, v) => { el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); await wait(400); };
+	const type = async (el, v) => { el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); await wait(); };
 	const seed = () => document.querySelector("#pbits input"), avoid = () => document.querySelector("#pneg textarea");
 	const buttons = () => [...document.querySelectorAll("#pbits > .pattach")].map((b) => b.textContent.trim());
-	const press = async (k) => { document.querySelector('#pbits [data-b="' + k + '"]').click(); await wait(400); };
+	const press = async (k) => { document.querySelector('#pbits [data-b="' + k + '"]').click(); await wait(); };
 	const choose = async (search, row) => {
 	  document.querySelector("#how .mhead").click();
-	  await wait(700);
+	  await wait();
 	  const q = document.querySelector("#pksearch");
 	  q.value = search; q.dispatchEvent(new Event("input", { bubbles: true }));
-	  await wait(800);
+	  await wait();
 	  [...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === row).querySelector(".fhit").click();
-	  await wait(1200);
+	  await wait();
 	};
 	const run = async () => {
 	  const n = __sent.length, p = document.querySelector("#prompt");
 	  p.value = "done"; p.dispatchEvent(new Event("input"));
-	  await wait(300);
+	  await wait();
 	  document.querySelector("#go").click();
 	  for (let i = 0; i < 60 && __sent.length === n; i++) await wait(100);
-	  await wait(600);
+	  await wait();
 	  return open(__sent[n]);
 	};
 	`
 	s := js[map[string]any](t, ctx, help+`
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(800);
+	await wait();
 	document.querySelector("#how .mhead").click();
-	await wait(700);
+	await wait();
 	const q = document.querySelector("#pksearch");
 	q.value = "Veo"; q.dispatchEvent(new Event("input", { bubbles: true }));
-	await wait(800);
+	await wait();
 	// Veo 3.1 stands in the Gemini Omni row, outdated: a search shows its pill.
 	const vr = document.querySelector("#pkrows .frow");
 	([...vr.querySelectorAll(".pill")].find((b) => b.textContent.trim() === "Veo 3.1") || vr.querySelector(".fhit")).click();
-	await wait(1200);
+	await wait();
 	out.model = model();
 	out.labels = buttons();
 	out.settings = document.querySelectorAll("#how .ofield").length;
@@ -578,7 +584,7 @@ func TestBrowserSeedAndLeaveOut(t *testing.T) {
 	seed().value = "12a 3"; seed().dispatchEvent(new Event("input", { bubbles: true }));
 	out.typed = seed().value;
 	seed().dispatchEvent(new Event("change", { bubbles: true }));
-	await wait(1200);
+	await wait();
 	out.asked = __quotes.length - from;
 	out.kept = [seed().value, avoid().value];
 	out.run = await run();
@@ -587,16 +593,16 @@ func TestBrowserSeedAndLeaveOut(t *testing.T) {
 	await choose("Kandinsky", "Kandinsky 6.0 Pro");
 	out.next = [model(), seed()?.value ?? "-", avoid()?.value ?? "-"].join("|");
 	document.querySelector('#how [data-k="sw-upscale"]').click();
-	await wait(1200);
+	await wait();
 	out.tool = [document.querySelector(".pseed input")?.value, !!document.querySelector("#files + #pwrap"), !!document.querySelector("#how .ofield.seed")].join("|");
 	await choose("Kandinsky", "Kandinsky 6.0 Pro");
 	// The cross takes the seed away; what to leave out, emptied and left, is a button again.
 	document.querySelector(".pseed .bx").click();
-	await wait(500);
+	await wait();
 	avoid().focus();
 	await type(avoid(), "  ");
 	document.querySelector("#prompt").focus();
-	await wait(600);
+	await wait();
 	out.back = buttons();
 	out.cleared = await run();
 	return out;`))
@@ -650,7 +656,7 @@ async function dropOn(slot, files) {
   const dt = new DataTransfer();
   for (const f of files) dt.items.add(f);
   g.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
-  await wait(1100);
+  await wait();
 }
 const groups = () => [...document.querySelectorAll("#files .fgroup.slot")].map((g) => g.dataset.k.slice(2) + ":" + g.querySelectorAll(".thumb").length + (g.querySelector(".slotadd") ? "+" : "")).join(" ");
 const model = () => document.querySelector("#how .mname").textContent;
@@ -659,10 +665,10 @@ const own = () => { for (let i = __quotes.length - 1; i >= 0; i--) { const it = 
 const frames = () => JSON.stringify(own()?.settings?.frame_images || null);
 async function listed() {
   document.querySelector("#how .mhead").click();
-  await wait(800);
+  await wait();
   const names = [...document.querySelectorAll("#pkrows .frow .nm, #pkrows .rcard .nm")].map((x) => x.textContent);
   document.querySelector("#picker [data-close]").click();
-  await wait(600);
+  await wait();
   return names;
 }
 `
@@ -672,13 +678,14 @@ async function listed() {
 // timeline stands on the left, under the start of the window, and Frame back
 // is the button on the left.
 func TestBrowserCutterRTL(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{lang: "ar"}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	s := js[map[string]any](t, ctx, pageHelpers+`
 	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	const b = Uint8Array.from(atob(`+jsString(loopWebM)+`), (c) => c.charCodeAt(0));
 	const dt = new DataTransfer();
 	dt.items.add(new File([b], "loop.webm", { type: "video/webm" }));
@@ -689,7 +696,7 @@ func TestBrowserCutterRTL(t *testing.T) {
 	if (!link) return { link: false };
 	link.click();
 	await until(() => !document.querySelector("#cutter").hidden && document.querySelector("#cutter .timeline .win").style.width);
-	await wait(500);
+	await wait();
 	const tl = document.querySelector("#cutter .timeline"), r = tl.getBoundingClientRect(), x = (el) => Math.round(el.getBoundingClientRect().left - r.left);
 	const cv = [...tl.querySelectorAll("canvas")], ib = [...document.querySelectorAll("#cutter .transport > .ib")];
 	return { dir: document.dir, line: getComputedStyle(tl).direction, first: x(cv[0]), last: x(cv.at(-1)), win: x(tl.querySelector(".win")),
@@ -704,13 +711,14 @@ func TestBrowserCutterRTL(t *testing.T) {
 // times with the same figures everywhere: on the Start and End buttons, in
 // the part under the timeline, and in the composer once the part is taken.
 func TestBrowserCutterTimes(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 390, 844, true)
 	s := js[map[string]any](t, ctx, pageHelpers+`
 	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	const b = Uint8Array.from(atob(`+jsString(loopWebM)+`), (c) => c.charCodeAt(0));
 	const dt = new DataTransfer();
 	dt.items.add(new File([b], "loop.webm", { type: "video/webm" }));
@@ -720,7 +728,7 @@ func TestBrowserCutterTimes(t *testing.T) {
 	if (!link) return { link: false };
 	link.click();
 	await until(() => !document.querySelector("#cutter").hidden && document.querySelector("#cutter .timeline .win").style.width);
-	await wait(500);
+	await wait();
 	// The end one frame back, where a tenth would round it.
 	document.querySelector('#cutter .edges [data-v="end"]').click(); await wait(100);
 	document.querySelectorAll("#cutter .transport > .ib")[0].click(); await wait(100);
@@ -738,6 +746,7 @@ func TestBrowserCutterTimes(t *testing.T) {
 // into the composer after the wait with no length, and when its length is
 // read later the composer shows it and prices the run with it.
 func TestBrowserClipReadLate(t *testing.T) {
+	t.Parallel()
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -748,7 +757,7 @@ func TestBrowserClipReadLate(t *testing.T) {
 	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) __quotes.push(JSON.parse(o.body)); return fetch0(u, o); };
 	const secsQuoted = () => { for (let i = __quotes.length - 1; i >= 0; i--) for (const it of __quotes[i].items) { const c = (it.files || []).find((f) => f.content_type?.startsWith("video/")); if (c && it.pay) return c.seconds; } return null; };
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	// The wait for the clip is short here, and the browser gets to the clip three seconds late:
 	// long after the composer took it, well inside the half minute it may still be read.
 	const st0 = window.setTimeout, mk = document.createElement.bind(document), src = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "src");
@@ -767,7 +776,7 @@ func TestBrowserClipReadLate(t *testing.T) {
 	await until(() => tag() !== null);
 	window.setTimeout = st0; document.createElement = mk;
 	(await until(() => document.querySelector('#bar [data-seg="pay"] [data-v="openrouter"]')))?.click();
-	await wait(300);
+	await wait();
 	const before = { tag: tag(), secs: secsQuoted() };
 	await until(() => /2/.test(tag() || "") && secsQuoted() === 2, 60);
 	return { before, after: { tag: tag(), secs: secsQuoted() }, poster: !!document.querySelector("#files .thumb.clip img") };`)
@@ -785,6 +794,7 @@ func TestBrowserClipReadLate(t *testing.T) {
 // model at its edit endpoint, while a clip among the references stays a
 // reference of Kling 4.0.
 func TestBrowserAClipToEditRunsTheModelsEdit(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSiteWith(t, runs.mount, klingCurrent)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -796,17 +806,17 @@ func TestBrowserAClipToEditRunsTheModelsEdit(t *testing.T) {
 	const offer = () => own()?.offer || "";
 	const clipFile = () => new File([Uint8Array.from(atob(`+jsString(loopWebM)+`), (c) => c.charCodeAt(0))], "loop.webm", { type: "video/webm" });
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	const out = {};
 	document.querySelector("#how .mhead").click();
-	await wait(600);
+	await wait();
 	out.rows = [...document.querySelectorAll("#pkrows .frow .nm")].map((x) => x.textContent).filter((x) => x.startsWith("Kling"));
 	[...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === "Kling").querySelector(".fhit").click();
 	await until(() => document.querySelector("#picker").hidden);
-	await wait(400);
+	await wait();
 	// The row opens on 4.5, which takes no clip; 4.0 beside it does.
 	[...document.querySelectorAll("#how [data-seg=var] > button")].find((b) => b.textContent.includes("4.0")).click();
-	await wait(900);
+	await wait();
 	out.plain = offer();
 	const dt = new DataTransfer();
 	dt.items.add(clipFile());
@@ -815,9 +825,9 @@ func TestBrowserAClipToEditRunsTheModelsEdit(t *testing.T) {
 	out.name = model();
 	// Without the clip the run is Kling 4.0's again; its price was asked already, so it is not asked again.
 	document.querySelector('#files .thumb .rm').click();
-	await wait(900);
+	await wait();
 	await dropOn("ref", [clipFile()]);
-	await wait(1200);
+	await wait();
 	out.ref = offer();
 	return out;`)
 	want := map[string]any{
@@ -839,6 +849,7 @@ func TestBrowserAClipToEditRunsTheModelsEdit(t *testing.T) {
 // OpenRouter, given the task here). Kling 4.0 only edits, so it asks
 // nothing; Grok's edit and extension are pills of its own row.
 func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSiteWith(t, runs.mount, func(cat map[string]any) {
 		klingCurrent(cat)
@@ -863,23 +874,23 @@ func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
 	const clipFile = () => new File([Uint8Array.from(atob(`+jsString(loopWebM)+`), (c) => c.charCodeAt(0))], "loop.webm", { type: "video/webm" });
 	async function choose(row, pill) {
 	  document.querySelector("#how .mhead").click();
-	  await wait(700);
+	  await wait();
 	  const r = [...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === row);
 	  (pill ? [...r.querySelectorAll(".pill")].find((b) => b.textContent.trim() === pill) : r.querySelector(".fhit")).click();
 	  await until(() => document.querySelector("#picker").hidden);
-	  await wait(500);
+	  await wait();
 	}
-	async function pay(p) { document.querySelector('#bar [data-seg="pay"] [data-v="' + p + '"]')?.click(); await wait(900); }
-	async function mode(k) { [...document.querySelectorAll('#how [data-seg="set-clip_mode"] button')].find((b) => b.dataset.v === k)?.click(); await wait(900); }
+	async function pay(p) { document.querySelector('#bar [data-seg="pay"] [data-v="' + p + '"]')?.click(); await wait(); }
+	async function mode(k) { [...document.querySelectorAll('#how [data-seg="set-clip_mode"] button')].find((b) => b.dataset.v === k)?.click(); await wait(); }
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	const out = {};
 	// The endpoints that edit or extend are not rows of the picker.
 	document.querySelector("#how .mhead").click();
-	await wait(700);
+	await wait();
 	out.rows = [...document.querySelectorAll("#pkrows .frow .nm")].map((x) => x.textContent).filter((x) => ["HappyWan Edit", "HappyWan Extend", "Hailuo H3 Max Extend", "Kling 4.0 Video Edit", "Kling 4.0 Flash Video Edit"].includes(x)).join(",");
 	document.querySelector("#picker [data-close]").click();
-	await wait(600);
+	await wait();
 	await choose("HappyWan");
 	const dt = new DataTransfer();
 	dt.items.add(clipFile());
@@ -892,16 +903,16 @@ func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
 	// Grok's edit and extension are tools of its row: no pills in the list,
 	// switches in the composer's card, and no choice of modes.
 	document.querySelector("#how .mhead").click();
-	await wait(700);
+	await wait();
 	out.grokPills = [...([...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "Grok Imagine Video")?.querySelectorAll(".pill") || [])].map((b) => b.textContent.trim()).join(",");
 	document.querySelector("#picker [data-close]").click();
-	await wait(600);
+	await wait();
 	await choose("Grok Imagine Video");
 	await pay("xai");
 	out.grokEdit = ran(); out.grokModes = modes();
 	out.grokWork = [...document.querySelectorAll("#how .swrow")].map((b) => b.getAttribute("aria-label")).join(",");
 	document.querySelector('#how [data-k="sw-extend"]')?.click();
-	await wait(900);
+	await wait();
 	out.grokExtend = ran();
 	await choose("Gemini Omni");
 	await pay("openrouter");
@@ -941,6 +952,7 @@ func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
 // 1080p and 4K only, is in sight at 720p, off, not to be pressed, and says
 // where it goes, and that the run asks for none.
 func TestBrowserHDRWaitsFor1080p(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSiteWith(t, runs.mount, klingCurrent)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -950,15 +962,15 @@ func TestBrowserHDRWaitsFor1080p(t *testing.T) {
 	const fetch0 = window.fetch;
 	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) __quotes.push(JSON.parse(o.body)); return fetch0(u, o); };
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	document.querySelector("#how .mhead").click();
-	await wait(700);
+	await wait();
 	[...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "Kling").querySelector(".fhit").click();
 	await until(() => document.querySelector("#picker").hidden);
-	await wait(900);
+	await wait();
 	// The row opens on 4.5, which has no HDR; 4.0 beside it has.
 	[...document.querySelectorAll("#how [data-seg=var] > button")].find((b) => b.textContent.includes("4.0")).click();
-	await wait(900);
+	await wait();
 	const hdr = document.querySelector('#how .tog[aria-label="HDR"]');
 	return { model: model(), run: own()?.settings?.resolution + " " + (own()?.settings?.hdr ?? "none"),
 	  shown: !!hdr, disabled: !!hdr?.disabled, on: hdr?.getAttribute("aria-checked") ?? "", says: hdr?.querySelector("small")?.textContent ?? "" };`)
@@ -977,6 +989,7 @@ func TestBrowserHDRWaitsFor1080p(t *testing.T) {
 // variants and in the picker's row of a tool alone; with a clip, the price is
 // of that clip.
 func TestBrowserClipToolPricedPerSecond(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	// The picker's prices are asked for while the page is idle after it loads: the quotes are
 	// collected from the first line of the page.
@@ -989,7 +1002,7 @@ func TestBrowserClipToolPricedPerSecond(t *testing.T) {
 	const clipFile = () => new File([Uint8Array.from(atob(`+jsString(loopWebM)+`), (c) => c.charCodeAt(0))], "loop.webm", { type: "video/webm" });
 	const vars = () => Object.fromEntries([...document.querySelectorAll('#how .swrow')].map((b) => [b.getAttribute("aria-label"), (b.querySelector(".swp") || b.querySelector("small")).textContent.trim()]).concat([["3.1", document.querySelector("#how [data-seg=var]") ? "a choice of one" : ""]]));
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	const out = {};
 	document.querySelector("#how .mhead").click();
 	await until(() => /\d/.test([...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "Topaz Upscale Video")?.querySelector(".fprice b")?.textContent || ""));
@@ -1054,17 +1067,18 @@ func TestBrowserClipToolPricedPerSecond(t *testing.T) {
 // The picker has a row for neither, finds the model by the tool's
 // name, and keeps the tools of no model at the end, with what they do.
 func TestBrowserToolsOfAModel(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
 	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
 	const rows = () => [...document.querySelectorAll("#pkrows .frow")], nm = (r) => r.querySelector(".nm").textContent;
-	const open = async () => { document.querySelector("#how .mhead").click(); await wait(800); };
-	const choose = async (n) => { await open(); rows().find((r) => nm(r) === n).querySelector(".fhit").click(); await until(() => document.querySelector("#picker").hidden); await wait(700); };
+	const open = async () => { document.querySelector("#how .mhead").click(); await wait(); };
+	const choose = async (n) => { await open(); rows().find((r) => nm(r) === n).querySelector(".fhit").click(); await until(() => document.querySelector("#picker").hidden); await wait(); };
 	const name = () => document.querySelector("#how .mname").textContent;
 	const togs = () => [...document.querySelectorAll('#how .mcard .swrow')];
 	const state = () => togs().map((b) => b.getAttribute("aria-label") + (b.getAttribute("aria-checked") === "true" ? "*" : "") + (b.disabled ? "!" + b.querySelector("small").textContent : "")).join(", ");
-	const flip = async (n) => { togs().find((b) => b.getAttribute("aria-label") === n).click(); await wait(900); };
+	const flip = async (n) => { togs().find((b) => b.getAttribute("aria-label") === n).click(); await wait(); };
 	const seg = (k) => [...document.querySelectorAll('#how [data-seg="' + k + '"] > button')].map((b) => b.querySelector("bdi").textContent + (b.getAttribute("aria-checked") === "true" ? "*" : "")).join(", ");
 	const out = {};
 	await open();
@@ -1073,10 +1087,10 @@ func TestBrowserToolsOfAModel(t *testing.T) {
 	out.topaz = rows().find((r) => nm(r) === "Topaz Upscale Image").querySelector(".fsub").textContent;
 	const q = document.querySelector("#pksearch");
 	q.value = "layers"; q.dispatchEvent(new Event("input", { bubbles: true }));
-	await wait(700);
+	await wait();
 	out.found = rows().map(nm).join(", ");
 	document.querySelector("#picker [data-close]").click();
-	await wait(700);
+	await wait();
 	await choose("Nano Banana");
 	out.off = [name(), state()].join(" | ");
 	await flip("Upscale");
@@ -1090,19 +1104,19 @@ func TestBrowserToolsOfAModel(t *testing.T) {
 	out.row = rows().filter((r) => r.getAttribute("aria-current") === "true").map(nm).join(", ");
 	// The row is the model itself: pressed, the switch goes off.
 	document.querySelector("#pkrows .frow[aria-current='true'] .fhit").click();
-	await wait(900);
+	await wait();
 	out.again = [name(), state()].join(" | ");
 	// A photo: Upscale takes one, the SVG none and says so. Krea 3 edits it, with no switch.
 	const photo = async () => { const c = document.createElement("canvas"); c.width = 400; c.height = 300; c.getContext("2d").fillRect(0, 0, 400, 300);
 	  const dt = new DataTransfer(); dt.items.add(new File([await new Promise((r) => c.toBlob(r))], "a.png", { type: "image/png" }));
-	  document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt })); await until(() => document.querySelector("#files .thumb")); await wait(900); };
+	  document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt })); await until(() => document.querySelector("#files .thumb")); await wait(); };
 	await photo();
 	out.photo = state();
 	await choose("Krea 3");
 	const pays = () => document.querySelectorAll('#bar [data-seg="pay"] > button').length;
 	out.krea = [name(), state(), pays()].join(" | ");
 	document.querySelector("#files .thumb button").click();
-	await wait(900);
+	await wait();
 	out.words = [name(), state(), pays()].join(" | ");
 	await choose("Seedream");
 	out.seedream = [seg("var"), state()].join(" | ");
@@ -1136,32 +1150,33 @@ func TestBrowserToolsOfAModel(t *testing.T) {
 // TestBrowserToolsOfAVideoModel checks the same of the video models, whose tools
 // work on a clip.
 func TestBrowserToolsOfAVideoModel(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
 	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
 	const rows = () => [...document.querySelectorAll("#pkrows .frow")], nm = (r) => r.querySelector(".nm").textContent;
-	const open = async () => { document.querySelector("#how .mhead").click(); await wait(800); };
-	const choose = async (n) => { await open(); rows().find((r) => nm(r) === n).querySelector(".fhit").click(); await until(() => document.querySelector("#picker").hidden); await wait(700); };
+	const open = async () => { document.querySelector("#how .mhead").click(); await wait(); };
+	const choose = async (n) => { await open(); rows().find((r) => nm(r) === n).querySelector(".fhit").click(); await until(() => document.querySelector("#picker").hidden); await wait(); };
 	const name = () => document.querySelector("#how .mname").textContent;
 	const togs = () => [...document.querySelectorAll('#how .mcard .swrow')];
 	const state = () => togs().map((b) => b.getAttribute("aria-label") + (b.getAttribute("aria-checked") === "true" ? "*" : "") + (b.disabled ? "!" + b.querySelector("small").textContent : "")).join(", ");
-	const flip = async (n) => { togs().find((b) => b.getAttribute("aria-label") === n).click(); await wait(900); };
+	const flip = async (n) => { togs().find((b) => b.getAttribute("aria-label") === n).click(); await wait(); };
 	const seg = (k) => [...document.querySelectorAll('#how [data-seg="' + k + '"] > button')].map((b) => b.querySelector("bdi").textContent + (b.getAttribute("aria-checked") === "true" ? "*" : "")).join(", ");
 	const out = {};
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(900);
+	await wait();
 	await open();
 	const clipHead = [...document.querySelectorAll("#pkrows .ghead")].at(-1);
 	const clipTools = rows().filter((r) => clipHead.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING);
 	out.clipTools = [clipHead.textContent, ...clipTools.map(nm).sort()].join(", ");
 	out.aleph = clipTools.find((r) => nm(r) === "Aleph 2.0")?.querySelector(".fsub").textContent || "not among the clip tools";
 	document.querySelector("#picker [data-close]").click();
-	await wait(700);
+	await wait();
 	await choose("LTX");
 	out.ltx = [name(), seg("var"), state()].join(" | ");
 	[...document.querySelectorAll('#how [data-seg="var"] > button')][1].click();
-	await wait(900);
+	await wait();
 	await flip("Upscale");
 	out.ltxUp = [name(), seg("var"), state()].join(" | ");
 	await flip("Upscale");
@@ -1186,36 +1201,37 @@ func TestBrowserToolsOfAVideoModel(t *testing.T) {
 // and not a setting, an upscale of three factors is a slider as a resolution
 // is, and a tool of a clip asks for a clip, not for a photo that speaks.
 func TestBrowserNothingToChoose(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
 	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
 	async function choose(row) {
 	  document.querySelector("#how .mhead").click();
-	  await wait(700);
+	  await wait();
 	  [...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === row).querySelector(".fhit").click();
 	  await until(() => document.querySelector("#picker").hidden);
-	  await wait(700);
+	  await wait();
 	}
 	const hint = () => document.querySelector('#files [data-k="f-hint"]')?.textContent || "";
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	const out = {};
 	await choose("Kandinsky 6.0 Pro");
 	out.length = [...document.querySelectorAll("#how .sec")].some((x) => x.textContent.includes("Length"));
 	out.card = document.querySelector("#how .mhead").textContent;
 	document.querySelector('#how [data-k="sw-upscale"]').click();
-	await wait(900);
+	await wait();
 	out.sr = hint();
 	out.ticks = [...document.querySelectorAll("#how .steps .ticks > button > span:first-child")].map((x) => x.textContent).join(",");
 	const r = document.querySelector("#how .steps input");
-	if (r) { r.value = 2; r.dispatchEvent(new Event("input", { bubbles: true })); r.dispatchEvent(new Event("change", { bubbles: true })); await wait(500); }
+	if (r) { r.value = 2; r.dispatchEvent(new Event("input", { bubbles: true })); r.dispatchEvent(new Event("change", { bubbles: true })); await wait(); }
 	out.on = document.querySelector("#how .steps .ticks > button.on > span")?.textContent || "";
 	await choose("Hailuo");
 	[...document.querySelectorAll("#how [data-seg='var'] > button")].find((b) => b.querySelector("bdi").textContent === "H3 Max").click();
-	await wait(700);
+	await wait();
 	document.querySelector('#how .swrow[aria-label="Relight"]').click();
-	await wait(900);
+	await wait();
 	out.relight = hint();
 	return out;`)
 	if card, _ := s["card"].(string); s["length"] != false || !strings.Contains(card, "5 s") {
@@ -1234,6 +1250,7 @@ func TestBrowserNothingToChoose(t *testing.T) {
 // words only as a hint (RMBG 3.0): the photo is asked for first, and the
 // prompt under it says what it is for and that it may stay empty.
 func TestBrowserPhotoToolWithAHint(t *testing.T) {
+	functional(t)
 	ts := fakeSite(t, nil)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
@@ -1255,20 +1272,21 @@ func TestBrowserPhotoToolWithAHint(t *testing.T) {
 // cutouts, layers and maps (owner, 14 December 2026): shut at first, one that
 // is on stays in its place while the fold is open and in sight once it is shut.
 func TestBrowserRareTools(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
-	document.querySelector("#how .mhead").click(); await wait(800);
-	[...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === "Nano Banana").querySelector(".fhit").click(); await wait(1200);
+	document.querySelector("#how .mhead").click(); await wait();
+	[...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === "Nano Banana").querySelector(".fhit").click(); await wait();
 	const togs = () => [...document.querySelectorAll("#how .mcard .swrow")], more = () => document.querySelector('#how [data-k="sw-more"]');
 	const state = () => document.querySelector("#how .mname").textContent + " | " + more().getAttribute("aria-expanded") + " | " +
 	  togs().map((b) => b.getAttribute("aria-label") + (b.getAttribute("aria-checked") === "true" ? "*" : "")).join(", ");
 	const out = { shut: state() };
-	more().click(); await wait(500);
+	more().click(); await wait();
 	out.open = state();
-	togs().at(-1).click(); await wait(1000);
+	togs().at(-1).click(); await wait();
 	out.on = state() + " | " + !!document.querySelector('#how [data-k*="map_kind"]');
-	more().click(); await wait(500);
+	more().click(); await wait();
 	out.kept = state();
 	return out;`)
 	for k, want := range map[string]string{

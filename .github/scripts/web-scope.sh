@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Says whether a change reaches what the site's browser tests build on, so
-# their twenty minutes run only then: the packages of this module that the
+# CI can skip unrelated changes: the packages of this module that the
 # browser tests of internal/web import (what they embed and their test data
 # sit in those folders), go.mod and go.sum, and CI itself. Anything else,
 # such as a change of the CLI alone, cannot change what they test.
@@ -28,7 +28,7 @@ fi
 
 reaches() {
   case "$1" in
-  go.mod | go.sum | .github/workflows/ci.yml | .github/scripts/web-scope.sh) return 0 ;;
+  go.mod | go.sum | .github/workflows/ci.yml | .github/scripts/web-scope.sh | .github/scripts/web-tests.sh) return 0 ;;
   esac
   while IFS= read -r dir; do
     case "$1" in "${dir}"/*) return 0 ;; esac

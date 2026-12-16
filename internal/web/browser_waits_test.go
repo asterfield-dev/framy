@@ -18,17 +18,17 @@ const fetch0 = window.fetch;
 window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) __quotes.push(JSON.parse(o.body)); return fetch0(u, o); };
 const own = () => { for (let i = __quotes.length - 1; i >= 0; i--) { const it = __quotes[i].items.find((x) => x.pay); if (it) return it; } return null; };
 const model = () => document.querySelector("#how .mname").textContent;
-async function toKind(v) { document.querySelector("#kind > button[data-v=" + v + "]").click(); await wait(700); }
+async function toKind(v) { document.querySelector("#kind > button[data-v=" + v + "]").click(); await wait(); }
 async function pick(fam, pill) {
   document.querySelector("#how .mhead").click();
-  await wait(800);
+  await wait();
   const row = [...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === fam);
   (pill ? [...row.querySelectorAll("button")].find((b) => b.textContent.trim() === pill) : row.querySelector(".fhit")).click();
   await until(() => document.querySelector("#picker").hidden);
-  await wait(900);
+  await wait();
 }
-async function payWith(p) { document.querySelector('#bar [data-seg="pay"] [data-v="' + p + '"]').click(); await wait(900); }
-async function choose(name, v) { document.querySelector('#how [data-seg="set-' + name + '"] [data-v="' + v + '"]').click(); await wait(900); }
+async function payWith(p) { document.querySelector('#bar [data-seg="pay"] [data-v="' + p + '"]').click(); await wait(); }
+async function choose(name, v) { document.querySelector('#how [data-seg="set-' + name + '"] [data-v="' + v + '"]').click(); await wait(); }
 const row = (name) => document.querySelector('#how [data-k="h-f-' + name + '"]');
 const waits = (name) => row(name)?.querySelector(".waits")?.textContent ?? null;
 const note = (name) => [...document.querySelectorAll('#how [data-k^="h-off-' + name + '-"]')].map((x) => x.textContent).join(" / ");
@@ -42,6 +42,7 @@ const since = (mark, name) => __quotes.slice(mark).flatMap((q) => q.items).filte
 // no price of one, and a picture does not show the GIF's frames: the GIF's
 // switch opens them.
 func TestBrowserWaitingSetting(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{openai: true}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -50,7 +51,7 @@ func TestBrowserWaitingSetting(t *testing.T) {
 	await payWith("openai");
 	const picture = { bg: !!row("background")?.querySelector(".tog"), frames: !!row("frame_count") };
 	document.querySelector('#how .swrow[data-k="sw-gif"]').click();
-	await wait(900);
+	await wait();
 	const mark = __quotes.length;
 	await wait(600);
 	return { model: model(), picture: picture.bg + " " + picture.frames, frames: !!row("frame_count"), background: !!row("background"), sent: own()?.settings?.background ?? "none",
@@ -70,6 +71,7 @@ func TestBrowserWaitingSetting(t *testing.T) {
 // each is there by its name, none a dot, none over the next, and the row keeps
 // its height as the thumb moves.
 func TestBrowserQualityNames(t *testing.T) {
+	functional(t)
 	ts := fakeSite(t, (&fakeRuns{openai: true}).mount)
 	for _, tc := range []struct {
 		w    int64
@@ -81,20 +83,20 @@ func TestBrowserQualityNames(t *testing.T) {
 			got := js[map[string]any](t, ctx, pageHelpers+`
 				const seen = (s) => [...document.querySelectorAll(s)].find((e) => e.offsetParent);
 				seen("#how .mhead, #dtools .chipbtn:not(.set)").click();
-				await wait(900);
+				await wait();
 				[...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "GPT Image").querySelector(".fhit").click();
-				await wait(800);
+				await wait();
 				const go = seen("#picker .det .choose");
 				if (go && !go.disabled) go.click();
 				await until(() => document.querySelector("#picker").hidden);
-				await wait(900);
+				await wait();
 				seen("#dtools .chipbtn.set")?.click();
-				await wait(900);
+				await wait();
 				const row = () => document.querySelector('[data-k="h-f-quality"] .ticks');
 				const bad = [], heights = new Set();
 				for (let i = 0; i < 5; i++) {
 				  row().children[i].click();
-				  await wait(500);
+				  await wait();
 				  const bs = [...row().children], at = bs.map((b) => b.firstElementChild.getBoundingClientRect());
 				  heights.add(row().getBoundingClientRect().height);
 				  bs.forEach((b, k) => {
@@ -116,6 +118,7 @@ func TestBrowserQualityNames(t *testing.T) {
 // slider, the line under it says why, the slider passes over them, and none
 // of them is quoted.
 func TestBrowserWaitingValues(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -123,12 +126,12 @@ func TestBrowserWaitingValues(t *testing.T) {
 	await toKind("video");
 	await pick("LTX", "2.5 Fast");
 	[...row("resolution").querySelectorAll(".ticks button")].find((b) => b.querySelector("span").textContent === "4K").click();
-	await wait(900);
+	await wait();
 	const mark = __quotes.length;
 	const r = row("duration").querySelector("input[type=range]");
 	const ends = [...row("duration").querySelectorAll(".rends span")].map((x) => x.textContent).join(" ");
 	r.value = r.max; r.dispatchEvent(new Event("input", { bubbles: true })); r.dispatchEvent(new Event("change", { bubbles: true }));
-	await wait(900);
+	await wait();
 	const now = row("duration").querySelector("input[type=range]");
 	return { model: model(), ends, note: note("duration"), at: row("duration").querySelector(".rline b").textContent,
 	  sent: own()?.settings?.resolution + " " + own()?.settings?.duration, over: since(mark, "duration").filter((x) => +x > 10).join(",") };`)
@@ -146,6 +149,7 @@ func TestBrowserWaitingValues(t *testing.T) {
 // Gemini Omni 1.2: they stay on the slider, not to be had, and the line
 // under it says the photo is why.
 func TestBrowserWaitingLengths(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -154,20 +158,20 @@ func TestBrowserWaitingLengths(t *testing.T) {
 	const fetch0 = window.fetch;
 	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) __quotes.push(JSON.parse(o.body)); return fetch0(u, o); };
 	document.querySelector("#kind > button[data-v=video]").click();
-	await wait(700);
+	await wait();
 	document.querySelector("#how .mhead").click();
-	await wait(800);
+	await wait();
 	[...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === "Gemini Omni").querySelector(".fhit").click();
 	await until(() => document.querySelector("#picker").hidden);
-	await wait(900);
+	await wait();
 	(await until(() => document.querySelector('#bar [data-seg="pay"] [data-v="openrouter"]')))?.click();
-	await wait(700);
+	await wait();
 	const before = [...document.querySelectorAll('#how [data-k="h-f-duration"] .rends span')].map((x) => x.textContent).join(" ");
 	await dropOn("start", [await png(64, 36)]);
-	await wait(900);
+	await wait();
 	const d = document.querySelector('#how [data-k="h-f-duration"]'), r = d.querySelector("input[type=range]");
 	r.value = r.max; r.dispatchEvent(new Event("input", { bubbles: true })); r.dispatchEvent(new Event("change", { bubbles: true }));
-	await wait(900);
+	await wait();
 	return { model: model(), before, after: [...document.querySelectorAll('#how [data-k="h-f-duration"] .rends span')].map((x) => x.textContent).join(" "),
 	  note: [...document.querySelectorAll('#how [data-k^="h-off-duration-"]')].map((x) => x.textContent).join(" / "),
 	  at: document.querySelector('#how [data-k="h-f-duration"] .rline b').textContent, sent: String(own()?.settings?.duration) };`)
@@ -185,6 +189,7 @@ func TestBrowserWaitingLengths(t *testing.T) {
 // Ideogram 4.6's precise edit keeps the photo's shape and background, and
 // HappyWan's fast mode is fal.ai's only.
 func TestBrowserWaitingByHand(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -194,7 +199,7 @@ func TestBrowserWaitingByHand(t *testing.T) {
 	const dt = new DataTransfer();
 	dt.items.add(new File([await new Promise((r) => cv.toBlob(r, "image/png"))], "p.png", { type: "image/png" }));
 	document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
-	await wait(1200);
+	await wait();
 	await choose("edit_precision", "high");
 	const ideogram = [model(), waits("aspect_ratio"), waits("background")].join(" | ");
 	await toKind("video");
@@ -216,6 +221,7 @@ func TestBrowserWaitingByHand(t *testing.T) {
 // only with a space, so it stays in sight saying so, and a space brings its
 // slider.
 func TestBrowserWaitingVoice(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -226,7 +232,7 @@ func TestBrowserWaitingVoice(t *testing.T) {
 	const before = waits("audio_reverb"), sent = own()?.settings?.audio_reverb ?? "none";
 	const sel = row("audio_space").querySelector("select");
 	sel.value = "hall"; sel.dispatchEvent(new Event("change", { bubbles: true }));
-	await wait(900);
+	await wait();
 	return { model: model(), before, sent: String(sent), after: !!row("audio_reverb")?.querySelector("input[type=range]"), now: String(own()?.settings?.audio_reverb) };`)
 	want := map[string]any{"model": "Eleven v4", "before": "Reverb only when Space is set", "sent": "none", "after": true, "now": "1"}
 	for k, v := range want {
@@ -241,6 +247,7 @@ func TestBrowserWaitingVoice(t *testing.T) {
 // (owner, 10 December 2026): "Transparent background", off at first with the
 // model's own background sent, on sends transparent.
 func TestBrowserClearBackgroundIsASwitch(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{openai: true}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -251,7 +258,7 @@ func TestBrowserClearBackgroundIsASwitch(t *testing.T) {
 	const out = { label: row("background")?.querySelector(".lt")?.textContent, segs: !!row("background")?.querySelector("[data-seg]"),
 	  on0: tog()?.getAttribute("aria-checked"), sent0: own()?.settings?.background ?? "none" };
 	tog().click();
-	await wait(1200);
+	await wait();
 	out.on1 = tog()?.getAttribute("aria-checked"); out.sent1 = own()?.settings?.background ?? "none";
 	return out;`)
 	want := map[string]any{"label": "Transparent background", "segs": false, "on0": "false", "sent0": "auto",

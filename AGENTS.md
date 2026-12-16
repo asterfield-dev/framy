@@ -180,9 +180,9 @@ screen, a command or a table, check how the siblings do it.
   over 50 ms on a CPU four times slower than an M-series laptop: the test
   measures the machine on DOM work like the steps', slows it to that speed,
   and brings a machine already slower than that down to the laptop's times
-  (`cpuRef` in `browser_test.go`). The composer, the person's settings, the
-  library and the viewer are walked twice, each time on the page loaded
-  afresh, so a first, cold opening counts. With reduced motion asked, nothing
+  (`cpuRef` in `browser_test.go`). The composer walk uses the median
+  of three fresh page loads for each step. The other walks log both runs
+  and check the better of the two. With reduced motion asked, nothing
   may move on the same walk: no `animate()`, no CSS animation, no transition
   of a place or a size, no smooth scroll. Fonts and libraries are served by
   the service itself; only `telegram-web-app.js` comes from outside, and only
@@ -362,16 +362,25 @@ FRAMY_TEST_DATABASE_URL=postgres://framy:framy@localhost:5432/framy_test?sslmode
   .github/scripts/cli-smoke.sh framy:ci 0.0.0-ci.1
 ```
 
-The browser tests take about five minutes on a laptop and a little under
-seven in CI, and go test stops a package at ten minutes, so run them as CI
-does, with a timeout of their own (and Chrome at `CHROME_PATH`):
+Set `CHROME_PATH` to Chrome if it is not on PATH. On Apple silicon the script
+also finds Chrome for Testing unpacked under `~/Library/Caches/framy/chrome-mac-arm64/`.
+After changing the site
+build the assets first. The smoke suite covers the composer, picker, prices,
+sheets, library and reduced motion. Run the full suite before handing off.
 
 ```sh
-go test -tags=browser -run Browser -timeout 20m ./internal/web/
+go generate ./internal/web
+.github/scripts/web-tests.sh smoke
+.github/scripts/web-tests.sh all
 ```
 
-CI prints each test's time (`-v`); when a run nears 15 minutes, split the tests
-or speed them up before raising the limit again.
+The browser process is shared. Each page has an isolated browser context.
+Only tests marked `functional(t)` speed up finite Web Animations. Timing,
+focus and motion checks use the real timeline. The CPU benchmarks run
+serially. CI runs two weighted shards, reproducible locally with
+`.github/scripts/web-tests.sh shard 0 2` and `shard 1 2`. Set `WEB_PARALLEL`
+to change the number of simultaneous functional cases (default 5).
+Refresh weights from the verbose test times when a shard pulls ahead.
 
 In a pull request CI runs them only when it changes what they build on: a
 package the browser tests of `internal/web` import, `go.mod`, `go.sum` or

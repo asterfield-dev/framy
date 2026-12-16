@@ -26,6 +26,7 @@ const toastText = () => document.querySelector(".toast")?.textContent || "";
 // first forty are read: the composer takes seventy, as it does from one drop,
 // and says why the rest stayed out.
 func TestBrowserTwoDropsKeepTheLimit(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	got := js[map[string]any](t, ctx, pageHelpers+slotHelpers+filesHelpers+`
@@ -33,7 +34,7 @@ func TestBrowserTwoDropsKeepTheLimit(t *testing.T) {
 	const a = await forty(0), b = await forty(1);
 	drop(a); drop(b);
 	await until(() => thumbs() > 40 && toastText(), 8000);
-	await wait(500);
+	await wait();
 	return { thumbs: thumbs(), toast: toastText() };`)
 	if got["thumbs"].(float64) != 70 || got["toast"] != "No more than 70 files" {
 		t.Errorf("two drops of forty: %v, want 70 files and the toast", got)
@@ -47,6 +48,7 @@ func TestBrowserTwoDropsKeepTheLimit(t *testing.T) {
 // a GIF, which the server does not take, goes as a PNG of its first frame
 // whatever its size.
 func TestBrowserUploadKeepsTransparency(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, func(srv *Server) {
 		runs.mount(srv)
@@ -65,7 +67,7 @@ func TestBrowserUploadKeepsTransparency(t *testing.T) {
 	// A transparent GIF of one pixel.
 	const gif = new File([Uint8Array.from(atob("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"), (c) => c.charCodeAt(0))], "dot.gif", { type: "image/gif" });
 	drop([webp, gif]);
-	await wait(1200);
+	await wait();
 	await press("done", (s) => s.done);
 	const out = [];
 	for (const u of ups) {
@@ -94,6 +96,7 @@ func TestBrowserUploadKeepsTransparency(t *testing.T) {
 // in the picker's search, it took the place of the text. A drop elsewhere is
 // still turned away, so the browser does not open the file instead of framy.
 func TestBrowserFilesOnlyWhereSeen(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	const steps = `
 	const paste = (on, files) => {
@@ -108,7 +111,7 @@ func TestBrowserFilesOnlyWhereSeen(t *testing.T) {
 	  dt.items.add(await png(64, 48));
 	  const e = new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt });
 	  on.dispatchEvent(e);
-	  await wait(900);
+	  await wait();
 	  return e.defaultPrevented;
 	};`
 	t.Run("composer", func(t *testing.T) {
@@ -118,12 +121,12 @@ func TestBrowserFilesOnlyWhereSeen(t *testing.T) {
 		await openPicker();
 		out.pickerDrop = await dropped(document.querySelector("#pkrows"));
 		out.searchPaste = paste(document.querySelector("#pksearch"), [await png(64, 48)]);
-		await wait(600);
+		await wait();
 		out.underPicker = thumbs();
 		document.querySelector("#picker [data-close]").click();
-		await wait(700);
+		await wait();
 		out.pagePaste = paste(document.body, [await png(64, 48)]);
-		await wait(900);
+		await wait();
 		out.composer = thumbs();
 		return out;`)
 		if got["pickerDrop"] != true || got["searchPaste"] != false || got["underPicker"].(float64) != 0 {
@@ -150,6 +153,7 @@ func TestBrowserFilesOnlyWhereSeen(t *testing.T) {
 // photos, 10 clips and 10 sounds): the 71st is refused in words, and the tiles
 // scroll in a place of their own, so the model and the price stay in reach.
 func TestBrowserManyFiles(t *testing.T) {
+	functional(t)
 	ts := fakeSite(t, newFakeLibrary().mount)
 	for _, w := range []int64{1440, 390} {
 		ctx := browser(t, ts.URL, w, 900, w < 960)
@@ -159,7 +163,7 @@ func TestBrowserManyFiles(t *testing.T) {
 	for (let i = 0; i < 71; i++) dt.items.add(new File([png], "p" + i + ".png", { type: "image/png" }));
 	const inp = document.querySelector("#file"); inp.files = dt.files; inp.dispatchEvent(new Event("change", { bubbles: true }));
 	await until(() => document.querySelectorAll("#files .thumb").length >= 70, 8000);
-	await wait(500);
+	await wait();
 	const tall = [...document.querySelectorAll("#files .gt, #files .ftiles")].map((e) => e.clientHeight).filter(Boolean);
 	return { n: document.querySelectorAll("#files .thumb").length, toast: document.querySelector(".toast")?.textContent || "", tall: Math.max(...tall), files: document.querySelector("#files").offsetHeight,
 	  wide: document.documentElement.scrollWidth - innerWidth };`)

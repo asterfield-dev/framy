@@ -10,7 +10,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"image/png"
+	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/chromedp/cdproto/accessibility"
@@ -28,11 +30,11 @@ type opened struct {
 	media map[string]string // emulated media features, such as forced-colors
 }
 
-// browserAs opens the page in a fresh headless Chrome of the given size, as
+// browserAs opens the page in an isolated Chrome context of the given size, as
 // browser does, in the language and with the media features of o.
 func browserAs(t *testing.T, url string, w, h int64, o opened) context.Context {
 	t.Helper()
-	ctx := chrome(t, w, h)
+	ctx := chrome(t)
 	keepOnFailure(t, ctx)
 	vp := []chromedp.EmulateViewportOption{}
 	if o.phone {
@@ -79,19 +81,20 @@ func inLang(t *testing.T, ctx context.Context, lang string) {
 // range runs from the right: the step in bold stands over the thumb, and the
 // track is filled from the side of the least.
 func TestBrowserStepsRTL(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	for _, lang := range []string{"en", "ar"} {
 		ctx := browserAs(t, ts.URL, 1440, 900, opened{lang: lang})
 		got := js[map[string]any](t, ctx, pageHelpers+`
 		document.querySelector("#how .mhead").click();
-		await wait(700);
+		await wait();
 		const q = document.querySelector("#pksearch");
 		q.value = "FLUX";
 		q.dispatchEvent(new Event("input", { bubbles: true }));
-		await wait(800);
+		await wait();
 		const row = [...document.querySelectorAll("#pkrows .frow")].find((r) => /FLUX/.test(r.textContent) && [...r.querySelectorAll(".pill")].some((b) => b.textContent.trim() === "3"));
 		[...row.querySelectorAll(".pill")].find((b) => b.textContent.trim() === "3").click();
-		await wait(900);
+		await wait();
 		const s = [...document.querySelectorAll("#how .steps")].find(vis);
 		if (!s) return { none: true };
 		const r = s.querySelector("input[type=range]");
@@ -129,6 +132,7 @@ func TestBrowserStepsRTL(t *testing.T) {
 // ("2.6 Flash", "من $0.282"); and in the settings the mark of a dead key is at
 // the start of its row and a switch that is on has its knob at the end.
 func TestBrowserArabicSides(t *testing.T) {
+	t.Parallel()
 	ts := fakeAPI(t)
 	for _, c := range []struct {
 		lang string
@@ -142,7 +146,7 @@ func TestBrowserArabicSides(t *testing.T) {
 		const pk = document.querySelector("#picker");
 		await sleep(30);
 		const from = pk.getAnimations().map((a) => a.effect.getKeyframes()[0].transform).find((x) => x && x !== "none") || "";
-		await wait(900);
+		await wait();
 		const r = pk.getBoundingClientRect(), h3 = pk.querySelector("h3").getBoundingClientRect(), done = pk.querySelector("header .x").getBoundingClientRect();
 		// Where a letter of a text stands on the screen.
 		const at = (node, i) => { const g = document.createRange(); g.setStart(node, i); g.setEnd(node, i + 1); return g.getBoundingClientRect().left; };
@@ -200,7 +204,7 @@ func TestBrowserArabicSides(t *testing.T) {
 		s := js[map[string]any](t, ctx, pageHelpers+`
 		document.querySelector("#meBtn").click();
 		for (let i = 0; i < 40 && !document.querySelector("#prefsBody .srow.bad"); i++) await wait(100);
-		await wait(600);
+		await wait();
 		const bad = document.querySelector("#prefsBody .srow.bad > .sinfo"), tog = document.querySelector("#prefsBody .tog[aria-checked=true] .knob");
 		const k = tog && getComputedStyle(tog, "::after");
 		return { stripe: bad ? getComputedStyle(bad).boxShadow : "", knob: k ? new DOMMatrix(k.transform).e : 0 };`)
@@ -230,10 +234,11 @@ return { text: cap.textContent, cut: cap.scrollWidth > cap.clientWidth + 1, insi
 // who pays for a run, said to a visitor in a long language, and beside it
 // Connect for a person with no key, the price apart from the button.
 func TestBrowserPriceLine(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	for _, lang := range []string{"de", "uk", "en"} {
 		ctx := browserAs(t, ts.URL, 320, 568, opened{lang: lang, phone: true})
-		got := js[map[string]any](t, ctx, pageHelpers+`await wait(400);`+barWhole)
+		got := js[map[string]any](t, ctx, pageHelpers+`await wait();`+barWhole)
 		if got["text"] == "" || got["cut"] != false || got["inside"] != true || got["apart"] != true || got["page"].(float64) > 0 {
 			t.Errorf("%s, signed out: %v", lang, got)
 		}
@@ -247,7 +252,7 @@ func TestBrowserPriceLine(t *testing.T) {
 	const p = document.querySelector("#prompt");
 	p.value = "a fox in the snow"; p.dispatchEvent(new Event("input"));
 	await until(() => /Connect/.test(document.querySelector("#go").textContent));
-	await wait(400);
+	await wait();
 	return (() => {`+barWhole+`})();`)
 	if got["cut"] != false || got["inside"] != true || got["apart"] != true {
 		t.Errorf("no key: %v", got)
@@ -260,6 +265,7 @@ func TestBrowserPriceLine(t *testing.T) {
 // video are cells as high as a line of the form, on one row, to the edges
 // of the words' block.
 func TestBrowserAddTile(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	for _, lang := range []string{"de", "ru", "en"} {
 		ctx := browserAs(t, ts.URL, 360, 780, opened{lang: lang, phone: true})
@@ -273,7 +279,7 @@ func TestBrowserAddTile(t *testing.T) {
 		};
 		const image = tile();
 		document.querySelectorAll("#kind > button")[1].click();
-		await wait(700);
+		await wait();
 		const slots = [...document.querySelectorAll("#files .slotadd")].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height), b.scrollWidth <= b.clientWidth]; });
 		const edge = document.querySelector("#pwrap").getBoundingClientRect(), ends = [...document.querySelectorAll("#files .fgroup.empty")].map((b) => b.getBoundingClientRect());
 		return { image, slots, whole: Math.abs(Math.min(...ends.map((r) => r.left)) - edge.left) <= 1 && Math.abs(Math.max(...ends.map((r) => r.right)) - edge.right) <= 1 };`)
@@ -303,6 +309,7 @@ func TestBrowserAddTile(t *testing.T) {
 // Give to your agent stands beside the account where there is room, and where
 // there is none it leaves the header and is in the settings.
 func TestBrowserSignInButton(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	for _, c := range []struct {
 		lang string
@@ -377,12 +384,13 @@ func axNames(t *testing.T, ctx context.Context, role string) []string {
 // the first paint has the bar, the dock, the prompt, Create and the frame
 // where the app puts them, so nothing jumps when the app takes over.
 func TestBrowserSkeletonPhone(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	for _, w := range [][2]int64{{390, 844}, {375, 667}, {320, 568}, {844, 390}} {
 		ctx := browserAs(t, ts.URL, w[0], w[1], opened{phone: true})
 		got := js[map[string]any](t, ctx, pageHelpers+`
-		await wait(800);
+		await wait();
 		const r = (q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.top, b.height, b.left, b.width]; };
 		const app = { top: r(".top"), dock: r("#composer"), prompt: r("#pwrap"), go: r("#go"), frame: r("#stage .ghost") };
 		document.querySelector("#app").hidden = true; document.querySelector("#skel").hidden = false;
@@ -397,6 +405,7 @@ func TestBrowserSkeletonPhone(t *testing.T) {
 }
 
 func TestBrowserTabNames(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	for _, w := range []int64{390, 1440} {
@@ -412,10 +421,10 @@ func TestBrowserTabNames(t *testing.T) {
 		got := js[map[string]any](t, ctx, pageHelpers+`
 		const create = [...document.querySelectorAll("#create h1")].map((e) => e.textContent).join(","), first = document.title;
 		document.querySelector('.tabs a[data-v="library"]').click();
-		await wait(600);
+		await wait();
 		const lib = document.title;
 		document.querySelector('.tabs a[data-v="create"]').click();
-		await wait(600);
+		await wait();
 		return { create, first, lib, back: document.title };`)
 		if got["create"] != "Create" || got["first"] != "framy" || got["lib"] != "Library · framy" || got["back"] != "framy" {
 			t.Errorf("at %d px the views are named %v", w, got)
@@ -439,11 +448,12 @@ const words = (el) => [...el.querySelectorAll("*")].filter((e) => [...e.childNod
 // selection's text colour, a control has a frame, a maker's mark and an icon
 // have the colour of the words, and a slider keeps its thumb and its fill.
 func TestBrowserForcedColors(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browserAs(t, ts.URL, 1440, 900, opened{media: map[string]string{"forced-colors": "active"}})
 	got := js[map[string]any](t, ctx, pageHelpers+forcedHelpers+`
-	await wait(500);
+	await wait();
 	const hi = sys("Highlight"), hiText = sys("HighlightText"), canvas = sys("Canvas"), text = [sys("CanvasText"), sys("ButtonText")];
 	const bad = [];
 	if (!matchMedia("(forced-colors: active)").matches) bad.push("no forced colours");
@@ -472,22 +482,22 @@ func TestBrowserForcedColors(t *testing.T) {
 	}
 	// FLUX 3 has a slider of resolutions.
 	document.querySelector("#how .mhead").click();
-	await wait(700);
+	await wait();
 	const q = document.querySelector("#pksearch");
 	q.value = "FLUX";
 	q.dispatchEvent(new Event("input", { bubbles: true }));
-	await wait(800);
+	await wait();
 	const cur = document.querySelector('#pkrows .frow[aria-current="true"] > .fhit');
 	const row = [...document.querySelectorAll("#pkrows .frow")].find((r) => /FLUX/.test(r.textContent) && [...r.querySelectorAll(".pill")].some((b) => b.textContent.trim() === "3"));
 	[...row.querySelectorAll(".pill")].find((b) => b.textContent.trim() === "3").click();
-	await wait(900);
+	await wait();
 	const s = [...document.querySelectorAll("#how .steps")].find(vis);
 	if (!s) return { bad: [...bad, "FLUX 3 shows no slider"] };
 	const r = s.querySelector("input[type=range]");
 	r.value = 1;
 	r.dispatchEvent(new Event("input", { bubbles: true }));
 	s.scrollIntoView({ block: "center" });
-	await wait(300);
+	await wait();
 	if (cs(s.querySelector(".ticks button.on")).color !== hi) bad.push("the step chosen: " + cs(s.querySelector(".ticks button.on")).color);
 	// Where the thumb, the filled track and the rest of it are drawn, to look at on the screen.
 	const rr = r.getBoundingClientRect(), y = Math.round(rr.top + rr.height / 2);
@@ -556,21 +566,22 @@ const inView = (el) => { const b = spot(el), c = document.querySelector("#compos
 // upright keeps the dock; with a mouse a page zoomed in takes the page
 // whichever way the screen stands.
 func TestBrowserLowWindow(t *testing.T) {
+	t.Parallel()
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 
 	ctx := browserAs(t, ts.URL, 844, 390, opened{phone: true})
 	got := js[map[string]any](t, ctx, pageHelpers+runHelpers+lowHelpers+`
-	await wait(400);
+	await wait();
 	const bad = [];
 	if (!flow() || fixed()) bad.push("the composer is a dock");
 	if (!inView(document.querySelector("#composer")) || !inView(document.querySelector("#go"))) bad.push("the composer is cut: " + JSON.stringify(spot(document.querySelector("#composer"))));
 	const s = await press("fail:money", (s) => s.failed);
-	await wait(900);
+	await wait();
 	if (s.label !== "The key is out of credits") bad.push("the run: " + s.label);
 	for (const q of ["#stage [data-k=pv]", "#stage .c b", "#stage .jacts"]) if (!inView(document.querySelector(q))) bad.push(q + " out of sight: " + JSON.stringify(spot(document.querySelector(q))));
 	[...document.querySelectorAll("#stage .jacts button")].find((b) => b.textContent.trim() === "Edit the prompt").click();
-	await wait(900);
+	await wait();
 	if (document.activeElement !== document.querySelector("#prompt") || !inView(document.querySelector("#prompt"))) bad.push("Edit the prompt leaves the prompt out of sight");
 	return { bad, page: document.documentElement.scrollWidth - innerWidth };`)
 	if bad := got["bad"].([]any); len(bad) > 0 || got["page"].(float64) > 0 {
@@ -585,10 +596,10 @@ func TestBrowserLowWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	got = js[map[string]any](t, ctx, pageHelpers+lowHelpers+`
-	await wait(400);
+	await wait();
 	const typing = flow();
 	document.querySelector("#prompt").blur();
-	await wait(700);
+	await wait();
 	return { typing, after: flow(), fixed: fixed() };`)
 	if got["typing"] != true || got["after"] != false || got["fixed"] != true {
 		t.Errorf("turned upright while typing: %v", got)
@@ -598,12 +609,12 @@ func TestBrowserLowWindow(t *testing.T) {
 	// button of the run can be scrolled to.
 	ctx = browserAs(t, ts.URL, 320, 256, opened{})
 	got = js[map[string]any](t, ctx, pageHelpers+runHelpers+lowHelpers+`
-	await wait(400);
+	await wait();
 	const bad = [];
 	if (!flow() || fixed()) bad.push("the composer is a dock");
 	if (spot(document.querySelector("#composer")).abs < 0) bad.push("the composer starts over the page");
 	const s = await press("fail:money", (s) => s.failed);
-	await wait(900);
+	await wait();
 	if (!inView(document.querySelector("#stage .c b"))) bad.push("the reason is out of sight");
 	const end = document.documentElement.scrollHeight;
 	for (const b of document.querySelectorAll("#stage .jacts button")) if (spot(b).abs + b.offsetHeight > end) bad.push(b.textContent.trim() + " cannot be reached");
@@ -635,6 +646,7 @@ func TestBrowserLowWindow(t *testing.T) {
 // declared only under prefers-reduced-motion: no-preference, so a person who
 // asked for less motion sees nothing slide, the switches' knobs included.
 func TestBrowserReducedMotion(t *testing.T) {
+	t.Parallel()
 	ts := fakeAPI(t)
 	ctx := browserAs(t, ts.URL, 390, 844, opened{phone: true, media: map[string]string{"prefers-reduced-motion": "reduce"}})
 	got := js[[]string](t, ctx, `
@@ -659,6 +671,7 @@ func TestBrowserReducedMotion(t *testing.T) {
 // screen reader read them after Create as a line of the form, and that the
 // layer still shows them during a drag.
 func TestBrowserDropHidden(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	ctx := browserAs(t, ts.URL, 1440, 900, opened{})
 	for _, role := range []string{"StaticText", "generic", "paragraph"} {
@@ -708,12 +721,13 @@ function lowContrast() {
 // the variants, the labels of the settings and the ratio in the empty frame
 // read on a phone in the sun too.
 func TestBrowserContrast(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	check := func(name string, ctx context.Context, body string) {
 		t.Helper()
 		got := js[[]string](t, ctx, pageHelpers+contrastHelpers+body+`
-		await wait(700);
+		await wait();
 		return lowContrast();`)
 		if len(got) > 0 {
 			t.Errorf("%s: too little contrast:\n%s", name, strings.Join(got, "\n"))
@@ -725,7 +739,7 @@ func TestBrowserContrast(t *testing.T) {
 	check("picker", ctx, dropHelpers+`
 	await dropPhotos(3);
 	document.querySelector("#how .mhead").click();
-	await wait(900);
+	await wait();
 	if (!document.querySelector("#pkrows .frow.dim")) throw new Error("no dimmed model in the picker");`)
 	noErrors(t, ctx)
 
@@ -749,7 +763,7 @@ async function dropPhotos(n, on = "#composer") {
   const dt = new DataTransfer();
   for (let i = 0; i < n; i++) dt.items.add(await photo(i * 40));
   document.querySelector(on).dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
-  await wait(1000);
+  await wait();
 }
 `
 
@@ -758,6 +772,7 @@ async function dropPhotos(n, on = "#composer") {
 // cut by the edge of the screen or by the row's scroll, beside the tiles
 // while it fits and under them otherwise, and the tiles alone scroll.
 func TestBrowserFilesHint(t *testing.T) {
+	functional(t)
 	for _, c := range []struct {
 		lang string
 		w    int64
@@ -794,6 +809,7 @@ func TestBrowserFilesHint(t *testing.T) {
 // settings, the prompt, the files, Create) and the ring of every control is
 // whole, the tiles in their scrolling row included.
 func TestBrowserDockFocus(t *testing.T) {
+	t.Parallel()
 	ts := fakeAPI(t)
 	ctx := browserAs(t, ts.URL, 390, 844, opened{phone: true})
 	js[bool](t, ctx, pageHelpers+dropHelpers+`await dropPhotos(3); document.activeElement?.blur(); return true;`)
@@ -885,6 +901,7 @@ function touch() {
 // the settings sheet, a result, a failed run, a strip of frames and their
 // results, the library with a search, the viewer and the settings.
 func TestBrowserTouchTargets(t *testing.T) {
+	functional(t)
 	report := func(name string, got map[string]any) {
 		t.Helper()
 		if s := got["small"].([]any); len(s) > 0 {
@@ -899,30 +916,36 @@ func TestBrowserTouchTargets(t *testing.T) {
 		w    int64
 	}{{"en", 390}, {"de", 360}} {
 		runs := &fakeRuns{lang: c.lang}
-		ts := fakeSite(t, runs.mount)
+		var uploads atomic.Int64
+		ts := fakeSite(t, func(srv *Server) {
+			runs.mount(srv)
+			srv.HandleFunc("POST /api/uploads", func(w http.ResponseWriter, r *http.Request) {
+				writeTestJSON(w, http.StatusCreated, map[string]any{"id": uploads.Add(1), "content_type": r.Header.Get("Content-Type"), "bytes": 100, "width": 64, "height": 36})
+			})
+		})
 		ctx := browserAs(t, ts.URL, c.w, 844, opened{lang: c.lang, phone: true})
 		inLang(t, ctx, c.lang)
 		at := func(name, body string) {
 			t.Helper()
 			report(fmt.Sprintf("%s at %d, %s", c.lang, c.w, name), js[map[string]any](t, ctx, pageHelpers+runHelpers+dropHelpers+touchHelpers+body+`
-			await wait(700);
+			await wait();
 			return touch();`))
 		}
 		at("composer", `await dropPhotos(2);`)
 		at("picker", `document.querySelector("#dtools .chipbtn:not(.set)").click();`)
-		at("settings sheet", `document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); await wait(600); document.querySelector("#dtools .chipbtn.set").click();`)
-		at("result", `document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); await wait(600);
-		await press("done", (s) => s.done); await wait(900); document.querySelector("#prompt").value = "";`)
-		at("failed", `await press("fail:money", (s) => s.failed); document.querySelector("#prompt").value = "";`)
+		at("settings sheet", `document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); await wait(); document.querySelector("#dtools .chipbtn.set").click();`)
+		at("result", `document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); await wait();
+		await press("done", (s) => s.done); await wait(); document.querySelector("#prompt").value = "";`)
+		at("failed", `await press("fail:money", (s) => s.failed && !!s.label); document.querySelector("#prompt").value = "";`)
 		noErrors(t, ctx)
 
 		// Frames in a strip, then their results.
 		ctx = browserAs(t, ts.URL, c.w, 844, opened{lang: c.lang, phone: true})
-		at("board", `for (let i = 0; i < 2; i++) { document.querySelector("#stage .addf").click(); await wait(700); }
+		at("board", `for (let i = 0; i < 2; i++) { document.querySelector("#stage .addf").click(); await wait(); }
 		if (document.querySelectorAll("#stage .strip > .cell").length !== 3) throw new Error("no frames to press");`)
 		at("frames", `const s = await press("frames:done", () => document.querySelectorAll("#stage .jbox.cell.done img").length === 3);
 		if (s.timeout) throw new Error("no frames");
-		await wait(1500); document.querySelector("#prompt").value = "";`)
+		await wait(); document.querySelector("#prompt").value = "";`)
 		noErrors(t, ctx)
 	}
 
@@ -932,13 +955,13 @@ func TestBrowserTouchTargets(t *testing.T) {
 	report("library", js[map[string]any](t, ctx, pageHelpers+touchHelpers+`
 	for (let i = 0; i < 40 && !document.querySelector("#library .li"); i++) await wait(100);
 	const q = document.querySelector(".lsearch input"); q.value = "a"; q.dispatchEvent(new Event("input", { bubbles: true }));
-	await wait(800);
+	await wait();
 	return touch();`))
 	noErrors(t, ctx)
 	ctx = browserAs(t, ls.URL+"/r/60", 390, 844, opened{phone: true})
 	report("viewer", js[map[string]any](t, ctx, pageHelpers+touchHelpers+`
 	for (let i = 0; i < 40 && !document.querySelector("#viewer:not([hidden]) .vrun"); i++) await wait(100);
-	await wait(1200);
+	await wait();
 	return touch();`))
 	noErrors(t, ctx)
 
@@ -951,7 +974,7 @@ func TestBrowserTouchTargets(t *testing.T) {
 	ctx = browserAs(t, ps.URL, 390, 844, opened{phone: true})
 	report("settings", js[map[string]any](t, ctx, pageHelpers+touchHelpers+`
 	document.querySelector("#meBtn").click();
-	await wait(1200);
+	await wait();
 	return touch();`))
 	noErrors(t, ctx)
 }
@@ -963,13 +986,14 @@ func TestBrowserTouchTargets(t *testing.T) {
 // and in its name. The viewer's title is the kind's word while it fits whole
 // beside the arrows and Close, and its icon when not, never a cut word.
 func TestBrowserPhoneNames(t *testing.T) {
+	functional(t)
 	for _, lang := range []string{"en", "de"} {
 		runs := &fakeRuns{lang: lang}
 		ts := fakeSite(t, runs.mount)
 		ctx := browserAs(t, ts.URL, 360, 780, opened{lang: lang, phone: true})
 		inLang(t, ctx, lang)
 		got := js[map[string]any](t, ctx, pageHelpers+`
-		for (let i = 0; i < 3; i++) { document.querySelector("#stage .addf").click(); await wait(600); }
+		for (let i = 0; i < 3; i++) { document.querySelector("#stage .addf").click(); await wait(); }
 		const set = document.querySelector("#dtools .chipbtn.set"), cnt = set.querySelector(".cnt");
 		// Every model's name as the chip writes it (vname): the family's and the variant's where the family has several, its own where it begins with the variant's.
 		const cat = await (await fetch("/api/catalog")).json(), fams = {}, names = [];
@@ -1002,7 +1026,7 @@ func TestBrowserPhoneNames(t *testing.T) {
 		inLang(t, ctx, c.lang)
 		got := js[map[string]any](t, ctx, pageHelpers+`
 		for (let i = 0; i < 40 && !document.querySelector("#viewer:not([hidden]) .vrun"); i++) await wait(100);
-		await wait(800);
+		await wait();
 		const h = document.querySelector("#viewTitle"), w = h.querySelector(".t"), ic = h.querySelector(".ic");
 		const hr = h.getBoundingClientRect(), wr = w.getBoundingClientRect(), at = (r) => document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
 		const word = wr.top < hr.bottom, whole = wr.left >= hr.left - 0.5 && wr.right <= hr.right + 0.5;
@@ -1055,6 +1079,7 @@ function rowFaults() {
 // when not (under a result Download goes square instead, its arrow enough),
 // a square is never alone on a line, and no words are cut.
 func TestBrowserActionRows(t *testing.T) {
+	functional(t)
 	for _, c := range []struct {
 		lang string
 		w    int64
@@ -1067,7 +1092,7 @@ func TestBrowserActionRows(t *testing.T) {
 			bad := js[[]string](t, ctx, pageHelpers+runHelpers+rowHelpers+`
 			const s = await press(`+jsString(p)+`, () => document.querySelector("#stage .jbox.done, #stage .jbox.failed"));
 			if (s.timeout) return ["no end"];
-			await wait(900);
+			await wait();
 			return rowFaults();`)
 			if len(bad) > 0 {
 				t.Errorf("%s at %d, the stage after %s: %v", c.lang, c.w, p, bad)
@@ -1082,7 +1107,7 @@ func TestBrowserActionRows(t *testing.T) {
 			ctx := browserAs(t, ls.URL+"/r/"+id, c.w, 844, opened{lang: c.lang, phone: true})
 			bad := js[[]string](t, ctx, pageHelpers+rowHelpers+`
 			for (let i = 0; i < 40 && !document.querySelector("#viewer:not([hidden]) .vrun"); i++) await wait(100);
-			await wait(1000);
+			await wait();
 			return rowFaults();`)
 			if len(bad) > 0 {
 				t.Errorf("%s at %d, the viewer of %s: %v", c.lang, c.w, id, bad)

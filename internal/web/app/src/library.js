@@ -5,7 +5,7 @@
 // too: / is the composer, /library the library. The Mini App keeps its
 // address and walks back with Telegram's back button instead.
 import { $, $$, h, ic, isWide, isPhone, keepFocus, markOf, findMark } from "./dom.js";
-import { anim, morph, opt, placeSegs, leadSeg, motion, OUT, DUR, LOOP } from "./motion.js";
+import { anim, morph, opt, placeSegs, leadSeg, motion, EASE, OUT, DUR, LOOP } from "./motion.js";
 import { t, lang, fmtNum, fmtSecs, fmtRel, fmtDay, fmtWhen } from "./i18n.js";
 import { api, isFinal, outsOf } from "./api.js";
 import { C, vname, famLogo, lg, show, SHOWN, VOICES, label, ratioNum, ratioOfSize } from "./catalog.js";
@@ -102,10 +102,12 @@ const PAGE = 30;
 // busy is "page" while the first page loads, "more" while the next one does.
 const L = { kind: "all", q: "", failed: false, clearing: false, jobs: [], next: 0, busy: "", loaded: false, err: "", more: "", gen: 0, at: 0, any: false, dirty: false };
 const TILES = new Map();
-let Q = null;
+let Q = null, reading = null;
 
 export function mountLibrary() {
-  return h("main", { class: "library", id: "library", hidden: true, "aria-label": t("tab.library") });
+  return h("main", { class: "library", id: "library", hidden: true, "aria-label": t("tab.library") },
+    h("div", { class: "libhead" }, h("h1", {}, t("tab.library"))),
+    h("div", { class: "libitems" }));
 }
 
 // A run that ended with no result: it failed, was cancelled or ran out of time.
@@ -128,10 +130,12 @@ const stamp = (js) => { const now = Date.now(); for (const j of js) j._at = now;
 async function load(more = false) {
   if (!S.signed || (more && (L.busy || !L.next))) return;
   const gen = more ? L.gen : ++L.gen;
+  reading?.abort();
+  const request = reading = new AbortController();
   L.busy = more ? "more" : "page"; L.more = "";
   if (more) footer();
   try {
-    const r = await api("/api/jobs?" + params(more));
+    const r = await api("/api/jobs?" + params(more), { signal: request.signal });
     if (gen !== L.gen) return;
     const got = stamp(r?.jobs || []);
     L.busy = "";
@@ -140,12 +144,14 @@ async function load(more = false) {
       L.next = r?.next || 0; L.loaded = true; L.err = "";
       if (!more) L.at = Date.now();
       if (got.length) L.any = true;
-    });
+    }, !more);
   } catch (e) {
     if (gen !== L.gen) return;
     L.busy = "";
     if (e.status === 401) { refreshMe(); return; }
-    if (more) { L.more = e.code; footer(); } else swap(() => { L.err = e.code; L.loaded = true; });
+    if (more) { L.more = e.code; footer(); } else swap(() => { L.err = e.code; L.loaded = true; }, true);
+  } finally {
+    if (reading === request) reading = null;
   }
 }
 // Back in the library: the newest page is read again, so runs made in the bot
@@ -162,16 +168,24 @@ async function refresh() {
 }
 
 const LIBMORPH = { dur: DUR.m,
-  enter: (el, i, wait) => anim(el, [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: DUR.m, delay: wait + Math.min(i, 12) * 24, fill: "backwards" }),
+  enter: (el, i, wait) => anim(el, [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: DUR.m, delay: wait + Math.min(i, 6) * 14, fill: "backwards" }),
   leave: (g) => {
     // A loading word still waiting to show stays as it is while it goes, never showing on the way out.
     for (const w of g.querySelectorAll(".libmore > .w")) w.getAnimations().forEach((a) => a.pause());
     return anim(g, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.xs, easing: OUT, fill: "forwards" });
   } };
 // A change of the list: shown at once where the library is in view, else when it is next.
-function swap(fn) {
-  if (libOn() && !$("#library").hidden) morph($("#library"), () => { fn(); renderLibrary(); }, LIBMORPH);
-  else { fn(); L.dirty = true; }
+function swap(fn, page = false) {
+  const box = $("#library .libitems");
+  if (!libOn() || $("#library").hidden) { fn(); L.dirty = true; }
+  else if (page) {
+    // A different filter is a single list change. Flying each day and tile
+    // to its new slot makes unrelated covers pass through one another.
+    fn();
+    renderLibrary();
+    anim(box, [{ opacity: .58, transform: "translateY(5px)" }, { opacity: 1, transform: "none" }]);
+  } else if (box.inert) fn();
+  else morph(box, () => { fn(); renderLibrary(); }, LIBMORPH);
   if (viewerOpen()) nav();
   polling();
 }
@@ -186,6 +200,7 @@ function showLibrary() {
 export function libMe() {
   if (!S.signed) {
     L.gen++;
+    reading?.abort();
     Object.assign(L, { jobs: [], next: 0, busy: "", loaded: false, err: "", more: "", at: 0, any: false, failed: false });
     TILES.clear();
     if (viewerOpen()) { V.quiet = true; closeSheets(true); setPath("/library", "replace"); }
@@ -194,14 +209,39 @@ export function libMe() {
   polling();
 }
 
-// The kinds, the tiles and the end of the list are drawn anew; the one the
-// keyboard was on keeps the focus, and the search field is never drawn anew.
+// Keep the buttons and their moving indicator mounted across responses,
+// polling and pagination. The search field also keeps its selection.
+function drawHead() {
+  const head = $("#library .libhead");
+  const tools = S.signed && L.loaded && (L.any || L.kind !== "all" || !!L.q || L.failed);
+  if (!tools) {
+    if (head.childElementCount > 1) head.replaceChildren(head.firstChild);
+    return;
+  }
+  if (head.childElementCount === 1) head.append(kinds(), h("div", { class: "lfind" }, searchBox(), failedBtn()));
+  const group = $("[data-seg=lib]", head);
+  if (group.dataset.kind !== L.kind) {
+    group.dataset.kind = L.kind;
+    for (const button of $$(":scope > button", group)) {
+      const on = button.dataset.v === L.kind;
+      button.setAttribute("aria-checked", String(on));
+      button.tabIndex = on ? 0 : -1;
+    }
+    placeSegs(head);
+  }
+  $(".lfail", head).setAttribute("aria-pressed", String(L.failed));
+}
+
 function renderLibrary() { keepFocus(drawLibrary); }
 function drawLibrary() {
-  const root = $("#library");
-  if (!root) return;
+  const box = $("#library .libitems");
+  if (!box) return;
   L.dirty = false;
-  const list = shown(), focused = Q && document.activeElement === Q.input;
+  drawHead();
+  box.getAnimations().forEach((a) => a.cancel());
+  box.inert = false;
+  box.removeAttribute("aria-busy");
+  const list = shown();
   let body;
   // framy has not said yet who is here: no sign-in for someone who may be signed in.
   if (!S.signed) body = [S.unsure ? loading() : signedOut()];
@@ -210,15 +250,9 @@ function drawLibrary() {
   else if (!list.length) body = [empty()];
   else body = [...days(entries(list)).map(dayEl), foot(list)];
   pruneTiles();
-  const tools = S.signed && L.loaded && (L.any || L.kind !== "all" || !!L.q || L.failed);
-  // The runs that did not work can all go at once, from the list of just those.
-  const bulk = tools && L.failed && list.length ? h("div", { class: "lbulk", "data-k": "lbulk" }, clearBtn()) : null;
-  // replaceChildren, unlike h, would write a null as the text "null".
-  root.replaceChildren(h("div", { class: "libhead", "data-k": "lhead" }, h("h1", {}, t("tab.library")), tools ? kinds() : null,
-    tools ? h("div", { class: "lfind" }, searchBox(), failedBtn()) : null), ...[bulk, ...body].filter(Boolean));
-  placeSegs(root);
+  const bulk = S.signed && L.failed && list.length ? h("div", { class: "lbulk", "data-k": "lbulk" }, clearBtn()) : null;
+  box.replaceChildren(...[bulk, ...body].filter(Boolean));
   watchFoot();
-  if (focused) Q.input.focus({ preventScroll: true });
 }
 
 // A tile is kept so its picture never loads twice while its run stays in the list. One whose run is
@@ -230,15 +264,28 @@ function pruneTiles() {
   for (const k of TILES.keys()) if (!live.has(k)) TILES.delete(k);
 }
 function kinds() {
-  return h("div", { class: "seg", role: "radiogroup", "aria-label": t("lib.show"), "data-seg": "lib" },
+  return h("div", { class: "seg", role: "radiogroup", "aria-label": t("lib.show"), "data-seg": "lib", "data-ease": EASE },
     [["all", "grid", t("lib.all")], ["image", "image", t("lib.images")], ["video", "video", t("lib.videos")], ["speech", "speech", t("lib.voices")]].map(([k, i, label]) =>
-      opt({ key: "lib", v: k, on: L.kind === k, pick: () => setKind(k) }, h("span", { class: "row" }, ic(i), label))));
+      opt({ key: "lib", v: k, get on() { return L.kind === k; }, pick: () => setKind(k) }, h("span", { class: "row" }, ic(i), label))));
+}
+// Leave the previous page in place until the requested one is ready.
+// A slow or superseded request must never flash an empty grid.
+function filterLibrary() {
+  L.next = 0;
+  io.disconnect();
+  drawHead();
+  const box = $("#library .libitems");
+  if (!box.inert) {
+    box.inert = true;
+    box.setAttribute("aria-busy", "true");
+    anim(box, [{ opacity: 1 }, { opacity: .58 }], { duration: DUR.xs, fill: "forwards" });
+  }
+  load();
 }
 function setKind(k) {
   if (L.kind === k) return;
-  // What is read already shows at once; the server's page follows.
-  swap(() => { L.kind = k; L.next = 0; L.busy = "page"; });
-  load();
+  L.kind = k;
+  filterLibrary();
 }
 // Only the runs that did not work: to see what went wrong, to take them again, or to clear them.
 function failedBtn() {
@@ -246,8 +293,8 @@ function failedBtn() {
 }
 function setFailed(on) {
   if (L.failed === on || L.clearing) return;
-  swap(() => { L.failed = on; L.next = 0; L.busy = "page"; });
-  load();
+  L.failed = on;
+  filterLibrary();
 }
 // Delete all: every run of the list, after the pages not read yet are, so the
 // question says how many go. Each is deleted as one run is, one after another,
@@ -308,8 +355,8 @@ function find(v) {
   Q?.box.classList.toggle("has", !!v);
   const q = v.trim();
   if (q === L.q) return;
-  swap(() => { L.q = q; L.next = 0; L.busy = "page"; });
-  load();
+  L.q = q;
+  filterLibrary();
 }
 
 // Days: today and yesterday by name, the others by date, with the year when it is another.
@@ -546,7 +593,7 @@ function footer() {
   if (nx) old.replaceWith(nx); else old.remove();
   watchFoot();
 }
-const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) load(true); }, { rootMargin: "0px 0px 600px 0px" });
+const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting && e.target.isConnected)) load(true); }, { rootMargin: "0px 0px 600px 0px" });
 function watchFoot() {
   io.disconnect();
   const f = $("#library .libmore");
@@ -674,11 +721,12 @@ async function openRun(id, pushed) {
 function openView(j, push, pushed = push) {
   stopSamples();
   V.want = 0;
+  const origin = push && motion() ? TILES.get(j.id)?.querySelector(".cover img")?.getBoundingClientRect() : null;
   setRun(j); V.pushed = !S.mini && pushed;
   if (push) setPath("/r/" + V.id, "push", { lib: 1 });
   fill();
   // On the site its address is its entry in the history; the Mini App has none.
-  openSheet("#viewer", { own: !S.mini });
+  openSheet("#viewer", { own: !S.mini, origin });
   size();
   fresh();
   polling();
@@ -688,7 +736,7 @@ function showIn(j, d = 0) {
   setRun(j);
   setPath("/r/" + V.id, "replace", V.pushed ? { lib: 1 } : null);
   fill();
-  if (d) anim($("#viewBody").firstChild, [{ opacity: 0, transform: `translateX(${d * 32}px)` }, { opacity: 1, transform: "none" }], { duration: DUR.m });
+  if (d) anim($("#viewBody").firstChild, [{ opacity: 0, transform: `translateX(${d * (document.dir === "rtl" ? -18 : 18)}px)` }, { opacity: 1, transform: "none" }], { duration: DUR.m });
   fresh();
   polling();
 }

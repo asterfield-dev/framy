@@ -132,8 +132,13 @@ async function heifHeader(file) {
 // the first one took.
 let adding = Promise.resolve();
 export function addFiles(list, slot = "") {
-  const run = adding.then(() => addNow(list, slot));
-  adding = run.catch(() => {});
+  const box = document.getElementById("files");
+  box.setAttribute("aria-busy", "true");
+  const run = adding.then(() => addNow(list, slot)).finally(() => {
+    if (adding === tail) box.removeAttribute("aria-busy");
+  });
+  const tail = run.catch(() => {});
+  adding = tail;
   return run;
 }
 async function addNow(list, slot) {

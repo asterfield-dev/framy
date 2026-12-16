@@ -82,21 +82,20 @@ export function openPrefs(p) {
   }
   renderPrefs();
   const fresh = $("#prefs").hidden;
-  openSheet("#prefs");
-  // Keys may have changed in another tab or in the bot: the sheet redraws when the answer is in.
-  if (fresh) { refreshMe(); loadSessions(); }
-  if (fresh) $$("#prefsBody > .ptop, #prefsBody .pcol > *").slice(0, 12).forEach((el, i) => anim(el, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: DUR.m, delay: 90 + i * 20, fill: "backwards" }));
-  if (!p) return;
-  setTimeout(() => {
+  const keyControl = () => {
     const r = $(`#prefsBody [data-p="${p}"]`);
     if (!r) return;
     r.scrollIntoView({ block: "nearest" });
-    const f = $(`#prefsBody [data-k="pk-${p}"] input`) || r.querySelector("button.primary") || r.querySelector("button");
-    f?.focus({ preventScroll: true });
-  }, 120);
+    return $(`#prefsBody [data-k="pk-${p}"] input`) || r.querySelector("button.primary") || r.querySelector("button");
+  };
+  openSheet("#prefs", { focus: p && keyControl });
+  if (p && !fresh) keyControl()?.focus({ preventScroll: true });
+  // Keys may have changed in another tab or in the bot: the sheet redraws when the answer is in.
+  if (fresh) { refreshMe(); loadSessions(); }
+  if (fresh) $$("#prefsBody > .ptop, #prefsBody .pcol > *").slice(0, 12).forEach((el, i) => anim(el, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: DUR.s, delay: 20 + i * 9, fill: "backwards" }));
 }
 
-const MORPH = { dur: DUR.m, enter: (el, i) => anim(el, [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: DUR.s, delay: 80 + i * 30, fill: "backwards" }),
+const MORPH = { dur: DUR.m, enter: (el, i) => anim(el, [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: DUR.s, delay: Math.min(i * 12, 72), fill: "backwards" }),
   leave: (g) => anim(g, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.xs, fill: "forwards" }) };
 // A change of the sheet: rows glide to their new places, new ones rise.
 function update(fn) {

@@ -11,7 +11,10 @@ const waiting = new Map(); // key -> item
 const later = new Set(); // keys asked again once their wait is over
 const failed = new Map(); // key -> {n, at}: how often its price did not come, and when to ask again
 const listeners = new Set();
-let timer = 0, inflight = 0;
+// Clearing prices (currency, account or a changed estimate) also invalidates
+// answers already in flight, even if the new question has the same key.
+let timer = 0, generation = 0;
+const inflight = new Set();
 
 // The page keeps the latest answers, not every one: a session that walks the picker and the settings
 // for hours would otherwise grow without end. A Map keeps the order of its keys, so reading an
@@ -37,7 +40,11 @@ export const known = (it) => recall(cache, keyOf(it));
 // what may refuse the run on the key comes with its own answer.
 export const priced = (it) => known(it) || (it.pay === "key" ? known({ ...it, pay: "" }) : undefined);
 export const onPrices = (fn) => listeners.add(fn);
-export const clearPrices = () => { cache.clear(); totals.clear(); failed.clear(); failedT.clear(); };
+export function clearPrices() {
+  generation++;
+  cache.clear(); totals.clear(); failed.clear(); failedT.clear();
+  waiting.clear(); later.clear(); inflight.clear(); askedT.clear();
+}
 
 // need() returns what is known now and asks for the rest, in one request a moment later.
 // A price that did not come is asked again once its wait is over, not at once;
@@ -46,20 +53,21 @@ export const clearPrices = () => { cache.clear(); totals.clear(); failed.clear()
 export function need(it) {
   const k = keyOf(it), got = recall(cache, k);
   if (got) return got;
-  if (waiting.has(k) || later.has(k)) return null;
+  if (waiting.has(k) || inflight.has(k) || later.has(k)) return null;
   const f = failed.get(k);
   if (f?.refused) return null;
   const due = (f?.at || 0) - Date.now();
   if (due > 0) {
+    const gen = generation;
     later.add(k);
-    setTimeout(() => { if (later.delete(k)) ask(k, it); }, due);
+    setTimeout(() => { if (generation === gen && later.delete(k)) ask(k, it); }, due);
     return null;
   }
   ask(k, it);
   return null;
 }
 function ask(k, it) {
-  if (cache.has(k) || waiting.has(k)) return;
+  if (cache.has(k) || waiting.has(k) || inflight.has(k)) return;
   waiting.set(k, it);
   if (!timer) timer = setTimeout(flush, 40);
 }
@@ -88,19 +96,22 @@ async function flush() {
   for (const [k] of batch) waiting.delete(k);
   if (waiting.size) timer = setTimeout(flush, 0);
   if (!batch.length) return;
-  inflight++;
+  const gen = generation;
+  for (const [k] of batch) inflight.add(k);
   let ok = false;
   try {
     const r = await api("/api/quote", { method: "POST", headers: inWords(), body: { items: batch.map(([, it]) => asked(it)) } });
+    if (gen !== generation) return;
     (r.items || []).forEach((x, i) => { const k = batch[i]?.[0]; if (k) { remember(cache, k, answer(batch[i][1], x)); failed.delete(k); } });
     ok = true;
   } catch (e) {
+    if (gen !== generation) return;
     // A price that did not come waits a little and is asked again while the
     // page still shows it: the bar keeps its "…" and Create waits for it.
     const now = Date.now(), refused = !passing(e);
     for (const [k] of batch) { const n = (failed.get(k)?.n || 0) + 1; failed.set(k, { n, at: now + backoff(n), refused }); }
   } finally {
-    inflight--;
+    if (gen === generation) for (const [k] of batch) inflight.delete(k);
   }
   // One pass over the page, not one search per run: a batch can hold 200.
   const fresh = new Set(batch.map(([k]) => k));
@@ -200,7 +211,7 @@ function paint(el, got, o = el._o || {}) {
   const tip = hint(e);
   if (tip) el.title = tip; else el.removeAttribute("title");
 }
-export const busy = () => inflight > 0 || waiting.size > 0;
+export const busy = () => inflight.size > 0 || waiting.size > 0;
 
 /* The price of a press of several frames: the server sums its frames
    ("batch": true) and says which of them go as one job. */
@@ -214,25 +225,27 @@ export function needTotal(items) {
   if (got || askedT.has(k) || !items.length) return got || null;
   // One that did not come is asked again when the page looks for it after its wait.
   if ((failedT.get(k)?.at || 0) > Date.now()) return null;
+  const gen = generation;
   askedT.add(k);
   api("/api/quote", { method: "POST", headers: inWords(), body: { items: items.map(asked), batch: true } }).then((r) => {
+    if (generation !== gen) return;
     // A sum with a run priced per second (perSecond) is no sum of what the press costs.
     remember(totals, k, { total: items.some((it) => it.per || it.min) ? null : r.total || null, jobs: r.jobs || [] });
     failedT.delete(k);
     (r.items || []).forEach((x, i) => { if (items[i]) remember(cache, keyOf(items[i]), answer(items[i], x)); });
     for (const fn of listeners) fn();
   }, () => {
+    if (generation !== gen) return;
     const n = (failedT.get(k)?.n || 0) + 1, ms = backoff(n);
     failedT.set(k, { n, at: Date.now() + ms });
-    setTimeout(() => { for (const fn of listeners) fn(); }, ms);
-  }).finally(() => askedT.delete(k));
+    setTimeout(() => { if (generation === gen) for (const fn of listeners) fn(); }, ms);
+  }).finally(() => { if (gen === generation) askedT.delete(k); });
   return null;
 }
 
 // The lowest of several runs (a family's variants, a model's offers), as "from" when they differ.
 // "From" is the least any of them costs. That of an "up to" is its usd, while its label is the
 // most it can cost, so the label is written again from its least.
-const mins = new Set();
 export function lowest(items) {
   const got = items.map((it) => recall(cache, keyOf(it)));
   if (got.some((g) => !g)) return null;
@@ -247,17 +260,20 @@ export function lowest(items) {
 export function minEl(items, o = {}) {
   const el = h("span", { class: "usd q" + (o.cls ? " " + o.cls : "") });
   el._items = items; el._o = o;
-  items.forEach(need);
   paintMin(el);
-  mins.add(el);
+  el.dataset.min = "";
   return el;
 }
 function paintMin(el) {
   const e = lowest(el._items), o = el._o;
-  if (!e) { el.textContent = o.wait ?? "…"; el.classList.add("wait"); return; }
+  if (!e) { el.textContent = o.wait ?? "…"; el.classList.add("wait"); el._items.forEach(need); return; }
   el.classList.remove("wait");
-  el.textContent = o.text ? o.text(e) : priceText(e);
+  el.textContent = o.text ? o.text(e, el) : priceText(e);
   const tip = hint(e);
   if (tip) el.title = tip; else el.removeAttribute("title");
 }
-listeners.add(() => { for (const el of mins) { if (!el.isConnected) { mins.delete(el); continue; } paintMin(el); } });
+// A search can discard hundreds of rows between two quotes. Only the DOM
+// owns the price nodes, including when every answer is already cached.
+listeners.add(() => {
+  for (const el of document.querySelectorAll("[data-min].wait")) if (el._items) paintMin(el);
+});

@@ -92,14 +92,10 @@ jobs:
   web:
     name: Site assets and browser tests
     runs-on: ubuntu-latest
-    # The browser tests have 26 minutes of their own, below: they took 6 min
-    # 39 s on 5 November and 19 min 55 s on 6 November, after the review's
-    # fixes brought their tests, which was 5 s short of the 20 they had. The
-    # job's 30 leave the upload of the failed pages its time. On 2 December
-    # the voice's tests took the suite past 26 minutes, so it runs in two
-    # shards, every other test of `go test -list` in each. Watch the time in
-    # the log: when a shard nears 15 minutes, add a shard, not minutes.
-    timeout-minutes: 30
+    # The calibrated slow-CPU walks run serially within each shard.
+    # web-tests.sh distributes them by time and runs functional cases in
+    # isolated contexts. Leave time to upload diagnostics on a timeout.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -115,8 +111,7 @@ jobs:
           cache: true
       # A pull request that reaches nothing the site is built from skips the
       # rest of this job, which is green then: a change of the CLI alone
-      # cannot change what the browser tests test, and they take twenty
-      # minutes. Every other run of CI (a push to dev or main, the weekly
+      # cannot change the site. Every other run of CI (a push to dev or main, the weekly
       # run, a run by hand, a release's) runs them, and so does a pull
       # request whose checkout is not a merge commit.
       - name: Does the change reach the site
@@ -155,10 +150,8 @@ jobs:
           CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
           FRAMY_BROWSER_ARTIFACTS: ${{ runner.temp }}/browser
           SHARD: ${{ matrix.shard }}
-          SHARDS: "2"
-        run: |
-          tests="$(go test -tags=browser -list Browser ./internal/web/ | grep '^Test' | awk -v n="$SHARDS" -v i="$SHARD" '(NR - 1) % n == i' | paste -sd '|' -)"
-          go test -tags=browser -run "^(${tests})\$" -v -timeout 26m ./internal/web/
+          SHARDS: ${{ strategy.job-total }}
+        run: .github/scripts/web-tests.sh shard "$SHARD" "$SHARDS"
       - name: Pages of the failed browser tests
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

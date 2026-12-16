@@ -2,11 +2,11 @@
 // or by price, with a search. On a wide screen the family under the pointer
 // shows its card on the right.
 import { $, $$, h, ic, isWide, keepFocus } from "./dom.js";
-import { anim, rise, morph, opt, placeSegs, placeSeg, fly, ticker, EASE, OUT, SPRING, DUR } from "./motion.js";
+import { anim, rise, opt, placeSegs, placeSeg, fly, ticker, DUR } from "./motion.js";
 import { t, fmtNum, fmtList, byName, lang, spaced } from "./i18n.js";
 import { C, PNAME, vname, homeOf, toolName, famText, famLogo, lg, provMark, deprecation, textless, abilities, extras, purpose, badges, said } from "./catalog.js";
 import { S, M, asRun, images, payOf, keyOk, settings, altItem, misfit, famMisfit, refuses, going } from "./state.js";
-import { minEl, lowest, need, priceText } from "./price.js";
+import { minEl, lowest, need, priceText, onPrices } from "./price.js";
 import { openSheet, closeSheets, tips } from "./ui.js";
 import { act, render, setModel } from "./composer.js";
 
@@ -23,20 +23,51 @@ const famFit = (f) => (FOR ? "" : famMisfit(f));
 const ok = (v) => FOR || !refuses(v.m);
 const shown = (f) => f.cur.filter(ok);
 const oldShown = (f) => f.old.filter(ok);
-const ROWS = (o = {}) => ({ dur: o.dur || DUR.l, ease: EASE,
-  enter: (el, i) => anim(el, [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: DUR.m, delay: 80 + Math.min(i, 12) * (o.step ?? 30), fill: "backwards" }),
-  leave: (g) => anim(g, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.97)" }], { duration: DUR.xs, easing: OUT, fill: "forwards" }) });
-const listUpdate = (fn, o) => keepFocus(() => morph($("#pkrows"), fn, ROWS(o)));
+// Sorting changes the groups as well as their order. Moving every row
+// between both grids forces two full layouts and makes unrelated rows cross.
+function listUpdate(fn) {
+  keepFocus(fn);
+  anim($("#pkrows"), [{ opacity: .7, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }]);
+}
+
+let searchFrame = 0;
+function search() {
+  if (searchFrame) return;
+  searchFrame = requestAnimationFrame(() => {
+    searchFrame = 0;
+    const value = $("#pksearch").value;
+    if (value === query) return;
+    query = value;
+    S.hover = null;
+    clearTimeout(hoverT);
+    // Keep the search field in place. Measuring every old and new row on
+    // every keystroke is more work than painting the matches.
+    renderPicker();
+    anim($("#pkrows"), [{ opacity: .8 }, { opacity: 1 }], { duration: DUR.xs });
+  });
+}
+function closed() {
+  FOR = null;
+  drawing++;
+  cancelAnimationFrame(searchFrame);
+  searchFrame = 0;
+  clearTimeout(hoverT);
+  $("#pkrows").removeAttribute("aria-busy");
+  $("#pkrows").replaceChildren();
+  $("#pkd").replaceChildren();
+  detFam = null;
+  pendingSort = false;
+}
 
 function rowsBox() { const b = h("div", { id: "pkrows" }); tips(b); return b; }
 export function mountPicker() {
-  return h("section", { class: "sheet wide", id: "picker", hidden: true, "aria-label": t("pick.label"), role: "dialog", "aria-modal": "true", onclosed: () => { FOR = null; } },
+  return h("section", { class: "sheet wide", id: "picker", hidden: true, "aria-label": t("pick.label"), role: "dialog", "aria-modal": "true", onclosed: closed },
     h("header", { role: "none" }, h("h3", { id: "pickTitle" }), h("button", { type: "button", class: "x", "data-close": "" }, t("pick.done"))),
     h("div", { class: "body" }, h("div", { class: "pk" },
       h("div", { class: "pkl" },
         h("div", { class: "pktools" },
           h("input", { class: "search", id: "pksearch", type: "search", placeholder: t("pick.search"), "aria-label": t("pick.search_label"), autocomplete: "off", "data-first": "",
-            oninput: (e) => listUpdate(() => { query = e.target.value; renderPicker(); }, { dur: DUR.m, step: 15 }) }),
+            oninput: search }),
           h("div", { class: "seg", id: "pksort", role: "radiogroup", "aria-label": t("pick.order"), "data-seg": "sort", "data-dur": DUR.m })),
         rowsBox()),
       h("div", { class: "pkd", id: "pkd" }))));
@@ -48,16 +79,19 @@ function bestItems(m0) {
   const ps = m.offers.map((o) => o.provider), mine = ps.filter(keyOk);
   return (S.signed && mine.length ? mine : ps).map((p) => altItem(m, p, settings(m, p, {})));
 }
-// The picker's prices, asked for while the page is idle, a few models at a time.
+// The form goes first. Only warm its recommendations, and only after
+// the first paint. The remaining rows ask as they come into the picker.
 export function prefetchPicker() {
-  const ms = C.models.filter((m) => C.famOf[m.id]), idle = window.requestIdleCallback || ((f) => setTimeout(() => f(null), 16));
-  let i = 0;
-  const step = (dl) => {
-    const end = performance.now() + 8;
-    while (i < ms.length && (dl ? dl.timeRemaining() > 2 : performance.now() < end)) bestItems(ms[i++]).forEach(need);
-    if (i < ms.length) idle(step);
+  const warm = () => {
+    if (document.hidden || S.view !== "create" || !$("#picker").hidden) return;
+    const key = K() === "image" && images().length > 5 ? "many_photos" : K();
+    for (const id of C.recommend[key] || []) {
+      const m = C.byId[id];
+      if (m && C.famOf[id] && !refuses(m)) bestItems(m).forEach(need);
+    }
   };
-  idle(step);
+  if (window.requestIdleCallback) requestIdleCallback(warm);
+  else setTimeout(warm, 0);
 }
 
 // o is the settings' choice of a default; the composer's buttons pass their click.
@@ -73,12 +107,17 @@ export function openPicker(o) {
   // With a mouse and a keyboard the search has the focus, to type in at
   // once; on a touch screen it would bring up the keyboard over the list.
   openSheet("#picker", { back: o?.back, focus: matchMedia("(pointer: fine)").matches ? "#pksearch" : null });
-  $("#picker .body").scrollTop = 0;
-  placeSegs($("#picker"));
+  // Batch the layout reads in the next frame. Measuring segment
+  // widths here would synchronously lay out the entire sheet on the tap.
+  requestAnimationFrame(() => {
+    if ($("#picker").hidden) return;
+    $("#picker .body").scrollTop = 0;
+    placeSegs($("#picker"));
+  });
 }
 function renderSort(place = true) {
   $("#pksort").replaceChildren(...[["maker", "grid", t("pick.by_maker")], ["price", "sort", t("pick.cheaper")]].map(([k, i, l]) =>
-    opt({ key: "sort", v: k, on: S.sort === k, pick: () => listUpdate(() => { S.sort = k; renderSort(); renderPicker(); }, { dur: DUR.l }) }, ic(i), l)));
+    opt({ key: "sort", v: k, on: S.sort === k, pick: () => listUpdate(() => { S.sort = k; renderSort(); renderPicker(); }) }, ic(i), l)));
   if (place) placeSeg($("#pksort"));
 }
 
@@ -94,17 +133,37 @@ const hoverFam = (f, wide, vid) => (e) => {
 };
 const focusFam = (f, vid) => () => { if (isWide() && shows(f, vid)) { clearTimeout(hoverT); showFam(f, vid); } };
 let found = [];
-function clearSearch() { listUpdate(() => { query = ""; $("#pksearch").value = ""; renderPicker(); }, { dur: DUR.m, step: 15 }); $("#pksearch").focus(); }
+function clearSearch() { const input = $("#pksearch"); input.value = ""; search(); input.focus(); }
 const focusId = () => (FOR ? FOR.cur : M()?.id);
-const lowUsd = (f) => Math.min(...shown(f).map((v) => { const e = lowest(bestItems(v.m)); return !e || e.kind === "unknown" ? Infinity : e.usd; }));
+let pendingSort = false;
+function lowUsd(f) {
+  return Math.min(...shown(f).map((v) => {
+    const items = bestItems(v.m), e = lowest(items);
+    if (!e) { pendingSort = true; items.forEach(need); }
+    return !e || e.kind === "unknown" ? Infinity : e.usd;
+  }));
+}
+// A price sort may be the first view of a kind. Reorder once the missing
+// quotes arrive, without moving the row under a keyboard user's focus.
+onPrices(() => {
+  if (!pendingSort || $("#picker").hidden || S.sort !== "price") return;
+  const before = found.slice();
+  pendingSort = false;
+  const prices = new Map(before.map((f) => [f, lowUsd(f)]));
+  if (pendingSort) return;
+  const outOfOrder = before.some((f, i) => {
+    const prev = before[i - 1];
+    return prev && !!f.util === !!prev.util && !!f.fromFile === !!prev.fromFile && prices.get(f) < prices.get(prev);
+  });
+  if (outOfOrder) listUpdate(() => renderPicker());
+});
 
-// How many rows a list just opened draws at once, a screenful, and how many in each task after.
-const FIRST = 18, STEP = 12;
 let drawing = 0;
 function renderPicker(o = {}) {
   const box = $("#pkrows"), wide = isWide(), ql = query.trim().toLowerCase();
   const fams = C.FAM.filter((f) => f.kind === K() && (!ql || famText(f).includes(ql)) && shown(f).length);
   found = [];
+  pendingSort = false;
   // Each row is drawn by a function of its own: a list just opened draws them a few at a time.
   const rows = [], row = (f) => () => famRow(f, wide), ghead = (k, icon, title, cnt) => h("div", { class: "ghead", "data-k": "g-" + k }, icon, title, cnt ? h("span", { class: "cnt" }, cnt) : null);
   // A group of the list in the order of makers: its name is a cell beside its rows, as tall as they are,
@@ -145,18 +204,24 @@ function renderPicker(o = {}) {
   if (!fams.length) rows.push(() => h("div", { class: "pkempty", "data-k": "none" }, h("p", {}, t("pick.nothing", { q: query.trim() })),
     h("button", { type: "button", class: "x", onclick: clearSearch }, ic("close"), t("pick.reset"))));
   box.classList.toggle("sided", S.sort !== "price");
-  const now = ++drawing, first = rows.splice(0, o.fresh ? FIRST : rows.length).map((f) => f());
+  // If prices catch up while tabbing through the list, keep the focused
+  // row in the same update so keepFocus can restore it synchronously.
+  const now = ++drawing, staged = !box.contains(document.activeElement);
+  const first = rows.splice(0, staged ? 5 : rows.length).map((f) => f());
   box.replaceChildren(...first);
+  box.setAttribute("aria-busy", String(!!rows.length));
   // The rest comes after the sheet's first frame, below what is in sight.
   const more = () => {
     if (now !== drawing) return;
-    box.append(...rows.splice(0, STEP).map((f) => f()));
-    if (rows.length) setTimeout(more);
+    const end = performance.now() + 4, chunk = [];
+    do { chunk.push(rows.shift()()); } while (rows.length && chunk.length < 8 && performance.now() < end);
+    box.append(...chunk);
+    if (rows.length) requestAnimationFrame(() => setTimeout(more));
+    else box.setAttribute("aria-busy", "false");
   };
   if (rows.length) requestAnimationFrame(() => setTimeout(more));
-  if (o.fresh) rise(first.flatMap((r) => (r.classList.contains("recs") ? [...r.children] : [r])).slice(0, 16), wide ? { x: 24, y: 0, step: 26, delay: 90, dur: DUR.l } : { y: 14, step: 26, delay: 90 });
+  if (o.fresh) rise(first.slice(0, 5), { y: 5, step: 14, delay: 16, dur: DUR.s });
   renderDetail();
-  placeSegs($("#picker"));
 }
 
 // A voice is priced by its text (or a thousand characters before there is one).
@@ -173,7 +238,13 @@ function rowOf(f) {
   return own.length ? own : all;
 }
 function famPrice(f, id, items = rowOf(f).flatMap((v) => bestItems(v.m))) {
-  return h("span", { class: "fprice", id }, h("b", {}, minEl(items, { text: (e) => priceText({ ...e, per_s: false, per_min: false }) })), h("small", {}, minEl(items, { wait: "", text: (e) => (e.kind === "unknown" ? t("pick.no_price") : (e.discount ? "−" + Math.round(e.discount * 100) + "% · " : "") + (e.per_s ? t("pick.per_s") : e.per_min ? t("pick.per_min") : perWord(f))) })));
+  const unit = { text: (e, el) => {
+    // The title already names images. Keep the unit for screen readers
+    // and always spell out time prices, discounts and missing prices.
+    el.classList.toggle("sr", f.kind === "image" && e.kind !== "unknown" && !e.discount && !e.per_s && !e.per_min);
+    return e.kind === "unknown" ? t("pick.no_price") : (e.discount ? "−" + Math.round(e.discount * 100) + "% · " : "") + (e.per_s ? t("pick.per_s") : e.per_min ? t("pick.per_min") : perWord(f));
+  }, wait: "" };
+  return h("span", { class: "fprice", id }, h("b", {}, minEl(items, { text: (e) => priceText({ ...e, per_s: false, per_min: false }) })), h("small", {}, minEl(items, unit)));
 }
 function recCard(m, wide) {
   const f = C.famOf[m.id], why = fit(m);
@@ -231,7 +302,7 @@ function renderDetail() {
   detFam = ok ? f.idx : null;
   box.replaceChildren(ok ? detail(f) : "");
   if (ok && prev !== null && prev !== f.idx) anim(box.firstChild, [{ opacity: 0.4 }, { opacity: 1 }], { duration: DUR.xs });
-  placeSegs(box);
+  if (!$("#picker").hidden) placeSegs(box);
 }
 
 // Choosing a model: its mark flies from the row into the composer while the sheet slides away.

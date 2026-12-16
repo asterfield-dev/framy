@@ -267,6 +267,7 @@ const settled = () => until(() => tiles().length && !document.querySelector("#li
 // TestBrowserLibrary checks the library: the runs by day with their covers
 // and states, the next pages as the end comes near, the filter and the search.
 func TestBrowserLibrary(t *testing.T) {
+	functional(t)
 	f := newFakeLibrary()
 	ts := fakeSite(t, f.mount)
 	ctx := browser(t, ts.URL+"/library", 1440, 900, false)
@@ -302,7 +303,7 @@ func TestBrowserLibrary(t *testing.T) {
 
 	// Scrolled to the end, the next pages come, until there are no more.
 	got = js[map[string]any](t, ctx, libHelpers+`
-	for (let i = 0; i < 6 && tiles().length < `+strconv.Itoa(libTotal)+`; i++) { scrollTo(0, document.body.scrollHeight); await wait(500); }
+	for (let i = 0; i < 6 && tiles().length < `+strconv.Itoa(libTotal)+`; i++) { scrollTo(0, document.body.scrollHeight); await wait(); }
 	await until(() => /all your runs/.test(document.querySelector("#library .libmore")?.textContent || ""));
 	const ns = ids();
 	return { n: ns.length, sorted: ns.every((x, i) => i === 0 || x < ns[i - 1]), end: document.querySelector("#library .libmore")?.textContent };`)
@@ -318,19 +319,19 @@ func TestBrowserLibrary(t *testing.T) {
 	got = js[map[string]any](t, ctx, libHelpers+`
 	scrollTo(0, 0);
 	document.querySelector("#library [data-seg=lib] [data-v=video]").click();
-	await wait(900); await settled();
+	await wait(); await settled();
 	const vids = tiles().length, allVid = tiles().every((e) => /\d s/.test(e.querySelector(".badge")?.textContent || ""));
 	document.querySelector("#library [data-seg=lib] [data-v=all]").click();
-	await wait(900); await settled();
+	await wait(); await settled();
 	const q = document.querySelector("#library .lsearch input");
 	q.focus(); q.value = "HARBOR"; q.dispatchEvent(new Event("input", { bubbles: true }));
-	await wait(900); await settled();
+	await wait(); await settled();
 	const found = tiles().map((e) => e.querySelector(".p").textContent), kept = document.activeElement === q;
 	q.value = "zzz"; q.dispatchEvent(new Event("input", { bubbles: true }));
-	await wait(900);
+	await wait();
 	const none = await until(() => document.querySelector("#library .lempty.slim p")?.textContent);
 	document.querySelector("#library .lempty.slim .x").click();
-	await wait(900); await settled();
+	await wait(); await settled();
 	return { vids, allVid, found: found.length, harbor: found.every((p) => /harbor/i.test(p)), kept, none, back: tiles().length, cleared: q.value };`)
 	if got["vids"].(float64) != 23 || got["allVid"] == true || got["found"].(float64) != 28 || got["harbor"] != true || got["kept"] != true ||
 		got["none"] != "Nothing found for “zzz”." || got["back"].(float64) != 30 || got["cleared"] != "" {
@@ -353,10 +354,10 @@ func TestBrowserLibrary(t *testing.T) {
 	// The tab goes back to the composer, and the address with it.
 	got = js[map[string]any](t, ctx, libHelpers+`
 	document.querySelector("#top .tab[data-v=create]").click();
-	await wait(600);
+	await wait();
 	const there = { path: location.pathname, create: vis(document.querySelector("#create")), lib: vis(document.querySelector("#library")) };
 	history.back();
-	await wait(600);
+	await wait();
 	return { ...there, backPath: location.pathname, backLib: vis(document.querySelector("#library")) };`)
 	if got["path"] != "/" || got["create"] != true || got["lib"] != false || got["backPath"] != "/library" || got["backLib"] != true {
 		t.Errorf("tabs: %v", got)
@@ -370,6 +371,7 @@ func TestBrowserLibrary(t *testing.T) {
 // shows no loading word: a list shows what is read of it already, and an empty
 // one waits longer than this answer takes before it says it is loading.
 func TestBrowserLibraryQuiet(t *testing.T) {
+	t.Parallel()
 	f := newFakeLibrary()
 	f.slow = 250 * time.Millisecond
 	ts := fakeSite(t, f.mount)
@@ -384,8 +386,8 @@ func TestBrowserLibraryQuiet(t *testing.T) {
 	const shows = (el) => { let o = 1; for (let e = el; e && e.id !== "library"; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o; };
 	await settled();
 	const fail = () => document.querySelector("#library .lfail");
-	fail().click(); await wait(900); await settled();
-	fail().click(); await wait(900); await settled();
+	fail().click(); await wait(); await settled();
+	fail().click(); await wait(); await settled();
 	const failed = nulls(document.querySelector("#library"));
 	const words = new Set(), seen = [];
 	const watch = async (k) => {
@@ -411,6 +413,53 @@ func TestBrowserLibraryQuiet(t *testing.T) {
 	noErrors(t, ctx)
 }
 
+// The same indicator must survive a response. Reversing it mid-flight
+// starts at the displayed position, even on the two-row phone layout.
+func TestBrowserLibraryFilterMotion(t *testing.T) {
+	for _, w := range []int64{375, 1440} {
+		f := newFakeLibrary().withVoices()
+		f.slow = 120 * time.Millisecond
+		ts := voiceSiteOf(t, f, nil)
+		ctx := browser(t, ts.URL+"/library", w, 840, w < 600)
+		got := js[map[string]any](t, ctx, libHelpers+`
+		await settled(); await wait();
+		const lib = document.querySelector("#library"), group = lib.querySelector("[data-seg=lib]");
+		const button = k => group.querySelector(":scope > button[data-v=" + k + "]");
+		const indicator = () => group.querySelector(":scope > .ind");
+		const at = () => indicator().getBoundingClientRect();
+		const pick = k => { button(k).focus(); button(k).click(); };
+		pick("image");
+		const a = indicator().getAnimations()[0];
+		a.pause(); await a.ready;
+		a.currentTime = a.effect.getTiming().duration * .3;
+		const from = at();
+		pick("video");
+		const to = at(), jump = Math.max(...["x","y","width"].map(k => Math.abs(to[k] - from[k])));
+		await new Promise(requestAnimationFrame);
+		pick("speech");
+		const last = indicator(), kept = tiles().length > 0;
+		let blank = false, ghosts = false;
+		const check = () => {
+		  if (!tiles().length) blank = true;
+		  if (lib.querySelector(".li[aria-hidden=true]")) ghosts = true;
+		};
+		const observer = new MutationObserver(check);
+		observer.observe(lib, {childList:true, subtree:true});
+		await wait();
+		const speech = tiles().length === 2 && tiles().every(e => e.classList.contains("line"));
+		const stable = group.isConnected && last === indicator() && document.activeElement === button("speech");
+		pick("all"); await wait();
+		observer.disconnect();
+		return {jump, kept, blank, ghosts, speech, stable, all: tiles().length,
+		  active: group.querySelector(":scope > [aria-checked=true]").dataset.v};`)
+		if got["jump"].(float64) > 1 || got["kept"] != true || got["blank"] != false || got["ghosts"] != false ||
+			got["speech"] != true || got["stable"] != true || got["all"] != float64(30) || got["active"] != "all" {
+			t.Errorf("%d px: %v", w, got)
+		}
+		noErrors(t, ctx)
+	}
+}
+
 // failEvery makes the runs from the fifth on, every other one, fail with no
 // result (but for run keep, when it is not 0): with the failed and cancelled
 // two above, the runs that did not work are more than a page.
@@ -432,6 +481,7 @@ func (f *fakeLibrary) failEvery(keep int64) {
 // a No leaves them, a Yes deletes them one by one, and a list with none left
 // says so and goes back to all.
 func TestBrowserLibraryFailed(t *testing.T) {
+	functional(t)
 	f := newFakeLibrary()
 	f.failEvery(64)
 	ts := fakeSite(t, f.mount)
@@ -441,7 +491,7 @@ func TestBrowserLibraryFailed(t *testing.T) {
 	const btn = () => document.querySelector("#library .lfail");
 	const before = { pressed: btn().getAttribute("aria-pressed"), bulk: !!document.querySelector("#library .lbulk") };
 	btn().click();
-	await wait(900); await settled();
+	await wait(); await settled();
 	const first = ids();
 	return { ...before, pressed: btn().getAttribute("aria-pressed"), n: first.length, bad: tiles().filter((e) => !e.querySelector(".cover.none")).length,
 	  kind: document.querySelector("#library [data-seg=lib] [aria-checked=true]")?.dataset.v, bulk: document.querySelector("#library .lbulk .x")?.textContent,
@@ -461,13 +511,13 @@ func TestBrowserLibraryFailed(t *testing.T) {
 	let dlg = await askUp();
 	const q = dlg.querySelector("h2").textContent + " " + dlg.querySelector("p").textContent, dis = document.querySelector("#library .lbulk .x").disabled;
 	dlg.querySelector(".x:not(.yes)").click();
-	await wait(300);
+	await wait();
 	const kept = tiles().length;
 	document.querySelector("#library .lbulk .x").click();
 	dlg = await askUp();
 	dlg.querySelector(".yes").click();
 	await until(() => /Deleted/.test(document.querySelector(".toast")?.textContent || ""), 15000);
-	await wait(600);
+	await wait();
 	return { q, dis, kept, toast: document.querySelector(".toast")?.textContent, left: tiles().length, none: document.querySelector("#library .lempty.slim p")?.textContent,
 	  bulk: !!document.querySelector("#library .lbulk") };`)
 	if got["q"] != "Delete the failed runs? Runs to delete: 34. They and the files they took go from framy for good. What the bot already sent to chats stays there." ||
@@ -482,7 +532,7 @@ func TestBrowserLibraryFailed(t *testing.T) {
 	// Show all brings back what is left, and the filter is off.
 	got = js[map[string]any](t, ctx, libHelpers+`
 	document.querySelector("#library .lempty.slim .x").click();
-	await wait(900); await settled();
+	await wait(); await settled();
 	return { n: ids().length, first: ids().slice(0, 2).join(","), pressed: document.querySelector("#library .lfail").getAttribute("aria-pressed") };`)
 	if got["n"] != float64(30) || got["first"] != "70,69" || got["pressed"] != "false" {
 		t.Errorf("show all: %v", got)
@@ -493,6 +543,7 @@ func TestBrowserLibraryFailed(t *testing.T) {
 // TestBrowserLibraryFailedStops checks that Delete all stops at the first run
 // that would not go, says so, and keeps that run and the ones after it.
 func TestBrowserLibraryFailedStops(t *testing.T) {
+	functional(t)
 	f := newFakeLibrary()
 	f.failEvery(0)
 	ts := fakeSite(t, f.mount)
@@ -500,13 +551,13 @@ func TestBrowserLibraryFailedStops(t *testing.T) {
 	got := js[map[string]any](t, ctx, libHelpers+`
 	await settled();
 	document.querySelector("#library .lfail").click();
-	await wait(900); await settled();
+	await wait(); await settled();
 	const row = document.querySelector("#library .lfind").getBoundingClientRect(), field = document.querySelector("#library .lsearch").getBoundingClientRect();
 	document.querySelector("#library .lbulk .x").click();
 	const dlg = await until(() => !document.querySelector("#ask").hidden && document.querySelector("#ask"), 15000);
 	dlg.querySelector(".yes").click();
 	await until(() => document.querySelector(".toast"), 15000);
-	await wait(600);
+	await wait();
 	return { toast: document.querySelector(".toast")?.textContent, still: ids().includes(64), first: ids()[0], search: Math.round(field.width), row: Math.round(row.width),
 	  over: document.documentElement.scrollWidth - innerWidth, wide: innerWidth, btn: document.querySelector("#library .lbulk .x")?.disabled };`)
 	// 68, 66 and the ones before 64 went; 64 would not (storage_unavailable), and the run stops there.
@@ -521,6 +572,7 @@ func TestBrowserLibraryFailedStops(t *testing.T) {
 // TestBrowserViewer checks one run on the viewer: at its own address, the
 // arrows, closing, deleting and its refusals, and Again at today's price.
 func TestBrowserViewer(t *testing.T) {
+	t.Parallel()
 	f := newFakeLibrary()
 	ts := fakeSite(t, f.mount)
 	ctx := browser(t, ts.URL+"/r/66", 1440, 900, false)
@@ -532,10 +584,10 @@ func TestBrowserViewer(t *testing.T) {
 	  dl: v.querySelector(".jacts a.primary")?.getAttribute("href"), del: !!v.querySelector(".jacts button[aria-label=Delete]"),
 	  fits: v.querySelector(".vbox").getBoundingClientRect().bottom <= innerHeight };
 	document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-	await wait(400);
+	await wait();
 	r.next = location.pathname; r.nav2 = v.querySelector("#vnav span").textContent;
 	document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-	await wait(600);
+	await wait();
 	r.closed = v.hidden; r.after = location.pathname;
 	return r;`)
 	if got["title"] != "Image" || got["img"] != true || got["nav"] != "5 of 30" || got["line"] != "FLUX.3 · $0.040" && !strings.HasSuffix(got["line"].(string), "$0.040") ||
@@ -550,10 +602,10 @@ func TestBrowserViewer(t *testing.T) {
 	// A tile opens it at its address; back closes it.
 	got = js[map[string]any](t, ctx, libHelpers+`
 	tiles()[6].click();
-	await wait(600);
+	await wait();
 	const r = { path: location.pathname, open: vis(document.querySelector("#viewer")), where: document.querySelector("#viewer .vwhen").innerText.split("\n").pop() };
 	history.back();
-	await wait(700);
+	await wait();
 	return { ...r, back: location.pathname, closed: document.querySelector("#viewer").hidden };`)
 	if got["path"] != "/r/64" || got["open"] != true || got["where"] != "Made in the chat with framy" || got["back"] != "/library" || got["closed"] != true {
 		t.Errorf("open and back: %v", got)
@@ -563,16 +615,16 @@ func TestBrowserViewer(t *testing.T) {
 	got = js[map[string]any](t, ctx, libHelpers+`
 	const esc = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 	const right = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-	tiles()[10].click(); await wait(600);
-	document.querySelector("#viewer .vexp").click(); await wait(400);
+	tiles()[10].click(); await wait();
+	document.querySelector("#viewer .vexp").click(); await wait();
 	const f = document.querySelector("#full");
 	const r = { full: vis(f), cnt: f.querySelector(".cnt").textContent, dl: f.querySelector(".jacts a.primary")?.getAttribute("href"), again: !!f.querySelector("[data-again]") };
-	right(); await wait(900);
+	right(); await wait();
 	r.cnt2 = f.querySelector(".cnt").textContent; r.dl2 = f.querySelector(".jacts a.primary")?.getAttribute("href"); r.path = location.pathname;
 	r.overflow = document.documentElement.scrollWidth - innerWidth;
-	esc(); await wait(400);
+	esc(); await wait();
 	r.closed = f.hidden; r.viewer = vis(document.querySelector("#viewer")); r.path2 = location.pathname;
-	esc(); await wait(700);
+	esc(); await wait();
 	r.viewer2 = vis(document.querySelector("#viewer")); r.path3 = location.pathname;
 	return r;`)
 	if got["full"] != true || got["cnt"] != "1 of 2" || got["dl"] != "/test/result.png?download=1" || got["again"] != true || got["cnt2"] != "2 of 2" ||
@@ -585,15 +637,15 @@ func TestBrowserViewer(t *testing.T) {
 	got = js[map[string]any](t, ctx, libHelpers+`
 	const del = async () => {
 	  document.querySelector("#viewer .jacts button[aria-label=Delete]").click();
-	  await wait(400);
+	  await wait();
 	  const q = document.querySelector("#ask h2")?.textContent + " " + document.querySelector("#ask p")?.textContent;
 	  document.querySelector("#ask .yes").click();
-	  await wait(600);
+	  await wait();
 	  return q;
 	};
-	tiles()[6].click(); await wait(600);
+	tiles()[6].click(); await wait();
 	const q = await del(), toast1 = document.querySelector(".toast")?.textContent, still = ids().includes(64);
-	document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })); await wait(400);
+	document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })); await wait();
 	const q2 = await del();
 	const toast2 = document.querySelector(".toast")?.textContent;
 	return { q, q2, toast1, still, toast2, gone: !ids().includes(65), at: location.pathname, open: vis(document.querySelector("#viewer")) };`)
@@ -609,8 +661,8 @@ func TestBrowserViewer(t *testing.T) {
 
 	// A run still going cannot be deleted; it says so, and the viewer offers to stop a queued one instead.
 	got = js[map[string]any](t, ctx, libHelpers+`
-	document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(600);
-	tiles()[1].click(); await wait(600);
+	document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait();
+	tiles()[1].click(); await wait();
 	const v = document.querySelector("#viewer");
 	return { del: !!v.querySelector(".jacts button[aria-label=Delete]"), stop: v.querySelector(".jacts button")?.textContent, status: v.querySelector(".jbox .c b")?.textContent };`)
 	if got["del"] != false || got["stop"] != "Cancel" || got["status"] != "In the queue" {
@@ -619,13 +671,13 @@ func TestBrowserViewer(t *testing.T) {
 
 	// Again on a run with a photo framy keeps: the price of now on the button, the run back on the composer.
 	got = js[map[string]any](t, ctx, libHelpers+`
-	document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(600);
+	document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait();
 	const t7 = tiles().find((e) => e.getAttribute("href") === "/r/63");
-	t7.click(); await wait(600);
+	t7.click(); await wait();
 	const b = await until(() => { const x = document.querySelector("#viewer [data-again]"); return x && !x.disabled && !/…/.test(x.textContent) && x; });
 	const label = b.textContent, ins = document.querySelectorAll("#viewer .vins .thumb").length;
 	b.click();
-	await wait(900);
+	await wait();
 	return { label, ins, path: location.pathname, create: vis(document.querySelector("#create")), viewer: document.querySelector("#viewer").hidden,
 	  prompt: document.querySelector("#prompt").value, stage: !!document.querySelector("#stage .jbox"), files: document.querySelectorAll("#files .thumb").length };`)
 	if !regexp.MustCompile(`^Again · ≈ \$\d+\.\d+$`).MatchString(got["label"].(string)) || got["ins"].(float64) != 1 || got["path"] != "/" || got["create"] != true ||
@@ -658,6 +710,7 @@ func TestBrowserViewer(t *testing.T) {
 // Chromium's Intl lacks: its days and the date of a run are in Belarusian,
 // not in English.
 func TestBrowserLibraryBelarusian(t *testing.T) {
+	functional(t)
 	f := newFakeLibrary()
 	f.lang = "be"
 	ts := fakeSite(t, f.mount)
@@ -683,6 +736,7 @@ func TestBrowserLibraryBelarusian(t *testing.T) {
 // TestBrowserLibraryPhone checks the library and the viewer at phone widths:
 // nothing wider than the screen, the tabs as icons, the actions on the sheet.
 func TestBrowserLibraryPhone(t *testing.T) {
+	functional(t)
 	for _, size := range [][2]int64{{375, 812}, {320, 568}} {
 		f := newFakeLibrary()
 		ts := fakeSite(t, f.mount)
@@ -692,7 +746,7 @@ func TestBrowserLibraryPhone(t *testing.T) {
 		const r = { overflow: document.documentElement.scrollWidth - innerWidth, vw: innerWidth, cols: getComputedStyle(document.querySelector("#library .libgrid")).gridTemplateColumns.split(" ").length,
 		  tabText: document.querySelector("#top .tab .t").getBoundingClientRect().width > 1, dock: vis(document.querySelector("#composer")) };
 		tiles()[6].click();
-		await wait(700);
+		await wait();
 		const v = document.querySelector("#viewer"), acts = [...v.querySelectorAll(".jacts :is(button, a)")];
 		r.sheet = vis(v);
 		r.actsIn = acts.every((a) => { const b = a.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth + 0.5; });
@@ -712,6 +766,7 @@ func TestBrowserLibraryPhone(t *testing.T) {
 // or to a run, gets to the composer from it, by the card or by framy's mark,
 // on a phone as on a computer.
 func TestBrowserLibrarySignedOut(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	for _, size := range [][2]int64{{390, 844}, {1440, 900}} {
 		ctx := browser(t, ts.URL+"/library", size[0], size[1], size[0] < 600)
@@ -776,31 +831,32 @@ func TestBrowserLibrarySignedOut(t *testing.T) {
 // there, Telegram's back button to the composer, framy's mark too, and the
 // address untouched.
 func TestBrowserLibraryMini(t *testing.T) {
+	functional(t)
 	f := newFakeLibrary()
 	ts := fakeSite(t, f.mount)
 	ctx := miniBrowser(t, ts.URL)
 	got := js[map[string]any](t, ctx, libHelpers+`
 	const r = { main0: __tg.params?.is_visible, back0: __tg.back };
 	document.querySelector("#top .tab[data-v=library]").click();
-	await wait(500); await settled();
+	await wait(); await settled();
 	r.main1 = __tg.params?.is_visible; r.back1 = __tg.back; r.path = location.pathname;
-	tiles()[6].click(); await wait(600);
+	tiles()[6].click(); await wait();
 	r.viewer = vis(document.querySelector("#viewer")); r.path2 = location.pathname;
-	document.querySelector("#viewer .vexp").click(); await wait(400);
+	document.querySelector("#viewer .vexp").click(); await wait();
 	r.full = vis(document.querySelector("#full")); r.cnt = document.querySelector("#full .cnt").textContent;
-	__tg.backClick(); await wait(400);
+	__tg.backClick(); await wait();
 	r.fullClosed = document.querySelector("#full").hidden; r.viewerKept = vis(document.querySelector("#viewer"));
-	__tg.backClick(); await wait(600);
+	__tg.backClick(); await wait();
 	r.closed = document.querySelector("#viewer").hidden; r.lib = vis(document.querySelector("#library")); r.back3 = __tg.back;
-	__tg.backClick(); await wait(600);
+	__tg.backClick(); await wait();
 	r.create = vis(document.querySelector("#create")); r.main2 = __tg.params?.is_visible; r.back2 = __tg.back;
 	// framy's mark, which the Mini App shows until Telegram's script has dressed the page, goes to the composer
 	// in place, a press with Ctrl as any other: as a link it would leave the launch data behind.
 	document.querySelector("#top .tab[data-v=library]").click();
-	await wait(500);
+	await wait();
 	const ev = new MouseEvent("click", { ctrlKey: true, bubbles: true, cancelable: true });
 	document.querySelector("#top a.logo").dispatchEvent(ev);
-	await wait(500);
+	await wait();
 	r.mark = [ev.defaultPrevented, vis(document.querySelector("#create")), location.pathname];
 	return r;`)
 	if got["main0"] != true || got["back0"] != false || got["main1"] != false || got["back1"] != true || got["path"] != "/" ||
@@ -838,15 +894,15 @@ func TestBrowserLibrarySmooth(t *testing.T) {
 					}
 					ready(t, ctx)
 				}
-				js[any](t, ctx, pageHelpers+`await wait(1500); return 1;`)
+				js[any](t, ctx, pageHelpers+`await wait(); return 1;`)
 				before := pace(t, ctx)
 				run := js[map[string]float64](t, ctx, libHelpers+`
 	let marks = [];
-	const step = async (name, fn, ms = 900) => {
+	const step = async (name, fn) => {
 	  marks.push([name, performance.now()]);
 	  await new Promise((r) => setTimeout(r));
 	  fn();
-	  await wait(ms);
+	  await wait();
 	};
 	const key = (k) => () => document.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
 	const kind = (v) => () => document.querySelector("#library [data-seg=lib] [data-v=" + v + "]").click();
@@ -854,21 +910,21 @@ func TestBrowserLibrarySmooth(t *testing.T) {
 	  window.__long = [];
 	  await step("settings", () => document.querySelector("#meBtn").click());
 	  await step("close settings", key("Escape"));
-	  await step("library", () => document.querySelector("#top .tab[data-v=library]").click(), 1500);
-	  await step("videos", kind("video"), 1200);
-	  await step("all", kind("all"), 1200);
-	  await step("search", type("harbor"), 1200);
-	  await step("clear", type(""), 1200);
-	  await step("next page", () => scrollTo(0, document.body.scrollHeight), 1500);
-	  await step("top", () => scrollTo(0, 0), 400);
-	  await step("open", () => tiles()[10].click(), 1000);
+	  await step("library", () => document.querySelector("#top .tab[data-v=library]").click());
+	  await step("videos", kind("video"));
+	  await step("all", kind("all"));
+	  await step("search", type("harbor"));
+	  await step("clear", type(""));
+	  await step("next page", () => scrollTo(0, document.body.scrollHeight));
+	  await step("top", () => scrollTo(0, 0));
+	  await step("open", () => tiles()[10].click());
 	  await step("next run", key("ArrowRight"));
 	  await step("back a run", key("ArrowLeft"));
 	  await step("whole screen", () => document.querySelector("#viewer .vexp").click());
 	  await step("next result", key("ArrowRight"));
 	  await step("close whole screen", key("Escape"));
-	  await step("close viewer", key("Escape"), 1000);
-	  await step("create", () => document.querySelector("#top .tab[data-v=create]").click(), 1200);
+	  await step("close viewer", key("Escape"));
+	  await step("create", () => document.querySelector("#top .tab[data-v=create]").click());
 	  marks.push(["end", performance.now()]);
 	  const run = {};
 	  for (const [name] of marks.slice(0, -1)) run[name] = 0;
@@ -882,7 +938,7 @@ func TestBrowserLibrarySmooth(t *testing.T) {
 			// A task known to be long, to show the observer works here.
 			if !js[bool](t, ctx, pageHelpers+`window.__long = [];
 	await new Promise((r) => setTimeout(() => { const t = performance.now(); while (performance.now() - t < 120); r(); }));
-	await wait(300);
+	await wait();
 	return window.__long.some(([, ms]) => ms >= 100);`) {
 				t.Fatal("the browser reports no long tasks, so the check cannot work")
 			}
@@ -911,7 +967,7 @@ func TestBrowserLibrarySmooth(t *testing.T) {
 					break
 				}
 			}
-			t.Logf("long tasks, laptop ms: %v", worst)
+			t.Logf("long tasks, laptop ms: %v (each run: %v)", worst, runs)
 			noErrors(t, ctx)
 		})
 	}
@@ -921,6 +977,7 @@ func TestBrowserLibrarySmooth(t *testing.T) {
 // went on from: its tile and the viewer show the joined clip, which Download
 // saves, and the new part saves on its own.
 func TestBrowserViewerJoined(t *testing.T) {
+	functional(t)
 	f := newFakeLibrary()
 	ts := fakeSite(t, f.mount)
 	ctx := browser(t, ts.URL+"/library", 1440, 900, false)
@@ -938,7 +995,7 @@ func TestBrowserViewerJoined(t *testing.T) {
 	r.parts = tr?.querySelectorAll(".pseg").length; r.controls = v.querySelector(".vbox video").hasAttribute("controls"); r.exp = !!v.querySelector(".vexp");
 	tr?.focus();
 	tr?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-	await wait(400);
+	await wait();
 	r.path = location.pathname; r.now = tr?.getAttribute("aria-valuenow");
 	return r;`)
 	want := []any{"/test/clip.mp4?download=joined | Download", "/test/clip.mp4?download=1 | New part"}
@@ -953,6 +1010,7 @@ func TestBrowserViewerJoined(t *testing.T) {
 // is read again for new links, again once its new links ran out too, and not
 // twice within ten minutes.
 func TestBrowserLibraryRelink(t *testing.T) {
+	functional(t)
 	f := newFakeLibrary()
 	ts := fakeSite(t, f.mount)
 	ctx := browser(t, ts.URL+"/library", 1440, 900, false)
@@ -989,7 +1047,7 @@ func TestBrowserLibraryRelink(t *testing.T) {
 	js[any](t, ctx, fail+`
 	const now0 = Date.now;
 	Date.now = () => now0() + 62 * 60e3;
-	try { img().dispatchEvent(new Event("error")); await wait(600); } finally { Date.now = now0; }
+	try { img().dispatchEvent(new Event("error")); await wait(); } finally { Date.now = now0; }
 	return 1;`)
 	if reads() != 2 {
 		t.Errorf("read again within ten minutes: %d reads", reads())

@@ -1,6 +1,6 @@
 // Sheets, the toast and the one question dialog.
 import { $, $$, h, isWide, markOf, findMark } from "./dom.js";
-import { anim, EASE, OUT, DUR } from "./motion.js";
+import { anim, EASE, OUT, DUR, motion } from "./motion.js";
 import { t } from "./i18n.js";
 
 /* Back. What is open over the page (a sheet, a result on the whole screen,
@@ -85,31 +85,105 @@ export function underSheet(el) {
   });
 }
 
+// A close, a drag or a new open may interrupt a transition. Sample its
+// displayed position before cancelling it. Only its current owner may hide it.
+function take(el) {
+  const a = el._slide;
+  if (!a && !el.style.transform) return null;
+  const css = getComputedStyle(el), from = { transform: css.transform, opacity: css.opacity };
+  el._slide = null;
+  a?.cancel();
+  el.style.transform = "";
+  return from;
+}
+function slide(el, from, to, exiting = false, finish) {
+  const a = el._slide = anim(el, [from, to], { duration: exiting ? DUR.m : DUR.l, easing: exiting ? OUT : EASE });
+  if (!a) { finish?.(); return; }
+  const done = () => {
+    if (el._slide !== a) return;
+    el._slide = null;
+    finish?.();
+  };
+  a.finished.then(done, done);
+}
+const home = { transform: "none", opacity: 1 };
+const outside = (wide) => ({ transform: away(wide), opacity: wide ? 0 : 1 });
+
+// Only the header owns the gesture. Lists, sliders, text selection and the
+// horizontal frame strip retain their own touch behaviour.
+function draggable(el) {
+  const head = el.querySelector(":scope > header");
+  if (!head || head._drag) return;
+  head._drag = true;
+  let drag = null;
+  head.addEventListener("pointerdown", (e) => {
+    if (!e.isPrimary || e.pointerType !== "touch" || isWide() || !motion() || e.target.closest("button, a, input, select")) return;
+    head.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, y: e.clientY, start: e.timeStamp };
+  });
+  head.addEventListener("pointermove", (e) => {
+    if (drag?.id !== e.pointerId || !open.includes(el)) return;
+    const dy = e.clientY - drag.y;
+    if (drag.base == null) {
+      if (dy < 6) return;
+      const from = take(el);
+      drag.base = from ? new DOMMatrixReadOnly(from.transform === "none" ? undefined : from.transform).m42 : 0;
+    }
+    el.style.transform = `translateY(${Math.max(0, drag.base + dy)}px)`;
+  });
+  const end = (e) => {
+    if (drag?.id !== e.pointerId) return;
+    const { y, start, base } = drag;
+    drag = null;
+    if (base == null || !open.includes(el)) return;
+    const dy = e.clientY - y;
+    if (e.type === "pointerup" && (dy > Math.min(120, el.offsetHeight / 4) || (dy > 32 && dy / (e.timeStamp - start) > .6))) closeSheets();
+    else slide(el, take(el) || home, home);
+  };
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) head.addEventListener(type, end);
+}
+
 // o.back: a sheet opened from another one goes back to it when it closes;
 // back is what opens that one again. o.focus: what has the focus when it
 // opens. o.own: the sheet has an address of its own, so it is no layer.
 export function openSheet(sel, o = {}) {
   const el = $(sel), scrim = $("#scrim");
-  if (!el.hidden) return;
+  if (open.includes(el)) return;
+  const focused = document.activeElement;
+  el._focus = focused; el._mark = markOf(focused);
+  // Where the sheet begins for the keyboard: its field to type in where that
+  // raises no keyboard on the screen (with a mouse, or opened from the
+  // keyboard), else its first button, so a tap does not cover the list.
+  const typing = matchMedia("(hover: hover) and (pointer: fine)").matches || !!focused?.matches?.(":focus-visible");
   const had = open.length > 0;
   // A sheet another one replaces is closed as any other.
-  for (const s of open.splice(0)) { s.hidden = true; s.dispatchEvent(new Event("closed")); }
+  for (const s of open.splice(0)) { take(s); s.hidden = true; s.dispatchEvent(new Event("closed")); }
+  if (had) dispatchEvent(new Event("framy:sheets"));
   el.hidden = false; scrim.hidden = false;
   el._back = o.back || null;
   open.push(el);
   const wide = isWide();
-  anim(el, [{ transform: away(wide), opacity: wide ? 0 : 1 }, { transform: "none", opacity: 1 }], { duration: DUR.l, easing: EASE });
-  if (!had) anim(scrim, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.s });
-  const from = document.activeElement;
-  el._focus = from; el._mark = markOf(from);
-  // Where the sheet begins for the keyboard: its field to type in where that
-  // raises no keyboard on the screen (with a mouse, or opened from the
-  // keyboard), else its first button, so a tap does not cover the list.
-  const typing = matchMedia("(hover: hover) and (pointer: fine)").matches || !!from?.matches?.(":focus-visible");
-  const first = (o.focus && el.querySelector(o.focus)) || (typing && el.querySelector("[data-first]")) || el.querySelector("button");
+  draggable(el);
+  const from = take(el);
+  // A thumbnail opens from its centre. Use a uniform scale so the media
+  // and its controls keep their proportions throughout the move.
+  const r = o.origin;
+  if (!from && r?.width && r.bottom > 0 && r.top < innerHeight) {
+    const box = el.getBoundingClientRect();
+    const x = r.left + r.width / 2 - box.left - box.width / 2;
+    const y = r.top + r.height / 2 - box.top - box.height / 2;
+    slide(el, { transform: `translate(${x}px,${y}px) scale(${Math.min(1, r.width / box.width)})`, opacity: .25 }, home);
+  } else slide(el, from || outside(wide), home);
+  if (!had) slide(scrim, take(scrim) || { opacity: 0 }, { opacity: 1 });
   // Focus after the first frame: now it would lay the sheet out in the middle
   // of this task.
-  requestAnimationFrame(() => setTimeout(() => { if (open.includes(el)) first?.focus({ preventScroll: true }); }));
+  const opening = el._opening = {};
+  requestAnimationFrame(() => setTimeout(() => {
+    if (el._opening !== opening || !open.includes(el) || el.contains(document.activeElement)) return;
+    const target = typeof o.focus === "function" ? o.focus() : o.focus && el.querySelector(o.focus);
+    const first = target || (typing && el.querySelector("[data-first]")) || el.querySelector("button");
+    first?.focus({ preventScroll: true });
+  }));
   if (o.own) layer("sheet", null); else layer("sheet", () => closeSheets());
   trap();
   backHook();
@@ -128,14 +202,14 @@ export function closeSheets(quick) {
   trap();
   const wide = isWide();
   for (const el of els) {
-    const a = quick ? null : anim(el, [{ transform: "none", opacity: 1 }, { transform: away(wide), opacity: wide ? 0 : 1 }], { duration: DUR.s, easing: OUT, fill: "forwards" });
-    const done = () => { el.hidden = true; a?.cancel(); el.dispatchEvent(new Event("closed")); };
-    if (a) a.finished.then(done, done); else done();
+    const from = take(el) || home;
+    const done = () => { el.hidden = true; el.dispatchEvent(new Event("closed")); };
+    if (quick) done(); else slide(el, from, outside(wide), true, done);
     back0(el);
   }
-  const b = quick ? null : anim(scrim, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.s, fill: "forwards" });
-  const sd = () => { scrim.hidden = true; b?.cancel(); };
-  if (b) b.finished.then(sd, sd); else sd();
+  const from = take(scrim) || { opacity: 1 };
+  const hide = () => { scrim.hidden = true; };
+  if (quick) hide(); else slide(scrim, from, { opacity: 0 }, true, hide);
   layer("sheet", null);
   backHook();
 }

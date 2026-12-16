@@ -112,14 +112,14 @@ const toVoice = async () => {
   if (vis(document.querySelector("#kindpick"))) { sel.value = "speech"; sel.dispatchEvent(new Event("change", { bubbles: true })); }
   else if (k && vis(k)) k.click();
   else return false;
-  await wait(700);
+  await wait();
   return document.querySelector("#kind > button[data-v=speech]")?.getAttribute("aria-checked") === "true";
 };
 const voiceField = async () => {
-  if (phone() && !document.querySelector("#tune:not([hidden]) .vfield")) { document.querySelector("#tchip").click(); await wait(700); }
+  if (phone() && !document.querySelector("#tune:not([hidden]) .vfield")) { document.querySelector("#tchip").click(); await wait(); }
   return document.querySelector("#how .vfield");
 };
-const type = async (v) => { const p = document.querySelector("#prompt"); p.value = v; p.dispatchEvent(new Event("input", { bubbles: true })); await wait(900); };
+const type = async (v) => { const p = document.querySelector("#prompt"); p.value = v; p.dispatchEvent(new Event("input", { bubbles: true })); await wait(); };
 const wide = () => document.documentElement.scrollWidth <= innerWidth + 1;
 `
 
@@ -129,6 +129,7 @@ const wide = () => document.documentElement.scrollWidth <= innerWidth + 1;
 // the price of the text, Create, and the voice in the library and the
 // viewer, with its player, its text and the download.
 func TestBrowserVoice(t *testing.T) {
+	functional(t)
 	for _, tc := range []struct {
 		name  string
 		w, h  int64
@@ -154,48 +155,48 @@ func TestBrowserVoice(t *testing.T) {
 	out.field = !!field;
 	if (!field) return out;
 	field.querySelector(".vchoose").click();
-	await wait(900);
+	await wait();
 	const sheet = document.querySelector("#voices");
 	out.sheet = !sheet.hidden;
 	out.rows = sheet.querySelectorAll(".vrow").length;
 	const plays = [...sheet.querySelectorAll(".vrow .vplay")];
 	out.samples = plays.length;
 	if (plays.length >= 2) {
-	  plays[0].click(); await wait(200);
+	  plays[0].click(); await wait();
 	  const on = () => plays.map((b) => b.classList.contains("on"));
 	  const one = on();
-	  plays[1].click(); await wait(200);
+	  plays[1].click(); await wait();
 	  const two = on();
-	  plays[1].click(); await wait(200);
+	  plays[1].click(); await wait();
 	  const none = on();
 	  out.playing = [one.slice(0, 2), two.slice(0, 2), none.slice(0, 2)];
 	}
 	out.sheetWide = wide();
 	const kore = [...sheet.querySelectorAll(".vrow .vpick")].find((b) => b.textContent.includes("Kore"));
 	kore.click();
-	await wait(300);
+	await wait();
 	out.kept = [!sheet.hidden, sheet.querySelectorAll(".vrow.on").length, kore.getAttribute("aria-checked"), sheet.querySelector("#vdock .vn")?.textContent].join();
 	sheet.querySelector("#vdock .vgo").click();
-	await wait(900);
+	await wait();
 	out.closed = sheet.hidden;
 	out.chosen = (await voiceField())?.querySelector(".vn")?.textContent || "";
 	out.second = !!document.querySelector("#how .vfield + .vfield, #how [data-k] .vfield ~ .vfield") || document.querySelectorAll("#how .vfield").length;
-	if (phone()) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(700); }
+	if (phone()) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(); }
 	out.price = document.querySelector("#bar")?.textContent || "";
 	out.ready = !document.querySelector("#go").disabled;
 	document.querySelector("#go").click();
-	await wait(1500);
+	await wait();
 	out.stage = !!document.querySelector("#stage .vplayer");
 	out.stageWide = wide();
 	document.querySelector("#top .tab[data-v=library]").click();
 	await settled();
 	document.querySelector("#library [data-seg=lib] [data-v=speech]").click();
-	await wait(1200);
+	await wait();
 	await settled();
 	out.covers = tiles().map((e) => !!e.querySelector(".cover.voice"));
 	out.libWide = wide();
 	tiles()[0].click();
-	await wait(1200);
+	await wait();
 	const v = document.querySelector("#viewer");
 	out.viewer = !!v && !v.hidden;
 	out.player = !!v?.querySelector(".vplayer audio[src]");
@@ -203,7 +204,7 @@ func TestBrowserVoice(t *testing.T) {
 	out.download = !!v?.querySelector("a[href*='voice.wav?download']");
 	out.time = await until(() => v?.querySelector(".vplayer .ptime")?.textContent.includes("/") && v.querySelector(".vplayer .ptime").textContent, 4000) || "";
 	v?.querySelector(".vplayer .pp")?.click();
-	await wait(300);
+	await wait();
 	out.on = !!v?.querySelector(".vplayer.on");
 	out.viewerWide = wide();
 	return out;`)
@@ -259,6 +260,7 @@ func TestBrowserVoice(t *testing.T) {
 // the kind, the sheet of voices, a sample, the library's voices and the
 // viewer's player playing. Nothing may move on the way.
 func TestBrowserVoiceReducedMotion(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		w, h  int64
@@ -280,30 +282,30 @@ func TestBrowserVoiceReducedMotion(t *testing.T) {
 			ready(t, ctx)
 			got := js[map[string]any](t, ctx, voiceHelpers+`
 	const seen = {};
-	const step = async (name, fn, ms = 700) => {
+	const step = async (name, fn) => {
 	  const n = __moves.length;
 	  try { await fn(); } catch (e) { seen[name] = ["failed: " + e.message]; }
-	  await wait(ms);
+	  await wait();
 	  if (__moves.length > n) seen[name] = [...new Set(__moves.slice(n))];
 	};
 	const esc = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-	await wait(600);
+	await wait();
 	await step("voice", toVoice);
 	await step("text", () => type("Hello there."));
 	await step("settings", voiceField);
-	await step("voices", () => document.querySelector("#how .vfield .vchoose").click(), 900);
+	await step("voices", () => document.querySelector("#how .vfield .vchoose").click());
 	await step("sample", () => document.querySelector("#voices .vrow .vplay").click());
 	await step("sample stopped", () => document.querySelector("#voices .vrow .vplay.on").click());
 	await step("voices closed", esc);
 	if (phone()) await step("settings closed", esc);
-	await step("library", () => document.querySelector("#top .tab[data-v=library]").click(), 1200);
+	await step("library", () => document.querySelector("#top .tab[data-v=library]").click());
 	await settled();
-	await step("library voices", () => document.querySelector("#library [data-seg=lib] [data-v=speech]").click(), 1200);
+	await step("library voices", () => document.querySelector("#library [data-seg=lib] [data-v=speech]").click());
 	await settled();
-	await step("viewer", () => tiles()[0].click(), 1000);
+	await step("viewer", () => tiles()[0].click());
 	await step("play", () => document.querySelector("#viewer .vplayer .pp").click());
 	await step("pause", () => document.querySelector("#viewer .vplayer .pp").click());
-	await step("viewer closed", esc, 900);
+	await step("viewer closed", esc);
 	return { reduced: matchMedia("(prefers-reduced-motion: reduce)").matches, seen };`)
 			if got["reduced"] != true {
 				t.Fatalf("the walk did not go as planned: %v", got)
@@ -339,33 +341,33 @@ func TestBrowserVoiceSmooth(t *testing.T) {
 					}
 					ready(t, ctx)
 				}
-				js[any](t, ctx, pageHelpers+`await wait(2500); return 1;`)
+				js[any](t, ctx, pageHelpers+`await wait(); return 1;`)
 				before := pace(t, ctx)
 				run := js[map[string]float64](t, ctx, voiceHelpers+`
 	let marks = [];
-	const step = async (name, fn, ms = 900) => {
+	const step = async (name, fn) => {
 	  marks.push([name, performance.now()]);
 	  await new Promise((r) => setTimeout(r));
 	  fn();
-	  await wait(ms);
+	  await wait();
 	};
 	const esc = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 	window.__long = [];
 	await step("voice", () => toVoice());
 	if (phone()) await step("settings", () => document.querySelector("#tchip").click());
-	await step("voices", () => document.querySelector("#how .vfield .vchoose").click(), 1200);
+	await step("voices", () => document.querySelector("#how .vfield .vchoose").click());
 	await step("sample", () => document.querySelector("#voices .vrow .vplay").click());
 	await step("search", () => { const q = document.querySelector("#vsearch"); q.value = "ch"; q.dispatchEvent(new Event("input", { bubbles: true })); });
 	await step("voice marked", () => document.querySelector("#voices .vrow .vpick").click());
 	await step("voice chosen", () => document.querySelector("#vdock .vgo").click());
 	if (phone()) await step("settings closed", esc);
 	await step("image", () => { const sel = document.querySelector("#kindsel"); if (vis(document.querySelector("#kindpick"))) { sel.value = "image"; sel.dispatchEvent(new Event("change", { bubbles: true })); } else document.querySelector("#kind > button[data-v=image]").click(); });
-	await step("library", () => document.querySelector("#top .tab[data-v=library]").click(), 1500);
-	await step("library voices", () => document.querySelector("#library [data-seg=lib] [data-v=speech]").click(), 1200);
-	await step("viewer", () => tiles()[0].click(), 1000);
+	await step("library", () => document.querySelector("#top .tab[data-v=library]").click());
+	await step("library voices", () => document.querySelector("#library [data-seg=lib] [data-v=speech]").click());
+	await step("viewer", () => tiles()[0].click());
 	await step("play", () => document.querySelector("#viewer .vplayer .pp").click());
-	await step("viewer closed", esc, 1000);
-	await step("create", () => document.querySelector("#top .tab[data-v=create]").click(), 1200);
+	await step("viewer closed", esc);
+	await step("create", () => document.querySelector("#top .tab[data-v=create]").click());
 	marks.push(["end", performance.now()]);
 	const run = {};
 	for (const [name] of marks.slice(0, -1)) run[name] = 0;
@@ -394,7 +396,7 @@ func TestBrowserVoiceSmooth(t *testing.T) {
 					t.Errorf("%s held the main thread %.0f ms on the laptop's slow CPU (all: %v, each run: %v)", name, ms, worst, runs)
 				}
 			}
-			t.Logf("long tasks, laptop ms: %v", worst)
+			t.Logf("long tasks, laptop ms: %v (each run: %v)", worst, runs)
 			noErrors(t, ctx)
 		})
 	}
@@ -405,6 +407,7 @@ func TestBrowserVoiceSmooth(t *testing.T) {
 // end of its id, a region after it where there is one, and a version ends
 // the name of the others.
 func TestBrowserVoiceNamesAndLanguages(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	res := api.Build(api.BuildOptions{
@@ -491,6 +494,7 @@ func TestBrowserVoiceNamesAndLanguages(t *testing.T) {
 // names its paid twin, and the button switches the composer to it with the
 // same text, sending nothing.
 func TestBrowserVoiceDefaults(t *testing.T) {
+	functional(t)
 	const head = `(document.querySelector("#how .mhead, #dtools .chipbtn")?.textContent || "")`
 	t.Run("belarusian", func(t *testing.T) {
 		f := newFakeLibrary().withVoices()
@@ -512,15 +516,15 @@ func TestBrowserVoiceDefaults(t *testing.T) {
 	await type("fail:free_daily");
 	if (document.querySelector("#go").disabled) {
 	  (await voiceField())?.querySelector(".vchoose")?.click();
-	  await wait(900);
+	  await wait();
 	  document.querySelector("#voices .vrow .vpick")?.click();
 	  document.querySelector("#vdock .vgo")?.click();
-	  await wait(900);
+	  await wait();
 	}
 	const s = await press("fail:free_daily", (s) => s.failed);
 	out.label = s.label; out.why = s.why; out.acts = s.acts; out.timeout = !!s.timeout;
 	[...document.querySelectorAll("#stage .jacts button")].find((b) => b.textContent.trim().startsWith("Switch to"))?.click();
-	await wait(900);
+	await wait();
 	out.after = `+head+`;
 	out.prompt = document.querySelector("#prompt").value;
 	return out;`)
@@ -549,6 +553,7 @@ func TestBrowserVoiceDefaults(t *testing.T) {
 // with what was chosen. The file's format is a list by who is paid on a wide
 // screen, and among the settings on a phone.
 func TestBrowserVoiceWords(t *testing.T) {
+	functional(t)
 	for _, tc := range []struct {
 		name  string
 		w, h  int64
@@ -567,20 +572,20 @@ func TestBrowserVoiceWords(t *testing.T) {
 	const out = {}, $q = (s) => document.querySelector(s);
 	await toVoice();
 	[...document.querySelectorAll("#pay [role=radio]")].find((b) => b.dataset.v === "fal").click();
-	await wait(600);
+	await wait();
 	const chip = () => $q("#pbits .pnb")?.textContent, inside = () => { const a = $q("#pbits > *").getBoundingClientRect(), b = $q("#pwrap").getBoundingClientRect(); return a.left >= b.left && a.right <= b.right && wide(); };
 	out.first = [chip(), inside()].join();
-	$q("#pbits .pnb").click(); await wait(700);
+	$q("#pbits .pnb").click(); await wait();
 	out.open = [[...document.querySelectorAll("#pbits .pnc > .seg > button")].map((b) => b.textContent).join("/"), $q("#pbits .pnorm [aria-checked=true]").textContent, inside()].join();
-	$q("#pbits .pnorm [data-v=off]").click(); await wait(1200);
+	$q("#pbits .pnorm [data-v=off]").click(); await wait();
 	out.off = [chip(), $q("#pbits .pnb").classList.contains("set"), !!$q("#pbits .pnorm"), inside()].join();
 	out.asked = __norm.at(-1);
-	$q("#pbits .pnb").click(); await wait(700);
-	$q("#pbits .pnorm [aria-checked=true]").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(700);
+	$q("#pbits .pnb").click(); await wait();
+	$q("#pbits .pnorm [aria-checked=true]").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait();
 	out.escape = [chip(), document.activeElement === $q("#pbits .pnb")].join();
 	const list = $q("#pay .pfmt select");
 	out.list = list ? [...list.options].map((x) => x.textContent).join() : "";
-	if (list) { list.value = "opus"; list.dispatchEvent(new Event("change", { bubbles: true })); await wait(500); out.format = $q("#pay .pfmt select").value; }
+	if (list) { list.value = "opus"; list.dispatchEvent(new Event("change", { bubbles: true })); await wait(); out.format = $q("#pay .pfmt select").value; }
 	out.row = !!$q("#how [data-seg=set-response_format]");
 	return out;`)
 			want := map[string]any{
@@ -606,6 +611,7 @@ func TestBrowserVoiceWords(t *testing.T) {
 // the use narrow it, a word of a tone finds its voices, the most used come
 // first, and a voice marked is kept however the sheet is closed.
 func TestBrowserVoicePicker(t *testing.T) {
+	functional(t)
 	type fact = map[string]any
 	var smps, voices []fact
 	add := func(id, name, lang, gender string, pop int, tones, uses []string) {
@@ -652,51 +658,51 @@ func TestBrowserVoicePicker(t *testing.T) {
 	const find = async (v) => { const i = $q("#vsearch"); i.value = v; i.dispatchEvent(new Event("input", { bubbles: true })); await wait(150); return names(); };
 	await toVoice();
 	(await voiceField()).querySelector(".vchoose").click();
-	await wait(1000);
+	await wait();
 	out.lang = $q("#vlang").value; out.langs = [...$q("#vlang").options].map((o) => o.textContent);
 	out.first = names().slice(0, 2); out.n = names().length;
 	out.lines = [line("Nigel"), line("Voice 19")];
 	out.uses = [...document.querySelectorAll("#vuses button")].map((b) => b.textContent);
 	out.wide = wide();
 	if (phone()) out.touch = touch();
-	$q("#vgen [data-v=male]").click(); await wait(500);
+	$q("#vgen [data-v=male]").click(); await wait();
 	out.men = names().length;
-	$q("#vuses [data-k=vu-ads]").click(); await wait(200);
+	$q("#vuses [data-k=vu-ads]").click(); await wait();
 	out.ads = names().length;
-	$q("#vuses [data-k=vu-ads]").click(); $q("#vgen > [data-v='']").click(); await wait(500);
+	$q("#vuses [data-k=vu-ads]").click(); $q("#vgen > [data-v='']").click(); await wait();
 	out.raspy = await find("RÁSPY");
 	out.male = (await find("male deep")).length;
 	out.none = [(await find("angry")).length, $q("#vrows .vnote")?.textContent];
 	out.code = await find("00000003");
 	await find("");
-	const sel = $q("#vlang"); sel.value = ""; sel.dispatchEvent(new Event("change", { bubbles: true })); await wait(200);
+	const sel = $q("#vlang"); sel.value = ""; sel.dispatchEvent(new Event("change", { bubbles: true })); await wait();
 	out.all = names().slice(0, 2);
 	out.ru = line("Жанна");
 	[...document.querySelectorAll("#vrows .vpick")].find((b) => b.textContent.includes("Жанна")).click();
-	await wait(300);
+	await wait();
 	out.dock = [$q("#vdock .vn").textContent, $q("#vdock .vplay").getAttribute("aria-pressed"), $q("#vrows .vrow.on .vplay").classList.contains("on")].join();
 	const body = $q("#voices .body").getBoundingClientRect(), dock = $q("#vdock").getBoundingClientRect();
 	out.room = body.height >= 120 && dock.bottom <= innerHeight + 1 && dock.top >= body.bottom - 1;
 	document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-	await wait(900);
+	await wait();
 	out.chosen = (await voiceField()).querySelector(".vn").textContent;
 	out.like = (await voiceField()).querySelector("small")?.textContent;
 	// A second voice is added from the plus of the first, goes with the run and is taken away again.
-	$q("#v2add").click(); await wait(1200);
-	$q("#vlang").value = ""; $q("#vlang").dispatchEvent(new Event("change", { bubbles: true })); await wait(200);
+	$q("#v2add").click(); await wait();
+	$q("#vlang").value = ""; $q("#vlang").dispatchEvent(new Event("change", { bubbles: true })); await wait();
 	[...document.querySelectorAll("#vrows .vpick")].find((b) => b.textContent.includes("Nigel")).click();
-	await wait(300); $q("#vdock .vgo").click(); await wait(1200);
+	await wait(); $q("#vdock .vgo").click(); await wait();
 	await voiceField();
 	const lines = () => [...document.querySelectorAll("#how .vfield")].map((b) => b.querySelector(".vn").textContent + " " + Math.round(b.getBoundingClientRect().height)).join();
 	out.two = lines(); out.asked = __voices.at(-1);
-	$q("#how .vfield.two .vbtn").click(); await wait(700);
+	$q("#how .vfield.two .vbtn").click(); await wait();
 	out.alone = lines(); out.focus = document.activeElement.id; out.script = !!$q("#how [data-k=h-script]");
 	// A voice of one maker's library goes to no other maker's model, and is there again on the way back.
 	const model = async (q) => {
-	  if (phone()) { $q("#tune:not([hidden]) .x")?.click(); await wait(700); }
-	  (phone() ? $q("#mchip") : $q("#mhead")).click(); await wait(800);
-	  const i = $q("#picker input[type=search]"); i.value = q; i.dispatchEvent(new Event("input", { bubbles: true })); await wait(500);
-	  $q("#pkrows .frow .fhit").click(); await wait(1200);
+	  if (phone()) { $q("#tune:not([hidden]) .x")?.click(); await wait(); }
+	  (phone() ? $q("#mchip") : $q("#mhead")).click(); await wait();
+	  const i = $q("#picker input[type=search]"); i.value = q; i.dispatchEvent(new Event("input", { bubbles: true })); await wait();
+	  $q("#pkrows .frow .fhit").click(); await wait();
 	  return (await voiceField()).querySelector(".vn").textContent;
 	};
 	out.eleven = await model("Multilingual v2"); out.fish = await model("S2.1 Pro");
@@ -736,6 +742,7 @@ func TestBrowserVoicePicker(t *testing.T) {
 // is one line with its count. A sound is never asked for as a picture, in the
 // list, in the viewer or under it, which once left broken tiles.
 func TestBrowserLibraryVoiceLines(t *testing.T) {
+	functional(t)
 	for _, w := range []int64{1440, 390} {
 		f, ts := voiceSite(t)
 		// Runs 60 and 59 are one press: two voices in one job, one in the other.
@@ -754,16 +761,16 @@ func TestBrowserLibraryVoiceLines(t *testing.T) {
 	await settled();
 	const lines = () => [...document.querySelectorAll("#library .li.line")], of = (text) => lines().find((e) => e.textContent.includes(text));
 	const asked = () => performance.getEntriesByType("resource").filter((r) => r.name.includes("voice.wav") && r.initiatorType === "img").length + document.querySelectorAll("img[src*='voice.wav']").length;
-	for (let i = 0; i < 20 && !of("One text"); i++) { document.querySelector("#library").lastElementChild.scrollIntoView(); scrollTo(0, 1e6); await wait(300); }
+	for (let i = 0; i < 20 && !of("One text"); i++) { document.querySelector("#library").lastElementChild.scrollIntoView(); scrollTo(0, 1e6); await wait(); }
 	const press = of("One text"), one = of("run 58"), r = { tall: lines().map((e) => Math.round(e.getBoundingClientRect().height)).filter((x) => x > 62) };
 	r.press = press.textContent; r.n = lines().filter((e) => e.textContent.includes("One text")).length;
 	const play = (e) => e.querySelector(".cover button");
-	play(one).click(); await wait(200);
+	play(one).click(); await wait();
 	r.first = [play(one).getAttribute("aria-pressed"), play(press).getAttribute("aria-pressed")].join();
-	play(press).click(); await wait(200);
+	play(press).click(); await wait();
 	r.second = [play(one).getAttribute("aria-pressed"), play(press).getAttribute("aria-pressed")].join();
 	r.stayed = location.pathname;
-	press.querySelector("a").click(); await wait(900);
+	press.querySelector("a").click(); await wait();
 	const v = document.querySelector("#viewer");
 	r.path = location.pathname; r.picks = [...v.querySelectorAll(".vpicks button")].map((b) => b.textContent.trim()).join();
 	r.player = Math.round(v.querySelector(".vplayer").getBoundingClientRect().height); r.still = !document.querySelector("#library .cover button[aria-pressed=true]");

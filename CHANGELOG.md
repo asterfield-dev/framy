@@ -11,6 +11,24 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Changed
+
+- The site and Mini App ask for fewer prices on startup and draw model
+  lists in batches. A new search replaces one still being drawn. Switching
+  settings takes effect immediately, and the preview keeps its place.
+- Sheets change direction when interrupted. Drag a sheet down by its header
+  on a phone to dismiss it. Library results open from their tiles. The
+  model picker, prices and result reveal use shorter transitions, with
+  reduced motion respected throughout.
+
+### Fixed
+
+- Switching library filters keeps the controls in place and the previous
+  results visible until the chosen list is ready. Quick changes cancel
+  earlier requests and continue the indicator from its current position.
+- A late quote from a previous currency or session can no longer replace
+  a current price. Closing the model picker releases its rows.
+
 ## v0.1.0-alpha.34 - 2026-12-16
 
 ### Added

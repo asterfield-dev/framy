@@ -184,7 +184,7 @@ export function openVoices(o) {
   openSheet("#voices", { back: o.back, focus: matchMedia("(pointer: fine)").matches ? "#vsearch" : null });
   placeSegs($("#voices"));
   $("#voices .body").scrollTop = 0;
-  rise([...$("#vrows").children].slice(0, 12), { y: 8, step: 20, delay: 60 });
+  rise([...$("#vrows").children].slice(0, 12), { y: 5, step: 12, delay: 20, dur: DUR.s });
   needSamples(o.m.id, () => { if (SEL === o) { lang ||= null; keepFocus(() => { drawVoices(); drawDock(); }); } });
 }
 // The filters a list of voices can be sifted by: each only where the makers say it of enough voices to lose none by it.
@@ -431,7 +431,7 @@ export function voicePlayer(res, o = {}) {
   setPP(); paint();
   // The sound opens from its start: each bar grows out of the line a beat after the one before.
   if (motion()) {
-    [...bars.children].forEach((b, i, all) => anim(b, [{ transform: "scaleY(.08)" }, { transform: "none" }], { duration: DUR.m, delay: DUR.l * i / all.length, fill: "backwards" }));
+    [...bars.children].forEach((b, i, all) => anim(b, [{ transform: "scaleY(.08)" }, { transform: "none" }], { duration: DUR.m, delay: DUR.s * i / all.length, fill: "backwards" }));
     anim(pp.firstChild, [{ opacity: 0, transform: "scale(.6)" }, { opacity: 1, transform: "none" }], { duration: DUR.m, easing: SPRING });
     anim(time, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.m, delay: DUR.s, fill: "backwards" });
   }

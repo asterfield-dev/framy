@@ -430,6 +430,7 @@ func prefs(t *testing.T, ctx context.Context, body string) map[string]any {
 }
 
 func TestBrowserPrefs(t *testing.T) {
+	functional(t)
 	f := &fakePrefs{}
 	ts := fakeSite(t, f.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -438,7 +439,7 @@ func TestBrowserPrefs(t *testing.T) {
 	s := prefs(t, ctx, `
 	document.querySelector("#meBtn").click();
 	await until(() => !sheet().hidden && rowOf("gemini"));
-	await wait(500);
+	await wait();
 	return { or: rowText("openrouter"), oa: rowText("openai"), ge: rowText("gemini"), xa: rowText("xai"), al: rowText("alibaba"), el: rowText("elevenlabs"), fa: rowText("fal"), groups: [...document.querySelectorAll("#prefs .group h4")].map((g) => g.textContent),
 	  out: !!btn(sheet(), "Sign out"), who: note("p-out"), store: note("p-store") };`)
 	// Each says what the key needs to make anything, which the check on save
@@ -460,7 +461,7 @@ func TestBrowserPrefs(t *testing.T) {
 	s = prefs(t, ctx, `
 	btn(rowOf("openai"), "Key").click();
 	await until(() => form("openai"));
-	await wait(300);
+	await wait();
 	const focused = document.activeElement === form("openai").querySelector("input"), hint = form("openai").querySelector(".khint").textContent;
 	await typeKey("openai", "sk short");
 	await until(() => kerr("openai"));
@@ -506,7 +507,7 @@ func TestBrowserPrefs(t *testing.T) {
 	s = prefs(t, ctx, `
 	await typeKey("openai", "sk-test-good-00000000abcd");
 	await until(() => !form("openai"));
-	await wait(400);
+	await wait();
 	const r = rowText("openai");
 	btn(rowOf("openai"), "Check").click();
 	await until(() => rowText("openai").btns[0] === "Check" && !rowOf("openai").querySelector("[data-wait]").disabled);
@@ -544,7 +545,7 @@ func TestBrowserPrefs(t *testing.T) {
 	  mark = !!rowOf("xai").querySelector("i.lgi"), title = rowOf("xai").querySelector(".l b").textContent;
 	await typeKey("xai", "xai-test-good-00000000wxyz");
 	await until(() => !form("xai"));
-	await wait(400);
+	await wait();
 	const r = rowText("xai");
 	btn(rowOf("xai"), "Check").click();
 	await until(() => rowText("xai").btns[0] === "Check" && !rowOf("xai").querySelector("[data-wait]").disabled);
@@ -570,7 +571,7 @@ func TestBrowserPrefs(t *testing.T) {
 	const r = rowText("gemini");
 	btn(rowOf("gemini"), "Paste again").click();
 	await until(() => form("gemini"));
-	await wait(300);
+	await wait();
 	return { r, focused: document.activeElement === form("gemini").querySelector("input") };`)
 	if fmt.Sprint(s["r"]) != "map[bad:true btns:[Paste again Disconnect] sub:AI Studio no longer accepts the key]" || s["focused"] != true {
 		t.Errorf("invalid: %v", s)
@@ -592,11 +593,11 @@ func TestBrowserPrefs(t *testing.T) {
 	const on = () => list("Currency").value, first = on();
 	choose("Currency", "EUR");
 	await until(() => on() === "EUR");
-	await wait(300);
+	await wait();
 	const names = [...list("Currency").options].map((x) => x.textContent);
 	choose("Currency", "");
 	await until(() => on() === "");
-	await wait(300);
+	await wait();
 	return { first, names, back: on() };`)
 	f.with(func() {
 		if len(f.patches) != 2 || f.patches[0]["currency"] != "EUR" || f.patches[1]["currency"] != "" || f.currency != "" {
@@ -658,7 +659,7 @@ func TestBrowserPrefs(t *testing.T) {
 		ready(t, ctx)
 		s = prefs(t, ctx, `
 	await until(() => !sheet().hidden);
-	await wait(400);
+	await wait();
 	const row = document.activeElement.closest("[data-p]");
 	return { url: location.search, focus: row ? row.dataset.p + ":" + document.activeElement.textContent.trim() : "" };`)
 		want := ""
@@ -679,7 +680,7 @@ func TestBrowserPrefs(t *testing.T) {
 	const go = [document.querySelector("#go").firstChild.nextSibling.textContent, document.querySelector("#go").disabled];
 	document.querySelector("#go").click();
 	await until(() => !sheet().hidden);
-	await wait(400);
+	await wait();
 	return { go, focus: document.activeElement.textContent.trim(), inRow: !!document.activeElement.closest('[data-p="openrouter"]') };`)
 	if fmt.Sprint(s["go"]) != "[Connect OpenRouter false]" || s["focus"] != "Connect" || s["inRow"] != true {
 		t.Errorf("composer without a key: %v", s)
@@ -694,11 +695,11 @@ func TestBrowserPrefs(t *testing.T) {
 	await until(() => rowText("openrouter")?.sub.startsWith("Key"));
 	document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 	await until(() => sheet().hidden);
-	await wait(300);
+	await wait();
 	const st = await press("draw a fox", (s) => s.acts.length);
 	btn(document.querySelector("#stage"), "Connect OpenAI")?.click();
 	await until(() => !sheet().hidden && form("openai"));
-	await wait(400);
+	await wait();
 	return { acts: st.acts, focused: document.activeElement === form("openai")?.querySelector("input") };`)
 	if fmt.Sprint(s["acts"]) != "[Connect OpenAI Edit the prompt Make another]" || s["focused"] != true {
 		t.Errorf("refused for no key: %v", s)
@@ -752,6 +753,7 @@ func TestBrowserPrefs(t *testing.T) {
 // The photo of the last sign-in that no longer loads, its link outlived by
 // a session kept going for months, gives way to the initial of the name.
 func TestBrowserAPhotoThatDoesNotLoadIsTheInitial(t *testing.T) {
+	functional(t)
 	f := &fakePrefs{}
 	ts := fakeSite(t, f.mount)
 	f.photo = ts.URL + "/no-such-photo.jpg"
@@ -769,6 +771,7 @@ func TestBrowserAPhotoThatDoesNotLoadIsTheInitial(t *testing.T) {
 // many tries from one address), the site says so in the person's language
 // and drops the reason from the address.
 func TestBrowserSignInUnavailable(t *testing.T) {
+	functional(t)
 	f := &fakePrefs{}
 	ts := fakeSite(t, f.mount)
 	ctx := browser(t, ts.URL+"/?sign_in=unavailable", 1440, 900, false)
@@ -785,6 +788,7 @@ func TestBrowserSignInUnavailable(t *testing.T) {
 // says to open framy again, once, instead of only showing nobody, and a
 // form of the settings says the same.
 func TestBrowserMiniLaunchRunsOutInTheSettings(t *testing.T) {
+	functional(t)
 	f := &fakePrefs{}
 	ts := fakeSite(t, f.mount)
 	ctx := miniBrowser(t, ts.URL)
@@ -795,7 +799,7 @@ func TestBrowserMiniLaunchRunsOutInTheSettings(t *testing.T) {
 	await until(() => toastText());
 	const toast = toastText();
 	await until(() => sheet().hidden);
-	await wait(300);
+	await wait();
 	return { toast, toasts: document.querySelectorAll(".toast").length, me: !!document.querySelector("#meBtn"), open: !sheet().hidden };`)
 	if s["toast"] != "The Telegram session is too old. Close framy and open it again." || s["toasts"] != 1.0 || s["me"] != false || s["open"] != false {
 		t.Errorf("opening the settings after the launch's hour: %v", s)
@@ -807,6 +811,7 @@ func TestBrowserMiniLaunchRunsOutInTheSettings(t *testing.T) {
 // not 401. The page does not know who is here, so it offers no sign-in, says
 // framy is out of reach and asks again, and the person appears.
 func TestBrowserASessionUnreadAtStartIsAskedAgain(t *testing.T) {
+	functional(t)
 	f := &fakePrefs{meDown: 1}
 	ts := fakeSite(t, f.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -829,6 +834,7 @@ func TestBrowserASessionUnreadAtStartIsAskedAgain(t *testing.T) {
 // session of the person's, this one too. One the server could not end is
 // no sign-out, and the page stays as it was; the next press goes.
 func TestBrowserSignOutEverywhere(t *testing.T) {
+	functional(t)
 	f := &fakePrefs{outAllDown: 1}
 	ts := fakeSite(t, f.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -862,6 +868,7 @@ func TestBrowserSignOutEverywhere(t *testing.T) {
 // server ended the session: a refusal keeps the person signed in and says so,
 // and the next press signs them out.
 func TestBrowserPrefsSignOut(t *testing.T) {
+	functional(t)
 	f := &fakePrefs{outFail: 1}
 	ts := fakeSite(t, f.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -892,6 +899,7 @@ func TestBrowserPrefsSignOut(t *testing.T) {
 // TestBrowserPrefsSignOutLate checks that a read of the account sent before
 // the sign-out, and answered after it, does not show the person signed in again.
 func TestBrowserPrefsSignOutLate(t *testing.T) {
+	t.Parallel()
 	f := &fakePrefs{}
 	ts := fakeSite(t, f.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -916,6 +924,7 @@ func TestBrowserPrefsSignOutLate(t *testing.T) {
 // and the price is the run's on that key. On a phone the button leads to
 // OpenRouter's row as well, and a video goes the same way.
 func TestBrowserNoKey(t *testing.T) {
+	functional(t)
 	f := &fakePrefs{}
 	ts := fakeSite(t, f.mount)
 	ctx := browser(t, ts.URL, 390, 844, true)
@@ -923,18 +932,18 @@ func TestBrowserNoKey(t *testing.T) {
 	const p = document.querySelector("#prompt"), go = document.querySelector("#go");
 	p.value = "a fox in the snow"; p.dispatchEvent(new Event("input"));
 	await until(() => /Connect/.test(go.textContent) && /\$/.test(document.querySelector("#podo").dataset.t));
-	await wait(400);
+	await wait();
 	const out = { go: go.firstChild.nextSibling.textContent, on: !go.disabled, price: document.querySelector("#podo").dataset.t };
 	go.click();
 	await until(() => !sheet().hidden);
-	await wait(400);
+	await wait();
 	out.focus = document.activeElement.textContent.trim();
 	out.inRow = !!document.activeElement.closest('[data-p="openrouter"]');
 	document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 	await until(() => sheet().hidden);
 	document.querySelectorAll("#kind > button")[1].click();
 	await until(() => /Connect/.test(go.textContent));
-	await wait(400);
+	await wait();
 	out.video = go.firstChild.nextSibling.textContent;
 	return out;`)
 	if s["go"] != "Connect OpenRouter" || s["on"] != true || !strings.HasPrefix(fmt.Sprint(s["price"]), "≈ $") {
@@ -952,6 +961,7 @@ func TestBrowserNoKey(t *testing.T) {
 // TestBrowserPrefsLanguage checks that a new language is the server's and
 // the page's: it reloads in it, with the settings open again.
 func TestBrowserPrefsLanguage(t *testing.T) {
+	functional(t)
 	f := &fakePrefs{}
 	ts := fakeSite(t, f.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -966,7 +976,7 @@ func TestBrowserPrefsLanguage(t *testing.T) {
 	reloaded(t, ctx)
 	s := prefs(t, ctx, `
 	await until(() => !sheet().hidden);
-	await wait(300);
+	await wait();
 	return { lang: document.documentElement.lang, title: sheet().querySelector("h3").textContent, sel: sheet().querySelector('[data-k="p-lang"] select').value,
 	  prompt: document.querySelector("#prompt").value, opts: sheet().querySelector('[data-k="p-lang"] select').options.length, kept: localStorage.getItem("framy.language") };`)
 	f.with(func() {
@@ -998,6 +1008,7 @@ func TestBrowserPrefsLanguage(t *testing.T) {
 // Belarusian, whose data Chromium's Intl lacks: the names of the currencies
 // and the numbers are Belarusian, not English.
 func TestBrowserPrefsBelarusian(t *testing.T) {
+	functional(t)
 	f := &fakePrefs{}
 	ts := fakeSite(t, f.mount)
 	f.with(func() { f.language = "be" })
@@ -1006,7 +1017,7 @@ func TestBrowserPrefsBelarusian(t *testing.T) {
 	s := prefs(t, ctx, `
 	document.querySelector("#meBtn").click();
 	await until(() => !sheet().hidden && rowOf("gemini"));
-	await wait(300);
+	await wait();
 	return { lang: document.documentElement.lang, store: note("p-store"), text: sheet().innerText };`)
 	text := fmt.Sprint(s["text"])
 	if s["lang"] != "be" || !strings.Contains(fmt.Sprint(s["store"]), "30") ||
@@ -1021,6 +1032,7 @@ func TestBrowserPrefsBelarusian(t *testing.T) {
 // picked in the picker and back in the settings after it, and the switch of
 // the DM.
 func TestBrowserPrefsDefaults(t *testing.T) {
+	functional(t)
 	f := &fakePrefs{}
 	ts := fakeSite(t, f.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -1036,7 +1048,7 @@ func TestBrowserPrefsDefaults(t *testing.T) {
 	s := prefs(t, ctx, name+`
 	document.querySelector("#meBtn").click();
 	await until(() => !sheet().hidden && defRow("image"));
-	await wait(500);
+	await wait();
 	const tog = sheet().querySelector('[data-k="p-tg"] .tog');
 	return { oa: rowText("openai").sub, figs: figs("openai"), ge: rowText("gemini").sub, image: defRow("image"), video: defRow("video"), composer: name(),
 	  tg: note("p-tg"), on: tog.getAttribute("aria-checked"), lang: sheet().querySelector('[data-k="p-lang"] select').value };`)
@@ -1055,7 +1067,7 @@ func TestBrowserPrefsDefaults(t *testing.T) {
 	s = prefs(t, ctx, name+`
 	btn(document.querySelector('#prefsBody [data-k="p-def-image"]'), "Change").click();
 	await until(() => vis(document.querySelector("#picker")) && document.querySelector("#pkrows .frow"));
-	await wait(500);
+	await wait();
 	const title = document.querySelector("#pickTitle").textContent, under = !sheet().hidden;
 	// The makers' marks are in the page from the start, never a file still loading.
 	const marks = [...document.querySelectorAll("#picker .lg > i")].map((i) => i.style.getPropertyValue("--m"));
@@ -1068,11 +1080,11 @@ func TestBrowserPrefsDefaults(t *testing.T) {
 	const fam = row.querySelector(".nm").textContent;
 	row.querySelector(".fhit").click();
 	await until(() => !sheet().hidden && defRow("image").btns.length === 2);
-	await wait(800);
+	await wait();
 	const image = defRow("image");
 	btn(sheet(), "Done").click();
 	await until(() => sheet().hidden);
-	await wait(400);
+	await wait();
 	return { title, under, fam, image, inline, svgs, letters, picker: document.querySelector("#picker").hidden, composer: name() };`)
 	f.with(func() { f.slowMe = 0 })
 	var picked string
@@ -1097,24 +1109,24 @@ func TestBrowserPrefsDefaults(t *testing.T) {
 	s = prefs(t, ctx, `
 	document.querySelector("#meBtn").click();
 	await until(() => !sheet().hidden && defRow("image"));
-	await wait(400);
+	await wait();
 	btn(document.querySelector('#prefsBody [data-k="p-def-video"]'), "Change").click();
 	await until(() => vis(document.querySelector("#picker")));
-	await wait(400);
+	await wait();
 	const title = document.querySelector("#pickTitle").textContent;
 	const lgs = [...document.querySelectorAll("#picker .lg")];
 	const letters = lgs.filter((l) => !l.querySelector("i")).map((l) => l.title);
 	const marked = [...new Set(lgs.filter((l) => l.querySelector("i")).map((l) => l.title))].filter((m) => m === "HeyGen" || m === "TBC").sort();
 	document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 	await until(() => !sheet().hidden);
-	await wait(400);
+	await wait();
 	const back = { picker: document.querySelector("#picker").hidden, scrim: document.querySelector("#scrim").hidden, video: defRow("video").sub };
 	btn(document.querySelector('#prefsBody [data-k="p-def-image"]'), "Reset").click();
 	await until(() => defRow("image").btns.length === 1);
-	await wait(300);
+	await wait();
 	sheet().querySelector('[data-k="p-tg"] .tog').click();
 	await until(() => sheet().querySelector('[data-k="p-tg"] .tog').getAttribute("aria-checked") === "false");
-	await wait(300);
+	await wait();
 	return { title, letters, marked, back, image: defRow("image").sub, tg: note("p-tg") };`)
 	if s["title"] != "Default model for videos" || fmt.Sprint(s["back"]) != "map[picker:true scrim:false video:FLUX Video 3.1, framy’s choice]" ||
 		fmt.Sprint(s["letters"]) != "[]" || fmt.Sprint(s["marked"]) != "[HeyGen TBC]" ||
@@ -1137,7 +1149,7 @@ func TestBrowserPrefsDefaults(t *testing.T) {
 	s = prefs(t, ctx, name+`
 	const image = name();
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	return { image, video: name() };`)
 	if s["image"] != "MAI-Image 2.6 Flash" || s["video"] != "Veo 3.1" {
 		t.Errorf("opens on: %v", s)
@@ -1149,6 +1161,7 @@ func TestBrowserPrefsDefaults(t *testing.T) {
 // open and its refusal shown, and that the Mini App connects OpenRouter in
 // the browser and finds the key when Telegram is back.
 func TestBrowserPrefsPhone(t *testing.T) {
+	functional(t)
 	f := &fakePrefs{}
 	ts := fakeSite(t, f.mount)
 	// A default model of the person's: its row has two buttons.
@@ -1162,7 +1175,7 @@ func TestBrowserPrefsPhone(t *testing.T) {
 	await until(() => form("openai"));
 	await typeKey("openai", "sk-test-forbidden-000000000");
 	await until(() => kerr("openai"));
-	await wait(500);
+	await wait();
 	const body = document.querySelector("#prefsBody"), w = body.getBoundingClientRect();
 	const out = [...body.querySelectorAll("button, input, select, .l, .kerr")].filter(vis).filter((el) => { const r = el.getBoundingClientRect(); return r.left < w.left - 0.5 || r.right > w.right + 0.5; })
 	  .map((el) => el.textContent.trim().slice(0, 30) || el.tagName);
@@ -1180,11 +1193,11 @@ func TestBrowserPrefsPhone(t *testing.T) {
 	window.__tg.settings();
 	await until(() => !sheet().hidden && rowOf("openrouter"));
 	// The ticket of the link is asked for as Connect shows, and is in before a person presses it.
-	await wait(300);
+	await wait();
 	const before = rowText("openrouter"), out = !!btn(sheet(), "Sign out"), who = note("p-out");
 	btn(rowOf("openrouter"), "Connect").click();
 	await until(() => rowText("openrouter").btns[0] === "Open again");
-	await wait(300);
+	await wait();
 	btn(rowOf("openrouter"), "Open again").click();
 	return { shown, before, out, who, away: rowText("openrouter"), links: window.__tg.links.map((u) => new URL(u).pathname + new URL(u).search) };`)
 	// Whose account a key goes to shows in the Mini App too, with no Sign out.
@@ -1212,6 +1225,7 @@ func TestBrowserPrefsPhone(t *testing.T) {
 // one takes a finger on a phone. Deleting the account is framed and has the
 // bin, unlike any other button.
 func TestBrowserPrefsRows(t *testing.T) {
+	functional(t)
 	f := &fakePrefs{}
 	ts := fakeSite(t, func(srv *Server) {
 		f.mount(srv)
@@ -1226,7 +1240,7 @@ func TestBrowserPrefsRows(t *testing.T) {
 		bad := js[[]string](t, ctx, pageHelpers+`
 		document.querySelector("#meBtn").click();
 		for (let i = 0; i < 40 && !document.querySelector("#prefsBody .srow"); i++) await wait(100);
-		await wait(900);
+		await wait();
 		const bad = [], phone = `+fmt.Sprint(c.phone)+`, rect = (e) => e.getBoundingClientRect();
 		for (const r of document.querySelectorAll("#prefsBody .srow")) {
 		  const info = rect(r.querySelector(".sinfo")), row = rect(r), name = r.querySelector(".l b").textContent, cells = [...(r.querySelector(".sacts")?.children || [])].filter(vis);
@@ -1257,6 +1271,7 @@ func TestBrowserPrefsRows(t *testing.T) {
 // again in the pick with what was typed, the pick holds, and it goes to the
 // account they sign in with when that account has not chosen its own.
 func TestBrowserGuestLanguage(t *testing.T) {
+	functional(t)
 	f := &fakePrefs{}
 	ts := fakeSite(t, f.mount)
 	f.with(func() { f.out = true })
@@ -1324,7 +1339,7 @@ func TestBrowserGuestLanguage(t *testing.T) {
 	ready(t, ctx)
 	s = js[map[string]any](t, ctx, pageHelpers+`
 	await until(() => document.querySelector("#meBtn"));
-	await wait(300);
+	await wait();
 	return { lang: document.documentElement.lang, kept: localStorage.getItem("framy.language") };`)
 	g.with(func() {
 		if len(g.patches) != 0 {
