@@ -83,11 +83,11 @@ const figure = () => {
 const paid = async () => {
   const sheet = document.querySelector("#dtools .chipbtn.set");
   const phone = sheet && vis(sheet);
-  if (phone) { sheet.click(); await wait(600); }
+  if (phone) { sheet.click(); await wait(); }
   const v = [...document.querySelectorAll("#how [data-seg=var] > button")].find((b) => b.getAttribute("aria-checked") !== "true");
   v.click();
-  await wait(900);
-  if (phone) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); await wait(700); }
+  await wait();
+  if (phone) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); await wait(); }
 };
 // Where the price stands, and its hint box if it shows.
 const tipNow = () => {
@@ -101,6 +101,7 @@ const tipNow = () => {
 // browser would write the same text: in Arabic the figures stay left to
 // right with the sign before them, and "≈" and "حتى" stand on the right.
 func TestBrowserPriceOrder(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	for _, tc := range []struct {
 		name, lang, shape string
@@ -195,6 +196,7 @@ func spoken(t *testing.T, ctx context.Context) []string {
 // change is announced; nothing while a price is on its way; and none of the
 // odometer's characters.
 func TestBrowserPriceSpoken(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	ctx := browserInit(t, ts.URL, 1440, 900, false, priceInit("en", `(e) => e`))
 	// The price is the first line the region reads, the caption under it the next.
@@ -227,7 +229,7 @@ func TestBrowserPriceSpoken(t *testing.T) {
 	window.__hold = new Promise((r) => (window.__go = r));
 	const r = [...document.querySelectorAll("#how .ratios > button.rt")].find((b) => b.getAttribute("aria-checked") !== "true" && !b.disabled);
 	r.click();
-	await wait(500);
+	await wait();
 	return { shown: document.querySelector("#podo").dataset.t, said: document.querySelector("#psr").textContent };`)
 	if held["shown"] != "…" || held["said"] != "" {
 		t.Errorf("on its way: %v", held)
@@ -237,7 +239,7 @@ func TestBrowserPriceSpoken(t *testing.T) {
 	}
 	next := js[string](t, ctx, pageHelpers+`
 	window.__go(); window.__hold = null;
-	await wait(900);
+	await wait();
 	return document.querySelector("#podo").dataset.t;`)
 	if next == paid || !strings.HasPrefix(next, "≈ $") {
 		t.Errorf("after: %q, before %q", next, paid)
@@ -305,6 +307,7 @@ const euro = `(e) => ({ ...e, currency: "EUR", label: "€" + (e.usd * 0.9).toFi
 // focus from the keyboard; a screen reader has them as the price's
 // description; and a price in dollars promises no hint it does not have.
 func TestBrowserPriceHint(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	t.Run("dollars", func(t *testing.T) {
 		ctx := browserInit(t, ts.URL, 1440, 900, false, priceInit("en", `(e) => e`))
@@ -331,7 +334,7 @@ func TestBrowserPriceHint(t *testing.T) {
 		}
 		tipAfter := func(name string, shown bool) {
 			t.Helper()
-			s := js[map[string]any](t, ctx, pageHelpers+priceHelpers+`await wait(300); return tipNow();`)
+			s := js[map[string]any](t, ctx, pageHelpers+priceHelpers+`await wait(); return tipNow();`)
 			if s["shown"] != shown || (shown && (s["tip"] != usd || s["inside"] != true || s["above"] != true)) {
 				t.Errorf("%s: %v, want shown %v with %q", name, s, shown, usd)
 			}
@@ -354,7 +357,7 @@ func TestBrowserPriceHint(t *testing.T) {
 		return document.getElementById(pn.getAttribute("aria-describedby")).textContent;`)
 		tipAfter := func(name string, shown bool) {
 			t.Helper()
-			s := js[map[string]any](t, ctx, pageHelpers+priceHelpers+`await wait(450); return tipNow();`)
+			s := js[map[string]any](t, ctx, pageHelpers+priceHelpers+`await wait(); return tipNow();`)
 			if s["shown"] != shown || (shown && (s["tip"] != usd || s["inside"] != true)) {
 				t.Errorf("%s: %v, want shown %v with %q", name, s, shown, usd)
 			}
@@ -416,6 +419,7 @@ func TestBrowserPriceHint(t *testing.T) {
 // left of its row, at 1440 px and on a phone of 320 px. The ratios past the common ones open with "+N" and close with
 // "−N", which fit as well.
 func TestBrowserRatios(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	for _, tc := range []struct {
 		lang  string
@@ -430,10 +434,10 @@ func TestBrowserRatios(t *testing.T) {
 			const cv = document.createElement("canvas"); cv.width = 64; cv.height = 36;
 			const dt = new DataTransfer(); dt.items.add(new File([await new Promise((r) => cv.toBlob(r, "image/png"))], "p.png", { type: "image/png" }));
 			const inp = document.querySelector("#file"); inp.files = dt.files; inp.dispatchEvent(new Event("change", { bubbles: true }));
-			await wait(1200);
+			await wait();
 			await paid();
 			const sheet = document.querySelector("#dtools .chipbtn.set");
-			if (sheet && vis(sheet)) { sheet.click(); await wait(700); }
+			if (sheet && vis(sheet)) { sheet.click(); await wait(); }
 			const row = () => [...document.querySelectorAll("#how .ratios")].find(vis);
 			const look = () => {
 			  const rb = row(), r = rb.getBoundingClientRect(), tiles = [...rb.querySelectorAll(":scope > button")];
@@ -445,24 +449,24 @@ func TestBrowserRatios(t *testing.T) {
 			};
 			const out = { common: look() };
 			// FLUX 3 has more ratios than the common ones.
-			if (sheet && vis(sheet)) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); await wait(700); }
+			if (sheet && vis(sheet)) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); await wait(); }
 			const opener = [...document.querySelectorAll("#how .mhead, #dtools .chipbtn:not(.set)")].find(vis);
 			opener.click();
-			await wait(700);
+			await wait();
 			const q = document.querySelector("#pksearch");
 			q.value = "FLUX"; q.dispatchEvent(new Event("input", { bubbles: true }));
-			await wait(800);
+			await wait();
 			const fam = [...document.querySelectorAll("#pkrows .frow")].find((r) => /^FLUX/.test(r.textContent) && !/Klein|Flex|Max|Pro|2/.test(r.querySelector(".fhit")?.textContent || ""));
 			fam.querySelector(".fhit").click();
-			await wait(500);
+			await wait();
 			const choose = [...document.querySelectorAll("#picker .det .choose")].find(vis);
 			if (choose && !choose.disabled) choose.click();
-			await wait(900);
+			await wait();
 			const again = document.querySelector("#dtools .chipbtn.set");
-			if (again && vis(again)) { again.click(); await wait(700); }
+			if (again && vis(again)) { again.click(); await wait(); }
 			out.closed = look();
 			row().querySelector(".rt.more").click();
-			await wait(700);
+			await wait();
 			out.open = look();
 			return out;`)
 			for name, v := range got {

@@ -21,7 +21,7 @@ body { font: 400 16px/1.45 system-ui, sans-serif; }
 @media (min-width: 960px) {
   .sk-main { grid-template-columns: 460px minmax(0, 1fr); gap: 56px; }
   .sk-stage { display: block; }
-  .sk-stage i { aspect-ratio: 1; max-height: calc(100vh - 228px); margin: 64px 0 0; width: min(100%, calc(100vh - 228px)); }
+  .sk-stage i { aspect-ratio: 1; max-height: calc(100vh - 228px); margin: 44px 0 0; width: min(100%, calc(100vh - 228px)); }
 }
 /* A phone: the bar of 56 px, the dock of the app (the row of the kind and the
    model, the prompt with the files at its foot, Create with the line under it) and the
@@ -34,7 +34,7 @@ body { font: 400 16px/1.45 system-ui, sans-serif; }
   .sk-col .k { height: 46px; }
   .sk-col .p { height: 142px; }
   .sk-col .b { width: 136px; height: 68px; margin: 0; }
-  .sk-stage { display: grid; position: fixed; top: 56px; left: 16px; right: 16px; bottom: 318px; align-content: center; justify-items: center; gap: 28px; }
+  .sk-stage { display: grid; position: fixed; top: 56px; left: 16px; right: 16px; bottom: 318px; align-content: center; justify-items: center; gap: 8px; }
   .sk-stage::before { content: ""; height: 44px; }
   .sk-stage i { aspect-ratio: 1; width: min(100%, calc(100vh - 442px)); }
 }

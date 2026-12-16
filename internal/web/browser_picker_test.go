@@ -40,18 +40,18 @@ try { localStorage.setItem("framy.language", ` + jsString(lang) + `); } catch (e
 const pickerHelpers = `
 const openPicker = async () => {
   [...document.querySelectorAll("#how .mhead, #dtools .chipbtn:not(.set)")].find(vis).click();
-  await wait(700);
+  await wait();
 };
 const famRow = (name) => [...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === name);
 const chooseFam = async (name) => {
   await openPicker();
   famRow(name).querySelector(".fhit").click();
-  await wait(300);
+  await wait();
   const choose = [...document.querySelectorAll("#picker .det .choose")].find(vis);
   if (choose && !choose.disabled) choose.click();
-  await wait(900);
+  await wait();
 };
-const toVideo = async () => { document.querySelectorAll("#kind > button")[1].click(); await wait(800); };
+const toVideo = async () => { document.querySelectorAll("#kind > button")[1].click(); await wait(); };
 `
 
 // veoOwnRow puts Veo 3.1 back in a row of its own, as before Gemini Omni
@@ -101,6 +101,7 @@ func closeVeo(cat map[string]any) {
 // is still the 10th, and the composer said the 10th. A day of another year
 // says its year.
 func TestBrowserShutDownDay(t *testing.T) {
+	functional(t)
 	ts := fakeSiteWith(t, nil, closeVeo)
 	for _, tc := range []struct {
 		name, day, want string
@@ -141,6 +142,7 @@ func TestBrowserShutDownDay(t *testing.T) {
 // sentence and the button to the successor, with no space after "。"; in the
 // picker the successor is named in it.
 func TestBrowserShutDownSentence(t *testing.T) {
+	functional(t)
 	ts := fakeSiteWith(t, nil, closeVeo)
 	for _, tc := range []struct {
 		lang, day                  string
@@ -215,6 +217,7 @@ func logoURL(t *testing.T, mark string) string {
 // the overlay's `mark` gives it, and a maker's name beside its models has none:
 // most often it would be the same mark twice.
 func TestBrowserPickerMarks(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	// Every model is given the Hugging Face mark, as an open-weight model
 	// whose maker has none is.
@@ -246,6 +249,7 @@ func TestBrowserPickerMarks(t *testing.T) {
 // "up to": its row says "from" the least that variant costs, not the most,
 // in dollars and in the person's currency alike.
 func TestBrowserPickerFromUpTo(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	for _, tc := range []struct {
 		lang, shape, want string
@@ -281,12 +285,13 @@ func TestBrowserPickerFromUpTo(t *testing.T) {
 // with its facts and price and a variant by its whole name with its price;
 // and a model chosen gives the focus back to the model in the composer.
 func TestBrowserPickerKeyboard(t *testing.T) {
+	t.Parallel()
 	ts := fakeAPI(t)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	js[bool](t, ctx, pageHelpers+`document.querySelector("#how .mhead").focus(); return true;`)
 	enter(t, ctx)
 	got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
-	await wait(700);
+	await wait();
 	const at = document.activeElement.id;
 	const row = famRow("GPT Image"), hit = row.querySelector(".fhit");
 	hit.focus();
@@ -323,7 +328,7 @@ func TestBrowserPickerKeyboard(t *testing.T) {
 	// screen reader as its title says to the mouse, and its price.
 	old := js[map[string]any](t, ctx, pageHelpers+`
 	document.querySelector("#pksort [data-v=price]").click();
-	await wait(900);
+	await wait();
 	const p = document.querySelector("#pkrows .pill.old");
 	if (!p) return { none: true };
 	p.focus();
@@ -332,7 +337,7 @@ func TestBrowserPickerKeyboard(t *testing.T) {
 	const said = (p.getAttribute("aria-describedby") || "").split(" ").map((id) => document.getElementById(id)?.textContent.trim() || "?" + id).join(" | ");
 	const out = { title: p.title, said };
 	document.querySelector("#pksort [data-v=maker]").click();
-	await wait(900);
+	await wait();
 	return out;`)
 	if old["none"] == true {
 		t.Fatal("no outdated variant in the list by price")
@@ -343,7 +348,7 @@ func TestBrowserPickerKeyboard(t *testing.T) {
 	js[bool](t, ctx, pageHelpers+pickerHelpers+`famRow("FLUX").querySelector(".fhit").focus(); return true;`)
 	enter(t, ctx)
 	back := js[map[string]any](t, ctx, pageHelpers+`
-	await wait(900);
+	await wait();
 	const a = document.activeElement;
 	return { open: !document.querySelector("#picker").hidden, mhead: a.matches("#how .mhead") && a.isConnected, name: document.querySelector("#how .mname")?.textContent || "" };`)
 	if back["open"].(bool) || !strings.HasPrefix(back["name"].(string), "FLUX") {
@@ -359,9 +364,10 @@ func TestBrowserPickerKeyboard(t *testing.T) {
 // not open with the search in focus, which would bring up the keyboard over
 // the list.
 func TestBrowserPickerPhoneNoKeyboard(t *testing.T) {
+	t.Parallel()
 	ts := fakeAPI(t)
 	ctx := browser(t, ts.URL, 390, 844, true)
-	got := js[string](t, ctx, pageHelpers+pickerHelpers+`await openPicker(); await wait(300); return document.activeElement.tagName;`)
+	got := js[string](t, ctx, pageHelpers+pickerHelpers+`await openPicker(); await wait(); return document.activeElement.tagName;`)
 	if got == "INPUT" {
 		t.Errorf("the picker opens on a phone with a field in focus")
 	}
@@ -372,6 +378,7 @@ func TestBrowserPickerPhoneNoKeyboard(t *testing.T) {
 // description of a model, which is English, is shown in the English page
 // and not in a page in another language.
 func TestBrowserPickerDescriptionInEnglishOnly(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	for _, tc := range []struct {
 		lang string
@@ -400,6 +407,7 @@ func TestBrowserPickerDescriptionInEnglishOnly(t *testing.T) {
 // Up t…" beside "or from $0.095 with a key"), and the suggestions are set
 // in the same type as the families under them.
 func TestBrowserPickerPhoneRows(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	for _, lang := range []string{"en", "de", "ru", "ar"} {
 		t.Run(lang, func(t *testing.T) {
@@ -442,14 +450,15 @@ func TestBrowserPickerPhoneRows(t *testing.T) {
 // is of the provider in "Pay with", an icon or a word to a badge in the list,
 // with its whole words under the mouse, and in words in the composer's card.
 func TestBrowserAbilities(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
 	const caps = (r) => [...r.querySelectorAll(".caps > span")].map((g) => [...g.children].map((b) => b.textContent.replace("\u200e", "") || b.dataset.tip).join(",")).join(" > ");
 	const row = (name) => [...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === name);
 	const card = () => [...document.querySelectorAll("#how .mhead .caps > span")].map((g) => [...g.children].map((b) => b.getAttribute("aria-label")).join(", ")).join(" > ");
-	const pay = async (p) => { document.querySelector('#bar [data-seg="pay"] [data-v="' + p + '"]').click(); await wait(700); };
-	const open = async () => { document.querySelector("#how .mhead").click(); await wait(1200); };
+	const pay = async (p) => { document.querySelector('#bar [data-seg="pay"] [data-v="' + p + '"]').click(); await wait(); };
+	const open = async () => { document.querySelector("#how .mhead").click(); await wait(); };
 	const out = {};
 	await open();
 	// Pressing a badge is pressing its row.
@@ -459,10 +468,10 @@ func TestBrowserAbilities(t *testing.T) {
 	out.said = !!document.getElementById(nano.querySelector(".fhit").getAttribute("aria-describedby").split(" ").find((x) => x.endsWith("-caps")));
 	last.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); await sleep(400);
 	out.tip = document.querySelector(".tip:not([hidden])")?.textContent ?? "";
-	tip.click(); await wait(1200);
+	tip.click(); await wait();
 	out.picked = document.querySelector("#how .mname").textContent;
 	await pay("gemini"); out.gemini = card();
-	await open(); out.geminiRow = caps(row("Nano Banana")); document.querySelector("#picker [data-close]").click(); await wait(700);
+	await open(); out.geminiRow = caps(row("Nano Banana")); document.querySelector("#picker [data-close]").click(); await wait();
 	await pay("openrouter"); out.openrouter = card();
 	await open(); out.openrouterRow = caps(row("Nano Banana"));
 	return out;`)
@@ -487,6 +496,7 @@ func TestBrowserAbilities(t *testing.T) {
 // Recraft's card is a row of versions with its ways to draw under it: a switch
 // stays on from one version to the next, and one that cannot go says why.
 func TestBrowserRecraftCard(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
@@ -494,9 +504,9 @@ func TestBrowserRecraftCard(t *testing.T) {
 	const name = () => document.querySelector("#how .mname").textContent;
 	const ver = (x) => [...document.querySelectorAll('#how [data-seg="var"] > button')].find((b) => b.querySelector("bdi").textContent === x);
 	const sw = (k) => document.querySelector('#how [data-k="sw-' + k + '"]');
-	const press = async (b) => { b.click(); await wait(900); };
+	const press = async (b) => { b.click(); await wait(); };
 	const state = () => [...document.querySelectorAll("#how .swrow")].map((b) => say(b, "b") + " " + (b.getAttribute("aria-checked") === "true" ? "on" : b.disabled ? "off: " + say(b, "small") : "ready")).join("; ");
-	document.querySelector("#how .mhead").click(); await wait(1200);
+	document.querySelector("#how .mhead").click(); await wait();
 	const rows = [...document.querySelectorAll("#pkrows .frow")], row = (n) => rows.find((r) => r.querySelector(".nm").textContent === n);
 	out.rows = rows.map((r) => r.querySelector(".nm").textContent).filter((n) => /Recraft/.test(n)).join(", ");
 	await press(row("Recraft").querySelector(".fhit"));
@@ -541,11 +551,12 @@ func TestBrowserRecraftCard(t *testing.T) {
 // one by name, what another would cost in its hint. The settings' switches
 // come after everything else.
 func TestBrowserPayUnderThePrice(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	for _, w := range []int64{320, 1440} {
 		ctx := browser(t, ts.URL, w, 900, w < 800)
 		got := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+`
-		await document.fonts.ready; await wait(900);
+		await document.fonts.ready; await wait();
 		const row = () => document.querySelector('#pay [data-seg="pay"]'), opts = () => [...row().querySelectorAll(":scope > button")], on = () => row().querySelector('[aria-checked="true"]');
 		const shown = (b) => [...b.querySelectorAll(":scope > span:not(.sr)")].map((x) => x.textContent).join("");
 		const off = () => Math.round(Math.abs(row().querySelector(":scope > .ind").getBoundingClientRect().width - on().getBoundingClientRect().width));
@@ -555,7 +566,7 @@ func TestBrowserPayUnderThePrice(t *testing.T) {
 		const other = opts().find((b) => b !== on());
 		other.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
 		out.tip = other.dataset.tip;
-		other.click(); await wait(900);
+		other.click(); await wait();
 		out.then = opts().map(shown).join("|"); out.block2 = off();
 		return out;`)
 		names, _ := got["names"].(string)
@@ -569,9 +580,9 @@ func TestBrowserPayUnderThePrice(t *testing.T) {
 	}
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	order := js[string](t, ctx, pageHelpers+pickerHelpers+`
-	document.querySelectorAll("#kind > button")[1].click(); await wait(900);
-	document.querySelector("#how .mhead").click(); await wait(900);
-	[...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === "PixVerse V7").querySelector(".fhit").click(); await wait(1200);
+	document.querySelectorAll("#kind > button")[1].click(); await wait();
+	document.querySelector("#how .mhead").click(); await wait();
+	[...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === "PixVerse V7").querySelector(".fhit").click(); await wait();
 	return [...document.querySelectorAll("#how .sets > .sec")].map((x) => (x.querySelector(".tog") ? "switch" : "field")).join(" ");`)
 	if i := strings.Index(order, "switch"); i < 0 || strings.Contains(order[i:], "field") {
 		t.Errorf("PixVerse's settings = %q, want the switches last", order)
@@ -583,6 +594,7 @@ func TestBrowserPayUnderThePrice(t *testing.T) {
 // and "per second" said once beside its name; the frame rate starts at the clip's own, which sends none. An
 // enhancement model that only doubles waits for x2, and while it is on the other steps wait for another.
 func TestBrowserTopazSettings(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	ctx := browserInit(t, ts.URL, 1440, 900, false, `
 	window.__sets = [];

@@ -74,13 +74,13 @@ func mineSite(t *testing.T) (*fakeLibrary, *fakeMine, *httptest.Server) {
 const mineHelpers = voiceHelpers + `
 const toGemini = async () => {
   if (!(await toVoice())) return false;
-  if (phone()) { document.querySelector("#tchip").click(); await wait(700); }
+  if (phone()) { document.querySelector("#tchip").click(); await wait(); }
   const b = document.querySelector("#bar [data-seg=pay] [data-v=gemini]");
-  if (b && b.getAttribute("aria-checked") !== "true") { b.click(); await wait(700); }
+  if (b && b.getAttribute("aria-checked") !== "true") { b.click(); await wait(); }
   return !!document.querySelector("#how .vfield");
 };
 const word = () => document.querySelector("#how .wordbox");
-const closeTune = async () => { if (phone() && vis(document.querySelector("#tune"))) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(700); } };
+const closeTune = async () => { if (phone() && vis(document.querySelector("#tune"))) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(); } };
 `
 
 // TestBrowserMine walks a voice of the person's at a phone's width and a
@@ -91,6 +91,7 @@ const closeTune = async () => { if (phone() && vis(document.querySelector("#tune
 // asked again for the next run and for Again, and the sheet a voice is made
 // in.
 func TestBrowserMine(t *testing.T) {
+	functional(t)
 	for _, tc := range []struct {
 		name  string
 		w, h  int64
@@ -104,47 +105,47 @@ func TestBrowserMine(t *testing.T) {
 	out.gemini = await toGemini();
 	await type("Hello from my own voice.");
 	(await voiceField()).querySelector(".vchoose").click();
-	await wait(900);
+	await wait();
 	const sheet = document.querySelector("#voices");
 	out.group = !!sheet.querySelector("[data-k=vg-mine]");
 	out.mine = [...sheet.querySelectorAll(".vrow.mine .vn")].map((e) => e.textContent);
 	out.add = !!sheet.querySelector(".vadd");
 	out.sheetWide = wide();
 	sheet.querySelector(".vrow.mine .vdrop").click();
-	await wait(500);
+	await wait();
 	out.asked = vis(document.querySelector("#ask"));
 	document.querySelector("#ask .yes").click();
-	await wait(900);
+	await wait();
 	out.toast = document.querySelector(".toast")?.textContent || "";
 	out.kept = [...sheet.querySelectorAll(".vrow.mine .vn")].length;
 	sheet.querySelector(".vrow.mine .vpick").click();
-	await wait(900);
+	await wait();
 	out.closed = sheet.hidden;
 	out.chosen = (await voiceField())?.querySelector(".vchoose")?.textContent || "";
 	out.box = word()?.getAttribute("aria-checked") || "none";
 	out.wording = document.querySelector("#how .wordt")?.textContent || "";
 	await closeTune();
 	out.held = [document.querySelector("#go").disabled, document.querySelector("#go").textContent];
-	if (phone()) { document.querySelector("#tchip").click(); await wait(700); }
+	if (phone()) { document.querySelector("#tchip").click(); await wait(); }
 	word().click();
-	await wait(500);
+	await wait();
 	out.checked = word().getAttribute("aria-checked");
 	await closeTune();
 	out.ready = !document.querySelector("#go").disabled;
 	document.querySelector("#go").click();
-	await wait(1500);
+	await wait();
 	out.stage = !!document.querySelector("#stage .vplayer");
 	out.stageWide = wide();
 	out.after = document.querySelector("#go").textContent;
 	const again = [...document.querySelectorAll("#stage button")].find((b) => /again/i.test(b.textContent));
 	out.again = !!again;
 	again?.click();
-	await wait(1200);
+	await wait();
 	out.againGo = document.querySelector("#go").textContent;
 	(await voiceField())?.querySelector(".vchoose").click();
-	await wait(900);
+	await wait();
 	document.querySelector("#voices .vadd").click();
-	await wait(900);
+	await wait();
 	const mk = document.querySelector("#mine");
 	out.make = !!mk && !mk.hidden;
 	out.makeFields = [...mk.querySelectorAll(".mfield")].length;
@@ -153,7 +154,7 @@ func TestBrowserMine(t *testing.T) {
 	out.phrase = mk.querySelector(".mphrase")?.textContent || "";
 	out.makeWide = wide();
 	document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-	await wait(900);
+	await wait();
 	out.makeClosed = mk.hidden;
 	return out;`)
 			for k, want := range map[string]any{"gemini": true, "group": true, "add": true, "asked": true, "kept": float64(1), "closed": true,
@@ -207,6 +208,7 @@ func contains(v any, s string) bool { return strings.Contains(fmt.Sprint(v), s) 
 // motion" asked: the sheet of voices with the kept ones, the voice chosen,
 // the word checked, and the sheet a voice is made in. Nothing may move.
 func TestBrowserMineReducedMotion(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		w, h  int64
@@ -228,21 +230,21 @@ func TestBrowserMineReducedMotion(t *testing.T) {
 			ready(t, ctx)
 			got := js[map[string]any](t, ctx, mineHelpers+`
 	const seen = {};
-	const step = async (name, fn, ms = 700) => {
+	const step = async (name, fn) => {
 	  const n = __moves.length;
 	  try { await fn(); } catch (e) { seen[name] = ["failed: " + e.message]; }
-	  await wait(ms);
+	  await wait();
 	  if (__moves.length > n) seen[name] = [...new Set(__moves.slice(n))];
 	};
-	await wait(600);
-	await step("voice", toGemini, 900);
-	await step("voices", () => document.querySelector("#how .vfield .vchoose").click(), 900);
-	await step("mine chosen", () => document.querySelector("#voices .vrow.mine .vpick").click(), 900);
+	await wait();
+	await step("voice", toGemini);
+	await step("voices", () => document.querySelector("#how .vfield .vchoose").click());
+	await step("mine chosen", () => document.querySelector("#voices .vrow.mine .vpick").click());
 	await step("word", () => word().click());
-	await step("voices again", () => document.querySelector("#how .vfield .vchoose").click(), 900);
-	await step("make", () => document.querySelector("#voices .vadd").click(), 900);
+	await step("voices again", () => document.querySelector("#how .vfield .vchoose").click());
+	await step("make", () => document.querySelector("#voices .vadd").click());
 	await step("make word", () => document.querySelector("#mine .wordbox").click());
-	await step("make closed", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), 900);
+	await step("make closed", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
 	return { reduced: matchMedia("(prefers-reduced-motion: reduce)").matches, seen };`)
 			if got["reduced"] != true {
 				t.Fatalf("the walk did not go as planned: %v", got)
@@ -276,24 +278,24 @@ func TestBrowserMineSmooth(t *testing.T) {
 					}
 					ready(t, ctx)
 				}
-				js[any](t, ctx, pageHelpers+`await wait(2500); return 1;`)
-				js[any](t, ctx, mineHelpers+`await toGemini(); await wait(600); return 1;`)
+				js[any](t, ctx, pageHelpers+`await wait(); return 1;`)
+				js[any](t, ctx, mineHelpers+`await toGemini(); await wait(); return 1;`)
 				before := pace(t, ctx)
 				run := js[map[string]float64](t, ctx, mineHelpers+`
 	let marks = [];
-	const step = async (name, fn, ms = 900) => {
+	const step = async (name, fn) => {
 	  marks.push([name, performance.now()]);
 	  await new Promise((r) => setTimeout(r));
 	  fn();
-	  await wait(ms);
+	  await wait();
 	};
 	window.__long = [];
-	await step("voices", () => document.querySelector("#how .vfield .vchoose").click(), 1200);
+	await step("voices", () => document.querySelector("#how .vfield .vchoose").click());
 	await step("mine chosen", () => document.querySelector("#voices .vrow.mine .vpick").click());
 	await step("word", () => word().click());
-	await step("voices again", () => document.querySelector("#how .vfield .vchoose").click(), 1200);
-	await step("make", () => document.querySelector("#voices .vadd").click(), 1200);
-	await step("make closed", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), 1000);
+	await step("voices again", () => document.querySelector("#how .vfield .vchoose").click());
+	await step("make", () => document.querySelector("#voices .vadd").click());
+	await step("make closed", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
 	marks.push(["end", performance.now()]);
 	const run = {};
 	for (const [name] of marks.slice(0, -1)) run[name] = 0;
@@ -322,7 +324,7 @@ func TestBrowserMineSmooth(t *testing.T) {
 					t.Errorf("%s held the main thread %.0f ms on the laptop's slow CPU (all: %v, each run: %v)", name, ms, worst, runs)
 				}
 			}
-			t.Logf("long tasks, laptop ms: %v", worst)
+			t.Logf("long tasks, laptop ms: %v (each run: %v)", worst, runs)
 			noErrors(t, ctx)
 		})
 	}
@@ -333,6 +335,7 @@ func TestBrowserMineSmooth(t *testing.T) {
 // to the voice does, in place of the model's voice, and Create waits for
 // the person's word.
 func TestBrowserMineClone(t *testing.T) {
+	functional(t)
 	for _, tc := range []struct {
 		name  string
 		w, h  int64
@@ -357,7 +360,7 @@ func TestBrowserMineClone(t *testing.T) {
 	  const dt = new DataTransfer();
 	  dt.items.add(new File([new Uint8Array(4096)], name, { type: "audio/wav" }));
 	  const i = document.querySelector("#file"); i.files = dt.files; i.dispatchEvent(new Event("change", { bubbles: true }));
-	  await wait(1200);
+	  await wait();
 	};
 	await sound("video.wav");
 	out.videoKind = document.querySelector("#kind > button[data-v=video]")?.getAttribute("aria-checked") === "true" || document.querySelector("#kindsel").value === "video";
@@ -367,15 +370,15 @@ func TestBrowserMineClone(t *testing.T) {
 	out.wordBefore = !!document.querySelector("#how .wordbox");
 	await sound("mine.wav");
 	out.shown = document.querySelectorAll("#files .thumb").length;
-	if (phone()) { document.querySelector("#tchip").click(); await wait(700); }
+	if (phone()) { document.querySelector("#tchip").click(); await wait(); }
 	out.clone = !!document.querySelector("#how [data-k=h-clone]");
 	out.field = !!document.querySelector("#how .vfield");
 	out.box = word()?.getAttribute("aria-checked") || "none";
 	await closeTune();
 	out.held = document.querySelector("#go").textContent;
-	if (phone()) { document.querySelector("#tchip").click(); await wait(700); }
+	if (phone()) { document.querySelector("#tchip").click(); await wait(); }
 	word()?.click();
-	await wait(500);
+	await wait();
 	await closeTune();
 	out.go = document.querySelector("#go").textContent;
 	out.wide = wide();

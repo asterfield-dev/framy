@@ -92,9 +92,14 @@ function renderTop() {
 function fitTop() {
   const top = $("#top");
   if (!top || $("#app").hidden) return;
-  top.classList.remove("tight");
+  top.classList.remove("tight", "text-only");
   const over = () => top.scrollWidth > top.clientWidth || [...top.querySelectorAll(".signin > span")].some((s) => s.offsetParent && s.scrollWidth > s.clientWidth);
-  if (over()) top.classList.add("tight");
+  if (over()) {
+    top.classList.add("tight");
+    // The fallback face can be wider than Sofia Sans while it loads.
+    // Protect the label first. The font-ready refit restores the icon.
+    if (top.querySelector(".signin") && over()) top.classList.add("text-only");
+  }
 }
 
 function mount() {

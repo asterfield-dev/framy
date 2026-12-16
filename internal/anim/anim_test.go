@@ -169,12 +169,23 @@ func meanDiff(a, b []byte) float64 {
 	return sum / float64(len(a))
 }
 
-// steps is the change from each frame of a loop to the next as meanDiff
+// The peak-motion check and the check for a frozen generating loop read
+// the same sequence of frame differences. Draw those frames only once.
+var generatingSteps = sync.OnceValue(func() []float64 { return frameChanges(Generating{}) })
+
+func steps(s Scene) []float64 {
+	if _, ok := s.(Generating); ok {
+		return generatingSteps()
+	}
+	return frameChanges(s)
+}
+
+// frameChanges is the change from each frame of a loop to the next as meanDiff
 // measures it, n values for the n frames; the last is the step from the final
 // frame to the frame at Duration, which is the first again. Pieces of the loop
 // are drawn at once: there are hundreds of frames and the race detector is
 // slow.
-func steps(s Scene) []float64 {
+func frameChanges(s Scene) []float64 {
 	n := Frames(s)
 	w, h := s.Size()
 	out := make([]float64, n)

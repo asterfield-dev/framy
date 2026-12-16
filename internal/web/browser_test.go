@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -245,32 +246,100 @@ try { new PerformanceObserver((l) => { for (const e of l.getEntries()) __long.pu
     Response.prototype[m] = function () { return counted(read.call(this)); };
   }
   const moving = (a) => a.playState === "running" && a.effect && a.effect.getComputedTiming().endTime !== Infinity;
-  window.__idle = () => busy === 0 && timers.size === 0 && !document.getAnimations().some(moving);
+  // A back traversal is asynchronous even when it stays in this document.
+  const back = history.back.bind(history);
+  let navigating = false;
+  history.back = () => { navigating = true; back(); };
+  addEventListener("popstate", () => { navigating = false; });
+  // Layout can change the scroll offset without a matching scrollend
+  // (notably on RTL pages in Linux Chrome). Also accept three consecutive
+  // frames without a scroll update. Every new event resets the count.
+  const scrolling = new Map(), frame = requestAnimationFrame.bind(window);
+  let watching = false;
+  const quietFrame = () => {
+    for (const [el, n] of scrolling) {
+      if (!el.isConnected || n >= 3) scrolling.delete(el);
+      else scrolling.set(el, n + 1);
+    }
+    watching = scrolling.size > 0;
+    if (watching) frame(quietFrame);
+  };
+  addEventListener("scroll", e => {
+    scrolling.set(e.target, 0);
+    if (!watching) { watching = true; frame(quietFrame); }
+  }, true);
+  addEventListener("scrollend", e => scrolling.delete(e.target), true);
+  window.__pending = () => busy ? "requests: " + busy : timers.size ? "timers: " + timers.size :
+    document.querySelector('#pkrows[aria-busy="true"],#files[aria-busy="true"]')?.id ||
+    (navigating && "history") || (scrolling.size && "scroll") || (document.getAnimations().some(moving) && "animation");
+  window.__idle = () => !window.__pending();
 })();
 `
 
-// browser opens the page in a fresh headless Chrome of the given size.
+// browser opens the page in an isolated Chrome context of the given size.
 func browser(t *testing.T, url string, w, h int64, phone bool) context.Context {
 	t.Helper()
 	return browserInit(t, url, w, h, phone, "")
 }
 
-// chrome starts a fresh headless Chrome with a window of the given size and
-// stops it when the test ends. Its page counts as focused, as the page in a
-// person's window is: the new headless mode of Chrome for Testing, which CI
-// runs, leaves a page unfocused, so focus() fires no focus event and
-// document.hasFocus() is false, where the old headless shell never did.
-func chrome(t *testing.T, w, h int64) context.Context {
-	t.Helper()
-	// No sandbox: the runners of CI do not allow Chrome's, and the page is our own.
-	opts := append(chromedp.DefaultExecAllocatorOptions[:], chromedp.WindowSize(int(w), int(h)), chromedp.NoSandbox)
+// A fresh browser context gives each page its own storage, cookies and HTTP
+// cache. Only the Chrome process is shared. Timing tests run serially.
+var startChrome = sync.OnceValues(func() (context.Context, error) {
+	opts := append(chromedp.DefaultExecAllocatorOptions[:], chromedp.NoSandbox)
 	if p := os.Getenv("CHROME_PATH"); p != "" {
 		opts = append(opts, chromedp.ExecPath(p))
 	}
-	actx, cancelA := chromedp.NewExecAllocator(context.Background(), opts...)
-	ctx, cancelC := chromedp.NewContext(actx)
-	t.Cleanup(func() { cancelC(); cancelA() })
+	a, stop := chromedp.NewExecAllocator(context.Background(), opts...)
+	root, closeRoot := chromedp.NewContext(a)
+	stopChrome = func() { closeRoot(); stop() }
+	return root, chromedp.Do(root)
+})
+var stopChrome = func() {}
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	stopChrome()
+	os.Exit(code)
+}
+
+const fastAnimations = `
+{
+ const animate = Element.prototype.animate;
+ Element.prototype.animate = function(...args) {
+   const a = animate.apply(this, args);
+   if (Number.isFinite(a.effect.getComputedTiming().endTime)) a.playbackRate = 50;
+   return a;
+ };
+}
+`
+
+// Acceleration is opt-in. Performance, animation, focus and timing checks
+// use the production timeline. Descendants inherit the parent's mode.
+var accelerated sync.Map
+
+func functional(t *testing.T) {
+	t.Helper()
+	t.Parallel()
+	accelerated.Store(t.Name(), true)
+	t.Cleanup(func() { accelerated.Delete(t.Name()) })
+}
+
+func chrome(t *testing.T) context.Context {
+	t.Helper()
+	root, err := startChrome()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := chromedp.NewContext(root, chromedp.WithNewBrowserContext())
+	t.Cleanup(cancel)
 	if err := chromedp.Do(ctx, chromedp.Func(func(ctx context.Context, tg *chromedp.Target) error {
+		// All pages emulate their own viewport. Headless Chrome leaves a new page unfocused.
+		name, _, _ := strings.Cut(t.Name(), "/")
+		if _, fast := accelerated.Load(name); fast {
+			if _, err := cdp.Call(ctx, tg, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{Source: fastAnimations}); err != nil {
+				return err
+			}
+		}
 		_, err := cdp.Call(ctx, tg, emulation.SetFocusEmulationEnabled, emulation.SetFocusEmulationEnabledParams{Enabled: true})
 		return err
 	})); err != nil {
@@ -297,7 +366,7 @@ func phoneScreen(w, h int64) []chromedp.EmulateViewportOption {
 // change.
 func browserInit(t *testing.T, url string, w, h int64, phone bool, init string) context.Context {
 	t.Helper()
-	ctx := chrome(t, w, h)
+	ctx := chrome(t)
 	keepOnFailure(t, ctx)
 	vp := []chromedp.EmulateViewportOption{}
 	if phone {
@@ -374,6 +443,7 @@ func keepOnFailure(t *testing.T, ctx context.Context) {
 // without the person and a browser whose first language framy does not
 // speak: the notes of the models are in the page's language anyway.
 func TestBrowserNotesInPageLanguage(t *testing.T) {
+	functional(t)
 	ts := fakeSite(t, nil)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	js[bool](t, ctx, `localStorage.setItem("framy.language", "ru"); return true;`)
@@ -394,6 +464,7 @@ func TestBrowserNotesInPageLanguage(t *testing.T) {
 // app.js. Loaded, the page prints Ctrl as a German keyboard does, Strg, and
 // tells a screen reader the shortcut.
 func TestBrowserFatalInPageLanguage(t *testing.T) {
+	functional(t)
 	ts := fakeSite(t, nil)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	js[bool](t, ctx, `localStorage.setItem("framy.language", "de"); return true;`)
@@ -446,6 +517,7 @@ func TestBrowserFatalInPageLanguage(t *testing.T) {
 // forms Russian has, not Sofia Sans's Bulgarian ones (a т like an m is twice
 // as wide), in both faces and whatever language an element is in.
 func TestBrowserCyrillicForms(t *testing.T) {
+	functional(t)
 	ts := fakeSite(t, nil)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	js[bool](t, ctx, `localStorage.setItem("framy.language", "uk"); return true;`)
@@ -545,10 +617,8 @@ func noErrors(t *testing.T, ctx context.Context) {
 
 // pageHelpers are shared by the checks below.
 //
-// wait(ms) gives the page at least ms and then as long as it is still busy
-// (settle), so a pause tuned on a laptop is not too short on a runner four
-// times slower; it never returns sooner than ms, so a check that nothing
-// happens in that time still waits it out. until polls a condition.
+// wait() lets the first frame schedule its work, then waits for two quiet
+// polls. Only observations with a time window and bounded polls specify ms.
 const pageHelpers = `
 const sleep = window.__sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
 // settle and until are set on the page, not declared, so a test with its own of the same name keeps it.
@@ -560,7 +630,11 @@ globalThis.settle = async (most = 4000) => {
   }
   return false;
 };
-const wait = async (ms) => { await sleep(ms); await settle(); };
+const wait = async (ms) => {
+  if (ms) await sleep(ms);
+  await new Promise(requestAnimationFrame);
+  if (!await settle()) throw new Error("page still busy after 4s: " + window.__pending());
+};
 globalThis.until = async (fn, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = fn(); if (v) return v; await sleep(50); } return fn(); };
 const vis = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
 // Where a button starts across and how big it is. Its top may move when a
@@ -580,7 +654,7 @@ async function steady() {
     if (!other) continue;
     const before = bs.map(box);
     other.click();
-    await wait(700);
+    await wait();
     const now = document.querySelector("#how [data-seg='" + CSS.escape(key) + "']");
     if (!now) continue;
     const after = [...now.querySelectorAll(":scope > button")].map(box);
@@ -592,6 +666,7 @@ async function steady() {
 `
 
 func TestBrowserPhone(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	ctx := browser(t, ts.URL, 390, 844, true)
 	got := js[map[string]any](t, ctx, pageHelpers+`
@@ -615,11 +690,11 @@ func TestBrowserPhone(t *testing.T) {
 	// The settings open in a sheet, and choosing there keeps every control in place.
 	res := js[map[string]any](t, ctx, pageHelpers+`
 	document.querySelector("#dtools .chipbtn.set").click();
-	await wait(600);
+	await wait();
 	const open = vis(document.querySelector("#tune")) && !!document.querySelector("#tuneBody #how");
 	const s = await steady();
 	document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-	await wait(600);
+	await wait();
 	return { open, back: !!document.querySelector("#composer > #how"), closed: document.querySelector("#tune").hidden, ...s };`)
 	if res["open"] != true || res["back"] != true || res["closed"] != true || len(res["bad"].([]any)) > 0 {
 		t.Errorf("settings sheet: %v", res)
@@ -633,11 +708,12 @@ func TestBrowserPhone(t *testing.T) {
 // frame keeps what it says inside it, and the line under the price is read
 // to its end, signed in or not.
 func TestBrowserSmallPhone(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	for name, ts := range map[string]*httptest.Server{"signed out": fakeAPI(t), "signed in": fakeSite(t, runs.mount)} {
 		ctx := browser(t, ts.URL, 320, 568, true)
 		got := js[map[string]any](t, ctx, pageHelpers+`
-	await wait(400);
+	await wait();
 	const clipped = (el) => !!el && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
 	const g = document.querySelector("#stage .ghost"), gr = g.getBoundingClientRect();
 	const inside = [...g.querySelectorAll(".c > *")].filter(vis).every((el) => { const r = el.getBoundingClientRect(); return r.top >= gr.top && r.bottom <= gr.bottom && r.left >= gr.left && r.right <= gr.right; });
@@ -652,6 +728,7 @@ func TestBrowserSmallPhone(t *testing.T) {
 }
 
 func TestBrowserDesktop(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	got := js[map[string]any](t, ctx, pageHelpers+`
@@ -690,16 +767,16 @@ func pickAnother(t *testing.T, ctx context.Context, opener string) {
 	const name = () => [...document.querySelectorAll("#how .mname > span, #dtools .chipbtn .nm > span")].find(vis).textContent;
 	const before = name();
 	document.querySelector(`+jsString(opener)+`).click();
-	await wait(700);
+	await wait();
 	const rows = [...document.querySelectorAll("#pkrows .frow")];
 	const row = rows.find((r) => r.getAttribute("aria-current") !== "true" && !r.classList.contains("dim"));
 	const shown = vis(document.querySelector("#picker"));
 	row.querySelector(".fhit").click();
-	await wait(300);
+	await wait();
 	// A phone shows the detail under the row; a desktop beside the list.
 	const choose = [...document.querySelectorAll("#picker .det .choose")].find(vis);
 	if (choose && !choose.disabled) choose.click();
-	await wait(900);
+	await wait();
 	return { shown, rows: rows.length, closed: document.querySelector("#picker").hidden, before, after: name() };`)
 	if res["shown"] != true || res["rows"].(float64) < 3 || res["closed"] != true || res["before"] == res["after"] {
 		t.Errorf("picker: %v", res)
@@ -801,7 +878,7 @@ return best;`
 // laptop's speed too. The steps run three times, each time on the page
 // loaded afresh, so the first, cold opening of the picker (its rows built,
 // its marks drawn for the first time) counts as a person meets it; each step
-// counts its best run, so one hiccup of a shared runner does not fail it.
+// counts its median, and the log retains all three runs.
 func TestBrowserSmooth(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -814,20 +891,30 @@ func TestBrowserSmooth(t *testing.T) {
 	await step("settings open", () => document.querySelector("#dtools .chipbtn.set").click());
 	await variant();
 	await step("settings close", esc);
-	await step("picker open", () => document.querySelector("#dtools .chipbtn").click(), 1200);
+	await step("picker open", () => document.querySelector("#dtools .chipbtn").click());
+	await searchAndSort();
 	await step("picker close", esc);
 	await step("agent open", () => document.querySelector("#agentBtn").click());
 	await step("agent close", esc);`},
 		{"desktop", 1440, 900, false, `
 	await variant();
-	await step("picker open", () => document.querySelector("#how .mhead").click(), 1200);
+	await step("picker open", () => document.querySelector("#how .mhead").click());
+	await searchAndSort();
 	await step("picker close", esc);
 	await step("agent open", () => document.querySelector("#agentBtn").click());
 	await step("agent close", esc);`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ts := fakeAPI(t)
-			ctx := browser(t, ts.URL, tc.w, tc.h, tc.phone)
+			ctx := browserInit(t, ts.URL, tc.w, tc.h, tc.phone, `
+	{
+	  const send = window.fetch;
+	  window.__quotedItems = 0;
+	  window.fetch = (u, o) => {
+	    if (String(u).endsWith("/api/quote")) __quotedItems += JSON.parse(o.body).items.length;
+	    return send(u, o);
+	  };
+	}`)
 			scale := slowCPU(t, ctx)
 			type task struct {
 				Step string  `json:"step"`
@@ -846,21 +933,41 @@ func TestBrowserSmooth(t *testing.T) {
 				run := js[map[string]float64](t, ctx, pageHelpers+`
 	// Each step starts in a task of its own, so every task that begins after
 	// its mark and before the next one is that step's.
-	let marks = [];
-	const step = async (name, fn, ms = 900) => {
+	const marks = [];
+	window.__gaps = {};
+	// Frame gaps include layout and paint. They are useful alongside long
+	// tasks but depend on the refresh rate and are reported separately.
+	const searchAndSort = async () => {
+	  const search = v => { const el = document.querySelector("#pksearch"); el.value = v; el.dispatchEvent(new Event("input")); };
+	  await step("filter", () => search("gpt"));
+	  await step("clear", () => search(""));
+	  await step("sort", () => document.querySelector("#pksort [data-v=price]").click());
+	};
+	const step = async (name, fn) => {
 	  marks.push([name, performance.now()]);
 	  await new Promise((r) => setTimeout(r));
+	  let last = performance.now(), gap = 0, id;
+	  const frame = () => {
+	    const now = performance.now();
+	    gap = Math.max(gap, now - last);
+	    last = now;
+	    id = requestAnimationFrame(frame);
+	  };
+	  id = requestAnimationFrame(frame);
 	  fn();
-	  await wait(ms);
+	  await wait();
+	  cancelAnimationFrame(id);
+	  __gaps[name] = Math.round(gap);
 	};
 	const esc = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 	const variant = async () => {
 	  const v = [...document.querySelectorAll("#how [data-seg=var] > button")].find((b) => b.getAttribute("aria-checked") !== "true");
 	  if (v) await step("variant", () => v.click());
 	};
-	await wait(2500); // the idle prefetch of the picker's prices
+	await wait();
 	window.__long = [];
-	// The kinds are drawn again on every change: each press finds its button afresh.
+	window.__startupItems = __quotedItems;
+	// Each press finds its button afresh.
 	const kind = (i) => document.querySelectorAll("#kind > button")[i];
 	await step("video", () => kind(1).click());
 	await step("image", () => kind(0).click());
@@ -875,12 +982,19 @@ func TestBrowserSmooth(t *testing.T) {
 	}
 	return run;`)
 				runs = append(runs, paced(run, before, pace(t, ctx)))
+				items := js[int](t, ctx, `return __startupItems;`)
+				t.Logf("page %d: %d startup quote items, max frame gaps in ms %v", n+1, items, js[map[string]int](t, ctx, `return __gaps;`))
+				// This fixture has over a hundred offers. Leave room for new
+				// recommendations while catching a return to pricing every offer.
+				if items <= 0 || items > 32 {
+					t.Errorf("startup priced %d items before any interaction", items)
+				}
 			}
 			// A task known to be long, to show the observer works here, and
 			// that the page loaded again is as slow as the first.
 			if !js[bool](t, ctx, pageHelpers+`window.__long = [];
 	await new Promise((r) => setTimeout(() => { const t = performance.now(); while (performance.now() - t < 120); r(); }));
-	await wait(300);
+	await wait();
 	return window.__long.some(([, ms]) => ms >= 100);`) {
 				t.Fatal("the browser reports no long tasks, so the check cannot work")
 			}
@@ -888,15 +1002,19 @@ func TestBrowserSmooth(t *testing.T) {
 				t.Fatalf("the page loaded again is not slowed: %.1f ms", slow)
 			}
 			var worst []task
-			for name, ms := range runs[0] {
-				best := ms
-				for _, r := range runs[1:] {
-					if v, ok := r[name]; ok {
-						best = min(best, v)
+			t.Logf("cold page long tasks, laptop ms: %v", runs)
+			for name := range runs[0] {
+				var samples []float64
+				for _, run := range runs {
+					if v, ok := run[name]; ok {
+						samples = append(samples, v)
+					} else {
+						t.Fatalf("step %q missing from %v", name, run)
 					}
 				}
-				if best > 0 {
-					worst = append(worst, task{name, best})
+				slices.Sort(samples)
+				if median := samples[len(samples)/2]; median > 0 {
+					worst = append(worst, task{name, median})
 				}
 			}
 			for _, l := range worst {
@@ -935,6 +1053,7 @@ for (const o of [Element.prototype, window]) for (const k of ["scrollTo", "scrol
 // motion kit: every animation goes through motion(), off when less motion is
 // asked.
 func TestBrowserReducedMotionWalk(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		w, h  int64
@@ -945,12 +1064,12 @@ func TestBrowserReducedMotionWalk(t *testing.T) {
 		{"phone", 390, 844, true, `
 	await step("settings", () => document.querySelector("#dtools .chipbtn.set").click());
 	await step("settings closed", esc);
-	await step("picker", () => document.querySelector("#dtools .chipbtn").click(), 1200);
+	await step("picker", () => document.querySelector("#dtools .chipbtn").click());
 	await step("picker closed", esc);
 	await step("agent", () => document.querySelector("#agentBtn").click());
 	await step("agent closed", esc);`},
 		{"desktop", 1440, 900, false, `
-	await step("picker", () => document.querySelector("#how .mhead").click(), 1200);
+	await step("picker", () => document.querySelector("#how .mhead").click());
 	await step("picker closed", esc);
 	await step("agent", () => document.querySelector("#agentBtn").click());
 	await step("agent closed", esc);`},
@@ -973,15 +1092,15 @@ func TestBrowserReducedMotionWalk(t *testing.T) {
 			ready(t, ctx)
 			got := js[map[string]any](t, ctx, libHelpers+`
 	const seen = {};
-	const step = async (name, fn, ms = 700) => {
+	const step = async (name, fn) => {
 	  const n = __moves.length;
 	  try { fn(); } catch (e) { seen[name] = ["failed: " + e.message]; }
-	  await wait(ms);
+	  await wait();
 	  if (__moves.length > n) seen[name] = [...new Set(__moves.slice(n))];
 	};
 	const esc = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 	const key = (k) => () => document.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
-	await wait(600);
+	await wait();
 	if (__moves.length) seen.load = [...new Set(__moves)];
 	// The kinds are drawn again on every change: each press finds its button afresh.
 	const kind = (i) => document.querySelectorAll("#kind > button")[i];
@@ -990,22 +1109,22 @@ func TestBrowserReducedMotionWalk(t *testing.T) {
 	const v = [...document.querySelectorAll("#how [data-seg=var] > button")].find((b) => b.getAttribute("aria-checked") !== "true");
 	if (v) await step("variant", () => v.click());
 	`+tc.sheets+`
-	await step("account", () => document.querySelector("#meBtn").click(), 900);
+	await step("account", () => document.querySelector("#meBtn").click());
 	await step("account closed", esc);
-	await step("create", () => { const p = document.querySelector("#prompt"); p.value = "a fox"; p.dispatchEvent(new Event("input")); setTimeout(() => document.querySelector("#go").click(), 300); }, 2000);
+	await step("create", () => { const p = document.querySelector("#prompt"); p.value = "a fox"; p.dispatchEvent(new Event("input")); setTimeout(() => document.querySelector("#go").click(), 300); });
 	const done = !!document.querySelector("#stage .jbox.done img");
-	await step("library", () => document.querySelector("#top .tab[data-v=library]").click(), 1200);
+	await step("library", () => document.querySelector("#top .tab[data-v=library]").click());
 	await settled();
-	await step("videos", () => document.querySelector("#library [data-seg=lib] [data-v=video]").click(), 1000);
-	await step("all", () => document.querySelector("#library [data-seg=lib] [data-v=all]").click(), 1000);
+	await step("videos", () => document.querySelector("#library [data-seg=lib] [data-v=video]").click());
+	await step("all", () => document.querySelector("#library [data-seg=lib] [data-v=all]").click());
 	await settled();
-	await step("viewer", () => tiles()[10].click(), 1000);
+	await step("viewer", () => tiles()[10].click());
 	await step("next run", key("ArrowRight"));
 	await step("whole screen", () => document.querySelector("#viewer .vexp").click());
 	await step("next result", key("ArrowRight"));
 	await step("whole screen closed", key("Escape"));
-	await step("viewer closed", key("Escape"), 900);
-	await step("back to create", () => document.querySelector("#top .tab[data-v=create]").click(), 900);
+	await step("viewer closed", key("Escape"));
+	await step("back to create", () => document.querySelector("#top .tab[data-v=create]").click());
 	return { reduced: matchMedia("(prefers-reduced-motion: reduce)").matches, done, seen };`)
 			if got["reduced"] != true || got["done"] != true {
 				t.Fatalf("the walk did not go as planned: %v", got)

@@ -133,6 +133,7 @@ func link(t *testing.T, ctx context.Context, body string) map[string]any {
 // device says is shown as text and as its own words, the countries and the
 // code stand beside it, and one press connects it. At phone width and wide.
 func TestBrowserLink(t *testing.T) {
+	functional(t)
 	for _, c := range []struct {
 		w, h  int64
 		phone bool
@@ -145,7 +146,7 @@ func TestBrowserLink(t *testing.T) {
 			ctx := browserAs(t, ts.URL+"/link?c="+linkCode, c.w, c.h, opened{phone: c.phone})
 			s := link(t, ctx, `
 			await pending();
-			await wait(400);
+			await wait();
 			const size = press("Connect").getBoundingClientRect();
 			return { title: document.title, view: document.querySelector("#app").dataset.view, create: document.querySelector("#create").hidden, h1: lk().querySelector("h1").textContent,
 			  groups: [...lk().querySelectorAll(".group")].map((g) => g.textContent), rows: rows(), acts: acts(), imgs: lk().querySelectorAll("img").length,
@@ -200,6 +201,7 @@ func TestBrowserLink(t *testing.T) {
 // answer again is no error, and a code the CLI has taken meanwhile reads
 // as done and not as a code that did not work.
 func TestBrowserLinkAnswers(t *testing.T) {
+	functional(t)
 	// Deny.
 	f := newFakeLink()
 	ts := fakeSite(t, f.mount)
@@ -228,7 +230,7 @@ func TestBrowserLinkAnswers(t *testing.T) {
 	const b = press("Connect");
 	b.click(); b.click();
 	await until(() => rows()[0]?.title === "Device connected");
-	await wait(200);
+	await wait();
 	return { rows: rows() };`)
 	f.with(func() {
 		if f.approves != 1 {
@@ -307,6 +309,7 @@ func TestBrowserLinkAnswers(t *testing.T) {
 // answered or has expired (all 404), and a limit that makes the page ask
 // again.
 func TestBrowserLinkGone(t *testing.T) {
+	functional(t)
 	for _, c := range []struct{ w, h int64 }{{390, 844}, {1440, 900}} {
 		f := newFakeLink()
 		f.state = ""
@@ -314,7 +317,7 @@ func TestBrowserLinkGone(t *testing.T) {
 		ctx := browser(t, ts.URL+"/link?c="+linkCode, c.w, c.h, c.w < 600)
 		s := link(t, ctx, `
 		await until(() => lk() && !lk().hidden && rows().length);
-		await wait(300);
+		await wait();
 		return { rows: rows(), acts: acts(), out: out(), page: document.documentElement.scrollWidth - innerWidth };`)
 		if fmt.Sprint(s["rows"]) != "[map[bad:false lines:[The code is wrong or has expired. Run framy login again to get a new one.] title:This code did not work]]" ||
 			fmt.Sprint(s["acts"]) != "[]" || len(s["out"].([]any)) > 0 || s["page"].(float64) > 0 {
@@ -350,6 +353,7 @@ func TestBrowserLinkGone(t *testing.T) {
 // beside the browser's, in the page's language, and a plain warning when
 // they differ or either is not known; none when they match or neither is known.
 func TestBrowserLinkCountries(t *testing.T) {
+	functional(t)
 	for _, c := range []struct {
 		country, yours, lang string
 		want                 string
@@ -373,7 +377,7 @@ func TestBrowserLinkCountries(t *testing.T) {
 		ctx := browserAs(t, ts.URL+"/link?c="+linkCode, 390, 844, opened{phone: true, lang: c.lang})
 		s := link(t, ctx, `
 		await pending();
-		await wait(200);
+		await wait();
 		return { from: rows().filter((r) => r.title !== "KXWP-RTMB").slice(1), rtl: document.dir };`)
 		if got := fmt.Sprint(s["from"]); got != c.want {
 			t.Errorf("%+v: %s", c, got)
@@ -387,6 +391,7 @@ func TestBrowserLinkCountries(t *testing.T) {
 // same code, from the page's button and from the header's alike. Without a
 // code in the address the page asks for it.
 func TestBrowserLinkSignIn(t *testing.T) {
+	functional(t)
 	for _, c := range []struct{ w, h int64 }{{390, 844}, {1440, 900}} {
 		for _, via := range []string{`document.querySelector("#link .lact .primary")`, `document.querySelector("#top .signin")`} {
 			f := newFakeLink()
@@ -395,7 +400,7 @@ func TestBrowserLinkSignIn(t *testing.T) {
 			ctx := browser(t, ts.URL+"/link?c="+linkCode, c.w, c.h, c.w < 600)
 			s := link(t, ctx, `
 			await until(() => lk() && !lk().hidden && lk().querySelector(".lsay"));
-			await wait(200);
+			await wait();
 			return { h1: lk().querySelector("h1").textContent, say: lk().querySelector(".lsay").textContent, acts: acts(), rows: rows().length, out: out() };`)
 			if s["h1"] != "Connect a device" || s["say"] != "Sign in to connect the device." || fmt.Sprint(s["acts"]) != "[Sign in with Telegram]" || s["rows"].(float64) != 0 || len(s["out"].([]any)) > 0 {
 				t.Errorf("signed out: %v", s)
@@ -422,6 +427,7 @@ func TestBrowserLinkSignIn(t *testing.T) {
 // it asks for the code, takes it as it is typed (either case, with or
 // without the dash), and refuses what cannot be one without asking the server.
 func TestBrowserLinkCode(t *testing.T) {
+	functional(t)
 	f := newFakeLink()
 	ts := fakeSite(t, f.mount)
 	ctx := browser(t, ts.URL+"/link", 390, 844, true)
@@ -462,6 +468,7 @@ func TestBrowserLinkCode(t *testing.T) {
 // either width, and a label of one long word breaks instead of widening the
 // page.
 func TestBrowserLinkArabic(t *testing.T) {
+	functional(t)
 	arabic := "وكيل ذكاء اصطناعي يعمل على حاسوب المكتب في الطابق الثاني"
 	if n := len([]rune(arabic)); n > 64 {
 		t.Fatalf("the label has %d characters, a device may send 64", n)
@@ -484,7 +491,7 @@ func TestBrowserLinkArabic(t *testing.T) {
 		ctx := browserAs(t, ts.URL+"/link?c="+linkCode, c.w, c.h, opened{phone: c.phone, lang: "ar"})
 		s := link(t, ctx, `
 		await pending();
-		await wait(400);
+		await wait();
 		const own = lk().querySelector(".srow bdi");
 		return { dir: document.dir, rtl: own.matches(":dir(rtl)"), label: own.textContent, from: rows()[1].title, acts: acts(), out: out(), page: document.documentElement.scrollWidth - innerWidth,
 		  code: lk().querySelector(".lcode").textContent, codeDir: getComputedStyle(lk().querySelector(".lcode bdi")).direction,
@@ -501,6 +508,7 @@ func TestBrowserLinkArabic(t *testing.T) {
 // ended while the page was open (401) goes back to the sign-in with a toast,
 // and a limit (429) leaves the code and both buttons for another press.
 func TestBrowserLinkRefused(t *testing.T) {
+	functional(t)
 	f := newFakeLink()
 	ts := fakeSite(t, f.mount)
 	ctx := browser(t, ts.URL+"/link?c="+linkCode, 390, 844, true)
@@ -542,6 +550,7 @@ func TestBrowserLinkRefused(t *testing.T) {
 // width: nothing sticks out, and no button is shorter than its own text (a
 // label that wraps makes the button taller, not clipped).
 func TestBrowserLinkLanguages(t *testing.T) {
+	functional(t)
 	for _, lang := range []string{"en", "ru", "uk", "es", "fr", "de", "it", "pl", "cs", "tr", "sv", "be", "ca", "zh", "ja", "ar"} {
 		f := newFakeLink()
 		f.yourCountry = "US"
@@ -550,7 +559,7 @@ func TestBrowserLinkLanguages(t *testing.T) {
 		ctx := browserAs(t, ts.URL+"/link?c="+linkCode, 360, 740, opened{phone: true, lang: lang})
 		s := link(t, ctx, `
 		await pending();
-		await wait(300);
+		await wait();
 		const bs = [...lk().querySelectorAll(".lact button")];
 		return { out: out(), page: document.documentElement.scrollWidth - innerWidth, rows: rows().length, bad: rows().filter((r) => r.bad).length,
 		  clipped: bs.filter((b) => b.scrollHeight > b.clientHeight + 1 || b.getBoundingClientRect().height < 47.5).length, acts: bs.length,
@@ -565,6 +574,7 @@ func TestBrowserLinkLanguages(t *testing.T) {
 // TestBrowserLinkBlank checks what a device writes as only spaces: it is no
 // name, so the page names the device by what else it sent, or "Agent".
 func TestBrowserLinkBlank(t *testing.T) {
+	functional(t)
 	for _, c := range []struct {
 		label, client, title string
 		lines                string
@@ -591,6 +601,7 @@ func TestBrowserLinkBlank(t *testing.T) {
 // so), the list that did not load leaves the way out and a way to ask
 // again, and the Mini App has no sign-out of its own.
 func TestBrowserDevices(t *testing.T) {
+	functional(t)
 	for _, c := range []struct {
 		w, h  int64
 		phone bool
@@ -602,7 +613,7 @@ func TestBrowserDevices(t *testing.T) {
 			s := prefs(t, ctx, devicesHelpers+`
 			document.querySelector("#meBtn").click();
 			await until(() => !sheet().hidden && sess().length === 3);
-			await wait(500);
+			await wait();
 			const groups = [...document.querySelectorAll("#prefs .group h4")].map((g) => g.textContent);
 			const body = document.querySelector("#prefsBody"), w = body.getBoundingClientRect();
 			const wide = [...body.querySelectorAll("button, .l")].filter(vis).filter((el) => { const r = el.getBoundingClientRect(); return r.left < w.left - 0.5 || r.right > w.right + 0.5; }).length;
@@ -635,7 +646,7 @@ func TestBrowserDevices(t *testing.T) {
 			await wait(100);
 			end(2).click();
 			await until(() => sess().length === 2);
-			await wait(300);
+			await wait();
 			return { failed, ids: sess().map((x) => x.id), toast: toastText() };`)
 			if fmt.Sprint(s["failed"]) != "map[btn:[End] rows:3 toast:framy is busy right now. Try again in a minute.]" || fmt.Sprint(s["ids"]) != "["+sessHere+" "+sessAgent+"]" {
 				t.Errorf("ending the other browser: %v", s)
@@ -647,7 +658,7 @@ func TestBrowserDevices(t *testing.T) {
 			end(1).click();
 			await until(() => toastText() && toastText() !== before);
 			const refused = { toast: toastText(), rows: sess().length };
-			await wait(300);
+			await wait();
 			return refused;`)
 			if fmt.Sprint(s) != "map[rows:2 toast:Something went wrong (refused). Try again.]" {
 				t.Errorf("a refused end: %v", s)
@@ -656,7 +667,7 @@ func TestBrowserDevices(t *testing.T) {
 			s = prefs(t, ctx, devicesHelpers+`
 			end(1).click();
 			await until(() => sess().length === 1);
-			await wait(300);
+			await wait();
 			return { ids: sess().map((x) => x.id), btns: sess()[0].btns };`)
 			if fmt.Sprint(s["ids"]) != "["+sessHere+"]" || fmt.Sprint(s["btns"]) != "[Sign out]" {
 				t.Errorf("ending the agent: %v", s)
@@ -694,11 +705,11 @@ func TestBrowserDevices(t *testing.T) {
 	s := prefs(t, ctx, devicesHelpers+`
 	document.querySelector("#meBtn").click();
 	await until(() => !sheet().hidden && document.querySelector('#prefsBody [data-k="p-sess-fail"]'));
-	await wait(300);
+	await wait();
 	const failed = { sess: sess().map((x) => x.btns.join()), fail: document.querySelector('#prefsBody [data-k="p-sess-fail"]').textContent };
 	btn(document.querySelector('#prefsBody [data-k="p-sess-fail"]'), "Try again").click();
 	await until(() => sess().length === 3);
-	await wait(300);
+	await wait();
 	return { failed, after: sess().length, fail: !!document.querySelector('#prefsBody [data-k="p-sess-fail"]') };`)
 	if fmt.Sprint(s["failed"]) != "map[fail:Could not load the listTry again sess:[Sign out]]" || s["after"].(float64) != 3 || s["fail"] != false {
 		t.Errorf("a list that did not load: %v", s)
@@ -721,7 +732,7 @@ func TestBrowserDevices(t *testing.T) {
 	await until(() => window.__tg.settings);
 	window.__tg.settings();
 	await until(() => !sheet().hidden && sess().length === 3);
-	await wait(500);
+	await wait();
 	const body = document.querySelector("#prefsBody"), w = body.getBoundingClientRect();
 	const wide = [...body.querySelectorAll("button, .l, bdi, small")].filter(vis).filter((el) => { const r = el.getBoundingClientRect(); return r.left < w.left - 0.5 || r.right > w.right + 0.5; }).length;
 	return { sess: sess().map((x) => [x.title, x.btns.join()]), wide, page: document.documentElement.scrollWidth - innerWidth };`)

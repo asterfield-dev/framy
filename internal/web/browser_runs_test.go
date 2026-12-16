@@ -654,14 +654,16 @@ async function press(prompt, until) {
   const p = document.querySelector("#prompt");
   p.value = prompt;
   p.dispatchEvent(new Event("input"));
-  await wait(50);
+  await wait();
   document.querySelector("#go").click();
-  for (let i = 0; i < 140; i++) { await wait(100); const s = stage(); if (until(s)) return s; }
-  return { timeout: true, ...stage() };
+  const end = performance.now() + 14000;
+  while (performance.now() < end) { await wait(); const s = stage(); if (until(s)) return s; await sleep(40); }
+  throw new Error("run did not reach the expected state: " + JSON.stringify(stage()));
 }
 `
 
 func TestBrowserRuns(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -721,10 +723,10 @@ func TestBrowserRuns(t *testing.T) {
 	const s = await press("faces", (s) => s.failed);
 	const other = [...document.querySelectorAll("#stage .jacts button")].find((b) => b.textContent.trim() === "Another model");
 	other?.click();
-	await wait(500);
+	await wait();
 	s.picker = !document.querySelector("#picker").hidden;
 	document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-	await wait(500);
+	await wait();
 	return s;`)
 	if acts := fmt.Sprint(s["acts"]); s["label"] != "A person in the clip" || !strings.Contains(s["why"].(string), "does not take photos or clips with real people") ||
 		!strings.HasPrefix(acts, "[Another model") || s["said"] != "" || strings.Contains(s["text"].(string), "{") || s["picker"] != true ||
@@ -834,7 +836,7 @@ func TestBrowserRuns(t *testing.T) {
 	document.querySelector("#prompt").dispatchEvent(new Event("input", { bubbles: true }));
 	s.once = !document.querySelector("#stage .jprompt").hidden;
 	[...document.querySelectorAll("#stage .jacts button")].find((b) => b.textContent.trim() === "Edit the prompt").click();
-	await wait(600);
+	await wait();
 	return { ...s, prompt: document.querySelector("#prompt").value, ghost: !!document.querySelector("#stage .ghost") };`)
 	if acts := fmt.Sprint(s["acts"]); s["done"] != true || !strings.HasPrefix(acts, "[Download Again Edit the prompt") || s["prompt"] != "done" || s["ghost"] != true ||
 		s["revealing"] != true || s["settled"] != true || s["twice"] != false || s["once"] != true {
@@ -848,6 +850,7 @@ func TestBrowserRuns(t *testing.T) {
 // person and offers to sign in; the run stays, saying it goes on on the
 // server, instead of hanging in the queue.
 func TestBrowserASignOutElsewhereSaysTheRunGoesOn(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -869,6 +872,7 @@ func TestBrowserASignOutElsewhereSaysTheRunGoesOn(t *testing.T) {
 // the setting that sends the site's results to the chat. On a small phone
 // the line wraps and nothing scrolls sideways.
 func TestBrowserVideoWaitSaysLeave(t *testing.T) {
+	functional(t)
 	for _, c := range []struct {
 		off  bool
 		w, h int64
@@ -882,7 +886,7 @@ func TestBrowserVideoWaitSaysLeave(t *testing.T) {
 		ctx := browser(t, ts.URL, c.w, c.h, c.w < 768)
 		s := js[map[string]any](t, ctx, pageHelpers+runHelpers+`
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	await press("running", (s) => s.label === "Making it");
 	const b = document.querySelector("#stage .jacts > .busy"), r = b?.getBoundingClientRect();
 	return { busy: b?.textContent.trim(), inside: !!r && r.left >= 0 && r.right <= innerWidth, overflow: document.documentElement.scrollWidth - innerWidth };`)
@@ -897,6 +901,7 @@ func TestBrowserVideoWaitSaysLeave(t *testing.T) {
 // pays for no run, so Create connects OpenRouter, the key most models run
 // on, and opens the settings at it.
 func TestBrowserRunsNoKey(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{keyless: true}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -909,7 +914,7 @@ func TestBrowserRunsNoKey(t *testing.T) {
 	const s = { go: [go.firstChild.nextSibling.textContent, go.disabled] };
 	go.click();
 	for (let i = 0; i < 30 && document.querySelector("#prefs").hidden; i++) await wait(100);
-	await wait(400);
+	await wait();
 	s.focus = document.activeElement.closest('[data-p="openrouter"]') ? document.activeElement.textContent.trim() : "";
 	return s;`)
 	if fmt.Sprint(s["go"]) != "[Connect OpenRouter false]" || s["focus"] != "Connect" {
@@ -924,13 +929,14 @@ func TestBrowserRunsNoKey(t *testing.T) {
 // TestBrowserCreateKeepsWidth checks Create says "Starting…" while a run is
 // sent in the width it had, and has its own width back after.
 func TestBrowserCreateKeepsWidth(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browserAs(t, ts.URL, 1440, 900, opened{})
 	got := js[map[string]any](t, ctx, pageHelpers+runHelpers+`
 	const go = document.querySelector("#go"), p = document.querySelector("#prompt"), seen = [];
 	p.value = "a fox in the snow"; p.dispatchEvent(new Event("input"));
-	await wait(600);
+	await wait();
 	new ResizeObserver(() => seen.push(go.getBoundingClientRect().width)).observe(go);
 	const words = new Set();
 	new MutationObserver(() => words.add(go.firstChild?.nextSibling?.textContent || go.textContent)).observe(go, { childList: true, subtree: true });
@@ -944,6 +950,7 @@ func TestBrowserCreateKeepsWidth(t *testing.T) {
 }
 
 func TestBrowserRunsSaid(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -951,10 +958,10 @@ func TestBrowserRunsSaid(t *testing.T) {
 	const el = document.querySelector("#stageSay"), heard = [];
 	new MutationObserver(() => { if (el.textContent) heard.push(el.textContent); }).observe(el, { childList: true, characterData: true, subtree: true });
 	await press("slow", (s) => s.done);
-	await wait(300);
+	await wait();
 	const done = heard.splice(0);
 	await press("fail:key", (s) => s.failed);
-	await wait(300);
+	await wait();
 	return { role: el.getAttribute("role"), inStage: !!el.closest("#stage"), done, failed: heard };`)
 	done := fmt.Sprint(s["done"])
 	if s["role"] != "status" || s["inStage"] != false || done != "[Getting ready In the queue Making it Ready]" && done != "[In the queue Making it Ready]" {
@@ -971,6 +978,7 @@ func TestBrowserRunsSaid(t *testing.T) {
 // result; a job that is not the person's leaves the stage saying so; signed
 // out, the run says it goes on.
 func TestBrowserStreamFails(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -982,7 +990,7 @@ func TestBrowserStreamFails(t *testing.T) {
 	}
 	s = js[map[string]any](t, ctx, pageHelpers+runHelpers+`
 	document.querySelector("#stage .jacts .sq[aria-label]:last-child")?.click();
-	await wait(300);
+	await wait();
 	const s = await press("stream:404", () => !document.querySelector("#stage .jbox"));
 	return { ...s, toast: document.querySelector(".toast")?.textContent || "", ghost: !!document.querySelector("#stage .ghost") };`)
 	if s["timeout"] == true || s["ghost"] != true || s["toast"] != "There is no such run in your library." {
@@ -1016,6 +1024,7 @@ func TestBrowserStreamFails(t *testing.T) {
 // buttons, a link that is not the web left out; the same in the library's
 // viewer; and on the smallest phone the buttons still above the dock.
 func TestBrowserGrounding(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -1037,7 +1046,7 @@ func TestBrowserGrounding(t *testing.T) {
 	};`
 	s := js[map[string]any](t, ctx, pageHelpers+runHelpers+look+`
 	await press("done:grounded", (s) => s.done);
-	await wait(300);
+	await wait();
 	return await look(document.querySelector("#stage"));`)
 	want := func(where string, s map[string]any) {
 		t.Helper()
@@ -1058,6 +1067,7 @@ func TestBrowserGrounding(t *testing.T) {
 	for (let i = 0; i < 40 && !document.querySelector("#library .li"); i++) await wait(100);
 	document.querySelector("#library .li")?.click();
 	for (let i = 0; i < 40 && !document.querySelector("#viewBody .ground"); i++) await wait(100);
+	await wait();
 	return await look(document.querySelector("#viewBody"));`)
 	want("viewer", s)
 	// What the page's CSP refused is what Google's HTML may not do in it: a style attribute
@@ -1096,7 +1106,7 @@ func TestBrowserGrounding(t *testing.T) {
 	small := browser(t, ts.URL, 320, 568, true)
 	p := js[map[string]any](t, small, pageHelpers+runHelpers+`
 	await press("done:grounded", (s) => s.done);
-	await wait(300);
+	await wait();
 	const acts = document.querySelector("#stage .jacts").getBoundingClientRect(), g = document.querySelector("#stage .ground")?.getBoundingClientRect();
 	return { acts: Math.round(acts.bottom), dock: Math.round(document.querySelector("#composer").getBoundingClientRect().top), after: !!g && g.top >= acts.bottom };`)
 	if p["acts"].(float64) > p["dock"].(float64) || p["after"] != true {
@@ -1108,13 +1118,14 @@ func TestBrowserGrounding(t *testing.T) {
 // TestBrowserRunsPhone checks a failure on a phone: the reason and its
 // buttons sit over the dock and nothing scrolls sideways.
 func TestBrowserRunsPhone(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	for _, size := range [][2]int64{{390, 844}, {320, 568}} {
 		ctx := browser(t, ts.URL, size[0], size[1], true)
 		s := js[map[string]any](t, ctx, pageHelpers+runHelpers+`
 	const s = await press("fail:moderation", (s) => s.failed);
-	await wait(500);
+	await wait();
 	const dock = document.querySelector("#composer").getBoundingClientRect(), acts = document.querySelector("#stage .jacts").getBoundingClientRect();
 	scrollTo(0, document.documentElement.scrollHeight);
 	await wait(100);
@@ -1132,6 +1143,7 @@ func TestBrowserRunsPhone(t *testing.T) {
 // when the buttons under a failure would go below the screen or behind the
 // dock, and then only the room that is missing.
 func TestBrowserRunFrameSize(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	for _, size := range [][3]int64{{1440, 900, 0}, {390, 844, 1}, {320, 568, 1}} {
@@ -1141,7 +1153,7 @@ func TestBrowserRunFrameSize(t *testing.T) {
 	for (const [k, p, until] of [["running", "running", (s) => s.label === "Making it"], ["retry", "retry", (s) => /again/.test(s.label)], ["done", "done", (s) => s.done],
 	  ["faces", "faces", (s) => s.failed], ["money", "fail:money", (s) => s.failed], ["key", "refuse:connection_invalid", (s) => s.failed]]) {
 	  const s = await press(p, until);
-	  await wait(700);
+	  await wait();
 	  scrollTo(0, 0); await wait(50);
 	  const box = document.querySelector("#stage [data-k=pv]"), acts = document.querySelector("#stage .jacts").getBoundingClientRect();
 	  const edge = (innerWidth < 960 ? document.querySelector("#composer").getBoundingClientRect().top : innerHeight) - 24;
@@ -1188,6 +1200,7 @@ func TestBrowserRunFrameSize(t *testing.T) {
 // stand under the frame, whole and on the field. The provider's own words,
 // opened with a press, leave a frame they no longer fit in.
 func TestBrowserFrameWords(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		w, h  int64
 		lang  string
@@ -1200,9 +1213,10 @@ func TestBrowserFrameWords(t *testing.T) {
 		inLang(t, ctx, c.lang)
 		for _, p := range []string{"fail:money", "fail:moderation", "running"} {
 			got := js[map[string]any](t, ctx, pageHelpers+runHelpers+`
-			const s = await press(`+jsString(p)+`, () => document.querySelector("#stage .jbox canvas.ht") && document.querySelector("#stage .c"));
+			const prompt = `+jsString(p)+`;
+			const s = await press(prompt, s => s.failed === prompt.startsWith("fail:") && s.dots && document.querySelector("#stage .c"));
 			if (s.timeout) return { bad: ["no frame with words"] };
-			await wait(700);
+			await wait();
 			const bad = [];
 			const check = (when) => {
 			  const box = document.querySelector("#stage .jbox"), c = document.querySelector("#stage .c"), b = box.getBoundingClientRect(), r = c.getBoundingClientRect();
@@ -1226,7 +1240,7 @@ func TestBrowserFrameWords(t *testing.T) {
 			};
 			const at = check("as it came");
 			const said = document.querySelector("#stage .c .said");
-			if (said) { said.click(); await wait(400); check("opened"); said.click(); await wait(400); check("closed"); }
+			if (said) { said.click(); await wait(); check("opened"); said.click(); await wait(); check("closed"); }
 			return { bad, at };`)
 			bad, _ := got["bad"].([]any)
 			if len(bad) > 0 {
@@ -1274,7 +1288,12 @@ const telegramBridge = `window.TelegramWebviewProxy = { postEvent() {} };`
 // Telegram's script.
 func miniBrowser(t *testing.T, url string) context.Context {
 	t.Helper()
-	ctx := chrome(t, 390, 844)
+	return miniAt(t, url, 390, 844, "8.0")
+}
+
+func miniAt(t *testing.T, url string, w, h int64, version string) context.Context {
+	t.Helper()
+	ctx := chrome(t)
 	keepOnFailure(t, ctx)
 	if _, err := chromedp.Call(ctx, fetch.Enable, fetch.EnableParams{Patterns: []*fetch.RequestPattern{{URLPattern: "*telegram-web-app.js*"}}}); err != nil {
 		t.Fatal(err)
@@ -1292,12 +1311,12 @@ func miniBrowser(t *testing.T, url string) context.Context {
 	user := `{"id":1,"first_name":"Ada","language_code":"en"}`
 	init := "auth_date=1&user=" + neturl.QueryEscape(user) + "&hash=test"
 	err := chromedp.Do(ctx,
-		chromedp.EmulateViewport(390, 844, phoneScreen(390, 844)...),
+		chromedp.EmulateViewport(w, h, phoneScreen(w, h)...),
 		chromedp.Func(func(ctx context.Context, tg *chromedp.Target) error {
 			_, err := cdp.Call(ctx, tg, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{Source: watch + telegramBridge})
 			return err
 		}),
-		chromedp.Navigate(url+"/#tgWebAppData="+neturl.QueryEscape(init)+"&tgWebAppVersion=8.0&tgWebAppPlatform=ios"),
+		chromedp.Navigate(url+"/#tgWebAppData="+neturl.QueryEscape(init)+"&tgWebAppVersion="+version+"&tgWebAppPlatform=ios"),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -1311,6 +1330,7 @@ func miniBrowser(t *testing.T, url string) context.Context {
 // trades the data for a token, so nothing done in that tab lands in the
 // account the data belongs to.
 func TestBrowserMiniOutsideTelegram(t *testing.T) {
+	functional(t)
 	var mu sync.Mutex
 	trades := 0
 	ts := fakeSite(t, func(srv *Server) {
@@ -1332,7 +1352,7 @@ func TestBrowserMiniOutsideTelegram(t *testing.T) {
 	init := "auth_date=1&user=" + neturl.QueryEscape(user) + "&hash=test"
 	ctx := browser(t, ts.URL+"/#tgWebAppData="+neturl.QueryEscape(init)+"&tgWebAppVersion=9.0&tgWebAppPlatform=ios", 390, 844, true)
 	got := js[map[string]any](t, ctx, pageHelpers+`
-	await wait(300);
+	await wait();
 	let kept = null;
 	try { kept = sessionStorage.getItem("framy.init"); } catch {}
 	return { mini: window.framy.mini, signin: vis(document.querySelector("#top .signin")), me: !!document.querySelector("#meBtn"), kept };`)
@@ -1350,6 +1370,7 @@ func TestBrowserMiniOutsideTelegram(t *testing.T) {
 // sign-in to a person who may well be signed in, says framy is out of reach,
 // and asks again until the account comes.
 func TestBrowserMeFails(t *testing.T) {
+	functional(t)
 	var mu sync.Mutex
 	asked := 0
 	ts := fakeSite(t, func(srv *Server) {
@@ -1389,6 +1410,7 @@ func TestBrowserMeFails(t *testing.T) {
 // a run, the run says it goes on on the server, and the dead launch data is
 // traded once, not again and again.
 func TestBrowserMiniExpired(t *testing.T) {
+	functional(t)
 	const old = "The Telegram session is too old. Close framy and open it again."
 	runs := &fakeRuns{expired: true}
 	ts := fakeSite(t, runs.mount)
@@ -1396,7 +1418,7 @@ func TestBrowserMiniExpired(t *testing.T) {
 	trades := func() int { runs.mu.Lock(); defer runs.mu.Unlock(); return runs.trades }
 	s := js[map[string]any](t, ctx, pageHelpers+`
 	for (let i = 0; i < 50 && !window.__tg?.main; i++) await wait(100);
-	await wait(200);
+	await wait();
 	const pc = document.querySelector("#pcap");
 	const out = { button: window.__tg.params?.text || "", cap: pc.textContent, toast: document.querySelector(".toast")?.textContent || "",
 		tabs: !!document.querySelector("#top .tabs"), cut: pc.scrollWidth > pc.clientWidth + 1 || pc.scrollHeight > pc.clientHeight + 1 };
@@ -1449,6 +1471,7 @@ func TestBrowserMiniExpired(t *testing.T) {
 // Telegram's fullscreen for the whole screen of a result, left again when the
 // whole screen closes.
 func TestBrowserMiniNative(t *testing.T) {
+	t.Parallel()
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := miniBrowser(t, ts.URL)
@@ -1464,10 +1487,10 @@ func TestBrowserMiniNative(t *testing.T) {
 	await sleep(200);
 	const sending = { confirm: tg.confirm, progress: tg.progress };
 	await until(() => stage().done, 14000);
-	await wait(300);
+	await wait();
 	const after = { confirm: tg.confirm, progress: tg.progress, haptics: tg.haptics.join(",") };
 	await press("fail:key", (s) => s.failed);
-	await wait(300);
+	await wait();
 	return { sending, after, failed: tg.haptics.join(",") };`)
 	if fmt.Sprint(s["sending"]) != "map[confirm:true progress:true]" || fmt.Sprint(s["after"]) != "map[confirm:false haptics:success progress:false]" || s["failed"] != "success,error" {
 		t.Errorf("what the Mini App asked of Telegram for a run: %v", s)
@@ -1479,11 +1502,11 @@ func TestBrowserMiniNative(t *testing.T) {
 	ready(t, ctx)
 	s = js[map[string]any](t, ctx, pageHelpers+runHelpers+`
 	for (let i = 0; i < 50 && !window.__tg?.main; i++) await wait(100);
-	await wait(500);
+	await wait();
 	const tg = window.__tg, quiet = tg.haptics.join(",");
-	document.querySelector("#stage .addf").click(); await wait(500);
+	document.querySelector("#stage .addf").click(); await wait();
 	await press("frames:done,done", () => document.querySelectorAll("#stage .jbox.cell.done img").length === 2);
-	await wait(300);
+	await wait();
 	document.querySelectorAll("#stage .jbox.cell.done > .fhit")[0].click();
 	await until(() => !document.querySelector("#full").hidden);
 	const full = { asked: tg.fullAsked, cls: document.documentElement.classList.contains("tgfull") };
@@ -1500,6 +1523,7 @@ func TestBrowserMiniNative(t *testing.T) {
 // Telegram's chat picker as the prepared message framy saved, and one
 // Telegram will not take says to download it. The site has no Share.
 func TestBrowserMiniShare(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := miniBrowser(t, ts.URL)
@@ -1517,7 +1541,7 @@ func TestBrowserMiniShare(t *testing.T) {
 	b1?.click();
 	for (let i = 0; i < 30 && !window.__tg.shared.length; i++) await wait(100);
 	document.querySelector("#stage .jacts button[aria-label='Make another']")?.click();
-	await wait(300);
+	await wait();
 	const b2 = await go("done:big");
 	b2?.click();
 	let toast = "";
@@ -1539,6 +1563,7 @@ func TestBrowserMiniShare(t *testing.T) {
 // shows, Download saves it as an .svg, and there is no Send to Telegram,
 // which Telegram cannot take.
 func TestBrowserMiniSVG(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := miniBrowser(t, ts.URL)
@@ -1570,6 +1595,7 @@ func TestBrowserMiniSVG(t *testing.T) {
 // A run pressed after that says to open framy again, not "something went
 // wrong" with a code, and the person shows as signed out.
 func TestBrowserMiniLaunchRunsOut(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := miniBrowser(t, ts.URL)
@@ -1662,7 +1688,7 @@ func TestBrowserRunSmooth(t *testing.T) {
 		slowCPU(t, ctx)
 		before := pace(t, ctx)
 		s := js[map[string]any](t, ctx, pageHelpers+runHelpers+`
-	await wait(2500); // the idle prefetch of the picker's prices
+	await wait(); // the idle prefetch of the picker's prices
 	// Two runs, as TestBrowserSmooth's steps: a hiccup of a shared runner
 	// lands in one, and a task that is long every time in both.
 	const long = [];
@@ -1671,13 +1697,14 @@ func TestBrowserRunSmooth(t *testing.T) {
 	  window.__long = [];
 	  const t0 = performance.now();
 	  s = await press("slow", (s) => s.done);
-	  await wait(2500);
+	  if (!await until(() => stage().done && !stage().dots)) throw new Error("result did not finish revealing");
+	  await wait();
 	  long.push(window.__long.filter(([at]) => at > t0).map(([, ms]) => ms));
 	}
 	// A task known to be long, to show the observer works here.
 	window.__long = [];
 	await new Promise((r) => setTimeout(() => { const t = performance.now(); while (performance.now() - t < 120); r(); }));
-	await wait(300);
+	await wait();
 	return { ...s, long, works: window.__long.some(([, ms]) => ms >= 100), settled: !stage().dots };`)
 		if s["works"] != true {
 			t.Fatal("the browser reports no long tasks, so the check cannot work")
@@ -1695,7 +1722,7 @@ func TestBrowserRunSmooth(t *testing.T) {
 		if s["done"] != true || s["settled"] != true || worst > 50 {
 			t.Errorf("%dx%d: the longest task %.0f ms on the laptop: %v", size[0], size[1], worst, s)
 		}
-		t.Logf("%dx%d: longest task %.0f ms on the laptop", size[0], size[1], worst)
+		t.Logf("%dx%d: longest task %.0f ms on the laptop, raw samples %v", size[0], size[1], worst, s["long"])
 		noErrors(t, ctx)
 	}
 }
@@ -1704,23 +1731,24 @@ func TestBrowserRunSmooth(t *testing.T) {
 // the picker and in the composer: a sentence with the stop of its language,
 // which the code once added as "." in Chinese and Japanese too.
 func TestBrowserDeprecation(t *testing.T) {
+	functional(t)
 	ts := fakeSiteWith(t, nil, closeVeo)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	read := `
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	document.querySelector("#how .mhead").click();
-	await wait(700);
+	await wait();
 	const q = document.querySelector("#pksearch");
 	q.value = "Veo";
 	q.dispatchEvent(new Event("input", { bubbles: true }));
-	await wait(800);
+	await wait();
 	const picker = document.querySelector("#pkd .dwarn")?.textContent;
 	document.querySelector("#pkrows .frow .fhit").click();
-	await wait(300);
+	await wait();
 	const choose = [...document.querySelectorAll("#picker .det .choose")].find(vis);
 	if (choose && !choose.disabled) choose.click();
-	await wait(900);
+	await wait();
 	return { picker, composer: document.querySelector("#how .mvars .mnote")?.textContent };`
 	s := js[map[string]any](t, ctx, pageHelpers+read)
 	if s["picker"] != "Google is closing this model. Gemini Omni 1.2 Flash replaces it." ||
@@ -1745,6 +1773,7 @@ func TestBrowserDeprecation(t *testing.T) {
 // the run. And the Fast switch, which the server never sees: on, the run goes
 // to the fast mode of the model.
 func TestBrowserVideoSettings(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -1755,20 +1784,20 @@ func TestBrowserVideoSettings(t *testing.T) {
 	const dets = {};
 	async function pick(fam, label) {
 	  document.querySelector("#how .mhead").click();
-	  await wait(700);
+	  await wait();
 	  const q = document.querySelector("#pksearch");
 	  q.value = fam;
 	  q.dispatchEvent(new Event("input", { bubbles: true }));
-	  await wait(800);
+	  await wait();
 	  dets[fam] = document.querySelector("#pkd .dl")?.textContent || "";
 	  // A variant is a pill in its family's row; a family with one current variant is the row itself.
 	  const row = document.querySelector("#pkrows .frow");
 	  ([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === label) || row.querySelector(".fhit")).click();
-	  await wait(900);
+	  await wait();
 	}
 	const fast = (on) => { const b = document.querySelector("#how [data-k='h-f-fast'] button"); if (b.textContent.startsWith("On") !== on) b.click(); };
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	await pick("Seedance", "2.5 Flash");
 	const seedance = rows();
 	// The file's format stands by who is paid, not among the settings.
@@ -1778,18 +1807,18 @@ func TestBrowserVideoSettings(t *testing.T) {
 	const png = await new Promise((r) => cv.toBlob(r, "image/png"));
 	const dt = new DataTransfer(); dt.items.add(new File([png], "p.png", { type: "image/png" }));
 	const inp = document.querySelector("#file"); inp.files = dt.files; inp.dispatchEvent(new Event("change", { bubbles: true }));
-	await wait(1200);
+	await wait();
 	const hints = [...document.querySelectorAll("#files .fhint")].map((x) => x.textContent);
 	document.querySelector("#files .thumb .rm")?.click();
-	await wait(700);
+	await wait();
 	await press("done", () => sent.length > 0);
 	await pick("Wan 3.0", "3.0");
 	const wan = rows();
 	fast(true);
-	await wait(400);
+	await wait();
 	await press("done", () => sent.length > 1);
 	fast(false);
-	await wait(400);
+	await wait();
 	await press("done", () => sent.length > 2);
 	return { seedance, format, wan, sent, dets, hints };`)
 	if s["format"] != "MP4,MOV" || strings.Contains(fmt.Sprint(s["seedance"]), "Format") {
@@ -1844,6 +1873,7 @@ func TestBrowserVideoSettings(t *testing.T) {
 // OpenRouter's: a row of its own with OpenAI's high picked and no prices,
 // since it has no fee, and what is picked going with the quote.
 func TestBrowserPlanning(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -1855,24 +1885,24 @@ func TestBrowserPlanning(t *testing.T) {
 	const seg = () => document.querySelector('#how [data-seg="set-complexity"]');
 	const values = () => seg() ? [...seg().querySelectorAll(":scope > button")].map((b) => b.textContent + (b.getAttribute("aria-checked") === "true" ? "*" : "")) : [];
 	document.querySelector("#how .mhead").click();
-	await wait(700);
+	await wait();
 	const q = document.querySelector("#pksearch");
 	q.value = "GPT Image";
 	q.dispatchEvent(new Event("input", { bubbles: true }));
-	await wait(800);
+	await wait();
 	document.querySelector("#pkrows .frow .fhit").click();
-	await wait(900);
+	await wait();
 	document.querySelector('#bar [data-seg="pay"] [data-v="openrouter"]').click();
-	await wait(900);
+	await wait();
 	const openrouter = { rows: rows(), values: values(), prices: seg()?.querySelectorAll("small").length, first: sent("openrouter").at(-1) };
 	seg().querySelector('[data-v="medium"]').click();
-	await wait(900);
+	await wait();
 	openrouter.medium = sent("openrouter").at(-1);
 	document.querySelector('#bar [data-seg="pay"] [data-v="openai"]').click();
-	await wait(900);
+	await wait();
 	const openai = { rows: rows(), values: values(), prices: seg()?.querySelectorAll("small").length };
 	seg().querySelector('[data-v="low"]').click();
-	await wait(900);
+	await wait();
 	openai.low = sent("openai").at(-1);
 	openai.now = seg().querySelector('[aria-checked="true"]')?.dataset.v;
 	return { openrouter, openai };`)
@@ -1898,6 +1928,7 @@ func TestBrowserPlanning(t *testing.T) {
 // on each value, since high costs more, and what is picked going with the
 // quote.
 func TestBrowserThinking(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -1907,24 +1938,24 @@ func TestBrowserThinking(t *testing.T) {
 	const rows = () => [...document.querySelectorAll("#how [data-k^='h-f-']")].filter(vis).map((r) => r.querySelector(".lt").textContent);
 	const sent = () => quotes.flatMap((q) => q.items).filter((i) => i.offer === "openrouter:krea/k3-edit").map((i) => i.settings.thinking_mode);
 	document.querySelector("#how .mhead").click();
-	await wait(700);
+	await wait();
 	const q = document.querySelector("#pksearch");
 	q.value = "K3 Edit";
 	q.dispatchEvent(new Event("input", { bubbles: true }));
-	await wait(800);
+	await wait();
 	document.querySelector("#pkrows .frow .fhit").click();
-	await wait(900);
+	await wait();
 	const c = document.createElement("canvas"); c.width = 400; c.height = 300; c.getContext("2d").fillRect(0, 0, 400, 300);
 	const dt = new DataTransfer(); dt.items.add(new File([await new Promise((r) => c.toBlob(r))], "a.png", { type: "image/png" }));
 	document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
-	await wait(1500);
+	await wait();
 	const seg = () => document.querySelector('#how [data-seg="set-thinking_mode"]');
 	if (!seg()) return { rows: rows() };
 	const values = [...seg().querySelectorAll(":scope > button")].map((b) => b.firstChild.textContent + (b.getAttribute("aria-checked") === "true" ? "*" : ""));
 	const prices = [...seg().querySelectorAll(":scope > button")].filter((b) => b.textContent.includes("$")).length;
 	const first = sent().at(-1);
 	seg().querySelector('[data-v="high"]').click();
-	await wait(900);
+	await wait();
 	return { rows: rows(), values, prices, first, high: sent().at(-1), now: seg().querySelector('[aria-checked="true"]')?.dataset.v };`)
 	if !strings.Contains(fmt.Sprint(s["rows"]), "Thinking") || fmt.Sprint(s["values"]) != "[Fast* High]" || s["prices"] != float64(2) {
 		t.Errorf("K3 Edit: rows %v, values %v, %v prices", s["rows"], s["values"], s["prices"])
@@ -1939,6 +1970,7 @@ func TestBrowserThinking(t *testing.T) {
 // words, nothing charged, and Try without sound, which sends the same run
 // again with the sound off.
 func TestBrowserRunSound(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -1946,16 +1978,16 @@ func TestBrowserRunSound(t *testing.T) {
 	const sent = [], fetch0 = window.fetch;
 	window.fetch = (u, o) => { if (String(u).endsWith("/api/jobs") && o?.method === "POST") sent.push(JSON.parse(o.body)); return fetch0(u, o); };
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	document.querySelector("#how .mhead").click();
-	await wait(700);
+	await wait();
 	const q = document.querySelector("#pksearch");
 	q.value = "Seedance";
 	q.dispatchEvent(new Event("input", { bubbles: true }));
-	await wait(800);
+	await wait();
 	const row = document.querySelector("#pkrows .frow");
 	([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === "2.5 Flash") || row.querySelector(".fhit")).click();
-	await wait(900);
+	await wait();
 	const s = await press("fail:sound", (s) => s.failed);
 	[...document.querySelectorAll("#stage .jacts button")].find((b) => b.textContent.trim() === "Try without sound")?.click();
 	for (let i = 0; i < 40 && sent.length < 2; i++) await wait(100);
@@ -1978,6 +2010,7 @@ func TestBrowserRunSound(t *testing.T) {
 // held it too long; a clip's last frame is taken from the clip again. A file
 // a job took stays with the job and is not sent twice.
 func TestBrowserUploadsGoAgain(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	var mu sync.Mutex
 	next := 500
@@ -2021,7 +2054,7 @@ func TestBrowserUploadsGoAgain(t *testing.T) {
 	const png = await new Promise((r) => cv.toBlob(r, "image/png"));
 	const dt = new DataTransfer(); dt.items.add(new File([png], "p.png", { type: "image/png" }));
 	const inp = document.querySelector("#file"); inp.files = dt.files; inp.dispatchEvent(new Event("change", { bubbles: true }));
-	await wait(800);
+	await wait();
 	// A refused press keeps the photo framy took: 500.
 	await press("refuse:connection_invalid", (s) => s.failed);
 	await settled();
@@ -2029,7 +2062,7 @@ func TestBrowserUploadsGoAgain(t *testing.T) {
 	gone.add(500);
 	const tried = new Set([document.querySelector("#how .ratios .rt[aria-checked=true]")?.dataset.v]);
 	[...document.querySelectorAll("#how .ratios .rt")].find((b) => !tried.has(b.dataset.v) && !b.classList.contains("more")).click();
-	await wait(1200);
+	await wait();
 	out.priced = [go().textContent.includes("do not fit"), go().disabled];
 	await press("done", (s) => s.done);
 	// The press finds it gone (its job was deleted): the photo goes up again, and the run once more.
@@ -2042,10 +2075,10 @@ func TestBrowserUploadsGoAgain(t *testing.T) {
 	try { await settled(); await press("done", (s) => s.done); } finally { Date.now = now0; }
 	// A new photo of a refused press, held for longer than framy keeps it: it goes up again before the press.
 	document.querySelector("#files .thumb .rm")?.click();
-	await wait(300);
+	await wait();
 	const dt2 = new DataTransfer(); dt2.items.add(new File([png], "q.png", { type: "image/png" }));
 	inp.files = dt2.files; inp.dispatchEvent(new Event("change", { bubbles: true }));
-	await wait(800);
+	await wait();
 	await settled();
 	out.photos = document.querySelectorAll("#files .thumb").length;
 	await press("refuse:connection_invalid", (s) => s.failed);
@@ -2056,7 +2089,7 @@ func TestBrowserUploadsGoAgain(t *testing.T) {
 	// A clip's last frame, held too long, is taken from the clip again.
 	document.querySelector("#files .thumb .rm")?.click();
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	await press("done:video", (s) => !!document.querySelector("#stage .jacts button[aria-label=Continue]"));
 	document.querySelector("#stage .jacts button[aria-label=Continue]").click();
 	await until(() => document.querySelector("#files .thumb[data-k=flf72]"));
@@ -2084,6 +2117,7 @@ func TestBrowserUploadsGoAgain(t *testing.T) {
 // upload and an empty prompt to say what to change, and its price is asked
 // with it.
 func TestBrowserPictureGoesOn(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -2094,7 +2128,7 @@ func TestBrowserPictureGoesOn(t *testing.T) {
 	const there = async (kind) => {
 	  let th = null;
 	  for (let i = 0; i < 50 && !th; i++) { await wait(100); th = document.querySelector("#files .thumb[data-k=fr7]"); }
-	  await wait(600);
+	  await wait();
 	  return { kind: document.querySelector("#kind [aria-checked=true]")?.dataset.v, thumb: !!th, files: document.querySelectorAll("#files .thumb").length,
 	    slot: th?.closest("[data-k^=g-]")?.dataset.k || "", prompt: document.querySelector("#prompt").value, focus: document.activeElement === document.querySelector("#prompt"),
 	    frame: !!document.querySelector("#stage [data-k=pv]"), asked: asked(kind), model: document.querySelector("#how .mname")?.textContent || "" };
@@ -2127,6 +2161,7 @@ func TestBrowserPictureGoesOn(t *testing.T) {
 // icon and no words, and its price is asked again with that frame, never
 // taken from the run without it.
 func TestBrowserLastFrame(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -2134,10 +2169,10 @@ func TestBrowserLastFrame(t *testing.T) {
 	const quotes = [], fetch0 = window.fetch;
 	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) quotes.push(JSON.parse(o.body)); return fetch0(u, o); };
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	const p = document.querySelector("#prompt");
 	p.value = "done:video"; p.dispatchEvent(new Event("input"));
-	await wait(600);
+	await wait();
 	document.querySelector("#go").click();
 	let cont = null;
 	for (let i = 0; i < 100 && !cont; i++) { await wait(100); cont = document.querySelector("#stage .jacts button[aria-label=Continue]"); }
@@ -2145,7 +2180,7 @@ func TestBrowserLastFrame(t *testing.T) {
 	cont?.click();
 	let th = null;
 	for (let i = 0; i < 50 && !th; i++) { await wait(100); th = document.querySelector("#files .thumb[data-k=flf72]"); }
-	await wait(600);
+	await wait();
 	const tag = th?.querySelector(".tag");
 	// The composer's own run (its pay is set; the prices beside a choice have none),
 	// priced before Continue without the frame and asked again with it.
@@ -2167,6 +2202,7 @@ func TestBrowserLastFrame(t *testing.T) {
 // came back joined to it: the stage plays and saves the joined clip, the new
 // part saves on its own, and Continue takes the last frame of all of it.
 func TestBrowserJoined(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -2174,10 +2210,10 @@ func TestBrowserJoined(t *testing.T) {
 	const frames = [], fetch0 = window.fetch;
 	window.fetch = (u, o) => { const m = String(u).match(/\/api\/files\/(\d+)\/last-frame$/); if (m) frames.push(+m[1]); return fetch0(u, o); };
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	const p = document.querySelector("#prompt");
 	p.value = "done:joined"; p.dispatchEvent(new Event("input"));
-	await wait(300);
+	await wait();
 	document.querySelector("#go").click();
 	let cont = null;
 	for (let i = 0; i < 100 && !cont; i++) { await wait(100); cont = document.querySelector("#stage .jacts button[aria-label=Continue]"); }
@@ -2199,6 +2235,7 @@ func TestBrowserJoined(t *testing.T) {
 // price, waits while a price is on its way, and a price that did not come is
 // asked again by itself.
 func TestBrowserPriceBeforeCreate(t *testing.T) {
+	t.Parallel()
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -2236,11 +2273,11 @@ func TestBrowserPriceBeforeCreate(t *testing.T) {
 	const ratio = () => { const b = [...document.querySelectorAll("#how .ratios .rt")].find((b) => !tried.has(b.dataset.v) && !b.classList.contains("more") && !b.disabled); tried.add(b.dataset.v); return b; };
 	holdQuotes();
 	ratio().click();
-	await wait(300);
+	await wait();
 	p.value = "done"; p.dispatchEvent(new Event("input"));
 	p.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }));
 	go().click();
-	await wait(300);
+	await wait();
 	out.waiting = [bar(), go().disabled, sent.length];
 	release();
 	await until(() => !go().disabled);
@@ -2277,6 +2314,7 @@ func TestBrowserPriceBeforeCreate(t *testing.T) {
 // TestBrowserTakePriceOnce checks that "Create for" the new price starts one
 // run however fast it is pressed twice.
 func TestBrowserTakePriceOnce(t *testing.T) {
+	t.Parallel()
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -2286,7 +2324,7 @@ func TestBrowserTakePriceOnce(t *testing.T) {
 	await press("refuse:price_changed", (s) => s.failed);
 	const b = [...document.querySelectorAll("#stage .jacts > button")].find((b) => b.textContent.trim() === "Create for ≈ $0.500");
 	b.click(); b.click();
-	await wait(800);
+	await wait();
 	return { sent: sent.length, shown: sent.at(-1)?.shown_usd };`)
 	if s["sent"] != float64(2) || s["shown"] != 0.5 {
 		t.Errorf("take the price: %v", s)
@@ -2297,6 +2335,7 @@ func TestBrowserTakePriceOnce(t *testing.T) {
 // TestBrowserSignOutStopsRun checks a sign-out while a press still sends its
 // files: the upload stops there, and no job is made after it.
 func TestBrowserSignOutStopsRun(t *testing.T) {
+	t.Parallel()
 	runs := &fakeRuns{}
 	var stopped atomic.Bool
 	ts := fakeSite(t, func(srv *Server) {
@@ -2322,7 +2361,7 @@ func TestBrowserSignOutStopsRun(t *testing.T) {
 	const png = await new Promise((r) => cv.toBlob(r, "image/png"));
 	const dt = new DataTransfer(); dt.items.add(new File([png], "p.png", { type: "image/png" }));
 	const inp = document.querySelector("#file"); inp.files = dt.files; inp.dispatchEvent(new Event("change", { bubbles: true }));
-	await wait(800);
+	await wait();
 	const p = document.querySelector("#prompt");
 	p.value = "done"; p.dispatchEvent(new Event("input"));
 	await wait(50);
@@ -2346,6 +2385,7 @@ func TestBrowserSignOutStopsRun(t *testing.T) {
 // the run on the stage still holds keeps its picture for Edit the prompt,
 // and one nothing holds any more lets go of its file.
 func TestBrowserPhotoLinks(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	var mu sync.Mutex
 	next := 500
@@ -2364,7 +2404,7 @@ func TestBrowserPhotoLinks(t *testing.T) {
 	const cv = document.createElement("canvas"); cv.width = 64; cv.height = 36;
 	const png = await new Promise((r) => cv.toBlob(r, "image/png"));
 	const inp = document.querySelector("#file");
-	const add = async (name) => { const dt = new DataTransfer(); dt.items.add(new File([png], name, { type: "image/png" })); inp.files = dt.files; inp.dispatchEvent(new Event("change", { bubbles: true })); await wait(800); };
+	const add = async (name) => { const dt = new DataTransfer(); dt.items.add(new File([png], name, { type: "image/png" })); inp.files = dt.files; inp.dispatchEvent(new Event("change", { bubbles: true })); await wait(); };
 	const src = () => document.querySelector("#files .thumb img")?.getAttribute("src");
 	const shows = async (u) => { const im = new Image(); im.src = u; try { await im.decode(); return true; } catch { return false; } };
 	const out = {};
@@ -2373,16 +2413,16 @@ func TestBrowserPhotoLinks(t *testing.T) {
 	await press("done", (s) => s.done);
 	// Off the composer, the photo is still the run's.
 	document.querySelector("#files .thumb .rm").click();
-	await wait(400);
+	await wait();
 	out.held = [document.querySelectorAll("#files .thumb").length, await shows(a)];
 	[...document.querySelectorAll("#stage button")].find((b) => b.textContent.trim() === "Back to the last result").click();
-	await wait(600);
+	await wait();
 	[...document.querySelectorAll("#stage .jacts button")].find((b) => b.textContent.trim() === "Edit the prompt").click();
-	await wait(800);
+	await wait();
 	out.back = [src() === a, await shows(src())];
 	// Off the composer again, and the next run holds another photo: nothing shows the first one any more.
 	document.querySelector("#files .thumb .rm").click();
-	await wait(400);
+	await wait();
 	await add("b.png");
 	const b = src();
 	await press("done", (s) => s.done);
@@ -2390,14 +2430,14 @@ func TestBrowserPhotoLinks(t *testing.T) {
 	// Continue puts the clip's last frame in place of what the composer held:
 	// a photo added after the run, which no run took, lets go of its file.
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	await press("done:video", () => !!document.querySelector("#stage .jacts button[aria-label=Continue]"));
 	const srcs = () => [...document.querySelectorAll("#files .thumb img")].map((i) => i.getAttribute("src"));
 	const was = srcs();
 	await add("c.png");
 	const c = srcs().find((u) => !was.includes(u));
 	[...document.querySelectorAll("#stage button")].find((b) => b.textContent.trim() === "Back to the last result").click();
-	await wait(600);
+	await wait();
 	document.querySelector("#stage .jacts button[aria-label=Continue]").click();
 	for (let i = 0; i < 40 && !document.querySelector("#files .thumb[data-k=flf72]"); i++) await wait(100);
 	out.dropped = [!!c, await shows(c)];
@@ -2415,6 +2455,7 @@ func TestBrowserPhotoLinks(t *testing.T) {
 // gives way to their own default. A file the browser could not keep is said,
 // and a page the browser brings back from its cache drops what it kept.
 func TestBrowserDraftAcrossSignIn(t *testing.T) {
+	functional(t)
 	var signed atomic.Bool
 	ts := fakeSite(t, func(srv *Server) {
 		srv.HandleFunc("GET /api/me", func(w http.ResponseWriter, _ *http.Request) {
@@ -2446,32 +2487,32 @@ func TestBrowserDraftAcrossSignIn(t *testing.T) {
 	const p = document.querySelector("#prompt");
 	p.value = "a red kite"; p.dispatchEvent(new Event("input"));
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	document.querySelector("#how .mhead").click();
-	await wait(700);
+	await wait();
 	const q = document.querySelector("#pksearch");
 	q.value = "Seedance"; q.dispatchEvent(new Event("input", { bubbles: true }));
-	await wait(800);
+	await wait();
 	const row = document.querySelector("#pkrows .frow");
 	([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === "2.5 Flash") || row.querySelector(".fhit")).click();
-	await wait(900);
+	await wait();
 	[...document.querySelectorAll("#how .ratios .rt")].find((b) => b.getAttribute("aria-checked") !== "true" && !b.classList.contains("more") && !b.disabled).click();
-	await wait(500);
+	await wait();
 	const cv = document.createElement("canvas"); cv.width = 64; cv.height = 36;
 	cv.getContext("2d").fillRect(0, 0, 64, 36);
 	const png = await new Promise((r) => cv.toBlob(r, "image/png"));
 	const dt = new DataTransfer(); dt.items.add(new File([png], "kite.png", { type: "image/png" }));
 	const inp = document.querySelector("#file"); inp.files = dt.files; inp.dispatchEvent(new Event("change", { bubbles: true }));
-	await wait(900);
+	await wait();
 	return look();`)
 	js[bool](t, ctx, `document.querySelector("#top .signin").click(); return true;`)
 	time.Sleep(1500 * time.Millisecond)
 	ready(t, ctx)
 	after := js[map[string]any](t, ctx, pageHelpers+look+`
-	await wait(600);
+	await wait();
 	const out = { ...look(), signed: !!document.querySelector("#meBtn"), toast: document.querySelector(".toast")?.textContent || "" };
 	document.querySelectorAll("#kind > button")[0].click();
-	await wait(700);
+	await wait();
 	out.image = head();
 	return out;`)
 	if before["thumbs"] != 1.0 || !strings.Contains(fmt.Sprint(before["head"]), "Seedance") || before["ratio"] == "" || before["prompt"] != "a red kite" {
@@ -2521,6 +2562,7 @@ func TestBrowserDraftAcrossSignIn(t *testing.T) {
 // settings opened, the page back from another tab) leaves the picture, the
 // video and the frames of a press as they were, a video with its sound on.
 func TestBrowserResultStays(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
@@ -2536,7 +2578,7 @@ func TestBrowserResultStays(t *testing.T) {
 	out.me = document.querySelector("#stage .jbox img")?.__mark === 1;
 
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	mes = 0;
 	await press("done:video", () => document.querySelector("#stage .player video"));
 	document.querySelector("#stage .player video").__mark = 1;
@@ -2547,8 +2589,8 @@ func TestBrowserResultStays(t *testing.T) {
 	out.video = [mes > 0, v?.__mark === 1, v?.muted];
 
 	document.querySelectorAll("#kind > button")[0].click();
-	await wait(700);
-	document.querySelector("#stage .addf").click(); await wait(500);
+	await wait();
+	document.querySelector("#stage .addf").click(); await wait();
 	mes = 0;
 	await press("frames:done,done", () => document.querySelectorAll("#stage .jbox.cell.done img").length === 2);
 	document.querySelectorAll("#stage .jbox.cell.done img").forEach((e) => { e.__mark = 1; });
@@ -2570,6 +2612,7 @@ func TestBrowserResultStays(t *testing.T) {
 // stopped while the page goes to the library and back and while the whole
 // screen is open over it; the others stop while they are out of sight.
 func TestBrowserVideoMotion(t *testing.T) {
+	t.Parallel()
 	for _, reduce := range []bool{false, true} {
 		runs := &fakeRuns{}
 		ts := fakeSite(t, runs.mount)
@@ -2588,24 +2631,25 @@ func TestBrowserVideoMotion(t *testing.T) {
 	const out = { reduce: matchMedia("(prefers-reduced-motion: reduce)").matches };
 	const until = async (fn, ms = 4000) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await wait(50); } return !!fn(); };
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	// On the OpenRouter key, the one connected.
 	[...document.querySelectorAll("#bar [data-seg=pay] > button")].find((b) => /OpenRouter/.test(b.textContent))?.click();
-	await until(() => !document.querySelector("#composer .q.wait") && !document.querySelector("#go").disabled);
+	// Create stays disabled until press supplies the prompt.
+	await wait();
 	await press("done:loop", () => document.querySelector("#stage .player video"));
 	const one = document.querySelector("#stage .player video");
 	// The dots give way to the clip: at once with reduced motion, else once it shows.
 	await until(() => !document.querySelector("#stage .jbox > canvas.ht"), 5000);
-	await wait(300);
+	await wait();
 	out.one = [one.autoplay, one.muted, one.paused, !!document.querySelector("#stage .jbox > canvas.ht"), document.querySelector("#stage .player .pp")?.getAttribute("aria-label")];
 
 	document.querySelector("#stage .jacts button[aria-label='Make another']").click();
-	await wait(500);
-	document.querySelector("#stage .addf").click(); await wait(500);
+	await wait();
+	document.querySelector("#stage .addf").click(); await wait();
 	await press("frames:video", () => document.querySelectorAll("#stage .jbox.cell.done video").length === 2);
 	const vs = () => [...document.querySelectorAll("#stage .jbox.cell.done video")], bs = () => [...document.querySelectorAll("#stage .jbox.cell .tpp")];
 	if (!out.reduce) await until(() => vs().every((v) => !v.paused));
-	else await wait(900);
+	else await wait();
 	out.cells = vs().map((v) => [v.autoplay, v.muted, v.paused].join(",")).join(" ");
 	out.btns = bs().map((b) => b.getAttribute("aria-label") + (b.classList.contains("still") ? "*" : "")).join(",");
 	// Play stands beside the button that opens the clip, not inside it.
@@ -2619,16 +2663,16 @@ func TestBrowserVideoMotion(t *testing.T) {
 	await until(() => vs().every((v) => v.paused));
 	out.away = vs().map((v) => v.paused).join(",");
 	document.querySelector("#top .tabs a[data-v=create]").click();
-	await wait(600);
+	await wait();
 	out.back = vs().map((v) => v.paused).join(",");
 
 	document.querySelectorAll("#stage .jbox.cell.done > .fhit")[1].click();
 	await until(() => !document.querySelector("#full").hidden && document.querySelectorAll("#full video").length === 2);
-	await wait(600);
+	await wait();
 	out.full = [vs().map((v) => v.paused).join(","), document.querySelectorAll("#full video")[1].paused];
 	document.querySelector("#full .fbar .x").click();
 	await until(() => document.querySelector("#full").hidden);
-	await wait(400);
+	await wait();
 	out.closed = vs().map((v) => v.paused).join(",");
 	return out;`)
 		want := map[string]string{
@@ -2656,12 +2700,13 @@ func TestBrowserVideoMotion(t *testing.T) {
 // TestBrowserPlayerNoLength checks the keys of the player's bar before the
 // clip's length is known: they do nothing, and nothing breaks.
 func TestBrowserPlayerNoLength(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	s := js[map[string]any](t, ctx, pageHelpers+runHelpers+`
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	await press("done:nolength", () => document.querySelector("#stage .player .ptrack"));
 	const tr = document.querySelector("#stage .player .ptrack");
 	tr.focus();
@@ -2680,13 +2725,14 @@ func TestBrowserPlayerNoLength(t *testing.T) {
 // by their length, the part under a press lit with the time there, the sound,
 // and a bar that fits the frame.
 func TestBrowserPlayer(t *testing.T) {
+	functional(t)
 	for _, size := range [][2]int64{{1440, 900}, {375, 812}} {
 		runs := &fakeRuns{}
 		ts := fakeSite(t, runs.mount)
 		ctx := browser(t, ts.URL, size[0], size[1], size[0] < 960)
 		s := js[map[string]any](t, ctx, pageHelpers+runHelpers+`
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(700);
+	await wait();
 	await press("done:joined", () => document.querySelector("#stage .player .pseg"));
 	const pl = document.querySelector("#stage .player"), v = pl.querySelector("video"), tr = pl.querySelector(".ptrack");
 	const segs = [...tr.querySelectorAll(".pseg")], w = segs.map((e) => e.getBoundingClientRect().width);

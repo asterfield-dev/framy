@@ -129,19 +129,20 @@ const inst = (id) => { let s = ALL.get(id); if (!s) ALL.set(id, (s = { id, cv: n
    the screen (the library over the stage) or under a sheet is left as it is,
    and its figure goes on from where the time has got when it shows again.
    The loop follows the screen's frames only while a canvas moves; with
-   nothing to draw, or with reduced motion, it looks twice a second, and in a
-   tab in the background not at all. A canvas coming into view, the tab
+   reduced motion, it checks progress twice a second. A covered canvas
+   or a tab in the background needs no timer. A canvas coming into view, the tab
    coming back and a sheet closing wake it at once. */
 let raf = 0, timer = 0, last = 0;
 const seen = new IntersectionObserver((es) => { for (const e of es) e.target._seen = e.isIntersecting; kick(); });
 function kick() {
   if (raf || document.hidden) return;
-  clearTimeout(timer); timer = 0;
+  clearInterval(timer); timer = 0;
   raf = requestAnimationFrame(frame);
 }
 document.addEventListener("visibilitychange", kick);
 addEventListener("framy:sheets", kick);
-const BOOT = 900, MORPH = 900, REVEAL = 1500;
+addEventListener("resize", kick);
+const BOOT = 600, MORPH = 540, REVEAL = 840;
 
 // halftone puts the stage's canvas into box with the figure fig. o: n, the
 // run it belongs to; still, a figure that stays where it is; until, the end of
@@ -171,7 +172,7 @@ export function halftone(box, fig, o = {}) {
 }
 
 function frame(ts) {
-  raf = 0; timer = 0;
+  raf = 0;
   const on = [];
   for (const ST of ALL.values()) {
     if (ST.cv?.isConnected && ST.scene) on.push(ST);
@@ -180,10 +181,14 @@ function frame(ts) {
     // Its canvas is watched no more: a frame that comes back gets a new one.
     if (!ALL.has(ST.id) && ST.cv) seen.unobserve(ST.cv);
   }
-  if (!on.length || document.hidden) return;
-  const shown = on.filter((ST) => ST.cv._seen !== false && !underSheet(ST.cv)), moving = motion() && shown.length > 0;
-  if (moving) raf = requestAnimationFrame(frame);
-  else timer = setTimeout(() => frame(performance.now()), 500);
+  if (!on.length || document.hidden) { clearInterval(timer); timer = 0; return; }
+  const shown = on.filter((ST) => ST.cv._seen !== false && !underSheet(ST.cv));
+  if (!shown.length) { clearInterval(timer); timer = 0; return; }
+  const moving = motion();
+  if (moving) {
+    clearInterval(timer); timer = 0;
+    raf = requestAnimationFrame(frame);
+  } else if (!timer) timer = setInterval(() => frame(performance.now()), 500);
   // 30 frames a second, as the bot's loop; with reduced motion only what changes, twice a second.
   if (moving) { if (ts - last < 33) return; last = ts; }
   const now = performance.now();
@@ -228,12 +233,24 @@ function dots(ST, x, L, sc, now) {
   const boot = motion() ? Math.min(1, (now - ST.born) / BOOT) : 1;
   // A figure that stays shimmers a little, so the frame is not dead.
   const still = sc.still && motion() && !ST.lostAt, ts = now / 1000;
+  // A failure shimmers, but its outline never changes. Keep distances
+  // for this scene and grid only. The first sweep may skip unlit dots.
+  let distances;
+  if (sc.still && boot >= 1 && mor >= 1) {
+    if (L.scene !== sc) {
+      L.scene = sc;
+      L.distances = new Float32Array(rows * cols);
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++)
+        L.distances[j * cols + i] = distPx(sc.fig, sc, L, x0 + i * pitch, y0 + j * pitch, t, i, j);
+    }
+    distances = L.distances;
+  }
   const paths = SHADES.map(() => new Path2D());
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
     const px = x0 + i * pitch, py = y0 + j * pitch;
     const wake = boot >= 1 ? 1 : smooth(0, 1, boot * 1.9 - Math.hypot(px - W / 2, py - H / 2) / half);
     if (wake <= 0) continue;
-    let dd = distPx(sc.fig, sc, L, px, py, t, i, j);
+    let dd = distances ? distances[j * cols + i] : distPx(sc.fig, sc, L, px, py, t, i, j);
     if (mor < 1) { const was = distPx(from.fig, from, L, px, py, tf, i, j), m = sweep(mor, i, j, px / W, false); dd = was + (dd - was) * m; }
     let v = smooth(-pitch * 0.4, pitch * 1.1, -dd);
     if (still) v *= 0.9 + 0.1 * Math.sin(ts * 1.6 - (px + py) / (pitch * 6));

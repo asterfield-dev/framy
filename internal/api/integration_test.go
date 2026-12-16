@@ -108,6 +108,7 @@ var quiet = slog.New(slog.DiscardHandler)
 type stepProvider struct {
 	pool    *pgxpool.Pool
 	release chan struct{}
+	keep    <-chan struct{}
 	mu      sync.Mutex
 	started []int64
 }
@@ -134,6 +135,13 @@ func (p *stepProvider) Poll(context.Context, jobs.Job) (jobs.Outcome, error) {
 }
 
 func (p *stepProvider) Keep(ctx context.Context, j jobs.Job, results []jobs.Result) error {
+	if p.keep != nil {
+		select {
+		case <-p.keep:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 	for i := range results {
 		_, err := p.pool.Exec(ctx, `
 			INSERT INTO asset (user_id, kind, job_id, object_key, content_type, bytes, width, height, sha256)
@@ -473,6 +481,12 @@ func idOf(t *testing.T, m map[string]any) int64 {
 
 func TestAJobsWholeLifeArrivesOverTheStreamInOrder(t *testing.T) {
 	w := newWorld(t)
+	// Streams reread the current job and can coalesce consecutive writes.
+	// Hold the result copy until the stream has observed the charge.
+	keep := make(chan struct{})
+	w.prov.keep = keep
+	releaseCopy := sync.OnceFunc(func() { close(keep) })
+	defer releaseCopy()
 	in := w.instance()
 
 	status, m, _ := in.post(alice, "life", body(paidOffer, "key"))
@@ -499,6 +513,7 @@ func TestAJobsWholeLifeArrivesOverTheStreamInOrder(t *testing.T) {
 	if c, _ := m["cost"].(map[string]any); evID != 3 || m["status"] != "running" || c["usd"] != 0.0391 {
 		t.Fatalf("%d %v", evID, m)
 	}
+	releaseCopy()
 	evID, m = s.event(wait)
 	if evID != 4 || m["status"] != "done" {
 		t.Fatalf("%d %v", evID, m)

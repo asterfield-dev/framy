@@ -27,10 +27,10 @@ const nested = () => [...document.querySelectorAll("#stage button, #stage a[href
   .filter((el) => el.querySelector("button, a[href], input, select, textarea, [role=button], [tabindex]:not([tabindex='-1'])")).length;
 async function pickModel(name) {
   document.querySelector("#how .mhead").click();
-  await wait(600);
+  await wait();
   [...document.querySelectorAll("#picker button")].find((b) => b.textContent.trim().startsWith(name)).click();
   for (let i = 0; i < 20 && !document.querySelector("#picker").hidden; i++) await wait(100);
-  await wait(300);
+  await wait();
 }
 `
 
@@ -38,18 +38,19 @@ async function pickModel(name) {
 // were grounded in Google Search: its suggestion and sources stand once
 // under the results, with the numbers of those frames.
 func TestBrowserFramesGrounded(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	s := js[map[string]any](t, ctx, pageHelpers+runHelpers+framesHelpers+`
-	document.querySelector("#stage .addf").click(); await wait(500);
-	document.querySelector("#stage .addf").click(); await wait(500);
-	cells()[1].click(); await wait(500);
+	document.querySelector("#stage .addf").click(); await wait();
+	document.querySelector("#stage .addf").click(); await wait();
+	cells()[1].click(); await wait();
 	await pickModel("Nano Banana 3");
-	document.querySelector("#stage .scopetip button").click(); await wait(500);
+	document.querySelector("#stage .scopetip button").click(); await wait();
 	for (let i = 0; i < 30 && /…/.test(document.querySelector("#bar").textContent); i++) await wait(100);
 	const s = await press("frames:grounded,done", () => document.querySelectorAll("#stage .jbox.cell.done img").length === 3);
-	await wait(300);
+	await wait();
 	const g = [...document.querySelectorAll("#stage .ground")];
 	return { ...s, blocks: g.length, num: g[0]?.querySelector(".gnum")?.textContent || "", frames: g[0]?.querySelectorAll("iframe.gsug").length || 0,
 	  sources: g[0]?.querySelectorAll(".gsrc a").length || 0, fits: document.querySelector("#stage .jacts").getBoundingClientRect().bottom <= innerHeight };`)
@@ -63,29 +64,30 @@ func TestBrowserFramesGrounded(t *testing.T) {
 // on a board, one set up on its own, one POST /api/batches for all of them,
 // and the results in place of the frames, a failed one gone.
 func TestBrowserFrames(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 
 	// Two more frames, the second with a model of its own.
 	s := js[map[string]any](t, ctx, pageHelpers+framesHelpers+`
-	document.querySelector("#stage .addf").click(); await wait(500);
-	document.querySelector("#stage .addf").click(); await wait(500);
+	document.querySelector("#stage .addf").click(); await wait();
+	document.querySelector("#stage .addf").click(); await wait();
 	const n = cells().length;
-	cells()[1].click(); await wait(500);
+	cells()[1].click(); await wait();
 	const pressed = cells().map((c) => hit(c)?.getAttribute("aria-pressed")).join(","), labels = cells().map((c) => hit(c)?.getAttribute("aria-label")).join(",");
 	const inside = nested();
 	const tip = document.querySelector("#stage .scopetip")?.textContent || "";
 	await pickModel("Nano Banana 3");
 	const own = document.querySelector("#how .ownmark")?.textContent || "";
 	const chips = cells().map((c) => !!c.querySelector(".chip.own")).join(",");
-	document.querySelector("#stage .scopetip button").click(); await wait(500);
+	document.querySelector("#stage .scopetip button").click(); await wait();
 	// The frame with a model of its own says which to a reader too.
 	const said = document.getElementById(hit(cells()[1]).getAttribute("aria-describedby") || "-")?.textContent || "";
 	// Its own button picks the frame, and a second press goes back to all of them.
-	hit(cells()[1]).click(); await wait(400);
+	hit(cells()[1]).click(); await wait();
 	const toggled = [hit(cells()[1]).getAttribute("aria-pressed")];
-	hit(cells()[1]).click(); await wait(400);
+	hit(cells()[1]).click(); await wait();
 	toggled.push(hit(cells()[1]).getAttribute("aria-pressed"));
 	for (let i = 0; i < 30 && /…/.test(document.querySelector("#bar").textContent); i++) await wait(100);
 	return { n, pressed, labels, inside, said, toggled: toggled.join(","), tip, own, chips, note: document.querySelector("#stage .fnote")?.textContent || "", bar: document.querySelector("#bar").textContent,
@@ -156,6 +158,7 @@ func TestBrowserFrames(t *testing.T) {
 // button that adds one, clear of the dock, and a swipe in the sheet that goes
 // to the next frame and rolls the strip with it.
 func TestBrowserFramesPhone(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	for _, size := range [][2]int64{{375, 812}, {320, 568}} {
@@ -167,13 +170,13 @@ func TestBrowserFramesPhone(t *testing.T) {
 	  return b.left >= r.left - 1 && b.right <= r.right + 1; };
 	const at = () => { const k = dot(); return k >= 0 && whole(k) ? k : -1; };
 	// A strip scrolled smoothly is no animation the page counts: wait for the frame itself.
-	const settleAt = async (k) => { await until(() => at() === k, 4000); await wait(200); };
-	document.querySelector("#stage .addf").click(); await wait(900);
+	const settleAt = async (k) => { await until(() => at() === k, 4000); await wait(); };
+	document.querySelector("#stage .addf").click(); await wait();
 	document.querySelector("#stage .addf").click(); await settleAt(2);
 	const plus = document.querySelector("#stage .shead .addf").getBoundingClientRect(), strip = document.querySelector("#stage .strip").getBoundingClientRect();
 	const added = { n: cells().length, at: at(), dot: dot(), plus: Math.round(plus.height), over: plus.bottom <= strip.top,
 	  dock: Math.round(document.querySelector("#composer").getBoundingClientRect().top - strip.bottom) };
-	hit(cells()[2]).click(); await wait(800);
+	hit(cells()[2]).click(); await wait();
 	const title = document.querySelector("#tuneTitle").textContent;
 	async function swipe(dx, k) {
 	  const tg = document.querySelector("#tuneBody .mcard .mname");
@@ -181,7 +184,7 @@ func TestBrowserFramesPhone(t *testing.T) {
 	  tg.dispatchEvent(new TouchEvent("touchstart", { touches: [touch(180)], changedTouches: [touch(180)], bubbles: true }));
 	  await wait(100);
 	  tg.dispatchEvent(new TouchEvent("touchend", { touches: [], changedTouches: [touch(180 + dx)], bubbles: true }));
-	  await wait(300); await settleAt(k);
+	  await wait(); await settleAt(k);
 	  return { title: document.querySelector("#tuneTitle").textContent, at: at(), dot: dot() };
 	}
 	const back = await swipe(120, 1), next = await swipe(-120, 2);
@@ -204,6 +207,7 @@ func TestBrowserFramesPhone(t *testing.T) {
 // finger, to the right for the next frame, whose settings come in from the
 // left.
 func TestBrowserFramesPhoneRTL(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	ctx := browser(t, ts.URL, 390, 844, true)
 	js[any](t, ctx, `localStorage.setItem("framy.language", "ar");`)
@@ -217,11 +221,11 @@ func TestBrowserFramesPhoneRTL(t *testing.T) {
 	  return b.left >= r.left - 1 && b.right <= r.right + 1; };
 	const at = () => { const k = dot(); return k >= 0 && whole(k) ? k : -1; };
 	const settleOn = async (k) => { for (let i = 0; i < 25 && at() !== k; i++) await wait(100); await wait(200); };
-	document.querySelector("#stage .addf").click(); await wait(900);
+	document.querySelector("#stage .addf").click(); await wait();
 	document.querySelector("#stage .addf").click(); await settleOn(2);
 	const strip = document.querySelector("#stage .strip");
 	const added = { dir: document.dir, at: at(), dot: dot(), roll: Math.sign(strip.scrollLeft) };
-	hit(cells()[2]).click(); await wait(800);
+	hit(cells()[2]).click(); await wait();
 	// Where the settings of the frame swiped to come in from: they move with the finger.
 	const animate0 = Element.prototype.animate;
 	let from = null;
@@ -233,7 +237,7 @@ func TestBrowserFramesPhoneRTL(t *testing.T) {
 	  tg.dispatchEvent(new TouchEvent("touchstart", { touches: [touch(180)], changedTouches: [touch(180)], bubbles: true }));
 	  await wait(100);
 	  tg.dispatchEvent(new TouchEvent("touchend", { touches: [], changedTouches: [touch(180 + dx)], bubbles: true }));
-	  await wait(300); await settleOn(k);
+	  await wait(); await settleOn(k);
 	  return [at(), from];
 	}
 	const back = await swipe(-120, 1), next = await swipe(120, 2);
@@ -251,6 +255,7 @@ func TestBrowserFramesPhoneRTL(t *testing.T) {
 // card for its two jobs, the frames on the viewer, and Edit and Again for all
 // of them. Job 66 made frames 1 and 3 on FLUX, job 65 frame 2 on Nano Banana.
 func TestBrowserLibraryPress(t *testing.T) {
+	functional(t)
 	f := newFakeLibrary()
 	img := func(id int, url string) map[string]any {
 		return map[string]any{"id": id, "content_type": "image/png", "bytes": 4000, "width": 1024, "height": 1024, "url": url,
@@ -300,13 +305,13 @@ func TestBrowserLibraryPress(t *testing.T) {
 	const card = tiles().find((e) => e.getAttribute("href") === "/r/66");
 	const r = { has65: ids().includes(65), cover: card.querySelector(".cover").className, imgs: card.querySelectorAll(".cover img").length,
 	  badge: card.querySelector(".badge.n")?.textContent, m: card.querySelector(".m").textContent };
-	card.click(); await wait(700);
+	card.click(); await wait();
 	const v = document.querySelector("#viewer"), picks = () => [...v.querySelectorAll(".vpicks button")];
 	r.path = location.pathname; r.picks = picks().length; r.pressed = picks().map((b) => b.getAttribute("aria-pressed")).join(",");
 	r.nav = v.querySelector("#vnav span")?.textContent;
-	picks()[1].click(); await wait(400);
+	picks()[1].click(); await wait();
 	r.path2 = location.pathname; r.line2 = v.querySelector(".jline").textContent;
-	picks()[2].click(); await wait(400);
+	picks()[2].click(); await wait();
 	r.path3 = location.pathname; r.src3 = v.querySelector(".vbox img:not(.ph)")?.getAttribute("src");
 	[...v.querySelectorAll(".jacts button")].find((b) => b.textContent.trim() === "Edit the prompt").click();
 	// What stood on the stage before leaves while the frames come; they are read once it is gone.
@@ -324,8 +329,8 @@ func TestBrowserLibraryPress(t *testing.T) {
 
 	// Again runs every frame as one press, at the price of now.
 	got = js[map[string]any](t, ctx, libHelpers+`
-	document.querySelector(".tab[data-v=library]").click(); await wait(700);
-	tiles().find((e) => e.getAttribute("href") === "/r/66").click(); await wait(700);
+	document.querySelector(".tab[data-v=library]").click(); await wait();
+	tiles().find((e) => e.getAttribute("href") === "/r/66").click(); await wait();
 	const b = await until(() => { const x = document.querySelector("#viewer [data-again]"); return x && !x.disabled && !/…/.test(x.textContent) && x; });
 	const label = b.textContent;
 	b.click();
@@ -359,6 +364,7 @@ func TestBrowserLibraryPress(t *testing.T) {
 // says where it stands, and the line under it names the models only. Jobs 70
 // and 69 make one press still going, 68 and 67 one that gave nothing.
 func TestBrowserLibraryPressWaiting(t *testing.T) {
+	functional(t)
 	f := newFakeLibrary()
 	j70, j69, j68, j67 := f.jobs[0], f.jobs[1], f.jobs[2], f.jobs[3]
 	j70["batch"], j70["frames"], j69["batch"], j69["frames"] = "b0", []int{0}, "b0", []int{1}
@@ -382,7 +388,7 @@ func TestBrowserLibraryPressWaiting(t *testing.T) {
 const backHelpers = `
 const untilN = async (fn, n = 60) => { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; await wait(100); } return fn(); };
 async function twoResults() {
-  document.querySelector("#stage .addf").click(); await wait(600);
+  document.querySelector("#stage .addf").click(); await wait();
   for (let i = 0; i < 30 && /…/.test(document.querySelector("#bar").textContent); i++) await wait(100);
   return press("frames:done", () => document.querySelectorAll("#stage .jbox.cell.done img").length === 2);
 }
@@ -394,12 +400,13 @@ const fullShown = () => !document.querySelector("#full").hidden;
 // top one first, and leaves the page where it was. Closed by its own button,
 // a sheet takes its entry in the history with it.
 func TestBrowserBack(t *testing.T) {
+	t.Parallel()
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	s := js[map[string]any](t, ctx, pageHelpers+runHelpers+framesHelpers+backHelpers+`
 	const s = await twoResults(), r = { press: !s.timeout };
-	const back = async (until_) => { history.back(); await untilN(until_); await wait(300); };
+	const back = async (until_) => { history.back(); await untilN(until_); await wait(); };
 	cells()[0].click(); await untilN(fullShown);
 	r.full = fullShown(); r.marked = !!history.state?.over;
 	await back(() => !fullShown());
@@ -407,23 +414,23 @@ func TestBrowserBack(t *testing.T) {
 	// Closed by its button, the entry goes too: the next back leaves nothing open behind.
 	cells()[1].click(); await untilN(fullShown);
 	document.querySelector("#full .fbar .x").click();
-	await untilN(() => !fullShown() && !history.state?.over); await wait(300);
+	await untilN(() => !fullShown() && !history.state?.over); await wait();
 	r.unmarked = !history.state?.over;
 	// The model picker, and the settings with the picker of a default model over them: one back each.
 	document.querySelector("#how .mhead").click(); await untilN(() => !document.querySelector("#picker").hidden);
 	await back(() => document.querySelector("#picker").hidden);
 	r.picker = document.querySelector("#picker").hidden; r.path2 = location.pathname;
 	document.querySelector("#meBtn").click(); await untilN(() => document.querySelector('#prefsBody [data-k="p-def-image"] button'));
-	await wait(400);
+	await wait();
 	document.querySelector('#prefsBody [data-k="p-def-image"] button').click();
-	await untilN(() => !document.querySelector("#picker").hidden); await wait(400);
+	await untilN(() => !document.querySelector("#picker").hidden); await wait();
 	r.over = document.querySelector("#prefs").hidden;
 	await back(() => !document.querySelector("#prefs").hidden);
 	r.prefs = !document.querySelector("#prefs").hidden && document.querySelector("#picker").hidden;
 	await back(() => document.querySelector("#prefs").hidden);
 	r.prefsClosed = document.querySelector("#prefs").hidden; r.view = document.querySelector("#app").dataset.view; r.unmarked2 = !history.state?.over;
 	// Forward onto that entry opens nothing and does not stay there to spend the next back.
-	history.forward(); await wait(600);
+	history.forward(); await wait();
 	r.forward = !history.state?.over && document.querySelector("#prefs").hidden && location.pathname === "/";
 	return r;`)
 	if s["press"] != true || s["full"] != true || s["marked"] != true || s["fullClosed"] != true || s["path"] != "/" || s["create"] != true ||
@@ -435,19 +442,19 @@ func TestBrowserBack(t *testing.T) {
 	// In the library, the viewer keeps its address: back closes the whole screen first, then the viewer.
 	s = js[map[string]any](t, ctx, pageHelpers+runHelpers+framesHelpers+backHelpers+`
 	document.querySelector("#top .tab[data-v=library]").click();
-	await untilN(() => document.querySelector("#library .li")); await wait(400);
+	await untilN(() => document.querySelector("#library .li")); await wait();
 	document.querySelector("#library .li").click();
-	await untilN(() => !document.querySelector("#viewer").hidden); await wait(500);
+	await untilN(() => !document.querySelector("#viewer").hidden); await wait();
 	const r = { path: location.pathname };
 	document.querySelector("#viewer .vexp").click(); await untilN(fullShown);
-	history.back(); await untilN(() => !fullShown()); await wait(400);
+	history.back(); await untilN(() => !fullShown()); await wait();
 	r.fullClosed = !fullShown(); r.viewer = !document.querySelector("#viewer").hidden; r.path2 = location.pathname;
 	// The question whether to delete it: back answers no, and the viewer stays.
 	[...document.querySelectorAll("#viewer .jacts button")].find((b) => b.textContent.trim() === "Delete").click();
 	await untilN(() => !document.querySelector("#ask").hidden);
-	history.back(); await untilN(() => document.querySelector("#ask").hidden); await wait(400);
+	history.back(); await untilN(() => document.querySelector("#ask").hidden); await wait();
 	r.asked = document.querySelector("#ask").hidden && !document.querySelector("#viewer").hidden && location.pathname === r.path;
-	history.back(); await untilN(() => document.querySelector("#viewer").hidden); await wait(400);
+	history.back(); await untilN(() => document.querySelector("#viewer").hidden); await wait();
 	r.viewerClosed = document.querySelector("#viewer").hidden; r.path3 = location.pathname;
 	return r;`)
 	if !strings.HasPrefix(fmt.Sprint(s["path"]), "/r/") || s["fullClosed"] != true || s["viewer"] != true || s["path2"] != s["path"] || s["asked"] != true ||
@@ -461,6 +468,7 @@ func TestBrowserBack(t *testing.T) {
 // whole screen of a result on the stage shows it, and it closes that, not
 // the Mini App.
 func TestBrowserBackMini(t *testing.T) {
+	functional(t)
 	runs := &fakeRuns{}
 	ts := fakeSite(t, runs.mount)
 	ctx := miniBrowser(t, ts.URL)
@@ -468,7 +476,7 @@ func TestBrowserBackMini(t *testing.T) {
 	const s = await twoResults(), r = { press: !s.timeout, back0: __tg.back };
 	cells()[0].click(); await untilN(fullShown);
 	r.full = fullShown(); r.back1 = __tg.back; r.main1 = __tg.params.is_visible;
-	__tg.backClick(); await untilN(() => !fullShown()); await wait(300);
+	__tg.backClick(); await untilN(() => !fullShown()); await wait();
 	r.closed = !fullShown(); r.back2 = __tg.back; r.create = vis(document.querySelector("#create")); r.left = !!__tg.closed; r.main2 = __tg.params.is_visible;
 	// The main button stays out from under a sheet too, and comes back with the composer.
 	document.querySelector("#dtools .chipbtn").click(); await untilN(() => vis(document.querySelector("#picker")));
@@ -487,6 +495,7 @@ func TestBrowserBackMini(t *testing.T) {
 // the layers of a picture or the tracks of a recording: the stage shows each
 // of them, a picture opens among them all, and Download all saves them.
 func TestBrowserOneRunOfSeveral(t *testing.T) {
+	functional(t)
 	for _, tc := range []struct {
 		name  string
 		w, h  int64

@@ -10,21 +10,21 @@ export const motion = () => !reduced.matches;
 // same values stand in app.css (:root --dur-*, --spring), and a test keeps the two together.
 // xs: a thing leaving, a colour or a hint; s: a small thing coming in; m: a block moving or a name
 // rolling; l: a sheet, a panel, a whole form changing.
-export const DUR = { xs: 150, s: 240, m: 340, l: 440 };
+export const DUR = { xs: 100, s: 170, m: 220, l: 300 };
 // A motion that repeats (the spinner) has a period, which is not a step of the rhythm.
 export const LOOP = 900;
 // Once along the bars of a voice being made: slower, as it crosses the whole line.
 export const WAVE = 2 * LOOP;
 export const EASE = "cubic-bezier(.2,.8,.2,1)"; // coming in and moving: fast, then settling
-export const OUT = "cubic-bezier(.45,0,.9,.5)"; // leaving: slow, then gone
-export const SPRING = "cubic-bezier(.34,1.42,.55,1)"; // a thing with weight: a little past, then back
-export const SNAP = "cubic-bezier(.3,1.3,.5,1)"; // the characters of a price: the same, a little tighter
+export const OUT = "cubic-bezier(.32,0,.75,.45)"; // leaving: slow, then gone
+export const SPRING = "cubic-bezier(.28,1.12,.42,1)"; // a thing with weight: a little past, then back
+export const SNAP = "cubic-bezier(.25,1.08,.46,1)"; // the characters of a price: the same, a little tighter
 
 export const anim = (el, kf, o = {}) => (el && motion() ? el.animate(kf, { duration: DUR.s, easing: EASE, ...o }) : null);
 export const rise = (els, o = {}) =>
   [...els].forEach((el, i) =>
     anim(el, [{ opacity: 0, transform: `translate(${o.x || 0}px, ${o.y ?? 8}px)` }, { opacity: 1, transform: "none" }],
-      { duration: o.dur || DUR.m, delay: (o.delay || 0) + i * (o.step ?? 40), easing: o.ease || EASE, fill: "backwards" }));
+      { duration: o.dur || DUR.m, delay: (o.delay || 0) + Math.min(72, i * (o.step ?? 16)), easing: o.ease || EASE, fill: "backwards" }));
 export const spin = (el, from, to, o = {}) =>
   anim(el, [{ transform: `rotate(${from}deg)` }, { transform: `rotate(${to}deg)` }], { duration: DUR.m, easing: SPRING, ...o });
 export const fadeIn = (el, o = {}) => anim(el, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.s, fill: "backwards", ...o });
@@ -57,9 +57,8 @@ const segRO = new ResizeObserver((es) => {
   for (const e of es) {
     const g = e.target;
     if (!g.isConnected) { segRO.unobserve(g); continue; }
-    const w = Math.round(e.contentRect.width);
-    if (g._w === undefined) { g._w = w; continue; }
-    if (w !== g._w) { g._w = w; gs.push(g); }
+    // Fonts can land between the first draw and the first observation.
+    if (g.clientWidth !== g._w) gs.push(g);
   }
   fitSegs(gs);
   for (const draw of gs.map((g) => measureSeg(g, true))) draw?.(false);
@@ -77,7 +76,11 @@ function measureSeg(g, force = false) {
   return (animate) => drawSeg(g, on, key, r, cw, animate);
 }
 function drawSeg(g, on, key, r, cw, animate) {
-  g._on = on;
+  // A persistent group knows exactly which frame is visible, including
+  // a press before the first frame or a pause on a busy main thread.
+  const progress = g._travel?.effect.getComputedTiming().progress;
+  g._travel = null;
+  g._on = on; g._w = cw;
   g.querySelector(":scope > .ind")?.remove();
   const mirror = g.cloneNode(true);
   for (const a of ["data-seg", "role", "aria-label", "id", "data-dur"]) mirror.removeAttribute(a);
@@ -93,19 +96,37 @@ function drawSeg(g, on, key, r, cw, animate) {
   g.append(ind);
   if (!g._ro) { g._ro = 1; segRO.observe(g); }
   const v = on.dataset.v ?? on.textContent, prev = SEGPOS.get(key);
-  SEGPOS.set(key, { v, r });
-  if (!animate || !prev || prev.v === v || !motion()) return;
-  const p = prev.r, dur = +(g.dataset.dur || DUR.m), ease = curve(g.dataset.ease || SPRING);
-  const delay = !segLead || key === segLead ? 0 : 80 * ++segChain;
-  const N = Math.max(12, Math.round(dur / 16)), a = [], b = [];
+  // The form can replace the whole group between two arrow presses. Keep
+  // its path, without retaining its old DOM, to resume at the visible spot.
+  const next = { v, r };
+  SEGPOS.set(key, next);
+  if (!animate || !prev || !motion() || (prev.v === v && !prev.path)) return;
+  const now = performance.now(), old = prev.path;
+  const t = old ? (progress ?? Math.min(1, Math.max(0, (now - old.start) / old.dur))) : 1;
+  if (prev.v === v && t === 1) return;
+  const p = t < 1 ? old.at(t) : prev.r;
+  const dur = Math.min(+(g.dataset.dur || DUR.s), DUR.m), ease = curve(g.dataset.ease || SPRING);
+  const delay = !segLead || key === segLead ? 0 : Math.min(48, 24 * ++segChain);
+  const prior = t < 1 ? old.at(Math.max(0, t - 8 / old.dur)) : p;
+  const travel = (axis) => {
+    const d = r[axis] - p[axis], speed = (p[axis] - prior[axis]) * dur / 8;
+    return Math.sign(d) * Math.max(0, Math.min(2 * Math.abs(d), speed * Math.sign(d)));
+  };
+  const vx = travel("x"), vy = travel("y");
+  const at = (u) => {
+    const e = ease(u), carry = u * (1 - u) ** 3;
+    return { x: p.x + (r.x - p.x) * e + vx * carry, y: p.y + (r.y - p.y) * e + vy * carry,
+      w: p.w + (r.w - p.w) * e, h: p.h + (r.h - p.h) * e };
+  };
+  next.path = { at, start: now + delay, dur };
+  const N = Math.ceil(dur / 8), a = [], b = [];
   for (let i = 0; i <= N; i++) {
-    const e = ease(i / N), X = p.x + (r.x - p.x) * e, Y = p.y + (r.y - p.y) * e;
-    const sx = (p.w + (r.w - p.w) * e) / r.w, sy = (p.h + (r.h - p.h) * e) / r.h;
-    a.push({ transform: `translate(${X}px, ${Y}px) scale(${sx}, ${sy})` });
-    b.push({ transform: `scale(${1 / sx}, ${1 / sy}) translate(${-X}px, ${-Y}px)` });
+    const { x, y, w, h } = at(i / N), sx = w / r.w, sy = h / r.h;
+    a.push({ transform: `translate(${x}px, ${y}px) scale(${sx}, ${sy})` });
+    b.push({ transform: `scale(${1 / sx}, ${1 / sy}) translate(${-x}px, ${-y}px)` });
   }
   const o = { duration: dur, easing: "linear", delay, fill: "backwards" };
-  ind.animate(a, o);
+  g._travel = ind.animate(a, o);
   mirror.animate(b, o);
 }
 export function placeSegs(root = document) {
@@ -189,7 +210,8 @@ export function snap(root, o = {}) {
     return () => write(r1, seen, news, moved, now, rm, at, left, top);
   };
   const write = (r1, seen, news, moved, now, rm, at, left, top) => {
-    const leaving = [...old.keys()].some((k) => !now.some((el) => el.dataset.k === k)), wait = leaving ? o.after || 0 : 0;
+    const keys = new Set(now.map((el) => el.dataset.k));
+    const wait = o.after && [...old.keys()].some((k) => !keys.has(k)) ? o.after : 0;
     for (const el of now) {
       const k = el.dataset.k, p = old.get(k), b = at.get(el);
       seen.add(k);
@@ -255,7 +277,7 @@ export function ticker(box, oldText, dir = 1) {
   box.classList.add("rolling");
   out.animate([{ transform: "none", opacity: 1 }, { transform: `translateY(${-dir * 45}%)`, opacity: 0 }],
     { duration: DUR.xs, easing: OUT, fill: "forwards" }).finished.then(() => out.remove(), () => out.remove());
-  const a = cur.animate([{ transform: `translateY(${dir * 45}%)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: DUR.m, delay: DUR.xs, easing: EASE, fill: "backwards" });
+  const a = cur.animate([{ transform: `translateY(${dir * 45}%)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: DUR.s, delay: DUR.xs / 2, easing: EASE, fill: "backwards" });
   const done = () => { if (!box.querySelector(":scope > .out")) box.classList.remove("rolling"); };
   a.finished.then(done, done);
 }
@@ -311,7 +333,7 @@ export function roll(el, text, dir) {
     el.append(g);
     g.animate([{ transform: "none", opacity: 1 }, { transform: `translateY(${-dir * 60}%)`, opacity: 0 }],
       { duration: DUR.xs, easing: OUT, fill: "forwards" }).finished.then(() => g.remove(), () => g.remove());
-    for (const part of el.children) if (part !== g) part.animate([{ transform: `translateY(${dir * 60}%)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: DUR.m, delay: DUR.xs, easing: SNAP, fill: "backwards" });
+    for (const part of el.children) if (part !== g) part.animate([{ transform: `translateY(${dir * 60}%)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: DUR.s, delay: DUR.xs / 2, easing: SNAP, fill: "backwards" });
     return;
   }
   const a = [...oamt], b = [...amt], cols = box.children;
@@ -319,8 +341,8 @@ export function roll(el, text, dir) {
   for (let i = b.length - 1; i >= 0; i--) {
     const oc = a[a.length - (b.length - i)];
     if (oc === b[i]) continue;
-    const d = 28 * k++, col = cols[i];
-    col.firstChild.animate([{ transform: `translateY(${dir * 95}%)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: DUR.m, easing: SNAP, delay: d, fill: "backwards" });
+    const d = Math.min(45, 12 * k++), col = cols[i];
+    col.firstChild.animate([{ transform: `translateY(${dir * 95}%)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: DUR.s, easing: SNAP, delay: d, fill: "backwards" });
     if (oc && oc.trim()) {
       const g = h("span", { class: "o" }, oc);
       col.append(g);
@@ -340,8 +362,8 @@ export function fly(src, r0, dst) {
   document.body.append(c);
   dst.style.visibility = "hidden";
   const dx = r1.left - r0.left, dy = r1.top - r0.top, s = r1.width / r0.width;
-  const done = () => { c.remove(); dst.style.visibility = ""; anim(dst, [{ transform: "scale(1.14)" }, { transform: "none" }], { duration: DUR.m, easing: SPRING }); };
-  c.animate([{ transform: "none" }, { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 48}px) scale(${((1 + s) / 2) * 1.1})`, offset: 0.5 }, { transform: `translate(${dx}px, ${dy}px) scale(${s})` }],
+  const done = () => { c.remove(); dst.style.visibility = ""; };
+  c.animate([{ transform: "none" }, { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - Math.min(24, Math.hypot(dx, dy) * .08)}px) scale(${(1 + s) / 2})`, offset: 0.5 }, { transform: `translate(${dx}px, ${dy}px) scale(${s})` }],
     { duration: DUR.l, easing: EASE }).finished.then(done, done);
 }
 

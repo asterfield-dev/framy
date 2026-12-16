@@ -21,12 +21,12 @@ import { openPrefs } from "./prefs.js";
 import { needSamples, voicesOf, nameOf, openVoices, voiceLike } from "./voice.js";
 import { needMine, wordEl, openMine, dropMine } from "./mine.js";
 
-const FORM = { rel: true, dur: DUR.m, after: 90,
-  enter: (el, i, wait) => anim(el, [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: DUR.s, delay: 110 + wait + i * 30, fill: "backwards" }),
+const FORM = { rel: true, dur: DUR.m, after: 32,
+  enter: (el, i, wait) => anim(el, [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: DUR.s, delay: wait + Math.min(i * 12, 72), fill: "backwards" }),
   leave: (g) => anim(g, [{ opacity: 1 }, { opacity: 0 }], { duration: DUR.xs, easing: OUT, fill: "forwards" }) };
 const FILES = { dur: DUR.m,
-  enter: (el) => anim(el, [{ transform: "scale(.4) rotate(-6deg)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: DUR.l, easing: SPRING }),
-  leave: (g) => anim(g, [{ transform: "none", opacity: 1 }, { transform: "scale(.4)", opacity: 0 }], { duration: DUR.s, easing: OUT, fill: "forwards" }) };
+  enter: (el) => anim(el, [{ transform: "scale(.88)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: DUR.l, easing: SPRING }),
+  leave: (g) => anim(g, [{ transform: "none", opacity: 1 }, { transform: "scale(.9)", opacity: 0 }], { duration: DUR.s, easing: OUT, fill: "forwards" }) };
 
 // A HEIC is named by its extension too: a system that knows no type for it
 // would grey it out in the file dialog.
@@ -44,9 +44,11 @@ const takesFiles = (m, pay) => { const i = inputsOf(m, pay); return !!(i.audio |
 const PROMPT_MAX = 4000;
 let ACTING = 0;
 // Every change of the composer: the form's blocks glide, new ones rise, gone ones fade; the frame on the stage refits.
-export function act(fn) {
+export function act(fn, { switching = false } = {}) {
   keepFocus(() => {
-    const how = $("#how"), host = $("#composer");
+    // A kind switch slides the entire form. Its old controls must not
+    // fade back in as ghosts inside the incoming form.
+    const how = switching ? null : $("#how"), host = $("#composer");
     const a = snap(how, FORM), b = snap($("#files"), FILES), c = follow(host), d = stageFrom();
     // A change after a result is the next run being set up: the stage shows its frame again.
     if (S.showJob && runOver(S.run)) S.showJob = false;
@@ -141,7 +143,7 @@ export function wireComposer() {
   });
   // A clip turned the composer to video: the form slides over as on a switch.
   tips($("#how")); tips($("#pay"));
-  addEventListener("framy:kind", (e) => anim($("#how"), [{ opacity: 0, transform: `translateX(${e.detail === "video" ? 36 : -36}px)` }, { opacity: 1, transform: "none" }], { duration: DUR.l, easing: EASE }));
+  addEventListener("framy:kind", (e) => anim($("#how"), [{ opacity: 0, transform: `translateX(${e.detail === "video" ? 14 : -14}px)` }, { opacity: 1, transform: "none" }], { duration: DUR.m, easing: EASE }));
   // On a phone the composer is a dock: the page keeps room for it under the stage.
   addEventListener("resize", () => { if (howStale && howShown()) render(); });
   new ResizeObserver(() => { document.documentElement.style.setProperty("--dockh", comp.offsetHeight + "px"); if (isPhone()) refit(); }).observe(comp);
@@ -168,7 +170,9 @@ function watchFlow() {
   LOW.addEventListener("change", check);
   MOUSE.addEventListener("change", check);
   screen.orientation?.addEventListener?.("change", check);
-  document.addEventListener("focusout", () => setTimeout(check, 300));
+  document.addEventListener("focusout", (e) => {
+    if ((LOW.matches || inFlow()) && e.target.matches("input,textarea")) setTimeout(check, 300);
+  });
 }
 /* A voice's price follows its text: it is asked for once the typing pauses,
    and Create waits for it (next), so a run never starts at a price of fewer words. */
@@ -196,6 +200,16 @@ export function toComposer() {
   if (inFlow()) $("#composer").scrollIntoView({ block: "start", behavior: motion() ? "smooth" : "auto" });
 }
 
+// Voice samples and the person's own voices can arrive in the same frame.
+let voiceFrame = 0;
+function refreshVoice() {
+  if (voiceFrame) return;
+  voiceFrame = requestAnimationFrame(() => {
+    voiceFrame = 0;
+    if (S.kind === "speech") render();
+  });
+}
+
 // A choice made with the keyboard stays where it was made: the blocks are drawn anew, the focus comes back to the control.
 export function render() { keepFocus(draw); }
 function draw() {
@@ -206,23 +220,32 @@ function draw() {
   // A part picked for a model that takes more than the next one does is picked again.
   if (S.cut && (!clip() || S.cut.seconds > cutLimits().max + 0.005)) S.cut = null;
   const kinds = KINDS.filter((k) => k !== "speech" || C.byId[S.model.speech]);
-  $("#kind").replaceChildren(...kinds.map((k) => [k, t("kind." + k)]).map(([k, l]) =>
-    opt({ key: "kind", v: k, on: S.kind === k, title: l, pick: () => setKind(k) }, ic(k), h("span", { class: "t" }, l))));
-  $("#kindpick").hidden = kinds.length < 3;
-  if ($("#kindsel").options.length !== kinds.length) $("#kindsel").replaceChildren(...kinds.map((k) => h("option", { value: k }, t("kind." + k))));
-  $("#kindsel").value = S.kind;
-  $("#kindic").replaceChildren(ic(S.kind));
+  const kind = $("#kind"), changedKind = kind._current !== S.kind || kind.childElementCount === 0;
+  if (changedKind || kind._count !== kinds.length) {
+    kind._current = S.kind; kind._count = kinds.length;
+    kind.replaceChildren(...kinds.map((k) => [k, t("kind." + k)]).map(([k, l]) =>
+      opt({ key: "kind", v: k, on: S.kind === k, title: l, pick: () => setKind(k) }, ic(k), h("span", { class: "t" }, l))));
+    $("#kindpick").hidden = kinds.length < 3;
+    if ($("#kindsel").options.length !== kinds.length) $("#kindsel").replaceChildren(...kinds.map((k) => h("option", { value: k }, t("kind." + k))));
+    $("#kindsel").value = S.kind;
+    $("#kindic").replaceChildren(ic(S.kind));
+  }
   $("#file").accept = acceptOf(m, pay);
   const voice = m.kind === "speech";
   // A tool that works on a file takes no words: its prompt is not there.
   // Words go to a press unless every frame of it is a tool that takes none (next() asks the same).
-  $("#prompt").hidden = plan().every((it) => textless(it.m, it.pay));
+  const runs = plan();
+  $("#prompt").hidden = runs.every((it) => textless(it.m, it.pay));
   // The text of a voice is the run: what was typed is the price's as soon as the composer is drawn.
-  if (voice) { S.said = $("#prompt").value.trim(); needSamples(m.id, () => { if (M()?.id === m.id) render(); }); needMine(() => { if (S.kind === "speech") render(); }); }
+  if (voice) {
+    S.said = $("#prompt").value.trim();
+    needSamples(m.id, () => { if (M()?.id === m.id) refreshVoice(); });
+    needMine(refreshVoice);
+  }
   $("#prompt").placeholder = voice ? t(settings(m, pay).second_voice ? "prompt.script" : "prompt.speech") : contFits(m, pay) ? t("prompt.cont") : hinted(m, pay) ? t(hinted(m, pay)) : needsVideo(m) ? t("prompt.clip") : m.kind === "video" ? t("prompt.video") : images().length ? t("prompt.photo") : t("prompt.image");
   countText();
   renderBits(m, pay);
-  renderTools(m, pay);
+  renderTools(runs);
   renderFiles(m, pay);
   renderPay(m, pay);
   if (howShown()) { renderHow(m, pay); howStale = false; } else howStale = true;
@@ -240,17 +263,20 @@ function draw() {
 // Image, video and voice: the form slides over in the direction of the switch.
 function setKind(k) {
   const dir = KINDS.indexOf(k) >= KINDS.indexOf(S.kind) ? 1 : -1;
-  act(() => { S.kind = k; placeFiles(); fitModel(); render(); });
-  anim($("#how"), [{ opacity: 0, transform: `translateX(${dir * 36}px)` }, { opacity: 1, transform: "none" }], { duration: DUR.l, easing: EASE });
+  act(() => { S.kind = k; placeFiles(); fitModel(); render(); }, { switching: true });
+  anim($("#how"), [{ opacity: 0, transform: `translateX(${dir * ahead() * 14}px)` }, { opacity: 1, transform: "none" }], { duration: DUR.m, easing: EASE });
 }
 
 /* Phone: the model and the settings sit in one row over the prompt; the settings open in a sheet.
    Files are added in the row under the prompt, in both kinds, as on the computer in video.
    The chip names the common model, and how many others the frames have; the settings, how many frames
    they are for. */
-function renderTools() {
-  const P = plan(), m = common(), f = C.famOf[m.id], more = new Set(P.map((it) => it.m.id).filter((id) => id !== m.id)).size;
-  $("#dtools").replaceChildren(
+function renderTools(P) {
+  const m = common(), f = C.famOf[m.id], more = new Set(P.map((it) => it.m.id).filter((id) => id !== m.id)).size;
+  const box = $("#dtools"), key = [S.kind, m.id, more, P.length].join("|");
+  if (box._key === key) return;
+  box._key = key;
+  box.replaceChildren(
     h("button", { type: "button", class: "chipbtn", id: "mchip", "aria-haspopup": "dialog", onclick: () => { if (S.scope[S.kind] != null) { S.scope[S.kind] = null; render(); } openPicker(); } },
       lg(famLogo(f), f.maker, "o"), h("span", { class: "nm" }, h("span", {}, vname(m))), more ? h("small", { class: "more" }, "+" + fmtNum(more)) : null, ic("chevd")),
     h("button", { type: "button", class: "chipbtn set", id: "tchip", onclick: () => openTune(null), "aria-label": P.length > 1 ? `${t("tune.title")}, ${frt("label")}: ${fmtNum(P.length)}` : t("tune.title") },
@@ -308,7 +334,11 @@ export function tuneClosed() { const how = $("#how"); if (how.parentElement !== 
    The tiles stand in a row of their own, which scrolls sideways on a phone; what is said about them
    stands beside the row while it fits there, and under it when not, never cut. */
 function renderFiles(m, pay) {
-  const box = $("#files"), R = route(m, pay), c = clip(), tiles = h("div", { class: "ftiles" });
+  const box = $("#files");
+  const empty = !S.files.length && !S.cont ? [S.kind, m.id, pay].join("|") : null;
+  if (empty && box._empty === empty) return;
+  box._empty = empty;
+  const R = route(m, pay), c = clip(), tiles = h("div", { class: "ftiles" });
   box.replaceChildren();
   // A voice is read from its text alone, unless its model clones a voice
   // from a clip (docs/design.md, Cloning): only then does it offer files.
@@ -572,8 +602,8 @@ const bitText = (b, set) => (b.k === "model" ? vname(b.m) : b.k === "pay" ? PNAM
 function framesSec() {
   const P = plan(), sel = S.scope[S.kind], n = P.length, max = MAXFR[S.kind];
   const lab = h("span", { class: "lab" }, ic("stack"), h("span", { class: "lt" }, frt("label")), h("span", { class: "labr" }, h("span", { class: "right fcount" }, framesCount(P))));
-  if (n < 2) return h("div", { class: "sec", "data-k": "h-frames" }, lab,
-    h("button", { type: "button", class: "addfr wide", onclick: () => addFrame() }, ic("plus"), h("span", {}, frt("add_wide"), h("small", {}, t("fr.add_sub")))));
+  if (n < 2) return h("div", { class: "sec", "data-k": "h-frames" },
+    h("button", { type: "button", class: "addfr wide", title: t("fr.add_sub"), onclick: () => addFrame() }, ic("plus"), frt("add_wide")));
   const seg = h("div", { class: "seg fseg", role: "radiogroup", "aria-label": t("fr.scope"), "data-seg": "scope", "data-dur": DUR.m },
     opt({ key: "scope", v: "all", on: sel == null, cls: "all", pick: () => setScope(null) }, frt("all")),
     P.map((it) => opt({ key: "scope", v: it.fr.id, on: sel === it.fr.id, title: frt("n", { n: it.i + 1 }), pick: () => setScope(it.fr.id) },
@@ -671,9 +701,18 @@ function variantBlock(m, pay) {
 }
 /* What else this very model does, each a switch across the card (Nano Banana 3's Upscale, GPT Image's GIF):
    what it does, its price and the knob, or why it cannot go now. */
+function flip(button, change) {
+  const name = button.getAttribute("aria-label"), before = button.getAttribute("aria-checked");
+  const from = motion() ? getComputedStyle(button.querySelector(".knob"), "::after").transform : null;
+  change();
+  if (!from) return;
+  const next = $$('#how [role="switch"]').find((b) => b.getAttribute("aria-label") === name);
+  if (next && next.getAttribute("aria-checked") !== before)
+    anim(next.querySelector(".knob"), [{ transform: from }, {}], { pseudoElement: "::after" });
+}
 function switchRow({ k, icon, name, note, price, why, on, press }) {
   return h("button", { type: "button", class: "swrow" + (why ? " gap" : ""), role: "switch", "data-k": "sw-" + k, "aria-label": name, title: note, "aria-checked": String(on), disabled: !!why,
-    onclick: (e) => { e.currentTarget.setAttribute("aria-checked", String(!on)); setTimeout(press, 160); } },
+    onclick: (e) => flip(e.currentTarget, press) },
   ic(icon), h("span", { class: "swt" }, h("b", {}, name), h("small", {}, why || note)), why ? null : h("span", { class: "swp" }, price), h("span", { class: "knob" }));
 }
 // A tool of the model: on, the run goes to it, with its own settings; off, back to the model. One at a time.
@@ -1050,7 +1089,7 @@ onPrices(() => { for (const [k, c] of [...pending]) if (c()) pending.delete(k); 
 // A switch with no set waits for another setting: it is there, off, and not to be pressed.
 function toggle(name, v, set, sub) {
   return h("button", { type: "button", class: "tog", role: "switch", "aria-checked": String(v), "aria-label": label(name), disabled: !set,
-    onclick: (e) => { e.currentTarget.setAttribute("aria-checked", String(!v)); setTimeout(() => set(!v), 160); } },
+    onclick: (e) => flip(e.currentTarget, () => set(!v)) },
     h("span", { class: "knob" }), h("span", { class: "tt" }, t(v ? "val.on" : "val.off")), sub);
 }
 // The place of the value nearest the i-th that can go now: a slider passes over the rest.
@@ -1302,7 +1341,9 @@ export function renderBar() {
   const said = ready ? text : "", sr = $("#psr");
   if (sr.textContent !== said) sr.textContent = said;
   lastVal = val;
-  $("#pwas").replaceChildren(...(e && e.discount && e.list_label ? [h("s", {}, priceText({ ...e, label: e.list_label })), " ", h("b", {}, "−" + fmtNum(Math.round(e.discount * 100)) + "%")] : []));
+  const list = $("#pwas"), before = e?.discount && e.list_label ? priceText({ ...e, label: e.list_label }) : "";
+  const off = before ? "−" + fmtNum(Math.round(e.discount * 100)) + "%" : "";
+  if (list.textContent !== (before ? before + " " + off : "")) list.replaceChildren(...(before ? [h("s", {}, before), " ", h("b", {}, off)] : []));
   const cap = $("#pcap"), was = cap.textContent;
   let parts;
   if (nx.why) parts = [nx.why];
@@ -1314,12 +1355,12 @@ export function renderBar() {
   // Signed out, the line says who pays: framy pays for no run.
   else if (!S.signed) parts = [t("bar.own_key")];
   else parts = [""];
-  cap.replaceChildren(...parts);
+  if (was !== parts[0]) cap.replaceChildren(...parts);
   // The button is as tall as the price and the line of who is paid: where "On your own key" has no room
   // on that line, it is left to the name and the hint of each choice rather than start a third.
   cap.hidden = false;
   if (!S.signed && !nx.why && pays(m).length > 1 && parts[0] === t("bar.own_key")) cap.hidden = cap.getBoundingClientRect().top >= $("#pay").getBoundingClientRect().bottom;
-  if (was !== cap.textContent && !cap.getAnimations().length) anim(cap, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.s, delay: 120, fill: "backwards" });
+  if (was !== cap.textContent && !cap.getAnimations().length) anim(cap, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.s, delay: 40, fill: "backwards" });
   const fc = $("#how .fcount");
   if (fc) fc.textContent = framesCount(P);
   const btn = $("#go");
@@ -1328,10 +1369,14 @@ export function renderBar() {
   const keys = MAC ? "⌘↵" : t("kbd.ctrl") + " ↵";
   // The moment a run is being sent the button says so in the width it had, rather than narrow to
   // "Starting…" and widen again when the word comes back.
-  btn.style.minWidth = nx.busy ? getComputedStyle(btn).width : "";
-  btn.replaceChildren(nx.icon ? ic(nx.icon) : "", nx.label, nx.on ? h("small", { class: "kbd", "aria-hidden": "true" }, keys) : "");
-  btn.disabled = !nx.on;
-  if (nx.on) btn.setAttribute("aria-keyshortcuts", MAC ? "Meta+Enter" : "Control+Enter"); else btn.removeAttribute("aria-keyshortcuts");
+  const key = JSON.stringify([nx.busy, nx.on, nx.label, nx.icon, nx.act]);
+  if (btn._key !== key) {
+    btn._key = key;
+    btn.style.minWidth = nx.busy ? getComputedStyle(btn).width : "";
+    btn.replaceChildren(nx.icon ? ic(nx.icon) : "", nx.label, nx.on ? h("small", { class: "kbd", "aria-hidden": "true" }, keys) : "");
+    btn.disabled = !nx.on;
+    if (nx.on) btn.setAttribute("aria-keyshortcuts", MAC ? "Meta+Enter" : "Control+Enter"); else btn.removeAttribute("aria-keyshortcuts");
+  }
   btn.onclick = nx.act === "create" ? generate : nx.act === "signin" ? signIn : nx.act === "cut" ? openCut : nx.act === "key" ? () => openPrefs(nx.provider) : nx.act === "close" ? closeMini : null;
   btn.title = nx.on ? `${nx.label} (${keys})` : "";
   window.dispatchEvent(new CustomEvent("framy:button", { detail: nx }));

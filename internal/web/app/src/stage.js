@@ -112,7 +112,7 @@ function lay(box, L) {
 // Only the frames change size by scaling, and what stands in one keeps its shape meanwhile; the lines under them move.
 const CELLS = { box: (el) => el.matches(".ghost, .jbox"), keep: ":scope > .c", dur: DUR.l,
   enter: (el, i) => el.classList.contains("cell") && anim(el, el.parentElement?.classList.contains("strip") ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "scale(.9)" }, { opacity: 1, transform: "none" }],
-    { duration: DUR.m, delay: 60 + i * 40, easing: EASE, fill: "backwards" }),
+    { duration: DUR.m, delay: Math.min(72, i * 15), easing: EASE, fill: "backwards" }),
   leave: (g) => (g.classList.contains("cell") ? anim(g, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.9)" }], { duration: DUR.s, easing: EASE, fill: "forwards" }) : null) };
 export function stageFrom() { return snap($("#stage"), CELLS); }
 
@@ -139,12 +139,18 @@ function drawStage() {
   const st = $("#stage");
   if (!st) return;
   const run = S.run;
-  if (run && S.showJob) { if (run.multi || several(run)) renderPress(st, run); else renderRun(st, run); ticking(); return; }
+  if (run && S.showJob) { st._preview = null; if (run.multi || several(run)) renderPress(st, run); else renderRun(st, run); ticking(); return; }
   ticking();
   const m = M();
   if (!m) return;
   const P = plan(), phone = isPhone(), many = P.length > 1;
   // Over the frames: the frame being set up, its cross back to all, and the button for one more.
+  if (!many && !run) {
+    const { m, pay, set } = P[0];
+    const key = JSON.stringify([phone, S.kind, m.id, frameLabel(m, pay, set), ratioOf(set, m)]);
+    if (st._preview === key) { refit(); return; }
+    st._preview = key;
+  } else st._preview = null;
   const full = P.length >= MAXFR[S.kind], fr = scopeFr(), fi = fr ? FR().indexOf(fr) : -1;
   const add = h("button", { type: "button", class: "link addf", "data-k": "pv-add", disabled: full, "aria-label": frt("add"), title: full ? t("fr.max", { n: MAXFR[S.kind] }) : t("fr.add_sub"), onclick: () => addFrame() }, ic("plus"), frt("add_short"));
   const tip = fr && !phone ? h("span", { class: "scopetip", "data-k": "pv-tip" }, miniShape(ratioOf(P[fi].set, P[fi].m), 14), h("span", { class: "t" }, frt("tune", { n: fi + 1 })),

@@ -12,8 +12,8 @@ import (
 )
 
 // priceBundle is price.js on its own, built the way the page is, as a script
-// that leaves its exports in window.__price. The page under test runs its own
-// copy; this one has a fetch and a clock the test controls.
+// that leaves its exports in window.__price. A blank Chrome tab provides the real Intl and DOM
+// APIs without loading the site, its catalog or its own price requests.
 func priceBundle(t *testing.T) string {
 	t.Helper()
 	res := api.Build(api.BuildOptions{
@@ -44,8 +44,8 @@ const settle = async () => { for (let i = 0; i < 400 && P.busy(); i++) await new
 // TestBrowserPriceCacheBounded: a long session keeps the latest answers of the
 // quote and no more, and what is read stays among them.
 func TestBrowserPriceCacheBounded(t *testing.T) {
-	ts := fakeAPI(t)
-	ctx := browser(t, ts.URL, 1440, 900, false)
+	functional(t)
+	ctx := chrome(t)
 	js[bool](t, ctx, priceBundle(t)+"; return true;")
 	got := js[map[string]any](t, ctx, priceKit+`
 	const fetch0 = window.fetch;
@@ -79,8 +79,7 @@ func TestBrowserPriceCacheBounded(t *testing.T) {
 // waits for it, so giving up would leave the person stuck); one framy refused
 // is asked once; back online, a price that did not come is asked at once.
 func TestBrowserPriceRetry(t *testing.T) {
-	ts := fakeAPI(t)
-	ctx := browser(t, ts.URL, 1440, 900, false)
+	ctx := chrome(t)
 	js[bool](t, ctx, priceBundle(t)+"; return true;")
 	got := js[map[string]any](t, ctx, priceKit+`
 	const fetch0 = window.fetch, st = window.setTimeout, waits = [];
@@ -131,7 +130,7 @@ func TestBrowserPriceRetry(t *testing.T) {
 	mode = "ok";
 	dispatchEvent(new Event("online"));
 	await pause(150);
-	// Long before its wait of a second is over. (The page's own prices hear the event too.)
+	// Long before its wait of a second is over.
 	out.online = P.known(item(4)) !== undefined;
 	window.fetch = fetch0;
 	return out;`)
@@ -143,5 +142,40 @@ func TestBrowserPriceRetry(t *testing.T) {
 		if g := fmt.Sprint(got[k]); g != w {
 			t.Errorf("%s = %s, want %s", k, g, w)
 		}
+	}
+}
+
+// A reply from the previous currency or session must not overwrite the new
+// price, or unblock another request for the same key while one is in flight.
+func TestBrowserQuoteGeneration(t *testing.T) {
+	functional(t)
+	ctx := chrome(t)
+	js[bool](t, ctx, priceBundle(t)+"; return true;")
+	got := js[map[string]any](t, ctx, priceKit+`
+	const requests = [];
+	window.fetch = (u, o) => new Promise(resolve => requests.push(() => resolve(answer(JSON.parse(o.body)))));
+	const sent = async n => {
+	  for (let i = 0; i < 200 && requests.length < n; i++) await new Promise(r => setTimeout(r, 10));
+	  if (requests.length !== n) throw new Error("expected " + n + " quotes, got " + requests.length);
+	};
+	const q = item(1);
+	P.need(q);
+	await sent(1);
+	// A second subscriber must still share this request after a flush.
+	P.need(q);
+	await new Promise(r => setTimeout(r, 80));
+	await sent(1);
+	P.clearPrices();
+	P.need(q);
+	await sent(2);
+	requests[0]();
+	await new Promise(r => setTimeout(r, 0));
+	const stale = P.known(q) !== undefined, busy = P.busy();
+	P.need(q);
+	requests[1]();
+	await settle();
+	return { stale, busy, calls: requests.length, usd: P.known(q)?.estimate.usd };`)
+	if got["stale"] != false || got["busy"] != true || got["calls"] != float64(2) || got["usd"] != .01 {
+		t.Errorf("quote generations: %v", got)
 	}
 }

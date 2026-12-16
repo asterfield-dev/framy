@@ -145,6 +145,7 @@ const waitOf = (root) => {
 // both, and while they are made each take is the bars of a player moving,
 // on the stage, in the library and in the viewer, with no frame or dots.
 func TestBrowserVoiceTakes(t *testing.T) {
+	functional(t)
 	for _, tc := range []struct {
 		name  string
 		w, h  int64
@@ -160,38 +161,38 @@ func TestBrowserVoiceTakes(t *testing.T) {
 	const add = document.querySelector("#stage .addf");
 	out.add = [add?.textContent.trim(), add?.getAttribute("aria-label")];
 	add.click();
-	await wait(900);
+	await wait();
 	const cells = () => [...document.querySelectorAll("#stage .ghost.cell")];
 	out.cells = cells().map((c) => c.querySelector(".c small")?.textContent);
 	out.cellLabels = cells().map((c) => c.querySelector(".fhit")?.getAttribute("aria-label"));
 	out.voices = cells().map((c) => c.querySelector(".c b")?.textContent || "");
 	// The second take, set up on its own: another voice.
 	cells()[1].querySelector(".fhit").click();
-	await wait(900);
+	await wait();
 	out.scope = (document.querySelector("#stage .scopetip .t") || document.querySelector("#tune:not([hidden]) h3, #tuneTitle"))?.textContent || "";
 	out.takesLabel = document.querySelector("#how [data-k=h-frames] .lt")?.textContent || "";
 	const field = await voiceField();
 	field.querySelector(".vchoose").click();
-	await wait(900);
+	await wait();
 	const puck = [...document.querySelectorAll("#voices .vrow .vpick")].find((b) => b.textContent.includes("Puck"));
 	puck.click();
 	document.querySelector("#vdock .vgo").click();
-	await wait(900);
-	if (phone()) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(700); }
+	await wait();
+	if (phone()) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(); }
 	out.after = cells().map((c) => c.querySelector(".c b")?.textContent || "");
 	out.price = /\d/.test(document.querySelector("#pnum")?.textContent || "");
 	out.ready = await until(() => !document.querySelector("#go").disabled, 4000);
 	document.querySelector("#go").click();
-	await wait(1500);
+	await wait();
 	out.stage = waitOf(document.querySelector("#stage"));
 	out.stageCells = document.querySelectorAll("#stage .jbox.cell.vw").length;
 	out.stageWide = wide();
 	document.querySelector("#top .tab[data-v=library]").click();
-	await wait(1200);
+	await wait();
 	await settled();
 	out.library = waitOf(tiles()[0]);
 	tiles()[0].click();
-	await wait(1200);
+	await wait();
 	out.viewer = waitOf(document.querySelector("#viewer"));
 	out.viewerPicks = [...document.querySelectorAll("#viewer .vpicks button")].map((b) => b.getAttribute("aria-label"));
 	return out;`)
@@ -250,6 +251,7 @@ func TestBrowserVoiceTakes(t *testing.T) {
 // asked: the bars stand still on the stage, in the library and in the
 // viewer, and nothing moves on the way there.
 func TestBrowserVoiceWaitStill(t *testing.T) {
+	t.Parallel()
 	_, ts := speechSite(t)
 	ctx := browserInit(t, ts.URL, 1440, 900, false, quietPlay)
 	err := chromedp.Do(ctx, chromedp.Func(func(ctx context.Context, tg *chromedp.Target) error {
@@ -269,14 +271,14 @@ func TestBrowserVoiceWaitStill(t *testing.T) {
 	await until(() => !document.querySelector("#go").disabled, 4000);
 	const n = __moves.length;
 	document.querySelector("#go").click();
-	await wait(1500);
+	await wait();
 	const out = { stage: waitOf(document.querySelector("#stage")) };
 	document.querySelector("#top .tab[data-v=library]").click();
-	await wait(1200);
+	await wait();
 	await settled();
 	out.library = waitOf(tiles()[0]);
 	tiles()[0].click();
-	await wait(1200);
+	await wait();
 	out.viewer = waitOf(document.querySelector("#viewer"));
 	out.moves = [...new Set(__moves.slice(n))];
 	out.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -300,6 +302,7 @@ func TestBrowserVoiceWaitStill(t *testing.T) {
 // voice, and on one with none: there is no voice to choose, so no voice
 // field, no voice on the stage's frame and no count of voices in the picker.
 func TestBrowserVoiceWithNoChoice(t *testing.T) {
+	functional(t)
 	for _, tc := range []struct {
 		name  string
 		shape func(p map[string]any)
@@ -327,7 +330,7 @@ func TestBrowserVoiceWithNoChoice(t *testing.T) {
 	out.model = document.querySelector("#how .mhead .mname, #dtools .chipbtn .nm")?.textContent || "";
 	out.field = !!(await voiceField());
 	out.fields = [...document.querySelectorAll("#how .sets [data-k]")].map((e) => e.dataset.k);
-	if (phone()) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(700); }
+	if (phone()) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(); }
 	out.ghost = document.querySelector("#stage .ghost .c b")?.textContent ?? null;
 	out.facts = document.querySelector("#how .mhead .caps")?.textContent ?? "";
 	return out;`)
@@ -353,6 +356,7 @@ func TestBrowserVoiceWithNoChoice(t *testing.T) {
 // not come is not asked again on every render (it was, without end, and kept
 // the page from ever settling).
 func TestBrowserVoiceTakesOnlySounds(t *testing.T) {
+	functional(t)
 	ts := fakeSiteWith(t, nil, func(cat map[string]any) {
 		cat["recommend"].(map[string]any)["speech"] = []any{"fish-audio/s2.1-pro"}
 	})
@@ -369,14 +373,14 @@ func TestBrowserVoiceTakesOnlySounds(t *testing.T) {
 	  dt.items.add(file);
 	  if (how === "drop") document.querySelector("#composer").dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
 	  else { document.querySelector("#prompt").focus(); document.querySelector("#prompt").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }
-	  await wait(900);
+	  await wait();
 	  return [document.querySelector(".toast")?.textContent || "", document.querySelectorAll("#files .thumb").length];
 	};
 	out.photo = await put("drop", new File([new Uint8Array([137, 80, 78, 71])], "a.png", { type: "image/png" }));
 	out.clip = await put("paste", new File([new Uint8Array(16)], "a.mp4", { type: "video/mp4" }));
 	out.stillVoice = document.querySelector("#kind > button[data-v=speech]")?.getAttribute("aria-checked");
 	document.querySelector("#kind > button[data-v=video]").click();
-	await wait(700);
+	await wait();
 	out.video = document.querySelector("#file").accept;
 	out.asked = asked;
 	return out;`)
@@ -412,6 +416,7 @@ func TestBrowserVoiceTakesOnlySounds(t *testing.T) {
 // (Eleven: v4 Turbo English, v4 none), the shape that kept the picker of
 // v0.1.0-alpha.15 from opening. Every family's card is shown on the way.
 func TestBrowserPickerOpensInEveryKind(t *testing.T) {
+	functional(t)
 	ts := fakeSiteWith(t, nil, func(cat map[string]any) {
 		for _, m := range cat["models"].([]any) {
 			m := m.(map[string]any)
@@ -432,7 +437,7 @@ func TestBrowserPickerOpensInEveryKind(t *testing.T) {
 	const kind = `+jsString(kind)+`, sel = document.querySelector("#kindsel");
 	if (vis(document.querySelector("#kindpick"))) { sel.value = kind; sel.dispatchEvent(new Event("change", { bubbles: true })); }
 	else document.querySelector("#kind > button[data-v=" + kind + "]").click();
-	await wait(800);
+	await wait();
 	window.__errs.length = 0;
 	await openPicker();
 	const out = { open: !document.querySelector("#picker").hidden, rows: document.querySelectorAll("#pkrows .frow").length,
@@ -442,7 +447,7 @@ func TestBrowserPickerOpensInEveryKind(t *testing.T) {
 	out.eleven = eleven ? eleven.querySelector(".caps")?.textContent || "" : null;
 	out.errs = [...window.__errs];
 	document.querySelector("#picker [data-close]").click();
-	await wait(600);
+	await wait();
 	out.closed = document.querySelector("#picker").hidden;
 	return out;`)
 			if got["open"] != true || got["rows"] == float64(0) || got["closed"] != true {
@@ -466,17 +471,18 @@ func TestBrowserPickerOpensInEveryKind(t *testing.T) {
 // Seed Audio's dubbing in its own, none a row of the picker. On, the run goes
 // to the tool, which waits for a file; off, it is back to the version.
 func TestBrowserVoiceTools(t *testing.T) {
+	functional(t)
 	_, ts := speechSite(t)
 	for _, w := range []int64{390, 1440} {
 		ctx := browser(t, ts.URL, w, 900, w < 500)
 		got := js[map[string]any](t, ctx, voiceHelpers+pickerHelpers+`
 	const out = {};
 	await toVoice();
-	const pick = async (n) => { await openPicker(); famRow(n).querySelector(".fhit").click(); await wait(1200); };
+	const pick = async (n) => { await openPicker(); famRow(n).querySelector(".fhit").click(); await wait(); };
 	const card = () => [...document.querySelectorAll("#how .swrow")].map((b) => b.querySelector("b").textContent + (b.getAttribute("aria-checked") === "true" ? "*" : "")).join(", ");
 	await openPicker();
 	out.rows = [...document.querySelectorAll("#pkrows .frow .nm")].map((e) => e.textContent);
-	document.querySelector("#picker [data-close]").click(); await wait(700);
+	document.querySelector("#picker [data-close]").click(); await wait();
 	await pick("Eleven");
 	out.eleven = card();
 	return out;`)
@@ -495,7 +501,7 @@ func TestBrowserVoiceTools(t *testing.T) {
 			}
 			more := js[map[string]any](t, ctx, voiceHelpers+pickerHelpers+`
 	const out = {}, name = () => document.querySelector("#how .mname").textContent;
-	const flip = async (n) => { [...document.querySelectorAll("#how .swrow")].find((b) => b.querySelector("b").textContent === n).click(); await wait(1000); };
+	const flip = async (n) => { [...document.querySelectorAll("#how .swrow")].find((b) => b.querySelector("b").textContent === n).click(); await wait(); };
 	await flip("Dubbing"); out.on = name();
 	// With no words to write the file comes first, the names to keep stand under it, and the seed does where there is one.
 	const under = () => [...document.querySelectorAll("#files + #pwrap > #pneg:not([hidden]) .pl, #files + #pwrap .pattach")].map((e) => e.textContent).join(",");
@@ -504,9 +510,9 @@ func TestBrowserVoiceTools(t *testing.T) {
 	await flip("Dubbing"); out.off = name();
 	out.words = !!document.querySelector("#pwrap + #files");
 	await flip("Change the voice"); out.seed2 = under(); out.speech = rows();
-	document.querySelector('#how [data-v="singing"]').click(); await wait(1000); out.singing = rows();
+	document.querySelector('#how [data-v="singing"]').click(); await wait(); out.singing = rows();
 	await flip("Change the voice");
-	await openPicker(); famRow("Seed Audio").querySelector(".fhit").click(); await wait(1200);
+	await openPicker(); famRow("Seed Audio").querySelector(".fhit").click(); await wait();
 	out.seed = name(); await flip("Voice a clip"); out.clip = name();
 	return out;`)
 			if more["on"] != "Dubbing v2" || more["off"] != "Eleven v4" || more["seed"] != "Seed Audio 1.5" || more["clip"] != "Seed Audio 1.5 Video Dubbing" {

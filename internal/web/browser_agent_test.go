@@ -33,6 +33,7 @@ Object.defineProperty(navigator, "clipboard", { configurable: true, value: { wri
 // the button in the header, the small panel with the prompt, Copy, the link
 // to /agents, the keyboard kept inside it and given back to the button.
 func TestBrowserAgentPanel(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	want := promptAt(ts.URL)
 	for _, tc := range []struct {
@@ -45,7 +46,7 @@ func TestBrowserAgentPanel(t *testing.T) {
 			got := js[map[string]any](t, ctx, pageHelpers+clipboardStub+`
 	// The header is measured again once the faces are in (main.js, fitTop): a slow runner has them late.
 	await document.fonts.ready;
-	await wait(400);
+	await wait();
 	const btn = document.querySelector("#agentBtn"), sheet = document.querySelector("#agent");
 	const br = btn.getBoundingClientRect();
 	const out = { label: btn.getAttribute("aria-label"), shown: vis(btn), w: Math.round(br.width), h: Math.round(br.height),
@@ -54,7 +55,7 @@ func TestBrowserAgentPanel(t *testing.T) {
 	btn.focus();
 	btn.click();
 	await until(() => vis(sheet));
-	await wait(700);
+	await wait();
 	const r = sheet.getBoundingClientRect(), p = document.querySelector("#aprompt"), c = sheet.querySelector(".acopy"), more = sheet.querySelector("a.link");
 	out.sheet = { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), vw: innerWidth, vh: innerHeight };
 	out.title = sheet.querySelector("h3").textContent;
@@ -67,7 +68,7 @@ func TestBrowserAgentPanel(t *testing.T) {
 	out.overflow = document.documentElement.scrollWidth - innerWidth;
 	c.click();
 	await until(() => copied.length);
-	await wait(200);
+	await wait();
 	out.copied = copied[0];
 	out.toast = document.querySelector(".toast")?.textContent || "";
 	return out;`)
@@ -116,7 +117,7 @@ func TestBrowserAgentPanel(t *testing.T) {
 			res := js[map[string]any](t, ctx, pageHelpers+`
 	document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 	await until(() => document.querySelector("#agent").hidden);
-	await wait(300);
+	await wait();
 	return { closed: document.querySelector("#agent").hidden, back: document.activeElement === document.querySelector("#agentBtn"), inert: [...document.querySelectorAll("#app [inert]")].filter((e) => !e.closest(".mirror")).map((e) => e.localName + "#" + e.id + "." + e.className) };`)
 			if res["closed"] != true || res["back"] != true || len(res["inert"].([]any)) > 0 {
 				t.Errorf("closing: %v", res)
@@ -131,6 +132,7 @@ func TestBrowserAgentPanel(t *testing.T) {
 // language with the site's address in it and nothing else added, none of the
 // marks that keep a name in order inside a line of Arabic.
 func TestBrowserAgentPromptInEveryLanguage(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	for _, lang := range []string{"ru", "ar", "ja", "fr"} {
 		ctx := browserAs(t, ts.URL, 390, 844, opened{lang: lang, phone: true})
@@ -138,7 +140,7 @@ func TestBrowserAgentPromptInEveryLanguage(t *testing.T) {
 	const btn = document.querySelector("#agentBtn"), sheet = document.querySelector("#agent");
 	btn.click();
 	await until(() => vis(sheet));
-	await wait(600);
+	await wait();
 	sheet.querySelector(".acopy").click();
 	await until(() => copied.length);
 	const p = document.querySelector("#aprompt"), r = sheet.getBoundingClientRect();
@@ -165,7 +167,7 @@ func TestBrowserAgentPromptInEveryLanguage(t *testing.T) {
 // fresh headless Chrome of the given size, with the page's own errors kept.
 func plainPage(t *testing.T, url string, w, h int64, phone bool) context.Context {
 	t.Helper()
-	ctx := chrome(t, w, h)
+	ctx := chrome(t)
 	keepOnFailure(t, ctx)
 	vp := []chromedp.EmulateViewportOption{}
 	if phone {
@@ -194,6 +196,7 @@ func plainPage(t *testing.T, url string, w, h int64, phone bool) context.Context
 // of the screen, the tables read in both shapes, the prompt is whole and Copy
 // puts it on the clipboard, and the page runs under the site's policy.
 func TestBrowserAgentsPage(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	want := promptAt(ts.URL)
 	for _, tc := range []struct {
@@ -243,6 +246,7 @@ func TestBrowserAgentsPage(t *testing.T) {
 // in the settings whether or not the header had room for its button: the row opens the same panel, and
 // closing it goes back to the settings.
 func TestBrowserAgentInSettings(t *testing.T) {
+	functional(t)
 	f := &fakePrefs{}
 	ps := fakeSite(t, func(srv *Server) { f.mount(srv) })
 	for _, c := range []struct {
@@ -256,17 +260,17 @@ func TestBrowserAgentInSettings(t *testing.T) {
 	  page: document.documentElement.scrollWidth - innerWidth };
 	document.querySelector("#meBtn").click();
 	await until(() => vis(document.querySelector("#prefs")));
-	await wait(500);
+	await wait();
 	const row = document.querySelector('#prefsBody [data-k="p-agent"]');
 	out.row = row ? row.querySelector("b").textContent : "";
 	out.rowName = row ? row.querySelector("button").getAttribute("aria-label") : "";
 	row.querySelector("button").click();
 	await until(() => vis(document.querySelector("#agent")));
-	await wait(500);
+	await wait();
 	out.panel = vis(document.querySelector("#agent")); out.prefsHidden = document.querySelector("#prefs").hidden;
 	document.querySelector("#agent .x").click();
 	await until(() => !document.querySelector("#prefs").hidden);
-	await wait(300);
+	await wait();
 	out.back = !document.querySelector("#prefs").hidden && document.querySelector("#agent").hidden;
 	return out;`)
 		if got["name"] != true || got["logo"] != "framy" || got["button"] == got["tight"] || got["page"].(float64) > 0 {
@@ -283,6 +287,7 @@ func TestBrowserAgentInSettings(t *testing.T) {
 // the panel are selected and copied from the selection; only when that fails too the person is told to
 // copy them, with the words selected for it.
 func TestBrowserAgentCopyFallback(t *testing.T) {
+	functional(t)
 	ts := fakeAPI(t)
 	for _, c := range []struct {
 		name  string
@@ -297,7 +302,7 @@ func TestBrowserAgentCopyFallback(t *testing.T) {
 	document.execCommand = (cmd) => { asked.push([cmd, getSelection().toString()]); return `+c.exec+`; };
 	document.querySelector("#agentBtn").click();
 	await until(() => vis(document.querySelector("#agent")));
-	await wait(600);
+	await wait();
 	document.querySelector("#agent .acopy").click();
 	await until(() => document.querySelector(".toast"));
 	return { asked, toast: document.querySelector(".toast").textContent, selected: getSelection().toString(), prompt: document.querySelector("#aprompt").textContent };`)

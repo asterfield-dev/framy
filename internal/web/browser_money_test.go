@@ -20,8 +20,8 @@ import (
 // to it, string for string.
 
 func TestBrowserDollarsMatchGo(t *testing.T) {
-	ts := fakeAPI(t)
-	ctx := browser(t, ts.URL, 1440, 900, false)
+	functional(t)
+	ctx := chrome(t)
 	js[bool](t, ctx, priceBundle(t)+"; return true;")
 
 	// The sweep of fx's own test, the edges of the decimals, and what no price is.
@@ -82,8 +82,8 @@ type est struct {
 }
 
 func TestBrowserSumMatchesGo(t *testing.T) {
-	ts := fakeAPI(t)
-	ctx := browser(t, ts.URL, 1440, 900, false)
+	functional(t)
+	ctx := chrome(t)
 	js[bool](t, ctx, priceBundle(t)+"; return true;")
 
 	rate := map[string]float64{fx.USD: 1, fx.UAH: 41.7, fx.EUR: 0.86, fx.PLN: 3.66, fx.BYN: 3.05}

@@ -22,6 +22,7 @@ import (
 // thumbnail, and it goes up as it is for the server to convert. A file
 // that only says it is a HEIC is still refused by name.
 func TestBrowserHEIC(t *testing.T) {
+	functional(t)
 	heic, err := os.ReadFile("../media/testdata/iphone.heic")
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +60,7 @@ func TestBrowserHEIC(t *testing.T) {
 	  const dt = new DataTransfer();
 	  for (const f of files) dt.items.add(f);
 	  document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
-	  await wait(1200);
+	  await wait();
 	};
 	const toastText = () => document.querySelector(".toast")?.textContent || "";
 	const cells = () => [...document.querySelectorAll("#files .thumb")].map((c) => c.querySelector("img") ? "img" : c.querySelector(".noth") ? "plain" : "?").join(",");
@@ -69,13 +70,13 @@ func TestBrowserHEIC(t *testing.T) {
 	const out = { accept: document.querySelector("#file").accept };
 	// A start frame: the slot takes a photo the system named no type for.
 	document.querySelectorAll("#kind > button")[1].click();
-	await wait(800);
+	await wait();
 	await dropOn("start", [heic("IMG_0001.HEIC", "")]);
 	out.frame = groups(); out.frameSent = sent(); out.frameToast = toastText();
 	document.querySelector('#files [data-k="g-start"] .thumb .rm')?.click();
-	await wait(700);
+	await wait();
 	document.querySelectorAll("#kind > button")[0].click();
-	await wait(800);
+	await wait();
 	// A picture to change, dropped anywhere.
 	await drop([heic("IMG_0001.HEIC", "")]);
 	out.toast = toastText(); out.cells = cells(); out.sent = sent();
@@ -84,7 +85,7 @@ func TestBrowserHEIC(t *testing.T) {
 	out.broken = toastText(); out.cells2 = cells();
 	const p = document.querySelector("#prompt");
 	p.value = "warmer"; p.dispatchEvent(new Event("input"));
-	await wait(400);
+	await wait();
 	document.querySelector("#go").click();
 	for (let i = 0; i < 60 && !__sent.length; i++) await wait(100);
 	out.inputs = JSON.stringify(__sent[0]?.inputs || null);
