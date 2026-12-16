@@ -328,6 +328,24 @@ func TestBrowserSignInButton(t *testing.T) {
 		if len(shown) != 1 || got["cut"] != false || got["label"] == "" || got["page"].(float64) > 0 || got["right"].(float64) > float64(c.w) {
 			t.Errorf("%s at %d: %v", c.lang, c.w, got)
 		}
+		if c.lang == "ar" && c.w == 360 {
+			// Simulate a wider fallback logo until the web font arrives.
+			fits := js[bool](t, ctx, pageHelpers+`
+			await document.fonts.ready; await wait();
+			const logo = document.querySelector("#top .logo span");
+			const label = document.querySelector("#top .signin > .ts");
+			const fit = async width => {
+			  logo.style.width = width;
+			  window.dispatchEvent(new Event("resize"));
+			  await wait();
+			  return vis(label) && label.scrollWidth <= label.clientWidth && document.documentElement.scrollWidth <= innerWidth;
+			};
+			const wide = await fit("82px"), normal = await fit("");
+			return wide && normal && vis(document.querySelector("#top .signin > .ic"));`)
+			if !fits {
+				t.Error("sign-in label clipped with fallback logo or icon missing after refit")
+			}
+		}
 		if got["logo"] != "framy" {
 			t.Errorf("%s at %d: the mark's link is named %v", c.lang, c.w, got["logo"])
 		}

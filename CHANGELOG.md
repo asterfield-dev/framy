@@ -11,7 +11,7 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
-## v0.1.0-alpha.35 - 2026-12-16
+## v0.1.0-alpha.36 - 2026-12-16
 
 ### Changed
 
@@ -25,6 +25,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ### Fixed
 
+- On narrow phones the sign-in label stays readable while the site font
+  loads. The Telegram icon returns when there is room.
 - Switching library filters keeps the controls in place and the previous
   results visible until the chosen list is ready. Quick changes cancel
   earlier requests and continue the indicator from its current position.

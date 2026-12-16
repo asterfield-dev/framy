@@ -89,6 +89,8 @@ p {margin: 0;}
   .agentbtn::before {order: 1; content: attr(data-t); content: attr(data-t) / "";}
 }
 .top.tight .agentbtn {display: none;}
+.top.text-only .signin {padding-inline: 8px;}
+.top.text-only .signin > .ic {display: none;}
 /* With the language beside it the line is tight up to 400 px: Catalan's "Inicia la sessió" needs
    the room the gaps give up, and Arabic's "تسجيل الدخول" the room the free space and the gap beside
    it leave, in the wider faces of Android (Noto Sans Arabic, 104 px) and Linux (DejaVu Sans, 114 px). */
