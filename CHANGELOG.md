@@ -11,6 +11,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.35 - 2026-12-16
+
 ### Changed
 
 - The site and Mini App ask for fewer prices on startup and draw model
