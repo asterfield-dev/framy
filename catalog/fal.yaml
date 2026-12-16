@@ -680,7 +680,7 @@ models:
       - {billable: output_text, unit: token, cost_usd: 0.000008823}
       - {billable: output_image, unit: token, cost_usd: 0.000035294}
 
-  # ---- Videos (46 offers) ----
+  # ---- Videos (49 offers) ----
 
   - id: alibaba/happy-wan
     kind: video
@@ -970,6 +970,40 @@ models:
     skus:
       duration_seconds: "0.20"
 
+  # LTX 2.5 Layout to Render (lightricks/ltx-2.5/layout-to-render, out on 15
+  # December 2026; its schema and page read 16 December 2026): a 3D layout
+  # (a clay render, a playblast) rendered in the look of one picture, its
+  # timing kept. Billed by the second and by the result's shorter side:
+  # $0.15 up to 720 px, $0.20 up to 1080 px, $0.30 up to 1920 px. Clips at a
+  # constant 20 to 60 fps, of up to 385 frames, the long side at most 1920
+  # and the short side at least 512 pixels. The up to three stills it takes
+  # at chosen moments are not sent: framy has no way to say a still's moment.
+  - id: lightricks/ltx-2.5/layout-to-render
+    kind: video
+    name: LTX 2.5 Layout to Render
+    description: Render a 3D layout clip, such as a clay render or a playblast, in the look of a reference picture, keeping its motion and timing.
+    input_modalities: [text, image, video]
+    supported_parameters:
+      input_references: {type: range, min: 1, max: 1}
+    skus:
+      duration_seconds: "0.15"
+
+  # Descript Lip Sync v2.5 (descript/lipsync/v2.5, out on 8 December 2026;
+  # its schema and page read 16 December 2026): the one visible speaker of
+  # a clip made to say a sound, which replaces the clip's own; $0.08 a
+  # second of the result. framy sends sync_mode bounce: the result is as
+  # long as the sound, a shorter clip played forward and back, so the price
+  # follows the sound. Results of 0.54 to 600 s; a clip it refuses is not
+  # billed.
+  - id: descript/lipsync/v2.5
+    kind: video
+    name: Descript Lip Sync v2.5
+    description: Make the lips of the one visible speaker in a clip follow a sound of yours, which replaces the clip's own.
+    input_modalities: [video, audio]
+    supported_parameters: {}
+    skus:
+      duration_seconds: "0.08"
+
   # Recast Pro by fal.ai (fal-ai/recast-pro, out on 7 December 2026; its
   # schema and llms.txt read 14 December 2026): photos are not billed. Words
   # are needed only to say who becomes whom.
@@ -1060,6 +1094,31 @@ models:
       duration_seconds_with_audio_720p: "0.135"
       duration_seconds_without_audio_1080p: "0.198"
       duration_seconds_with_audio_1080p: "0.252"
+
+  # PixVerse V7 (pixverse/v7/text-to-video, /image-to-video and
+  # /reference-to-video, out on 14 December 2026; their schemas and pages
+  # read 16 December 2026): 3 to 60 s at 480p to 2K, its sound at no charge.
+  # A reference run takes up to 30 pictures, 5 clips and 5 sounds, at least
+  # one picture or clip, and bills the seconds of the clips beside the
+  # video's, at the same rate. No end frame.
+  - id: pixverse/v7
+    kind: video
+    name: PixVerse V7
+    description: Video of 3 to 60 seconds at up to 2K from text, a start frame, or up to 30 reference images, 5 clips and 5 sounds, with optional sound.
+    input_modalities: [text, image, video, audio]
+    supported_parameters:
+      duration: {type: range, default: 5, min: 3, max: 60}
+      resolution: {type: enum, default: 720p, values: [480p, 720p, 1080p, 2K]}
+      aspect_ratio: {type: enum, default: "16:9", values: [auto, "16:9", "4:3", "3:2", "21:9", "1:1", "9:16", "3:4", "2:3"]}
+      generate_audio: {type: boolean, default: false}
+      seed: {type: range, min: 0, max: 2147483647}
+      frame_images: {type: enum, values: [first_frame]}
+      input_references: {type: range, min: 0, max: 30}
+    skus:
+      duration_seconds_480p: "0.03552"
+      duration_seconds_720p: "0.07104"
+      duration_seconds_1080p: "0.14208"
+      duration_seconds_2k: "0.2664"
 
   - id: fal-ai/vidu/q4
     kind: video

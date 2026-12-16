@@ -690,7 +690,7 @@ function modeRows(f, v, ks) {
     return switchRow({ k, icon: TOOL_IC[k], name, note: one.note, price: priceNow((on ? inModes(v, ks) : to || one).m), why, on, press: () => pickVar(to || v) });
   });
 }
-const TOOL_IC = { vector: "vector", utility: "target", styles: "spark", upscale: "res", svg: "vector", layerize: "layers", cutout: "without", maps: "image", recast: "again", composite: "layers", stems: "bars", camera: "film", relight: "spark", edit: "edit", extend: "expand", reframe: "ratio", background: "checker", vectorize: "vector", dub: "speech", dub_clip: "film", voice_change: "again", denoise: "spark" };
+const TOOL_IC = { vector: "vector", utility: "target", styles: "spark", upscale: "res", svg: "vector", layerize: "layers", cutout: "without", maps: "image", recast: "again", composite: "layers", render: "film", lip_sync: "speech", stems: "bars", camera: "film", relight: "spark", edit: "edit", extend: "expand", reframe: "ratio", background: "checker", vectorize: "vector", dub: "speech", dub_clip: "film", voice_change: "again", denoise: "spark" };
 // The model of what is being set up: the frame's own, or the common one.
 export const setModel = setModelHere;
 // A variant: the block slides, the name rolls in the direction of the move.

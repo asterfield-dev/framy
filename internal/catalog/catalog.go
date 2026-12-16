@@ -550,6 +550,10 @@ type References struct {
 	// sounds, as Seed Audio designs a voice from a picture alone.
 	ImageNeedsAudio bool `json:"image_needs_audio,omitempty" yaml:"image_needs_audio,omitempty"`
 	ImageAlone      bool `json:"image_alone,omitempty" yaml:"image_alone,omitempty"`
+	// AudioNeedsVisual: a reference sound goes only beside a reference
+	// picture or clip, as PixVerse V7 makes a video from references only
+	// when one of them is something to see.
+	AudioNeedsVisual bool `json:"audio_needs_visual,omitempty" yaml:"audio_needs_visual,omitempty"`
 	// Experimental: OpenRouter lists the references, and no run has shown
 	// that the upstream takes them, as Qwen3-TTS on Together (2 December
 	// 2026). The picker says so.
@@ -709,6 +713,11 @@ const (
 	// every other character once). Where a maker's rule is not known for
 	// sure it errs on the dear side.
 	UnitCharacterCJK2 = "character_cjk2"
+	// UnitCharacterCJK3 is a character, a Han ideograph counted as three and
+	// kana as two and a half, as StepFun bills StepAudio (its pricing
+	// details, read 16 December 2026). A kanji counts as Han, which errs on
+	// the dear side for Japanese.
+	UnitCharacterCJK3 = "character_cjk3"
 )
 
 // LongRate is when a video is billed at its long rate.

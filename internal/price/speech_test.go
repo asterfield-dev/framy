@@ -70,6 +70,10 @@ func TestVoiceEstimates(t *testing.T) {
 		{"MiniMax HD, a Han character twice", "openrouter:minimax/speech-2.8-hd", chinese, nil, 9 * 0.0001, 9 * 0.0001, Exact, catalog.UnitCharacterCJK2, 9},
 		{"MiniMax Turbo", "openrouter:minimax/speech-2.8-turbo", english, nil, 19 * 0.00006, 19 * 0.00006, Exact, catalog.UnitCharacterCJK2, 19},
 		{"AssemblyAI", "openrouter:assemblyai/assemblyai-tts-1", english, nil, 19 * 0.000015, 19 * 0.000015, Exact, catalog.UnitCharacter, 19},
+		// StepFun counts a Han character as three and kana as two and a half.
+		{"StepAudio, a Han character three times", "openrouter:stepfun/stepaudio-3-tts", chinese, nil, 13 * 0.000014, 13 * 0.000014, Exact, catalog.UnitCharacterCJK3, 13},
+		{"StepAudio, kana two and a half times", "openrouter:stepfun/stepaudio-3-tts", japanese, nil, 18.5 * 0.000014, 18.5 * 0.000014, Exact, catalog.UnitCharacterCJK3, 18.5},
+		{"StepAudio, English once", "openrouter:stepfun/stepaudio-3-tts", english, nil, 19 * 0.000014, 19 * 0.000014, Exact, catalog.UnitCharacterCJK3, 19},
 		// Orpheus on DeepInfra only, at $7 a million (Together's $15 is left out).
 		{"Orpheus", "openrouter:canopylabs/orpheus-3b-0.1-ft", "Hello", nil, 5 * 0.000007, 5 * 0.000007, Exact, catalog.UnitCharacter, 5},
 		{"CSM", "openrouter:sesame/csm-1b", "Hello", nil, 5 * 0.000007, 5 * 0.000007, Exact, catalog.UnitCharacter, 5},

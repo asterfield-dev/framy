@@ -861,7 +861,7 @@ func positive(secs []float64) bool {
 
 // speechUnits are the units a voice model's billables may be per.
 var speechUnits = map[string][]string{
-	InputText:   {UnitCharacter, UnitCharacterCJK2, UnitByte, UnitToken},
+	InputText:   {UnitCharacter, UnitCharacterCJK2, UnitCharacterCJK3, UnitByte, UnitToken},
 	OutputAudio: {UnitSecond, UnitToken},
 }
 

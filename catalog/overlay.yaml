@@ -86,6 +86,11 @@ families:
   # preview, which a person need not read (owner, 14 December 2026).
   kling: {name: Kling, default: kling/kling-4.5}
   ltx: {name: LTX}
+  # PixVerse V7 (14 December 2026) takes V6 Max's place (owner, 16 December
+  # 2026): it costs less at every size, makes up to 60 s and 2K and takes
+  # references (fal.ai's pages, read that day). V6 Max, with its styles and
+  # cuts, stays among the older versions.
+  pixverse: {name: PixVerse, default: pixverse/pixverse-v7, newest_only: true}
   # FLUX 3.1 Video takes the place of both FLUX 3 models: it is cheaper at
   # every resolution, has a fast mode of its own, and takes clips and sounds
   # as references (owner, 10 December 2026).
@@ -1523,6 +1528,37 @@ models:
     price:
       from: fal.ai charges more for a clip above 720p, up to $1.60 a second at 4K
 
+  # A 3D layout of the person's rendered in the look of a picture of theirs:
+  # a tool of LTX 2.5, as its compositing is. 385 frames at most at 20 to
+  # 60 fps: 12 s keeps a clip of 30 fps inside it (fal.ai's schema, read 16
+  # December 2026).
+  lightricks/ltx-2.5-layout-to-render:
+    name: LTX 2.5 Layout to Render
+    family: {id: ltx, gen: "2.5", tier: std, label: 2.5 Layout to Render, tool: render}
+    maker: Lightricks
+    offers: [fal:lightricks/ltx-2.5/layout-to-render]
+    source_video: {required: true, max_seconds: 12, max_mib: 95, keeps_length: true}
+    references:
+      image: 1
+      image_required: true
+    price:
+      from: fal.ai charges more for a clip above 720p, up to $0.30 a second at 1920 px
+
+  # The lips of a clip of the person's made to say a sound of theirs: no
+  # model's edit, so it stands with the tools of no model. Its length is the
+  # sound's (sync_mode bounce), which prices it.
+  descript/lipsync-2.5:
+    name: Descript Lip Sync v2.5
+    maker: Descript
+    tool: lip_sync
+    offers: [fal:descript/lipsync/v2.5]
+    source_video: {required: true, max_seconds: 300, max_mib: 200}
+    references:
+      audio: 1
+      audio_required: true
+      audio_source: true
+      audio_clip: {min_seconds: 1, max_seconds: 300, max_mb: 50}
+
   # It puts people in a clip and is no model's edit: it stands with the tools
   # of no model, as Aleph does.
   fal/recast-pro:
@@ -1566,9 +1602,23 @@ models:
     references:
       image: 10
 
+  pixverse/pixverse-v7:
+    name: PixVerse V7
+    maker: PixVerse
+    family: {id: pixverse, gen: "7", tier: std, label: V7}
+    offers: [fal:pixverse/v7]
+    references:
+      image: 30
+      video: 5
+      audio: 5
+      video_clip: {min_seconds: 3, max_seconds: 30, total_seconds: 30, max_mb: 50}
+      audio_clip: {min_seconds: 3, max_seconds: 30, total_seconds: 30, max_mb: 15}
+      audio_needs_visual: true
+
   pixverse/pixverse-v6-max:
     name: PixVerse V6 Max
     maker: PixVerse
+    family: {id: pixverse, gen: "6", tier: max, label: V6 Max}
     offers: [fal:pixverse/v6/max]
 
   vidu/vidu-q4:
@@ -2350,6 +2400,19 @@ models:
   assemblyai/assemblyai-tts-1:
     family: {id: assemblyai-tts, gen: "1", tier: std, label: "1"}
     speaking: {languages: [de, en, es, fr, it, pt], language_from: setting, max_chars: 5000}
+  # StepFun's StepAudio 3 TTS, on OpenRouter since 15 December 2026 at
+  # StepFun's own $14 a million characters. StepFun counts a Chinese
+  # character as three and a Japanese one as two and a half (its pricing
+  # details, read 16 December 2026): character_cjk3. A text of up to 1,000
+  # characters. OpenRouter passes no language: it is heard in the words,
+  # English, Chinese and Japanese, the ones StepFun's TTS guide names (its
+  # API takes Korean, French and Spanish too, as a preview it does not
+  # promise). StepFun's own API, read that day.
+  stepfun/stepaudio-3-tts:
+    name: StepAudio 3 TTS
+    maker: StepFun
+    price: {units: {input_text: character_cjk3}}
+    speaking: {languages: [en, ja, zh], language_from: text, max_chars: 1000}
   # Open models with no mark of their own, so Hugging Face's, as Kokoro's.
   # English only (OpenRouter's speech guide, 4 December 2026). Hidden until
   # 4 December 2026; framy now offers every model OpenRouter carries

@@ -112,8 +112,8 @@ func TestFetchReadsEveryCatalog(t *testing.T) {
 	for _, of := range up.Offers {
 		kinds[of.Kind]++
 	}
-	if kinds[Image] != 69 || kinds[Video] != 31 || kinds[Speech] != 46 {
-		t.Fatalf("offers by kind = %v, want 69 images, 31 videos and 46 voices", kinds)
+	if kinds[Image] != 69 || kinds[Video] != 31 || kinds[Speech] != 47 {
+		t.Fatalf("offers by kind = %v, want 69 images, 31 videos and 47 voices", kinds)
 	}
 
 	// Two upstreams since November 2026, and only AI Studio takes
@@ -273,8 +273,8 @@ func TestFetchKeepsAModelWhoseEntryDoesNotDecode(t *testing.T) {
 					t.Fatal("an offer that did not decode was passed on")
 				}
 			}
-			if len(up.Offers) != 145 {
-				t.Errorf("%d offers, want the other 145", len(up.Offers))
+			if len(up.Offers) != 146 {
+				t.Errorf("%d offers, want the other 146", len(up.Offers))
 			}
 		})
 	}

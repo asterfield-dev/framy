@@ -60,6 +60,9 @@ type ClipInputs struct {
 	// Experimental: no run has shown yet that the model takes these
 	// (References.Experimental).
 	Experimental bool `json:"experimental,omitempty"`
+	// NeedsVisual: a sound goes only beside a reference picture or clip
+	// (References.AudioNeedsVisual).
+	NeedsVisual bool `json:"needs_visual,omitempty"`
 }
 
 // Span is a range of seconds; 0 is no bound.
@@ -161,6 +164,7 @@ func InputsOf(m Model, of Offer) Inputs {
 			in.Audio.Min = 1
 		}
 		in.Audio.Experimental = refs.Experimental
+		in.Audio.NeedsVisual = refs.AudioNeedsVisual && in.Audio.Role == RoleReference
 	}
 	in.Files = refs.Files
 	in.FilesMin = refs.FilesMin
@@ -270,6 +274,8 @@ func (in Inputs) Check(kind Kind, c Count) error {
 		return fmt.Errorf("a picture goes with a sound of the voice, not alone")
 	case c.Images > 0 && img.Alone && c.Audio > 0:
 		return fmt.Errorf("a picture or sounds of the voice, not both")
+	case c.Audio > 0 && in.Audio != nil && in.Audio.NeedsVisual && refs+c.Videos == 0:
+		return fmt.Errorf("a sound goes with a reference picture or clip, not alone")
 	}
 	if d := in.Durations(c); kind == Video && d != nil && len(d) == 0 {
 		return fmt.Errorf("these files together leave no length the model makes")

@@ -1,6 +1,102 @@
 {
  "data": [
   {
+   "id": "stepfun/stepaudio-3-tts",
+   "name": "StepFun: StepAudio 3 TTS",
+   "description": "StepAudio 3 TTS is a multilingual text-to-speech model from StepFun. It is suited for natural speech synthesis across English, Chinese, and Japanese, with seven preset voices, adjustable playback speed (0.5x...",
+   "created": 1797304156,
+   "input_modalities": [
+    {
+     "type": "text"
+    }
+   ],
+   "output_modalities": [
+    {
+     "type": "speech",
+     "supported_parameters": {
+      "voice": {
+       "type": "enum",
+       "values": [
+        "lively-girl",
+        "livelybreezy-female",
+        "elegantgentle-female",
+        "magnetic-voiced-male",
+        "vibrant-youth",
+        "soft-spoken-gentleman",
+        "zixinnansheng"
+       ]
+      },
+      "response_format": {
+       "type": "enum",
+       "values": [
+        "mp3",
+        "pcm"
+       ]
+      },
+      "speed": {
+       "type": "range",
+       "min": 0.5,
+       "max": 2
+      },
+      "stream_format": {
+       "type": "enum",
+       "values": [
+        "audio"
+       ]
+      }
+     }
+    }
+   ],
+   "endpoints": [
+    {
+     "provider_name": "StepFun",
+     "provider_slug": "stepfun",
+     "input_modalities": [
+      {
+       "type": "text"
+      }
+     ],
+     "output_modalities": [
+      {
+       "type": "speech",
+       "supported_parameters": {
+        "voice": {
+         "type": "enum",
+         "values": [
+          "lively-girl",
+          "livelybreezy-female",
+          "elegantgentle-female",
+          "magnetic-voiced-male",
+          "vibrant-youth",
+          "soft-spoken-gentleman",
+          "zixinnansheng"
+         ]
+        },
+        "response_format": {
+         "type": "enum",
+         "values": [
+          "mp3",
+          "pcm"
+         ]
+        },
+        "speed": {
+         "type": "range",
+         "min": 0.5,
+         "max": 2
+        },
+        "stream_format": {
+         "type": "enum",
+         "values": [
+          "audio"
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "qwen/qwen-audio-3.1-tts-next",
    "name": "Qwen: Qwen-Audio-3.1-TTS Next",
    "description": "Qwen-Audio-3.1-TTS Next is a prompt-driven text-to-speech model from Alibaba's Qwen team. Instead of choosing from a fixed voice catalog, you describe the speaker, tone, and delivery in the input text...",

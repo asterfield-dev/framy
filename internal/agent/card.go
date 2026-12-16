@@ -459,7 +459,15 @@ func inputRules(m catalog.Model, in catalog.Inputs) []string {
 	// A video model that follows the length of a sound it is given: the
 	// sound sets the length, so the length sets the price.
 	if m.Kind == catalog.Video && in.Audio != nil && in.Audio.Role == catalog.RoleSource {
-		out = append(out, "The result is as long as --source, so its length sets the price.")
+		if in.Videos != nil && in.Videos.Role == catalog.RoleSource {
+			// A lip sync takes a clip and a sound, and follows the sound.
+			out = append(out, "The result is as long as the sound given as --source, so its length sets the price.")
+		} else {
+			out = append(out, "The result is as long as --source, so its length sets the price.")
+		}
+	}
+	if in.Audio != nil && in.Audio.NeedsVisual {
+		out = append(out, "A sound as --ref goes only with a picture or a clip as --ref.")
 	}
 	switch {
 	case in.Files > 0 && in.Files == in.FilesMin:

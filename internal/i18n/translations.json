@@ -1655,6 +1655,24 @@
     "ja": "最長20秒の粗い合成を自然な1カットに仕上げる",
     "ar": "يجعل تركيبك الأولي حتى 20 ث لقطة متجانسة"
   },
+  "note.lightricks/ltx-2.5-layout-to-render": {
+    "en": "Renders your 3D layout of up to 12 s in the look of an image",
+    "ru": "Рендерит ваш 3D-макет до 12 с в стиле картинки",
+    "uk": "Рендерить ваш 3D-макет до 12 с у стилі картинки",
+    "es": "Renderiza tu layout 3D de hasta 12 s con el aspecto de una imagen",
+    "fr": "Rend votre maquette 3D de 12 s au plus dans le style d’une image",
+    "de": "Rendert Ihr 3D-Layout bis 12 s im Look eines Bildes",
+    "it": "Renderizza il tuo layout 3D fino a 12 s nello stile di un’immagine",
+    "pl": "Renderuje Twoją makietę 3D do 12 s w stylu obrazu",
+    "cs": "Vyrenderuje vaši 3D maketu do 12 s ve stylu obrázku",
+    "tr": "12 sn’ye kadar 3D taslağınızı bir görselin görünümünde işler",
+    "sv": "Renderar din 3D-layout på upp till 12 s i en bilds stil",
+    "be": "Рэндэрыць ваш 3D-макет да 12 с у стылі карцінкі",
+    "ca": "Renderitza el teu esbós 3D de fins a 12 s amb l’aspecte d’una imatge",
+    "zh": "按一张图片的风格渲染你最长12秒的3D布局",
+    "ja": "最長12秒の3Dレイアウトを画像の見た目でレンダリング",
+    "ar": "يصيّر مخططك ثلاثي الأبعاد حتى 12 ث بمظهر صورة"
+  },
   "note.baidu/unlimited-svg": {
     "en": "Redraws an image of yours as an editable SVG, billed by the length of the SVG",
     "ru": "Перерисовывает вашу картинку в SVG для правки, цена зависит от длины SVG",
@@ -1690,6 +1708,24 @@
     "zh": "把你照片里的人放进5到45秒的视频，保留声音和动作",
     "ja": "写真の人物を5〜45秒の動画に入れる。音と動きはそのまま",
     "ar": "يضع الشخص من صورك في مقطع من 5 إلى 45 ث مع بقاء الصوت والحركة"
+  },
+  "note.descript/lipsync-2.5": {
+    "en": "Makes the lips in your clip follow your sound, which replaces its own",
+    "ru": "Подгоняет губы в ролике под ваш звук, он заменяет исходный",
+    "uk": "Підганяє губи в ролику під ваш звук, він замінює початковий",
+    "es": "Ajusta los labios de tu vídeo a tu audio, que sustituye al original",
+    "fr": "Cale les lèvres de votre vidéo sur votre son, qui remplace l’original",
+    "de": "Passt die Lippen in Ihrem Video an Ihren Ton an, der den alten ersetzt",
+    "it": "Adatta le labbra del tuo video al tuo audio, che sostituisce l’originale",
+    "pl": "Dopasowuje usta w filmie do Twojego dźwięku, który zastępuje oryginalny",
+    "cs": "Sladí rty ve videu s vaším zvukem, který nahradí původní",
+    "tr": "Videonuzdaki dudakları sesinize uydurur, ses orijinalin yerine geçer",
+    "sv": "Får läpparna i klippet att följa ditt ljud, som ersätter originalet",
+    "be": "Падганяе вусны ў роліку пад ваш гук, ён замяняе зыходны",
+    "ca": "Ajusta els llavis del teu vídeo al teu so, que substitueix l’original",
+    "zh": "让视频里的口型跟上你的音频，并替换原声",
+    "ja": "動画の口の動きを音声に合わせ、元の音声と差し替える",
+    "ar": "يطابق الشفاه في مقطعك مع صوتك الذي يحل محل الأصلي"
   },
   "note.bytedance-seed/seed-audio-1-5-video-translation": {
     "en": "Dubs your clip of 4 to 60 s from Chinese or English into 30 languages",
@@ -12347,6 +12383,24 @@
     "ja": "誰を差し替え、何を着せるか（任意）",
     "ar": "من يُستبدل وماذا يرتدي (اختياري)"
   },
+  "web.prompt.render": {
+    "en": "What the render shows",
+    "ru": "Что показать на рендере",
+    "uk": "Що показати на рендері",
+    "es": "Qué muestra el render",
+    "fr": "Ce que montre le rendu",
+    "de": "Was das Rendering zeigt",
+    "it": "Cosa mostra il render",
+    "pl": "Co pokazuje render",
+    "cs": "Co render ukazuje",
+    "tr": "İşlenen görüntü ne gösteriyor",
+    "sv": "Vad renderingen visar",
+    "be": "Што паказаць на рэндэры",
+    "ca": "Què mostra el render",
+    "zh": "渲染要表现什么",
+    "ja": "レンダリングで見せる内容",
+    "ar": "ما يُظهره التصيير"
+  },
   "web.prompt.script": {
     "en": "A dialogue: each line starts with a name and a colon",
     "ru": "Диалог: каждая строка начинается с имени и двоеточия",
@@ -18683,6 +18737,24 @@
     "ja": "合成をなじませる",
     "ar": "دمج التركيب"
   },
+  "web.tool.render": {
+    "en": "Render a layout",
+    "ru": "Рендер макета",
+    "uk": "Рендер макета",
+    "es": "Renderizar un layout",
+    "fr": "Rendre une maquette",
+    "de": "Layout rendern",
+    "it": "Renderizza un layout",
+    "pl": "Wyrenderuj makietę",
+    "cs": "Vyrenderovat maketu",
+    "tr": "Taslağı işle",
+    "sv": "Rendera en layout",
+    "be": "Рэндэр макета",
+    "ca": "Renderitza un esbós",
+    "zh": "渲染布局",
+    "ja": "レイアウトをレンダリング",
+    "ar": "تصيير مخطط"
+  },
   "web.tool.camera": {
     "en": "Camera move",
     "ru": "Движение камеры",
@@ -18862,6 +18934,24 @@
     "zh": "拆分音轨",
     "ja": "トラックに分割",
     "ar": "تقسيم إلى مسارات"
+  },
+  "web.tool.lip_sync": {
+    "en": "Sync the lips",
+    "ru": "Синхрон губ",
+    "uk": "Синхрон губ",
+    "es": "Sincronizar labios",
+    "fr": "Synchro labiale",
+    "de": "Lippensynchron",
+    "it": "Sincronizza labbra",
+    "pl": "Synchronizacja ust",
+    "cs": "Synchronizace rtů",
+    "tr": "Dudak senkronu",
+    "sv": "Läppsynk",
+    "be": "Сінхрон вуснаў",
+    "ca": "Sincronitza llavis",
+    "zh": "对口型",
+    "ja": "口の動きを合わせる",
+    "ar": "مزامنة الشفاه"
   },
   "web.tool.vector": {
     "en": "SVG",
