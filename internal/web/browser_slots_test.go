@@ -786,7 +786,7 @@ func TestBrowserClipReadLate(t *testing.T) {
 // reference of Kling 4.0.
 func TestBrowserAClipToEditRunsTheModelsEdit(t *testing.T) {
 	runs := &fakeRuns{}
-	ts := fakeSite(t, runs.mount)
+	ts := fakeSiteWith(t, runs.mount, klingCurrent)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
 	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
@@ -841,6 +841,7 @@ func TestBrowserAClipToEditRunsTheModelsEdit(t *testing.T) {
 func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
 	runs := &fakeRuns{}
 	ts := fakeSiteWith(t, runs.mount, func(cat map[string]any) {
+		klingCurrent(cat)
 		for _, m := range cat["models"].([]any) {
 			if m := m.(map[string]any); m["id"] == "google/gemini-omni-1.2-flash" {
 				for _, of := range m["offers"].([]any) {
@@ -941,7 +942,7 @@ func TestBrowserAClipIsEditedOrExtended(t *testing.T) {
 // where it goes, and that the run asks for none.
 func TestBrowserHDRWaitsFor1080p(t *testing.T) {
 	runs := &fakeRuns{}
-	ts := fakeSiteWith(t, runs.mount, nil)
+	ts := fakeSiteWith(t, runs.mount, klingCurrent)
 	ctx := browser(t, ts.URL, 1440, 900, false)
 	s := js[map[string]any](t, ctx, pageHelpers+slotHelpers+`
 	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
@@ -1167,10 +1168,10 @@ func TestBrowserToolsOfAVideoModel(t *testing.T) {
 	out.ltxOff = [name(), seg("var")].join(" | ");
 	return out;`)
 	for k, want := range map[string]string{
-		"clipTools": "Clip tools, Aleph 2.0, Recast Pro, Seed Audio 1.5 Video Translation, Topaz Upscale Video, VEED Reframe",
+		"clipTools": "Clip tools, Aleph 2.0, Descript Lip Sync v2.5, Recast Pro, Seed Audio 1.5 Video Translation, Topaz Upscale Video, VEED Reframe",
 		"aleph":     "Changes a clip of yours of 2 to 30 s as you describe",
-		"ltx":       "LTX 2.5 Pro | 2.5 Pro*, 2.5 Fast | Edit, Reframe, Upscale",
-		"ltxUp":     "LTX 2.5 Upscale | 2.5 Pro, 2.5 Fast | Edit, Reframe, Upscale*",
+		"ltx":       "LTX 2.5 Pro | 2.5 Pro*, 2.5 Fast | Edit, Reframe, Render a layout, Upscale",
+		"ltxUp":     "LTX 2.5 Upscale | 2.5 Pro, 2.5 Fast | Edit, Reframe, Render a layout, Upscale*",
 		"ltxOff":    "LTX 2.5 Fast | 2.5 Pro, 2.5 Fast*",
 	} {
 		if s[k] != want {

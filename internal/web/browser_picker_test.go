@@ -72,6 +72,17 @@ func veoOwnRow(cat map[string]any) {
 	}
 }
 
+// klingCurrent puts Kling 4.0 and 4.0 Flash back beside 4.5 in their row,
+// as before 4.5 outdated them (16 December 2026), for the checks of the
+// edits of a clip and HDR, which only 4.0 makes.
+func klingCurrent(cat map[string]any) {
+	for _, m := range cat["models"].([]any) {
+		if m := m.(map[string]any); m["id"] == "kling/kling-4.0" || m["id"] == "kling/kling-4.0-flash" {
+			delete(m["family"].(map[string]any), "outdated_by")
+		}
+	}
+}
+
 // closeVeo has Google close Veo 3.1, in a row of its own, with Gemini Omni
 // 1.2 in its place, for the checks of a model its maker is closing: in the
 // catalog of 1 December 2026 only older variants are (GPT Image 2, Nano
@@ -560,7 +571,7 @@ func TestBrowserPayUnderThePrice(t *testing.T) {
 	order := js[string](t, ctx, pageHelpers+pickerHelpers+`
 	document.querySelectorAll("#kind > button")[1].click(); await wait(900);
 	document.querySelector("#how .mhead").click(); await wait(900);
-	[...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === "PixVerse V6 Max").querySelector(".fhit").click(); await wait(1200);
+	[...document.querySelectorAll("#pkrows .frow")].find((r) => r.querySelector(".nm").textContent === "PixVerse V7").querySelector(".fhit").click(); await wait(1200);
 	return [...document.querySelectorAll("#how .sets > .sec")].map((x) => (x.querySelector(".tog") ? "switch" : "field")).join(" ");`)
 	if i := strings.Index(order, "switch"); i < 0 || strings.Contains(order[i:], "field") {
 		t.Errorf("PixVerse's settings = %q, want the switches last", order)
