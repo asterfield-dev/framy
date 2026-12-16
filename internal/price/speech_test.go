@@ -166,16 +166,17 @@ func TestAVoiceOnItsFreeVariant(t *testing.T) {
 	}
 }
 
-// Fish's S3 Pro is on OpenRouter only as its free id (4 December 2026):
-// every run of it is free, a voice cloned from a clip too, as the free run
-// of that day showed.
-func TestAFreeOnlyVoiceIsFree(t *testing.T) {
+// Fish's S3 Pro has been paid on OpenRouter since 16 December 2026, with its
+// free id as a free route: a voice from words is free, and a voice cloned
+// from a clip, which OpenRouter does not list for the free id, is paid.
+func TestS3ProIsFreeFromWords(t *testing.T) {
 	m, of := offer(t, "openrouter:fish-audio/s3-pro")
-	for _, sounds := range []int{0, 1} {
-		e := Of(m, of, Request{Prompt: "Привет", Settings: catalog.Defaults(of, 0), Sounds: sounds, Now: time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)})
-		if !e.Free || e.USD != 0 || e.MaxUSD != 0 || e.Kind != Exact || e.Route != "fish-audio" {
-			t.Errorf("%d sounds: estimate = %+v", sounds, e)
-		}
+	day := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	if e := Of(m, of, Request{Prompt: "Привет", Settings: catalog.Defaults(of, 0), Now: day}); !e.Free || e.USD != 0 || e.Kind != Exact || e.Route != "fish-audio" {
+		t.Errorf("from words: estimate = %+v", e)
+	}
+	if e := Of(m, of, Request{Prompt: "Привет", Settings: catalog.Defaults(of, 0), Sounds: 1, Now: day}); e.Free || e.USD <= 0 {
+		t.Errorf("from a clip: estimate = %+v", e)
 	}
 }
 

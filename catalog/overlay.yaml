@@ -84,7 +84,10 @@ families:
   # makes no 4K, so 4.0 is not outdated by it and the row opens on 4.0.
   # 4.5 is the main one, under its number alone: Kling still calls it a
   # preview, which a person need not read (owner, 14 December 2026).
-  kling: {name: Kling, default: kling/kling-4.5}
+  # 4.0 and 4.0 Flash are older versions of 4.5 (owner, 16 December 2026):
+  # what only 4.0 makes (4K, HDR, references, edits of a clip) stays
+  # reachable under the older versions.
+  kling: {name: Kling, default: kling/kling-4.5, newest_only: true}
   ltx: {name: LTX}
   # PixVerse V7 (14 December 2026) takes V6 Max's place (owner, 16 December
   # 2026): it costs less at every size, makes up to 60 s and 2K and takes
@@ -1323,11 +1326,14 @@ models:
       tokens:
         output_image: {"*": 30720}
 
+  # OpenRouter has listed Recraft's background removal as
+  # recraft/remove-background since 15 December 2026 (framy's sync of that
+  # day); it is a second way to the same tool, not a model of its own.
   recraft/recraft-remove-background:
     name: Recraft Remove Background
     maker: Recraft
     tool: background
-    offers: [fal:recraft/remove-background]
+    offers: [fal:recraft/remove-background, openrouter:recraft/remove-background]
 
   topaz/upscale-image:
     name: Topaz Upscale Image
@@ -1426,7 +1432,7 @@ models:
   kling/kling-4.0:
     name: Kling 4.0
     maker: Kling
-    family: {id: kling, gen: "4.0", tier: std, label: "4.0", keep: "4K, HDR, references and edits of a clip, which 4.5 does not make (14 December 2026)"}
+    family: {id: kling, gen: "4.0", tier: std, label: "4.0"}
     offers: [fal:kling/v4]
     references:
       image: 10
@@ -2053,27 +2059,19 @@ models:
   # requests as S3 Pro (Fish's changelog of 2 December 2026; it said S2.1
   # Pro before).
   #
-  # S3 Pro is on OpenRouter only as the free id fish-audio/s3-pro:free since
-  # 2 December 2026 (its page says released 30 November); the paid
-  # fish-audio/s3-pro has no endpoint and the speech list does not carry it,
-  # so no API gives its settings (as of 4 December 2026). A free run of that
-  # day took S2.1 Pro's request whole: a voice, instructions, speed 1.5, MP3
-  # and PCM (not WAV), a list of turns of two voices, a clip to clone and
-  # provider.options.fish-audio.language; params_from takes S2.1 Pro's
-  # settings. It costs nothing on any OpenRouter key, within OpenRouter's
-  # limits on free models: 20 requests a minute, and 50 a day on an account
-  # that bought less than $10 of credit, 1,000 after (OpenRouter's limits
-  # page, read 4 December 2026). S3 Pro is the one the row opens on and the
-  # first voice suggested (owner, 4 December 2026), though Fish gives its
-  # free tier no latency guarantee (docs.fish.audio s3-pro, read 4 December
-  # 2026). Once the day's free requests are spent, OpenRouter answers 429
-  # and the run ends as free_daily with S2.1 Pro offered in its place
-  # (params_from: the same voices and settings, paid). S2.1 Pro is among the
-  # older versions since S3 Pro is here (owner, 13 December 2026); as of that
-  # day OpenRouter still has no paid S3 Pro.
-  # Once OpenRouter serves a paid S3 Pro, the sync takes it as any model,
-  # with the free id as its free variant; params_from then warns until it
-  # is removed.
+  # S3 Pro came to OpenRouter on 2 December 2026 as the free id
+  # fish-audio/s3-pro:free alone (its page says released 30 November). As of
+  # 16 December 2026 OpenRouter also serves the paid fish-audio/s3-pro at
+  # $15 a million characters, the price of S2.1 Pro, with the same settings
+  # (/audio/speech/models and /models/fish-audio/s3-pro/endpoints, read that
+  # day), and the free id is its free route. A free run costs nothing on any
+  # OpenRouter key, within OpenRouter's limits on free models: 20 requests a
+  # minute, and 50 a day on an account that bought less than $10 of credit,
+  # 1,000 after (OpenRouter's limits page, read 4 December 2026). S3 Pro is
+  # the one the row opens on and the first voice suggested (owner, 4 December
+  # 2026), though Fish gives its free tier no latency guarantee
+  # (docs.fish.audio s3-pro, read 4 December 2026). S2.1 Pro is among the
+  # older versions since S3 Pro is here (owner, 13 December 2026).
   #
   # S2.1 Pro, S3 Pro and Drama 3 clone a voice from one clip sent with the
   # run (input_references, #114); S2 Pro and S1 do not through OpenRouter.
@@ -2081,7 +2079,10 @@ models:
   # to 15 MiB.
   fish-audio/s3-pro:
     family: {id: fish-s, gen: "3", tier: pro, label: S3 Pro}
-    params_from: fish-audio/s2.1-pro
+    # A run of S3 Pro takes its free route first, so once the day's free
+    # requests are spent S2.1 Pro, the same voices and settings at the same
+    # price, is the one offered.
+    paid_twin: fish-audio/s2.1-pro
     price: {units: {input_text: byte}}
     references: {audio: 1, audio_clip: {max_mb: 15}}
     # Fish's 68 in four tiers (docs.fish.audio s3-pro, read 4 December

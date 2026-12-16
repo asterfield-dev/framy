@@ -52,6 +52,50 @@
    "expiration_date": null
   },
   {
+   "id": "recraft/remove-background",
+   "canonical_slug": "recraft/remove-background-20261203",
+   "hugging_face_id": null,
+   "is_open_weight": false,
+   "name": "Recraft: Remove Background",
+   "created": 1796372280,
+   "description": "Recraft Remove Background is Recraft's image tool that removes the background from a photo or illustration and returns the subject on a transparent background. It takes one input image (PNG,...",
+   "context_length": 0,
+   "architecture": {
+    "modality": "image->image",
+    "input_modalities": [
+     "image"
+    ],
+    "output_modalities": [
+     "image"
+    ],
+    "tokenizer": "Other",
+    "instruct_type": null
+   },
+   "pricing": {
+    "prompt": "0",
+    "completion": "0",
+    "image_token": "0.00000239520958083832",
+    "image_output": "0.00000239520958083832"
+   },
+   "top_provider": {
+    "context_length": 0,
+    "max_completion_tokens": 0,
+    "is_moderated": false
+   },
+   "per_request_limits": null,
+   "supported_parameters": [],
+   "default_parameters": {},
+   "supported_voices": null,
+   "knowledge_cutoff": null,
+   "expiration_date": null,
+   "links": {
+    "details": "/api/v1/models/recraft/remove-background-20261203/endpoints"
+   },
+   "endpoints": [
+    "/api/v1/images"
+   ]
+  },
+  {
    "id": "recraft/recraft-v2",
    "architecture": {
     "input_modalities": [
@@ -1546,6 +1590,48 @@
     ]
    },
    "expiration_date": null
+  },
+  {
+   "id": "fish-audio/s3-pro",
+   "canonical_slug": "fish-audio/s3-pro-20261202",
+   "hugging_face_id": null,
+   "is_open_weight": false,
+   "name": "Fish Audio: S3 Pro",
+   "created": 1796082674,
+   "description": "S3 Pro is Fish Audio's flagship text-to-speech model for low-latency voice agents, with improved naturalness, accuracy and multilingual support over S2.1 Pro.",
+   "context_length": 0,
+   "architecture": {
+    "modality": "text->speech",
+    "input_modalities": [
+     "text"
+    ],
+    "output_modalities": [
+     "speech"
+    ],
+    "tokenizer": "Other",
+    "instruct_type": null
+   },
+   "pricing": {
+    "prompt": "0.000015",
+    "completion": "0"
+   },
+   "top_provider": {
+    "context_length": 0,
+    "max_completion_tokens": 0,
+    "is_moderated": false
+   },
+   "per_request_limits": null,
+   "supported_parameters": [],
+   "default_parameters": {},
+   "supported_voices": null,
+   "knowledge_cutoff": null,
+   "expiration_date": null,
+   "links": {
+    "details": "/api/v1/models/fish-audio/s3-pro-20261202/endpoints"
+   },
+   "endpoints": [
+    "/api/v1/audio/speech"
+   ]
   },
   {
    "id": "fish-audio/drama-3",

@@ -782,7 +782,8 @@ type Traits struct {
 	Speaking *Speaking `json:"speaking,omitempty"`
 	// PaidTwin is, for a model OpenRouter serves only free (Upstream.FreeOnly),
 	// the paid model whose voices and settings it takes (the overlay's
-	// params_from): the one to run once OpenRouter's daily limit on free
+	// params_from), and for a model with a free route the overlay's
+	// paid_twin: the one to run once OpenRouter's daily limit on free
 	// models is spent on the person's key (jobs.FreeDaily). Build fills it.
 	PaidTwin string `json:"paid_twin,omitempty"`
 }

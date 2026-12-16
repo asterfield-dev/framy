@@ -31,12 +31,43 @@ func hasModel(snap Snapshot, id string) bool {
 	return slices.ContainsFunc(snap.Models, func(m Model) bool { return m.ID == id })
 }
 
+// beforePaidS3Pro serves the speech list as it was until OpenRouter served a
+// paid S3 Pro (16 December 2026): Fish's S3 Pro was then on /models only as
+// its free id, and these tests read the free-only path on it.
+func beforePaidS3Pro(t *testing.T) map[string]http.HandlerFunc {
+	t.Helper()
+	return map[string]http.HandlerFunc{"/api/v1/audio/speech/models": edited(t, "speech.json", func(entries []map[string]any) []map[string]any {
+		return slices.DeleteFunc(entries, func(e map[string]any) bool { return e["id"] == "fish-audio/s3-pro" })
+	})}
+}
+
+func freeOnlyUpstream(t *testing.T) Upstream {
+	t.Helper()
+	up, err := source(fixtureServer(t, beforePaidS3Pro(t))).Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return up
+}
+
+// s3ProFiles is the overlay of those days, which gave S3 Pro S2.1 Pro's
+// settings.
+func s3ProFiles(t *testing.T) Files {
+	t.Helper()
+	f := embeddedFiles(t)
+	f.Overlay.Models = maps.Clone(f.Overlay.Models)
+	ov := f.Overlay.Models["fish-audio/s3-pro"]
+	ov.ParamsFrom = "fish-audio/s2.1-pro"
+	f.Overlay.Models["fish-audio/s3-pro"] = ov
+	return f
+}
+
 // Fish's S3 Pro is on /models only as its free id, which no listing names
 // (4 December 2026): the fetch reads it as a free-only offer of the id
 // without ":free", whose one route is the free id on Fish, at no price and
 // with no settings of its own.
 func TestFetchReadsAFreeOnlyModel(t *testing.T) {
-	up := fixtureUpstream(t)
+	up := freeOnlyUpstream(t)
 	if slices.ContainsFunc(up.Offers, func(of Offer) bool { return strings.HasPrefix(of.ProviderModelID, "fish-audio/s3-pro") }) {
 		t.Fatal("S3 Pro is an ordinary offer")
 	}
@@ -67,7 +98,7 @@ func TestFetchReadsAFreeOnlyModel(t *testing.T) {
 // on and the first voice suggested (owner, 4 December 2026), with S2.1 Pro
 // as its paid twin, for a day whose free requests are spent.
 func TestS3ProIsAFreeVoiceWithS21ProsSettings(t *testing.T) {
-	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
+	snap := Build(freeOnlyUpstream(t), s3ProFiles(t), fixtureDay)
 	s3, s21 := modelByID(t, snap, "fish-audio/s3-pro"), modelByID(t, snap, "fish-audio/s2.1-pro")
 	if s3.Hidden != "" || s3.Name != "S3 Pro" || s3.Maker != "Fish Audio" || len(s3.Offers) != 1 {
 		t.Fatalf("S3 Pro = %+v", s3)
@@ -111,10 +142,10 @@ func TestS3ProIsAFreeVoiceWithS21ProsSettings(t *testing.T) {
 // When OpenRouter drops the free id, the model leaves the snapshot, so the
 // store disables it, and the overlay's entry is in no source.
 func TestAFreeOnlyModelLeavesWithItsFreeID(t *testing.T) {
-	up := fixtureUpstream(t)
+	up := freeOnlyUpstream(t)
 	up.FreeOnly = slices.DeleteFunc(up.FreeOnly, func(of Offer) bool { return of.ID == "openrouter:fish-audio/s3-pro" })
 	delete(up.Listed, "fish-audio/s3-pro:free")
-	snap := Build(up, embeddedFiles(t), fixtureDay)
+	snap := Build(up, s3ProFiles(t), fixtureDay)
 	if hasModel(snap, "fish-audio/s3-pro") {
 		t.Fatal("S3 Pro stayed")
 	}
@@ -126,13 +157,13 @@ func TestAFreeOnlyModelLeavesWithItsFreeID(t *testing.T) {
 // An hour whose read of the free id's endpoints fails keeps S3 Pro as the
 // store has it, as a voice whose rates were not read is kept.
 func TestAFreeOnlyModelWhoseEndpointsFailIsKept(t *testing.T) {
-	up, err := source(fixtureServer(t, map[string]http.HandlerFunc{
-		"/api/v1/models/fish-audio/s3-pro:free/endpoints": func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) },
-	})).Fetch(context.Background())
+	override := beforePaidS3Pro(t)
+	override["/api/v1/models/fish-audio/s3-pro:free/endpoints"] = func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }
+	up, err := source(fixtureServer(t, override)).Fetch(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	snap := Build(up, embeddedFiles(t), fixtureDay)
+	snap := Build(up, s3ProFiles(t), fixtureDay)
 	if !slices.Contains(snap.Keep, "openrouter:fish-audio/s3-pro") || hasModel(snap, "fish-audio/s3-pro") {
 		t.Fatalf("keep = %v", snap.Keep)
 	}
@@ -141,27 +172,40 @@ func TestAFreeOnlyModelWhoseEndpointsFailIsKept(t *testing.T) {
 	}
 }
 
-// Once OpenRouter serves a paid S3 Pro, the sync takes it as any model, with
-// the free id as its free variant: its own settings, its rates in bytes as
-// the overlay says, and a warning that params_from can go.
+// Since OpenRouter serves a paid S3 Pro (16 December 2026), the sync takes
+// it as any model, with the free id as its free variant: its own settings,
+// its rates in bytes as the overlay says, and a warning while the overlay
+// still names params_from.
 func TestAPaidModelTakesOverFromTheFreeOnlyPath(t *testing.T) {
 	up := fixtureUpstream(t)
-	up.FreeOnly = slices.DeleteFunc(up.FreeOnly, func(of Offer) bool { return of.ID == "openrouter:fish-audio/s3-pro" })
-	paid := offerByID(t, up.Offers, "openrouter:fish-audio/s2.1-pro")
-	paid.ID, paid.ProviderModelID, paid.Name = "openrouter:fish-audio/s3-pro", "fish-audio/s3-pro", "Fish Audio: S3 Pro"
-	paid.Routes = slices.Clone(paid.Routes)
-	paid.Routes[0].Free = &FreeVariant{Model: "fish-audio/s3-pro:free"}
-	up.Offers = append(up.Offers, paid)
-	up.Listed["fish-audio/s3-pro"] = Speech
-
+	if slices.ContainsFunc(up.FreeOnly, func(of Offer) bool { return of.ID == "openrouter:fish-audio/s3-pro" }) {
+		t.Fatal("a paid S3 Pro is still free-only")
+	}
 	snap := Build(up, embeddedFiles(t), fixtureDay)
-	of := modelByID(t, snap, "fish-audio/s3-pro").Offers[0]
-	if p := pricesOf(of.Routes[0])[InputText]; p.Unit != UnitByte || of.Routes[0].Free == nil {
+	s3 := modelByID(t, snap, "fish-audio/s3-pro")
+	of := s3.Offers[0]
+	if p := pricesOf(of.Routes[0])[InputText]; p.Unit != UnitByte || of.Routes[0].Free == nil || of.Routes[0].Free.Model != "fish-audio/s3-pro:free" {
 		t.Errorf("paid S3 Pro's route: %+v", of.Routes[0])
 	}
-	want := []string{"model fish-audio/s3-pro: params_from is set, but OpenRouter lists the model's own settings; remove it"}
-	if !slices.Equal(snap.Warnings, want) || namesFish(snap.Untaken) {
+	if _, ok := of.Params["voice"]; !ok {
+		t.Errorf("paid S3 Pro has no voice: %v", of.Params)
+	}
+	if f := s3.Traits.Family; f == nil || !f.Default || f.OutdatedBy != "" {
+		t.Errorf("S3 Pro's family: %+v", f)
+	}
+	// A run takes the free route first, so the day's limit spent offers
+	// S2.1 Pro (paid_twin).
+	if s3.Traits.PaidTwin != "fish-audio/s2.1-pro" {
+		t.Errorf("S3 Pro's paid twin: %q", s3.Traits.PaidTwin)
+	}
+	if slices.ContainsFunc(snap.Warnings, func(w string) bool { return strings.Contains(w, "fish-audio/") }) || namesFish(snap.Untaken) {
 		t.Errorf("warnings %q, untaken %q", snap.Warnings, snap.Untaken)
+	}
+
+	snap = Build(up, s3ProFiles(t), fixtureDay)
+	want := "model fish-audio/s3-pro: params_from is set, but OpenRouter lists the model's own settings; remove it"
+	if !slices.Contains(snap.Warnings, want) {
+		t.Errorf("warnings %q", snap.Warnings)
 	}
 }
 
@@ -169,7 +213,7 @@ func TestAPaidModelTakesOverFromTheFreeOnlyPath(t *testing.T) {
 // named, unless the overlay hides it; one whose params_from OpenRouter does
 // not list is left out with a warning.
 func TestAFreeOnlyModelNeedsParamsFrom(t *testing.T) {
-	up := fixtureUpstream(t)
+	up := freeOnlyUpstream(t)
 	snap := Build(up, loadOverlay(t, "models: {}\n"), fixtureDay)
 	line := "openrouter: fish-audio/s3-pro:free, a speech model on /models, is taken for no model: OpenRouter lists it only as this free id; name the model whose settings it takes in the overlay (params_from), or hide it"
 	if hasModel(snap, "fish-audio/s3-pro") || !slices.Contains(snap.Untaken, line) {
@@ -222,7 +266,7 @@ func TestUndescribedNamesAModelWithoutAnEntry(t *testing.T) {
 func TestSyncOnceLogsWhatItDidNotTakeOrDescribe(t *testing.T) {
 	var logged strings.Builder
 	s := &Syncer{
-		Source: &fakeSource{up: fixtureUpstream(t)},
+		Source: &fakeSource{up: freeOnlyUpstream(t)},
 		Files:  loadOverlay(t, "models: {}\n"),
 		Store:  &fakeStore{},
 		Log:    slog.New(slog.NewTextHandler(&logged, nil)),
@@ -249,5 +293,19 @@ func TestParamsFromIsChecked(t *testing.T) {
 		if _, err := LoadFiles(fstest.MapFS{"overlay.yaml": {Data: []byte(bad)}}); err == nil {
 			t.Errorf("%q loaded", bad)
 		}
+	}
+}
+
+func TestPaidTwinIsChecked(t *testing.T) {
+	for _, bad := range []string{
+		"models:\n  a/x: {paid_twin: a/x}\n",
+		"models:\n  a/x: {paid_twin: a/y}\n",
+	} {
+		if _, err := LoadFiles(fstest.MapFS{"overlay.yaml": {Data: []byte(bad)}}); err == nil {
+			t.Errorf("%q loaded", bad)
+		}
+	}
+	if _, err := LoadFiles(fstest.MapFS{"overlay.yaml": {Data: []byte("models:\n  a/x: {paid_twin: a/y}\n  a/y: {}\n")}}); err != nil {
+		t.Error(err)
 	}
 }

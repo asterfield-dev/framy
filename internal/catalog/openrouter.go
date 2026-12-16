@@ -442,6 +442,14 @@ func (s *OpenRouterSource) Fetch(ctx context.Context) (Upstream, error) {
 		}
 		return false
 	})
+	// A ":free" id is a free route of the model without the suffix, never a
+	// model of its own: freeVariants and freeOnly read it from /models. The
+	// speech list has also carried Fish's s3-pro:free and HeyGen's
+	// heygen-voice-1-turbo:free since 15 December 2026, which made each a
+	// second model with no price.
+	images = slices.DeleteFunc(images, func(m orImageModel) bool { return strings.HasSuffix(m.ID, freeSuffix) })
+	videos = slices.DeleteFunc(videos, func(m orVideoModel) bool { return strings.HasSuffix(m.ID, freeSuffix) })
+	voices = slices.DeleteFunc(voices, func(m orSpeechModel) bool { return strings.HasSuffix(m.ID, freeSuffix) })
 
 	routes, failed := s.endpoints(ctx, images)
 	if len(failed)*2 > len(images) {
@@ -866,9 +874,10 @@ func (f freeAt) apply(routes []Route) []Route {
 }
 
 // freeVariants finds the image and voice models OpenRouter also lists at no
-// price, as "<id>:free" on /models, and which upstreams serve them. Neither
-// the Images API nor the speech API lists a free variant, so
-// /models/<id>:free/endpoints names the upstream. One whose price is not
+// price, as "<id>:free" on /models, and which upstreams serve them. The
+// Images API lists no free variant, and the speech list some since 15
+// December 2026, which Fetch leaves out, so /models/<id>:free/endpoints
+// names the upstream. One whose price is not
 // zero, that has left by now, or whose endpoints cannot be read is left
 // out: a run then goes to the paid route, at the price the estimate showed.
 // A free id of no listed model, as Fish's s3-pro:free, is read by freeOnly.

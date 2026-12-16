@@ -1,0 +1,9 @@
+# models: stepfun/stepaudio-3-tts
+# source: https://platform.stepfun.ai/docs/en/guides/developer/tts (16 December 2026): the voices of stepaudio-2.5-tts, the same seven ids OpenRouter lists for StepAudio 3 TTS that day; the name and the recommended uses are StepFun's, and the gender and age are what the name says. Video dubbing has no word in framy.
+vibrant-youth	Vibrant Youth			young	energetic	narration	
+lively-girl	Lively Girl		female	young	energetic	narration	
+soft-spoken-gentleman	Soft-spoken Gentleman		male		soft	conversation,narration	
+magnetic-voiced-male	Magnetic-voiced Male		male			narration	
+zixinnansheng	Confident Male		male		confident	narration,conversation,teaching,ads	
+elegantgentle-female	Elegant Gentle		female		soft	support,narration,teaching,conversation	
+livelybreezy-female	Lively Breezy		female		energetic	conversation,support,teaching,ads	

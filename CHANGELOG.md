@@ -29,8 +29,27 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - **StepAudio 3 TTS** of StepFun, on OpenRouter since 15 December 2026: seven
   voices, English, Chinese and Japanese, a text of up to 1,000 characters,
   $14 a million characters. A Chinese character is counted as three and a
-  Japanese one as two and a half, as StepFun bills them.
+  Japanese one as two and a half, as StepFun bills them. Its voices have
+  StepFun's names, their uses, and six of them StepFun's recordings.
 - **Marks of StepFun and Descript.**
+
+### Changed
+
+- **Kling 4.0 and 4.0 Flash are older versions of Kling 4.5.** 4K, HDR,
+  references and edits of a clip are still there, under the older versions.
+- **Fish S3 Pro is paid on OpenRouter too** since 16 December 2026, at
+  $15 a million characters, with its free route kept: a voice from words is
+  still free, and a voice cloned from a clip is priced. When the day's free
+  requests are spent, S2.1 Pro is offered as before.
+
+### Fixed
+
+- **No second Fish S3 Pro, HeyGen Voice Turbo or Recraft Remove
+  Background.** Since 15 December 2026 OpenRouter's list of voices also
+  names free ids, and OpenRouter lists Recraft's background removal: each
+  showed as a model of its own, the free ones with no price. A free id is
+  again the free route of its model, and OpenRouter's background removal is
+  a second way to Recraft Remove Background.
 
 ## v0.1.0-alpha.32 - 2026-12-15
 

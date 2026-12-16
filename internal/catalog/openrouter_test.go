@@ -112,8 +112,8 @@ func TestFetchReadsEveryCatalog(t *testing.T) {
 	for _, of := range up.Offers {
 		kinds[of.Kind]++
 	}
-	if kinds[Image] != 69 || kinds[Video] != 31 || kinds[Speech] != 47 {
-		t.Fatalf("offers by kind = %v, want 69 images, 31 videos and 47 voices", kinds)
+	if kinds[Image] != 70 || kinds[Video] != 31 || kinds[Speech] != 48 {
+		t.Fatalf("offers by kind = %v, want 70 images, 31 videos and 48 voices", kinds)
 	}
 
 	// Two upstreams since November 2026, and only AI Studio takes
@@ -273,8 +273,8 @@ func TestFetchKeepsAModelWhoseEntryDoesNotDecode(t *testing.T) {
 					t.Fatal("an offer that did not decode was passed on")
 				}
 			}
-			if len(up.Offers) != 146 {
-				t.Errorf("%d offers, want the other 146", len(up.Offers))
+			if len(up.Offers) != 148 {
+				t.Errorf("%d offers, want the other 148", len(up.Offers))
 			}
 		})
 	}
@@ -449,7 +449,8 @@ func withFreeVariant(t *testing.T) map[string]http.HandlerFunc {
 // An image model OpenRouter also lists as "<id>:free" at no price gets the
 // variant on the route of the upstream that serves it, until the day
 // OpenRouter gives. Nothing else gets one but HeyGen Voice 1 Turbo, whose
-// free id OpenRouter lists on 2 December (TestFetchReadsTheVoices).
+// free id OpenRouter lists on 2 December (TestFetchReadsTheVoices), and
+// Fish's S3 Pro, paid since 16 December.
 func TestFetchFindsTheFreeVariant(t *testing.T) {
 	src := source(fixtureServer(t, withFreeVariant(t)))
 	src.Now = func() time.Time { return time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC) }
@@ -467,7 +468,7 @@ func TestFetchFindsTheFreeVariant(t *testing.T) {
 	}
 	for _, o := range up.Offers {
 		for _, r := range o.Routes {
-			if r.Free != nil && o.ID != of.ID && o.ID != "openrouter:heygen/heygen-voice-1-turbo" {
+			if r.Free != nil && o.ID != of.ID && o.ID != "openrouter:heygen/heygen-voice-1-turbo" && o.ID != "openrouter:fish-audio/s3-pro" {
 				t.Errorf("%s has a free variant: %+v", o.ID, r.Free)
 			}
 		}
@@ -481,6 +482,38 @@ func TestFetchFindsTheFreeVariant(t *testing.T) {
 	}
 	if r := offerByID(t, up.Offers, of.ID).Routes[0]; r.Free != nil {
 		t.Errorf("an expired free variant is kept: %+v", r.Free)
+	}
+}
+
+// Since 15 December 2026 the speech list carries a free id beside its paid
+// one, as heygen-voice-1-turbo:free: it stays a free route of the paid
+// model and is no model of its own.
+func TestAFreeIdInTheSpeechListIsNoModel(t *testing.T) {
+	src := source(fixtureServer(t, map[string]http.HandlerFunc{
+		"/api/v1/audio/speech/models": edited(t, "speech.json", func(entries []map[string]any) []map[string]any {
+			for _, e := range entries {
+				if e["id"] == "heygen/heygen-voice-1-turbo" {
+					free := maps.Clone(e)
+					free["id"] = "heygen/heygen-voice-1-turbo:free"
+					return append(entries, free)
+				}
+			}
+			t.Fatal("no HeyGen Voice 1 Turbo in speech.json")
+			return nil
+		}),
+	}))
+	up, err := src.Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, of := range up.Offers {
+		if strings.HasSuffix(of.ProviderModelID, freeSuffix) {
+			t.Errorf("%s is an offer of its own", of.ID)
+		}
+	}
+	of := offerByID(t, up.Offers, "openrouter:heygen/heygen-voice-1-turbo")
+	if !slices.ContainsFunc(of.Routes, func(r Route) bool { return r.Free != nil }) {
+		t.Errorf("the paid model lost its free route: %+v", of.Routes)
 	}
 }
 

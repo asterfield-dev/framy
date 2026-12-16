@@ -99,6 +99,10 @@ func BuildAfter(prior []Model, up Upstream, files Files, now time.Time) Snapshot
 		m.Hidden = hiddenBy(id, o)
 		if slices.ContainsFunc(freeOnly, func(f Offer) bool { return o.modelOf(f) == id }) {
 			m.Traits.PaidTwin = o.Models[id].ParamsFrom
+		} else if twin := o.Models[id].PaidTwin; twin != "" && slices.ContainsFunc(m.Offers, func(of Offer) bool {
+			return slices.ContainsFunc(of.Routes, func(r Route) bool { return r.Free != nil })
+		}) {
+			m.Traits.PaidTwin = twin
 		}
 		// The maker's own shutdown day hides a model as OpenRouter's does an
 		// offer: nobody should start relying on it.

@@ -2632,6 +2632,124 @@
    ]
   },
   {
+   "id": "fish-audio/s3-pro",
+   "name": "Fish Audio: S3 Pro",
+   "description": "S3 Pro is Fish Audio's flagship text-to-speech model for low-latency voice agents, with improved naturalness, accuracy and multilingual support over S2.1 Pro.",
+   "created": 1796082674,
+   "input_modalities": [
+    {
+     "type": "text",
+     "turns": "optional"
+    },
+    {
+     "type": "audio",
+     "supported_inputs": {
+      "references": {
+       "type": "integer",
+       "min": 1,
+       "max": 1
+      }
+     }
+    }
+   ],
+   "output_modalities": [
+    {
+     "type": "speech",
+     "supported_parameters": {
+      "voice": {
+       "type": "unknown"
+      },
+      "response_format": {
+       "type": "enum",
+       "values": [
+        "mp3",
+        "pcm"
+       ]
+      },
+      "speed": {
+       "type": "range",
+       "min": 0.5,
+       "max": 2
+      },
+      "instructions": {
+       "type": "unknown"
+      },
+      "timestamp_granularities": {
+       "type": "enum",
+       "values": [
+        "word"
+       ]
+      },
+      "stream_format": {
+       "type": "enum",
+       "values": [
+        "audio"
+       ]
+      }
+     }
+    }
+   ],
+   "endpoints": [
+    {
+     "provider_name": "Fish Audio",
+     "provider_slug": "fish-audio",
+     "input_modalities": [
+      {
+       "type": "text",
+       "turns": "optional"
+      },
+      {
+       "type": "audio",
+       "supported_inputs": {
+        "references": {
+         "type": "integer",
+         "min": 1,
+         "max": 1
+        }
+       }
+      }
+     ],
+     "output_modalities": [
+      {
+       "type": "speech",
+       "supported_parameters": {
+        "voice": {
+         "type": "unknown"
+        },
+        "response_format": {
+         "type": "enum",
+         "values": [
+          "mp3",
+          "pcm"
+         ]
+        },
+        "speed": {
+         "type": "range",
+         "min": 0.5,
+         "max": 2
+        },
+        "instructions": {
+         "type": "unknown"
+        },
+        "timestamp_granularities": {
+         "type": "enum",
+         "values": [
+          "word"
+         ]
+        },
+        "stream_format": {
+         "type": "enum",
+         "values": [
+          "audio"
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "fish-audio/drama-3",
    "name": "Fish Audio: Drama 3",
    "description": "Drama 3 is a text-to-speech model from Fish Audio built for directed voice performances. You write the direction in plain language in square brackets before a line, such as `[nervous,...",
