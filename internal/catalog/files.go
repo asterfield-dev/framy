@@ -169,6 +169,12 @@ type ModelOverlay struct {
 	// for it. Without it the sync takes no free-only model. It does nothing
 	// once OpenRouter lists the model itself, and Build warns so.
 	ParamsFrom string `yaml:"params_from"`
+	// PaidTwin names the paid model of the same voices and settings to
+	// offer once OpenRouter's daily limit on free models is spent on the
+	// person's key, for a model whose free route a run takes first: a run
+	// of the model would go to its free route again. A free-only model's
+	// twin is its params_from.
+	PaidTwin string `yaml:"paid_twin"`
 }
 
 // descriptorFile is catalog/<provider>.yaml.
@@ -555,6 +561,11 @@ func (f Files) validate() error {
 				return fmt.Errorf("overlay: model %s: params_from %s, which takes its own from another", id, from)
 			}
 		}
+		if twin := m.PaidTwin; twin != "" {
+			if _, ok := o.Models[twin]; twin == id || !ok {
+				return fmt.Errorf("overlay: model %s: paid_twin %s is not another model of the overlay", id, twin)
+			}
+		}
 		seen := map[string]bool{}
 		for _, tag := range m.Upstreams {
 			if strings.TrimSpace(tag) == "" || seen[tag] {
@@ -861,7 +872,7 @@ func positive(secs []float64) bool {
 
 // speechUnits are the units a voice model's billables may be per.
 var speechUnits = map[string][]string{
-	InputText:   {UnitCharacter, UnitCharacterCJK2, UnitByte, UnitToken},
+	InputText:   {UnitCharacter, UnitCharacterCJK2, UnitCharacterCJK3, UnitByte, UnitToken},
 	OutputAudio: {UnitSecond, UnitToken},
 }
 

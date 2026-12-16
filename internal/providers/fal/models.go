@@ -331,6 +331,24 @@ var specs = map[string]offerSpec{
 		PromptField: "-",
 		VideoField:  "video_url",
 	},
+	// The layout is the clip, the look one picture; the prompt says what
+	// the render shows.
+	"lightricks/ltx-2.5/layout-to-render": {
+		Modes:         map[mode]modeSpec{V2V: {Endpoint: "lightricks/ltx-2.5/layout-to-render", UnitPrice: 0.15}},
+		VideoField:    "video_url",
+		RefImageField: "reference_image_url",
+		Adjust:        needs("reference_image_url", "a picture of the look"),
+	},
+	// bounce: the result is as long as the sound, a shorter clip played
+	// forward and back with no jump, which is what the estimate prices.
+	"descript/lipsync/v2.5": {
+		Modes:         map[mode]modeSpec{V2V: {Endpoint: "descript/lipsync/v2.5", UnitPrice: 0.08}},
+		PromptField:   "-",
+		VideoField:    "video_url",
+		RefAudioField: "audio_url",
+		Fixed:         map[string]any{"sync_mode": "bounce"},
+		Adjust:        needs("audio_url", "a sound for the lips to follow"),
+	},
 	"fal-ai/recast-pro": {
 		Modes:          map[mode]modeSpec{V2V: {Endpoint: "fal-ai/recast-pro", UnitPrice: 0.12}},
 		PromptOptional: true,
@@ -368,6 +386,20 @@ var specs = map[string]offerSpec{
 			"generate_audio": "generate_audio_switch", "multi_clip": "generate_multi_clip_switch",
 			"art_style": "style",
 		},
+	},
+	"pixverse/v7": {
+		Modes: map[mode]modeSpec{
+			T2V:   {Endpoint: "pixverse/v7/text-to-video", UnitPrice: 0.07104, AutoAspect: "-"},
+			I2V:   {Endpoint: "pixverse/v7/image-to-video", UnitPrice: 0.07104, Omit: []string{"aspect_ratio"}},
+			Ref2V: {Endpoint: "pixverse/v7/reference-to-video", UnitPrice: 0.07104},
+		},
+		StartFrameField: "image_url",
+		RefImageField:   "-",
+		RefVideoField:   "-",
+		RefAudioField:   "-",
+		ResLower:        true,
+		Rename:          map[string]string{"generate_audio": "generate_audio_switch"},
+		Adjust:          pixverseReferences,
 	},
 	"fal-ai/vidu/q4": {
 		Modes: map[mode]modeSpec{
@@ -1137,6 +1169,48 @@ func fluxKeyframes(r *request) error {
 	}
 	r.body["keyframes"] = frames
 	return nil
+}
+
+// pixverseReferences writes the references of a PixVerse V7 run as its
+// lists of named objects: Image1, Video1 and Audio1 onward, in the order
+// they were attached, the names a prompt calls them by (@Image1), as Seed
+// Audio's text names its clips. The model needs at least one picture or
+// clip among them (References.AudioNeedsVisual).
+func pixverseReferences(r *request) error {
+	if r.mode != Ref2V {
+		return nil
+	}
+	if len(r.refImages)+len(r.refVideos) == 0 {
+		return refused("%s needs a picture or a clip among the references, not sounds alone", r.of.ID)
+	}
+	for _, l := range []struct {
+		field, name, key string
+		links            []string
+	}{
+		{"image_references", "Image", "image_url", r.refImages},
+		{"video_references", "Video", "video_url", r.refVideos},
+		{"audio_references", "Audio", "audio_url", r.refAudios},
+	} {
+		if len(l.links) == 0 {
+			continue
+		}
+		refs := make([]map[string]any, len(l.links))
+		for i, link := range l.links {
+			refs[i] = map[string]any{l.key: link, "ref_name": l.name + strconv.Itoa(i+1)}
+		}
+		r.body[l.field] = refs
+	}
+	return nil
+}
+
+// needs refuses a run without the file a field has to carry.
+func needs(field, what string) func(r *request) error {
+	return func(r *request) error {
+		if r.body[field] == nil {
+			return refused("%s needs %s", r.of.ID, what)
+		}
+		return nil
+	}
 }
 
 // grokReferences: Grok Imagine Video makes a video from references at

@@ -84,8 +84,16 @@ families:
   # makes no 4K, so 4.0 is not outdated by it and the row opens on 4.0.
   # 4.5 is the main one, under its number alone: Kling still calls it a
   # preview, which a person need not read (owner, 14 December 2026).
-  kling: {name: Kling, default: kling/kling-4.5}
+  # 4.0 and 4.0 Flash are older versions of 4.5 (owner, 16 December 2026):
+  # what only 4.0 makes (4K, HDR, references, edits of a clip) stays
+  # reachable under the older versions.
+  kling: {name: Kling, default: kling/kling-4.5, newest_only: true}
   ltx: {name: LTX}
+  # PixVerse V7 (14 December 2026) takes V6 Max's place (owner, 16 December
+  # 2026): it costs less at every size, makes up to 60 s and 2K and takes
+  # references (fal.ai's pages, read that day). V6 Max, with its styles and
+  # cuts, stays among the older versions.
+  pixverse: {name: PixVerse, default: pixverse/pixverse-v7, newest_only: true}
   # FLUX 3.1 Video takes the place of both FLUX 3 models: it is cheaper at
   # every resolution, has a fast mode of its own, and takes clips and sounds
   # as references (owner, 10 December 2026).
@@ -1318,11 +1326,14 @@ models:
       tokens:
         output_image: {"*": 30720}
 
+  # OpenRouter has listed Recraft's background removal as
+  # recraft/remove-background since 15 December 2026 (framy's sync of that
+  # day); it is a second way to the same tool, not a model of its own.
   recraft/recraft-remove-background:
     name: Recraft Remove Background
     maker: Recraft
     tool: background
-    offers: [fal:recraft/remove-background]
+    offers: [fal:recraft/remove-background, openrouter:recraft/remove-background]
 
   topaz/upscale-image:
     name: Topaz Upscale Image
@@ -1421,7 +1432,7 @@ models:
   kling/kling-4.0:
     name: Kling 4.0
     maker: Kling
-    family: {id: kling, gen: "4.0", tier: std, label: "4.0", keep: "4K, HDR, references and edits of a clip, which 4.5 does not make (14 December 2026)"}
+    family: {id: kling, gen: "4.0", tier: std, label: "4.0"}
     offers: [fal:kling/v4]
     references:
       image: 10
@@ -1523,6 +1534,37 @@ models:
     price:
       from: fal.ai charges more for a clip above 720p, up to $1.60 a second at 4K
 
+  # A 3D layout of the person's rendered in the look of a picture of theirs:
+  # a tool of LTX 2.5, as its compositing is. 385 frames at most at 20 to
+  # 60 fps: 12 s keeps a clip of 30 fps inside it (fal.ai's schema, read 16
+  # December 2026).
+  lightricks/ltx-2.5-layout-to-render:
+    name: LTX 2.5 Layout to Render
+    family: {id: ltx, gen: "2.5", tier: std, label: 2.5 Layout to Render, tool: render}
+    maker: Lightricks
+    offers: [fal:lightricks/ltx-2.5/layout-to-render]
+    source_video: {required: true, max_seconds: 12, max_mib: 95, keeps_length: true}
+    references:
+      image: 1
+      image_required: true
+    price:
+      from: fal.ai charges more for a clip above 720p, up to $0.30 a second at 1920 px
+
+  # The lips of a clip of the person's made to say a sound of theirs: no
+  # model's edit, so it stands with the tools of no model. Its length is the
+  # sound's (sync_mode bounce), which prices it.
+  descript/lipsync-2.5:
+    name: Descript Lip Sync v2.5
+    maker: Descript
+    tool: lip_sync
+    offers: [fal:descript/lipsync/v2.5]
+    source_video: {required: true, max_seconds: 300, max_mib: 200}
+    references:
+      audio: 1
+      audio_required: true
+      audio_source: true
+      audio_clip: {min_seconds: 1, max_seconds: 300, max_mb: 50}
+
   # It puts people in a clip and is no model's edit: it stands with the tools
   # of no model, as Aleph does.
   fal/recast-pro:
@@ -1566,9 +1608,23 @@ models:
     references:
       image: 10
 
+  pixverse/pixverse-v7:
+    name: PixVerse V7
+    maker: PixVerse
+    family: {id: pixverse, gen: "7", tier: std, label: V7}
+    offers: [fal:pixverse/v7]
+    references:
+      image: 30
+      video: 5
+      audio: 5
+      video_clip: {min_seconds: 3, max_seconds: 30, total_seconds: 30, max_mb: 50}
+      audio_clip: {min_seconds: 3, max_seconds: 30, total_seconds: 30, max_mb: 15}
+      audio_needs_visual: true
+
   pixverse/pixverse-v6-max:
     name: PixVerse V6 Max
     maker: PixVerse
+    family: {id: pixverse, gen: "6", tier: max, label: V6 Max}
     offers: [fal:pixverse/v6/max]
 
   vidu/vidu-q4:
@@ -2003,27 +2059,19 @@ models:
   # requests as S3 Pro (Fish's changelog of 2 December 2026; it said S2.1
   # Pro before).
   #
-  # S3 Pro is on OpenRouter only as the free id fish-audio/s3-pro:free since
-  # 2 December 2026 (its page says released 30 November); the paid
-  # fish-audio/s3-pro has no endpoint and the speech list does not carry it,
-  # so no API gives its settings (as of 4 December 2026). A free run of that
-  # day took S2.1 Pro's request whole: a voice, instructions, speed 1.5, MP3
-  # and PCM (not WAV), a list of turns of two voices, a clip to clone and
-  # provider.options.fish-audio.language; params_from takes S2.1 Pro's
-  # settings. It costs nothing on any OpenRouter key, within OpenRouter's
-  # limits on free models: 20 requests a minute, and 50 a day on an account
-  # that bought less than $10 of credit, 1,000 after (OpenRouter's limits
-  # page, read 4 December 2026). S3 Pro is the one the row opens on and the
-  # first voice suggested (owner, 4 December 2026), though Fish gives its
-  # free tier no latency guarantee (docs.fish.audio s3-pro, read 4 December
-  # 2026). Once the day's free requests are spent, OpenRouter answers 429
-  # and the run ends as free_daily with S2.1 Pro offered in its place
-  # (params_from: the same voices and settings, paid). S2.1 Pro is among the
-  # older versions since S3 Pro is here (owner, 13 December 2026); as of that
-  # day OpenRouter still has no paid S3 Pro.
-  # Once OpenRouter serves a paid S3 Pro, the sync takes it as any model,
-  # with the free id as its free variant; params_from then warns until it
-  # is removed.
+  # S3 Pro came to OpenRouter on 2 December 2026 as the free id
+  # fish-audio/s3-pro:free alone (its page says released 30 November). As of
+  # 16 December 2026 OpenRouter also serves the paid fish-audio/s3-pro at
+  # $15 a million characters, the price of S2.1 Pro, with the same settings
+  # (/audio/speech/models and /models/fish-audio/s3-pro/endpoints, read that
+  # day), and the free id is its free route. A free run costs nothing on any
+  # OpenRouter key, within OpenRouter's limits on free models: 20 requests a
+  # minute, and 50 a day on an account that bought less than $10 of credit,
+  # 1,000 after (OpenRouter's limits page, read 4 December 2026). S3 Pro is
+  # the one the row opens on and the first voice suggested (owner, 4 December
+  # 2026), though Fish gives its free tier no latency guarantee
+  # (docs.fish.audio s3-pro, read 4 December 2026). S2.1 Pro is among the
+  # older versions since S3 Pro is here (owner, 13 December 2026).
   #
   # S2.1 Pro, S3 Pro and Drama 3 clone a voice from one clip sent with the
   # run (input_references, #114); S2 Pro and S1 do not through OpenRouter.
@@ -2031,7 +2079,10 @@ models:
   # to 15 MiB.
   fish-audio/s3-pro:
     family: {id: fish-s, gen: "3", tier: pro, label: S3 Pro}
-    params_from: fish-audio/s2.1-pro
+    # A run of S3 Pro takes its free route first, so once the day's free
+    # requests are spent S2.1 Pro, the same voices and settings at the same
+    # price, is the one offered.
+    paid_twin: fish-audio/s2.1-pro
     price: {units: {input_text: byte}}
     references: {audio: 1, audio_clip: {max_mb: 15}}
     # Fish's 68 in four tiers (docs.fish.audio s3-pro, read 4 December
@@ -2350,6 +2401,19 @@ models:
   assemblyai/assemblyai-tts-1:
     family: {id: assemblyai-tts, gen: "1", tier: std, label: "1"}
     speaking: {languages: [de, en, es, fr, it, pt], language_from: setting, max_chars: 5000}
+  # StepFun's StepAudio 3 TTS, on OpenRouter since 15 December 2026 at
+  # StepFun's own $14 a million characters. StepFun counts a Chinese
+  # character as three and a Japanese one as two and a half (its pricing
+  # details, read 16 December 2026): character_cjk3. A text of up to 1,000
+  # characters. OpenRouter passes no language: it is heard in the words,
+  # English, Chinese and Japanese, the ones StepFun's TTS guide names (its
+  # API takes Korean, French and Spanish too, as a preview it does not
+  # promise). StepFun's own API, read that day.
+  stepfun/stepaudio-3-tts:
+    name: StepAudio 3 TTS
+    maker: StepFun
+    price: {units: {input_text: character_cjk3}}
+    speaking: {languages: [en, ja, zh], language_from: text, max_chars: 1000}
   # Open models with no mark of their own, so Hugging Face's, as Kokoro's.
   # English only (OpenRouter's speech guide, 4 December 2026). Hidden until
   # 4 December 2026; framy now offers every model OpenRouter carries

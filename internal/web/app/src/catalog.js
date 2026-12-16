@@ -100,9 +100,9 @@ export const vname = (m) => { if (m.words) return vname(m.words); const f = C.fa
 export const famText = (f) => (f.name + " " + f.maker + " " + f.vars.map((v) => v.m.name + " " + v.label + (v.tool || v.m.tool ? " " + toolName({ ...v, tool: v.tool || v.m.tool }) : "")).join(" ")).toLowerCase();
 
 /* Marks: a model's own where it has one, else its maker's, else a monogram. */
-const MAKER_LOGO = { "Alibaba": "alibaba", "AssemblyAI": "assemblyai", "Baidu": "baidu", "Creatify": "creatify", "Kandinsky": "kandinsky", "Black Forest Labs": "bfl", "ByteDance": "bytedance", "Canopy Labs": "canopylabs", "Deepgram": "deepgram", "ElevenLabs": "elevenlabs", "Fish Audio": "fishaudio",
+const MAKER_LOGO = { "Alibaba": "alibaba", "AssemblyAI": "assemblyai", "Baidu": "baidu", "Creatify": "creatify", "Kandinsky": "kandinsky", "Black Forest Labs": "bfl", "ByteDance": "bytedance", "Canopy Labs": "canopylabs", "Deepgram": "deepgram", "Descript": "descript", "ElevenLabs": "elevenlabs", "Fish Audio": "fishaudio",
   "Bria": "bria", "Google": "google", "HeyGen": "heygen", "Ideogram": "ideogram", "Kling": "kling", "Krea": "krea", "Lightricks": "lightricks", "Meta": "meta", "Microsoft AI": "microsoft", "MiniMax": "minimax", "Mistral": "mistral", "OpenAI": "openai", "PixVerse": "pixverse",
-  "Qwen": "qwen", "Recraft": "recraft", "Runway": "runway", "Sand AI": "sandai", "Sesame": "sesame", "Sourceful": "sourceful", "Speechify": "speechify", "TBC": "tbc", "Tencent": "tencent", "Topaz": "topaz", "Topaz Labs": "topaz", "VEED": "veed", "Vidu": "vidu", "SpaceXSI": "xai" };
+  "Qwen": "qwen", "Recraft": "recraft", "Runway": "runway", "Sand AI": "sandai", "Sesame": "sesame", "Sourceful": "sourceful", "Speechify": "speechify", "StepFun": "stepfun", "TBC": "tbc", "Tencent": "tencent", "Topaz": "topaz", "Topaz Labs": "topaz", "VEED": "veed", "Vidu": "vidu", "SpaceXSI": "xai" };
 const FAMILY_LOGO = { "nano-banana": "nanobanana", "flux": "flux", "grok-image": "grok", "grok-video": "grok", "hailuo": "hailuo", "happyhorse": "happyhorse", "qwen-image": "qwen", "gemini-omni": "gemini", "seedream": "doubao", "seedance": "jimeng" };
 const PROVIDER_LOGO = { openrouter: "openrouter", openai: "openai", gemini: "aistudio", xai: "xai", alibaba: "alibaba", elevenlabs: "elevenlabs", fal: "fal" };
 export function famLogo(f) {
@@ -145,7 +145,7 @@ export const textless = (m, pay) => {
 };
 // A tool that works on the files alone and takes words only as a hint: what to keep of the background, which
 // parts go to layers, who in a clip becomes whom. What its prompt asks for.
-const HINTED = { background: "prompt.background", layerize: "prompt.layerize", cutout: "prompt.cutout", maps: "prompt.maps", recast: "prompt.recast" };
+const HINTED = { background: "prompt.background", layerize: "prompt.layerize", cutout: "prompt.cutout", maps: "prompt.maps", recast: "prompt.recast", render: "prompt.render" };
 export const hinted = (m, pay) => (m && needsImage(m) && !textless(m, pay) && HINTED[m.tool || C.varOf[m.id]?.tool]) || "";
 // A voice tool that is given a sound, or a clip, to work on: no voice to read the words with.
 export const takesSource = (m, pay) => m?.kind === "speech" && ["audio", "videos"].some((k) => offerOf(m, pay)?.inputs?.[k]);

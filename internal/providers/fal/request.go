@@ -187,8 +187,12 @@ type request struct {
 	endpoint string
 	settings map[string]any
 	body     map[string]any
-	// refImages are the links of the reference pictures, in order.
+	// refImages are the links of the reference pictures, in order, and
+	// refVideos and refAudios those of the clips and sounds, for a field
+	// of "-".
 	refImages []string
+	refVideos []string
+	refAudios []string
 }
 
 // setting is a run's setting as text, "" when unset.
@@ -262,7 +266,7 @@ func requestFor(j jobs.Job) (call, error) {
 	}
 	endpoint := ms.Endpoint
 	if spec.Adjust != nil {
-		r := &request{of: of, mode: m, endpoint: endpoint, settings: j.Settings, body: b.body, refImages: b.refImages}
+		r := &request{of: of, mode: m, endpoint: endpoint, settings: j.Settings, body: b.body, refImages: b.refImages, refVideos: b.refVideos, refAudios: b.refAudios}
 		if r.settings == nil {
 			r.settings = map[string]any{}
 		}
@@ -291,6 +295,8 @@ type builder struct {
 	ms        modeSpec
 	body      map[string]any
 	refImages []string
+	refVideos []string
+	refAudios []string
 }
 
 // files puts the run's files in their fields and says which mode the run
@@ -425,8 +431,8 @@ func (b *builder) files(kind catalog.Kind, frames []string, inputs []jobs.Input,
 }
 
 // put sends files in a field: one link, or a list where the field takes
-// one. Files the model has no field for are refused. Pictures for a field
-// of "-" are kept for Adjust.
+// one. Files the model has no field for are refused. Files for a field of
+// "-" are kept for Adjust, by what they are.
 func (b *builder) put(field, what string, files []jobs.Input) error {
 	if len(files) == 0 {
 		return nil
@@ -436,7 +442,14 @@ func (b *builder) put(field, what string, files []jobs.Input) error {
 		return refused("%s takes no %s", b.of.ID, what)
 	case field == "-":
 		for _, f := range files {
-			b.refImages = append(b.refImages, f.URL)
+			switch media(f.ContentType) {
+			case "video":
+				b.refVideos = append(b.refVideos, f.URL)
+			case "audio":
+				b.refAudios = append(b.refAudios, f.URL)
+			default:
+				b.refImages = append(b.refImages, f.URL)
+			}
 		}
 		return nil
 	case !strings.HasSuffix(field, "_urls"):

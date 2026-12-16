@@ -4063,6 +4063,32 @@
   "unit": "units",
   "unit_price": 0.0675
  },
+ "descript/lipsync/v2.5": {
+  "fields": {
+   "sync_mode": {
+    "enum": [
+     "cut_off",
+     "loop",
+     "bounce",
+     "silence",
+     "remap"
+    ],
+    "type": "string"
+   },
+   "video_url": {
+    "type": "string"
+   },
+   "audio_url": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "video_url",
+   "audio_url"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.08
+ },
  "elevenlabs/tts/eleven-v4": {
   "fields": {
    "apply_text_normalization": {
@@ -7705,6 +7731,32 @@
   "unit": "units",
   "unit_price": 0.01
  },
+ "lightricks/ltx-2.5/layout-to-render": {
+  "fields": {
+   "video_url": {
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "reference_image_url": {
+    "type": "string"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "keyframes": {
+    "type": "array"
+   }
+  },
+  "required": [
+   "video_url",
+   "reference_image_url",
+   "prompt"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.15
+ },
  "lightricks/ltx-2.5/reframe": {
   "fields": {
    "aspect_ratio": {
@@ -9305,6 +9357,150 @@
   ],
   "unit": "seconds",
   "unit_price": 0.009
+ },
+ "pixverse/v7/image-to-video": {
+  "fields": {
+   "prompt": {
+    "type": "string"
+   },
+   "duration": {
+    "max": 60,
+    "min": 3,
+    "type": "integer"
+   },
+   "image_url": {
+    "type": "string"
+   },
+   "seed": {
+    "type": "integer"
+   },
+   "resolution": {
+    "enum": [
+     "480p",
+     "720p",
+     "1080p",
+     "2k"
+    ],
+    "type": "string"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "generate_audio_switch": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "image_url"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.07104
+ },
+ "pixverse/v7/reference-to-video": {
+  "fields": {
+   "duration": {
+    "max": 60,
+    "min": 3,
+    "type": "integer"
+   },
+   "video_references": {
+    "type": "array"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "auto",
+     "16:9",
+     "4:3",
+     "3:2",
+     "21:9",
+     "1:1",
+     "9:16",
+     "3:4",
+     "2:3"
+    ],
+    "type": "string"
+   },
+   "seed": {
+    "type": "integer"
+   },
+   "audio_references": {
+    "type": "array"
+   },
+   "image_references": {
+    "type": "array"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "480p",
+     "720p",
+     "1080p",
+     "2k"
+    ],
+    "type": "string"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "generate_audio_switch": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.07104
+ },
+ "pixverse/v7/text-to-video": {
+  "fields": {
+   "prompt": {
+    "type": "string"
+   },
+   "duration": {
+    "max": 60,
+    "min": 3,
+    "type": "integer"
+   },
+   "aspect_ratio": {
+    "enum": [
+     "16:9",
+     "4:3",
+     "3:2",
+     "21:9",
+     "1:1",
+     "9:16",
+     "3:4",
+     "2:3"
+    ],
+    "type": "string"
+   },
+   "seed": {
+    "type": "integer"
+   },
+   "resolution": {
+    "enum": [
+     "480p",
+     "720p",
+     "1080p",
+     "2k"
+    ],
+    "type": "string"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "generate_audio_switch": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.07104
  },
  "recraft/remove-background": {
   "fields": {

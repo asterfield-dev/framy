@@ -187,7 +187,12 @@ func Runs(v catalog.Vocabulary, m catalog.Model, of catalog.Offer) []Case {
 				out = append(out, with("ref video", nil, role(Clip, r)))
 			}
 			if in.Audio != nil && in.Audio.Role == catalog.RoleReference && !hasFrame(base) {
-				out = append(out, with("ref audio", nil, role(Sound, r)))
+				if in.Audio.NeedsVisual && in.Images != nil && in.Images.Refs > 0 {
+					// PixVerse V7's sound goes with something to see.
+					out = append(out, with("ref audio", nil, role(Picture, r), role(Sound, r)))
+				} else {
+					out = append(out, with("ref audio", nil, role(Sound, r)))
+				}
 			}
 		case catalog.RoleStart:
 			if !hasFrame(base) {

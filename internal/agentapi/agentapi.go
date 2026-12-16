@@ -1171,8 +1171,10 @@ const (
 	DoesRelight     = "relight"
 	DoesCamera      = "camera"
 	DoesComposite   = "composite"
+	DoesRender      = "render"
 	DoesRecast      = "recast"
 	DoesAvatar      = "avatar"
+	DoesLipSync     = "lip_sync"
 	DoesDialogue    = "dialogue"
 	DoesClone       = "clone"
 	DoesVoiceChange = "voice_change"
@@ -1210,8 +1212,10 @@ var Abilities = []Ability{
 	{DoesRelight, "changes the light of a clip of yours"},
 	{DoesCamera, "animates a photo of yours with a camera move"},
 	{DoesComposite, "makes a rough composite clip of yours a seamless shot"},
+	{DoesRender, "renders a 3D layout clip of yours, such as a clay render, in the look of a picture of yours"},
 	{DoesRecast, "puts another person into a clip of yours"},
 	{DoesAvatar, "makes a person in a photo speak a sound of yours, a talking head with lip sync"},
+	{DoesLipSync, "makes the lips of the speaker in a clip of yours (--source) follow a sound of yours, which replaces its own"},
 	{DoesDialogue, "reads a dialogue in two voices"},
 	{DoesClone, "speaks with the voice of a recording of yours (--clone)"},
 	{DoesVoiceChange, "says a recording of yours in another voice"},

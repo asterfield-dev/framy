@@ -46,9 +46,9 @@ func TestTheTableHasEveryOfferAndEndpoint(t *testing.T) {
 			}
 		}
 	}
-	// As of 14 December 2026: 95 offers on 165 endpoints.
-	if len(specs) != 95 || len(endpoints) != 165 {
-		t.Errorf("%d offers on %d endpoints, want 95 on 165", len(specs), len(endpoints))
+	// As of 16 December 2026: 98 offers on 170 endpoints.
+	if len(specs) != 98 || len(endpoints) != 170 {
+		t.Errorf("%d offers on %d endpoints, want 98 on 170", len(specs), len(endpoints))
 	}
 }
 
@@ -325,6 +325,12 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 		{name: "a clip dubbed into Russian", pmid: "bytedance/seed-audio-1.5/video-translation", kind: catalog.Video, prompt: str(""),
 			settings: map[string]any{"language": "ru"}, inputs: []jobs.Input{clip}, endpoint: "bytedance/seed-audio-1.5/video-translation",
 			want: map[string]any{"video_url": clip.URL, "target_language": "ru", "prompt": absent}},
+		{name: "a layout rendered in the look of a picture", pmid: "lightricks/ltx-2.5/layout-to-render", kind: catalog.Video,
+			inputs: []jobs.Input{clip, picture}, endpoint: "lightricks/ltx-2.5/layout-to-render",
+			want: map[string]any{"video_url": clip.URL, "reference_image_url": picture.URL, "prompt": "a fox in snow"}},
+		{name: "lips made to follow a sound as long as it", pmid: "descript/lipsync/v2.5", kind: catalog.Video, prompt: str(""),
+			inputs: []jobs.Input{clip, sound}, endpoint: "descript/lipsync/v2.5",
+			want: map[string]any{"video_url": clip.URL, "audio_url": sound.URL, "sync_mode": "bounce", "prompt": absent}},
 		{name: "a rough composite of a clip", pmid: "lightricks/ltx-2.5/compositing", kind: catalog.Video, prompt: str(""),
 			inputs: []jobs.Input{clip}, endpoint: "lightricks/ltx-2.5/compositing", want: map[string]any{"video_url": clip.URL, "prompt": absent}},
 		{name: "a recording taken apart", pmid: "bytedance/seed-audio-1.5/stem-separation", kind: catalog.Speech, prompt: str(""),
@@ -431,6 +437,23 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 			settings: map[string]any{"aspect_ratio": "16:9", "frame_images": frames("first_frame")}, inputs: []jobs.Input{picture},
 			endpoint: "pixverse/v6/max/image-to-video",
 			want:     map[string]any{"aspect_ratio": absent, "image_url": picture.URL}},
+		{name: "PixVerse V7 from words writes 2K small and leaves auto out", pmid: "pixverse/v7", kind: catalog.Video,
+			settings: map[string]any{"generate_audio": true, "aspect_ratio": "auto", "resolution": "2K", "duration": float64(60)},
+			endpoint: "pixverse/v7/text-to-video",
+			want:     map[string]any{"generate_audio_switch": true, "resolution": "2k", "duration": 60, "aspect_ratio": absent}},
+		{name: "PixVerse V7 from a frame", pmid: "pixverse/v7", kind: catalog.Video,
+			settings: map[string]any{"aspect_ratio": "9:16", "frame_images": frames("first_frame")}, inputs: []jobs.Input{picture},
+			endpoint: "pixverse/v7/image-to-video",
+			want:     map[string]any{"image_url": picture.URL, "aspect_ratio": absent}},
+		{name: "PixVerse V7 names its references in the order given", pmid: "pixverse/v7", kind: catalog.Video,
+			settings: map[string]any{"aspect_ratio": "auto"}, inputs: []jobs.Input{picture, clip, picture2, sound},
+			endpoint: "pixverse/v7/reference-to-video",
+			want: map[string]any{
+				"aspect_ratio":     "auto",
+				"image_references": []map[string]any{{"image_url": picture.URL, "ref_name": "Image1"}, {"image_url": picture2.URL, "ref_name": "Image2"}},
+				"video_references": []map[string]any{{"video_url": clip.URL, "ref_name": "Video1"}},
+				"audio_references": []map[string]any{{"audio_url": sound.URL, "ref_name": "Audio1"}},
+			}},
 		{name: "Vidu from words goes to its reference endpoint", pmid: "fal-ai/vidu/q4", kind: catalog.Video,
 			settings: map[string]any{"generate_audio": true, "aspect_ratio": "4:3", "resolution": "2K"}, endpoint: "fal-ai/vidu/q4/reference-to-video",
 			want: map[string]any{"audio": true, "aspect_ratio": "4:3", "resolution": "2K"}},
@@ -622,6 +645,12 @@ func TestRunsFalWouldRefuseAreRefusedFirst(t *testing.T) {
 			inputs: []jobs.Input{sound}},
 		{name: "two portraits to OmniHuman", pmid: "bytedance/omnihuman/v2", kind: catalog.Video,
 			inputs: []jobs.Input{picture, picture2, sound}},
+		{name: "PixVerse V7 from sounds alone", pmid: "pixverse/v7", kind: catalog.Video,
+			inputs: []jobs.Input{sound}},
+		{name: "a lip sync without a sound", pmid: "descript/lipsync/v2.5", kind: catalog.Video, prompt: str(""),
+			inputs: []jobs.Input{clip}},
+		{name: "a layout with no look", pmid: "lightricks/ltx-2.5/layout-to-render", kind: catalog.Video,
+			inputs: []jobs.Input{clip}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			j := permissive(c)

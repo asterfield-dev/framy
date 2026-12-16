@@ -11,6 +11,48 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.33 - 2026-12-16
+
+### Added
+
+- **PixVerse V7 takes V6 Max's place** (fal.ai's model list and prices
+  read 16 December 2026): clips of 3 to 60 s at 480p to 2K, from $0.036 a
+  second at 480p to $0.27 at 2K, their sound at no charge. It takes a start
+  frame, or up to 30 pictures, 5 clips and 5 sounds as references, which a
+  prompt names as @Image1, @Video1 and @Audio1; a reference clip's seconds
+  are billed beside the video's. A sound goes only with a picture or a clip
+  among the references. V6 Max stays among the older versions.
+- **Descript Lip Sync v2.5** makes the lips of the speaker in a clip follow
+  a sound of yours, which replaces the clip's own: $0.08 a second of the
+  result, as long as the sound. Agents find it as `lip_sync`.
+- **LTX 2.5 Layout to Render** renders a 3D layout of up to 12 s, such as a
+  clay render, in the look of one image: from $0.15 a second, up to $0.30
+  above 1080 px. A switch of LTX 2.5, and `render` for agents.
+- **StepAudio 3 TTS** of StepFun, on OpenRouter since 15 December 2026: seven
+  voices, English, Chinese and Japanese, a text of up to 1,000 characters,
+  $14 a million characters. A Chinese character is counted as three and a
+  Japanese one as two and a half, as StepFun bills them. Its voices have
+  StepFun's names, their uses, and six of them StepFun's recordings.
+- **Marks of StepFun and Descript.**
+
+### Changed
+
+- **Kling 4.0 and 4.0 Flash are older versions of Kling 4.5.** 4K, HDR,
+  references and edits of a clip are still there, under the older versions.
+- **Fish S3 Pro is paid on OpenRouter too** since 16 December 2026, at
+  $15 a million characters, with its free route kept: a voice from words is
+  still free, and a voice cloned from a clip is priced. When the day's free
+  requests are spent, S2.1 Pro is offered as before.
+
+### Fixed
+
+- **No second Fish S3 Pro, HeyGen Voice Turbo or Recraft Remove
+  Background.** Since 15 December 2026 OpenRouter's list of voices also
+  names free ids, and OpenRouter lists Recraft's background removal: each
+  showed as a model of its own, the free ones with no price. A free id is
+  again the free route of its model, and OpenRouter's background removal is
+  a second way to Recraft Remove Background.
+
 ## v0.1.0-alpha.32 - 2026-12-15
 
 ### Fixed

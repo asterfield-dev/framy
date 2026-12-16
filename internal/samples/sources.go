@@ -644,6 +644,10 @@ func staticSources() ([]Source, error) {
 	if err != nil {
 		return nil, err
 	}
+	stepfun, err := forModel("stepfun", "stepfun-stepaudio.tsv", "stepfun/stepaudio-3-tts")
+	if err != nil {
+		return nil, err
+	}
 	qwen := &table{name: "qwen", urls: map[string]map[string]string{}}
 	rows, err := read("qwen.tsv", 3)
 	if err != nil {
@@ -655,5 +659,5 @@ func staticSources() ([]Source, error) {
 		}
 		qwen.urls[r[0]][r[1]] = r[2]
 	}
-	return []Source{seed, seedAudio, mistral, qwen, deepgram}, nil
+	return []Source{seed, seedAudio, mistral, qwen, deepgram, stepfun}, nil
 }

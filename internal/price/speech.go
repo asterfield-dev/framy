@@ -36,6 +36,7 @@ func speechLine(billable, unit string) bool {
 	switch billable + "/" + unit {
 	case catalog.InputText + "/" + catalog.UnitCharacter,
 		catalog.InputText + "/" + catalog.UnitCharacterCJK2,
+		catalog.InputText + "/" + catalog.UnitCharacterCJK3,
 		catalog.InputText + "/" + catalog.UnitByte,
 		catalog.InputText + "/" + catalog.UnitToken,
 		catalog.InputAudio + "/" + catalog.UnitSecond,
@@ -60,7 +61,8 @@ func (c *calc) speechText() string {
 
 // speechQuantity is how much of a voice's billable the run takes. The text
 // is counted as it is billed: in characters, in characters with a Han
-// ideograph as two (Qwen, Seed-TTS), in UTF-8 bytes (Fish, so a Cyrillic
+// ideograph as two (Qwen, Seed-TTS) or as three and kana as two and a half
+// (StepAudio), in UTF-8 bytes (Fish, so a Cyrillic
 // letter is two), or in tokens at about two characters a token, more than
 // English takes, so the estimate does not come out low for Cyrillic. The
 // audio is counted in seconds, or in the model's tokens a second (Gemini's
@@ -76,6 +78,19 @@ func (c *calc) speechQuantity(billable, unit string) (lo, hi float64, ok bool) {
 		for _, r := range text {
 			n++
 			if unicode.Is(unicode.Han, r) {
+				n++
+			}
+		}
+		return n, n, true
+	case catalog.InputText + "/" + catalog.UnitCharacterCJK3:
+		var n float64
+		for _, r := range text {
+			switch {
+			case unicode.Is(unicode.Han, r):
+				n += 3
+			case unicode.In(r, unicode.Hiragana, unicode.Katakana):
+				n += 2.5
+			default:
 				n++
 			}
 		}
