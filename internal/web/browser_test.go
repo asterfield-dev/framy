@@ -251,12 +251,27 @@ try { new PerformanceObserver((l) => { for (const e of l.getEntries()) __long.pu
   let navigating = false;
   history.back = () => { navigating = true; back(); };
   addEventListener("popstate", () => { navigating = false; });
-  const scrolling = new Set();
-  addEventListener("scroll", e => scrolling.add(e.target), true);
+  // Layout can change the scroll offset without a matching scrollend
+  // (notably on RTL pages in Linux Chrome). Also accept three consecutive
+  // frames without a scroll update. Every new event resets the count.
+  const scrolling = new Map(), frame = requestAnimationFrame.bind(window);
+  let watching = false;
+  const quietFrame = () => {
+    for (const [el, n] of scrolling) {
+      if (!el.isConnected || n >= 3) scrolling.delete(el);
+      else scrolling.set(el, n + 1);
+    }
+    watching = scrolling.size > 0;
+    if (watching) frame(quietFrame);
+  };
+  addEventListener("scroll", e => {
+    scrolling.set(e.target, 0);
+    if (!watching) { watching = true; frame(quietFrame); }
+  }, true);
   addEventListener("scrollend", e => scrolling.delete(e.target), true);
   window.__pending = () => busy ? "requests: " + busy : timers.size ? "timers: " + timers.size :
     document.querySelector('#pkrows[aria-busy="true"],#files[aria-busy="true"]')?.id ||
-    (navigating && "history") || ([...scrolling].some(el => el.isConnected) && "scroll") || (document.getAnimations().some(moving) && "animation");
+    (navigating && "history") || (scrolling.size && "scroll") || (document.getAnimations().some(moving) && "animation");
   window.__idle = () => !window.__pending();
 })();
 `
