@@ -619,7 +619,11 @@ func TestBrowserViewer(t *testing.T) {
 	document.querySelector("#viewer .vexp").click(); await wait();
 	const f = document.querySelector("#full");
 	const r = { full: vis(f), cnt: f.querySelector(".cnt").textContent, dl: f.querySelector(".jacts a.primary")?.getAttribute("href"), again: !!f.querySelector("[data-again]") };
-	right(); await wait();
+	// The compositor can start a smooth scroll after the first idle
+	// frame. Wait for the newly selected result before checking its actions.
+	right();
+	await until(() => f.querySelector(".cnt").textContent !== r.cnt);
+	await wait();
 	r.cnt2 = f.querySelector(".cnt").textContent; r.dl2 = f.querySelector(".jacts a.primary")?.getAttribute("href"); r.path = location.pathname;
 	r.overflow = document.documentElement.scrollWidth - innerWidth;
 	esc(); await wait();
