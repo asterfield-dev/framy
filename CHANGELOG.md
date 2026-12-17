@@ -11,6 +11,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.38 - 2026-12-17
+
 ### Added
 
 - **Muse Image 2 and Muse Video 2 from Meta**, out on 16 December 2026 at
