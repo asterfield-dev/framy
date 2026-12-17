@@ -21,7 +21,8 @@ import (
 // Recraft Remove Background, Magi 2, FLUX 3.1 Video and VEED Reframe on 10
 // December 2026, the same way; Kling 4.5 Preview, Nano Banana 3's layers,
 // cutouts and maps, Recast Pro, Unlimited SVG, LTX 2.5 Compositing and Seed
-// Audio 1.5's tracks and video translation on 14 December 2026. A price is only the fallback of a run's
+// Audio 1.5's tracks and video translation on 14 December 2026; Muse Image 2
+// and Muse Video 2 on 17 December 2026. A price is only the fallback of a run's
 // cost; the pricing API's answer at the time of the run wins.
 var specs = map[string]offerSpec{
 	// ---- Pictures ----
@@ -78,6 +79,16 @@ var specs = map[string]offerSpec{
 		}},
 		Fixed:  map[string]any{"task": "metric_depth"},
 		Adjust: perceptionTarget,
+	},
+	// fal writes an aspect ratio in whole numbers.
+	"meta/muse-image-2": {
+		Modes: map[mode]modeSpec{
+			T2I: {Endpoint: "meta/muse-image-2", UnitPrice: 0.01, AutoAspect: "-"},
+			I2I: {Endpoint: "meta/muse-image-2/edit", UnitPrice: 0.01, AutoAspect: "-"},
+		},
+		ImageField: "image_urls",
+		Rename:     map[string]string{"n": "num_images"},
+		Values:     map[string]map[string]any{"aspect_ratio": {"2.35:1": "47:20", "9:19.5": "18:39", "19.5:9": "39:18"}},
 	},
 	"krea/v3/text-to-image":         krea(T2I, "krea/v3/text-to-image"),
 	"krea/v3/edit":                  krea(I2I, "krea/v3/edit"),
@@ -536,6 +547,31 @@ var specs = map[string]offerSpec{
 		RefImageField:   "reference_image_urls",
 		RefVideoField:   "reference_video_urls",
 		RefAudioField:   "reference_audio_urls",
+	},
+	// Text to video and reference to video have no ratio of their own;
+	// image to video follows the start frame.
+	"meta/muse-video-2": {
+		Modes: map[mode]modeSpec{
+			T2V:   {Endpoint: "meta/muse-video-2/text-to-video", UnitPrice: 0.08, AutoAspect: "16:9"},
+			I2V:   {Endpoint: "meta/muse-video-2/image-to-video", UnitPrice: 0.08, AutoAspect: "-"},
+			Ref2V: {Endpoint: "meta/muse-video-2/reference-to-video", UnitPrice: 0.08, AutoAspect: "16:9"},
+		},
+		StartFrameField: "image_url",
+		RefImageField:   "reference_image_urls",
+		RefAudioField:   "reference_audio_urls",
+	},
+	// The clip to edit is the first of video_urls.
+	"meta/muse-video-2/video-to-video": {
+		Modes:         map[mode]modeSpec{V2V: {Endpoint: "meta/muse-video-2/video-to-video", UnitPrice: 0.08, AutoAspect: "-"}},
+		VideoField:    "video_urls",
+		RefImageField: "reference_image_urls",
+		RefAudioField: "reference_audio_urls",
+	},
+	"meta/muse-video-2/continue-video": {
+		Modes:         map[mode]modeSpec{Extend: {Endpoint: "meta/muse-video-2/continue-video", UnitPrice: 0.08, AutoAspect: "-"}},
+		VideoField:    "video_url",
+		RefImageField: "reference_image_urls",
+		RefAudioField: "reference_audio_urls",
 	},
 	"blackforestlabs/flux-3.1/video": flux31Video(),
 	"veed/reframe": {

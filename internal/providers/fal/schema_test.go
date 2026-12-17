@@ -16,7 +16,8 @@ import (
 // gave it on 7 December 2026, with the unit price fal's pricing API gave
 // the same day (testdata/schemas.json; Krea 3, Qwen-Audio 3.1 TTS and Seed
 // Audio 1.5 Video Dubbing are of 8 December, Magi 2, FLUX 3.1 Video and
-// VEED Reframe of 10 December, their prices from their model pages): the fields framy may send, their types and values, and the ones a
+// VEED Reframe of 10 December, Muse Image 2 and Muse Video 2 of 17
+// December, their prices from their model pages): the fields framy may send, their types and values, and the ones a
 // request must carry.
 type endpointSchema struct {
 	UnitPrice float64                `json:"unit_price"`

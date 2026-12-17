@@ -243,3 +243,59 @@ func TestDatedRatesAreChecked(t *testing.T) {
 }
 
 const outputImage = "output_image"
+
+// TestFalTakesHalfOffMuseVideo2UntilTheFirstOfJanuary: fal.ai's 50% off
+// every Muse Video 2 run holds up to the last instant of 2026 and is gone
+// from the first of 2027; a run that may reach fal.ai on that day is
+// estimated without it, so its estimate never comes out low.
+func TestFalTakesHalfOffMuseVideo2UntilTheFirstOfJanuary(t *testing.T) {
+	f := embeddedFiles(t)
+	for _, id := range []string{"meta/muse-video-2", "meta/muse-video-2/video-to-video", "meta/muse-video-2/continue-video"} {
+		i := slices.IndexFunc(f.Offers, func(of Offer) bool { return of.ID == OfferID(Fal, id) })
+		if i < 0 {
+			t.Fatalf("catalog/fal.yaml has no %s", id)
+		}
+		of := f.Offers[i]
+		if r := of.Routes[0]; r.Discount != 0.5 || r.DiscountUntil != "2027-01-01" {
+			t.Fatalf("%s: discount %v until %q", id, r.Discount, r.DiscountUntil)
+		}
+		if got := of.PricedAt(rise.Add(-time.Nanosecond)).Routes[0].Discount; got != 0.5 {
+			t.Errorf("%s on 31 December: discount %v, want 0.5", id, got)
+		}
+		if got := of.PricedAt(rise).Routes[0].Discount; got != 0 {
+			t.Errorf("%s on 1 January: discount %v, want none", id, got)
+		}
+		if got := of.PricedDuring(rise.Add(-time.Minute), rise.Add(time.Minute)).Routes[0].Discount; got != 0 {
+			t.Errorf("%s made on 31 December and sent on 1 January: discount %v, want none", id, got)
+		}
+		// The loaded offer is left as it is.
+		if of.Routes[0].Discount != 0.5 {
+			t.Errorf("%s: PricedAt changed the offer it was called on", id)
+		}
+	}
+	// A day that does not parse (a row saved by hand) ends the discount.
+	garbled := Offer{Routes: []Route{{Discount: 0.5, DiscountUntil: "someday"}}}
+	if got := garbled.PricedAt(rise.Add(-time.Hour)).Routes[0].Discount; got != 0 {
+		t.Errorf("a discount whose end does not parse: %v, want none", got)
+	}
+}
+
+func TestADescriptorDiscountNeedsItsEnd(t *testing.T) {
+	overlay := "models:\n  google/x:\n    offers: [gemini:gemini-x]\n"
+	for _, c := range []struct{ name, line, want string }{
+		{"no end", "    discount: {share: 0.5}\n", "the day it ends"},
+		{"not a day", "    discount: {share: 0.5, until: 1 January}\n", "the day it ends"},
+		{"all of it", "    discount: {share: 1, until: 2027-01-01}\n", "above 0 and below 1"},
+		{"no share", "    discount: {until: 2027-01-01}\n", "above 0 and below 1"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := LoadFiles(fstest.MapFS{
+				"overlay.yaml": {Data: []byte(overlay)},
+				"gemini.yaml":  {Data: []byte(strings.Replace(gemini, "    pricing:\n", c.line+"    pricing:\n", 1))},
+			})
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("err = %v, want %q", err, c.want)
+			}
+		})
+	}
+}

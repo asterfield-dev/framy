@@ -7978,6 +7978,294 @@
   "unit": "units",
   "unit_price": 0.08
  },
+ "meta/muse-image-2": {
+  "fields": {
+   "aspect_ratio": {
+    "type": "string"
+   },
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "square",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9"
+    ],
+    "type": "size"
+   },
+   "num_images": {
+    "max": 10,
+    "min": 1,
+    "type": "integer"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png",
+     "webp"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "images",
+  "unit_price": 0.01
+ },
+ "meta/muse-image-2/edit": {
+  "fields": {
+   "aspect_ratio": {
+    "type": "string"
+   },
+   "image_size": {
+    "enum": [
+     "square_hd",
+     "square",
+     "portrait_4_3",
+     "portrait_16_9",
+     "landscape_4_3",
+     "landscape_16_9"
+    ],
+    "type": "size"
+   },
+   "image_urls": {
+    "type": "array"
+   },
+   "num_images": {
+    "max": 10,
+    "min": 1,
+    "type": "integer"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png",
+     "webp"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "prompt",
+   "image_urls"
+  ],
+  "unit": "images",
+  "unit_price": 0.01
+ },
+ "meta/muse-video-2/continue-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "16:9",
+     "9:16",
+     "1:1",
+     "4:3",
+     "3:4",
+     "21:9"
+    ],
+    "type": "string"
+   },
+   "duration": {
+    "max": 30,
+    "min": 4,
+    "type": "integer"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "reference_audio_urls": {
+    "type": "array"
+   },
+   "reference_image_urls": {
+    "type": "array"
+   },
+   "resolution": {
+    "enum": [
+     "720p"
+    ],
+    "type": "string"
+   },
+   "video_url": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "prompt",
+   "video_url"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.08
+ },
+ "meta/muse-video-2/image-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "16:9",
+     "9:16",
+     "1:1",
+     "4:3",
+     "3:4",
+     "21:9"
+    ],
+    "type": "string"
+   },
+   "duration": {
+    "max": 30,
+    "min": 4,
+    "type": "integer"
+   },
+   "image_url": {
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "720p"
+    ],
+    "type": "string"
+   }
+  },
+  "required": [
+   "prompt",
+   "image_url"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.08
+ },
+ "meta/muse-video-2/reference-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "16:9",
+     "9:16",
+     "1:1",
+     "4:3",
+     "3:4",
+     "21:9"
+    ],
+    "type": "string"
+   },
+   "duration": {
+    "max": 30,
+    "min": 4,
+    "type": "integer"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "reference_audio_urls": {
+    "type": "array"
+   },
+   "reference_image_urls": {
+    "type": "array"
+   },
+   "resolution": {
+    "enum": [
+     "720p"
+    ],
+    "type": "string"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.08
+ },
+ "meta/muse-video-2/text-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "16:9",
+     "9:16",
+     "1:1",
+     "4:3",
+     "3:4",
+     "21:9"
+    ],
+    "type": "string"
+   },
+   "duration": {
+    "max": 30,
+    "min": 4,
+    "type": "integer"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "resolution": {
+    "enum": [
+     "720p"
+    ],
+    "type": "string"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.08
+ },
+ "meta/muse-video-2/video-to-video": {
+  "fields": {
+   "aspect_ratio": {
+    "enum": [
+     "16:9",
+     "9:16",
+     "1:1",
+     "4:3",
+     "3:4",
+     "21:9"
+    ],
+    "type": "string"
+   },
+   "duration": {
+    "max": 30,
+    "min": 4,
+    "type": "integer"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "reference_audio_urls": {
+    "type": "array"
+   },
+   "reference_image_urls": {
+    "type": "array"
+   },
+   "resolution": {
+    "enum": [
+     "720p"
+    ],
+    "type": "string"
+   },
+   "video_urls": {
+    "type": "array"
+   }
+  },
+  "required": [
+   "prompt",
+   "video_urls"
+  ],
+  "unit": "seconds",
+  "unit_price": 0.08
+ },
  "microsoft/mai-image-2.7/edit": {
   "fields": {
    "background": {

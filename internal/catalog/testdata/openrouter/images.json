@@ -1,6 +1,143 @@
 {
  "data": [
   {
+   "id": "meta/muse-image-2",
+   "name": "Meta: Muse Image 2",
+   "description": "Muse Image 2 is an image generation and editing model from Meta and the successor to Muse Image. It creates images from text prompts and edits existing images from plain-language...",
+   "created": 1797460676,
+   "architecture": {
+    "input_modalities": [
+     "text",
+     "image"
+    ],
+    "output_modalities": [
+     "image"
+    ]
+   },
+   "supported_parameters": {
+    "aspect_ratio": {
+     "type": "enum",
+     "values": [
+      "1:1",
+      "1:2",
+      "1:3",
+      "1:4",
+      "1:8",
+      "2:1",
+      "2:3",
+      "3:1",
+      "2.35:1",
+      "3:2",
+      "3:4",
+      "4:1",
+      "4:3",
+      "4:5",
+      "5:2",
+      "5:4",
+      "5:7",
+      "7:5",
+      "8:1",
+      "9:16",
+      "16:9",
+      "9:19.5",
+      "19.5:9",
+      "9:20",
+      "20:9",
+      "9:21",
+      "21:9"
+     ]
+    },
+    "output_format": {
+     "type": "enum",
+     "values": [
+      "png",
+      "jpeg",
+      "webp"
+     ]
+    },
+    "n": {
+     "type": "range",
+     "min": 1,
+     "max": 10
+    },
+    "input_references": {
+     "type": "range",
+     "min": 0,
+     "max": 10
+    }
+   },
+   "supports_streaming": false,
+   "input_modalities": [
+    {
+     "type": "text"
+    },
+    {
+     "type": "image",
+     "supported_inputs": {
+      "references": {
+       "type": "integer",
+       "min": 0,
+       "max": 10
+      }
+     }
+    }
+   ],
+   "output_modalities": [
+    {
+     "type": "image",
+     "supported_parameters": {
+      "aspect_ratio": {
+       "type": "enum",
+       "values": [
+        "1:1",
+        "1:2",
+        "1:3",
+        "1:4",
+        "1:8",
+        "2:1",
+        "2:3",
+        "3:1",
+        "2.35:1",
+        "3:2",
+        "3:4",
+        "4:1",
+        "4:3",
+        "4:5",
+        "5:2",
+        "5:4",
+        "5:7",
+        "7:5",
+        "8:1",
+        "9:16",
+        "16:9",
+        "9:19.5",
+        "19.5:9",
+        "9:20",
+        "20:9",
+        "9:21",
+        "21:9"
+       ]
+      },
+      "output_format": {
+       "type": "enum",
+       "values": [
+        "png",
+        "jpeg",
+        "webp"
+       ]
+      },
+      "n": {
+       "type": "integer",
+       "min": 1,
+       "max": 10
+      }
+     },
+     "streaming": false
+    }
+   ],
+   "endpoints": "/api/v1/images/models/meta/muse-image-2/endpoints"
+  },
+  {
    "id": "recraft/remove-background",
    "name": "Recraft: Remove Background",
    "description": "Recraft Remove Background is Recraft's image tool that removes the background from a photo or illustration and returns the subject on a transparent background. It takes one input image (PNG,...",

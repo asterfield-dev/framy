@@ -112,8 +112,8 @@ func TestFetchReadsEveryCatalog(t *testing.T) {
 	for _, of := range up.Offers {
 		kinds[of.Kind]++
 	}
-	if kinds[Image] != 70 || kinds[Video] != 31 || kinds[Speech] != 48 {
-		t.Fatalf("offers by kind = %v, want 70 images, 31 videos and 48 voices", kinds)
+	if kinds[Image] != 71 || kinds[Video] != 32 || kinds[Speech] != 48 {
+		t.Fatalf("offers by kind = %v, want 71 images, 32 videos and 48 voices", kinds)
 	}
 
 	// Two upstreams since November 2026, and only AI Studio takes
@@ -273,8 +273,8 @@ func TestFetchKeepsAModelWhoseEntryDoesNotDecode(t *testing.T) {
 					t.Fatal("an offer that did not decode was passed on")
 				}
 			}
-			if len(up.Offers) != 148 {
-				t.Errorf("%d offers, want the other 148", len(up.Offers))
+			if len(up.Offers) != 150 {
+				t.Errorf("%d offers, want the other 150", len(up.Offers))
 			}
 		})
 	}
@@ -289,7 +289,7 @@ func TestFetchSkipsAnEntryWithNoID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(up.Partial) != 0 || len(up.Unreadable) != 1 || !strings.Contains(up.Unreadable[0], "entry 31") {
+	if len(up.Partial) != 0 || len(up.Unreadable) != 1 || !strings.Contains(up.Unreadable[0], "entry 32") {
 		t.Fatalf("partial %v, unreadable %q", up.Partial, up.Unreadable)
 	}
 }
@@ -304,7 +304,7 @@ func TestFetchFailsWhenMostEntriesDoNotDecode(t *testing.T) {
 			}
 			return entries
 		})})
-	if _, err := source(srv).Fetch(context.Background()); err == nil || !strings.Contains(err.Error(), "31 of 31 entries") {
+	if _, err := source(srv).Fetch(context.Background()); err == nil || !strings.Contains(err.Error(), "32 of 32 entries") {
 		t.Fatalf("err = %v", err)
 	}
 }

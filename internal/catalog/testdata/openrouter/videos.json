@@ -1,6 +1,140 @@
 {
  "data": [
   {
+   "id": "meta/muse-video-2",
+   "canonical_slug": "meta/muse-video-2-20261216",
+   "hugging_face_id": null,
+   "name": "Meta: Muse Video 2",
+   "created": 1797460658,
+   "description": "Muse Video 2 is a video generation model from Meta that renders clips with synchronized audio. It is suited for short-form video, ads, and storyboards: it generates from text, reference...",
+   "supported_resolutions": [
+    "720p"
+   ],
+   "supported_qualities": null,
+   "supported_aspect_ratios": [
+    "16:9",
+    "9:16",
+    "1:1",
+    "4:3",
+    "3:4",
+    "21:9"
+   ],
+   "supported_sizes": null,
+   "supported_durations": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30
+   ],
+   "supported_frame_images": [],
+   "supported_tasks": null,
+   "upscale_factor": null,
+   "creativity": null,
+   "generate_audio": true,
+   "seed": false,
+   "pricing_skus": {
+    "video_input_seconds": "0.08",
+    "video_output_seconds_720p": "0.08"
+   },
+   "allowed_passthrough_parameters": [],
+   "required_input_modalities": [
+    "text"
+   ],
+   "input_modalities": [
+    {
+     "type": "text"
+    },
+    {
+     "type": "image"
+    },
+    {
+     "type": "video"
+    },
+    {
+     "type": "audio"
+    }
+   ],
+   "output_modalities": [
+    {
+     "type": "video",
+     "supported_parameters": {
+      "resolution": {
+       "type": "enum",
+       "values": [
+        "720p"
+       ]
+      },
+      "aspect_ratio": {
+       "type": "enum",
+       "values": [
+        "16:9",
+        "9:16",
+        "1:1",
+        "4:3",
+        "3:4",
+        "21:9"
+       ]
+      },
+      "duration": {
+       "type": "enum",
+       "values": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
    "id": "black-forest-labs/flux-3-1-video",
    "canonical_slug": "black-forest-labs/flux-3-1-video-20261209",
    "hugging_face_id": null,

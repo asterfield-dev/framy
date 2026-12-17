@@ -325,6 +325,13 @@ type Route struct {
 	// route, 0.15 for 15%: the rates above stay as listed, and the estimate
 	// takes it off their total.
 	Discount float64 `json:"discount,omitempty"`
+	// DiscountUntil is the first day, YYYY-MM-DD from midnight UTC, the
+	// Discount no longer holds: a hand-written offer's promotion with an
+	// end the provider announced (catalog/fal.yaml: fal.ai's 50% off Muse
+	// Video 2 until 1 January 2027). PricedDuring drops the Discount for a
+	// run that may reach that day, so an estimate never comes out low.
+	// Empty for a discount OpenRouter reports, which each sync reads anew.
+	DiscountUntil string `json:"discount_until,omitempty"`
 	// Free is the same model on the same upstream at no price, where
 	// OpenRouter lists one: its ":free" id. A run it can take goes there.
 	Free *FreeVariant `json:"free,omitempty"`
@@ -409,9 +416,10 @@ func (of Offer) PricedAt(t time.Time) Offer { return of.PricedDuring(t, t) }
 // in force at any moment from a to b: a run is billed by the provider at
 // the moment its request arrives, which framy knows only to lie between
 // the two, so a change of rate in between never makes its cost come out
-// low. An offer without a schedule is returned as it is.
+// low. A discount that ends by b is dropped for the same reason. An offer
+// without a schedule or a dated discount is returned as it is.
 func (of Offer) PricedDuring(a, b time.Time) Offer {
-	if !slices.ContainsFunc(of.Routes, func(r Route) bool { return len(r.Schedule) > 0 }) {
+	if !slices.ContainsFunc(of.Routes, func(r Route) bool { return len(r.Schedule) > 0 || r.DiscountUntil != "" }) {
 		return of
 	}
 	if b.Before(a) {
@@ -422,8 +430,19 @@ func (of Offer) PricedDuring(a, b time.Time) Offer {
 		if len(r.Schedule) > 0 {
 			of.Routes[i].Prices = pricesDuring(r.Schedule, a, b)
 		}
+		if r.DiscountUntil != "" && !discountHolds(r.DiscountUntil, b) {
+			of.Routes[i].Discount = 0
+		}
 	}
 	return of
+}
+
+// discountHolds reports whether a discount that ends on the day until still
+// holds at t. A day that does not parse (only a row saved by hand could
+// hold one) ends it.
+func discountHolds(until string, t time.Time) bool {
+	end, err := time.Parse(time.DateOnly, until)
+	return err == nil && t.Before(end)
 }
 
 // pricesDuring reads a schedule: for each line, in the order the lines
