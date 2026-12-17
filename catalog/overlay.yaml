@@ -62,6 +62,11 @@ families:
   # among the older versions.
   seedream: {name: Seedream, newest_only: true}
   grok-image: {name: Grok Imagine Image}
+  # Muse Image 2 (16 December 2026) is Meta's successor to Muse Image at
+  # the same $0.01 an image (OpenRouter's /api/v1/images/models and
+  # endpoints, read 17 December 2026), so Muse Image stands below it as
+  # outdated.
+  muse-image: {name: Muse Image}
   # Qwen Image 3 and 3 Pro are the row's current models; 2.1, though it came
   # out after 3, and Wan 2.7 Image stand below them as outdated (owner, 14
   # December 2026). Wan's gen 1 only places it below Qwen; its labels keep
@@ -639,6 +644,17 @@ models:
   # Muse has a mark of its own besides Meta's.
   meta/muse-image:
     mark: muse
+    family: {id: muse-image, gen: "1", tier: std, label: "1"}
+    offers: [fal:meta/muse-image]
+
+  # Out on 16 December 2026 at OpenRouter and fal.ai (OpenRouter's
+  # /api/v1/images/models and fal.ai's listing, read 17 December 2026):
+  # $0.01 an image on both, up to 10 at once and up to 10 pictures to edit
+  # or draw from. fal.ai's offer has no 1:8 or 8:1.
+  meta/muse-image-2:
+    mark: muse
+    family: {id: muse-image, gen: "2", tier: std, label: "2"}
+    offers: [fal:meta/muse-image-2]
 
   # Up to 20 references, which are not billed. Tencent's price table counts
   # 15,000 tokens an image at 1K and 2K and 20,000 at 4K; 1.5K lies between
@@ -1428,6 +1444,45 @@ models:
       image: 50
       audio: 10
       audio_clip: {min_seconds: 2, max_seconds: 45, total_seconds: 45, max_mb: 15}
+
+  # Muse Video 2 by Meta, out on 16 December 2026 at OpenRouter and fal.ai
+  # (OpenRouter's /api/v1/videos/models and fal.ai's OpenAPI schemas, read
+  # 17 December 2026): 720p with its own sound, 4 to 30 s, $0.08 a second
+  # made and $0.08 a second of a clip it reads. Up to 20 pictures, 5 clips
+  # and 5 sounds as references, each clip at least 4 s and 30 s together
+  # (fal.ai's schemas). OpenRouter lists no frames, so a start frame goes
+  # to fal.ai's offer only, and a reference clip to OpenRouter's only.
+  # fal.ai takes 50% off until 1 January 2027 (catalog/fal.yaml).
+  meta/muse-video-2:
+    mark: muse
+    offers: [fal:meta/muse-video-2]
+    references:
+      image: 20
+      video: 5
+      audio: 5
+      video_clip: {min_seconds: 4, total_seconds: 30}
+
+  # Muse Video 2 on a clip of the person's, at fal.ai's own endpoints, as
+  # HappyWan's Edit and Extend: Edit changes a clip of 4 to 30 s by the
+  # prompt, Extend makes a new clip that picks up from the last frame of
+  # one at least 4 s long. The length made is chosen, 4 to 30 s.
+  meta/muse-video-2-edit:
+    name: Muse Video 2 Edit
+    maker: Meta
+    mark: muse
+    edit_of: meta/muse-video-2
+    offers: [fal:meta/muse-video-2/video-to-video]
+    source_video: {required: true, min_seconds: 4, max_seconds: 30}
+    references: {image: 20, audio: 5}
+
+  meta/muse-video-2-extend:
+    name: Muse Video 2 Extend
+    maker: Meta
+    mark: muse
+    extend_of: meta/muse-video-2
+    offers: [fal:meta/muse-video-2/continue-video]
+    source_video: {required: true, min_seconds: 4, reads_seconds: 30}
+    references: {image: 20, audio: 5}
 
   kling/kling-4.0:
     name: Kling 4.0

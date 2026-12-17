@@ -21,7 +21,8 @@ import (
 // Recraft Remove Background, Magi 2, FLUX 3.1 Video and VEED Reframe on 10
 // December 2026, the same way; Kling 4.5 Preview, Nano Banana 3's layers,
 // cutouts and maps, Recast Pro, Unlimited SVG, LTX 2.5 Compositing and Seed
-// Audio 1.5's tracks and video translation on 14 December 2026. A price is only the fallback of a run's
+// Audio 1.5's tracks and video translation on 14 December 2026; Muse Image,
+// Muse Image 2 and Muse Video 2 on 17 December 2026. A price is only the fallback of a run's
 // cost; the pricing API's answer at the time of the run wins.
 var specs = map[string]offerSpec{
 	// ---- Pictures ----
@@ -79,6 +80,8 @@ var specs = map[string]offerSpec{
 		Fixed:  map[string]any{"task": "metric_depth"},
 		Adjust: perceptionTarget,
 	},
+	"meta/muse-image":               muse("meta/muse-image/text-to-image", "meta/muse-image/edit"),
+	"meta/muse-image-2":             muse("meta/muse-image-2", "meta/muse-image-2/edit"),
 	"krea/v3/text-to-image":         krea(T2I, "krea/v3/text-to-image"),
 	"krea/v3/edit":                  krea(I2I, "krea/v3/edit"),
 	"openai/gpt-image-2.6/flare":    gptImage("openai/gpt-image-2.6/flare"),
@@ -537,6 +540,31 @@ var specs = map[string]offerSpec{
 		RefVideoField:   "reference_video_urls",
 		RefAudioField:   "reference_audio_urls",
 	},
+	// Text to video and reference to video have no ratio of their own;
+	// image to video follows the start frame.
+	"meta/muse-video-2": {
+		Modes: map[mode]modeSpec{
+			T2V:   {Endpoint: "meta/muse-video-2/text-to-video", UnitPrice: 0.08, AutoAspect: "16:9"},
+			I2V:   {Endpoint: "meta/muse-video-2/image-to-video", UnitPrice: 0.08, AutoAspect: "-"},
+			Ref2V: {Endpoint: "meta/muse-video-2/reference-to-video", UnitPrice: 0.08, AutoAspect: "16:9"},
+		},
+		StartFrameField: "image_url",
+		RefImageField:   "reference_image_urls",
+		RefAudioField:   "reference_audio_urls",
+	},
+	// The clip to edit is the first of video_urls.
+	"meta/muse-video-2/video-to-video": {
+		Modes:         map[mode]modeSpec{V2V: {Endpoint: "meta/muse-video-2/video-to-video", UnitPrice: 0.08, AutoAspect: "-"}},
+		VideoField:    "video_urls",
+		RefImageField: "reference_image_urls",
+		RefAudioField: "reference_audio_urls",
+	},
+	"meta/muse-video-2/continue-video": {
+		Modes:         map[mode]modeSpec{Extend: {Endpoint: "meta/muse-video-2/continue-video", UnitPrice: 0.08, AutoAspect: "-"}},
+		VideoField:    "video_url",
+		RefImageField: "reference_image_urls",
+		RefAudioField: "reference_audio_urls",
+	},
 	"blackforestlabs/flux-3.1/video": flux31Video(),
 	"veed/reframe": {
 		Modes:       map[mode]modeSpec{V2V: {Endpoint: "veed/reframe", UnitPrice: 0.5}},
@@ -693,6 +721,20 @@ func gptImage(app string) offerSpec {
 		ImageField: "image_urls",
 		Rename:     map[string]string{"size": "-", "complexity": "reasoning_effort", "n": "num_images"},
 		Adjust:     gptSize,
+	}
+}
+
+// muse is Muse Image and Muse Image 2: $0.01 an image, and an aspect ratio
+// fal writes in whole numbers, left out for Muse to choose.
+func muse(t2i, edit string) offerSpec {
+	return offerSpec{
+		Modes: map[mode]modeSpec{
+			T2I: {Endpoint: t2i, UnitPrice: 0.01, AutoAspect: "-"},
+			I2I: {Endpoint: edit, UnitPrice: 0.01, AutoAspect: "-"},
+		},
+		ImageField: "image_urls",
+		Rename:     map[string]string{"n": "num_images"},
+		Values:     map[string]map[string]any{"aspect_ratio": {"2.35:1": "47:20", "9:19.5": "18:39", "19.5:9": "39:18"}},
 	}
 }
 

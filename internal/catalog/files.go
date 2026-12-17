@@ -197,6 +197,16 @@ type descriptor struct {
 	Pricing             []descriptorPrice `yaml:"pricing"`
 	SKUs                map[string]string `yaml:"skus"`
 	TextLimit           int               `yaml:"text_limit"`
+	// Discount is a promotion the provider announced with its end: the
+	// share off every rate above, up to the day it ends (Route.DiscountUntil).
+	Discount *descriptorDiscount `yaml:"discount"`
+}
+
+// descriptorDiscount is a share off a hand-written offer's rates, 0.5 for
+// half, that holds before the day Until, YYYY-MM-DD from midnight UTC.
+type descriptorDiscount struct {
+	Share float64 `yaml:"share"`
+	Until string  `yaml:"until"`
 }
 
 // descriptorPrice is a line of a descriptor's pricing: today's rate, and the
@@ -350,6 +360,19 @@ func (d descriptorFile) offers(file string) ([]Offer, error) {
 		if m.TextLimit < 0 {
 			return nil, fmt.Errorf("%s: model %s: text_limit cannot be negative", file, m.ID)
 		}
+		var discount float64
+		var discountUntil string
+		if d := m.Discount; d != nil {
+			// A promotion without an end would stay on after it ends and
+			// make every estimate low.
+			if !Discounted(d.Share) {
+				return nil, fmt.Errorf("%s: model %s: discount share must be above 0 and below 1", file, m.ID)
+			}
+			if _, err := time.Parse(time.DateOnly, d.Until); err != nil {
+				return nil, fmt.Errorf("%s: model %s: discount needs the day it ends as until, YYYY-MM-DD", file, m.ID)
+			}
+			discount, discountUntil = d.Share, d.Until
+		}
 		out = append(out, Offer{
 			ID:              OfferID(d.Provider, m.ID),
 			Provider:        d.Provider,
@@ -360,12 +383,14 @@ func (d descriptorFile) offers(file string) ([]Offer, error) {
 			InputModalities: m.InputModalities,
 			Params:          m.SupportedParameters,
 			Routes: []Route{{
-				Params:      m.SupportedParameters,
-				Passthrough: m.Passthrough,
-				Prices:      prices,
-				Schedule:    schedule,
-				SKUs:        m.SKUs,
-				TextLimit:   m.TextLimit,
+				Params:        m.SupportedParameters,
+				Passthrough:   m.Passthrough,
+				Prices:        prices,
+				Schedule:      schedule,
+				SKUs:          m.SKUs,
+				TextLimit:     m.TextLimit,
+				Discount:      discount,
+				DiscountUntil: discountUntil,
 			}},
 		})
 	}
@@ -522,7 +547,7 @@ func (f Files) validate() error {
 			if !positive(s.Durations) {
 				return fmt.Errorf("overlay: model %s: source_video.durations are seconds above 0", id)
 			}
-			if s.MinSeconds < 0 || s.MaxSeconds < 0 || s.MaxMiB < 0 {
+			if s.MinSeconds < 0 || s.MaxSeconds < 0 || s.MaxMiB < 0 || s.ReadsSeconds < 0 {
 				return fmt.Errorf("overlay: model %s: source_video limits cannot be negative", id)
 			}
 			if s.MaxSeconds > 0 && s.MinSeconds > float64(s.MaxSeconds) {

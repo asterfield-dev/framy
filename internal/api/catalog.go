@@ -171,7 +171,7 @@ type catalogOfferJSON struct {
 	Defaults map[string]any `json:"defaults"`
 	// ExpiresOn is the day OpenRouter says the model leaves.
 	ExpiresOn string `json:"expires_on,omitempty"`
-	// Discount is the share OpenRouter takes off the listed price, when
+	// Discount is the share the provider takes off the listed price, when
 	// every route of the offer has the same one; a quote says the exact
 	// figure for a run.
 	Discount float64 `json:"discount,omitempty"`

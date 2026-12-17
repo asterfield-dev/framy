@@ -289,4 +289,48 @@ func TestAuditPricingFixes(t *testing.T) {
 		e := Of(m, of, Request{Video: &Video{Seconds: 30}})
 		approx("veed reframe 30s", e.USD, 30*0.00834, 1e-9)
 	})
+
+	t.Run("Muse Video 2 bills the seconds it makes and reads", func(t *testing.T) {
+		dec := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+		jan := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+		m, or := find("meta/muse-video-2", "openrouter:meta/muse-video-2")
+		e := Of(m, or, Request{Settings: map[string]any{"duration": 10}, Now: dec})
+		approx("muse video 2 10s on OpenRouter", e.USD, 10*0.08, 1e-9)
+		if e.Kind != Exact || e.Discount != 0 {
+			t.Errorf("OpenRouter: kind %s, discount %v; want exact and none", e.Kind, e.Discount)
+		}
+		ref := Of(m, or, Request{Settings: map[string]any{"duration": 10}, Video: &Video{Seconds: 6}, Now: dec})
+		approx("muse video 2 10s with a 6s reference clip on OpenRouter", ref.USD, (10+6)*0.08, 1e-9)
+
+		_, fal := find("meta/muse-video-2", "fal:meta/muse-video-2")
+		half := Of(m, fal, Request{Settings: map[string]any{"duration": 10}, Now: dec})
+		approx("muse video 2 10s on fal.ai in December", half.USD, 10*0.04, 1e-9)
+		approx("muse video 2 10s on fal.ai, listed", half.ListUSD, 10*0.08, 1e-9)
+		if half.Discount != 0.5 {
+			t.Errorf("fal.ai in December: discount %v, want 0.5", half.Discount)
+		}
+		full := Of(m, fal, Request{Settings: map[string]any{"duration": 10}, Now: jan})
+		approx("muse video 2 10s on fal.ai from 1 January", full.USD, 10*0.08, 1e-9)
+
+		em, edit := find("meta/muse-video-2-edit", "fal:meta/muse-video-2/video-to-video")
+		ed := Of(em, edit, Request{Settings: map[string]any{"duration": 5}, Video: &Video{Seconds: 8}, Now: jan})
+		approx("muse video 2 edit of an 8s clip into 5s", ed.USD, (8+5)*0.08, 1e-9)
+		xm, ext := find("meta/muse-video-2-extend", "fal:meta/muse-video-2/continue-video")
+		ex := Of(xm, ext, Request{Settings: map[string]any{"duration": 6}, Video: &Video{Seconds: 12}, Now: dec})
+		approx("muse video 2 extend of a 12s clip by 6s in December", ex.USD, (12+6)*0.04, 1e-9)
+		long := Of(xm, ext, Request{Settings: map[string]any{"duration": 6}, Video: &Video{Seconds: 75}, Now: jan})
+		approx("muse video 2 extend of a 75s clip reads its last 30s", long.USD, (30+6)*0.08, 1e-9)
+	})
+
+	t.Run("Muse Image on fal.ai is a cent an image", func(t *testing.T) {
+		m, fal := find("meta/muse-image", "fal:meta/muse-image")
+		approx("muse image on fal.ai", Of(m, fal, Request{Settings: map[string]any{"n": 2}}).USD, 2*0.01, 1e-9)
+	})
+
+	t.Run("Muse Image 2 is a cent an image", func(t *testing.T) {
+		m, or := find("meta/muse-image-2", "openrouter:meta/muse-image-2")
+		approx("muse image 2 on OpenRouter", Of(m, or, Request{Settings: map[string]any{"n": 3}}).USD, 3*0.01, 1e-9)
+		_, fal := find("meta/muse-image-2", "fal:meta/muse-image-2")
+		approx("muse image 2 on fal.ai", Of(m, fal, Request{Settings: map[string]any{"n": 3}}).USD, 3*0.01, 1e-9)
+	})
 }

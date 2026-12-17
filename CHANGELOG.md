@@ -11,6 +11,29 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.38 - 2026-12-17
+
+### Added
+
+- **Muse Image 2 and Muse Video 2 from Meta**, out on 16 December 2026 at
+  OpenRouter and fal.ai (both read 17 December 2026). Muse Image 2 costs
+  $0.01 an image on either, makes up to 10 at once and takes up to 10
+  pictures to edit or draw from. Muse Image stays among the older versions
+  of its row, and runs on fal.ai too, also at $0.01 an image.
+- Muse Video 2 makes 4 to 30 s at 720p with its own sound, $0.08 a second.
+  On OpenRouter it takes up to 20 pictures, 5 clips of 4 s or more (30 s
+  together) and 5 sounds as references, and a reference clip's seconds are
+  billed at the same rate. On fal.ai it takes a start frame, or pictures and
+  sounds as references. Attach a clip of yours and Muse Video 2 edits it
+  (4 to 30 s) or continues it with a new clip, through fal.ai; the clip's
+  seconds are billed beside the new ones, of a continued clip only the last
+  30 s, which is all fal.ai reads.
+- **fal.ai's 50% off Muse Video 2 is in the price** until 1 January 2027:
+  a quote shows the discounted figure beside the listed one, and from the
+  first instant of 1 January UTC the full price, with nothing to change by
+  hand. A hand-written offer of `catalog/` can carry a discount with the
+  day it ends (`discount: {share, until}`); one without an end is refused.
+
 ## v0.1.0-alpha.37 - 2026-12-16
 
 ### Changed

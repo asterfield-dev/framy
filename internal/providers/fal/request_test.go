@@ -46,9 +46,9 @@ func TestTheTableHasEveryOfferAndEndpoint(t *testing.T) {
 			}
 		}
 	}
-	// As of 16 December 2026: 98 offers on 170 endpoints.
-	if len(specs) != 98 || len(endpoints) != 170 {
-		t.Errorf("%d offers on %d endpoints, want 98 on 170", len(specs), len(endpoints))
+	// As of 17 December 2026: 103 offers on 179 endpoints.
+	if len(specs) != 103 || len(endpoints) != 179 {
+		t.Errorf("%d offers on %d endpoints, want 103 on 179", len(specs), len(endpoints))
 	}
 }
 
@@ -140,6 +140,35 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 			settings: map[string]any{"frame_images": frames("first_frame", "last_frame"), "generate_audio": false},
 			inputs:   []jobs.Input{picture, picture2}, endpoint: "sand-ai/magi-2/image-to-video",
 			want: map[string]any{"image_url": picture.URL, "end_image_url": picture2.URL, "generate_audio": false}},
+		{name: "Muse Image 2 writes 2.35:1 in whole numbers and edits a list", pmid: "meta/muse-image-2", kind: catalog.Image,
+			settings: map[string]any{"aspect_ratio": "2.35:1", "n": float64(3)}, inputs: []jobs.Input{picture, picture2},
+			endpoint: "meta/muse-image-2/edit",
+			want:     map[string]any{"aspect_ratio": "47:20", "num_images": 3, "image_urls": []string{picture.URL, picture2.URL}}},
+		{name: "Muse Image 2 leaves an auto ratio to the model", pmid: "meta/muse-image-2", kind: catalog.Image,
+			settings: map[string]any{"aspect_ratio": "auto"}, endpoint: "meta/muse-image-2",
+			want: map[string]any{"aspect_ratio": absent}},
+		{name: "Muse Image goes to its text-to-image endpoint and takes 1:8", pmid: "meta/muse-image", kind: catalog.Image,
+			settings: map[string]any{"aspect_ratio": "1:8"}, endpoint: "meta/muse-image/text-to-image",
+			want: map[string]any{"aspect_ratio": "1:8"}},
+		{name: "Muse Video 2 from words alone is 16:9 when auto", pmid: "meta/muse-video-2", kind: catalog.Video,
+			settings: map[string]any{"aspect_ratio": "auto", "duration": float64(12)}, endpoint: "meta/muse-video-2/text-to-video",
+			want: map[string]any{"aspect_ratio": "16:9", "duration": 12}},
+		{name: "Muse Video 2 follows its start frame", pmid: "meta/muse-video-2", kind: catalog.Video,
+			settings: map[string]any{"frame_images": frames("first_frame"), "aspect_ratio": "auto"}, inputs: []jobs.Input{picture},
+			endpoint: "meta/muse-video-2/image-to-video",
+			want:     map[string]any{"image_url": picture.URL, "aspect_ratio": absent, "frame_images": absent}},
+		{name: "Muse Video 2 takes pictures and sounds as references", pmid: "meta/muse-video-2", kind: catalog.Video,
+			settings: map[string]any{"aspect_ratio": "9:16"}, inputs: []jobs.Input{picture, sound},
+			endpoint: "meta/muse-video-2/reference-to-video",
+			want:     map[string]any{"reference_image_urls": []string{picture.URL}, "reference_audio_urls": []string{sound.URL}, "aspect_ratio": "9:16"}},
+		{name: "Muse Video 2 Edit sends the clip as the first of video_urls", pmid: "meta/muse-video-2/video-to-video", kind: catalog.Video,
+			settings: map[string]any{"aspect_ratio": "auto"}, inputs: []jobs.Input{clip, picture},
+			endpoint: "meta/muse-video-2/video-to-video",
+			want:     map[string]any{"video_urls": []string{clip.URL}, "reference_image_urls": []string{picture.URL}, "aspect_ratio": absent}},
+		{name: "Muse Video 2 Extend continues a clip", pmid: "meta/muse-video-2/continue-video", kind: catalog.Video,
+			settings: map[string]any{"duration": float64(8)}, inputs: []jobs.Input{clip, sound},
+			endpoint: "meta/muse-video-2/continue-video",
+			want:     map[string]any{"video_url": clip.URL, "reference_audio_urls": []string{sound.URL}, "duration": 8}},
 		{name: "VEED Reframe sends the clip alone", pmid: "veed/reframe", kind: catalog.Video,
 			inputs: []jobs.Input{clip}, endpoint: "veed/reframe",
 			want: map[string]any{"video_url": clip.URL, "prompt": absent}},

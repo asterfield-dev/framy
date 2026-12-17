@@ -1,6 +1,34 @@
 {
  "data": [
   {
+   "id": "meta/muse-image-2",
+   "architecture": {
+    "input_modalities": [
+     "text",
+     "image"
+    ],
+    "output_modalities": [
+     "image"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "meta/muse-video-2",
+   "architecture": {
+    "input_modalities": [
+     "text",
+     "image",
+     "video",
+     "audio"
+    ],
+    "output_modalities": [
+     "video"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
    "id": "stepfun/stepaudio-3-tts",
    "architecture": {
     "input_modalities": [
