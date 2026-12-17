@@ -547,7 +547,7 @@ func (f Files) validate() error {
 			if !positive(s.Durations) {
 				return fmt.Errorf("overlay: model %s: source_video.durations are seconds above 0", id)
 			}
-			if s.MinSeconds < 0 || s.MaxSeconds < 0 || s.MaxMiB < 0 {
+			if s.MinSeconds < 0 || s.MaxSeconds < 0 || s.MaxMiB < 0 || s.ReadsSeconds < 0 {
 				return fmt.Errorf("overlay: model %s: source_video limits cannot be negative", id)
 			}
 			if s.MaxSeconds > 0 && s.MinSeconds > float64(s.MaxSeconds) {

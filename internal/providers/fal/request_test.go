@@ -46,9 +46,9 @@ func TestTheTableHasEveryOfferAndEndpoint(t *testing.T) {
 			}
 		}
 	}
-	// As of 17 December 2026: 102 offers on 177 endpoints.
-	if len(specs) != 102 || len(endpoints) != 177 {
-		t.Errorf("%d offers on %d endpoints, want 102 on 177", len(specs), len(endpoints))
+	// As of 17 December 2026: 103 offers on 179 endpoints.
+	if len(specs) != 103 || len(endpoints) != 179 {
+		t.Errorf("%d offers on %d endpoints, want 103 on 179", len(specs), len(endpoints))
 	}
 }
 
@@ -147,6 +147,9 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 		{name: "Muse Image 2 leaves an auto ratio to the model", pmid: "meta/muse-image-2", kind: catalog.Image,
 			settings: map[string]any{"aspect_ratio": "auto"}, endpoint: "meta/muse-image-2",
 			want: map[string]any{"aspect_ratio": absent}},
+		{name: "Muse Image goes to its text-to-image endpoint and takes 1:8", pmid: "meta/muse-image", kind: catalog.Image,
+			settings: map[string]any{"aspect_ratio": "1:8"}, endpoint: "meta/muse-image/text-to-image",
+			want: map[string]any{"aspect_ratio": "1:8"}},
 		{name: "Muse Video 2 from words alone is 16:9 when auto", pmid: "meta/muse-video-2", kind: catalog.Video,
 			settings: map[string]any{"aspect_ratio": "auto", "duration": float64(12)}, endpoint: "meta/muse-video-2/text-to-video",
 			want: map[string]any{"aspect_ratio": "16:9", "duration": 12}},

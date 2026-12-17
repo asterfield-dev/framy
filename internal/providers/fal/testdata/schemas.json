@@ -8066,6 +8066,72 @@
   "unit": "images",
   "unit_price": 0.01
  },
+ "meta/muse-image/edit": {
+  "fields": {
+   "aspect_ratio": {
+    "type": "string"
+   },
+   "image_urls": {
+    "type": "array"
+   },
+   "num_images": {
+    "max": 10,
+    "min": 1,
+    "type": "integer"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png",
+     "webp"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "prompt",
+   "image_urls"
+  ],
+  "unit": "images",
+  "unit_price": 0.01
+ },
+ "meta/muse-image/text-to-image": {
+  "fields": {
+   "aspect_ratio": {
+    "type": "string"
+   },
+   "num_images": {
+    "max": 10,
+    "min": 1,
+    "type": "integer"
+   },
+   "output_format": {
+    "enum": [
+     "jpeg",
+     "png",
+     "webp"
+    ],
+    "type": "string"
+   },
+   "prompt": {
+    "type": "string"
+   },
+   "sync_mode": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "prompt"
+  ],
+  "unit": "images",
+  "unit_price": 0.01
+ },
  "meta/muse-video-2/continue-video": {
   "fields": {
    "aspect_ratio": {

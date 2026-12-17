@@ -21,8 +21,8 @@ import (
 // Recraft Remove Background, Magi 2, FLUX 3.1 Video and VEED Reframe on 10
 // December 2026, the same way; Kling 4.5 Preview, Nano Banana 3's layers,
 // cutouts and maps, Recast Pro, Unlimited SVG, LTX 2.5 Compositing and Seed
-// Audio 1.5's tracks and video translation on 14 December 2026; Muse Image 2
-// and Muse Video 2 on 17 December 2026. A price is only the fallback of a run's
+// Audio 1.5's tracks and video translation on 14 December 2026; Muse Image,
+// Muse Image 2 and Muse Video 2 on 17 December 2026. A price is only the fallback of a run's
 // cost; the pricing API's answer at the time of the run wins.
 var specs = map[string]offerSpec{
 	// ---- Pictures ----
@@ -80,16 +80,8 @@ var specs = map[string]offerSpec{
 		Fixed:  map[string]any{"task": "metric_depth"},
 		Adjust: perceptionTarget,
 	},
-	// fal writes an aspect ratio in whole numbers.
-	"meta/muse-image-2": {
-		Modes: map[mode]modeSpec{
-			T2I: {Endpoint: "meta/muse-image-2", UnitPrice: 0.01, AutoAspect: "-"},
-			I2I: {Endpoint: "meta/muse-image-2/edit", UnitPrice: 0.01, AutoAspect: "-"},
-		},
-		ImageField: "image_urls",
-		Rename:     map[string]string{"n": "num_images"},
-		Values:     map[string]map[string]any{"aspect_ratio": {"2.35:1": "47:20", "9:19.5": "18:39", "19.5:9": "39:18"}},
-	},
+	"meta/muse-image":               muse("meta/muse-image/text-to-image", "meta/muse-image/edit"),
+	"meta/muse-image-2":             muse("meta/muse-image-2", "meta/muse-image-2/edit"),
 	"krea/v3/text-to-image":         krea(T2I, "krea/v3/text-to-image"),
 	"krea/v3/edit":                  krea(I2I, "krea/v3/edit"),
 	"openai/gpt-image-2.6/flare":    gptImage("openai/gpt-image-2.6/flare"),
@@ -729,6 +721,20 @@ func gptImage(app string) offerSpec {
 		ImageField: "image_urls",
 		Rename:     map[string]string{"size": "-", "complexity": "reasoning_effort", "n": "num_images"},
 		Adjust:     gptSize,
+	}
+}
+
+// muse is Muse Image and Muse Image 2: $0.01 an image, and an aspect ratio
+// fal writes in whole numbers, left out for Muse to choose.
+func muse(t2i, edit string) offerSpec {
+	return offerSpec{
+		Modes: map[mode]modeSpec{
+			T2I: {Endpoint: t2i, UnitPrice: 0.01, AutoAspect: "-"},
+			I2I: {Endpoint: edit, UnitPrice: 0.01, AutoAspect: "-"},
+		},
+		ImageField: "image_urls",
+		Rename:     map[string]string{"n": "num_images"},
+		Values:     map[string]map[string]any{"aspect_ratio": {"2.35:1": "47:20", "9:19.5": "18:39", "19.5:9": "39:18"}},
 	}
 }
 

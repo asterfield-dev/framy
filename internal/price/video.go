@@ -513,8 +513,12 @@ func (c *calc) inputVideoSeconds() float64 {
 	if s := c.clipSeconds(); s > 0 {
 		return s
 	}
-	if c.m.Traits.SourceVideo != nil && c.req.Video != nil && c.req.Video.Seconds > 0 {
-		return math.Ceil(c.req.Video.Seconds*100-1e-6) / 100
+	if sv := c.m.Traits.SourceVideo; sv != nil && c.req.Video != nil && c.req.Video.Seconds > 0 {
+		secs := c.req.Video.Seconds
+		if sv.ReadsSeconds > 0 {
+			secs = math.Min(secs, sv.ReadsSeconds)
+		}
+		return math.Ceil(secs*100-1e-6) / 100
 	}
 	return 0
 }

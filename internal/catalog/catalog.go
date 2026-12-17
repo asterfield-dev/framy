@@ -625,10 +625,14 @@ type SourceVideo struct {
 	// video of its own it continues, where those are fewer than it lists:
 	// Gemini Omni 1.2 extends a clip by 3 to 10 s.
 	Durations []float64 `json:"durations,omitempty" yaml:"durations,omitempty"`
+	// ReadsSeconds is the most of a longer source the model reads and the
+	// provider bills: fal.ai sends Muse Video 2 Extend only the last 30 s
+	// of the clip it continues. 0 when it reads the whole source.
+	ReadsSeconds float64 `json:"reads_seconds,omitempty" yaml:"reads_seconds,omitempty"`
 }
 
 func (s SourceVideo) empty() bool {
-	return !s.Required && s.MinSeconds == 0 && s.MaxSeconds == 0 && s.MaxMiB == 0 && !s.KeepsLength && len(s.Durations) == 0
+	return !s.Required && s.MinSeconds == 0 && s.MaxSeconds == 0 && s.MaxMiB == 0 && !s.KeepsLength && len(s.Durations) == 0 && s.ReadsSeconds == 0
 }
 
 // Length is a range of seconds.

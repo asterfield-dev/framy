@@ -645,6 +645,7 @@ models:
   meta/muse-image:
     mark: muse
     family: {id: muse-image, gen: "1", tier: std, label: "1"}
+    offers: [fal:meta/muse-image]
 
   # Out on 16 December 2026 at OpenRouter and fal.ai (OpenRouter's
   # /api/v1/images/models and fal.ai's listing, read 17 December 2026):
@@ -1480,7 +1481,7 @@ models:
     mark: muse
     extend_of: meta/muse-video-2
     offers: [fal:meta/muse-video-2/continue-video]
-    source_video: {required: true, min_seconds: 4}
+    source_video: {required: true, min_seconds: 4, reads_seconds: 30}
     references: {image: 20, audio: 5}
 
   kling/kling-4.0:

@@ -318,6 +318,13 @@ func TestAuditPricingFixes(t *testing.T) {
 		xm, ext := find("meta/muse-video-2-extend", "fal:meta/muse-video-2/continue-video")
 		ex := Of(xm, ext, Request{Settings: map[string]any{"duration": 6}, Video: &Video{Seconds: 12}, Now: dec})
 		approx("muse video 2 extend of a 12s clip by 6s in December", ex.USD, (12+6)*0.04, 1e-9)
+		long := Of(xm, ext, Request{Settings: map[string]any{"duration": 6}, Video: &Video{Seconds: 75}, Now: jan})
+		approx("muse video 2 extend of a 75s clip reads its last 30s", long.USD, (30+6)*0.08, 1e-9)
+	})
+
+	t.Run("Muse Image on fal.ai is a cent an image", func(t *testing.T) {
+		m, fal := find("meta/muse-image", "fal:meta/muse-image")
+		approx("muse image on fal.ai", Of(m, fal, Request{Settings: map[string]any{"n": 2}}).USD, 2*0.01, 1e-9)
 	})
 
 	t.Run("Muse Image 2 is a cent an image", func(t *testing.T) {
