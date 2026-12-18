@@ -11,6 +11,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.39 - 2026-12-18
+
 ### Added
 
 - **Seedance 2.6 from ByteDance**, out on 18 December 2026 at OpenRouter and
