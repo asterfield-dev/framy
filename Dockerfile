@@ -64,7 +64,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     for pid in $pids; do wait "$pid"; done; \
     cd /out/cli && sha256sum $(cut -d' ' -f3 /tmp/targets) > SHA256SUMS && cat SHA256SUMS
 
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS final
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS final
 
 # ffmpeg normalizes the photos people bring: HEIC, AVIF, WebP, JPEG, PNG, and
 # encodes the loops of internal/anim with libx264.
