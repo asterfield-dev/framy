@@ -142,7 +142,7 @@ One vocabulary for every model **(owner)**: one name means one thing everywhere,
 |:--|:--|:--|:--|
 | `aspect` | `--aspect` | The shape of the result, `16:9`, or `auto` to keep the shape of the first input | `aspect_ratio`, or part of `size` |
 | `res` | `--res` | The level of detail: `512`, `768`, `1K`, `1.5K`, `2K`, `3K`, `4K`, `8K` for a picture, `360p` to `8K` for a video | `resolution`, or part of `size` |
-| `duration` | `--duration` | Length of the video in seconds, or `auto` where the model picks the length | `duration`; `auto` is Seedance 2.5's `-1` |
+| `duration` | `--duration` | Length of the video in seconds, or `auto` where the model picks the length | `duration`; `auto` is the `-1` of Seedance 2.5 and 2.6 |
 | `effort` | `--effort` | How hard the model works on the result: `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, each model a part of the ladder, and `auto` where the model decides | the parameter `traits.effort` names (`quality` of GPT Image 2.5 and 2.6, `thinking_level` of Gemini); otherwise a `quality` on the ladder (GPT Image 2, Grok Imagine Image 2.0); `thinking_mode` of Krea once #64 adds it; `reasoning_level` of FLUX 3 Max Video on fal.ai |
 | `planning` | `--planning` | How much the model plans the layout before it draws: `low` for a small edit, `high` for dense text | `complexity` (GPT Image 2.6) |
 | `input_detail` | `--input-detail` | How closely the model reads the input pictures, `low`, `medium`, `high`, `max`; lower costs less | `media_resolution` (Gemini; `ultra_high` is `max`) |

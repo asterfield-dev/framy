@@ -252,10 +252,20 @@ func (c *calc) clipSeconds() float64 {
 // Seedance 2.0 Mini billed a 2 s clip and a 3 s one alike, as 72 frames, so
 // one clip no longer than that is exact. A longer clip's 24 frames a second
 // come from APIYI's bills, not framy's, and whether the floor holds for each
-// of several clips or for all of them is not known: those are about.
+// of several clips or for all of them is not known: those are about. So is a
+// clip beside more than 5 s made: BytePlus's floor grows with the output's
+// length (its pricing page, 18 December 2026), and framy knows it only for 4
+// and 5 s. A clip the model edits or extends is billed as a reference is.
 func (c *calc) clipFrames() float64 {
 	clips := c.clips()
+	if s := c.inputVideoSeconds(); len(clips) == 0 && s > 0 {
+		clips = []float64{s}
+		c.about()
+	}
 	least := c.hints.ClipMinSeconds
+	if _, hi, ok := c.seconds(); ok && hi > 5 && len(clips) > 0 {
+		c.about()
+	}
 	if len(clips) > 1 || len(clips) == 1 && (clips[0] <= 0 || clips[0] > least) {
 		c.about()
 	}
@@ -276,7 +286,7 @@ func (c *calc) skus(m map[string]string) {
 		c.topazVideo()
 		return
 	}
-	if c.of.ID == "fal:bytedance/seedance-2.5/us" || c.of.ID == "fal:bytedance/seedance-2.5/flash" {
+	if strings.HasPrefix(c.of.ID, "fal:bytedance/seedance-") {
 		c.about()
 	}
 	groups := map[quantity][]sku{}

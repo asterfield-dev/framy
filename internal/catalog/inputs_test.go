@@ -40,6 +40,12 @@ func TestInputsOfTheCatalog(t *testing.T) {
 		// through OpenRouter since November 2026, Lite a first one.
 		{"x-ai/grok-imagine-video-1.5", Inputs{Images: &ImageInputs{Max: 2, Frames: 2}}},
 		{"x-ai/grok-imagine-video-1.5-lite", Inputs{Images: &ImageInputs{Max: 1, Frames: 1}}},
+		// 2.6 takes as many as 2.5 (BytePlus, 18 December 2026).
+		{"bytedance/seedance-2.6", Inputs{
+			Images: &ImageInputs{Max: 30, Refs: 30, Frames: 2},
+			Videos: &ClipInputs{Max: 10, Role: RoleReference, Secs: &Span{Min: 2, Max: 30}, TotalSecs: 30, MaxBytes: 200_000_000},
+			Audio:  &ClipInputs{Max: 10, Role: RoleReference, Secs: &Span{Min: 2, Max: 30}, TotalSecs: 30, MaxBytes: 15_000_000},
+		}},
 		// BytePlus takes a third of 2.5's references on 2.5 Flash.
 		{"bytedance/seedance-2.5-flash", Inputs{
 			Images: &ImageInputs{Max: 10, Refs: 10, Frames: 2},

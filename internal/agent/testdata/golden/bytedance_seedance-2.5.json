@@ -4,7 +4,6 @@
   "kind": "video",
   "name": "Seedance 2.5",
   "maker": "ByteDance",
-  "note": "Up to 30 s, edits and extends videos",
   "price": {
     "kind": "exact",
     "usd": 1.16523,
@@ -26,6 +25,7 @@
     "seconds": 30,
     "refs": 30
   },
+  "outdated_by": "bytedance/seedance-2.6",
   "card_version": "953e412910e83716",
   "description": "Seedance 2.5 is a video generation model from ByteDance. It is suited for long-form storytelling, multimodal reference-based generation, video editing, and video extension.",
   "pay": [

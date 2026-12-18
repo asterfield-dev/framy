@@ -327,6 +327,45 @@ func TestAuditPricingFixes(t *testing.T) {
 		approx("muse image on fal.ai", Of(m, fal, Request{Settings: map[string]any{"n": 2}}).USD, 2*0.01, 1e-9)
 	})
 
+	t.Run("Seedance 2.6 bills the tokens it makes and reads", func(t *testing.T) {
+		wide := func(res string, d int) map[string]any {
+			return map[string]any{"resolution": res, "aspect_ratio": "16:9", "duration": d}
+		}
+		m, or := find("bytedance/seedance-2.6", "openrouter:bytedance/seedance-2.6")
+		// BytePlus's examples of 5 s, $1.264, $3.110 and $5.054, and the one
+		// frame more that bills have.
+		for res, want := range map[string]float64{"720p": 121 * 900 * 1.17e-5, "1080p": 121 * 2025 * 1.28e-5, "4K": 121 * 8100 * 5.2e-6} {
+			e := Of(m, or, Request{Settings: wide(res, 5)})
+			approx("seedance 2.6 5s at "+res, e.USD, want, 1e-9)
+			if e.Kind != Exact {
+				t.Errorf("at %s: %s, want exact", res, e.Kind)
+			}
+		}
+		// A 2 s clip is billed as 4 s: $1.361 in BytePlus's example.
+		short := Of(m, or, Request{Settings: wide("720p", 5), Video: &Video{Seconds: 2, Width: 1280, Height: 720}})
+		approx("seedance 2.6 5s with a 2s clip", short.USD, (121+96)*900*7e-6, 1e-9)
+		// The floor past 5 s made is not known.
+		if e := Of(m, or, Request{Settings: wide("720p", 20), Video: &Video{Seconds: 2, Width: 1280, Height: 720}}); e.Kind != About {
+			t.Errorf("20s with a 2s clip: %s, want about", e.Kind)
+		}
+
+		_, fal := find("bytedance/seedance-2.6", "fal:bytedance/seedance-2.6")
+		approx("seedance 2.6 5s on fal.ai", Of(m, fal, Request{Settings: wide("720p", 5)}).USD, 121*900*2.26e-5, 1e-9)
+		clip := &Video{Seconds: 10, Width: 1280, Height: 720}
+		em, edit := find("bytedance/seedance-2.6-edit", "fal:bytedance/seedance-2.6/edit")
+		ed := Of(em, edit, Request{Settings: map[string]any{"resolution": "1080p"}, Video: clip})
+		approx("seedance 2.6 edit of a 10s clip", ed.USD, (241+240)*2025*1.48e-5, 1e-9)
+		xm, ext := find("bytedance/seedance-2.6-extend", "fal:bytedance/seedance-2.6/extend")
+		ex := Of(xm, ext, Request{Settings: map[string]any{"resolution": "720p", "duration": 6}, Video: clip})
+		approx("seedance 2.6 extend of a 10s clip by 6s", ex.USD, (145+240)*900*1.36e-5, 1e-9)
+		// Only the last 30.2 s of a long clip are read.
+		long := Of(xm, ext, Request{Settings: map[string]any{"resolution": "720p", "duration": 6}, Video: &Video{Seconds: 50, Width: 1280, Height: 720}})
+		approx("seedance 2.6 extend of a 50s clip", long.USD, math.Floor((145+24*30.2)*900)*1.36e-5, 1e-9)
+		if ed.Kind != About || ex.Kind != About {
+			t.Errorf("edit %s, extend %s; want about", ed.Kind, ex.Kind)
+		}
+	})
+
 	t.Run("Muse Image 2 is a cent an image", func(t *testing.T) {
 		m, or := find("meta/muse-image-2", "openrouter:meta/muse-image-2")
 		approx("muse image 2 on OpenRouter", Of(m, or, Request{Settings: map[string]any{"n": 3}}).USD, 3*0.01, 1e-9)

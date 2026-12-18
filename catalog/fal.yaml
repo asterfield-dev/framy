@@ -8,7 +8,8 @@
 # 10 December; Kling 4.5 Preview, Nano Banana 3's layers, cutouts and maps,
 # Recast Pro, Unlimited SVG, LTX 2.5 Compositing and Seed Audio 1.5's tracks
 # and video translation from theirs on 14 December; Muse Image, Muse Image
-# 2 and Muse Video 2 from theirs on 17 December. fal.ai hosts other makers'
+# 2 and Muse Video 2 from theirs on 17 December; Seedance 2.6 from theirs on
+# 18 December. fal.ai hosts other makers'
 # models: an offer here is one model, and fal.ai's several endpoints of it
 # (text to video, image to video, reference to video, edit) are one offer
 # whose request picks the endpoint from the inputs (internal/providers/fal).
@@ -721,7 +722,7 @@ models:
     pricing:
       - {billable: output_image, unit: image, cost_usd: 0.01}
 
-  # ---- Videos (52 offers) ----
+  # ---- Videos (55 offers) ----
 
   - id: alibaba/happy-wan
     kind: video
@@ -1358,6 +1359,71 @@ models:
       duration_seconds_480p: "0.068"
       duration_seconds_720p: "0.14"
       duration_seconds_1080p: "0.28"
+
+  # Seedance 2.6 by ByteDance (the OpenAPI schemas of bytedance/seedance-2.6's
+  # three endpoints on fal.ai and their model pages, read 18 December 2026;
+  # out that day): $0.0226 per 1,000 tokens at 720p, $0.0248 at 1080p and
+  # $0.0100 at 4K, and with a clip $0.0136, $0.0148 and $0.0062 for the
+  # clip's seconds and the ones made, about twice OpenRouter's rates.
+  - id: bytedance/seedance-2.6
+    kind: video
+    name: Seedance 2.6
+    input_modalities: [text, image, video, audio]
+    supported_parameters:
+      duration: {type: enum, default: 5, values: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]}
+      resolution: {type: enum, default: 720p, values: [720p, 1080p, 4K]}
+      aspect_ratio: {type: enum, default: auto, values: [auto, "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]}
+      generate_audio: {type: boolean, default: true}
+      codec: {type: enum, default: auto, values: [auto, h264, h265]}
+      bitrate_mode: {type: enum, default: standard, values: [standard, high]}
+      output_format: {type: enum, default: mp4, values: [mp4, mov]}
+      frame_images: {type: enum, values: [first_frame, last_frame]}
+      input_references: {type: range, min: 0, max: 30}
+    skus:
+      video_tokens: "0.0000226"
+      video_tokens_1080p: "0.0000248"
+      video_tokens_4k: "0.00001"
+      video_tokens_with_video_input: "0.0000136"
+      video_tokens_1080p_with_video_input: "0.0000148"
+      video_tokens_4k_with_video_input: "0.0000062"
+
+  # The same model's reference-to-video with task editing: the clip's shape
+  # and length are kept.
+  - id: bytedance/seedance-2.6/edit
+    kind: video
+    name: Seedance 2.6 Edit
+    description: Edit a source video of 4 to 30 seconds by instruction, with optional reference pictures and sounds, keeping its length and shape.
+    input_modalities: [text, image, video, audio]
+    supported_parameters:
+      resolution: {type: enum, default: 720p, values: [720p, 1080p, 4K]}
+      generate_audio: {type: boolean, default: true}
+      codec: {type: enum, default: auto, values: [auto, h264, h265]}
+      bitrate_mode: {type: enum, default: standard, values: [standard, high]}
+      output_format: {type: enum, default: mp4, values: [mp4, mov]}
+      input_references: {type: range, min: 0, max: 30}
+    skus:
+      video_tokens_with_video_input: "0.0000136"
+      video_tokens_1080p_with_video_input: "0.0000148"
+      video_tokens_4k_with_video_input: "0.0000062"
+
+  # And with task extension: 4 to 30 s more in the clip's shape.
+  - id: bytedance/seedance-2.6/extend
+    kind: video
+    name: Seedance 2.6 Extend
+    description: Continue a source video of at least 2 seconds with 4 to 30 seconds more, with optional reference pictures and sounds.
+    input_modalities: [text, image, video, audio]
+    supported_parameters:
+      duration: {type: enum, default: 5, values: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]}
+      resolution: {type: enum, default: 720p, values: [720p, 1080p, 4K]}
+      generate_audio: {type: boolean, default: true}
+      codec: {type: enum, default: auto, values: [auto, h264, h265]}
+      bitrate_mode: {type: enum, default: standard, values: [standard, high]}
+      output_format: {type: enum, default: mp4, values: [mp4, mov]}
+      input_references: {type: range, min: 0, max: 30}
+    skus:
+      video_tokens_with_video_input: "0.0000136"
+      video_tokens_1080p_with_video_input: "0.0000148"
+      video_tokens_4k_with_video_input: "0.0000062"
 
   - id: bytedance/seedance-2.5/us
     kind: video

@@ -11,6 +11,30 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Added
+
+- **Seedance 2.6 from ByteDance**, out on 18 December 2026 at OpenRouter and
+  fal.ai (both read that day): 4 to 30 s with sound at 720p, 1080p or 4K,
+  from text, a first and a last frame, or up to 30 pictures, 10 clips and 10
+  sounds as references. 5 s at 720p cost about $1.27 on OpenRouter and $2.46
+  on fal.ai. ElevenLabs does not have it yet.
+- Attach a clip of yours and Seedance 2.6 edits it (4 to 30 s, keeping its
+  length) or continues it with 4 to 30 s more, through fal.ai; the clip's
+  seconds are billed beside the new ones, of a long clip only the last 30.2 s.
+
+### Changed
+
+- Seedance 2.5, 2.5 Flash, 2.0, 2.0 Fast and 2.0 Mini are older versions of
+  Seedance 2.6 and stay in its row under the older versions. Only they make
+  480p, and 2.5 Flash is cheaper ($7 a million tokens against $11.7 on
+  OpenRouter). Seedance 2.6 takes the place of 2.5 Flash among the suggested
+  videos and of 2.5 among those that edit one.
+
+### Fixed
+
+- A run of Seedance 2.5 or 2.5 Flash with a reference clip shorter than 4 s is
+  estimated with 4 s of it, as BytePlus bills it, not 3 s.
+
 ## v0.1.0-alpha.38 - 2026-12-17
 
 ### Added
