@@ -22,8 +22,9 @@ import (
 // December 2026, the same way; Kling 4.5 Preview, Nano Banana 3's layers,
 // cutouts and maps, Recast Pro, Unlimited SVG, LTX 2.5 Compositing and Seed
 // Audio 1.5's tracks and video translation on 14 December 2026; Muse Image,
-// Muse Image 2 and Muse Video 2 on 17 December 2026. A price is only the fallback of a run's
-// cost; the pricing API's answer at the time of the run wins.
+// Muse Image 2 and Muse Video 2 on 17 December 2026; Seedance 2.6 on 18
+// December 2026. A price is only the fallback of a run's cost; the pricing
+// API's answer at the time of the run wins.
 var specs = map[string]offerSpec{
 	// ---- Pictures ----
 
@@ -481,11 +482,19 @@ var specs = map[string]offerSpec{
 		},
 		Adjust: topazVideoAdjust,
 	},
-	"bytedance/seedance-2.5/us":    seedance("bytedance/seedance-2.5/us", 0.0214),
-	"bytedance/seedance-2.5/flash": seedance("bytedance/seedance-2.5/flash", 0.014),
-	"fal-ai/veo3.1":                veo("fal-ai/veo3.1", 0.4, true),
-	"fal-ai/veo3.1/fast":           veo("fal-ai/veo3.1/fast", 0.15, true),
-	"fal-ai/veo3.1/lite":           veo("fal-ai/veo3.1/lite", 0.05, false),
+	"topaz/bit-depth/video": {
+		Modes:       map[mode]modeSpec{V2V: {Endpoint: "topaz/bit-depth/video", UnitPrice: 0.01}},
+		PromptField: "-",
+		VideoField:  "video_url",
+	},
+	"bytedance/seedance-2.6":        seedance("bytedance/seedance-2.6", 0.0226),
+	"bytedance/seedance-2.6/edit":   seedanceClip(V2V, "editing"),
+	"bytedance/seedance-2.6/extend": seedanceClip(Extend, "extension"),
+	"bytedance/seedance-2.5/us":     seedance("bytedance/seedance-2.5/us", 0.0214),
+	"bytedance/seedance-2.5/flash":  seedance("bytedance/seedance-2.5/flash", 0.014),
+	"fal-ai/veo3.1":                 veo("fal-ai/veo3.1", 0.4, true),
+	"fal-ai/veo3.1/fast":            veo("fal-ai/veo3.1/fast", 0.15, true),
+	"fal-ai/veo3.1/lite":            veo("fal-ai/veo3.1/lite", 0.05, false),
 	"xai/grok-imagine-video/v1.5": {
 		Modes: map[mode]modeSpec{
 			T2V:   {Endpoint: "xai/grok-imagine-video/v1.5/text-to-video", UnitPrice: 0.01},
@@ -819,6 +828,19 @@ func seedance(app string, unit float64) offerSpec {
 		DurationUnit:    "string",
 		Values:          map[string]map[string]any{"codec": {"h264": "H264", "h265": "H265"}},
 	}
+}
+
+// seedanceClip is Seedance 2.6 working on a clip: its reference-to-video
+// with the task named, which takes the clip's shape (and, editing, its
+// length) whatever the request says.
+func seedanceClip(m mode, task string) offerSpec {
+	s := seedance("bytedance/seedance-2.6", 0.0226)
+	ref := s.Modes[Ref2V]
+	ref.Fixed = map[string]any{"task": task}
+	s.Modes = map[mode]modeSpec{m: ref}
+	s.StartFrameField, s.EndFrameField, s.RefVideoField = "", "", ""
+	s.VideoField = "video_urls"
+	return s
 }
 
 func maiImage(app string) offerSpec {

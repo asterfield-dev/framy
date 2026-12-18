@@ -11,6 +11,45 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.39 - 2026-12-18
+
+### Added
+
+- **Seedance 2.6 from ByteDance**, out on 18 December 2026 at OpenRouter and
+  fal.ai (both read that day): 4 to 30 s with sound at 720p, 1080p or 4K,
+  from text, a first and a last frame, or up to 30 pictures, 10 clips and 10
+  sounds as references. 5 s at 720p cost about $1.27 on OpenRouter and $2.46
+  on fal.ai. ElevenLabs does not have it yet.
+- Attach a clip of yours and Seedance 2.6 edits it (4 to 30 s, keeping its
+  length) or continues it with 4 to 30 s more, through fal.ai; the clip's
+  seconds are billed beside the new ones, of a long clip only the last 30.2 s.
+- **Topaz Bit Depth among the tools**: a clip of yours of up to 60 s becomes
+  10-bit H.265, without the banding in its gradients, at the same size and
+  length. On fal.ai (its page read 18 December 2026) 10 s at 30 fps cost
+  $2.40 up to 1080p and $5.10 at 4K. `--can bit_depth` finds it in the CLI.
+- **The files you attach pick the provider on the site.** Nano Banana 3 makes
+  an image from a clip at Google and fal.ai, and not at OpenRouter: attach
+  one, and the run goes to whichever of the two your key works at, then back
+  once you remove it. The same holds for any model that takes a photo, a clip
+  or a sound at some of its providers only. With no such key the composer
+  names the providers and links to connecting one.
+
+### Changed
+
+- Seedance 2.5, 2.0, 2.0 Fast and 2.0 Mini are older versions now and stay in
+  Seedance's row under the older versions. 2.5 Flash stays current beside 2.6
+  until 2.6 Flash is out. Seedance 2.6 takes the place of 2.5 among the
+  suggested models that edit a video.
+
+### Fixed
+
+- Edit and Extend of a clip run at the provider the composer shows as the
+  payer. HappyWan paid at Alibaba went to its edit on fal.ai, and so on the
+  person's fal.ai key, while the composer named Alibaba.
+
+- A run of Seedance 2.5 or 2.5 Flash with a reference clip shorter than 4 s is
+  estimated with 4 s of it, as BytePlus bills it, not 3 s.
+
 ## v0.1.0-alpha.38 - 2026-12-17
 
 ### Added

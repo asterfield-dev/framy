@@ -252,10 +252,20 @@ func (c *calc) clipSeconds() float64 {
 // Seedance 2.0 Mini billed a 2 s clip and a 3 s one alike, as 72 frames, so
 // one clip no longer than that is exact. A longer clip's 24 frames a second
 // come from APIYI's bills, not framy's, and whether the floor holds for each
-// of several clips or for all of them is not known: those are about.
+// of several clips or for all of them is not known: those are about. So is a
+// clip beside more than 5 s made: BytePlus's floor grows with the output's
+// length (its pricing page, 18 December 2026), and framy knows it only for 4
+// and 5 s. A clip the model edits or extends is billed as a reference is.
 func (c *calc) clipFrames() float64 {
 	clips := c.clips()
+	if s := c.inputVideoSeconds(); len(clips) == 0 && s > 0 {
+		clips = []float64{s}
+		c.about()
+	}
 	least := c.hints.ClipMinSeconds
+	if _, hi, ok := c.seconds(); ok && hi > 5 && len(clips) > 0 {
+		c.about()
+	}
 	if len(clips) > 1 || len(clips) == 1 && (clips[0] <= 0 || clips[0] > least) {
 		c.about()
 	}
@@ -276,7 +286,11 @@ func (c *calc) skus(m map[string]string) {
 		c.topazVideo()
 		return
 	}
-	if c.of.ID == "fal:bytedance/seedance-2.5/us" || c.of.ID == "fal:bytedance/seedance-2.5/flash" {
+	if c.of.ID == "fal:topaz/bit-depth/video" {
+		c.topazBitDepth(m)
+		return
+	}
+	if strings.HasPrefix(c.of.ID, "fal:bytedance/seedance-") {
 		c.about()
 	}
 	groups := map[quantity][]sku{}
@@ -491,6 +505,34 @@ func (c *calc) topazVideo() {
 	lo, hi := costFor(fLo), costFor(fHi)
 	c.about()
 	c.add("topaz_video_upscale", "", "run", lo, hi, 1, 1)
+}
+
+// topazBitDepth prices Topaz Bit Depth on fal.ai: a rate a second of the
+// clip at 30 fps, by its own size, rounded up once per job to $0.10. fal.ai
+// names the prices up to 1080p and at 4K; between them the 4K one is
+// counted, and a clip of unknown size is anywhere from one to the other.
+func (c *calc) topazBitDepth(skus map[string]string) {
+	v := c.req.Video
+	if v == nil || v.Seconds <= 0 {
+		c.outputUnknown("the source video")
+		return
+	}
+	fps := 30.0
+	if v.FPS > 0 {
+		fps = v.FPS
+	}
+	costFor := func(sku string) float64 {
+		rate, _ := strconv.ParseFloat(skus[sku], 64)
+		return math.Max(0.10, math.Ceil(rate*v.Seconds*fps/30*10-1e-9)/10)
+	}
+	lo, hi := costFor("duration_seconds_1080p"), costFor("duration_seconds_4k")
+	if side := min(v.Width, v.Height); side > 1080 {
+		lo = hi
+	} else if side > 0 {
+		hi = lo
+	}
+	c.about()
+	c.add("topaz_bit_depth", "", "run", lo, hi, 1, 1)
 }
 
 // narrower reports whether a is a strict subset of b.

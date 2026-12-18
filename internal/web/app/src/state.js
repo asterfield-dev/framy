@@ -54,7 +54,7 @@ export const scopeFr = () => FR().find((f) => f.id === S.scope[S.kind]) || null;
 export const asRun = (m) => (images().length ? m?.photo : m?.words) || m;
 export const common = () => asRun(C.byId[S.model[S.kind]]);
 export const frModel = (fr) => asRun(C.byId[fr.own.model]) || common();
-export const frPay = (fr) => { const m = frModel(fr); return holds(m, fr.own.pay) ? fr.own.pay : basePay(m); };
+export const frPay = (fr) => { const m = frModel(fr), own = holds(m, fr.own.pay) ? fr.own.pay : ""; return fitPay(m, own || basePay(m), !!own || holds(m, S.pay[m.id])); };
 export const frWanted = (fr) => ({ ...S.wanted, ...fr.own.wanted });
 // What the composer changes now: one frame's, or the common one of all.
 export const wanted = () => { const fr = scopeFr(); return fr ? frWanted(fr) : S.wanted; };
@@ -220,10 +220,12 @@ export const keyToConnect = (m) => m.offers[0].provider;
 // A payment chosen for a model still holds while the model has it.
 const holds = (m, p) => !!p && pays(m).includes(p);
 // The payment of a model: the frame's own, else the one chosen, else a working key, else what the model has.
+// A provider that does not take what is attached gives way to one that does (fitPay).
 export function payOf(m) {
+  if (!m) return "";
   const fr = scopeFr();
-  if (m && fr?.own.pay && frModel(fr) === m && holds(m, fr.own.pay)) return fr.own.pay;
-  return basePay(m);
+  if (fr?.own.pay && frModel(fr) === m) return frPay(fr);
+  return fitPay(m, basePay(m), holds(m, S.pay[m.id]));
 }
 function basePay(m) {
   if (!m) return "";
@@ -233,6 +235,38 @@ function basePay(m) {
   return keyed.length ? keyed[0] : keyToConnect(m);
 }
 export const usable = (m, pay) => !S.signed || keyOk(pay);
+
+/* One model, its files and the providers (owner, 18 December 2026): Nano Banana
+   takes a clip at Google and fal.ai and not at OpenRouter, HappyWan edits one at
+   fal.ai alone. The person attaches the file, and framy picks the provider that
+   takes it, as --pay auto does in the CLI. filesFit is how an offer takes what is
+   attached: 2 as it was put, 1 with the clip to work on as a reference only, 0
+   when it takes no file of some kind at all. Counts, lengths and sizes are no
+   part of it: route says those. */
+export function filesFit(m, pay) {
+  if (!S.files.length || m.kind === "speech" || m.kind !== S.kind) return 2;
+  const vid = m.kind === "video", src = sources().length > 0, modes = src ? clipModes(m, pay) : [];
+  const i = inputsOf(modes.length ? editModel(m, pay) : m, pay), im = i.images || {};
+  if (sounds().length && !i.audio) return 0;
+  if (clips().length && !i.videos) return 0;
+  if (vid && !src && clips().length && i.videos.role !== "reference") return 0;
+  if (images().length && !vid && !im.max) return 0;
+  if (vid && inSlot("ref").some((f) => f.kind === "image") && !im.refs) return 0;
+  if (vid && (im.frames || 0) < (inSlot("end").length ? 2 : inSlot("start").length)) return 0;
+  return vid && src && !modes.length && i.videos.role === "reference" ? 1 : 2;
+}
+// The model's providers that take the files better than this one, in its order.
+export const betterPays = (m, pay) => { const at = filesFit(m, pay); return at === 2 ? [] : pays(m).filter((p) => filesFit(m, p) > at); };
+// A provider the person picked keeps a clip to work on as a reference. One that cannot take the files at all
+// gives way to one whose key works; without such a key it stays, and the composer says whose key to connect.
+function fitPay(m, want, picked) {
+  // A continuation is paid where its video was made.
+  if (S.cont && m.id === S.cont.model) return want;
+  const at = filesFit(m, want);
+  if (at === 2 || (at && picked)) return want;
+  const all = betterPays(m, want), best = (ps) => ps.find((p) => filesFit(m, p) === 2) || ps[0];
+  return best(all.filter((p) => usable(m, p))) || (usable(m, want) ? "" : best(all)) || want;
+}
 
 export function sourceRatio() { const i = images()[0] || clip(); return i && i.w && i.h ? i.w / i.h : null; }
 export const settings = (m, pay, w = wanted()) => withRefLengths(m, pay, withFrames(m, pay, settingsOf(m, pay, w, sourceRatio())));
@@ -263,7 +297,8 @@ export function clipModes(m, pay) {
   const o = offerOf(m, pay), tasks = o?.inputs?.videos ? o.params.task?.values || [] : [], out = [];
   for (const k of CLIP_MODES) {
     const e = m[k] && C.byId[m[k]];
-    if (e && offerOf(e, pay)) out.push({ k, m: e });
+    // At this provider itself: offerOf falls back to another, whose key the person does not see.
+    if (e && pays(e).includes(pay)) out.push({ k, m: e });
     else if (tasks.includes(k)) out.push({ k, m, task: k });
   }
   return out;

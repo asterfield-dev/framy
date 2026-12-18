@@ -107,6 +107,24 @@ func TestAuditPricingFixes(t *testing.T) {
 		approx("topaz video 4K 10s", e4k.USD, 0.60, 1e-6)
 	})
 
+	t.Run("Topaz Bit Depth costs what fal.ai names", func(t *testing.T) {
+		// Its llms.txt, read 18 December 2026, at 30 fps.
+		m, of := find("topaz/bit-depth-video", "fal:topaz/bit-depth/video")
+		for _, c := range []struct {
+			name string
+			v    Video
+			usd  float64
+		}{
+			{"1080p 10s", Video{Seconds: 10, Width: 1920, Height: 1080, FPS: 30}, 2.40},
+			{"1080p 60s", Video{Seconds: 60, Width: 1080, Height: 1920, FPS: 30}, 13.90},
+			{"4K 10s", Video{Seconds: 10, Width: 3840, Height: 2160, FPS: 30}, 5.10},
+			{"4K 60s", Video{Seconds: 60, Width: 3840, Height: 2160, FPS: 30}, 30.30},
+			{"1080p 10s at 60 fps", Video{Seconds: 10, Width: 1920, Height: 1080, FPS: 60}, 4.70},
+		} {
+			approx("topaz bit depth "+c.name, Of(m, of, Request{Video: &c.v}).USD, c.usd, 1e-6)
+		}
+	})
+
 	t.Run("Topaz Upscale Image 24 MP tiers", func(t *testing.T) {
 		m, of := find("topaz/upscale-image", "fal:topaz/upscale/image/precision")
 		e := Of(m, of, Request{
@@ -325,6 +343,45 @@ func TestAuditPricingFixes(t *testing.T) {
 	t.Run("Muse Image on fal.ai is a cent an image", func(t *testing.T) {
 		m, fal := find("meta/muse-image", "fal:meta/muse-image")
 		approx("muse image on fal.ai", Of(m, fal, Request{Settings: map[string]any{"n": 2}}).USD, 2*0.01, 1e-9)
+	})
+
+	t.Run("Seedance 2.6 bills the tokens it makes and reads", func(t *testing.T) {
+		wide := func(res string, d int) map[string]any {
+			return map[string]any{"resolution": res, "aspect_ratio": "16:9", "duration": d}
+		}
+		m, or := find("bytedance/seedance-2.6", "openrouter:bytedance/seedance-2.6")
+		// BytePlus's examples of 5 s, $1.264, $3.110 and $5.054, and the one
+		// frame more that bills have.
+		for res, want := range map[string]float64{"720p": 121 * 900 * 1.17e-5, "1080p": 121 * 2025 * 1.28e-5, "4K": 121 * 8100 * 5.2e-6} {
+			e := Of(m, or, Request{Settings: wide(res, 5)})
+			approx("seedance 2.6 5s at "+res, e.USD, want, 1e-9)
+			if e.Kind != Exact {
+				t.Errorf("at %s: %s, want exact", res, e.Kind)
+			}
+		}
+		// A 2 s clip is billed as 4 s: $1.361 in BytePlus's example.
+		short := Of(m, or, Request{Settings: wide("720p", 5), Video: &Video{Seconds: 2, Width: 1280, Height: 720}})
+		approx("seedance 2.6 5s with a 2s clip", short.USD, (121+96)*900*7e-6, 1e-9)
+		// The floor past 5 s made is not known.
+		if e := Of(m, or, Request{Settings: wide("720p", 20), Video: &Video{Seconds: 2, Width: 1280, Height: 720}}); e.Kind != About {
+			t.Errorf("20s with a 2s clip: %s, want about", e.Kind)
+		}
+
+		_, fal := find("bytedance/seedance-2.6", "fal:bytedance/seedance-2.6")
+		approx("seedance 2.6 5s on fal.ai", Of(m, fal, Request{Settings: wide("720p", 5)}).USD, 121*900*2.26e-5, 1e-9)
+		clip := &Video{Seconds: 10, Width: 1280, Height: 720}
+		em, edit := find("bytedance/seedance-2.6-edit", "fal:bytedance/seedance-2.6/edit")
+		ed := Of(em, edit, Request{Settings: map[string]any{"resolution": "1080p"}, Video: clip})
+		approx("seedance 2.6 edit of a 10s clip", ed.USD, (241+240)*2025*1.48e-5, 1e-9)
+		xm, ext := find("bytedance/seedance-2.6-extend", "fal:bytedance/seedance-2.6/extend")
+		ex := Of(xm, ext, Request{Settings: map[string]any{"resolution": "720p", "duration": 6}, Video: clip})
+		approx("seedance 2.6 extend of a 10s clip by 6s", ex.USD, (145+240)*900*1.36e-5, 1e-9)
+		// Only the last 30.2 s of a long clip are read.
+		long := Of(xm, ext, Request{Settings: map[string]any{"resolution": "720p", "duration": 6}, Video: &Video{Seconds: 50, Width: 1280, Height: 720}})
+		approx("seedance 2.6 extend of a 50s clip", long.USD, math.Floor((145+24*30.2)*900)*1.36e-5, 1e-9)
+		if ed.Kind != About || ex.Kind != About {
+			t.Errorf("edit %s, extend %s; want about", ed.Kind, ex.Kind)
+		}
 	})
 
 	t.Run("Muse Image 2 is a cent an image", func(t *testing.T) {

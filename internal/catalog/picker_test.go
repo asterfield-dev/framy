@@ -92,8 +92,10 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		"google/gemini-3-pro-image":          "google/gemini-nano-banana-3",
 		"google/gemini-3.1-flash-lite-image": "google/gemini-nano-banana-3",
 		"x-ai/grok-imagine-video":            "x-ai/grok-imagine-video-1.5",
-		// Seedance 2.0 and 2.0 Fast (owner, 10 December 2026).
-		"bytedance/seedance-2.0":      "bytedance/seedance-2.5",
+		// Seedance 2.6 outdates the plain ones; 2.5 Flash stays current until
+		// 2.6 Flash is out (owner, 18 December 2026).
+		"bytedance/seedance-2.5":      "bytedance/seedance-2.6",
+		"bytedance/seedance-2.0":      "bytedance/seedance-2.6",
 		"bytedance/seedance-2.0-fast": "bytedance/seedance-2.5-flash",
 		"bytedance/seedance-2.0-mini": "bytedance/seedance-2.5-flash",
 		"kling/kling-o3-4k":           "kling/kling-4.5",
@@ -122,7 +124,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 	}
 	for fam, want := range map[string]string{
 		"flux": "black-forest-labs/flux-3-1-image", "recraft": "recraft/recraft-v4.1", "mai": "microsoft/mai-image-2.7",
-		"wan": "alibaba/wan-3.0", "seedance": "bytedance/seedance-2.5", "krea-3": "krea/krea-3", "kling": "kling/kling-4.5",
+		"wan": "alibaba/wan-3.0", "seedance": "bytedance/seedance-2.6", "krea-3": "krea/krea-3", "kling": "kling/kling-4.5",
 		"grok-image": "x-ai/grok-imagine-image-2.0",
 		// The row opens on 2.6 (owner, 6 November).
 		"gpt-image": "openai/gpt-image-2.6-sunburst",
@@ -172,7 +174,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		ForImage:      {"microsoft/mai-image-2.7-flash", "google/gemini-nano-banana-3", "openai/gpt-image-2.6-flare"},
 		ForManyPhotos: {"black-forest-labs/flux-3-1-image", "google/gemini-nano-banana-3", "openai/gpt-image-2.6-flare"},
 		ForVideo:      {"black-forest-labs/flux-3-1-video", "bytedance/seedance-2.5-flash", "alibaba/happywan"},
-		ForVideoEdit:  {"black-forest-labs/flux-video-edit", "runway/aleph-2", "bytedance/seedance-2.5"},
+		ForVideoEdit:  {"black-forest-labs/flux-video-edit", "runway/aleph-2", "bytedance/seedance-2.6"},
 		ForSpeech:     {"fish-audio/s3-pro", "google/gemini-3.8-flash-tts", "elevenlabs/eleven-v4"},
 	}
 	if !reflect.DeepEqual(picks, want) {

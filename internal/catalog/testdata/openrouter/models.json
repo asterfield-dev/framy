@@ -1,6 +1,21 @@
 {
  "data": [
   {
+   "id": "bytedance/seedance-2.6",
+   "architecture": {
+    "input_modalities": [
+     "text",
+     "image",
+     "video",
+     "audio"
+    ],
+    "output_modalities": [
+     "video"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
    "id": "meta/muse-image-2",
    "architecture": {
     "input_modalities": [

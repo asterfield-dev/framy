@@ -25,7 +25,10 @@ func TestTheTableHasEveryOfferAndEndpoint(t *testing.T) {
 			if ms.UnitPrice <= 0 {
 				t.Errorf("%s (%s) has no price per unit", id, m)
 			}
-			if other, ok := endpoints[ms.Endpoint]; ok && !strings.HasPrefix(other, id+" ") {
+			// Seedance 2.6 edits and extends at its reference-to-video, as the
+			// task in the body says.
+			shared := ms.Endpoint == "bytedance/seedance-2.6/reference-to-video"
+			if other, ok := endpoints[ms.Endpoint]; ok && !shared && !strings.HasPrefix(other, id+" ") {
 				t.Errorf("%s is the endpoint of %s and of %s (%s)", ms.Endpoint, other, id, m)
 			}
 			endpoints[ms.Endpoint] = id + " " + string(m)
@@ -46,9 +49,9 @@ func TestTheTableHasEveryOfferAndEndpoint(t *testing.T) {
 			}
 		}
 	}
-	// As of 17 December 2026: 103 offers on 179 endpoints.
-	if len(specs) != 103 || len(endpoints) != 179 {
-		t.Errorf("%d offers on %d endpoints, want 103 on 179", len(specs), len(endpoints))
+	// As of 18 December 2026: 107 offers on 183 endpoints.
+	if len(specs) != 107 || len(endpoints) != 183 {
+		t.Errorf("%d offers on %d endpoints, want 107 on 183", len(specs), len(endpoints))
 	}
 }
 
@@ -533,6 +536,9 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 		{name: "Topaz Video's h265 is no H264 flag", pmid: "topaz/upscale/video/precision", kind: catalog.Video,
 			settings: map[string]any{"codec": "h265"}, inputs: []jobs.Input{clip}, endpoint: "topaz/upscale/video/precision",
 			want: map[string]any{"H264_output": false}},
+		{name: "Topaz Bit Depth sends the clip alone", pmid: "topaz/bit-depth/video", kind: catalog.Video, prompt: str(""),
+			inputs: []jobs.Input{clip}, endpoint: "topaz/bit-depth/video",
+			want: map[string]any{"video_url": clip.URL, "prompt": absent, "output_format": absent}},
 		{name: "Seedance from words writes length as text", pmid: "bytedance/seedance-2.5/us", kind: catalog.Video,
 			settings: map[string]any{"duration": float64(8), "resolution": "4K", "codec": "h265", "bitrate_mode": "high",
 				"output_format": "mov"},
@@ -543,6 +549,23 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 			settings: map[string]any{"aspect_ratio": "16:9", "codec": "auto", "frame_images": frames("first_frame", "last_frame")},
 			inputs:   []jobs.Input{picture, picture2}, endpoint: "bytedance/seedance-2.5/flash/image-to-video",
 			want: map[string]any{"aspect_ratio": "auto", "codec": "auto", "image_url": picture.URL, "end_image_url": picture2.URL}},
+		{name: "Seedance 2.6 at 4K from words", pmid: "bytedance/seedance-2.6", kind: catalog.Video,
+			settings: map[string]any{"resolution": "4K", "duration": float64(30), "aspect_ratio": "21:9"},
+			endpoint: "bytedance/seedance-2.6/text-to-video",
+			want:     map[string]any{"resolution": "4k", "duration": "30", "aspect_ratio": "21:9", "task": absent}},
+		{name: "Seedance 2.6 takes a clip as a reference", pmid: "bytedance/seedance-2.6", kind: catalog.Video,
+			settings: map[string]any{"duration": float64(6)}, inputs: []jobs.Input{clip, picture},
+			endpoint: "bytedance/seedance-2.6/reference-to-video",
+			want:     map[string]any{"task": "reference", "video_urls": []string{clip.URL}, "image_urls": []string{picture.URL}}},
+		{name: "Seedance 2.6 Edit names its task", pmid: "bytedance/seedance-2.6/edit", kind: catalog.Video,
+			settings: map[string]any{"resolution": "1080p", "codec": "h264"}, inputs: []jobs.Input{clip, picture, sound},
+			endpoint: "bytedance/seedance-2.6/reference-to-video",
+			want: map[string]any{"task": "editing", "video_urls": []string{clip.URL}, "image_urls": []string{picture.URL},
+				"audio_urls": []string{sound.URL}, "codec": "H264", "duration": absent, "aspect_ratio": absent}},
+		{name: "Seedance 2.6 Extend adds its length", pmid: "bytedance/seedance-2.6/extend", kind: catalog.Video,
+			settings: map[string]any{"duration": float64(8)}, inputs: []jobs.Input{clip},
+			endpoint: "bytedance/seedance-2.6/reference-to-video",
+			want:     map[string]any{"task": "extension", "video_urls": []string{clip.URL}, "duration": "8", "aspect_ratio": absent}},
 		{name: "Seedance from references", pmid: "bytedance/seedance-2.5/flash", kind: catalog.Video,
 			settings: map[string]any{"codec": "h264"}, inputs: []jobs.Input{picture},
 			endpoint: "bytedance/seedance-2.5/flash/reference-to-video",

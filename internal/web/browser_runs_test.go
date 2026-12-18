@@ -105,6 +105,8 @@ type fakeRuns struct {
 	keyless bool
 	// openai: an OpenAI key is connected too, as a GIF of GPT Image needs.
 	openai bool
+	// also are the other providers with a working key.
+	also []string
 }
 
 // signOutElsewhere is "Sign out everywhere" pressed on another device.
@@ -150,6 +152,9 @@ func (f *fakeRuns) mount(srv *Server) {
 		}
 		if f.openai {
 			conns = append(conns, map[string]any{"id": "c2", "provider": "openai", "last4": "efgh", "status": "ok"})
+		}
+		for _, p := range f.also {
+			conns = append(conns, map[string]any{"id": "c-" + p, "provider": p, "last4": "ijkl", "status": "ok"})
 		}
 		writeTestJSON(w, http.StatusOK, map[string]any{
 			"user_id": 1, "name": "Ada", "language": lang, "currency": "USD", "deliver_to_telegram": !f.offDM, "connections": conns,

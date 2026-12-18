@@ -78,6 +78,9 @@ families:
   gemini-omni: {name: Gemini Omni, default: google/gemini-omni-1.2-flash, newest_only: true}
   grok-video: {name: Grok Imagine Video}
   hailuo: {name: Hailuo}
+  # Not newest_only: 2.6 outdates 2.5 and 2.0 by its tier, and 2.5 Flash stays
+  # current until 2.6 Flash is out (owner, 18 December 2026), which outdates it
+  # by itself at gen 2.6, tier flash. BytePlus said that day it comes soon.
   seedance: {name: Seedance}
   aurora: {name: Creatify Aurora}
   wan: {name: Wan}
@@ -157,7 +160,7 @@ recommend:
   # /edit in Telegram runs on the first of these the person's key runs, so
   # FLUX Video Edit stays first though the site shows it as outdated: the
   # next, Aleph 2.0, is $0.28 a second against $0.03 (13 December 2026).
-  video_edit: [black-forest-labs/flux-video-edit, runway/aleph-2, bytedance/seedance-2.5]
+  video_edit: [black-forest-labs/flux-video-edit, runway/aleph-2, bytedance/seedance-2.6]
   # S3 Pro first, then Gemini 3.8 Flash (not Flash-Lite) and ElevenLabs v4
   # (owner, 4 December 2026). A voice opens on the first of them that
   # speaks the person's language: S3 Pro speaks no Belarusian, Gemini 3.8
@@ -204,6 +207,9 @@ exclude:
   # The price depends on the length, so it is not known before the run, and
   # the estimate (internal/price, seconds) would take -1 as the shortest.
   - match: bytedance/seedance-2.5*
+    values: {duration: [-1]}
+    why: the model picks the length, so the price is known only after the run
+  - match: bytedance/seedance-2.6*
     values: {duration: [-1]}
     why: the model picks the length, so the price is known only after the run
   # Seed-TTS 3.0 lists five voice ids named after actors and singers, which
@@ -914,6 +920,72 @@ models:
         720p: {"16:9": 1280x720, "4:3": 1112x834, "1:1": 960x960, "3:4": 834x1112, "9:16": 720x1280, "21:9": 1470x630}
         1080p: {"16:9": 1920x1080, "4:3": 1664x1248, "1:1": 1440x1440, "3:4": 1248x1664, "9:16": 1080x1920, "21:9": 2206x946}
 
+  # Seedance 2.6, out on 18 December 2026 at OpenRouter and fal.ai (BytePlus
+  # id dreamina-seedance-2-6-261215; OpenRouter's /api/v1/videos/models,
+  # fal.ai's OpenAPI schemas and BytePlus's 2.6 and 2.5 tutorial and pricing
+  # page, read that day): 4 to 30 s at 720p, 1080p and 4K, no 480p and no
+  # drafts. As many references as 2.5, real faces refused, and a sound may
+  # come alone. ElevenLabs does not have it yet (its OpenAPI, same day).
+  #
+  # price.sizes is BytePlus's table, one for 2.5 and 2.6: OpenRouter lists
+  # 1440x1080, 1080x1080 and 2520x1080 at 1080p and other sizes at 4K.
+  # price.clip_min_seconds: BytePlus's price of a 5 s video is the same with a
+  # clip of 2 to 4 s, and comes to 9 s of frames, for 2.6 and for 2.5. Its
+  # floor grows with the length made, by a table framy could not read, so a
+  # longer run with a clip is about (internal/price, clipFrames).
+  bytedance/seedance-2.6:
+    family: {id: seedance, gen: "2.6", tier: std, label: "2.6"}
+    offers: [fal:bytedance/seedance-2.6]
+    passthrough:
+      output_format: {type: enum, values: [mp4, mov], default: mp4}
+    featured: true
+    faces: rejected
+    references:
+      image: 30
+      video: 10
+      audio: 10
+      video_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30, max_mb: 200}
+      audio_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30, max_mb: 15}
+    price:
+      clip_min_seconds: 4
+      sizes:
+        720p: {"16:9": 1280x720, "4:3": 1112x834, "1:1": 960x960, "3:4": 834x1112, "9:16": 720x1280, "21:9": 1470x630}
+        1080p: {"16:9": 1920x1080, "4:3": 1664x1248, "1:1": 1440x1440, "3:4": 1248x1664, "9:16": 1080x1920, "21:9": 2206x946}
+        4K: {"16:9": 3840x2160, "4:3": 3326x2494, "1:1": 2880x2880, "3:4": 2494x3326, "9:16": 2160x3840, "21:9": 4398x1886}
+
+  # Seedance 2.6 on a clip of the person's, through fal.ai's
+  # reference-to-video with its task named, as Muse Video 2's Edit and
+  # Extend. Edit keeps the clip's shape and length (4 to 30 s, BytePlus);
+  # Extend makes 4 to 30 s more in the clip's shape, and reads the last 30.2 s
+  # of the clip. fal.ai takes one of up to 120 s (its schema, 18 December
+  # 2026); 60 is framy's own limit (media.DefaultMaxSeconds). OpenRouter lists no task for Seedance (supported_tasks is null), so
+  # there a clip stays a reference.
+  bytedance/seedance-2.6-edit:
+    name: Seedance 2.6 Edit
+    maker: ByteDance
+    edit_of: bytedance/seedance-2.6
+    offers: [fal:bytedance/seedance-2.6/edit]
+    faces: rejected
+    source_video: {required: true, min_seconds: 4, max_seconds: 30, max_mib: 190, keeps_length: true}
+    references:
+      image: 30
+      audio: 10
+      audio_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30, max_mb: 15}
+    price: {clip_min_seconds: 4}
+
+  bytedance/seedance-2.6-extend:
+    name: Seedance 2.6 Extend
+    maker: ByteDance
+    extend_of: bytedance/seedance-2.6
+    offers: [fal:bytedance/seedance-2.6/extend]
+    faces: rejected
+    source_video: {required: true, min_seconds: 2, max_seconds: 60, max_mib: 190, reads_seconds: 30.2}
+    references:
+      image: 30
+      audio: 10
+      audio_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30, max_mb: 15}
+    price: {clip_min_seconds: 4}
+
   bytedance/seedance-2.5:
     family: {id: seedance, gen: "2.5", tier: std, label: "2.5"}
     offers: [elevenlabs:bytedance-seedance-v2.5, fal:bytedance/seedance-2.5/us]
@@ -928,7 +1000,7 @@ models:
       video_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30, max_mb: 200}
       audio_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30, max_mb: 15}
     price:
-      clip_min_seconds: 3
+      clip_min_seconds: 4
       sizes:
         480p: {"16:9": 854x480, "4:3": 752x560, "1:1": 640x640, "3:4": 560x752, "9:16": 496x864, "21:9": 992x432}
         720p: {"16:9": 1280x720, "4:3": 1112x834, "1:1": 960x960, "3:4": 834x1112, "9:16": 720x1280, "21:9": 1470x630}
@@ -953,7 +1025,7 @@ models:
       video_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30, max_mb: 200}
       audio_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30, max_mb: 15}
     price:
-      clip_min_seconds: 3
+      clip_min_seconds: 4
       sizes:
         480p: {"16:9": 854x480, "4:3": 752x560, "1:1": 640x640, "3:4": 560x752, "9:16": 496x864, "21:9": 992x432}
         720p: {"16:9": 1280x720, "4:3": 1112x834, "1:1": 960x960, "3:4": 834x1112, "9:16": 720x1280, "21:9": 1470x630}
@@ -1771,6 +1843,15 @@ models:
     maker: Topaz
     tool: upscale
     offers: [fal:topaz/upscale/video/precision]
+    source_video: {required: true, max_seconds: 60, keeps_length: true}
+
+  # Out on 16 December 2026 on fal.ai alone (its page and schema, read 18
+  # December 2026). Neither names the longest clip; 60 s is framy's own limit.
+  topaz/bit-depth-video:
+    name: Topaz Bit Depth
+    maker: Topaz
+    tool: bit_depth
+    offers: [fal:topaz/bit-depth/video]
     source_video: {required: true, max_seconds: 60, keeps_length: true}
 
   # Videos added from fal.ai on 10 December 2026; catalog/fal.yaml says
