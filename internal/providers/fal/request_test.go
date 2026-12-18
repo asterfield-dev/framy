@@ -49,9 +49,9 @@ func TestTheTableHasEveryOfferAndEndpoint(t *testing.T) {
 			}
 		}
 	}
-	// As of 18 December 2026: 106 offers on 182 endpoints.
-	if len(specs) != 106 || len(endpoints) != 182 {
-		t.Errorf("%d offers on %d endpoints, want 106 on 182", len(specs), len(endpoints))
+	// As of 18 December 2026: 107 offers on 183 endpoints.
+	if len(specs) != 107 || len(endpoints) != 183 {
+		t.Errorf("%d offers on %d endpoints, want 107 on 183", len(specs), len(endpoints))
 	}
 }
 
@@ -536,6 +536,9 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 		{name: "Topaz Video's h265 is no H264 flag", pmid: "topaz/upscale/video/precision", kind: catalog.Video,
 			settings: map[string]any{"codec": "h265"}, inputs: []jobs.Input{clip}, endpoint: "topaz/upscale/video/precision",
 			want: map[string]any{"H264_output": false}},
+		{name: "Topaz Bit Depth sends the clip alone", pmid: "topaz/bit-depth/video", kind: catalog.Video, prompt: str(""),
+			inputs: []jobs.Input{clip}, endpoint: "topaz/bit-depth/video",
+			want: map[string]any{"video_url": clip.URL, "prompt": absent, "output_format": absent}},
 		{name: "Seedance from words writes length as text", pmid: "bytedance/seedance-2.5/us", kind: catalog.Video,
 			settings: map[string]any{"duration": float64(8), "resolution": "4K", "codec": "h265", "bitrate_mode": "high",
 				"output_format": "mov"},

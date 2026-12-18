@@ -1162,6 +1162,7 @@ const (
 	DoesVectorize   = "vectorize"
 	DoesGIF         = "gif"
 	DoesUpscale     = "upscale"
+	DoesBitDepth    = "bit_depth"
 	DoesCutout      = "cutout"
 	DoesLayers      = "layers"
 	DoesDepth       = "depth"
@@ -1203,6 +1204,7 @@ var Abilities = []Ability{
 	{DoesVectorize, "turns a picture of yours into an SVG"},
 	{DoesGIF, "draws the frames of an animated GIF"},
 	{DoesUpscale, "enlarges a picture or a clip of yours to a higher resolution"},
+	{DoesBitDepth, "turns an 8-bit clip of yours into a 10-bit one, without the banding in its gradients"},
 	{DoesCutout, "cuts objects out of a picture of yours, or removes its background"},
 	{DoesLayers, "splits a picture of yours into layers, the background painted in"},
 	{DoesDepth, "a depth map of a picture of yours: how far each pixel is; framy depth reads it in meters"},

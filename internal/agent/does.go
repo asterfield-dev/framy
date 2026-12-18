@@ -22,6 +22,7 @@ import (
 // tool here.
 var toolDoes = map[string][]string{
 	"upscale":      {agentapi.DoesUpscale},
+	"bit_depth":    {agentapi.DoesBitDepth},
 	"cutout":       {agentapi.DoesCutout, agentapi.DoesTransparent},
 	"background":   {agentapi.DoesCutout, agentapi.DoesTransparent},
 	"layerize":     {agentapi.DoesLayers, agentapi.DoesTransparent},

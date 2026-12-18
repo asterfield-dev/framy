@@ -722,7 +722,7 @@ models:
     pricing:
       - {billable: output_image, unit: image, cost_usd: 0.01}
 
-  # ---- Videos (55 offers) ----
+  # ---- Videos (56 offers) ----
 
   - id: alibaba/happy-wan
     kind: video
@@ -1324,6 +1324,23 @@ models:
     skus:
       cents_per_megapixel_second: "1"
 
+  # Topaz Bit Depth (topaz/bit-depth/video, its OpenAPI schema and llms.txt
+  # read 18 December 2026): an 8-bit clip to 10-bit H.265, BT.709 as it was,
+  # at its own size and length. At 30 fps 10 s cost $2.40 up to 1080p and
+  # $5.10 at 4K, a minute $13.90 and $30.30: both are one rate a second,
+  # rounded up to $0.10 (internal/price, topazBitDepth). Its ProRes is not
+  # offered: 422 HQ is about 220 Mbit/s at 1080p and 30 fps, so 20 s are over
+  # the 512 MB framy keeps of a result, and Chrome does not play it.
+  - id: topaz/bit-depth/video
+    kind: video
+    name: Topaz Bit Depth
+    description: Turn an 8-bit SDR clip into 10-bit H.265 with Topaz Hyperion 3, removing the banding in its gradients at the same size.
+    input_modalities: [video]
+    supported_parameters: {}
+    skus:
+      duration_seconds_1080p: "0.2316"
+      duration_seconds_4k: "0.505"
+
   - id: alibaba/wan-3.0
     kind: video
     name: Wan 3.0
@@ -1721,7 +1738,7 @@ models:
       video_input_seconds: "0.08"
       video_output_seconds_720p: "0.08"
 
-  # ---- Speech (11 offers) ----
+  # ---- Speech (12 offers) ----
 
   - id: bytedance/seed-tts/v3
     kind: speech

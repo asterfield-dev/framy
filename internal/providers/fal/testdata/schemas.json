@@ -10378,6 +10378,53 @@
   "unit": "seconds",
   "unit_price": 0.1
  },
+ "topaz/bit-depth/video": {
+  "fields": {
+   "compression_strength": {
+    "max": 1.0,
+    "min": 0.0,
+    "type": "number"
+   },
+   "enable_safety_checker": {
+    "type": "boolean"
+   },
+   "max_value_increase": {
+    "max": 1.0,
+    "min": 0.0,
+    "type": "number"
+   },
+   "min_value_decrease": {
+    "max": 1.0,
+    "min": 0.0,
+    "type": "number"
+   },
+   "noise_strength": {
+    "max": 1.0,
+    "min": 0.0,
+    "type": "number"
+   },
+   "output_format": {
+    "enum": [
+     "mp4",
+     "prores"
+    ],
+    "type": "string"
+   },
+   "quant_strength": {
+    "max": 1.0,
+    "min": 0.0,
+    "type": "number"
+   },
+   "video_url": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "video_url"
+  ],
+  "unit": "units",
+  "unit_price": 0.01
+ },
  "topaz/upscale/image/precision": {
   "fields": {
    "crop_to_fill": {

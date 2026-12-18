@@ -21,16 +21,29 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - Attach a clip of yours and Seedance 2.6 edits it (4 to 30 s, keeping its
   length) or continues it with 4 to 30 s more, through fal.ai; the clip's
   seconds are billed beside the new ones, of a long clip only the last 30.2 s.
+- **Topaz Bit Depth among the tools**: a clip of yours of up to 60 s becomes
+  10-bit H.265, without the banding in its gradients, at the same size and
+  length. On fal.ai (its page read 18 December 2026) 10 s at 30 fps cost
+  $2.40 up to 1080p and $5.10 at 4K. `--can bit_depth` finds it in the CLI.
+- **The files you attach pick the provider on the site.** Nano Banana 3 makes
+  an image from a clip at Google and fal.ai, and not at OpenRouter: attach
+  one, and the run goes to whichever of the two your key works at, then back
+  once you remove it. The same holds for any model that takes a photo, a clip
+  or a sound at some of its providers only. With no such key the composer
+  names the providers and links to connecting one.
 
 ### Changed
 
-- Seedance 2.5, 2.5 Flash, 2.0, 2.0 Fast and 2.0 Mini are older versions of
-  Seedance 2.6 and stay in its row under the older versions. Only they make
-  480p, and 2.5 Flash is cheaper ($7 a million tokens against $11.7 on
-  OpenRouter). Seedance 2.6 takes the place of 2.5 Flash among the suggested
-  videos and of 2.5 among those that edit one.
+- Seedance 2.5, 2.0, 2.0 Fast and 2.0 Mini are older versions now and stay in
+  Seedance's row under the older versions. 2.5 Flash stays current beside 2.6
+  until 2.6 Flash is out. Seedance 2.6 takes the place of 2.5 among the
+  suggested models that edit a video.
 
 ### Fixed
+
+- Edit and Extend of a clip run at the provider the composer shows as the
+  payer. HappyWan paid at Alibaba went to its edit on fal.ai, and so on the
+  person's fal.ai key, while the composer named Alibaba.
 
 - A run of Seedance 2.5 or 2.5 Flash with a reference clip shorter than 4 s is
   estimated with 4 s of it, as BytePlus bills it, not 3 s.

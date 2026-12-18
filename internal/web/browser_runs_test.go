@@ -105,6 +105,8 @@ type fakeRuns struct {
 	keyless bool
 	// openai: an OpenAI key is connected too, as a GIF of GPT Image needs.
 	openai bool
+	// also are the other providers with a working key.
+	also []string
 }
 
 // signOutElsewhere is "Sign out everywhere" pressed on another device.
@@ -150,6 +152,9 @@ func (f *fakeRuns) mount(srv *Server) {
 		}
 		if f.openai {
 			conns = append(conns, map[string]any{"id": "c2", "provider": "openai", "last4": "efgh", "status": "ok"})
+		}
+		for _, p := range f.also {
+			conns = append(conns, map[string]any{"id": "c-" + p, "provider": p, "last4": "ijkl", "status": "ok"})
 		}
 		writeTestJSON(w, http.StatusOK, map[string]any{
 			"user_id": 1, "name": "Ada", "language": lang, "currency": "USD", "deliver_to_telegram": !f.offDM, "connections": conns,
@@ -1798,7 +1803,7 @@ func TestBrowserVideoSettings(t *testing.T) {
 	const fast = (on) => { const b = document.querySelector("#how [data-k='h-f-fast'] button"); if (b.textContent.startsWith("On") !== on) b.click(); };
 	document.querySelectorAll("#kind > button")[1].click();
 	await wait();
-	await pick("Seedance", "2.6");
+	await pick("Seedance", "2.5 Flash");
 	const seedance = rows();
 	// The file's format stands by who is paid, not among the settings.
 	const format = [...document.querySelectorAll("#pay .pfmt option")].map((x) => x.textContent).join();
@@ -1842,7 +1847,7 @@ func TestBrowserVideoSettings(t *testing.T) {
 	}
 	seedance, _ := s["seedance"].([]any)
 	if count(seedance, "Ratio") != 1 || count(seedance, "Resolution") != 1 {
-		t.Errorf("Seedance 2.6: rows %v, want one Ratio and one Resolution", seedance)
+		t.Errorf("Seedance 2.5 Flash: rows %v, want one Ratio and one Resolution", seedance)
 	}
 	sent, _ := s["sent"].([]any)
 	if len(sent) != 3 {
@@ -1853,7 +1858,7 @@ func TestBrowserVideoSettings(t *testing.T) {
 		set, _ := b["settings"].(map[string]any)
 		return b["offer"].(string), set
 	}
-	if offer, set := body(0); offer != "openrouter:bytedance/seedance-2.6" || set["size"] != nil || set["aspect_ratio"] == nil || set["resolution"] == nil {
+	if offer, set := body(0); offer != "openrouter:bytedance/seedance-2.5-flash" || set["size"] != nil || set["aspect_ratio"] == nil || set["resolution"] == nil {
 		t.Errorf("Seedance run: %s %v", offer, set)
 	}
 	if wan, _ := s["wan"].([]any); count(wan, "Fast mode") != 1 {
@@ -1986,7 +1991,7 @@ func TestBrowserRunSound(t *testing.T) {
 	q.dispatchEvent(new Event("input", { bubbles: true }));
 	await wait();
 	const row = document.querySelector("#pkrows .frow");
-	([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === "2.6") || row.querySelector(".fhit")).click();
+	([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === "2.5 Flash") || row.querySelector(".fhit")).click();
 	await wait();
 	const s = await press("fail:sound", (s) => s.failed);
 	[...document.querySelectorAll("#stage .jacts button")].find((b) => b.textContent.trim() === "Try without sound")?.click();
@@ -1998,7 +2003,7 @@ func TestBrowserRunSound(t *testing.T) {
 		!strings.HasPrefix(acts, "[Try without sound Edit the prompt") || !strings.HasSuffix(s["line"].(string), " · $0") {
 		t.Errorf("sound: %v", s)
 	}
-	if fmt.Sprint(s["sound"]) != "[true false]" || fmt.Sprint(s["offers"]) != "[openrouter:bytedance/seedance-2.6 openrouter:bytedance/seedance-2.6]" {
+	if fmt.Sprint(s["sound"]) != "[true false]" || fmt.Sprint(s["offers"]) != "[openrouter:bytedance/seedance-2.5-flash openrouter:bytedance/seedance-2.5-flash]" {
 		t.Errorf("without sound: sent %v %v", s["sound"], s["offers"])
 	}
 	noErrors(t, ctx)
@@ -2494,7 +2499,7 @@ func TestBrowserDraftAcrossSignIn(t *testing.T) {
 	q.value = "Seedance"; q.dispatchEvent(new Event("input", { bubbles: true }));
 	await wait();
 	const row = document.querySelector("#pkrows .frow");
-	([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === "2.6") || row.querySelector(".fhit")).click();
+	([...row.querySelectorAll(".pill:not(.old)")].find((b) => b.textContent.trim() === "2.5 Flash") || row.querySelector(".fhit")).click();
 	await wait();
 	[...document.querySelectorAll("#how .ratios .rt")].find((b) => b.getAttribute("aria-checked") !== "true" && !b.classList.contains("more") && !b.disabled).click();
 	await wait();

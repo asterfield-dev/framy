@@ -78,10 +78,10 @@ families:
   gemini-omni: {name: Gemini Omni, default: google/gemini-omni-1.2-flash, newest_only: true}
   grok-video: {name: Grok Imagine Video}
   hailuo: {name: Hailuo}
-  # Seedance 2.6 is the row's only current model (owner, 18 December 2026).
-  # What it does not make stays reachable under the older versions: 480p, and
-  # 2.5 Flash at $7 a million tokens against $11.7 (OpenRouter, that day).
-  seedance: {name: Seedance, newest_only: true}
+  # Not newest_only: 2.6 outdates 2.5 and 2.0 by its tier, and 2.5 Flash stays
+  # current until 2.6 Flash is out (owner, 18 December 2026), which outdates it
+  # by itself at gen 2.6, tier flash. BytePlus said that day it comes soon.
+  seedance: {name: Seedance}
   aurora: {name: Creatify Aurora}
   wan: {name: Wan}
   # HappyHorse stands in the HappyWan row, outdated by it (owner, 10
@@ -155,9 +155,8 @@ recommend:
   # FLUX 3.1 Video takes HeyGen Video 1's place, first (owner, 10 December
   # 2026): HeyGen was first as the free allowance's video, which is gone.
   # Seedance 2.5 Flash takes 2.0 Mini's place (owner, 10 December 2026),
-  # which is outdated by it. Seedance 2.6 takes 2.5 Flash's place for the same
-  # reason (18 December 2026).
-  video: [black-forest-labs/flux-3-1-video, bytedance/seedance-2.6, alibaba/happywan]
+  # which is outdated by it.
+  video: [black-forest-labs/flux-3-1-video, bytedance/seedance-2.5-flash, alibaba/happywan]
   # /edit in Telegram runs on the first of these the person's key runs, so
   # FLUX Video Edit stays first though the site shows it as outdated: the
   # next, Aleph 2.0, is $0.28 a second against $0.03 (13 December 2026).
@@ -1844,6 +1843,15 @@ models:
     maker: Topaz
     tool: upscale
     offers: [fal:topaz/upscale/video/precision]
+    source_video: {required: true, max_seconds: 60, keeps_length: true}
+
+  # Out on 16 December 2026 on fal.ai alone (its page and schema, read 18
+  # December 2026). Neither names the longest clip; 60 s is framy's own limit.
+  topaz/bit-depth-video:
+    name: Topaz Bit Depth
+    maker: Topaz
+    tool: bit_depth
+    offers: [fal:topaz/bit-depth/video]
     source_video: {required: true, max_seconds: 60, keeps_length: true}
 
   # Videos added from fal.ai on 10 December 2026; catalog/fal.yaml says

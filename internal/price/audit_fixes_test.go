@@ -107,6 +107,24 @@ func TestAuditPricingFixes(t *testing.T) {
 		approx("topaz video 4K 10s", e4k.USD, 0.60, 1e-6)
 	})
 
+	t.Run("Topaz Bit Depth costs what fal.ai names", func(t *testing.T) {
+		// Its llms.txt, read 18 December 2026, at 30 fps.
+		m, of := find("topaz/bit-depth-video", "fal:topaz/bit-depth/video")
+		for _, c := range []struct {
+			name string
+			v    Video
+			usd  float64
+		}{
+			{"1080p 10s", Video{Seconds: 10, Width: 1920, Height: 1080, FPS: 30}, 2.40},
+			{"1080p 60s", Video{Seconds: 60, Width: 1080, Height: 1920, FPS: 30}, 13.90},
+			{"4K 10s", Video{Seconds: 10, Width: 3840, Height: 2160, FPS: 30}, 5.10},
+			{"4K 60s", Video{Seconds: 60, Width: 3840, Height: 2160, FPS: 30}, 30.30},
+			{"1080p 10s at 60 fps", Video{Seconds: 10, Width: 1920, Height: 1080, FPS: 60}, 4.70},
+		} {
+			approx("topaz bit depth "+c.name, Of(m, of, Request{Video: &c.v}).USD, c.usd, 1e-6)
+		}
+	})
+
 	t.Run("Topaz Upscale Image 24 MP tiers", func(t *testing.T) {
 		m, of := find("topaz/upscale-image", "fal:topaz/upscale/image/precision")
 		e := Of(m, of, Request{

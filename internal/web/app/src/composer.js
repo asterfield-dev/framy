@@ -3,11 +3,11 @@
 // glide from where they stood to where they stand now.
 import { $, $$, h, ic, isPhone, inFlow, MAC, keepFocus } from "./dom.js";
 import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll, follow, EASE, SPRING, OUT, motion, DUR } from "./motion.js";
-import { t, fmtNum, fmtIn, fmtSecs, fmtList, spaced } from "./i18n.js";
+import { t, fmtNum, fmtIn, fmtSecs, fmtList, fmtAny, spaced } from "./i18n.js";
 import { C, PNAME, vname, homeOf, switchesOf, MODES, modesOf, inModes, modeName, toolName, famLogo, lg, provMark, pays, offerOf, badges, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
   label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, needsImage, OPEN, SEED_MAX, GIF, gifFits, applies, waitsFor, needsOf, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, hinted, stepOf, framesOf, makesGif, clipFormat, ownWay, ownValues, upscales } from "./catalog.js";
 import { S, M, blocked, images, clip, going, payOf, usable, keyOk, connection, settings, route, runItem, altItem, next, sourceRatio, quoteNow,
-  maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths, lengthWhy, editModel, clipModes, clipMode,
+  maxSecs, needsCut, contFits, slotOf, sources, inputsOf, placeFiles, refuses, refLengths, lengthWhy, editModel, clipModes, clipMode, filesFit, betterPays,
   FR, MAXFR, scopeFr, newFrame, common, wanted, setModelHere, setPayHere, setWantedHere, tidy, ownBits, hasOwn, plan, paidItems, cutLimits, cutNeeded, renewFiles, renewRefused,
   KINDS, SAID_MS, limitOf, textLen, keeps, mineOf, customOf, cloning, sourceSound, ownVoice, frt, picksVoice, textCap, voiceLang } from "./state.js";
 import { priceEl, priceText, known, need, priced, onPrices, usd, needTotal, knownTotal } from "./price.js";
@@ -339,6 +339,8 @@ function renderFiles(m, pay) {
   if (empty && box._empty === empty) return;
   box._empty = empty;
   const R = route(m, pay), c = clip(), tiles = h("div", { class: "ftiles" });
+  // The model takes the files, but not at this provider, and no key of the person's runs it at one that does.
+  const via = filesFit(m, pay) ? [] : betterPays(m, pay), viaT = via.length ? viaText(via) : "";
   box.replaceChildren();
   // A voice is read from its text alone, unless its model clones a voice
   // from a clip (docs/design.md, Cloning): only then does it offer files.
@@ -352,7 +354,7 @@ function renderFiles(m, pay) {
   box.hidden = false;
   // A voice shows only its own files (route: hide).
   const shown = (i) => !R[i]?.hide;
-  const thumb = (f, r) => h("div", { class: "thumb" + (r.go ? "" : " off") + (f.kind === "video" ? " clip" : ""), title: f.name + (r.why ? ": " + r.why : ""), "data-k": "f" + f.id },
+  const thumb = (f, r) => h("div", { class: "thumb" + (r.go ? "" : " off") + (f.kind === "video" ? " clip" : ""), title: f.name + (r.why ? ": " + (viaT || r.why) : ""), "data-k": "f" + f.id },
     thumbMedia(f),
     f.kind !== "image" ? h("span", { class: "tag" }, ic(f.kind === "audio" ? "audio" : "film"), r.go && r.tag ? r.tag : f.secs ? fmtSecs(f.secs) : "") : f.frameOf ? h("span", { class: "tag" }, ic("next")) : null,
     h("button", { type: "button", class: "rm", "aria-label": f.name ? t("files.remove_named", { name: f.name }) : t("files.remove"), onclick: () => act(() => { removeFile(f); render(); }) }, ic("close")));
@@ -384,8 +386,9 @@ function renderFiles(m, pay) {
   const seen = S.files.filter((f, i) => shown(i)).length;
   // What is asked of a tool that works on a file, before it has one.
   const ask = textless(m, pay) || hinted(m, pay) ? t(m.kind === "image" ? "files.photo_hint" : m.kind === "video" ? (!needsVideo(m) ? "files.lip_hint" : needsImage(m) ? "files.clip_photo_hint" : "files.clip_hint") : inputsOf(m, pay).videos ? "files.dub_hint" : offerOf(m, pay)?.params?.voice ? "files.source_voice_changer" : "files.source_hint") : "";
-  const note = why.length ? why.join(" ") : seen ? (cutting ? "" : t("files.kept")) : ask ? ask : cont || slots ? "" : t(S.kind === "speech" ? "files.voice_hint" : "files.hint");
-  if (note) box.append(h("p", { class: "fhint" + (why.length ? "" : " quiet"), "data-k": "f-hint" }, note));
+  const note = viaT ? viaT : why.length ? why.join(" ") : seen ? (cutting ? "" : t("files.kept")) : ask ? ask : cont || slots ? "" : t(S.kind === "speech" ? "files.voice_hint" : "files.hint");
+  if (note) box.append(h("p", { class: "fhint" + (why.length || viaT ? "" : " quiet"), "data-k": "f-hint" }, viaT ? [h("span", {}, note + " "),
+    h("button", { type: "button", class: "link-t", onclick: () => openPrefs(via[0]) }, t("go.connect", { provider: PNAME[via[0]] || via[0] }))] : note));
   // A tool without a prompt keeps its files in sight: the file is all it has to start from.
   const none = !seen && !cont && !slots && !textless(m, pay) && !hinted(m, pay);
   box.classList.toggle("nofiles", none);
@@ -729,7 +732,7 @@ function modeRows(f, v, ks) {
     return switchRow({ k, icon: TOOL_IC[k], name, note: one.note, price: priceNow((on ? inModes(v, ks) : to || one).m), why, on, press: () => pickVar(to || v) });
   });
 }
-const TOOL_IC = { vector: "vector", utility: "target", styles: "spark", upscale: "res", svg: "vector", layerize: "layers", cutout: "without", maps: "image", recast: "again", composite: "layers", render: "film", lip_sync: "speech", stems: "bars", camera: "film", relight: "spark", edit: "edit", extend: "expand", reframe: "ratio", background: "checker", vectorize: "vector", dub: "speech", dub_clip: "film", voice_change: "again", denoise: "spark" };
+const TOOL_IC = { vector: "vector", utility: "target", styles: "spark", upscale: "res", bit_depth: "bars", svg: "vector", layerize: "layers", cutout: "without", maps: "image", recast: "again", composite: "layers", render: "film", lip_sync: "speech", stems: "bars", camera: "film", relight: "spark", edit: "edit", extend: "expand", reframe: "ratio", background: "checker", vectorize: "vector", dub: "speech", dub_clip: "film", voice_change: "again", denoise: "spark" };
 // The model of what is being set up: the frame's own, or the common one.
 export const setModel = setModelHere;
 // A variant: the block slides, the name rolls in the direction of the move.
@@ -743,13 +746,16 @@ function pickVar(x) {
 
 // Whose key pays, under the price beside the button: the chosen provider by name, the others by their marks.
 // What each would cost, and whether it has a key, is in its hint and its name for a screen reader.
+const viaText = (ps) => t("files.via", { list: fmtAny(ps.map((p) => PNAME[p] || p)) });
 function renderPay(m, pay) {
   const ps = pays(m), fr = scopeFr(), one = ps.length < 2;
-  const key = (p) => (!S.signed ? t("bar.own_key") : keyOk(p) ? t("pay.your_key", { last4: connection(p).last4 }) : connection(p) ? t("pay.key_bad") : t("pay.key_needed"));
-  const chip = (p) => [provMark(p), h("span", { class: pay === p ? "" : "sr" }, PNAME[p] || p), h("span", { class: "sr" }, " ", one ? null : [priceEl(altItem(m, p, settings(m, p))), " "], key(p))];
+  // A provider that takes no file of a kind attached is turned off beside one that does, and says who takes it.
+  const takes = filesFit(m, pay) ? ps.filter((p) => filesFit(m, p)) : ps, off = (p) => (takes.includes(p) ? "" : viaText(takes));
+  const key = (p) => (off(p) || (!S.signed ? t("bar.own_key") : keyOk(p) ? t("pay.your_key", { last4: connection(p).last4 }) : connection(p) ? t("pay.key_bad") : t("pay.key_needed")));
+  const chip = (p) => [provMark(p), h("span", { class: pay === p ? "" : "sr" }, PNAME[p] || p), h("span", { class: "sr" }, " ", one || off(p) ? null : [priceEl(altItem(m, p, settings(m, p))), " "], key(p))];
   const row = one ? h("span", { class: "pay1" + (usable(m, ps[0]) ? "" : " off") }, chip(ps[0]))
     : h("div", { class: "seg pays", role: "radiogroup", "aria-label": t("pay.label"), "data-seg": "pay", "data-dur": DUR.m }, ps.map((p) =>
-      opt({ key: "pay", v: p, on: pay === p, cls: usable(m, p) ? "" : "off", pick: () => act(() => { setPayHere(m, p); render(); }) }, chip(p))));
+      opt({ key: "pay", v: p, on: pay === p, cls: usable(m, p) && !off(p) ? "" : "off", disabled: !!off(p), title: off(p) || null, pick: () => act(() => { setPayHere(m, p); render(); }) }, chip(p))));
   // The hint is read when it is asked for: a price comes after the row.
   for (const el of one ? [row] : row.children) { el.dataset.tip = ""; el.addEventListener("pointerenter", () => { el.dataset.tip = [...el.querySelectorAll("span")].filter((x) => !x.closest(".usd, .lgi")).map((x) => x.textContent.trim()).filter(Boolean).join(": "); }); }
   $("#pay").replaceChildren(row, ...(fr?.own.pay ? [ownMark(fr, () => delete fr.own.pay)] : []), ...formatPick(m, pay, fr));

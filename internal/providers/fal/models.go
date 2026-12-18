@@ -482,6 +482,11 @@ var specs = map[string]offerSpec{
 		},
 		Adjust: topazVideoAdjust,
 	},
+	"topaz/bit-depth/video": {
+		Modes:       map[mode]modeSpec{V2V: {Endpoint: "topaz/bit-depth/video", UnitPrice: 0.01}},
+		PromptField: "-",
+		VideoField:  "video_url",
+	},
 	"bytedance/seedance-2.6":        seedance("bytedance/seedance-2.6", 0.0226),
 	"bytedance/seedance-2.6/edit":   seedanceClip(V2V, "editing"),
 	"bytedance/seedance-2.6/extend": seedanceClip(Extend, "extension"),

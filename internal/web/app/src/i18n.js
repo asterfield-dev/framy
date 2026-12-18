@@ -42,11 +42,13 @@ const made = (k, make) => { let f = fmts.get(k); if (!f) fmts.set(k, (f = make()
 export const fmtNum = (n, o) => made("n" + lang + JSON.stringify(o || {}), () => (fill ? fill.numFormat(o) : new Intl.NumberFormat(lang, o))).format(n);
 // A list inside a sentence, as the language writes one: "Size, Quality and Background",
 // "1、3" in Japanese, "A وB" in Arabic. A browser without ListFormat joins with commas.
-export const fmtList = (items, style = "long") => {
+export const fmtList = (items, style = "long", type = "conjunction") => {
   const xs = items.map(String);
   if (!Intl.ListFormat) return xs.join(", ");
-  return made("l" + lang + style, () => new Intl.ListFormat(lang, { type: "conjunction", style })).format(xs);
+  return made("l" + lang + style + type, () => new Intl.ListFormat(lang, { type, style })).format(xs);
 };
+// "1 or 3": any one of them will do.
+export const fmtAny = (items) => fmtList(items, "long", "disjunction");
 export const byName = (a, b) => made("c" + lang, () => new Intl.Collator(lang)).compare(a, b);
 // The first formatter of a language loads its data: done while the page is
 // idle, not on the first switch.

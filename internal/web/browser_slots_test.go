@@ -131,7 +131,7 @@ func TestBrowserVideoSlots(t *testing.T) {
 		t.Errorf("Start: %v on %v paid %v", s["start"], s["m1"], s["pay1"])
 	}
 	// FLUX Video 3.1 takes no last frame: the composer moves to a model that does.
-	if s["both"] != "start:1 end:1" || s["m2"] != "Seedance 2.6" || s["f2"] != `["first_frame","last_frame"]` {
+	if s["both"] != "start:1 end:1" || s["m2"] != "Seedance 2.5 Flash" || s["f2"] != `["first_frame","last_frame"]` {
 		t.Errorf("Start and End: %v on %v, frames %v", s["both"], s["m2"], s["f2"])
 	}
 	has := func(list any, word string) bool { return strings.Contains(fmt.Sprint(list), word) }
@@ -142,13 +142,13 @@ func TestBrowserVideoSlots(t *testing.T) {
 		t.Errorf("a new start frame: %v", s["swap"])
 	}
 	job, _ := s["job"].(map[string]any)
-	if fmt.Sprint(job["inputs"]) != "[80 48]" || fmt.Sprint(job["frames"]) != "[first_frame last_frame]" || job["offer"] != "openrouter:bytedance/seedance-2.6" {
+	if fmt.Sprint(job["inputs"]) != "[80 48]" || fmt.Sprint(job["frames"]) != "[first_frame last_frame]" || job["offer"] != "openrouter:bytedance/seedance-2.5-flash" {
 		t.Errorf("the run of two frames: %v", job)
 	}
 	if s["promoted"] != "start:1 end:0+" || s["cleared"] != "start:0+ ref:0+" {
 		t.Errorf("removing frames: %v, then %v", s["promoted"], s["cleared"])
 	}
-	if s["refs"] != "ref:4+" || s["m3"] != "Seedance 2.6" || s["f3"] != "null" || s["n3"] != float64(4) {
+	if s["refs"] != "ref:4+" || s["m3"] != "Seedance 2.5 Flash" || s["f3"] != "null" || s["n3"] != float64(4) {
 		t.Errorf("References: %v on %v, frames %v, %v files", s["refs"], s["m3"], s["f3"], s["n3"])
 	}
 	if l := s["list3"]; has(l, "Veo") || has(l, "Gen-4.5") || !has(l, "HeyGen") || !has(l, "Seedance") || !has(l, "Wan") {
@@ -1183,7 +1183,7 @@ func TestBrowserToolsOfAVideoModel(t *testing.T) {
 	out.ltxOff = [name(), seg("var")].join(" | ");
 	return out;`)
 	for k, want := range map[string]string{
-		"clipTools": "Clip tools, Aleph 2.0, Descript Lip Sync v2.5, Recast Pro, Seed Audio 1.5 Video Translation, Topaz Upscale Video, VEED Reframe",
+		"clipTools": "Clip tools, Aleph 2.0, Descript Lip Sync v2.5, Recast Pro, Seed Audio 1.5 Video Translation, Topaz Bit Depth, Topaz Upscale Video, VEED Reframe",
 		"aleph":     "Changes a clip of yours of 2 to 30 s as you describe",
 		"ltx":       "LTX 2.5 Pro | 2.5 Pro*, 2.5 Fast | Edit, Reframe, Render a layout, Upscale",
 		"ltxUp":     "LTX 2.5 Upscale | 2.5 Pro, 2.5 Fast | Edit, Reframe, Render a layout, Upscale*",
@@ -1300,4 +1300,89 @@ func TestBrowserRareTools(t *testing.T) {
 		}
 	}
 	noErrors(t, ctx)
+}
+
+// TestBrowserAClipPicksItsProvider checks that framy finds the provider that
+// takes what is attached (owner, 18 December 2026): Nano Banana 3 reads a clip
+// at Google and fal.ai and not at OpenRouter, so a clip moves the run there
+// while it is attached, OpenRouter is turned off and says who takes it, and
+// with no key there the composer offers to connect one. A clip on Seedance
+// 2.6 is edited at fal.ai, and on OpenRouter, once pressed, is a reference:
+// the run is always at the provider shown.
+func TestBrowserAClipPicksItsProvider(t *testing.T) {
+	functional(t)
+	helpers := `
+	async function until(f, n = 60) { for (let i = 0; i < n; i++) { const v = f(); if (v) return v; await wait(100); } return null; }
+	window.__quotes = [];
+	const fetch0 = window.fetch;
+	window.fetch = (u, o) => { if (String(u).endsWith("/api/quote")) __quotes.push(JSON.parse(o.body)); return fetch0(u, o); };
+	const clipFile = () => new File([Uint8Array.from(atob(` + jsString(loopWebM) + `), (c) => c.charCodeAt(0))], "loop.webm", { type: "video/webm" });
+	async function choose(row, pill) {
+	  document.querySelector("#how .mhead").click();
+	  await wait();
+	  const r = [...document.querySelectorAll("#pkrows .frow")].find((x) => x.querySelector(".nm").textContent === row);
+	  (pill ? [...r.querySelectorAll(".pill")].find((b) => b.textContent.trim() === pill) : r.querySelector(".fhit")).click();
+	  await until(() => document.querySelector("#picker").hidden);
+	  await wait();
+	}
+	const payBtn = (p) => document.querySelector('#bar [data-seg="pay"] [data-v="' + p + '"]');
+	const paid = () => document.querySelector('#bar [data-seg="pay"] [aria-checked="true"]')?.dataset.v;
+	async function attach() {
+	  const dt = new DataTransfer();
+	  dt.items.add(clipFile());
+	  document.body.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
+	  await until(() => document.querySelector("#files .thumb"));
+	  await wait();
+	}
+	const kind = () => document.querySelector('#kind [aria-checked="true"]').dataset.v;
+	const hint = () => document.querySelector('#files [data-k="f-hint"]')?.textContent || "";
+	const out = {};
+	`
+	for _, c := range []struct {
+		name string
+		also []string
+		js   string
+		want map[string]any
+	}{
+		{"a key that takes it", []string{"gemini"}, `
+	await choose("Nano Banana");
+	payBtn("openrouter").click(); await wait();
+	out.before = paid();
+	await attach();
+	out.kind = kind(); out.with = paid(); out.offer = own()?.offer; out.files = own()?.files?.length;
+	out.off = payBtn("openrouter").disabled; out.says = payBtn("openrouter").title; out.hint = hint().includes("through");
+	document.querySelector("#files .thumb .rm").click(); await wait();
+	out.after = paid(); out.back = payBtn("openrouter").disabled;`,
+			map[string]any{"before": "openrouter", "kind": "image", "with": "gemini", "offer": "gemini:gemini-nano-banana-3", "files": float64(1),
+				"off": true, "says": "With these files the model runs through AI Studio or fal.ai.", "hint": false, "after": "openrouter", "back": false}},
+		{"no key that takes it", nil, `
+	await choose("Nano Banana");
+	await attach();
+	out.kind = kind(); out.with = paid(); out.offer = own()?.offer; out.files = own()?.files?.length || 0; out.hint = hint();
+	document.querySelector('#files [data-k="f-hint"] button').click(); await wait();
+	out.prefs = !document.querySelector("#prefs").hidden;`,
+			map[string]any{"kind": "image", "with": "openrouter", "offer": "openrouter:google/gemini-nano-banana-3", "files": float64(0),
+				"hint": "With these files the model runs through AI Studio or fal.ai. Connect AI Studio", "prefs": true}},
+		{"an edit at the maker's endpoint", []string{"fal"}, `
+	document.querySelectorAll("#kind > button")[1].click(); await wait();
+	await choose("Seedance", "2.6");
+	await attach();
+	out.with = paid(); out.offer = own()?.offer;
+	payBtn("openrouter").click(); await wait();
+	out.pressed = paid(); out.ref = own()?.offer;`,
+			map[string]any{"with": "fal", "offer": "fal:bytedance/seedance-2.6/edit", "pressed": "openrouter", "ref": "openrouter:bytedance/seedance-2.6"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			runs := &fakeRuns{also: c.also}
+			ts := fakeSite(t, runs.mount)
+			ctx := browser(t, ts.URL, 1440, 900, false)
+			got := js[map[string]any](t, ctx, pageHelpers+slotHelpers+helpers+c.js+"\nreturn out;")
+			for k, v := range c.want {
+				if got[k] != v {
+					t.Errorf("%s = %v, want %v (all: %v)", k, got[k], v, got)
+				}
+			}
+			noErrors(t, ctx)
+		})
+	}
 }
