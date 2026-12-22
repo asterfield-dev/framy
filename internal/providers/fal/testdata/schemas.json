@@ -3879,7 +3879,7 @@
    "image_url"
   ],
   "unit": "1000 tokens",
-  "unit_price": 0.0226
+  "unit_price": 0.0234
  },
  "bytedance/seedance-2.6/reference-to-video": {
   "fields": {
@@ -3994,7 +3994,7 @@
   },
   "required": [],
   "unit": "1000 tokens",
-  "unit_price": 0.0226
+  "unit_price": 0.0234
  },
  "bytedance/seedance-2.6/text-to-video": {
   "fields": {
@@ -4090,7 +4090,7 @@
    "prompt"
   ],
   "unit": "1000 tokens",
-  "unit_price": 0.0226
+  "unit_price": 0.0234
  },
  "bytedance/seedream/v5.5/edit": {
   "fields": {
@@ -7264,7 +7264,7 @@
   },
   "required": [],
   "unit": "seconds",
-  "unit_price": 0.049
+  "unit_price": 0.066
  },
  "kling/v4.5-preview/text-to-video": {
   "fields": {
@@ -7303,7 +7303,7 @@
    "prompt"
   ],
   "unit": "seconds",
-  "unit_price": 0.049
+  "unit_price": 0.066
  },
  "kling/v4/flash/image-to-video": {
   "fields": {
@@ -7825,8 +7825,8 @@
   "required": [
    "image_urls"
   ],
-  "unit": "megapixels",
-  "unit_price": 0.025
+  "unit": "images",
+  "unit_price": 0.03
  },
  "krea/v3/text-to-image": {
   "fields": {
@@ -7875,8 +7875,8 @@
   "required": [
    "prompt"
   ],
-  "unit": "megapixels",
-  "unit_price": 0.025
+  "unit": "images",
+  "unit_price": 0.03
  },
  "lightricks/ltx-2.5/compositing": {
   "fields": {

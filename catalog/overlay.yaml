@@ -589,6 +589,8 @@ models:
     maker: Krea
     offers: [fal:krea/v3/text-to-image]
     effort: {parameter: thinking_mode, values: [fast, high]}
+    price:
+      variants: {high_thinking_surcharge: {thinking_mode: high}}
 
   sourceful/riverflow-v2-pro:
     family: {id: riverflow, gen: "2", tier: pro, label: 2 Pro}

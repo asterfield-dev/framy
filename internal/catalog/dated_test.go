@@ -244,32 +244,53 @@ func TestDatedRatesAreChecked(t *testing.T) {
 
 const outputImage = "output_image"
 
-// TestFalTakesHalfOffMuseVideo2UntilTheFirstOfJanuary: fal.ai's 50% off
-// every Muse Video 2 run holds up to the last instant of 2026 and is gone
-// from the first of 2027; a run that may reach fal.ai on that day is
-// estimated without it, so its estimate never comes out low.
-func TestFalTakesHalfOffMuseVideo2UntilTheFirstOfJanuary(t *testing.T) {
+// TestFalsDiscountsEndOnTheirDay: fal.ai's cuts, 50% off every Muse Video 2
+// run up to the last instant of 2026, 25% off FLUX 3.1 Video to 6 January
+// and 50% off Happy Wan and Recast Pro to 14 January, hold to the last
+// instant before the day and are gone from its first; a run that may reach
+// fal.ai on that day is estimated without the cut, so its estimate never
+// comes out low.
+func TestFalsDiscountsEndOnTheirDay(t *testing.T) {
 	f := embeddedFiles(t)
-	for _, id := range []string{"meta/muse-video-2", "meta/muse-video-2/video-to-video", "meta/muse-video-2/continue-video"} {
+	for id, want := range map[string]struct {
+		share float64
+		until string
+	}{
+		"meta/muse-video-2":                {0.5, "2027-01-01"},
+		"meta/muse-video-2/video-to-video": {0.5, "2027-01-01"},
+		"meta/muse-video-2/continue-video": {0.5, "2027-01-01"},
+		"blackforestlabs/flux-3.1/video":   {0.25, "2027-01-06"},
+		"alibaba/happy-wan":                {0.5, "2027-01-14"},
+		"alibaba/happy-wan-prime":          {0.5, "2027-01-14"},
+		"alibaba/happy-wan-edit":           {0.5, "2027-01-14"},
+		"alibaba/happy-wan-edit-prime":     {0.5, "2027-01-14"},
+		"alibaba/happy-wan-extend":         {0.5, "2027-01-14"},
+		"alibaba/happy-wan-extend-prime":   {0.5, "2027-01-14"},
+		"fal-ai/recast-pro":                {0.5, "2027-01-14"},
+	} {
 		i := slices.IndexFunc(f.Offers, func(of Offer) bool { return of.ID == OfferID(Fal, id) })
 		if i < 0 {
 			t.Fatalf("catalog/fal.yaml has no %s", id)
 		}
 		of := f.Offers[i]
-		if r := of.Routes[0]; r.Discount != 0.5 || r.DiscountUntil != "2027-01-01" {
+		if r := of.Routes[0]; r.Discount != want.share || r.DiscountUntil != want.until {
 			t.Fatalf("%s: discount %v until %q", id, r.Discount, r.DiscountUntil)
 		}
-		if got := of.PricedAt(rise.Add(-time.Nanosecond)).Routes[0].Discount; got != 0.5 {
-			t.Errorf("%s on 31 December: discount %v, want 0.5", id, got)
+		end, err := time.Parse(time.DateOnly, want.until)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if got := of.PricedAt(rise).Routes[0].Discount; got != 0 {
-			t.Errorf("%s on 1 January: discount %v, want none", id, got)
+		if got := of.PricedAt(end.Add(-time.Nanosecond)).Routes[0].Discount; got != want.share {
+			t.Errorf("%s the day before: discount %v, want %v", id, got, want.share)
 		}
-		if got := of.PricedDuring(rise.Add(-time.Minute), rise.Add(time.Minute)).Routes[0].Discount; got != 0 {
-			t.Errorf("%s made on 31 December and sent on 1 January: discount %v, want none", id, got)
+		if got := of.PricedAt(end).Routes[0].Discount; got != 0 {
+			t.Errorf("%s on %s: discount %v, want none", id, want.until, got)
+		}
+		if got := of.PricedDuring(end.Add(-time.Minute), end.Add(time.Minute)).Routes[0].Discount; got != 0 {
+			t.Errorf("%s made the day before and sent on %s: discount %v, want none", id, want.until, got)
 		}
 		// The loaded offer is left as it is.
-		if of.Routes[0].Discount != 0.5 {
+		if of.Routes[0].Discount != want.share {
 			t.Errorf("%s: PricedAt changed the offer it was called on", id)
 		}
 	}

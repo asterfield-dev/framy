@@ -11,6 +11,21 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Changed
+
+- **fal.ai's prices of 22 December 2026**, read that day from its model pages.
+  Up: Kling 4.5 costs $0.066 a second at 480p and $0.246 at 1080p (was $0.049
+  and $0.197), HeyGen Video 1 $0.035 at 768p and $0.075 at 1080p and 2K (was
+  $0.02 and $0.06), and Seedance 2.6 about 3.5% more. Krea 3 and K3 Edit now
+  cost what they do on OpenRouter: $0.03 an image at 1K, $0.06 at 2K, $0.02
+  more for high effort.
+- HeyGen Video 1 on fal.ai has its own rates with references, $0.025 to $0.095
+  a second, a clip's seconds beside the ones made; the first two pictures are
+  free and each one more is $0.02.
+- The estimate takes fal.ai's discounts: 50% off HappyWan and Recast Pro to 14
+  January 2027, 25% off FLUX 3.1 Video to 6 January 2027. fal.ai takes 50% off
+  FLUX 3.1 Video until 08:00 UTC on 23 December.
+
 ## v0.1.0-alpha.39 - 2026-12-18
 
 ### Added

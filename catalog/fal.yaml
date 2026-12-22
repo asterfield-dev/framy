@@ -9,7 +9,8 @@
 # Recast Pro, Unlimited SVG, LTX 2.5 Compositing and Seed Audio 1.5's tracks
 # and video translation from theirs on 14 December; Muse Image, Muse Image
 # 2 and Muse Video 2 from theirs on 17 December; Seedance 2.6 from theirs on
-# 18 December. fal.ai hosts other makers'
+# 18 December. Every price the model pages show was read again on 22
+# December. fal.ai hosts other makers'
 # models: an offer here is one model, and fal.ai's several endpoints of it
 # (text to video, image to video, reference to video, edit) are one offer
 # whose request picks the endpoint from the inputs (internal/providers/fal).
@@ -119,12 +120,12 @@ models:
       - {billable: output_image, unit: token, cost_usd: 0.000035294}
 
   # Krea 3 (the OpenAPI schemas of krea/v3/text-to-image and krea/v3/edit
-  # and the llms.txt of their pages on fal.ai, read 8 December 2026): $0.025
-  # a megapixel of 1024x1024, the output and each reference as the model
-  # reads it, none larger than the output. framy always sends the size, 1 or
-  # 4 megapixels at the chosen ratio: fal.ai's own "auto" is about 4. A
-  # reference is estimated at the output's size, the most it is billed at.
-  # Krea's ultra mode is left out, as on OpenRouter.
+  # and their pages on fal.ai, the prices read again on 22 December 2026): an
+  # image is $0.03 at 1K and $0.06 above it, a reference $0.02 and $0.07,
+  # and high reasoning adds $0.02, as on OpenRouter; until then fal.ai billed
+  # by the megapixel. framy always sends the size, 1 or 4 megapixels at the
+  # chosen ratio: fal.ai's own "auto" is about 4. Krea's ultra mode is left
+  # out, as on OpenRouter.
   - id: krea/v3/text-to-image
     kind: image
     name: Krea 3
@@ -136,8 +137,9 @@ models:
       output_format: {type: enum, default: png, values: [png, jpeg]}
       seed: {type: range, min: 0, max: 2147483647}
     pricing:
-      - {billable: output_image, unit: image, variant: 1k, cost_usd: 0.025}
-      - {billable: output_image, unit: image, variant: 2k, cost_usd: 0.10}
+      - {billable: output_image, unit: image, variant: 1k, cost_usd: 0.03}
+      - {billable: output_image, unit: image, variant: 2k, cost_usd: 0.06}
+      - {billable: output_image, unit: request, variant: high_thinking_surcharge, cost_usd: 0.02}
 
   - id: krea/v3/edit
     kind: image
@@ -151,10 +153,11 @@ models:
       seed: {type: range, min: 0, max: 2147483647}
       input_references: {type: range, min: 1, max: 8}
     pricing:
-      - {billable: input_image, unit: image, cost_usd: 0.025}
-      - {billable: input_image, unit: image, variant: 2k, cost_usd: 0.10}
-      - {billable: output_image, unit: image, variant: 1k, cost_usd: 0.025}
-      - {billable: output_image, unit: image, variant: 2k, cost_usd: 0.10}
+      - {billable: input_image, unit: image, cost_usd: 0.02}
+      - {billable: input_image, unit: image, variant: 2k, cost_usd: 0.07}
+      - {billable: output_image, unit: image, variant: 1k, cost_usd: 0.03}
+      - {billable: output_image, unit: image, variant: 2k, cost_usd: 0.06}
+      - {billable: output_image, unit: request, variant: high_thinking_surcharge, cost_usd: 0.02}
 
   - id: openai/gpt-image-2.6/flare
     kind: image
@@ -724,6 +727,9 @@ models:
 
   # ---- Videos (56 offers) ----
 
+  # Happy Wan by Alibaba: the rates are the listed ones. fal.ai takes 50% off
+  # every endpoint of Happy Wan and Happy Wan Prime "until January 14, 2027 at
+  # 00:00 UTC" (their pages, 22 December 2026).
   - id: alibaba/happy-wan
     kind: video
     name: Happy Wan
@@ -736,7 +742,7 @@ models:
       generate_audio: {type: boolean, default: true}
       frame_images: {type: enum, values: [first_frame, last_frame]}
       input_references: {type: range, min: 0, max: 50}
-    # Standard rates as of 7 December 2026 (50% promo runs until 14 December 2026 00:00 UTC).
+    discount: {share: 0.5, until: 2027-01-14}
     skus:
       duration_seconds_480p: "0.05"
       duration_seconds_720p: "0.10"
@@ -754,6 +760,7 @@ models:
       generate_audio: {type: boolean, default: true}
       frame_images: {type: enum, values: [first_frame, last_frame]}
       input_references: {type: range, min: 0, max: 50}
+    discount: {share: 0.5, until: 2027-01-14}
     skus:
       duration_seconds_480p: "0.068"
       duration_seconds_720p: "0.14"
@@ -768,6 +775,7 @@ models:
       resolution: {type: enum, default: 1080p, values: [480p, 720p, 1080p]}
       generate_audio: {type: boolean, default: true}
       input_references: {type: range, min: 0, max: 50}
+    discount: {share: 0.5, until: 2027-01-14}
     pricing:
       - {billable: input_video, unit: second, variant: 480p, cost_usd: 0.05}
       - {billable: input_video, unit: second, variant: 720p, cost_usd: 0.10}
@@ -786,6 +794,7 @@ models:
       resolution: {type: enum, default: 1080p, values: [480p, 720p, 1080p]}
       generate_audio: {type: boolean, default: true}
       input_references: {type: range, min: 0, max: 50}
+    discount: {share: 0.5, until: 2027-01-14}
     pricing:
       - {billable: input_video, unit: second, variant: 480p, cost_usd: 0.0408}
       - {billable: input_video, unit: second, variant: 720p, cost_usd: 0.084}
@@ -805,6 +814,7 @@ models:
       resolution: {type: enum, default: 1080p, values: [480p, 720p, 1080p]}
       generate_audio: {type: boolean, default: true}
       input_references: {type: range, min: 0, max: 50}
+    discount: {share: 0.5, until: 2027-01-14}
     pricing:
       - {billable: input_video, unit: second, variant: 480p, cost_usd: 0.05}
       - {billable: input_video, unit: second, variant: 720p, cost_usd: 0.10}
@@ -824,6 +834,7 @@ models:
       resolution: {type: enum, default: 1080p, values: [480p, 720p, 1080p]}
       generate_audio: {type: boolean, default: true}
       input_references: {type: range, min: 0, max: 50}
+    discount: {share: 0.5, until: 2027-01-14}
     pricing:
       - {billable: input_video, unit: second, variant: 480p, cost_usd: 0.0408}
       - {billable: input_video, unit: second, variant: 720p, cost_usd: 0.084}
@@ -874,7 +885,9 @@ models:
   # Kling 4.5, which Kling still calls a preview (kling/v4.5-preview/text-to-video and /image-to-video,
   # out on 14 December 2026, their schemas and pages read that day): words, a
   # start frame, an end frame; no references, no 4K. 480p is Kling's Draft
-  # Mode; making the 1080p of a draft (draft-to-video) is not wired.
+  # Mode; making the 1080p of a draft (draft-to-video) is not wired. $0.066
+  # a second at 480p and $0.246 at 1080p, up from $0.049 and $0.197 (the
+  # pages, 22 December 2026).
   - id: kling/v4.5-preview
     kind: video
     name: Kling 4.5
@@ -886,8 +899,8 @@ models:
       aspect_ratio: {type: enum, default: "16:9", values: [auto, "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"]}
       frame_images: {type: enum, values: [first_frame, last_frame]}
     skus:
-      duration_seconds_480p: "0.049"
-      duration_seconds_1080p: "0.197"
+      duration_seconds_480p: "0.066"
+      duration_seconds_1080p: "0.246"
 
   - id: fal-ai/kling-video/o3/4k
     kind: video
@@ -1048,7 +1061,8 @@ models:
 
   # Recast Pro by fal.ai (fal-ai/recast-pro, out on 7 December 2026; its
   # schema and llms.txt read 14 December 2026): photos are not billed. Words
-  # are needed only to say who becomes whom.
+  # are needed only to say who becomes whom. 50% off "until January 14, 2027
+  # at 00:00 UTC" (its page, 22 December 2026).
   - id: fal-ai/recast-pro
     kind: video
     name: Recast Pro
@@ -1058,6 +1072,7 @@ models:
       resolution: {type: enum, default: 720p, values: [480p, 720p, 1080p]}
       keep_outfit: {type: boolean, default: false}
       input_references: {type: range, min: 1, max: 10}
+    discount: {share: 0.5, until: 2027-01-14}
     skus:
       duration_seconds_480p: "0.12"
       duration_seconds_720p: "0.24"
@@ -1379,9 +1394,10 @@ models:
 
   # Seedance 2.6 by ByteDance (the OpenAPI schemas of bytedance/seedance-2.6's
   # three endpoints on fal.ai and their model pages, read 18 December 2026;
-  # out that day): $0.0226 per 1,000 tokens at 720p, $0.0248 at 1080p and
-  # $0.0100 at 4K, and with a clip $0.0136, $0.0148 and $0.0062 for the
-  # clip's seconds and the ones made, about twice OpenRouter's rates.
+  # out that day): $0.0234 per 1,000 tokens at 720p, $0.0256 at 1080p and
+  # $0.0104 at 4K, and with a clip $0.0140, $0.0154 and $0.0064 for the
+  # clip's seconds and the ones made (the pages, 22 December 2026), about
+  # twice OpenRouter's rates.
   - id: bytedance/seedance-2.6
     kind: video
     name: Seedance 2.6
@@ -1397,12 +1413,12 @@ models:
       frame_images: {type: enum, values: [first_frame, last_frame]}
       input_references: {type: range, min: 0, max: 30}
     skus:
-      video_tokens: "0.0000226"
-      video_tokens_1080p: "0.0000248"
-      video_tokens_4k: "0.00001"
-      video_tokens_with_video_input: "0.0000136"
-      video_tokens_1080p_with_video_input: "0.0000148"
-      video_tokens_4k_with_video_input: "0.0000062"
+      video_tokens: "0.0000234"
+      video_tokens_1080p: "0.0000256"
+      video_tokens_4k: "0.0000104"
+      video_tokens_with_video_input: "0.000014"
+      video_tokens_1080p_with_video_input: "0.0000154"
+      video_tokens_4k_with_video_input: "0.0000064"
 
   # The same model's reference-to-video with task editing: the clip's shape
   # and length are kept.
@@ -1419,9 +1435,9 @@ models:
       output_format: {type: enum, default: mp4, values: [mp4, mov]}
       input_references: {type: range, min: 0, max: 30}
     skus:
-      video_tokens_with_video_input: "0.0000136"
-      video_tokens_1080p_with_video_input: "0.0000148"
-      video_tokens_4k_with_video_input: "0.0000062"
+      video_tokens_with_video_input: "0.000014"
+      video_tokens_1080p_with_video_input: "0.0000154"
+      video_tokens_4k_with_video_input: "0.0000064"
 
   # And with task extension: 4 to 30 s more in the clip's shape.
   - id: bytedance/seedance-2.6/extend
@@ -1438,9 +1454,9 @@ models:
       output_format: {type: enum, default: mp4, values: [mp4, mov]}
       input_references: {type: range, min: 0, max: 30}
     skus:
-      video_tokens_with_video_input: "0.0000136"
-      video_tokens_1080p_with_video_input: "0.0000148"
-      video_tokens_4k_with_video_input: "0.0000062"
+      video_tokens_with_video_input: "0.000014"
+      video_tokens_1080p_with_video_input: "0.0000154"
+      video_tokens_4k_with_video_input: "0.0000064"
 
   - id: bytedance/seedance-2.5/us
     kind: video
@@ -1590,6 +1606,11 @@ models:
       duration_seconds_1080p: "0.12285"
       duration_seconds_4k: "0.2457"
 
+  # HeyGen Video 1 (the pages of heygen/heygen-video's three endpoints on
+  # fal.ai, read 22 December 2026): a run with references has rates of its
+  # own, a reference clip's seconds are billed beside the ones made, the
+  # first two reference pictures are free and each one more is $0.02, and
+  # reference sounds are free.
   - id: heygen/heygen-video
     kind: video
     name: HeyGen Video 1
@@ -1603,9 +1624,14 @@ models:
       input_references: {type: range, min: 0, max: 9}
     skus:
       duration_seconds_480p: "0.02"
-      duration_seconds_768p: "0.02"
-      duration_seconds_1080p: "0.06"
-      duration_seconds_2k: "0.06"
+      duration_seconds_768p: "0.035"
+      duration_seconds_1080p: "0.075"
+      duration_seconds_2k: "0.075"
+      reference_duration_seconds_480p: "0.025"
+      reference_duration_seconds_768p: "0.05"
+      reference_duration_seconds_1080p: "0.08"
+      reference_duration_seconds_2k: "0.095"
+      reference_input_images: "0.02"
 
   # Magi 2 by Sand AI (the OpenAPI schemas and llms.txt of
   # sand-ai/magi-2/text-to-video, image-to-video and reference-to-video on
@@ -1634,7 +1660,10 @@ models:
   # read 10 December 2026), under OpenRouter's SKU names.
   # Up to 8 references of all kinds; fal.ai bills none of them. Always
   # with sound. Duration auto is left out: the model would pick the length,
-  # and the price.
+  # and the price. fal.ai takes 50% off "until December 23, 2026 at 08:00
+  # UTC, then 25% off until January 6, 2027 at 08:00 UTC" (the pages, 22
+  # December 2026): the estimate takes 25% now, so it never comes out low,
+  # and ends it at the first instant of 6 January.
   - id: blackforestlabs/flux-3.1/video
     kind: video
     name: FLUX 3.1 Video
@@ -1647,6 +1676,7 @@ models:
       quality: {type: enum, default: low, values: [low, high]}
       frame_images: {type: enum, values: [first_frame]}
       input_references: {type: range, min: 0, max: 8}
+    discount: {share: 0.25, until: 2027-01-06}
     skus:
       cents_per_second_output_low_720p: "10"
       cents_per_second_output_low_1080p: "20"

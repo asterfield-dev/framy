@@ -282,8 +282,8 @@ var specs = map[string]offerSpec{
 	// takes its shape from the frame.
 	"kling/v4.5-preview": {
 		Modes: map[mode]modeSpec{
-			T2V: {Endpoint: "kling/v4.5-preview/text-to-video", UnitPrice: 0.049},
-			I2V: {Endpoint: "kling/v4.5-preview/image-to-video", UnitPrice: 0.049, Omit: []string{"aspect_ratio"}},
+			T2V: {Endpoint: "kling/v4.5-preview/text-to-video", UnitPrice: 0.066},
+			I2V: {Endpoint: "kling/v4.5-preview/image-to-video", UnitPrice: 0.066, Omit: []string{"aspect_ratio"}},
 		},
 		PromptOptional:  true,
 		StartFrameField: "start_image_url",
@@ -487,7 +487,7 @@ var specs = map[string]offerSpec{
 		PromptField: "-",
 		VideoField:  "video_url",
 	},
-	"bytedance/seedance-2.6":        seedance("bytedance/seedance-2.6", 0.0226),
+	"bytedance/seedance-2.6":        seedance("bytedance/seedance-2.6", 0.0234),
 	"bytedance/seedance-2.6/edit":   seedanceClip(V2V, "editing"),
 	"bytedance/seedance-2.6/extend": seedanceClip(Extend, "extension"),
 	"bytedance/seedance-2.5/us":     seedance("bytedance/seedance-2.5/us", 0.0214),
@@ -834,7 +834,7 @@ func seedance(app string, unit float64) offerSpec {
 // with the task named, which takes the clip's shape (and, editing, its
 // length) whatever the request says.
 func seedanceClip(m mode, task string) offerSpec {
-	s := seedance("bytedance/seedance-2.6", 0.0226)
+	s := seedance("bytedance/seedance-2.6", 0.0234)
 	ref := s.Modes[Ref2V]
 	ref.Fixed = map[string]any{"task": task}
 	s.Modes = map[mode]modeSpec{m: ref}
@@ -950,7 +950,7 @@ func heygenVoice(endpoint string, unit float64) offerSpec {
 // krea is Krea 3, from words or from pictures.
 func krea(m mode, endpoint string) offerSpec {
 	s := offerSpec{
-		Modes:  map[mode]modeSpec{m: {Endpoint: endpoint, UnitPrice: 0.025}},
+		Modes:  map[mode]modeSpec{m: {Endpoint: endpoint, UnitPrice: 0.03}},
 		Rename: map[string]string{"aspect_ratio": "-", "resolution": "-", "thinking_mode": "reasoning_level"},
 		// fal writes Krea's fast mode as medium.
 		Values: map[string]map[string]any{"thinking_mode": {"fast": "medium"}},
@@ -963,7 +963,7 @@ func krea(m mode, endpoint string) offerSpec {
 }
 
 // kreaSize always writes Krea's image_size: left out, it is about 4
-// megapixels, which fal bills whatever resolution the run was priced at.
+// megapixels, which fal bills as 2K whatever resolution the run was priced at.
 // The sides are rounded down to multiples of 16, so the picture is never
 // larger than the one priced.
 func kreaSize(r *request) error {
