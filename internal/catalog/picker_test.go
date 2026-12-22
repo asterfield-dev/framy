@@ -92,13 +92,15 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 		"google/gemini-3-pro-image":          "google/gemini-nano-banana-3",
 		"google/gemini-3.1-flash-lite-image": "google/gemini-nano-banana-3",
 		"x-ai/grok-imagine-video":            "x-ai/grok-imagine-video-1.5",
-		// Seedance 2.6 outdates the plain ones; 2.5 Flash stays current until
-		// 2.6 Flash is out (owner, 18 December 2026).
-		"bytedance/seedance-2.5":      "bytedance/seedance-2.6",
-		"bytedance/seedance-2.0":      "bytedance/seedance-2.6",
-		"bytedance/seedance-2.0-fast": "bytedance/seedance-2.5-flash",
-		"bytedance/seedance-2.0-mini": "bytedance/seedance-2.5-flash",
-		"kling/kling-o3-4k":           "kling/kling-4.5",
+		// Seedance 2.6 outdates the plain ones, and 2.6 Flash the fast ones
+		// (owner, 22 December 2026).
+		"bytedance/seedance-2.5":       "bytedance/seedance-2.6",
+		"bytedance/seedance-2.0":       "bytedance/seedance-2.6",
+		"bytedance/seedance-2.5-flash": "bytedance/seedance-2.6-flash",
+		"bytedance/seedance-2.0-fast":  "bytedance/seedance-2.6-flash",
+		"bytedance/seedance-2.0-mini":  "bytedance/seedance-2.6-flash",
+		"tbc/mischief-1":               "tbc/mischief-2",
+		"kling/kling-o3-4k":            "kling/kling-4.5",
 		// Aurora 1.0 (owner, 14 December 2026).
 		"creatify/aurora": "creatify/aurora-2",
 	} {
@@ -173,7 +175,7 @@ func TestThePickerArrangesTheCatalog(t *testing.T) {
 	want := map[string][]string{
 		ForImage:      {"microsoft/mai-image-2.7-flash", "google/gemini-nano-banana-3", "openai/gpt-image-2.6-flare"},
 		ForManyPhotos: {"black-forest-labs/flux-3-1-image", "google/gemini-nano-banana-3", "openai/gpt-image-2.6-flare"},
-		ForVideo:      {"black-forest-labs/flux-3-1-video", "bytedance/seedance-2.5-flash", "alibaba/happywan"},
+		ForVideo:      {"black-forest-labs/flux-3-1-video", "meta/muse-video-2", "alibaba/happywan"},
 		ForVideoEdit:  {"black-forest-labs/flux-video-edit", "runway/aleph-2", "bytedance/seedance-2.6"},
 		ForSpeech:     {"fish-audio/s3-pro", "google/gemini-3.8-flash-tts", "elevenlabs/eleven-v4"},
 	}

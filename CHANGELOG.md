@@ -11,8 +11,26 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Added
+
+- **Seedance 2.6 Flash from ByteDance**, on fal.ai (its pages and schemas read
+  22 December 2026; not on OpenRouter that day): Seedance 2.6 at 720p and
+  1080p with sound, 4 to 30 s, from text, a first and a last frame, or up to
+  10 pictures, 5 clips and 5 sounds. 5 s cost about $1.02 at 720p and $2.06 at
+  1080p. Attach a clip of yours and it edits or continues it.
+- **mischief 2 from TBC**, on OpenRouter and fal.ai (both read 22 December
+  2026): 5, 10 or 15 s at 768p with sound for $0.02 a second, from text, a
+  first frame, or a first and a last one.
+- HappyWan Prime, with its Edit and Extend, makes 4K on fal.ai, in HDR too: 5 s
+  of 4K cost $2.55, or $2.95 in HDR, and half of that until 14 January 2027.
+
 ### Changed
 
+- Seedance 2.5 Flash, 2.0 Fast and 2.0 Mini are among Seedance's older
+  versions, under 2.6 Flash, and Muse Video 2 takes the place of 2.5 Flash
+  among the suggested video models.
+- HappyWan Extend and Extend Prime take your clip alone: fal.ai no longer
+  accepts reference pictures and sounds with it.
 - **fal.ai's prices of 22 December 2026**, read that day from its model pages.
   Up: Kling 4.5 costs $0.066 a second at 480p and $0.246 at 1080p (was $0.049
   and $0.197), HeyGen Video 1 $0.035 at 768p and $0.075 at 1080p and 2K (was

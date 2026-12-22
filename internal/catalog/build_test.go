@@ -420,12 +420,12 @@ func TestPlainWholeSentences(t *testing.T) {
 	}
 }
 
-// Seedance 2.6, 2.5 and 2.5 Flash take 4 to 30 s. OpenRouter also lists -1 since
+// Seedance 2.6, 2.5 and their Flash take 4 to 30 s. OpenRouter also lists -1 since
 // 11 November, for the model to pick the length; framy showed it as a
 // length and priced it below zero, so the overlay excludes it.
 func TestSeedanceLengthsAreSeconds(t *testing.T) {
 	snap := Build(fixtureUpstream(t), embeddedFiles(t), fixtureDay)
-	for _, id := range []string{"bytedance/seedance-2.6", "bytedance/seedance-2.5", "bytedance/seedance-2.5-flash"} {
+	for _, id := range []string{"bytedance/seedance-2.6", "bytedance/seedance-2.6-flash", "bytedance/seedance-2.5", "bytedance/seedance-2.5-flash"} {
 		for _, of := range modelByID(t, snap, id).Offers {
 			d := of.Params["duration"].Values
 			if len(d) != 27 || fmt.Sprint(d[0]) != "4" || fmt.Sprint(d[len(d)-1]) != "30" || slices.ContainsFunc(d, func(v any) bool { return fmt.Sprint(v) == "-1" }) {

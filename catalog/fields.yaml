@@ -423,7 +423,7 @@ fields:
     flag: --hdr
     kinds: [video]
     type: boolean
-    meaning: Output 10-bit HDR video instead of SDR where supported (1080p and 4K on Kling 4.0).
+    meaning: Output 10-bit HDR video instead of SDR where supported (1080p and 4K on Kling 4.0, 4K on HappyWan Prime).
     params: [hdr]
 
   - name: fps

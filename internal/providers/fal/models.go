@@ -23,7 +23,8 @@ import (
 // cutouts and maps, Recast Pro, Unlimited SVG, LTX 2.5 Compositing and Seed
 // Audio 1.5's tracks and video translation on 14 December 2026; Muse Image,
 // Muse Image 2 and Muse Video 2 on 17 December 2026; Seedance 2.6 on 18
-// December 2026. A price is only the fallback of a run's cost; the pricing
+// December 2026; Seedance 2.6 Flash, mischief 2, Happy Wan Prime's 4K, MAI-Voice
+// 2.1 and the prices the model pages show on 22 December 2026. A price is only the fallback of a run's cost; the pricing
 // API's answer at the time of the run wins.
 var specs = map[string]offerSpec{
 	// ---- Pictures ----
@@ -487,14 +488,29 @@ var specs = map[string]offerSpec{
 		PromptField: "-",
 		VideoField:  "video_url",
 	},
-	"bytedance/seedance-2.6":        seedance("bytedance/seedance-2.6", 0.0234),
-	"bytedance/seedance-2.6/edit":   seedanceClip(V2V, "editing"),
-	"bytedance/seedance-2.6/extend": seedanceClip(Extend, "extension"),
-	"bytedance/seedance-2.5/us":     seedance("bytedance/seedance-2.5/us", 0.0214),
-	"bytedance/seedance-2.5/flash":  seedance("bytedance/seedance-2.5/flash", 0.014),
-	"fal-ai/veo3.1":                 veo("fal-ai/veo3.1", 0.4, true),
-	"fal-ai/veo3.1/fast":            veo("fal-ai/veo3.1/fast", 0.15, true),
-	"fal-ai/veo3.1/lite":            veo("fal-ai/veo3.1/lite", 0.05, false),
+	"bytedance/seedance-2.6":              seedance("bytedance/seedance-2.6", 0.0234),
+	"bytedance/seedance-2.6/edit":         seedanceClip("bytedance/seedance-2.6", 0.0234, V2V, "editing"),
+	"bytedance/seedance-2.6/extend":       seedanceClip("bytedance/seedance-2.6", 0.0234, Extend, "extension"),
+	"bytedance/seedance-2.6/flash":        seedance("bytedance/seedance-2.6/flash", 0.0094),
+	"bytedance/seedance-2.6/flash/edit":   seedanceClip("bytedance/seedance-2.6/flash", 0.0094, V2V, "editing"),
+	"bytedance/seedance-2.6/flash/extend": seedanceClip("bytedance/seedance-2.6/flash", 0.0094, Extend, "extension"),
+	"bytedance/seedance-2.5/us":           seedance("bytedance/seedance-2.5/us", 0.0214),
+	"bytedance/seedance-2.5/flash":        seedance("bytedance/seedance-2.5/flash", 0.014),
+	"tbc/mischief/mischief-2": {
+		// One endpoint for words alone and for frames. With no words fal
+		// films its example prompt, so a run always sends them.
+		Modes: map[mode]modeSpec{
+			T2V: {Endpoint: "tbc/mischief/mischief-2/image-to-video", UnitPrice: 0.02},
+			I2V: {Endpoint: "tbc/mischief/mischief-2/image-to-video", UnitPrice: 0.02},
+		},
+		StartFrameField: "image_url",
+		EndFrameField:   "end_image_url",
+		// 768p is its one size, and it has no field for it.
+		Rename: map[string]string{"generate_audio": "audio", "resolution": "-"},
+	},
+	"fal-ai/veo3.1":      veo("fal-ai/veo3.1", 0.4, true),
+	"fal-ai/veo3.1/fast": veo("fal-ai/veo3.1/fast", 0.15, true),
+	"fal-ai/veo3.1/lite": veo("fal-ai/veo3.1/lite", 0.05, false),
 	"xai/grok-imagine-video/v1.5": {
 		Modes: map[mode]modeSpec{
 			T2V:   {Endpoint: "xai/grok-imagine-video/v1.5/text-to-video", UnitPrice: 0.01},
@@ -761,19 +777,24 @@ func wan(app string, unit float64) offerSpec {
 		RefVideoField:   "reference_video_urls",
 		RefAudioField:   "reference_audio_urls",
 		Rename:          map[string]string{"generate_audio": "audio"},
+		ResLower:        true,
 		Values:          map[string]map[string]any{"aspect_ratio": {"auto": "adaptive"}},
 	}
 }
 
-// wanClip is Happy Wan's edit and extension of a clip.
+// wanClip is Happy Wan's edit and extension of a clip. Only the edit takes
+// pictures and sounds beside it.
 func wanClip(m mode, endpoint string) offerSpec {
-	return offerSpec{
-		Modes:         map[mode]modeSpec{m: {Endpoint: endpoint, UnitPrice: 0.025}},
-		VideoField:    "video_url",
-		RefImageField: "reference_image_urls",
-		RefAudioField: "reference_audio_urls",
-		Rename:        map[string]string{"generate_audio": "audio"},
+	s := offerSpec{
+		Modes:      map[mode]modeSpec{m: {Endpoint: endpoint, UnitPrice: 0.025}},
+		VideoField: "video_url",
+		ResLower:   true,
+		Rename:     map[string]string{"generate_audio": "audio"},
 	}
+	if m == V2V {
+		s.RefImageField, s.RefAudioField = "reference_image_urls", "reference_audio_urls"
+	}
+	return s
 }
 
 func ltx(tier string, res map[string]any, adjust func(*request) error) offerSpec {
@@ -830,11 +851,11 @@ func seedance(app string, unit float64) offerSpec {
 	}
 }
 
-// seedanceClip is Seedance 2.6 working on a clip: its reference-to-video
+// seedanceClip is Seedance 2.6 or 2.6 Flash working on a clip: its reference-to-video
 // with the task named, which takes the clip's shape (and, editing, its
 // length) whatever the request says.
-func seedanceClip(m mode, task string) offerSpec {
-	s := seedance("bytedance/seedance-2.6", 0.0234)
+func seedanceClip(app string, unit float64, m mode, task string) offerSpec {
+	s := seedance(app, unit)
 	ref := s.Modes[Ref2V]
 	ref.Fixed = map[string]any{"task": task}
 	s.Modes = map[mode]modeSpec{m: ref}

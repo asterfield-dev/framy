@@ -78,11 +78,14 @@ families:
   gemini-omni: {name: Gemini Omni, default: google/gemini-omni-1.2-flash, newest_only: true}
   grok-video: {name: Grok Imagine Video}
   hailuo: {name: Hailuo}
-  # Not newest_only: 2.6 outdates 2.5 and 2.0 by its tier, and 2.5 Flash stays
-  # current until 2.6 Flash is out (owner, 18 December 2026), which outdates it
-  # by itself at gen 2.6, tier flash. BytePlus said that day it comes soon.
+  # Not newest_only: 2.6 outdates 2.5 and 2.0 by its tier, and 2.6 Flash 2.5
+  # Flash, 2.0 Fast and 2.0 Mini by theirs (owner, 22 December 2026). As of
+  # that day 2.6 Flash runs on fal.ai only (OpenRouter's
+  # /api/v1/videos/models), so with OpenRouter's key alone 2.5 Flash is found
+  # among the older versions.
   seedance: {name: Seedance}
   aurora: {name: Creatify Aurora}
+  mischief: {name: mischief}
   wan: {name: Wan}
   # HappyHorse stands in the HappyWan row, outdated by it (owner, 10
   # December 2026). HappyWan's gen 2 only places it above HappyHorse 1.1;
@@ -155,8 +158,10 @@ recommend:
   # FLUX 3.1 Video takes HeyGen Video 1's place, first (owner, 10 December
   # 2026): HeyGen was first as the free allowance's video, which is gone.
   # Seedance 2.5 Flash takes 2.0 Mini's place (owner, 10 December 2026),
-  # which is outdated by it.
-  video: [black-forest-labs/flux-3-1-video, bytedance/seedance-2.5-flash, alibaba/happywan]
+  # which is outdated by it. Muse Video 2 takes 2.5 Flash's place (owner, 22
+  # December 2026): first on Artificial Analysis's text-to-video board with
+  # sound (Elo 1260, read that day), $0.08 a second at 720p, its one size.
+  video: [black-forest-labs/flux-3-1-video, meta/muse-video-2, alibaba/happywan]
   # /edit in Telegram runs on the first of these the person's key runs, so
   # FLUX Video Edit stays first though the site shows it as outdated: the
   # next, Aleph 2.0, is $0.28 a second against $0.03 (13 December 2026).
@@ -988,6 +993,55 @@ models:
       audio_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30, max_mb: 15}
     price: {clip_min_seconds: 4}
 
+  # Seedance 2.6 Flash, on fal.ai since 22 December 2026 (its schemas and
+  # pages, read that day; not on OpenRouter or ElevenLabs then): 2.6 at 720p
+  # and 1080p for about two fifths of its price, with a third of its
+  # references. The sizes, the face rule and clip_min_seconds are 2.6's, not
+  # confirmed for Flash.
+  bytedance/seedance-2.6-flash:
+    name: Seedance 2.6 Flash
+    maker: ByteDance
+    family: {id: seedance, gen: "2.6", tier: flash, label: 2.6 Flash}
+    offers: [fal:bytedance/seedance-2.6/flash]
+    faces: rejected
+    references:
+      image: 10
+      video: 5
+      audio: 5
+      video_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30, max_mb: 200}
+      audio_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30, max_mb: 15}
+    price:
+      clip_min_seconds: 4
+      sizes:
+        720p: {"16:9": 1280x720, "4:3": 1112x834, "1:1": 960x960, "3:4": 834x1112, "9:16": 720x1280, "21:9": 1470x630}
+        1080p: {"16:9": 1920x1080, "4:3": 1664x1248, "1:1": 1440x1440, "3:4": 1248x1664, "9:16": 1080x1920, "21:9": 2206x946}
+
+  bytedance/seedance-2.6-flash-edit:
+    name: Seedance 2.6 Flash Edit
+    maker: ByteDance
+    edit_of: bytedance/seedance-2.6-flash
+    offers: [fal:bytedance/seedance-2.6/flash/edit]
+    faces: rejected
+    source_video: {required: true, min_seconds: 4, max_seconds: 30, max_mib: 190, keeps_length: true}
+    references:
+      image: 10
+      audio: 5
+      audio_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30, max_mb: 15}
+    price: {clip_min_seconds: 4}
+
+  bytedance/seedance-2.6-flash-extend:
+    name: Seedance 2.6 Flash Extend
+    maker: ByteDance
+    extend_of: bytedance/seedance-2.6-flash
+    offers: [fal:bytedance/seedance-2.6/flash/extend]
+    faces: rejected
+    source_video: {required: true, min_seconds: 2, max_seconds: 60, max_mib: 190, reads_seconds: 30.2}
+    references:
+      image: 10
+      audio: 5
+      audio_clip: {min_seconds: 2, max_seconds: 30, total_seconds: 30, max_mb: 15}
+    price: {clip_min_seconds: 4}
+
   bytedance/seedance-2.5:
     family: {id: seedance, gen: "2.5", tier: std, label: "2.5"}
     offers: [elevenlabs:bytedance-seedance-v2.5, fal:bytedance/seedance-2.5/us]
@@ -1277,7 +1331,17 @@ models:
   # reference images. $0.005 a second at 480p and $0.01 at 720p, by the
   # seconds asked, though the clip runs a frame over (fal's schema).
   tbc/mischief-1:
+    family: {id: mischief, gen: "1", tier: std, label: "1"}
     references: {frame_required: true}
+  # mischief 2, on OpenRouter since 21 December 2026 and on fal.ai (both
+  # read 22 December 2026): a variant of MiniMax H3 that makes 5, 10 or 15 s
+  # at 768p with sound for $0.02 a second, from words, a start frame, or a
+  # start and an end frame.
+  tbc/mischief-2:
+    name: mischief 2
+    maker: TBC
+    family: {id: mischief, gen: "2", tier: std, label: "2"}
+    offers: [fal:tbc/mischief/mischief-2]
 
   # 1.5 takes 14 reference images at SpaceXSI (docs.grok.com video guide,
   # 1 December 2026), which its own offer lists (catalog/xai.yaml);
@@ -1470,10 +1534,13 @@ models:
       audio: 10
       video_clip: {min_seconds: 2, max_seconds: 45, total_seconds: 45, max_mb: 100}
       audio_clip: {min_seconds: 2, max_seconds: 45, total_seconds: 45, max_mb: 15}
+    price:
+      variants: {duration_seconds_4k_hdr: {hdr: true}}
 
   # HappyWan itself on a clip of the person's, at fal.ai's own endpoints
   # (owner, 10 December 2026: one model, one place). The site runs Edit or
-  # Extend when a clip is attached to HappyWan, as the person picks; on
+  # Extend when a clip is attached to HappyWan, as the person picks (Extend
+  # takes the clip alone, fal.ai's schema of 22 December 2026); on
   # OpenRouter HappyWan does both as its own task.
   alibaba/happywan-edit:
     name: HappyWan Edit
@@ -1496,6 +1563,8 @@ models:
       image: 50
       audio: 10
       audio_clip: {min_seconds: 2, max_seconds: 45, total_seconds: 45, max_mb: 15}
+    price:
+      variants: {duration_seconds_4k_hdr: {hdr: true}}
 
   alibaba/happywan-extend:
     name: HappyWan Extend
@@ -1503,10 +1572,6 @@ models:
     extend_of: alibaba/happywan
     offers: [fal:alibaba/happy-wan-extend]
     source_video: {required: true, min_seconds: 2, max_seconds: 45, max_mib: 100}
-    references:
-      image: 50
-      audio: 10
-      audio_clip: {min_seconds: 2, max_seconds: 45, total_seconds: 45, max_mb: 15}
 
   alibaba/happywan-extend-prime:
     name: HappyWan Extend Prime
@@ -1514,10 +1579,8 @@ models:
     fast_of: alibaba/happywan-extend
     offers: [fal:alibaba/happy-wan-extend-prime]
     source_video: {required: true, min_seconds: 2, max_seconds: 45, max_mib: 100}
-    references:
-      image: 50
-      audio: 10
-      audio_clip: {min_seconds: 2, max_seconds: 45, total_seconds: 45, max_mb: 15}
+    price:
+      variants: {duration_seconds_4k_hdr: {hdr: true}}
 
   # Muse Video 2 by Meta, out on 16 December 2026 at OpenRouter and fal.ai
   # (OpenRouter's /api/v1/videos/models and fal.ai's OpenAPI schemas, read

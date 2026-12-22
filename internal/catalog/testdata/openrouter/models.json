@@ -1,6 +1,19 @@
 {
  "data": [
   {
+   "id": "tbc/mischief-2",
+   "architecture": {
+    "input_modalities": [
+     "text",
+     "image"
+    ],
+    "output_modalities": [
+     "video"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
    "id": "bytedance/seedance-2.6",
    "architecture": {
     "input_modalities": [

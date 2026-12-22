@@ -1457,24 +1457,6 @@
     "ja": "最長60秒の録音を声・効果音・音楽に分ける",
     "ar": "يقسّم تسجيلك حتى 60 ث إلى أصوات ومؤثرات وموسيقى"
   },
-  "note.bytedance/seedance-2.5-flash": {
-    "en": "Faster and cheaper than Seedance 2.6, up to 720p",
-    "ru": "Быстрее и дешевле, чем Seedance 2.6, до 720p",
-    "uk": "Швидше й дешевше, ніж Seedance 2.6, до 720p",
-    "es": "Más rápido y barato que Seedance 2.6, hasta 720p",
-    "fr": "Plus rapide et moins cher que Seedance 2.6, jusqu’à 720p",
-    "de": "Schneller und günstiger als Seedance 2.6, bis zu 720p",
-    "it": "Più veloce ed economico di Seedance 2.6, fino a 720p",
-    "pl": "Szybszy i tańszy niż Seedance 2.6, do 720p",
-    "cs": "Rychlejší a levnější než Seedance 2.6, až 720p",
-    "tr": "Seedance 2.6 modelinden daha hızlı ve ucuz, 720p’ye kadar",
-    "sv": "Snabbare och billigare än Seedance 2.6, upp till 720p",
-    "be": "Хутчэй і таньней, чым Seedance 2.6, да 720p",
-    "ca": "Més ràpid i barat que Seedance 2.6, fins a 720p",
-    "zh": "比 Seedance 2.6 更快更便宜，最高 720p",
-    "ja": "Seedance 2.6 より高速で低価格、最大 720p",
-    "ar": "أسرع وأرخص من Seedance 2.6، حتى 720p"
-  },
   "note.bytedance/seedance-2.6": {
     "en": "Up to 30 s and 4K, edits and extends videos",
     "ru": "До 30 с и 4K, правит и продлевает видео",
@@ -1492,6 +1474,24 @@
     "zh": "最长 30 秒、最高 4K，可编辑和延长视频",
     "ja": "最大 30 秒・4K、動画の編集と延長に対応",
     "ar": "حتى 30 ث و4K، يعدّل الفيديو ويمدّده"
+  },
+  "note.bytedance/seedance-2.6-flash": {
+    "en": "Faster and cheaper than Seedance 2.6, up to 1080p",
+    "ru": "Быстрее и дешевле, чем Seedance 2.6, до 1080p",
+    "uk": "Швидше й дешевше, ніж Seedance 2.6, до 1080p",
+    "es": "Más rápido y barato que Seedance 2.6, hasta 1080p",
+    "fr": "Plus rapide et moins cher que Seedance 2.6, jusqu’à 1080p",
+    "de": "Schneller und günstiger als Seedance 2.6, bis zu 1080p",
+    "it": "Più veloce ed economico di Seedance 2.6, fino a 1080p",
+    "pl": "Szybszy i tańszy niż Seedance 2.6, do 1080p",
+    "cs": "Rychlejší a levnější než Seedance 2.6, až 1080p",
+    "tr": "Seedance 2.6 modelinden daha hızlı ve ucuz, 1080p’ye kadar",
+    "sv": "Snabbare och billigare än Seedance 2.6, upp till 1080p",
+    "be": "Хутчэй і таньней, чым Seedance 2.6, да 1080p",
+    "ca": "Més ràpid i barat que Seedance 2.6, fins a 1080p",
+    "zh": "比 Seedance 2.6 更快更便宜，最高 1080p",
+    "ja": "Seedance 2.6 より高速で低価格、最大 1080p",
+    "ar": "أسرع وأرخص من Seedance 2.6، حتى 1080p"
   },
   "note.lightricks/ltx-2.5-fast": {
     "en": "Faster and cheaper, up to 4K or 20 s, with sound and camera moves",
