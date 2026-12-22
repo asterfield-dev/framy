@@ -630,13 +630,15 @@ var specs = map[string]offerSpec{
 		Rename:        map[string]string{"response_format": "output_format"},
 		Values:        map[string]map[string]any{"response_format": {"opus": "ogg_opus"}},
 	},
-	"elevenlabs/tts/eleven-v4":         elevenTTS("elevenlabs/tts/eleven-v4", 0.08),
-	"elevenlabs/tts/eleven-v4-turbo":   elevenTTS("elevenlabs/tts/eleven-v4-turbo", 0.04),
-	"google/gemini-3.8-flash-tts":      geminiVoice("google/gemini-3.8-flash-tts", 0.045),
-	"google/gemini-3.8-flash-lite-tts": geminiVoice("google/gemini-3.8-flash-lite-tts", 0.03),
-	"heygen/heygen-voice":              heygenVoice("heygen/heygen-voice", 0.03),
-	"heygen/heygen-voice/turbo":        heygenVoice("heygen/heygen-voice/turbo", 0.004),
-	"alibaba/qwen-audio-3.1-tts/plus":  qwenVoice("alibaba/qwen-audio-3.1-tts/plus", 0.03),
+	"elevenlabs/tts/eleven-v4":                     elevenTTS("elevenlabs/tts/eleven-v4", 0.08),
+	"elevenlabs/tts/eleven-v4-turbo":               elevenTTS("elevenlabs/tts/eleven-v4-turbo", 0.04),
+	"google/gemini-3.8-flash-tts":                  geminiVoice("google/gemini-3.8-flash-tts", 0.045),
+	"google/gemini-3.8-flash-lite-tts":             geminiVoice("google/gemini-3.8-flash-lite-tts", 0.03),
+	"microsoft/mai-voice-2.1/text-to-speech":       maiVoice("microsoft/mai-voice-2.1/text-to-speech", 0.022),
+	"microsoft/mai-voice-2.1/flash/text-to-speech": maiVoice("microsoft/mai-voice-2.1/flash/text-to-speech", 0.015),
+	"heygen/heygen-voice":                          heygenVoice("heygen/heygen-voice", 0.03),
+	"heygen/heygen-voice/turbo":                    heygenVoice("heygen/heygen-voice/turbo", 0.004),
+	"alibaba/qwen-audio-3.1-tts/plus":              qwenVoice("alibaba/qwen-audio-3.1-tts/plus", 0.03),
 	// Flash bills tokens, so its unit is a dollar.
 	"alibaba/qwen-audio-3.1-tts/flash": qwenVoice("alibaba/qwen-audio-3.1-tts/flash", 1.0),
 }
@@ -934,6 +936,23 @@ func geminiVoice(endpoint string, unit float64) offerSpec {
 	return offerSpec{
 		Modes:  map[mode]modeSpec{TTS: {Endpoint: endpoint, UnitPrice: unit}},
 		Rename: map[string]string{"instructions": "style_instructions"},
+	}
+}
+
+// maiVoice is MAI-Voice: framy's voice ids are OpenRouter's, which end with
+// the model (en-US-Harper:MAI-Voice-2.1), and fal's do not.
+func maiVoice(endpoint string, unit float64) offerSpec {
+	return offerSpec{
+		Modes:       map[mode]modeSpec{TTS: {Endpoint: endpoint, UnitPrice: unit}},
+		PromptField: "text",
+		Rename:      map[string]string{"response_format": "output_format"},
+		Values:      map[string]map[string]any{"response_format": {"opus": "ogg_opus"}},
+		Adjust: func(r *request) error {
+			if v, _, ok := strings.Cut(r.setting("voice"), ":"); ok {
+				r.body["voice"] = v
+			}
+			return nil
+		},
 	}
 }
 

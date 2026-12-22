@@ -1,6 +1,42 @@
 {
  "data": [
   {
+   "id": "inworld/inworld-tts-2-flash",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ],
+    "output_modalities": [
+     "speech"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "inworld/inworld-tts-2",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ],
+    "output_modalities": [
+     "speech"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
+   "id": "mistralai/voxtral-mini-tts-3-1",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ],
+    "output_modalities": [
+     "speech"
+    ]
+   },
+   "expiration_date": null
+  },
+  {
    "id": "tbc/mischief-2",
    "architecture": {
     "input_modalities": [

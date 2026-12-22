@@ -1,4 +1,4 @@
-# models: mistralai/voxtral-mini-tts-3-0
+# models: mistralai/voxtral-mini-tts-3-0 mistralai/voxtral-mini-tts-3-1
 # source: https://docs.mistral.ai/llms/studio/audio/text-to-speech/voices/llms.txt (13 December 2026)
 voice_3150	James	en-US	male				
 voice_478	Sheila	en-US	female				

@@ -49,9 +49,9 @@ func TestTheTableHasEveryOfferAndEndpoint(t *testing.T) {
 			}
 		}
 	}
-	// As of 22 December 2026: 111 offers on 187 endpoints.
-	if len(specs) != 111 || len(endpoints) != 187 {
-		t.Errorf("%d offers on %d endpoints, want 111 on 187", len(specs), len(endpoints))
+	// As of 22 December 2026: 113 offers on 189 endpoints.
+	if len(specs) != 113 || len(endpoints) != 189 {
+		t.Errorf("%d offers on %d endpoints, want 113 on 189", len(specs), len(endpoints))
 	}
 }
 
@@ -199,6 +199,14 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 		{name: "a Qwen voice of Mandarin and English names none", pmid: "alibaba/qwen-audio-3.1-tts/plus", kind: catalog.Speech,
 			settings: map[string]any{"voice": "longanhuan_v3.1"}, endpoint: "alibaba/qwen-audio-3.1-tts/plus",
 			want: map[string]any{"language": absent, "voice": "longanhuan_v3.1"}},
+		{name: "MAI-Voice takes a voice without the model's name", pmid: "microsoft/mai-voice-2.1/text-to-speech", kind: catalog.Speech,
+			settings: map[string]any{"voice": "de-DE-Klaus:MAI-Voice-2.1", "response_format": "opus"},
+			endpoint: "microsoft/mai-voice-2.1/text-to-speech",
+			want:     map[string]any{"voice": "de-DE-Klaus", "output_format": "ogg_opus", "response_format": absent}},
+		{name: "MAI-Voice Flash", pmid: "microsoft/mai-voice-2.1/flash/text-to-speech", kind: catalog.Speech,
+			settings: map[string]any{"voice": "ru-RU-Masha:MAI-Voice-2.1-Flash"},
+			endpoint: "microsoft/mai-voice-2.1/flash/text-to-speech",
+			want:     map[string]any{"voice": "ru-RU-Masha"}},
 		{name: "Seed Audio dubbing takes the clip, the words and the voices", pmid: "bytedance/seed-audio-1.5/video-dubbing", kind: catalog.Speech,
 			settings: map[string]any{"response_format": "opus", "speed": 1.5, "pitch": float64(-2)},
 			inputs:   []jobs.Input{clip2, {ContentType: "audio/wav", URL: "https://r2.example/voice.wav"}},

@@ -257,7 +257,7 @@ func speechPlan(j jobs.Job) (plan, error) {
 		return convertPlan(j)
 	case modelIsolation:
 		return isolatePlan(j)
-	case modelDubbing:
+	case modelDubbing, modelDubbingV2:
 		return dubPlan(j)
 	}
 	spec, ok := ttsModels[j.Offer.ProviderModelID]

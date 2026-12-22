@@ -251,7 +251,7 @@ func dubJob(t *testing.T, settings map[string]any) jobs.Job {
 	t.Helper()
 	// A dubbing clones the speakers' voices from a video's soundtrack too, so
 	// it goes with the person's word for them.
-	return consent(jobOf(t, "dubbing_v2", catalog.Speech, "", settings, dataInput("video/mp4", []byte("the video"))))
+	return consent(jobOf(t, "dubbing_v2.5", catalog.Speech, "", settings, dataInput("video/mp4", []byte("the video"))))
 }
 
 func TestDubbingTakesItsTargetWithTheProject(t *testing.T) {
@@ -274,7 +274,7 @@ func TestDubbingTakesItsTargetWithTheProject(t *testing.T) {
 	if field != "file" || ct != "video/mp4" || string(file) != "the video" || !strings.HasSuffix(name, ".mp4") {
 		t.Errorf("file: %s %s %s", field, name, ct)
 	}
-	if fields["model_id"][0] != "dubbing_v2" || fields["target_language"][0] != "de" || fields["source_language"][0] != "en" {
+	if fields["model_id"][0] != "dubbing_v2.5" || fields["target_language"][0] != "de" || fields["source_language"][0] != "en" {
 		t.Errorf("fields = %v", fields)
 	}
 	if got := strings.Join(fields["keyterms"], "|"); got != "Framy|Eleven Labs|Asterfield" {
@@ -314,7 +314,7 @@ func TestDubbingNeedsALanguage(t *testing.T) {
 // need the person's word.
 func TestDubbingNeedsConsentForVideoAndSound(t *testing.T) {
 	for _, in := range []jobs.Input{dataInput("video/mp4", []byte("v")), dataInput("audio/mpeg", []byte("a"))} {
-		j := jobOf(t, "dubbing_v2", catalog.Speech, "", map[string]any{"language": "de"}, in)
+		j := jobOf(t, "dubbing_v2.5", catalog.Speech, "", map[string]any{"language": "de"}, in)
 		f := serve(t, (&dubbingFake{}).handle)
 		_, err := submit(t, f.provider(""), j)
 		if pe := asJobError(t, err); !errors.Is(pe, jobs.ErrNoConsent) {
@@ -499,16 +499,16 @@ func TestDubbingErrorsOnTheWire(t *testing.T) {
 func TestDubbingRefusals(t *testing.T) {
 	audio := dataInput("audio/mpeg", []byte("a"))
 	for name, j := range map[string]jobs.Job{
-		"no file":                   consent(jobOf(t, "dubbing_v2", catalog.Speech, "", nil)),
-		"two files":                 consent(jobOf(t, "dubbing_v2", catalog.Speech, "", nil, audio, audio)),
-		"a picture":                 consent(jobOf(t, "dubbing_v2", catalog.Speech, "", nil, dataInput("image/png", []byte("x")))),
-		"without a word":            jobOf(t, "dubbing_v2", catalog.Speech, "", nil, audio),
-		"a language the card lacks": consent(jobOf(t, "dubbing_v2", catalog.Speech, "", map[string]any{"language": "tlh"}, audio)),
-		"a strength":                consent(jobOf(t, "dubbing_v2", catalog.Speech, "", map[string]any{"cloning_strength": 11.0}, audio)),
-		"a voice":                   consent(jobOf(t, "dubbing_v2", catalog.Speech, "", map[string]any{"voice": "roger"}, audio)),
-		"a keyterm too long":        consent(jobOf(t, "dubbing_v2", catalog.Speech, "", map[string]any{"keyterms": strings.Repeat("a", 51)}, audio)),
-		"a keyterm of words":        consent(jobOf(t, "dubbing_v2", catalog.Speech, "", map[string]any{"keyterms": "one two three four five six"}, audio)),
-		"a keyterm with brackets":   consent(jobOf(t, "dubbing_v2", catalog.Speech, "", map[string]any{"keyterms": "a<b"}, audio)),
+		"no file":                   consent(jobOf(t, "dubbing_v2.5", catalog.Speech, "", nil)),
+		"two files":                 consent(jobOf(t, "dubbing_v2.5", catalog.Speech, "", nil, audio, audio)),
+		"a picture":                 consent(jobOf(t, "dubbing_v2.5", catalog.Speech, "", nil, dataInput("image/png", []byte("x")))),
+		"without a word":            jobOf(t, "dubbing_v2.5", catalog.Speech, "", nil, audio),
+		"a language the card lacks": consent(jobOf(t, "dubbing_v2.5", catalog.Speech, "", map[string]any{"language": "tlh"}, audio)),
+		"a strength":                consent(jobOf(t, "dubbing_v2.5", catalog.Speech, "", map[string]any{"cloning_strength": 11.0}, audio)),
+		"a voice":                   consent(jobOf(t, "dubbing_v2.5", catalog.Speech, "", map[string]any{"voice": "roger"}, audio)),
+		"a keyterm too long":        consent(jobOf(t, "dubbing_v2.5", catalog.Speech, "", map[string]any{"keyterms": strings.Repeat("a", 51)}, audio)),
+		"a keyterm of words":        consent(jobOf(t, "dubbing_v2.5", catalog.Speech, "", map[string]any{"keyterms": "one two three four five six"}, audio)),
+		"a keyterm with brackets":   consent(jobOf(t, "dubbing_v2.5", catalog.Speech, "", map[string]any{"keyterms": "a<b"}, audio)),
 	} {
 		if _, err := speechPlan(j); err == nil {
 			t.Errorf("%s was taken", name)
@@ -524,7 +524,7 @@ func TestDubbingRefusals(t *testing.T) {
 }
 
 func TestDubbingAcceptsAnAudioFile(t *testing.T) {
-	pl, err := speechPlan(consent(jobOf(t, "dubbing_v2", catalog.Speech, "", map[string]any{"language": "fr"}, dataInput("audio/x-m4a", []byte("a")))))
+	pl, err := speechPlan(consent(jobOf(t, "dubbing_v2.5", catalog.Speech, "", map[string]any{"language": "fr"}, dataInput("audio/x-m4a", []byte("a")))))
 	if err != nil || pl.op != opDub || pl.target != "fr" || pl.cloned != nil {
 		t.Fatalf("plan = %+v, %v", pl, err)
 	}

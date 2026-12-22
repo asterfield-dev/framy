@@ -432,6 +432,11 @@ func TestAuditPricingFixes(t *testing.T) {
 			{"HappyWan Prime at 4K with HDR, half price", "alibaba/happywan-prime", "fal:alibaba/happy-wan-prime", Request{Settings: set("duration", 5, "resolution", "4K", "hdr", true)}, 1.475},
 			{"mischief 2", "tbc/mischief-2", "fal:tbc/mischief/mischief-2", Request{Settings: set("duration", 5)}, 0.10},
 			{"mischief 2 on OpenRouter", "tbc/mischief-2", "openrouter:tbc/mischief-2", Request{Settings: set("duration", 10)}, 0.20},
+			{"MAI-Voice 2.1 on fal.ai", "microsoft/mai-voice-2.1", "fal:microsoft/mai-voice-2.1/text-to-speech", Request{Prompt: "Hello there"}, 11 * 0.000022},
+			{"MAI-Voice 2.1 Flash on fal.ai", "microsoft/mai-voice-2.1-flash", "fal:microsoft/mai-voice-2.1/flash/text-to-speech", Request{Prompt: "Hello there"}, 11 * 0.000015},
+			{"Inworld TTS-2", "inworld/inworld-tts-2", "openrouter:inworld/inworld-tts-2", Request{Prompt: "Hello there"}, 11 * 0.00002},
+			{"Inworld TTS-2 Flash", "inworld/inworld-tts-2-flash", "openrouter:inworld/inworld-tts-2-flash", Request{Prompt: "Hello there"}, 11 * 0.000015},
+			{"Voxtral TTS 3.1", "mistralai/voxtral-mini-tts-3-1", "openrouter:mistralai/voxtral-mini-tts-3-1", Request{Prompt: "Hello there"}, 11 * 0.000013},
 			{"FLUX 3.1 Video with a quarter off", "black-forest-labs/flux-3-1-video", "fal:blackforestlabs/flux-3.1/video", Request{Settings: set("duration", 5, "resolution", "720p", "quality", "high")}, 0.45},
 		} {
 			c.req.Now = at

@@ -515,7 +515,7 @@ func TestBrowserVoiceTools(t *testing.T) {
 	await openPicker(); famRow("Seed Audio").querySelector(".fhit").click(); await wait();
 	out.seed = name(); await flip("Voice a clip"); out.clip = name();
 	return out;`)
-			if more["on"] != "Dubbing v2" || more["off"] != "Eleven v4" || more["seed"] != "Seed Audio 1.5" || more["clip"] != "Seed Audio 1.5 Video Dubbing" {
+			if more["on"] != "Dubbing v2.5" || more["off"] != "Eleven v4" || more["seed"] != "Seed Audio 1.5" || more["clip"] != "Seed Audio 1.5 Video Dubbing" {
 				t.Errorf("the switches: %v", more)
 			}
 			for k, v := range map[string]any{"words": true, "dubUnder": "Key terms", "dub": "Dub into, Source language, Cloning strength", "seed2": "Seed",

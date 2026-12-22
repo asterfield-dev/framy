@@ -26,7 +26,8 @@ const (
 	modelSTSMulti    = "eleven_multilingual_sts_v2"
 	modelSTSEnglish  = "eleven_english_sts_v2"
 	modelIsolation   = "audio-isolation"
-	modelDubbing     = "dubbing_v2"
+	modelDubbing     = "dubbing_v2.5"
+	modelDubbingV2   = "dubbing_v2" // runs made before 2.5 took its place
 	referencesParam  = "input_references"
 	framesSetting    = "frame_images"
 	voiceSetting     = "voice"

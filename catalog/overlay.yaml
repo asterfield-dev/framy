@@ -124,6 +124,7 @@ families:
   fish-s: {name: Fish Audio, default: fish-audio/s3-pro}
   voxtral-tts: {name: Voxtral TTS}
   heygen-voice: {name: HeyGen Voice}
+  inworld-tts: {name: Inworld TTS}
   deepgram-tts: {name: Deepgram}
   qwen-audio-tts: {name: Qwen-Audio TTS}
   seed-audio: {name: Seed Audio}
@@ -2019,9 +2020,10 @@ models:
   # names no limit on 10 December 2026. Either way a run takes at most
   # catalog.SpeechTextCap. The language is
   # provider.options.elevenlabs.language_code, else read from the text.
-  # For the v4 family ElevenLabs lists 91 languages under "90+ languages,
-  # including" (elevenlabs.io/docs/overview/models, read 4 December 2026;
-  # Norwegian written nb): the list a voice is suggested by. For the
+  # For the v4 family ElevenLabs lists 127 languages
+  # (elevenlabs.io/docs/overview/models, read 22 December 2026; Norwegian
+  # written nb), after its changelog of 14 December added them; Lingala has
+  # left the list. It is the list a voice is suggested by. For the
   # others it gives only a count (v3 70+, Flash v2.5 32, Multilingual v2
   # 29), but for the English ones.
   elevenlabs/eleven-v4:
@@ -2029,14 +2031,14 @@ models:
     offers: [elevenlabs:eleven_v4, fal:elevenlabs/tts/eleven-v4]
     featured: true
     speaking:
-      languages: [af, am, ar, as, ast, az, be, bg, bn, bs, ca, ceb, ckb, cs, cy, da, de, el, en, es, et, fa, ff, fi, fil, fr, gl, gu, ha, he, hi, hr, hu, hy, id, is, it, ja, jv, ka, kam, kk, kn, ko, ky, lb, lg, ln, lo, lt, lv, mi, mk, ml, mn, mr, ms, mt, my, nb, ne, nl, oc, or, pa, pl, ps, pt, ro, ru, sd, sk, sl, sn, so, sr, sv, sw, ta, te, tg, th, tr, uk, ur, uz, vi, wo, yue, zh, zu]
+      languages: [ace, af, am, ar, as, ast, az, ba, ban, bci, be, bew, bg, bhb, bik, bn, bo, bs, ca, ceb, ckb, cs, cy, da, de, doi, ee, el, en, es, et, eu, fa, fan, ff, fi, fil, fr, ga, gcf, gl, gu, ha, he, hi, hr, hu, hy, id, ilo, is, it, ja, jam, jv, ka, kab, kam, kk, km, kn, ko, kok, ks, ky, lb, lg, lo, lt, luy, lv, mak, mfe, mg, mi, mk, ml, mn, mr, ms, mt, my, nb, ne, nl, oc, or, pa, pap, pl, ps, pt, ro, ru, rw, ryu, sas, sd, si, sk, sl, sn, so, sr, su, suk, sv, sw, ta, te, tg, th, ti, tn, tr, tt, ug, uk, ur, uz, vi, wo, yo, yue, zh, zu, zza]
       language_from: setting
       max_chars: 100000
   elevenlabs/eleven-v4-turbo:
     family: {id: eleven, gen: "4", tier: turbo, label: v4 Turbo}
     offers: [elevenlabs:eleven_v4_turbo, fal:elevenlabs/tts/eleven-v4-turbo]
     speaking:
-      languages: [af, am, ar, as, ast, az, be, bg, bn, bs, ca, ceb, ckb, cs, cy, da, de, el, en, es, et, fa, ff, fi, fil, fr, gl, gu, ha, he, hi, hr, hu, hy, id, is, it, ja, jv, ka, kam, kk, kn, ko, ky, lb, lg, ln, lo, lt, lv, mi, mk, ml, mn, mr, ms, mt, my, nb, ne, nl, oc, or, pa, pl, ps, pt, ro, ru, sd, sk, sl, sn, so, sr, sv, sw, ta, te, tg, th, tr, uk, ur, uz, vi, wo, yue, zh, zu]
+      languages: [ace, af, am, ar, as, ast, az, ba, ban, bci, be, bew, bg, bhb, bik, bn, bo, bs, ca, ceb, ckb, cs, cy, da, de, doi, ee, el, en, es, et, eu, fa, fan, ff, fi, fil, fr, ga, gcf, gl, gu, ha, he, hi, hr, hu, hy, id, ilo, is, it, ja, jam, jv, ka, kab, kam, kk, km, kn, ko, kok, ks, ky, lb, lg, lo, lt, luy, lv, mak, mfe, mg, mi, mk, ml, mn, mr, ms, mt, my, nb, ne, nl, oc, or, pa, pap, pl, ps, pt, ro, ru, rw, ryu, sas, sd, si, sk, sl, sn, so, sr, su, suk, sv, sw, ta, te, tg, th, ti, tn, tr, tt, ug, uk, ur, uz, vi, wo, yo, yue, zh, zu, zza]
       language_from: setting
       max_chars: 100000
   elevenlabs/eleven-flash-v2.5:
@@ -2119,13 +2121,17 @@ models:
       audio_source: true
       audio_clip: {max_seconds: 60, max_mb: 50}
 
-  # Dubbing v2 translates an audio or video clip across 90+ languages and
-  # always outputs dubbed audio (FLAC), even when given a video clip.
+  # Dubbing v2.5 took v2's place at ElevenLabs on its own terms (its pricing
+  # and dubbing pages, read 22 December 2026): the same price, languages and
+  # settings, and it dubs sung words too. It translates an audio or video clip
+  # and always outputs dubbed audio (FLAC), even when given a video clip. The
+  # languages are the table of that page, Norwegian written nb and Mandarin
+  # (cmn) left to zh.
   elevenlabs/dubbing:
-    name: Dubbing v2
+    name: Dubbing v2.5
     maker: ElevenLabs
-    family: {id: eleven, gen: "2", tier: std, label: Dubbing, tool: dub}
-    offers: [elevenlabs:dubbing_v2]
+    family: {id: eleven, gen: "2.5", tier: std, label: Dubbing, tool: dub}
+    offers: [elevenlabs:dubbing_v2.5]
     source_video: {max_seconds: 60, max_mib: 200}
     references:
       audio: 1
@@ -2134,7 +2140,7 @@ models:
       files_min: 1
       files: 1
     speaking:
-      languages: [af, ak, sq, am, ar, hy, as, az, eu, be, bn, bs, bg, my, ca, ceb, zh, hr, cs, da, nl, en, et, fil, fi, fr, gl, ka, de, el, gu, ha, he, hi, hu, is, ig, id, ga, it, ja, jv, kn, kk, km, ko, ku, ky, lo, lv, ln, lt, lb, mk, ms, ml, mt, mi, mr, mn, ne, nb, or, ps, fa, pl, pt, pa, ro, ru, sr, sd, si, sk, sl, so, es, sw, sv, ta, te, th, tr, uk, ur, uz, vi, cy, wo, xh, yo, zu]
+      languages: [af, ak, sq, am, ar, hy, as, az, eu, be, bs, bg, my, yue, ca, ceb, zh, hr, cs, da, dgo, nl, en, et, fil, fi, fr, gl, ka, de, el, gu, ha, he, hi, hu, is, id, it, ja, jv, kn, kk, ki, rw, rn, ko, ky, lv, lt, lg, mk, ms, ml, mr, mn, ne, nb, fa, pl, pt, pa, ro, ru, nso, st, sd, sk, sl, es, su, sw, ss, sv, tg, ta, te, th, bo, ts, tn, tr, uk, ur, ug, uz, ve, vi, war, cy, wo, yo, zu]
       language_from: setting
 
   # Creatify Aurora lip-sync video models (ElevenLabs Pro+ Flows): output
@@ -2229,14 +2235,17 @@ models:
   # shuts down on 31 December 2026 by OpenRouter's expiration_date; Microsoft
   # has announced nothing (both as of 4 December 2026), and 2.1 replaced it
   # on 1 October (owner, 2 December 2026). OpenRouter serves four voices of
-  # it.
+  # it. fal.ai has 2.1 and 2.1 Flash too, with the same 97 voices (its
+  # schemas, read 22 December 2026).
   microsoft/mai-voice-2.1:
     family: {id: mai-voice, gen: "2.1", tier: std, label: "2.1"}
+    offers: [fal:microsoft/mai-voice-2.1/text-to-speech]
     speaking:
       languages: [cs, da, de, en, es, fi, fr, hi, hu, id, it, ko, nb, nl, pl, pt, ro, ru, sv, th, tr, vi, zh]
       language_from: voice
   microsoft/mai-voice-2.1-flash:
     family: {id: mai-voice, gen: "2.1", tier: flash, label: 2.1 Flash}
+    offers: [fal:microsoft/mai-voice-2.1/flash/text-to-speech]
     speaking:
       languages: [cs, da, de, en, es, fi, fr, hi, hu, id, it, ko, nb, nl, pl, pt, ro, ru, sv, th, tr, vi, zh]
       language_from: voice
@@ -2303,7 +2312,7 @@ models:
     speaking: {language_from: text}
   fish-audio/s1:
     family: {id: fish-s, gen: "1", tier: std, label: S1}
-    deprecated: {shuts_down: "2026-12-31", successor: fish-audio/s2.1-pro}
+    deprecated: {shuts_down: "2026-12-31", successor: fish-audio/s3-pro}
     price: {units: {input_text: byte}}
     speaking: {languages: [ar, de, en, es, fr, it, ja, ko, nl, pl, pt, ru, zh], language_from: text}
   fish-audio/drama-3:
@@ -2313,10 +2322,18 @@ models:
 
   # Mistral: the language is the voice's. Through OpenRouter only the preset
   # voices are reachable: 36 of Voxtral 3 in 21 languages, and the 30 of
-  # Voxtral TTS 26.03 (en, fr), which 3.0 still takes. 26.03 has been
-  # deprecated since 31 October 2026 and retires on 30 April 2027, with
-  # Voxtral TTS 3 in its place (docs.mistral.ai/models, read 4 December
-  # 2026); it hides itself 14 days before.
+  # Voxtral TTS 26.03 (en, fr), which 3.0 still takes. 3.1, there since 21
+  # December 2026 at 3.0's price, has the same 66 (OpenRouter's speech list,
+  # read 22 December); the seven presets Mistral added with it are not among
+  # them. 26.03 has been deprecated since 31 October 2026 and retires on 30
+  # April 2027 (docs.mistral.ai/models, read 4 December 2026); it hides itself
+  # 14 days before.
+  mistralai/voxtral-mini-tts-3-1:
+    name: Voxtral TTS 3.1
+    family: {id: voxtral-tts, gen: "3.1", tier: std, label: "3.1"}
+    speaking:
+      languages: [ar, ca, de, en, es, fr, hi, hu, it, ja, ko, nb, nl, pl, pt, ro, ru, tr, uk, vi, zh]
+      language_from: voice
   mistralai/voxtral-mini-tts-3-0:
     family: {id: voxtral-tts, gen: "3", tier: std, label: "3"}
     speaking:
@@ -2324,8 +2341,30 @@ models:
       language_from: voice
   mistralai/voxtral-mini-tts-2603:
     family: {id: voxtral-tts, gen: "2", tier: std, label: "26.03"}
-    deprecated: {shuts_down: "2027-04-30", successor: mistralai/voxtral-mini-tts-3-0}
+    deprecated: {shuts_down: "2027-04-30", successor: mistralai/voxtral-mini-tts-3-1}
     speaking: {languages: [en, fr], language_from: voice}
+
+  # Inworld, on OpenRouter since 22 December 2026 (its speech list and
+  # Inworld's docs, read that day): 499 voices, and any of them speaks any
+  # language, which the model hears from the text. The languages are the
+  # first two tiers of Inworld's page, of which the first is ar, de, en, es,
+  # fr, he, hi, it, ja, ko, nl, pl, pt, ru and zh; the dialects of Arabic are
+  # left to ar. 2,000 characters is the limit of Inworld's own endpoint;
+  # OpenRouter names none. TTS-2 follows words on the delivery, Flash does not.
+  inworld/inworld-tts-2:
+    name: Inworld TTS-2
+    family: {id: inworld-tts, gen: "2", tier: std, label: TTS-2}
+    speaking:
+      languages: [af, am, ar, as, az, be, bg, bn, ca, ceb, cs, cy, da, de, el, en, es, et, eu, fa, fi, fil, fr, gbm, gl, gu, he, hi, hr, ht, hu, hy, id, is, it, ja, jv, ka, kk, kn, ko, kok, lb, lo, lt, lv, mai, mg, mk, ml, mn, mr, ms, my, nb, ne, nl, nn, or, pa, pl, pms, ps, pt, ro, ru, sd, si, sk, sl, sq, sr, sv, sw, ta, te, th, tr, uk, ur, uz, vi, vro, yi, yue, zh]
+      language_from: text
+      max_chars: 2000
+  inworld/inworld-tts-2-flash:
+    name: Inworld TTS-2 Flash
+    family: {id: inworld-tts, gen: "2", tier: flash, label: TTS-2 Flash}
+    speaking:
+      languages: [af, am, ar, as, az, be, bg, bn, ca, ceb, cs, cy, da, de, el, en, es, et, eu, fa, fi, fil, fr, gbm, gl, gu, he, hi, hr, ht, hu, hy, id, is, it, ja, jv, ka, kk, kn, ko, kok, lb, lo, lt, lv, mai, mg, mk, ml, mn, mr, ms, my, nb, ne, nl, nn, or, pa, pl, pms, ps, pt, ro, ru, sd, si, sk, sl, sq, sr, sv, sw, ta, te, th, tr, uk, ur, uz, vi, vro, yi, yue, zh]
+      language_from: text
+      max_chars: 2000
 
   # HeyGen: 39 languages, by provider.options.heygen.language or from the
   # text (developers.heygen.com, read 2 December 2026; OpenRouter's page

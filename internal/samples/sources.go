@@ -640,6 +640,8 @@ func staticSources() ([]Source, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 3.1 speaks with 3.0's presets.
+	mistral.urls["mistralai/voxtral-mini-tts-3-1"] = mistral.urls["mistralai/voxtral-mini-tts-3-0"]
 	deepgram, err := forModel("deepgram", "deepgram-aura-2.tsv", "deepgram/aura-2")
 	if err != nil {
 		return nil, err
