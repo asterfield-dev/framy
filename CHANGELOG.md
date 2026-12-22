@@ -11,6 +11,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.40 - 2026-12-22
+
 ### Added
 
 - **Seedance 2.6 Flash from ByteDance**, on fal.ai (its pages and schemas read
