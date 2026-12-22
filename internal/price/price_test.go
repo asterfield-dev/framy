@@ -1038,7 +1038,7 @@ func TestSoundInVoiceWithNoFileIsUnknown(t *testing.T) {
 		t.Errorf("10 s: %+v", e)
 	}
 
-	m, of = offer(t, "elevenlabs:dubbing_v2")
+	m, of = offer(t, "elevenlabs:dubbing_v2.5")
 	s := catalog.Defaults(of, 0)
 	e = Of(m, of, Request{Settings: s})
 	if e.Kind != Unknown {

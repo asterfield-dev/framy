@@ -167,7 +167,8 @@ func TestAFreeOnlyModelWhoseEndpointsFailIsKept(t *testing.T) {
 	if !slices.Contains(snap.Keep, "openrouter:fish-audio/s3-pro") || hasModel(snap, "fish-audio/s3-pro") {
 		t.Fatalf("keep = %v", snap.Keep)
 	}
-	if len(snap.Warnings) != 0 || namesFish(snap.Untaken) {
+	// S1's successor is S3 Pro, which this hour's snapshot is without.
+	if want := []string{"model fish-audio/s1: its successor fish-audio/s3-pro is not shown"}; !slices.Equal(snap.Warnings, want) || namesFish(snap.Untaken) {
 		t.Errorf("warnings %q, untaken %q", snap.Warnings, snap.Untaken)
 	}
 }

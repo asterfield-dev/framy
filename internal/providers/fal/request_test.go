@@ -25,9 +25,9 @@ func TestTheTableHasEveryOfferAndEndpoint(t *testing.T) {
 			if ms.UnitPrice <= 0 {
 				t.Errorf("%s (%s) has no price per unit", id, m)
 			}
-			// Seedance 2.6 edits and extends at its reference-to-video, as the
-			// task in the body says.
-			shared := ms.Endpoint == "bytedance/seedance-2.6/reference-to-video"
+			// Seedance 2.6 and 2.6 Flash edit and extend at their
+			// reference-to-video, as the task in the body says.
+			shared := ms.Endpoint == "bytedance/seedance-2.6/reference-to-video" || ms.Endpoint == "bytedance/seedance-2.6/flash/reference-to-video"
 			if other, ok := endpoints[ms.Endpoint]; ok && !shared && !strings.HasPrefix(other, id+" ") {
 				t.Errorf("%s is the endpoint of %s and of %s (%s)", ms.Endpoint, other, id, m)
 			}
@@ -49,9 +49,9 @@ func TestTheTableHasEveryOfferAndEndpoint(t *testing.T) {
 			}
 		}
 	}
-	// As of 18 December 2026: 107 offers on 183 endpoints.
-	if len(specs) != 107 || len(endpoints) != 183 {
-		t.Errorf("%d offers on %d endpoints, want 107 on 183", len(specs), len(endpoints))
+	// As of 22 December 2026: 113 offers on 189 endpoints.
+	if len(specs) != 113 || len(endpoints) != 189 {
+		t.Errorf("%d offers on %d endpoints, want 113 on 189", len(specs), len(endpoints))
 	}
 }
 
@@ -199,6 +199,14 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 		{name: "a Qwen voice of Mandarin and English names none", pmid: "alibaba/qwen-audio-3.1-tts/plus", kind: catalog.Speech,
 			settings: map[string]any{"voice": "longanhuan_v3.1"}, endpoint: "alibaba/qwen-audio-3.1-tts/plus",
 			want: map[string]any{"language": absent, "voice": "longanhuan_v3.1"}},
+		{name: "MAI-Voice takes a voice without the model's name", pmid: "microsoft/mai-voice-2.1/text-to-speech", kind: catalog.Speech,
+			settings: map[string]any{"voice": "de-DE-Klaus:MAI-Voice-2.1", "response_format": "opus"},
+			endpoint: "microsoft/mai-voice-2.1/text-to-speech",
+			want:     map[string]any{"voice": "de-DE-Klaus", "output_format": "ogg_opus", "response_format": absent}},
+		{name: "MAI-Voice Flash", pmid: "microsoft/mai-voice-2.1/flash/text-to-speech", kind: catalog.Speech,
+			settings: map[string]any{"voice": "ru-RU-Masha:MAI-Voice-2.1-Flash"},
+			endpoint: "microsoft/mai-voice-2.1/flash/text-to-speech",
+			want:     map[string]any{"voice": "ru-RU-Masha"}},
 		{name: "Seed Audio dubbing takes the clip, the words and the voices", pmid: "bytedance/seed-audio-1.5/video-dubbing", kind: catalog.Speech,
 			settings: map[string]any{"response_format": "opus", "speed": 1.5, "pitch": float64(-2)},
 			inputs:   []jobs.Input{clip2, {ContentType: "audio/wav", URL: "https://r2.example/voice.wav"}},
@@ -387,6 +395,17 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 		{name: "Happy Wan Extend Prime carries a clip on", pmid: "alibaba/happy-wan-extend-prime", kind: catalog.Video,
 			settings: map[string]any{"duration": float64(2)}, inputs: []jobs.Input{clip}, endpoint: "alibaba/happy-wan/prime/extend-video",
 			want: map[string]any{"video_url": clip.URL, "duration": 2}},
+		{name: "Happy Wan Prime makes 4K in HDR", pmid: "alibaba/happy-wan-prime", kind: catalog.Video,
+			settings: map[string]any{"resolution": "4K", "hdr": true}, endpoint: "alibaba/happy-wan/prime/text-to-video",
+			want: map[string]any{"resolution": "4k", "hdr": true}},
+		{name: "mischief 2 from words", pmid: "tbc/mischief/mischief-2", kind: catalog.Video,
+			settings: map[string]any{"duration": float64(10), "resolution": "768p", "aspect_ratio": "9:16", "generate_audio": false},
+			endpoint: "tbc/mischief/mischief-2/image-to-video",
+			want:     map[string]any{"duration": 10, "resolution": absent, "aspect_ratio": "9:16", "audio": false, "image_url": absent}},
+		{name: "mischief 2 between two frames", pmid: "tbc/mischief/mischief-2", kind: catalog.Video,
+			settings: map[string]any{"frame_images": frames("first_frame", "last_frame")}, inputs: []jobs.Input{picture, picture2},
+			endpoint: "tbc/mischief/mischief-2/image-to-video",
+			want:     map[string]any{"image_url": picture.URL, "end_image_url": picture2.URL}},
 		{name: "Wan 3.0 Prime thinks and sends start and end frames", pmid: "alibaba/wan-3.0-prime", kind: catalog.Video,
 			settings: map[string]any{"enable_thinking": true, "frame_images": frames("first_frame", "last_frame")},
 			inputs:   []jobs.Input{picture, picture2}, endpoint: "alibaba/wan-3.0-prime/image-to-video",
@@ -566,6 +585,18 @@ func TestEachOfferWritesItsFieldsAsFalNamesThem(t *testing.T) {
 			settings: map[string]any{"duration": float64(8)}, inputs: []jobs.Input{clip},
 			endpoint: "bytedance/seedance-2.6/reference-to-video",
 			want:     map[string]any{"task": "extension", "video_urls": []string{clip.URL}, "duration": "8", "aspect_ratio": absent}},
+		{name: "Seedance 2.6 Flash from words", pmid: "bytedance/seedance-2.6/flash", kind: catalog.Video,
+			settings: map[string]any{"resolution": "1080p", "duration": float64(4), "output_format": "mov"},
+			endpoint: "bytedance/seedance-2.6/flash/text-to-video",
+			want:     map[string]any{"resolution": "1080p", "duration": "4", "output_format": "mov", "task": absent}},
+		{name: "Seedance 2.6 Flash Edit names its task", pmid: "bytedance/seedance-2.6/flash/edit", kind: catalog.Video,
+			settings: map[string]any{"resolution": "720p"}, inputs: []jobs.Input{clip, picture},
+			endpoint: "bytedance/seedance-2.6/flash/reference-to-video",
+			want:     map[string]any{"task": "editing", "video_urls": []string{clip.URL}, "image_urls": []string{picture.URL}, "duration": absent}},
+		{name: "Seedance 2.6 Flash Extend adds its length", pmid: "bytedance/seedance-2.6/flash/extend", kind: catalog.Video,
+			settings: map[string]any{"duration": float64(5)}, inputs: []jobs.Input{clip},
+			endpoint: "bytedance/seedance-2.6/flash/reference-to-video",
+			want:     map[string]any{"task": "extension", "video_urls": []string{clip.URL}, "duration": "5"}},
 		{name: "Seedance from references", pmid: "bytedance/seedance-2.5/flash", kind: catalog.Video,
 			settings: map[string]any{"codec": "h264"}, inputs: []jobs.Input{picture},
 			endpoint: "bytedance/seedance-2.5/flash/reference-to-video",
@@ -680,6 +711,8 @@ func TestRunsFalWouldRefuseAreRefusedFirst(t *testing.T) {
 			inputs: []jobs.Input{clip}},
 		{name: "an edit without its clip", pmid: "alibaba/happy-wan-edit", kind: catalog.Video,
 			inputs: []jobs.Input{picture}},
+		{name: "a picture beside the clip of an extension", pmid: "alibaba/happy-wan-extend", kind: catalog.Video,
+			inputs: []jobs.Input{clip, picture}},
 		{name: "a frame beside references", pmid: "alibaba/happy-wan", kind: catalog.Video,
 			settings: map[string]any{"frame_images": frames("first_frame")}, inputs: []jobs.Input{picture, picture2}},
 		{name: "OmniHuman without a sound", pmid: "bytedance/omnihuman/v2", kind: catalog.Video,

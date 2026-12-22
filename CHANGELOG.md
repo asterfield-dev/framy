@@ -11,6 +11,59 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.40 - 2026-12-22
+
+### Added
+
+- **Seedance 2.6 Flash from ByteDance**, on fal.ai (its pages and schemas read
+  22 December 2026; not on OpenRouter that day): Seedance 2.6 at 720p and
+  1080p with sound, 4 to 30 s, from text, a first and a last frame, or up to
+  10 pictures, 5 clips and 5 sounds. 5 s cost about $1.02 at 720p and $2.06 at
+  1080p. Attach a clip of yours and it edits or continues it.
+- **mischief 2 from TBC**, on OpenRouter and fal.ai (both read 22 December
+  2026): 5, 10 or 15 s at 768p with sound for $0.02 a second, from text, a
+  first frame, or a first and a last one.
+- HappyWan Prime, with its Edit and Extend, makes 4K on fal.ai, in HDR too: 5 s
+  of 4K cost $2.55, or $2.95 in HDR, and half of that until 14 January 2027.
+- **Inworld TTS-2 and TTS-2 Flash**, on OpenRouter since 22 December 2026: 499
+  voices, each of which speaks any of 80+ languages, and a speed from 0.5 to
+  1.5. TTS-2 also takes words on how to read; it costs $20 for a million
+  characters, Flash $15. The voices have no samples to hear yet.
+- **Voxtral TTS 3.1 from Mistral**, on OpenRouter since 21 December 2026 at
+  the price of 3.0 and with its 66 voices.
+- MAI-Voice 2.1 and 2.1 Flash run on a fal.ai key too: $22 and $15 for a
+  million characters, in MP3, WAV or Opus.
+
+### Changed
+
+- Seedance 2.5 Flash, 2.0 Fast and 2.0 Mini are among Seedance's older
+  versions, under 2.6 Flash, and Muse Video 2 takes the place of 2.5 Flash
+  among the suggested video models.
+- **Dubbing is ElevenLabs' Dubbing v2.5** now, which dubs sung words too, at
+  v2's $2.20 a minute.
+- Dubbing offers the languages ElevenLabs lists for it on 22 December 2026:
+  Cantonese, Kikuyu, Luganda, Tibetan, Uyghur, Swati, Tsonga and more came,
+  with the Spanish of Argentina, Chile and Spain and the Portuguese of Portugal. Bengali, Irish, Khmer, Lao, Maltese, Odia, Pashto,
+  Serbian, Sinhala, Somali and seven more are not on the list and left.
+- Eleven v4 and v4 Turbo list 127 languages (91 before), as ElevenLabs does
+  since 14 December 2026.
+- Voxtral 3.0 is among the older versions, under 3.1. Fish S1, which closes on
+  31 December, names S3 Pro as its successor.
+- HappyWan Extend and Extend Prime take your clip alone: fal.ai no longer
+  accepts reference pictures and sounds with it.
+- **fal.ai's prices of 22 December 2026**, read that day from its model pages.
+  Up: Kling 4.5 costs $0.066 a second at 480p and $0.246 at 1080p (was $0.049
+  and $0.197), HeyGen Video 1 $0.035 at 768p and $0.075 at 1080p and 2K (was
+  $0.02 and $0.06), and Seedance 2.6 about 3.5% more. Krea 3 and K3 Edit now
+  cost what they do on OpenRouter: $0.03 an image at 1K, $0.06 at 2K, $0.02
+  more for high effort.
+- HeyGen Video 1 on fal.ai has its own rates with references, $0.025 to $0.095
+  a second, a clip's seconds beside the ones made; the first two pictures are
+  free and each one more is $0.02.
+- The estimate takes fal.ai's discounts: 50% off HappyWan and Recast Pro to 14
+  January 2027, 25% off FLUX 3.1 Video to 6 January 2027. fal.ai takes 50% off
+  FLUX 3.1 Video until 08:00 UTC on 23 December.
+
 ## v0.1.0-alpha.39 - 2026-12-18
 
 ### Added

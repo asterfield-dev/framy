@@ -276,17 +276,20 @@ func TestAuditPricingFixes(t *testing.T) {
 	})
 
 	t.Run("FLUX 3.1 Video prices quality and bills no reference", func(t *testing.T) {
+		// The listed rates: fal.ai's cut ends on 6 January 2027.
+		listed := time.Date(2027, 1, 6, 0, 0, 0, 0, time.UTC)
 		m, of := find("black-forest-labs/flux-3-1-video", "fal:blackforestlabs/flux-3.1/video")
-		low := Of(m, of, Request{Settings: map[string]any{"duration": 5, "resolution": "720p", "quality": "low"}})
+		low := Of(m, of, Request{Now: listed, Settings: map[string]any{"duration": 5, "resolution": "720p", "quality": "low"}})
 		approx("flux 3.1 video low 720p 5s", low.USD, 5*0.10, 1e-9)
-		def := Of(m, of, Request{Settings: map[string]any{"duration": 5}})
+		def := Of(m, of, Request{Now: listed, Settings: map[string]any{"duration": 5}})
 		approx("flux 3.1 video defaults", def.USD, 5*0.10, 1e-9)
-		high := Of(m, of, Request{Settings: map[string]any{"duration": 10, "resolution": "4K", "quality": "high"}})
+		high := Of(m, of, Request{Now: listed, Settings: map[string]any{"duration": 10, "resolution": "4K", "quality": "high"}})
 		approx("flux 3.1 video high 4K 10s", high.USD, 10*0.41, 1e-9)
 		if low.Kind != Exact || high.Kind != Exact {
 			t.Errorf("kinds = %s and %s, want exact", low.Kind, high.Kind)
 		}
 		ref := Of(m, of, Request{
+			Now:      listed,
 			Settings: map[string]any{"duration": 5, "resolution": "1080p", "quality": "high"},
 			Images:   []Image{{Width: 1024, Height: 1024}}, Video: &Video{Seconds: 12}, Sounds: 1, AudioSecs: []float64{9},
 		})
@@ -368,17 +371,17 @@ func TestAuditPricingFixes(t *testing.T) {
 		}
 
 		_, fal := find("bytedance/seedance-2.6", "fal:bytedance/seedance-2.6")
-		approx("seedance 2.6 5s on fal.ai", Of(m, fal, Request{Settings: wide("720p", 5)}).USD, 121*900*2.26e-5, 1e-9)
+		approx("seedance 2.6 5s on fal.ai", Of(m, fal, Request{Settings: wide("720p", 5)}).USD, 121*900*2.34e-5, 1e-9)
 		clip := &Video{Seconds: 10, Width: 1280, Height: 720}
 		em, edit := find("bytedance/seedance-2.6-edit", "fal:bytedance/seedance-2.6/edit")
 		ed := Of(em, edit, Request{Settings: map[string]any{"resolution": "1080p"}, Video: clip})
-		approx("seedance 2.6 edit of a 10s clip", ed.USD, (241+240)*2025*1.48e-5, 1e-9)
+		approx("seedance 2.6 edit of a 10s clip", ed.USD, (241+240)*2025*1.54e-5, 1e-9)
 		xm, ext := find("bytedance/seedance-2.6-extend", "fal:bytedance/seedance-2.6/extend")
 		ex := Of(xm, ext, Request{Settings: map[string]any{"resolution": "720p", "duration": 6}, Video: clip})
-		approx("seedance 2.6 extend of a 10s clip by 6s", ex.USD, (145+240)*900*1.36e-5, 1e-9)
+		approx("seedance 2.6 extend of a 10s clip by 6s", ex.USD, (145+240)*900*1.4e-5, 1e-9)
 		// Only the last 30.2 s of a long clip are read.
 		long := Of(xm, ext, Request{Settings: map[string]any{"resolution": "720p", "duration": 6}, Video: &Video{Seconds: 50, Width: 1280, Height: 720}})
-		approx("seedance 2.6 extend of a 50s clip", long.USD, math.Floor((145+24*30.2)*900)*1.36e-5, 1e-9)
+		approx("seedance 2.6 extend of a 50s clip", long.USD, math.Floor((145+24*30.2)*900)*1.4e-5, 1e-9)
 		if ed.Kind != About || ex.Kind != About {
 			t.Errorf("edit %s, extend %s; want about", ed.Kind, ex.Kind)
 		}
@@ -389,5 +392,56 @@ func TestAuditPricingFixes(t *testing.T) {
 		approx("muse image 2 on OpenRouter", Of(m, or, Request{Settings: map[string]any{"n": 3}}).USD, 3*0.01, 1e-9)
 		_, fal := find("meta/muse-image-2", "fal:meta/muse-image-2")
 		approx("muse image 2 on fal.ai", Of(m, fal, Request{Settings: map[string]any{"n": 3}}).USD, 3*0.01, 1e-9)
+	})
+
+	// fal.ai's model pages, read 22 December 2026. At is before every
+	// discount below ends.
+	at := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	t.Run("fal.ai's prices of 22 December 2026", func(t *testing.T) {
+		set := func(kv ...any) map[string]any {
+			m := map[string]any{}
+			for i := 0; i < len(kv); i += 2 {
+				m[kv[i].(string)] = kv[i+1]
+			}
+			return m
+		}
+		picture := Image{Width: 1024, Height: 1024}
+		for _, c := range []struct {
+			name, model, offer string
+			req                Request
+			usd                float64
+		}{
+			{"Kling 4.5 draft", "kling/kling-4.5", "fal:kling/v4.5-preview", Request{Settings: set("duration", 5, "resolution", "480p")}, 0.33},
+			{"Kling 4.5 at 1080p", "kling/kling-4.5", "fal:kling/v4.5-preview", Request{Settings: set("duration", 5, "resolution", "1080p")}, 1.23},
+			{"HeyGen at 768p", "heygen/heygen-video-1", "fal:heygen/heygen-video", Request{Settings: set("duration", 10, "resolution", "768p")}, 0.35},
+			{"HeyGen at 2K", "heygen/heygen-video-1", "fal:heygen/heygen-video", Request{Settings: set("duration", 10, "resolution", "2K")}, 0.75},
+			{"HeyGen with a start frame", "heygen/heygen-video-1", "fal:heygen/heygen-video", Request{Settings: set("duration", 10, "resolution", "1080p"), Frames: 1}, 0.75},
+			{"HeyGen with a reference clip, the page's example", "heygen/heygen-video-1", "fal:heygen/heygen-video", Request{Settings: set("duration", 10, "resolution", "1080p"), Video: &Video{Seconds: 8, Width: 1280, Height: 720}}, 1.44},
+			{"HeyGen with three reference pictures", "heygen/heygen-video-1", "fal:heygen/heygen-video", Request{Settings: set("duration", 10, "resolution", "480p"), Images: []Image{picture, picture, picture}}, 0.27},
+			{"Krea 3 at 1K", "krea/krea-3", "fal:krea/v3/text-to-image", Request{Settings: set("resolution", "1K")}, 0.03},
+			{"Krea 3 at 2K, thinking high", "krea/krea-3", "fal:krea/v3/text-to-image", Request{Settings: set("resolution", "2K", "thinking_mode", "high")}, 0.08},
+			{"K3 Edit at 1K", "krea/k3-edit", "fal:krea/v3/edit", Request{Settings: set("resolution", "1K"), Images: []Image{picture, picture}}, 0.07},
+			{"K3 Edit at 2K, thinking high", "krea/k3-edit", "fal:krea/v3/edit", Request{Settings: set("resolution", "2K", "thinking_mode", "high"), Images: []Image{picture}}, 0.15},
+			{"HappyWan at half price", "alibaba/happywan", "fal:alibaba/happy-wan", Request{Settings: set("duration", 5, "resolution", "1080p")}, 0.50},
+			{"Recast Pro at half price", "fal/recast-pro", "fal:fal-ai/recast-pro", Request{Settings: set("resolution", "720p"), Images: []Image{picture}, Video: &Video{Seconds: 10, Width: 1280, Height: 720}}, 1.20},
+			{"Seedance 2.6 Flash at 720p", "bytedance/seedance-2.6-flash", "fal:bytedance/seedance-2.6/flash", Request{Settings: set("duration", 5, "resolution", "720p", "aspect_ratio", "16:9")}, 121 * 900 * 9.4e-6},
+			{"Seedance 2.6 Flash at 1080p", "bytedance/seedance-2.6-flash", "fal:bytedance/seedance-2.6/flash", Request{Settings: set("duration", 5, "resolution", "1080p", "aspect_ratio", "16:9")}, 121 * 2025 * 8.4e-6},
+			{"Seedance 2.6 Flash with a clip", "bytedance/seedance-2.6-flash", "fal:bytedance/seedance-2.6/flash", Request{Settings: set("duration", 5, "resolution", "720p", "aspect_ratio", "16:9"), Video: &Video{Seconds: 5, Width: 1280, Height: 720}}, (121 + 120) * 900 * 5.6e-6},
+			{"Seedance 2.6 Flash Edit", "bytedance/seedance-2.6-flash-edit", "fal:bytedance/seedance-2.6/flash/edit", Request{Settings: set("resolution", "1080p"), Video: &Video{Seconds: 10, Width: 1280, Height: 720}}, (241 + 240) * 2025 * 5e-6},
+			{"HappyWan Prime at 4K, half price", "alibaba/happywan-prime", "fal:alibaba/happy-wan-prime", Request{Settings: set("duration", 5, "resolution", "4K")}, 1.275},
+			{"HappyWan Prime at 4K with HDR, half price", "alibaba/happywan-prime", "fal:alibaba/happy-wan-prime", Request{Settings: set("duration", 5, "resolution", "4K", "hdr", true)}, 1.475},
+			{"mischief 2", "tbc/mischief-2", "fal:tbc/mischief/mischief-2", Request{Settings: set("duration", 5)}, 0.10},
+			{"mischief 2 on OpenRouter", "tbc/mischief-2", "openrouter:tbc/mischief-2", Request{Settings: set("duration", 10)}, 0.20},
+			{"MAI-Voice 2.1 on fal.ai", "microsoft/mai-voice-2.1", "fal:microsoft/mai-voice-2.1/text-to-speech", Request{Prompt: "Hello there"}, 11 * 0.000022},
+			{"MAI-Voice 2.1 Flash on fal.ai", "microsoft/mai-voice-2.1-flash", "fal:microsoft/mai-voice-2.1/flash/text-to-speech", Request{Prompt: "Hello there"}, 11 * 0.000015},
+			{"Inworld TTS-2", "inworld/inworld-tts-2", "openrouter:inworld/inworld-tts-2", Request{Prompt: "Hello there"}, 11 * 0.00002},
+			{"Inworld TTS-2 Flash", "inworld/inworld-tts-2-flash", "openrouter:inworld/inworld-tts-2-flash", Request{Prompt: "Hello there"}, 11 * 0.000015},
+			{"Voxtral TTS 3.1", "mistralai/voxtral-mini-tts-3-1", "openrouter:mistralai/voxtral-mini-tts-3-1", Request{Prompt: "Hello there"}, 11 * 0.000013},
+			{"FLUX 3.1 Video with a quarter off", "black-forest-labs/flux-3-1-video", "fal:blackforestlabs/flux-3.1/video", Request{Settings: set("duration", 5, "resolution", "720p", "quality", "high")}, 0.45},
+		} {
+			c.req.Now = at
+			m, of := find(c.model, c.offer)
+			approx(c.name, Of(m, of, c.req).USD, c.usd, 1e-9)
+		}
 	})
 }

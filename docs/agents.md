@@ -187,7 +187,7 @@ One vocabulary for every model **(owner)**: one name means one thing everywhere,
 | `keyterms` | `--keyterms` | Comma-separated names, brands or terms to bias a dubbing's transcription and translation toward (dubbing only) | `keyterms` |
 | `visual_guidance` | `--visual-guidance` | How closely the video follows its visual conditioning or the prompt (Creatify Aurora 1.0, 0 to 5; the guidance scale of fal.ai's video models) | `guidance_scale` |
 | `audio_guidance` | `--audio-guidance` | How strongly lip-sync mouth movement follows the driving sound, 0 to 5 (Creatify Aurora 1.0) | `audio_guidance_scale` |
-| `hdr` | `--hdr` | 10-bit HDR video instead of SDR, where the model makes it (1080p and 4K on Kling 4.0) (fal.ai) | `hdr` |
+| `hdr` | `--hdr` | 10-bit HDR video instead of SDR, where the model makes it (1080p and 4K on Kling 4.0, 4K on HappyWan Prime) (fal.ai) | `hdr` |
 | `fps` | `--fps` | Frames per second of the video (fal.ai) | `fps` |
 | `camera_motion` | `--camera-motion` | A camera movement preset, such as `dolly_in` or `pan_right` (fal.ai) | `camera_motion` |
 | `enable_thinking` | `--enable-thinking` | Let the model reason before it makes the video (fal.ai) | `enable_thinking` |

@@ -28,8 +28,8 @@ import (
 // bytes, so their cost stays nil and the job keeps its estimate.
 
 const (
-	// dubbingRate is the price of a second of dubbing, $2.20 a minute of v2's
-	// automated dubbing (catalog/elevenlabs.yaml).
+	// dubbingRate is the price of a second of dubbing, $2.20 a minute of
+	// automated dubbing, 2.5's as v2's (catalog/elevenlabs.yaml).
 	dubbingRate = 0.0367
 	// defaultCloning is the cloning strength ElevenLabs dubs with when none is
 	// set.

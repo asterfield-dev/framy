@@ -1,6 +1,102 @@
 {
  "data": [
   {
+   "id": "tbc/mischief-2",
+   "canonical_slug": "tbc/mischief-2-20261221",
+   "hugging_face_id": null,
+   "name": "TBC: mischief 2",
+   "created": 1797871720,
+   "description": "Made with real neurons, TBC mischief 2 is a faster, more affordable variant of MiniMax H3 that gives you the freedom to try every shot, explore every idea and change...",
+   "supported_resolutions": [
+    "768p"
+   ],
+   "supported_qualities": null,
+   "supported_aspect_ratios": [
+    "16:9",
+    "9:16"
+   ],
+   "supported_sizes": [
+    "1366x768",
+    "768x1366"
+   ],
+   "supported_durations": [
+    5,
+    10,
+    15
+   ],
+   "supported_frame_images": [
+    "first_frame",
+    "last_frame"
+   ],
+   "supported_tasks": null,
+   "upscale_factor": null,
+   "creativity": null,
+   "generate_audio": true,
+   "seed": false,
+   "pricing_skus": {
+    "cents_per_video_output_second_768p": "2"
+   },
+   "allowed_passthrough_parameters": [],
+   "required_input_modalities": [
+    "text"
+   ],
+   "input_modalities": [
+    {
+     "type": "text"
+    },
+    {
+     "type": "image",
+     "supported_inputs": {
+      "role": {
+       "type": "enum",
+       "values": [
+        "first_frame",
+        "last_frame"
+       ]
+      }
+     }
+    }
+   ],
+   "output_modalities": [
+    {
+     "type": "video",
+     "supported_parameters": {
+      "resolution": {
+       "type": "enum",
+       "values": [
+        "768p"
+       ]
+      },
+      "aspect_ratio": {
+       "type": "enum",
+       "values": [
+        "16:9",
+        "9:16"
+       ]
+      },
+      "size": {
+       "type": "enum",
+       "values": [
+        "1366x768",
+        "768x1366"
+       ]
+      },
+      "duration": {
+       "type": "enum",
+       "values": [
+        5,
+        10,
+        15
+       ]
+      },
+      "generate_audio": {
+       "type": "boolean"
+      }
+     }
+    }
+   ]
+  },
+  {
    "id": "bytedance/seedance-2.6",
    "canonical_slug": "bytedance/seedance-2.6-20261218",
    "hugging_face_id": null,

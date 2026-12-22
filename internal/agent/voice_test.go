@@ -347,7 +347,7 @@ func TestElevenLabsVoiceToolsAndKeptVoice(t *testing.T) {
 		t.Fatalf("eleven-v4 with kept voice: %+v", v4Kept)
 	}
 
-	// Dubbing v2: prompt-less, --source audio + target language.
+	// Dubbing v2.5: prompt-less, --source audio + target language.
 	dubPlan := w.quote(agentapi.QuoteRequest{RunRequest: agentapi.RunRequest{
 		Model: "elevenlabs/dubbing", Inputs: []agentapi.Input{audio},
 		Fields: map[string]any{"language": "es", "source_language": "en"},

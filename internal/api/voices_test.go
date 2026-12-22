@@ -485,7 +485,7 @@ func TestElevenLabsVoicesPromptlessAudioToolsAndGating(t *testing.T) {
 		elTTS      = "elevenlabs:eleven_v4"
 		elChanger  = "elevenlabs:eleven_multilingual_sts_v2"
 		elIsolator = "elevenlabs:audio-isolation"
-		elDubbing  = "elevenlabs:dubbing_v2"
+		elDubbing  = "elevenlabs:dubbing_v2.5"
 		elImg      = "elevenlabs:gpt-image-2"
 	)
 	r.store.offers[elTTS] = catalog.Model{
@@ -521,11 +521,11 @@ func TestElevenLabsVoicesPromptlessAudioToolsAndGating(t *testing.T) {
 		}},
 	}
 	r.store.offers[elDubbing] = catalog.Model{
-		ID: "elevenlabs/dubbing", Kind: catalog.Speech, Name: "Eleven Dubbing v2",
+		ID: "elevenlabs/dubbing", Kind: catalog.Speech, Name: "Eleven Dubbing v2.5",
 		Traits: catalog.Traits{References: &catalog.References{Audio: 1, AudioSource: true, Video: 1, Files: 1, FilesMin: 1}},
 		Offers: []catalog.Offer{{
 			ID: elDubbing, ModelID: "elevenlabs/dubbing", Provider: catalog.ElevenLabs,
-			ProviderModelID: "dubbing_v2", Kind: catalog.Speech,
+			ProviderModelID: "dubbing_v2.5", Kind: catalog.Speech,
 			InputModalities: []string{"audio", "video"},
 			Params:          map[string]catalog.Param{"language": {Type: catalog.Enum, Values: []any{"es", "fr"}, Default: "es"}},
 			Routes:          []catalog.Route{{Prices: []catalog.Price{{Billable: catalog.InputAudio, Unit: catalog.UnitSecond, CostUSD: 0.0367}, {Billable: catalog.InputVideo, Unit: catalog.UnitSecond, CostUSD: 0.0367}}}},

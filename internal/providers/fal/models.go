@@ -23,7 +23,8 @@ import (
 // cutouts and maps, Recast Pro, Unlimited SVG, LTX 2.5 Compositing and Seed
 // Audio 1.5's tracks and video translation on 14 December 2026; Muse Image,
 // Muse Image 2 and Muse Video 2 on 17 December 2026; Seedance 2.6 on 18
-// December 2026. A price is only the fallback of a run's cost; the pricing
+// December 2026; Seedance 2.6 Flash, mischief 2, Happy Wan Prime's 4K, MAI-Voice
+// 2.1 and the prices the model pages show on 22 December 2026. A price is only the fallback of a run's cost; the pricing
 // API's answer at the time of the run wins.
 var specs = map[string]offerSpec{
 	// ---- Pictures ----
@@ -282,8 +283,8 @@ var specs = map[string]offerSpec{
 	// takes its shape from the frame.
 	"kling/v4.5-preview": {
 		Modes: map[mode]modeSpec{
-			T2V: {Endpoint: "kling/v4.5-preview/text-to-video", UnitPrice: 0.049},
-			I2V: {Endpoint: "kling/v4.5-preview/image-to-video", UnitPrice: 0.049, Omit: []string{"aspect_ratio"}},
+			T2V: {Endpoint: "kling/v4.5-preview/text-to-video", UnitPrice: 0.066},
+			I2V: {Endpoint: "kling/v4.5-preview/image-to-video", UnitPrice: 0.066, Omit: []string{"aspect_ratio"}},
 		},
 		PromptOptional:  true,
 		StartFrameField: "start_image_url",
@@ -487,14 +488,29 @@ var specs = map[string]offerSpec{
 		PromptField: "-",
 		VideoField:  "video_url",
 	},
-	"bytedance/seedance-2.6":        seedance("bytedance/seedance-2.6", 0.0226),
-	"bytedance/seedance-2.6/edit":   seedanceClip(V2V, "editing"),
-	"bytedance/seedance-2.6/extend": seedanceClip(Extend, "extension"),
-	"bytedance/seedance-2.5/us":     seedance("bytedance/seedance-2.5/us", 0.0214),
-	"bytedance/seedance-2.5/flash":  seedance("bytedance/seedance-2.5/flash", 0.014),
-	"fal-ai/veo3.1":                 veo("fal-ai/veo3.1", 0.4, true),
-	"fal-ai/veo3.1/fast":            veo("fal-ai/veo3.1/fast", 0.15, true),
-	"fal-ai/veo3.1/lite":            veo("fal-ai/veo3.1/lite", 0.05, false),
+	"bytedance/seedance-2.6":              seedance("bytedance/seedance-2.6", 0.0234),
+	"bytedance/seedance-2.6/edit":         seedanceClip("bytedance/seedance-2.6", 0.0234, V2V, "editing"),
+	"bytedance/seedance-2.6/extend":       seedanceClip("bytedance/seedance-2.6", 0.0234, Extend, "extension"),
+	"bytedance/seedance-2.6/flash":        seedance("bytedance/seedance-2.6/flash", 0.0094),
+	"bytedance/seedance-2.6/flash/edit":   seedanceClip("bytedance/seedance-2.6/flash", 0.0094, V2V, "editing"),
+	"bytedance/seedance-2.6/flash/extend": seedanceClip("bytedance/seedance-2.6/flash", 0.0094, Extend, "extension"),
+	"bytedance/seedance-2.5/us":           seedance("bytedance/seedance-2.5/us", 0.0214),
+	"bytedance/seedance-2.5/flash":        seedance("bytedance/seedance-2.5/flash", 0.014),
+	"tbc/mischief/mischief-2": {
+		// One endpoint for words alone and for frames. With no words fal
+		// films its example prompt, so a run always sends them.
+		Modes: map[mode]modeSpec{
+			T2V: {Endpoint: "tbc/mischief/mischief-2/image-to-video", UnitPrice: 0.02},
+			I2V: {Endpoint: "tbc/mischief/mischief-2/image-to-video", UnitPrice: 0.02},
+		},
+		StartFrameField: "image_url",
+		EndFrameField:   "end_image_url",
+		// 768p is its one size, and it has no field for it.
+		Rename: map[string]string{"generate_audio": "audio", "resolution": "-"},
+	},
+	"fal-ai/veo3.1":      veo("fal-ai/veo3.1", 0.4, true),
+	"fal-ai/veo3.1/fast": veo("fal-ai/veo3.1/fast", 0.15, true),
+	"fal-ai/veo3.1/lite": veo("fal-ai/veo3.1/lite", 0.05, false),
 	"xai/grok-imagine-video/v1.5": {
 		Modes: map[mode]modeSpec{
 			T2V:   {Endpoint: "xai/grok-imagine-video/v1.5/text-to-video", UnitPrice: 0.01},
@@ -614,13 +630,15 @@ var specs = map[string]offerSpec{
 		Rename:        map[string]string{"response_format": "output_format"},
 		Values:        map[string]map[string]any{"response_format": {"opus": "ogg_opus"}},
 	},
-	"elevenlabs/tts/eleven-v4":         elevenTTS("elevenlabs/tts/eleven-v4", 0.08),
-	"elevenlabs/tts/eleven-v4-turbo":   elevenTTS("elevenlabs/tts/eleven-v4-turbo", 0.04),
-	"google/gemini-3.8-flash-tts":      geminiVoice("google/gemini-3.8-flash-tts", 0.045),
-	"google/gemini-3.8-flash-lite-tts": geminiVoice("google/gemini-3.8-flash-lite-tts", 0.03),
-	"heygen/heygen-voice":              heygenVoice("heygen/heygen-voice", 0.03),
-	"heygen/heygen-voice/turbo":        heygenVoice("heygen/heygen-voice/turbo", 0.004),
-	"alibaba/qwen-audio-3.1-tts/plus":  qwenVoice("alibaba/qwen-audio-3.1-tts/plus", 0.03),
+	"elevenlabs/tts/eleven-v4":                     elevenTTS("elevenlabs/tts/eleven-v4", 0.08),
+	"elevenlabs/tts/eleven-v4-turbo":               elevenTTS("elevenlabs/tts/eleven-v4-turbo", 0.04),
+	"google/gemini-3.8-flash-tts":                  geminiVoice("google/gemini-3.8-flash-tts", 0.045),
+	"google/gemini-3.8-flash-lite-tts":             geminiVoice("google/gemini-3.8-flash-lite-tts", 0.03),
+	"microsoft/mai-voice-2.1/text-to-speech":       maiVoice("microsoft/mai-voice-2.1/text-to-speech", 0.022),
+	"microsoft/mai-voice-2.1/flash/text-to-speech": maiVoice("microsoft/mai-voice-2.1/flash/text-to-speech", 0.015),
+	"heygen/heygen-voice":                          heygenVoice("heygen/heygen-voice", 0.03),
+	"heygen/heygen-voice/turbo":                    heygenVoice("heygen/heygen-voice/turbo", 0.004),
+	"alibaba/qwen-audio-3.1-tts/plus":              qwenVoice("alibaba/qwen-audio-3.1-tts/plus", 0.03),
 	// Flash bills tokens, so its unit is a dollar.
 	"alibaba/qwen-audio-3.1-tts/flash": qwenVoice("alibaba/qwen-audio-3.1-tts/flash", 1.0),
 }
@@ -761,19 +779,24 @@ func wan(app string, unit float64) offerSpec {
 		RefVideoField:   "reference_video_urls",
 		RefAudioField:   "reference_audio_urls",
 		Rename:          map[string]string{"generate_audio": "audio"},
+		ResLower:        true,
 		Values:          map[string]map[string]any{"aspect_ratio": {"auto": "adaptive"}},
 	}
 }
 
-// wanClip is Happy Wan's edit and extension of a clip.
+// wanClip is Happy Wan's edit and extension of a clip. Only the edit takes
+// pictures and sounds beside it.
 func wanClip(m mode, endpoint string) offerSpec {
-	return offerSpec{
-		Modes:         map[mode]modeSpec{m: {Endpoint: endpoint, UnitPrice: 0.025}},
-		VideoField:    "video_url",
-		RefImageField: "reference_image_urls",
-		RefAudioField: "reference_audio_urls",
-		Rename:        map[string]string{"generate_audio": "audio"},
+	s := offerSpec{
+		Modes:      map[mode]modeSpec{m: {Endpoint: endpoint, UnitPrice: 0.025}},
+		VideoField: "video_url",
+		ResLower:   true,
+		Rename:     map[string]string{"generate_audio": "audio"},
 	}
+	if m == V2V {
+		s.RefImageField, s.RefAudioField = "reference_image_urls", "reference_audio_urls"
+	}
+	return s
 }
 
 func ltx(tier string, res map[string]any, adjust func(*request) error) offerSpec {
@@ -830,11 +853,11 @@ func seedance(app string, unit float64) offerSpec {
 	}
 }
 
-// seedanceClip is Seedance 2.6 working on a clip: its reference-to-video
+// seedanceClip is Seedance 2.6 or 2.6 Flash working on a clip: its reference-to-video
 // with the task named, which takes the clip's shape (and, editing, its
 // length) whatever the request says.
-func seedanceClip(m mode, task string) offerSpec {
-	s := seedance("bytedance/seedance-2.6", 0.0226)
+func seedanceClip(app string, unit float64, m mode, task string) offerSpec {
+	s := seedance(app, unit)
 	ref := s.Modes[Ref2V]
 	ref.Fixed = map[string]any{"task": task}
 	s.Modes = map[mode]modeSpec{m: ref}
@@ -916,6 +939,23 @@ func geminiVoice(endpoint string, unit float64) offerSpec {
 	}
 }
 
+// maiVoice is MAI-Voice: framy's voice ids are OpenRouter's, which end with
+// the model (en-US-Harper:MAI-Voice-2.1), and fal's do not.
+func maiVoice(endpoint string, unit float64) offerSpec {
+	return offerSpec{
+		Modes:       map[mode]modeSpec{TTS: {Endpoint: endpoint, UnitPrice: unit}},
+		PromptField: "text",
+		Rename:      map[string]string{"response_format": "output_format"},
+		Values:      map[string]map[string]any{"response_format": {"opus": "ogg_opus"}},
+		Adjust: func(r *request) error {
+			if v, _, ok := strings.Cut(r.setting("voice"), ":"); ok {
+				r.body["voice"] = v
+			}
+			return nil
+		},
+	}
+}
+
 // heygenVoiceNames maps framy's lowercase HeyGen voice ids (matching OpenRouter
 // and the sample store) to the Title Case strings fal.ai's endpoints expect.
 var heygenVoiceNames = map[string]any{
@@ -950,7 +990,7 @@ func heygenVoice(endpoint string, unit float64) offerSpec {
 // krea is Krea 3, from words or from pictures.
 func krea(m mode, endpoint string) offerSpec {
 	s := offerSpec{
-		Modes:  map[mode]modeSpec{m: {Endpoint: endpoint, UnitPrice: 0.025}},
+		Modes:  map[mode]modeSpec{m: {Endpoint: endpoint, UnitPrice: 0.03}},
 		Rename: map[string]string{"aspect_ratio": "-", "resolution": "-", "thinking_mode": "reasoning_level"},
 		// fal writes Krea's fast mode as medium.
 		Values: map[string]map[string]any{"thinking_mode": {"fast": "medium"}},
@@ -963,7 +1003,7 @@ func krea(m mode, endpoint string) offerSpec {
 }
 
 // kreaSize always writes Krea's image_size: left out, it is about 4
-// megapixels, which fal bills whatever resolution the run was priced at.
+// megapixels, which fal bills as 2K whatever resolution the run was priced at.
 // The sides are rounded down to multiples of 16, so the picture is never
 // larger than the one priced.
 func kreaSize(r *request) error {

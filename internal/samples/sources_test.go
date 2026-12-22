@@ -39,6 +39,7 @@ func TestTheTablesOfTheMakersAreWhole(t *testing.T) {
 		{"seed-tts", "bytedance-seed/seed-tts-3-0", 1027},
 		{"seed-audio", "bytedance-seed/seed-audio-1-5", 180},
 		{"mistral", "mistralai/voxtral-mini-tts-3-0", 36},
+		{"mistral", "mistralai/voxtral-mini-tts-3-1", 36},
 		{"deepgram", "deepgram/aura-2", 90},
 		{"qwen", "qwen/qwen-audio-3.0-tts-flash", 2},
 		{"qwen", "qwen/qwen-audio-3.0-tts-plus", 2},
