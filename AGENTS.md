@@ -105,9 +105,11 @@ screen, a command or a table, check how the siblings do it.
   links its models here by `/?model=<id of the catalog>`: the address is a
   contract with it, and a link never runs anything. framy's server reads
   ranky's `GET /api/places` (`internal/ranky`), the browser never does, and
-  nothing waits for it. A place is ranky's word: it stands on a model's card
-  only with the link to ranky, never in a row of the list, and a model ranky
-  says nothing of has no line.
+  nothing waits for it. A place is ranky's word: it stands only with the link
+  to ranky, on a model's card and in the picker's order by strength, whose
+  heading has the link. A model ranky says nothing of has no line, and in that
+  order it comes after the ranked ones, never hidden. Which field speaks for
+  which draft is said once, in `fieldsOf` of `ranky.js`.
 - **Writing.** No em dash anywhere a person reads; the i18n tests check the
   translations and the strings in Go code.
 

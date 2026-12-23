@@ -357,8 +357,9 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		voiceCfg.Sounds, voiceCfg.Gemini = files, geminiAPI
 	}
 	voiceKeeper := voices.New(voiceCfg)
-	// What ranky says of the models, for their cards in the picker. Every
-	// stack reads it for itself: it is kept in memory, not in the database.
+	// What ranky says of the models, for the picker's cards and its order by
+	// strength. Every stack reads it for itself: it is kept in memory, not in
+	// the database.
 	var board *ranky.Reader
 	var places func() map[string]ranky.Model
 	if cfg.RankyPlacesURL != "" {

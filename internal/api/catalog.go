@@ -143,8 +143,8 @@ type catalogModelJSON struct {
 	Deprecated bool   `json:"deprecated,omitempty"`
 	ShutsDown  string `json:"shuts_down,omitempty"`
 	Successor  string `json:"successor,omitempty"`
-	// Ranky is where the model stands on ranky's board, its best place or
-	// two; absent for a model ranky says nothing of.
+	// Ranky is where the model stands on ranky's board, a place for each
+	// field it is in, the best first; absent for a model ranky says nothing of.
 	Ranky  *ranky.Model       `json:"ranky,omitempty"`
 	Traits traitsJSON         `json:"traits"`
 	Offers []catalogOfferJSON `json:"offers"`

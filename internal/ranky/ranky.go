@@ -2,9 +2,9 @@
 
 // Package ranky reads where framy's models stand on ranky, Asterfield's
 // board of AI benchmarks (https://ranky.ws04.cc): GET /api/places there, once
-// an hour, for the model's card in the picker. The places are ranky's word,
-// not framy's, so framy says them with a link and never without an answer of
-// ranky's. Nothing waits for it: with ranky down, slow or answering nonsense
+// an hour, for the model's card in the picker and its order by strength. The
+// places are ranky's word, not framy's, so framy says them with a link and
+// never without an answer of ranky's. Nothing waits for it: with ranky down, slow or answering nonsense
 // the last good answer stands for a week, and then nothing is said.
 package ranky
 
@@ -37,8 +37,9 @@ const (
 	// maxBody bounds an answer: a model takes about 300 bytes of it, and
 	// framy has some 200.
 	maxBody = 1 << 20
-	// best is how many places of a model are kept, the best first.
-	best = 2
+	// maxPlaces is more fields than a model of framy's has a place in: three
+	// at most on 23 December 2026.
+	maxPlaces = 12
 	// maxOf is a list longer than any of ranky's.
 	maxOf = 10_000
 )
@@ -47,7 +48,7 @@ const (
 type Model struct {
 	// URL is the model's page on ranky.
 	URL string `json:"url"`
-	// Places are its best one or two, the best first.
+	// Places are where it stands, a field each, the best first.
 	Places []Place `json:"places"`
 }
 
@@ -59,6 +60,9 @@ type Place struct {
 	Name  string `json:"name"`
 	Place int    `json:"place"`
 	Of    int    `json:"of"`
+	// URL is the page of the field's list on ranky, empty where ranky gives
+	// none that framy may link to.
+	URL string `json:"url,omitempty"`
 }
 
 // Reader keeps the last good answer in memory. Every process reads its own,
@@ -240,7 +244,8 @@ func parseModel(raw json.RawMessage, site *url.URL) (Model, bool) {
 		if p.Place < 1 || p.Of < p.Place || p.Of > maxOf || !fieldID.MatchString(p.Field) || !plain(p.Name) {
 			continue
 		}
-		if m.Places = append(m.Places, p); len(m.Places) == best {
+		p.URL, _ = linkOn(site, p.URL)
+		if m.Places = append(m.Places, p); len(m.Places) == maxPlaces {
 			break
 		}
 	}

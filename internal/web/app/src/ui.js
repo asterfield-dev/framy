@@ -10,6 +10,12 @@ export function outLink(url, text = url.replace(/^https:\/\//, ""), attrs) {
   return h("a", { href: url, target: "_blank", rel: "noopener noreferrer", ...attrs, onclick: (e) => { if (S.tg?.openLink) { e.preventDefault(); S.tg.openLink(url); } } }, text);
 }
 
+// A line with elements where the placeholders of their names stand.
+export function withLinks(key, vars, els) {
+  const names = Object.keys(els);
+  return t(key, { ...vars, ...Object.fromEntries(names.map((k, i) => [k, "\u0001" + i + "\u0001"])) }).split("\u0001").map((s, i) => (i % 2 ? els[names[s]] : s));
+}
+
 /* Back. What is open over the page (a sheet, a result on the whole screen,
    a question) is closed by the back of the browser or of the phone, the top
    one first, rather than the page going back under it. On the site it has an

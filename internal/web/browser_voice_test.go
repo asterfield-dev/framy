@@ -404,17 +404,13 @@ func TestBrowserVoiceSmooth(t *testing.T) {
 	}
 }
 
-// TestBrowserVoiceNamesAndLanguages holds the names and languages the site
-// reads from a voice's id: a Qwen-Audio voice of one language says it at the
-// end of its id, a region after it where there is one, and a version ends
-// the name of the others.
-func TestBrowserVoiceNamesAndLanguages(t *testing.T) {
-	functional(t)
-	ts := fakeAPI(t)
-	ctx := browser(t, ts.URL, 1440, 900, false)
+// moduleBundle builds a module of the app that needs no more of the page than
+// its texts, without the makers' logos, for a test of its functions alone.
+func moduleBundle(t *testing.T, contents string) string {
+	t.Helper()
 	res := api.Build(api.BuildOptions{
 		Stdin: &api.StdinOptions{
-			Contents:   `import * as C from "./catalog.js"; window.__catalog = C;`,
+			Contents:   contents,
 			ResolveDir: "app/src",
 			Loader:     api.LoaderJS,
 		},
@@ -431,9 +427,20 @@ func TestBrowserVoiceNamesAndLanguages(t *testing.T) {
 		}}},
 	})
 	if len(res.Errors) > 0 {
-		t.Fatalf("bundling catalog.js: %v", res.Errors[0].Text)
+		t.Fatalf("bundling a module: %v", res.Errors[0].Text)
 	}
-	js[bool](t, ctx, string(res.OutputFiles[0].Contents)+"; return true;")
+	return string(res.OutputFiles[0].Contents)
+}
+
+// TestBrowserVoiceNamesAndLanguages holds the names and languages the site
+// reads from a voice's id: a Qwen-Audio voice of one language says it at the
+// end of its id, a region after it where there is one, and a version ends
+// the name of the others.
+func TestBrowserVoiceNamesAndLanguages(t *testing.T) {
+	functional(t)
+	ts := fakeAPI(t)
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	js[bool](t, ctx, moduleBundle(t, `import * as C from "./catalog.js"; window.__catalog = C;`)+"; return true;")
 	got := js[[][]string](t, ctx, `const C = window.__catalog;
 	const model = (id, langs) => ({ id, traits: { speaking: { languages: langs, language_from: "voice" } } });
 	const flash = model("qwen/qwen-audio-3.1-tts-flash", ["en", "zh", "ru", "uk", "be", "es", "pt"]);

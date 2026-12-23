@@ -106,9 +106,12 @@ func TestReadsThePlaces(t *testing.T) {
 	reads := counted(t, "framy_ranky_reads_total")
 	r.Read(t.Context())
 	want := map[string]Model{
-		// The best two; a path is made whole on the address that answered.
-		flux: {URL: ts.URL + "/m/flux-3.1-image", Places: []Place{{"image", "Images", 2, 24}, {"edit", "Photo editing", 5, 19}}},
-		seed: {URL: ts.URL + "/m/seedance-2.6", Places: []Place{{"video", "Video", 1, 31}}},
+		// Every field, the best first; a path is made whole on the address that answered.
+		flux: {URL: ts.URL + "/m/flux-3.1-image", Places: []Place{
+			{"image", "Images", 2, 24, ts.URL + "/b/images-index"},
+			{"edit", "Photo editing", 5, 19, ts.URL + "/b/photo-editing-index"},
+			{"i2v", "Photo to video", 9, 30, ts.URL + "/b/x"}}},
+		seed: {URL: ts.URL + "/m/seedance-2.6", Places: []Place{{"video", "Video", 1, 31, ""}}},
 	}
 	if got := r.Models(); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("places = %v, want %v", got, want)
@@ -217,8 +220,20 @@ func TestAnEntryThatMakesNoSenseIsLeftOut(t *testing.T) {
 	// One place that makes no sense does not cost the model the others.
 	b.set(200, "", `{"models":{"good/one":`+entry(`"/m/one"`, `{"field":"image","name":"Images","place":0,"of":24},{"field":"faces","name":" Faces ","place":3,"of":9}`)+`}}`)
 	r.Read(t.Context())
-	if got := r.Models()["good/one"].Places; len(got) != 1 || got[0] != (Place{"faces", "Faces", 3, 9}) {
+	if got := r.Models()["good/one"].Places; len(got) != 1 || got[0] != (Place{"faces", "Faces", 3, 9, ""}) {
 		t.Errorf("places = %v", got)
+	}
+	// Nor does a link of a place that leads to another site: the place stands without it.
+	b.set(200, "", `{"models":{"good/one":`+entry(`"/m/one"`, `{"field":"image","name":"Images","place":2,"of":24,"url":"https://example.com/b/x"}`)+`}}`)
+	r.Read(t.Context())
+	if got := r.Models()["good/one"].Places; len(got) != 1 || got[0] != (Place{"image", "Images", 2, 24, ""}) {
+		t.Errorf("places = %v", got)
+	}
+	// A model has no more places than framy could ever show.
+	b.set(200, "", `{"models":{"good/one":`+entry(`"/m/one"`, strings.Repeat(ok+",", 40)+ok)+`}}`)
+	r.Read(t.Context())
+	if got := r.Models()["good/one"].Places; len(got) != maxPlaces {
+		t.Errorf("%d places kept", len(got))
 	}
 }
 

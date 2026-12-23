@@ -8,7 +8,7 @@ import { S, connection, autoModel, ownDefault, reopenText } from "./state.js";
 import { C, PNAME, provMark, vname, famLogo, lg } from "./catalog.js";
 import { openPicker } from "./picker.js";
 import { clearPrices, sumOf } from "./price.js";
-import { openSheet, closeSheets, toast, ask, outLink } from "./ui.js";
+import { openSheet, closeSheets, toast, ask, outLink, withLinks } from "./ui.js";
 import { anim, morph, DUR } from "kit:motion.js";
 import { signOut, signOutAll, forget, refreshMe } from "./run.js";
 import { launchGone } from "./errors.js";
@@ -108,11 +108,7 @@ const meChanged = () => window.dispatchEvent(new Event("framy:me"));
 export const prefsOpen = () => !!$("#prefs") && !$("#prefs").hidden;
 
 /* Links and lines. */
-// A line with elements where the placeholders of their names stand; one alone is its {link}.
-function withLinks(key, vars, els) {
-  const names = Object.keys(els);
-  return t(key, { ...vars, ...Object.fromEntries(names.map((k, i) => [k, "\u0001" + i + "\u0001"])) }).split("\u0001").map((s, i) => (i % 2 ? els[names[s]] : s));
-}
+// One alone is its {link}.
 const withLink = (key, vars, el) => withLinks(key, vars, { link: el });
 // framy's place among its siblings, once, at the foot of the settings (owner, 23 December 2026).
 const SIBLINGS = { asterfield: ["Asterfield", "https://github.com/asterfield-dev"], ranky: ["ranky", "https://ranky.ws04.cc"], maply: ["maply", "https://maply.ws04.cc"] };
