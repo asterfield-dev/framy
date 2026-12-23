@@ -32,6 +32,8 @@ export const S = {
   // myVoice the kept voice chosen on each offer, word the person's word for
   // the next run that speaks with a voice of theirs, never checked for them.
   mine: null, myVoice: {}, word: false,
+  // linked is the model a link opened the page on (openModel), which signing in keeps (draft.js).
+  linked: "",
 };
 
 /* Frames (docs/design.md, Frames): one press of Create makes every frame of
@@ -196,6 +198,23 @@ export function initModels() {
 export const ownDefault = (k) => { const id = S.me?.default_models?.[k]; return id && C.byId[id] && C.famOf[id] ? id : ""; };
 export function useDefaults() {
   for (const k of ["image", "video"]) { const id = ownDefault(k); if (id) S.model[k] = id; }
+}
+// A link may name a model (/?model=<id of the catalog>, main.js): the composer opens on it as if it had been
+// chosen in the picker, with what is in the composer kept. A fast mode and an edit of a clip are their model's
+// there, so they open it, and so does an image model's endpoint for photos (catalog.js). What the draft holds
+// and the model does not take stays, saying why, and no other model takes its place. False for an id the page
+// does not offer.
+export function openModel(id) {
+  let m = C.models.find((x) => x.id === id);
+  // Twice for a fast mode of an edit (HappyWan Edit Prime).
+  for (let i = 0; m && !C.famOf[m.id] && i < 3; i++) m = C.byId[m.fast_of || m.edit_of || m.extend_of];
+  m = m?.words || m;
+  if (!m || !C.famOf[m.id]) return false;
+  S.kind = m.kind;
+  setModelHere(m.id);
+  placeFiles();
+  S.linked = m.id;
+  return true;
 }
 
 /* Keys: a connection to the provider that is not known to be broken. */

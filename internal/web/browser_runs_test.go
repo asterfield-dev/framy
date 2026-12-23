@@ -1298,6 +1298,13 @@ func miniBrowser(t *testing.T, url string) context.Context {
 
 func miniAt(t *testing.T, url string, w, h int64, version string) context.Context {
 	t.Helper()
+	return miniPage(t, url+"/", w, h, version)
+}
+
+// miniPage opens the Mini App at a whole address, as a button of a message
+// may name one.
+func miniPage(t *testing.T, address string, w, h int64, version string) context.Context {
+	t.Helper()
 	ctx := chrome(t)
 	keepOnFailure(t, ctx)
 	if _, err := chromedp.Call(ctx, fetch.Enable, fetch.EnableParams{Patterns: []*fetch.RequestPattern{{URLPattern: "*telegram-web-app.js*"}}}); err != nil {
@@ -1321,7 +1328,7 @@ func miniAt(t *testing.T, url string, w, h int64, version string) context.Contex
 			_, err := cdp.Call(ctx, tg, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{Source: watch + telegramBridge})
 			return err
 		}),
-		chromedp.Navigate(url+"/#tgWebAppData="+neturl.QueryEscape(init)+"&tgWebAppVersion="+version+"&tgWebAppPlatform=ios"),
+		chromedp.Navigate(address+"#tgWebAppData="+neturl.QueryEscape(init)+"&tgWebAppVersion="+version+"&tgWebAppPlatform=ios"),
 	)
 	if err != nil {
 		t.Fatal(err)

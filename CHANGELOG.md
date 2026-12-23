@@ -11,6 +11,17 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Added
+
+- **A link opens framy on a model**: `/?model=<id of the catalog>`, such as
+  `/?model=bytedance%2Fseedance-2.6`, for images, videos and voices, signed in
+  or not. What was in the composer stays, and nothing runs by a link.
+
+### Fixed
+
+- Signing in keeps the voice model and the takes that were in the composer, as
+  it kept those of images and videos.
+
 ## v0.1.0-alpha.40 - 2026-12-22
 
 ### Added

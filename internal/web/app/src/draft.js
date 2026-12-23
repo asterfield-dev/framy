@@ -2,12 +2,12 @@
 // (Telegram's page, or the Mini App's launch data again), connecting
 // OpenRouter, a new language. The words are kept as they are typed
 // (framy.draft); the rest is kept just before the load and put back after it:
-// the kind, the models the person picked, the payments, the settings, the
+// the kind, the models the person picked or came for, the payments, the settings, the
 // frames, the part of a clip, the video a run goes on from and the files. A
 // file framy keeps goes by its id; one the browser has waits in IndexedDB for
 // the load, up to KEEP in all. What could not be kept is said, so nobody
 // presses Create on less than they put together.
-import { S, MAXFR, newFrame, autoModel, ownDefault, holdLinks, settleSlots } from "./state.js";
+import { S, KINDS, MAXFR, newFrame, autoModel, ownDefault, holdLinks, settleSlots } from "./state.js";
 import { C, voiceMaker } from "./catalog.js";
 
 const KEY = "framy.compose", MARK = "framy.held", DB = "framy-draft", STORE = "files";
@@ -47,11 +47,12 @@ export async function keepDraft() {
       blobs.push([x.blob, file]);
       files.push(x);
     }
-    // A model the page picks anyway is left out: after signing in, the person's default comes first.
+    // A model the page picks anyway is left out: after signing in, the person's default comes first. One a link
+    // opened the page on is what the person came for, and stays.
     const model = {};
-    for (const k of ["image", "video"]) if (S.model[k] && S.model[k] !== ownChoice(k)) model[k] = S.model[k];
+    for (const k of KINDS) if (S.model[k] && (S.model[k] !== ownChoice(k) || S.model[k] === S.linked)) model[k] = S.model[k];
     const d = { v: 1, at: Date.now(), kind: S.kind, model, pay: S.pay, wanted: S.wanted, voices: [...voiceMaker],
-      frames: { image: S.frames.image.map((fr) => fr.own), video: S.frames.video.map((fr) => fr.own) },
+      frames: Object.fromEntries(KINDS.map((k) => [k, S.frames[k].map((fr) => fr.own)])),
       cut: S.cut, cont: S.cont, files, lost };
     sessionStorage.setItem(KEY, JSON.stringify(d));
     if (!blobs.length) return;
@@ -72,13 +73,14 @@ export async function takeDraft() {
   let d = null;
   try { d = JSON.parse(sessionStorage.getItem(KEY) || "null"); sessionStorage.removeItem(KEY); } catch {}
   if (!d || d.v !== 1 || !(Date.now() - d.at < FOR)) { sweep(); return -1; }
-  if (d.kind === "image" || d.kind === "video") S.kind = d.kind;
+  // A kind the catalog has no model of now has no page to come back to.
+  if (KINDS.includes(d.kind) && S.model[d.kind]) S.kind = d.kind;
   // A model that left the catalog leaves the page's own choice.
-  for (const k of ["image", "video"]) { const id = d.model?.[k]; if (id && C.byId[id] && C.famOf[id]) S.model[k] = id; }
+  for (const k of KINDS) { const id = d.model?.[k]; if (id && C.byId[id] && C.famOf[id]) S.model[k] = id; }
   if (d.pay && typeof d.pay === "object") Object.assign(S.pay, d.pay);
   if (d.wanted && typeof d.wanted === "object") Object.assign(S.wanted, d.wanted);
   if (Array.isArray(d.voices)) for (const [v, maker] of d.voices) voiceMaker.set(v, maker);
-  for (const k of ["image", "video"]) {
+  for (const k of KINDS) {
     const owns = Array.isArray(d.frames?.[k]) ? d.frames[k].slice(0, MAXFR[k]) : [];
     if (owns.length) S.frames[k] = owns.map((o) => newFrame({ wanted: {}, ...o }));
   }
