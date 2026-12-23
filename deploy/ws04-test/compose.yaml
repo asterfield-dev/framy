@@ -107,6 +107,8 @@ services:
       HOOK_PATH_SECRET_FILE: /run/secrets/hook-path-secret
       TELEGRAM_LOGIN_CLIENT_ID_FILE: /run/secrets/telegram-login-client-id
       TELEGRAM_LOGIN_CLIENT_SECRET_FILE: /run/secrets/telegram-login-client-secret
+      # Where models stand on ranky, for their cards; an empty value in .env turns it off.
+      RANKY_PLACES_URL: ${RANKY_PLACES_URL-https://ranky.ws04.cc/api/places}
       WORK_DIR: /var/lib/framy/work
       ANIM_CACHE_DIR: /var/lib/framy/anim
     volumes:

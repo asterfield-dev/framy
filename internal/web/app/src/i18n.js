@@ -40,6 +40,9 @@ export function plain(key, vars = {}) {
 const fmts = new Map();
 const made = (k, make) => { let f = fmts.get(k); if (!f) fmts.set(k, (f = make())); return f; };
 export const fmtNum = (n, o) => made("n" + lang + JSON.stringify(o || {}), () => (fill ? fill.numFormat(o) : new Intl.NumberFormat(lang, o))).format(n);
+// Which of a language's ways to write an ordinal n takes: "one" in 1st and 21st, "other" in 11th, as CLDR
+// names them. A language that writes them all alike has the same line under every name.
+export const ordinal = (n) => made("p" + lang, () => new Intl.PluralRules(lang, { type: "ordinal" })).select(n);
 // A list inside a sentence, as the language writes one: "Size, Quality and Background",
 // "1、3" in Japanese, "A وB" in Arabic. A browser without ListFormat joins with commas.
 export const fmtList = (items, style = "long", type = "conjunction") => {

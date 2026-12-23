@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/asterfield-dev/framy/internal/config"
 	"github.com/asterfield-dev/framy/internal/keys"
+	"github.com/asterfield-dev/framy/internal/safehttp"
 )
 
 type fakeKEK struct {
@@ -286,5 +289,22 @@ func TestOnlyProductionKeepsTheSharedTables(t *testing.T) {
 	// which need neither a sync nor a bucket, go on.
 	if got, want := upkeepOf(config.Config{}, false), (upkeep{unused: true, sessions: true, forget: true, voices: true}); got != want {
 		t.Errorf("production with no sync and no bucket: %+v, want %+v", got, want)
+	}
+}
+
+// ranky is fetched through the client that reaches public addresses only; a
+// stand-in on this machine, which the configuration alone lets through, with
+// a plain one.
+func TestRankyIsFetchedAsAnyAddress(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	defer ts.Close()
+	resp, err := rankyClient(ts.URL).Get(ts.URL)
+	if err != nil {
+		t.Fatalf("a stand-in on this machine: %v", err)
+	}
+	resp.Body.Close()
+	_, err = rankyClient("https://ranky.ws04.cc/api/places").Get("https://127.0.0.1/api/places")
+	if !errors.Is(err, safehttp.ErrNotPublic) {
+		t.Errorf("a private address: %v", err)
 	}
 }

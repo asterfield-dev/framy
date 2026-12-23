@@ -94,7 +94,7 @@ docker run -d --name "$name" --network host \
   -e DATABASE_URL="$db_url" \
   -e HTTP_ADDR="127.0.0.1:${port}" -e METRICS_ADDR="127.0.0.1:${metrics_port}" \
   -e SITE_URL="$site" \
-  -e CATALOG_SYNC_INTERVAL=off -e FX_SYNC=off \
+  -e CATALOG_SYNC_INTERVAL=off -e FX_SYNC=off -e RANKY_PLACES_URL=off \
   "$image" >/dev/null
 
 for _ in $(seq 90); do

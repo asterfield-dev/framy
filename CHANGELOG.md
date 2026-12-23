@@ -16,6 +16,12 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - **A link opens framy on a model**: `/?model=<id of the catalog>`, such as
   `/?model=bytedance%2Fseedance-2.6`, for images, videos and voices, signed in
   or not. What was in the composer stays, and nothing runs by a link.
+- **A model's card says its place on [ranky](https://ranky.ws04.cc)**, our
+  board of AI benchmarks: "2nd of 24 in Photo editing", its best one or two,
+  with a link to the model's page there. On a phone the line is in the run
+  settings. framy's server reads the places once an hour
+  (`RANKY_PLACES_URL`; set it empty to turn this off), and without them the
+  card has no such line.
 
 ### Fixed
 

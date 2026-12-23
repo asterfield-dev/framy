@@ -34,6 +34,10 @@ const (
 	DefaultFalQueueBase = "https://queue.fal.run"
 )
 
+// DefaultRankyPlacesURL is ranky's, framy's sibling: where its board puts
+// the models framy runs.
+const DefaultRankyPlacesURL = "https://ranky.ws04.cc/api/places"
+
 type Config struct {
 	// Stack names the bot this process is when two share the framy schema
 	// (FRAMY_STACK; docs/design.md, Stacks): empty for production, "test"
@@ -77,6 +81,10 @@ type Config struct {
 	// FXSync keeps the currency rates (internal/fx); off for work without
 	// the network.
 	FXSync bool
+	// RankyPlacesURL is where ranky says the places of framy's models on its
+	// board (internal/ranky): DefaultRankyPlacesURL when RANKY_PLACES_URL is
+	// not set. Empty: framy does not ask and says nothing of places.
+	RankyPlacesURL string
 	// JobsStopGrace is how long a stop waits for runs in progress before it
 	// cuts them short. The container's stop_grace_period has to be longer.
 	JobsStopGrace time.Duration
@@ -229,6 +237,9 @@ func Load() (Config, error) {
 	default:
 		return Config{}, fmt.Errorf("FX_SYNC must be on or off")
 	}
+	if cfg.RankyPlacesURL, err = rankyPlaces(); err != nil {
+		return Config{}, err
+	}
 	if cfg.JobsStopGrace, err = time.ParseDuration(valueOrDefault("JOBS_STOP_GRACE", "5m30s")); err != nil || cfg.JobsStopGrace < time.Second {
 		return Config{}, fmt.Errorf("JOBS_STOP_GRACE must be a duration of at least 1s")
 	}
@@ -292,6 +303,31 @@ func keyBase(raw, example string) error {
 		return errors.New("must be https: keys are sent to it; http is for localhost only")
 	}
 	return errors.New("must be an https URL, such as " + example)
+}
+
+// rankyPlaces reads RANKY_PLACES_URL. Set and empty, or off, it turns the
+// places off, so an empty value is told from none. framy fetches it as it
+// fetches any address it was given, from the public internet over https on its
+// own port; http, and any port, are for a stand-in on this machine.
+func rankyPlaces() (string, error) {
+	raw, set := os.LookupEnv("RANKY_PLACES_URL")
+	raw = strings.TrimSpace(raw)
+	switch {
+	case !set:
+		return DefaultRankyPlacesURL, nil
+	case raw == "" || raw == "off":
+		return "", nil
+	}
+	u, err := url.Parse(raw)
+	if err == nil && u.User == nil && u.Fragment == "" {
+		if u.Scheme == "https" && u.Hostname() != "" && (u.Port() == "" || u.Port() == "443") {
+			return raw, nil
+		}
+		if u.Scheme == "http" && localHost(u.Hostname()) {
+			return raw, nil
+		}
+	}
+	return "", errors.New("RANKY_PLACES_URL must be an https URL, such as " + DefaultRankyPlacesURL + ", or empty for no places")
 }
 
 // localHost: the name or address of this machine itself.

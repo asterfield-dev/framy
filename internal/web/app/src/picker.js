@@ -9,6 +9,7 @@ import { S, M, asRun, images, payOf, keyOk, settings, altItem, misfit, famMisfit
 import { minEl, lowest, need, priceText, onPrices } from "./price.js";
 import { openSheet, closeSheets, tips } from "./ui.js";
 import { act, render, setModel } from "./composer.js";
+import { rankyFact } from "./ranky.js";
 
 let query = "";
 // Opened from the settings, the picker chooses the model a kind opens on,
@@ -342,6 +343,8 @@ function detail(f) {
   if (more.length) rows.push([t("det.also"), more.map((x) => h("span", { class: "fact" }, x))]);
   if (m.traits?.faces) rows.push([t("det.people"), t(m.traits.faces === "adults" ? "det.people_adults" : "det.people_no")]);
   rows.push([t("det.keys"), m.offers.map((o) => h("span", { class: "prov" }, provMark(o.provider), PNAME[o.provider] || o.provider))]);
+  const place = rankyFact(m);
+  if (place) rows.push(place);
   const isCur = cur === asRun(m).id, why = fit(m), many = f.vars.length > 1;
   const sub = [f.maker, f.vers.length > 1 ? t("pick.versions", { n: vs.filter((v) => !v.tool).length || vs.length }) : ""].filter(Boolean).join(" · ");
   return h("div", { class: "det" },

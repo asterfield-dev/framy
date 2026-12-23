@@ -35,7 +35,7 @@ func TestWriteTheSiteCatalog(t *testing.T) {
 	if os.Getenv("FRAMY_WRITE_SITE_CATALOG") != "1" {
 		t.Skip("FRAMY_WRITE_SITE_CATALOG=1 writes it")
 	}
-	body := catalogBody(fixtureCatalog(t), "en", map[string]int{}, fixtureDay)
+	body := catalogBody(fixtureCatalog(t), "en", map[string]int{}, fixtureDay, nil)
 	out, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +53,7 @@ func TestTheSiteCatalogIsTheServers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := json.Marshal(catalogBody(fixtureCatalog(t), "en", map[string]int{}, fixtureDay))
+	want, err := json.Marshal(catalogBody(fixtureCatalog(t), "en", map[string]int{}, fixtureDay, nil))
 	if err != nil {
 		t.Fatal(err)
 	}

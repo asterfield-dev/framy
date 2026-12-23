@@ -101,6 +101,13 @@ screen, a command or a table, check how the siblings do it.
   `framy_*_total`, gauges and histograms `framy_*` named for what they hold,
   beside the process's and the Go runtime's own under Prometheus's standard
   `process_*` and `go_*` names.
+- **ranky** **(owner, 23 December 2026)**. ranky, the board of AI benchmarks,
+  links its models here by `/?model=<id of the catalog>`: the address is a
+  contract with it, and a link never runs anything. framy's server reads
+  ranky's `GET /api/places` (`internal/ranky`), the browser never does, and
+  nothing waits for it. A place is ranky's word: it stands on a model's card
+  only with the link to ranky, never in a row of the list, and a model ranky
+  says nothing of has no line.
 - **Writing.** No em dash anywhere a person reads; the i18n tests check the
   translations and the strings in Go code.
 

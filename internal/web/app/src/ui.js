@@ -2,6 +2,14 @@
 import { $, $$, h, isWide, markOf, findMark } from "./dom.js";
 import { anim, EASE, OUT, DUR, motion } from "./motion.js";
 import { t } from "./i18n.js";
+import { S } from "./state.js";
+
+// A link out: a new tab on the site, the browser in the Mini App. It says where it leads unless it is given words.
+export function outLink(url, text = url.replace(/^https:\/\//, ""), attrs) {
+  const a = h("a", { href: url, target: "_blank", rel: "noopener noreferrer", ...attrs }, text);
+  if (S.tg?.openLink) a.addEventListener("click", (e) => { e.preventDefault(); S.tg.openLink(url); });
+  return a;
+}
 
 /* Back. What is open over the page (a sheet, a result on the whole screen,
    a question) is closed by the back of the browser or of the phone, the top

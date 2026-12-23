@@ -1243,6 +1243,9 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
     content: ""; position: absolute; inset: min(0px, calc(50% - 22px)) var(--reach, 0px);}
   /* A link in a line of text reaches 10 px over and under it, as far as the gaps around such lines go. */
   :is(.link-t, .mnote button, .dold button)::after {inset-block: -10px;}
+  /* One that is the name of a card's line has the cell to itself. */
+  .dl .link-t {--reach: -12px;}
+  .dl .link-t::after {inset-block: -13px;}
   /* As tall as a finger in itself: a reach past its edges would take the presses of the row over it. */
   .pill {height: 44px; min-width: 44px;}
   .fvars {gap: 8px 4px;}
@@ -1535,6 +1538,9 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 .how .swrow > .knob {margin-inline-start: 6px;}
 .how .swrow.gap {outline: 0; cursor: default;}
 .how .knob {background: var(--field);}
+/* The model's place on ranky, as the picker's card has it, for a screen with no room for that card. */
+.how .dl {margin: 0;}
+@media (min-width: 900px) {.how .dl {display: none;}}
 .how .sets, .how .secondary {gap: var(--gap);}
 .how .sets > :not(.sec, .secondary, .word, .morebtn), .how .secondary > :not(.sec) {margin: 0; padding: 10px 14px; background: var(--deep);}
 /* A line under a setting says something of it: the two are one cell. */

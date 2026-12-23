@@ -8,7 +8,7 @@ import { S, connection, autoModel, ownDefault, reopenText } from "./state.js";
 import { C, PNAME, provMark, vname, famLogo, lg } from "./catalog.js";
 import { openPicker } from "./picker.js";
 import { clearPrices, sumOf } from "./price.js";
-import { openSheet, closeSheets, toast, ask } from "./ui.js";
+import { openSheet, closeSheets, toast, ask, outLink } from "./ui.js";
 import { anim, morph, DUR } from "./motion.js";
 import { signOut, signOutAll, forget, refreshMe } from "./run.js";
 import { launchGone } from "./errors.js";
@@ -108,12 +108,6 @@ const meChanged = () => window.dispatchEvent(new Event("framy:me"));
 export const prefsOpen = () => !!$("#prefs") && !$("#prefs").hidden;
 
 /* Links and lines. */
-// A link out: a new tab on the site, the browser in the Mini App.
-function outLink(url) {
-  const a = h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, url.replace(/^https:\/\//, ""));
-  if (S.tg?.openLink) a.addEventListener("click", (e) => { e.preventDefault(); S.tg.openLink(url); });
-  return a;
-}
 // A line with an element where its {link} stands.
 function withLink(key, vars, el) {
   const [a, ...b] = t(key, { ...vars, link: "\u0001" }).split("\u0001");

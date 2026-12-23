@@ -20,6 +20,7 @@ import { openCut, thumbMedia, frameEl, looksLikeClip, looksLikeSound, fmtPart } 
 import { openPrefs } from "./prefs.js";
 import { needSamples, voicesOf, nameOf, openVoices, voiceLike } from "./voice.js";
 import { needMine, wordEl, openMine, dropMine } from "./mine.js";
+import { rankyFact } from "./ranky.js";
 
 const FORM = { rel: true, dur: DUR.m, after: 32,
   enter: (el, i, wait) => anim(el, [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: DUR.s, delay: wait + Math.min(i * 12, 72), fill: "backwards" }),
@@ -582,6 +583,11 @@ function typed(el, seed) {
   if (seed) { const d = el.value.replace(/\D+/g, ""); if (d !== el.value) el.value = d; return d === "" ? null : Math.min(+d, SEED_MAX); }
   return el.value.trim() ? el.value : null;
 }
+// Where a screen has no room for the picker's card, the model's place on ranky stands in the composer's (app.css, .how .dl).
+function rankyLine(m) {
+  const place = rankyFact(m.words || m);
+  return place && h("div", { class: "dl", "data-k": "h-ranky" }, h("div", {}, place.map((x) => h("span", {}, x))));
+}
 /* The frames (on a phone), the model card, the settings. */
 function renderHow(m, pay) {
   const f = C.famOf[m.id], fr = scopeFr();
@@ -592,7 +598,7 @@ function renderHow(m, pay) {
   // The card speaks for itself; a line over it comes only to say the model is this frame's own.
   const lab = fr?.own.model ? h("span", { class: "lab" }, ic("spark"), h("span", { class: "lt" }, t("fr.model")), h("span", { class: "labr" }, ownMark(fr, () => { delete fr.own.model; delete fr.own.pay; }))) : null;
   const lead = isPhone() && MAXFR[S.kind] > 1 ? framesSec() : null;
-  $("#how").replaceChildren(...[lead, h("div", { class: "sec", "data-k": "h-model" }, lab, h("div", { class: "mcard" }, head, variantBlock(m, pay))), clipModeBlock(m, pay), settingsBlock(editModel(m, pay), pay)].filter(Boolean));
+  $("#how").replaceChildren(...[lead, h("div", { class: "sec", "data-k": "h-model" }, lab, h("div", { class: "mcard" }, head, variantBlock(m, pay), rankyLine(m))), clipModeBlock(m, pay), settingsBlock(editModel(m, pay), pay)].filter(Boolean));
 }
 
 /* Frames: one press makes each of them. All changes what they share; a frame changes only itself. */

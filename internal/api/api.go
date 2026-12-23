@@ -45,6 +45,7 @@ import (
 	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/jobs"
 	"github.com/asterfield-dev/framy/internal/keys"
+	"github.com/asterfield-dev/framy/internal/ranky"
 	"github.com/asterfield-dev/framy/internal/storage"
 	"github.com/asterfield-dev/framy/internal/web"
 )
@@ -246,6 +247,10 @@ type Config struct {
 	// the database: DefaultCatalogTTL when zero. The sync changes it once an
 	// hour.
 	CatalogTTL time.Duration
+
+	// Ranky gives what ranky says of the models, by id, for GET /api/catalog
+	// (internal/ranky); nil without it.
+	Ranky func() map[string]ranky.Model
 
 	// data replaces the reads of job and asset rows, and listening is told
 	// each time the listener is connected; tests only.

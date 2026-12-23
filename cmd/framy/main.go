@@ -43,6 +43,7 @@ import (
 	"github.com/asterfield-dev/framy/internal/providers/openrouter"
 	"github.com/asterfield-dev/framy/internal/providers/xai"
 	"github.com/asterfield-dev/framy/internal/r2"
+	"github.com/asterfield-dev/framy/internal/ranky"
 	"github.com/asterfield-dev/framy/internal/safehttp"
 	"github.com/asterfield-dev/framy/internal/samples"
 	"github.com/asterfield-dev/framy/internal/storage"
@@ -356,6 +357,14 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		voiceCfg.Sounds, voiceCfg.Gemini = files, geminiAPI
 	}
 	voiceKeeper := voices.New(voiceCfg)
+	// What ranky says of the models, for their cards in the picker. Every
+	// stack reads it for itself: it is kept in memory, not in the database.
+	var board *ranky.Reader
+	var places func() map[string]ranky.Model
+	if cfg.RankyPlacesURL != "" {
+		board = &ranky.Reader{URL: cfg.RankyPlacesURL, HTTP: rankyClient(cfg.RankyPlacesURL), UserAgent: userAgent, Log: log.With("component", "ranky")}
+		places = board.Models
+	}
 	jobAPI, err := api.New(api.Config{
 		Pool: store.Pool(), Queue: queue, Store: store, Uploads: uploads, Links: links, Files: kept, Videos: clips, Sheets: sheets, Keys: people,
 		Voices: voiceKeeper,
@@ -369,6 +378,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		// The operator chat hears once a day when photos or clips had to
 		// wait for room everyone shares.
 		Notify: operator,
+		Ranky:  places,
 	})
 	if err != nil {
 		return err
@@ -480,6 +490,9 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 			Log:    log.With("component", "fx"),
 		}
 		workers.Go(func() { rates.Run(ctx) })
+	}
+	if board != nil {
+		workers.Go(func() { board.Run(ctx) })
 	}
 	workers.Go(func() { sweepWork(ctx, work, "", log) })
 	if outbox != nil {
@@ -634,6 +647,16 @@ func upkeepOf(cfg config.Config, bucket bool) upkeep {
 		return upkeep{sessions: true}
 	}
 	return upkeep{catalog: cfg.CatalogEvery > 0, rates: cfg.FXSync, unused: true, sessions: true, forget: true, thumbs: bucket, samples: bucket, voices: true}
+}
+
+// rankyClient fetches ranky's places as framy fetches any address it was
+// given, from public addresses only. An http address is a stand-in on this
+// machine, which the configuration alone allows.
+func rankyClient(address string) *http.Client {
+	if strings.HasPrefix(address, "http:") {
+		return &http.Client{Timeout: ranky.Timeout}
+	}
+	return safehttp.Client(ranky.Timeout)
 }
 
 // connect retries the first PostgreSQL connection. Container DNS inside the

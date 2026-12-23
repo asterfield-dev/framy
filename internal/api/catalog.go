@@ -12,6 +12,7 @@ import (
 
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/i18n"
+	"github.com/asterfield-dev/framy/internal/ranky"
 )
 
 // catalogCache keeps the catalog between reads of the database. The sync
@@ -139,11 +140,14 @@ type catalogModelJSON struct {
 	Tool string `json:"tool,omitempty"`
 	// Deprecated: the maker said the model goes away, on ShutsDown when it
 	// gave a day, in favour of Successor when it named one.
-	Deprecated bool               `json:"deprecated,omitempty"`
-	ShutsDown  string             `json:"shuts_down,omitempty"`
-	Successor  string             `json:"successor,omitempty"`
-	Traits     traitsJSON         `json:"traits"`
-	Offers     []catalogOfferJSON `json:"offers"`
+	Deprecated bool   `json:"deprecated,omitempty"`
+	ShutsDown  string `json:"shuts_down,omitempty"`
+	Successor  string `json:"successor,omitempty"`
+	// Ranky is where the model stands on ranky's board, its best place or
+	// two; absent for a model ranky says nothing of.
+	Ranky  *ranky.Model       `json:"ranky,omitempty"`
+	Traits traitsJSON         `json:"traits"`
+	Offers []catalogOfferJSON `json:"offers"`
 }
 
 // traitsJSON is what the overlay knows of a model and the composer needs.
@@ -199,13 +203,18 @@ func (a *API) catalogRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lang := a.language(ctx, r, a.anyone(r))
-	writeJSON(w, http.StatusOK, catalogBody(models, lang, a.catalog.typicalSeconds(), synced))
+	var places map[string]ranky.Model
+	if a.cfg.Ranky != nil {
+		places = a.cfg.Ranky()
+	}
+	writeJSON(w, http.StatusOK, catalogBody(models, lang, a.catalog.typicalSeconds(), synced, places))
 }
 
 // catalogBody is the answer of GET /api/catalog for the models read, in
-// lang: typical are the seconds a run of an offer takes, and synced when
-// the catalog was read from the sources.
-func catalogBody(models []catalog.Model, lang string, typical map[string]int, synced time.Time) catalogJSON {
+// lang: typical are the seconds a run of an offer takes, synced when the
+// catalog was read from the sources, and places what ranky says of the
+// models, by id.
+func catalogBody(models []catalog.Model, lang string, typical map[string]int, synced time.Time, places map[string]ranky.Model) catalogJSON {
 	out := catalogJSON{
 		Models: make([]catalogModelJSON, 0, len(models)), Recommend: recommendJSON(models),
 		GIFSheet: gifSheetJSON{
@@ -232,6 +241,9 @@ func catalogBody(models []catalog.Model, lang string, typical map[string]int, sy
 		}
 		if d := m.Traits.Deprecated; d != nil {
 			mj.Deprecated, mj.ShutsDown, mj.Successor = true, d.ShutsDown, d.Successor
+		}
+		if p, ok := places[m.ID]; ok {
+			mj.Ranky = &p
 		}
 		for _, of := range m.Offers {
 			oj := catalogOfferJSON{
