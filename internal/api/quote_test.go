@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/asterfield-dev/framy/internal/catalog"
 	"github.com/asterfield-dev/framy/internal/i18n"
 	"github.com/asterfield-dev/framy/internal/keys"
+	"github.com/asterfield-dev/framy/internal/ranky"
 )
 
 const (
@@ -301,6 +303,42 @@ func TestTheCatalogIsForAnyone(t *testing.T) {
 	// framy has no free allowance: the catalog says nothing of one.
 	if _, ok := out["free"]; ok {
 		t.Errorf("free = %v", out["free"])
+	}
+}
+
+// What ranky says of a model goes with it as it is now, not as it was when
+// the catalog was read, and a model ranky does not name says nothing.
+func TestCatalogSaysThePlacesOnRanky(t *testing.T) {
+	var places map[string]ranky.Model
+	r := quoteRig(t, func(o *rigOptions) {
+		o.cfg = func(c *Config) { c.Ranky = func() map[string]ranky.Model { return places } }
+	})
+	said := func() map[string]string {
+		t.Helper()
+		out := map[string]string{}
+		for _, x := range jsonOf(t, r.do(0, http.MethodGet, "/api/catalog", nil))["models"].([]any) {
+			m := x.(map[string]any)
+			if p, ok := m["ranky"]; ok {
+				b, _ := json.Marshal(p)
+				out[m["id"].(string)] = string(b)
+			}
+		}
+		return out
+	}
+	if got := said(); len(got) != 0 {
+		t.Errorf("before ranky answered: %v", got)
+	}
+	places = map[string]ranky.Model{
+		"heygen/heygen-video-1": {URL: "https://ranky.ws04.cc/m/heygen-video-1", Places: []ranky.Place{{Field: "video", Name: "Video", Place: 3, Of: 31}}},
+		"nobody/nothing-1":      {URL: "https://ranky.ws04.cc/m/nothing", Places: []ranky.Place{{Field: "image", Name: "Images", Place: 1, Of: 24}}},
+	}
+	want := map[string]string{"heygen/heygen-video-1": `{"places":[{"field":"video","name":"Video","of":31,"place":3}],"url":"https://ranky.ws04.cc/m/heygen-video-1"}`}
+	if got := said(); !maps.Equal(got, want) {
+		t.Errorf("places = %v, want %v", got, want)
+	}
+	places = nil
+	if got := said(); len(got) != 0 {
+		t.Errorf("once they are dropped: %v", got)
 	}
 }
 

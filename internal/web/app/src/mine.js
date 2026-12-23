@@ -8,7 +8,7 @@ import { t, lang as uiLang } from "./i18n.js";
 import { api } from "./api.js";
 import { PNAME } from "./catalog.js";
 import { S, connection } from "./state.js";
-import { opt, placeSegs, DUR } from "./motion.js";
+import { opt, placeSegs, DUR } from "kit:motion.js";
 export { keeps, mineOf, customOf } from "./state.js";
 import { openSheet, closeSheets, toast, ask } from "./ui.js";
 import { readSound, soundTypeOk, takeClip } from "./clips.js";

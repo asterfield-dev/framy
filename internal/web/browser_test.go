@@ -905,7 +905,7 @@ func TestBrowserSmooth(t *testing.T) {
 	await step("agent close", esc);`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ts := fakeAPI(t)
+			ts := fakeSiteWith(t, nil, byStrength())
 			ctx := browserInit(t, ts.URL, tc.w, tc.h, tc.phone, `
 	{
 	  const send = window.fetch;
@@ -942,6 +942,7 @@ func TestBrowserSmooth(t *testing.T) {
 	  await step("filter", () => search("gpt"));
 	  await step("clear", () => search(""));
 	  await step("sort", () => document.querySelector("#pksort [data-v=price]").click());
+	  await step("strength", () => document.querySelector("#pksort [data-v=best]").click());
 	};
 	const step = async (name, fn) => {
 	  marks.push([name, performance.now()]);

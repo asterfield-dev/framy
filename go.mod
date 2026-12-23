@@ -5,6 +5,7 @@ module github.com/asterfield-dev/framy
 go 1.27.5
 
 require (
+	github.com/asterfield-dev/kit v0.1.0-alpha.1
 	github.com/asterfield-dev/tg v0.4.0-alpha.4
 	github.com/chromedp/cdproto v0.162.2
 	github.com/chromedp/chromedp v0.24.8

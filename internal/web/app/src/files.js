@@ -9,7 +9,7 @@ import { toast } from "./ui.js";
 import { t } from "./i18n.js";
 import { api } from "./api.js";
 import { looksLikeClip, clipTypeOk, readClip, MAX_CLIP, openCut, looksLikeSound, soundTypeOk, readSound } from "./clips.js";
-import { motion } from "./motion.js";
+import { motion } from "kit:motion.js";
 
 let seq = 1;
 // As many as the model that takes the most does (HappyWan: 50 photos, 10 clips and 10 sounds), and as many as

@@ -1,7 +1,20 @@
 // Sheets, the toast and the one question dialog.
 import { $, $$, h, isWide, markOf, findMark } from "./dom.js";
-import { anim, EASE, OUT, DUR, motion } from "./motion.js";
+import { anim, EASE, OUT, DUR, motion } from "kit:motion.js";
 import { t } from "./i18n.js";
+import { S } from "./state.js";
+
+// A link out: a new tab on the site, the browser in the Mini App. It says where it leads unless it is given words.
+export function outLink(url, text = url.replace(/^https:\/\//, ""), attrs) {
+  // Asked at the press: the page is drawn before Telegram's script is there.
+  return h("a", { href: url, target: "_blank", rel: "noopener noreferrer", ...attrs, onclick: (e) => { if (S.tg?.openLink) { e.preventDefault(); S.tg.openLink(url); } } }, text);
+}
+
+// A line with elements where the placeholders of their names stand.
+export function withLinks(key, vars, els) {
+  const names = Object.keys(els);
+  return t(key, { ...vars, ...Object.fromEntries(names.map((k, i) => [k, "\u0001" + i + "\u0001"])) }).split("\u0001").map((s, i) => (i % 2 ? els[names[s]] : s));
+}
 
 /* Back. What is open over the page (a sheet, a result on the whole screen,
    a question) is closed by the back of the browser or of the phone, the top

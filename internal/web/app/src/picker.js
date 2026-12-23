@@ -1,14 +1,15 @@
-// The model picker: recommended models first, then every family, by company
-// or by price, with a search. On a wide screen the family under the pointer
-// shows its card on the right.
+// The model picker: recommended models first, then every family, by company,
+// by price or by strength, with a search. On a wide screen the family under
+// the pointer shows its card on the right.
 import { $, $$, h, ic, isWide, keepFocus } from "./dom.js";
-import { anim, rise, opt, placeSegs, placeSeg, fly, ticker, DUR } from "./motion.js";
+import { anim, rise, opt, placeSegs, placeSeg, fly, ticker, DUR } from "kit:motion.js";
 import { t, fmtNum, fmtList, byName, lang, spaced } from "./i18n.js";
 import { C, PNAME, vname, homeOf, toolName, famText, famLogo, lg, provMark, deprecation, textless, abilities, extras, purpose, badges, said } from "./catalog.js";
-import { S, M, asRun, images, payOf, keyOk, settings, altItem, misfit, famMisfit, refuses, going } from "./state.js";
+import { S, M, asRun, images, sources, payOf, keyOk, settings, altItem, misfit, famMisfit, refuses, going } from "./state.js";
 import { minEl, lowest, need, priceText, onPrices } from "./price.js";
 import { openSheet, closeSheets, tips } from "./ui.js";
 import { act, render, setModel } from "./composer.js";
+import { rankyFact, fieldsOf, placeIn, byPlace, bestTitle, noPlace, placeOf, placeShort, placeText, ENOUGH } from "./ranky.js";
 
 let query = "";
 // Opened from the settings, the picker chooses the model a kind opens on,
@@ -98,7 +99,8 @@ export function prefetchPicker() {
 export function openPicker(o) {
   o = o?.pick ? o : null;
   FOR = o;
-  S.info = null; S.hover = null; query = "";
+  field = fieldNow();
+  S.info = null; S.hover = null; S.detVar = {}; query = "";
   $("#pksearch").value = "";
   $("#pickTitle").textContent = t(o ? (o.kind === "video" ? "prefs.def_pick_video" : "prefs.def_pick_image") : S.kind === "video" ? "pick.video" : S.kind === "speech" ? "pick.speech" : "pick.image");
   // Built while hidden, so the sheet is laid out once, with its new rows.
@@ -115,9 +117,20 @@ export function openPicker(o) {
     placeSegs($("#picker"));
   });
 }
+// What the list goes by. By strength it goes by a field of ranky's board, chosen as the picker opens: without one the
+// option is not there, and a list that went by strength before goes by maker until it is.
+let field = "";
+const order = () => (S.sort === "best" && !field ? "maker" : S.sort);
+function fieldNow() {
+  const fams = C.FAM.filter((f) => f.kind === K() && !f.util && shown(f).length);
+  const draft = FOR ? {} : { photo: images().length > 0, clip: sources().length > 0 };
+  return fieldsOf(K(), draft).find((x) => fams.filter((f) => topOf(f, x)).length >= ENOUGH) || "";
+}
 function renderSort(place = true) {
-  $("#pksort").replaceChildren(...[["maker", "grid", t("pick.by_maker")], ["price", "sort", t("pick.cheaper")]].map(([k, i, l]) =>
-    opt({ key: "sort", v: k, on: S.sort === k, pick: () => listUpdate(() => { S.sort = k; renderSort(); renderPicker(); }) }, ic(i), l)));
+  const orders = [["maker", "grid", t("pick.by_maker")], ["price", "sort", t("pick.cheaper")]];
+  if (field) orders.push(["best", "bars", t("pick.best")]);
+  $("#pksort").replaceChildren(...orders.map(([k, i, l]) =>
+    opt({ key: "sort", v: k, on: order() === k, pick: () => listUpdate(() => { S.sort = k; S.detVar = {}; renderSort(); renderPicker(); }) }, ic(i), l)));
   if (place) placeSeg($("#pksort"));
 }
 
@@ -146,7 +159,7 @@ function lowUsd(f) {
 // A price sort may be the first view of a kind. Reorder once the missing
 // quotes arrive, without moving the row under a keyboard user's focus.
 onPrices(() => {
-  if (!pendingSort || $("#picker").hidden || S.sort !== "price") return;
+  if (!pendingSort || $("#picker").hidden || order() !== "price") return;
   const before = found.slice();
   pendingSort = false;
   const prices = new Map(before.map((f) => [f, lowUsd(f)]));
@@ -160,12 +173,12 @@ onPrices(() => {
 
 let drawing = 0;
 function renderPicker(o = {}) {
-  const box = $("#pkrows"), wide = isWide(), ql = query.trim().toLowerCase();
+  const box = $("#pkrows"), wide = isWide(), ql = query.trim().toLowerCase(), by = order();
   const fams = C.FAM.filter((f) => f.kind === K() && (!ql || famText(f).includes(ql)) && shown(f).length);
   found = [];
   pendingSort = false;
   // Each row is drawn by a function of its own: a list just opened draws them a few at a time.
-  const rows = [], row = (f) => () => famRow(f, wide), ghead = (k, icon, title, cnt) => h("div", { class: "ghead", "data-k": "g-" + k }, icon, title, cnt ? h("span", { class: "cnt" }, cnt) : null);
+  const rows = [], row = (f) => () => famRow(f, wide), ghead = (k, icon, title, cnt, cls = "") => h("div", { class: "ghead" + cls, "data-k": "g-" + k }, icon, title, cnt ? h("span", { class: "cnt" }, cnt) : null);
   // A group of the list in the order of makers: its name is a cell beside its rows, as tall as they are,
   // without its mark: the rows have theirs, most often the same one.
   const group = (k, title, fs) => {
@@ -182,28 +195,35 @@ function renderPicker(o = {}) {
   }
   // The models that only work on a file of the person's and belong to no other: after every maker.
   const makes = fams.filter((f) => !f.util), utils = fams.filter((f) => f.util);
-  if (S.sort === "price") {
+  const makers = (fs) => [...new Set(fs.map((f) => f.maker))].sort(byName).map((mk) => [mk, fs.filter((f) => f.maker === mk).sort((a, b) => a.fromFile - b.fromFile || a.order - b.order)]);
+  if (by === "price") {
     const low = new Map(fams.map((f) => [f, lowUsd(f)]));
     const byPrice = (a, b) => a.fromFile - b.fromFile || low.get(a) - low.get(b), sorted = makes.sort(byPrice);
     utils.sort(byPrice);
     found = [...sorted];
     if (sorted.length) rows.push(() => ghead("all", ic("sort"), ql ? t("pick.found") : t("pick.cheap_first"), count(sorted)), ...sorted.map(row));
+  } else if (by === "best") {
+    // The models the field does not rank come after those it does, as the makers' list has them.
+    const tops = byPlace(makes.map((f) => topOf(f)).filter(Boolean).map((x) => ({ ...x, name: vname(x.v.m), usd: lowest(bestItems(x.v.m))?.usd })));
+    const ranked = tops.map((x) => x.f), rest = makers(makes.filter((f) => !ranked.includes(f))).flatMap(([, fs]) => fs);
+    found = [...ranked, ...rest];
+    if (tops.length) rows.push(() => ghead("all", ic("bars"), h("span", {}, bestTitle(tops[0].p, tops[0].v.m)), placeOf(tops[0].p), " placed"), ...tops.map((x) => () => famRow(x.f, wide, x)));
+    if (rest.length) rows.push(() => ghead("none", null, noPlace(field), count(rest), " quiet"), ...rest.map(row));
   } else {
     if (ql && fams.length) rows.push(() => ghead("all", ic("search"), t("pick.found"), count(fams)));
-    for (const mk of [...new Set(makes.map((f) => f.maker))].sort(byName)) {
-      const fs = makes.filter((f) => f.maker === mk).sort((a, b) => a.fromFile - b.fromFile || a.order - b.order);
+    for (const [mk, fs] of makers(makes)) {
       found.push(...fs);
       group("m-" + mk, mk, fs);
     }
   }
   if (utils.length) {
     found.push(...utils);
-    if (S.sort === "price") rows.push(() => ghead("tools", ic("sliders"), t("pick.tools_" + K()), count(utils)), ...utils.map(row));
+    if (by !== "maker") rows.push(() => ghead("tools", ic("sliders"), t("pick.tools_" + K()), count(utils)), ...utils.map(row));
     else group("tools", t("pick.tools_" + K()), utils);
   }
   if (!fams.length) rows.push(() => h("div", { class: "pkempty", "data-k": "none" }, h("p", {}, t("pick.nothing", { q: query.trim() })),
     h("button", { type: "button", class: "x", onclick: clearSearch }, ic("close"), t("pick.reset"))));
-  box.classList.toggle("sided", S.sort !== "price");
+  box.classList.toggle("sided", by === "maker");
   // If prices catch up while tabbing through the list, keep the focused
   // row in the same update so keepFocus can restore it synchronously.
   const now = ++drawing, staged = !box.contains(document.activeElement);
@@ -237,6 +257,18 @@ function rowOf(f) {
   const all = shown(f), own = all.filter((v) => !v.tool);
   return own.length ? own : all;
 }
+// The version a row picks: the one of it that is on or was last, else the one it opens on.
+function pickOf(f) {
+  const vs = rowOf(f), cur = focusId(), want = homeOf(C.famOf[cur] === f ? cur : S.lastVar[f.idx]) || f.def;
+  return vs.includes(want) || (f.old.includes(want) && ok(want)) ? want : vs.includes(f.def) ? f.def : vs[0];
+}
+// By strength a row stands by its best placed version among those that take what is attached, and picks that one, at
+// its price. An outdated version counts only while it is the one the row would pick. Null without a place.
+function topOf(f, by = field) {
+  const best = (vs) => vs.map((v) => ({ f, v, p: placeIn(v.m, by) })).filter((x) => x.p).sort((a, b) => a.p.place - b.p.place)[0];
+  const vs = rowOf(f), fits = vs.filter((v) => !fit(v.m));
+  return best(fits.length ? fits : vs) || best([pickOf(f)]) || null;
+}
 function famPrice(f, id, items = rowOf(f).flatMap((v) => bestItems(v.m))) {
   const unit = { text: (e, el) => {
     // The title already names images. Keep the unit for screen readers
@@ -256,20 +288,22 @@ const nameOf = (f) => { const vs = versions(f); return f.title === f.maker && vs
 // A family is one row: the whole row picks it, the variants are pills inside it.
 // A screen reader hears the row's button with what the row shows, its facts
 // and its price, and a pill as the variant's whole name with its price.
-function famRow(f, wide) {
+// By strength, top is the version it stands by (topOf): the row goes by that model's name and price, with its place.
+function famRow(f, wide, top) {
   // A tool of the row (an edit, an extension, an upscale) is chosen once the
   // row is, in the composer and the row's detail, never in the list: the row
   // says that it has them.
   const cur = focusId(), home = homeOf(cur)?.id, mine = C.famOf[cur] === f, all = shown(f), id = "pk" + f.idx;
   const why = f.util && !S.files.length ? "" : famFit(f), vs = rowOf(f);
   // The row picks the model itself: a tool of it that is on goes off.
-  const want = homeOf(mine ? cur : S.lastVar[f.idx]) || f.def;
-  const pick = vs.includes(want) || (f.old.includes(want) && ok(want)) ? want : vs.includes(f.def) ? f.def : vs[0];
+  const pick = top?.v || pickOf(f);
   const sub = why ? [ic("warn"), why] : f.util && f.def.note ? f.def.note : purpose(pick.m);
   // The badges are those of the model the row picks; a tool in a group of its own is said by its note.
   const caps = f.util ? null : badges(pick.m, payOf(pick.m));
   if (caps) { caps.id = id + "-caps"; caps.onclick = (e) => e.currentTarget.closest(".frow").querySelector(".fhit").click(); }
-  const olds = S.sort === "price" || query.trim() ? oldShown(f) : [];
+  // By strength an outdated version is here for its own place: it may have one before the version that followed it does.
+  const by = order(), at = (v) => (by === "best" ? placeIn(v.m, field) : null);
+  const olds = by === "price" || query.trim() ? oldShown(f) : by === "best" ? oldShown(f).filter(at) : [];
   // A pill's price is written when the pill gets the focus, where it is
   // heard: the picker opens without a price to keep for every variant. An
   // outdated variant says so before it, as its title says to the mouse.
@@ -277,19 +311,22 @@ function famRow(f, wide) {
   const pill = (v, old) => {
     const say = h("span", { id: `${id}-v${prices.length}` }), show = focusFam(f, v.id);
     const was = old ? h("span", { id: say.id + "-old" }, t("pick.newer", { v: v.by.label })) : null;
-    prices.push(say, was);
-    return h("button", { type: "button", class: "pill" + (old ? " old" : ""), "aria-pressed": String(v.id === home), "aria-label": vname(v.m), "aria-describedby": was ? `${was.id} ${say.id}` : say.id, title: was?.textContent ?? null,
+    const p = at(v), place = p ? h("span", { id: say.id + "-pl" }, placeText(p)) : null;
+    prices.push(say, was, place);
+    return h("button", { type: "button", class: "pill" + (old ? " old" : ""), "aria-pressed": String(v.id === home), "aria-label": vname(v.m), "aria-describedby": [was, place, say].filter(Boolean).map((x) => x.id).join(" "), title: was?.textContent ?? null,
       onclick: () => choose(v, $(`#pkrows [data-k="fam-${f.idx}"]`)), onpointermove: old ? null : hoverFam(f, wide, v.id),
-      onfocus: () => { if (!say.firstChild) say.append(minEl(bestItems(v.m))); show(); } }, h("bdi", {}, v.label));
+      onfocus: () => { if (!say.firstChild) say.append(minEl(bestItems(v.m))); show(); } }, h("bdi", {}, v.label), p ? h("small", {}, placeShort(p)) : null);
   };
   const pills = all.filter((v) => !v.tool);
   const vars = pills.length > 1 || olds.length ? h("div", { class: "fvars" }, pills.length > 1 ? pills.map((v) => pill(v, false)) : null, olds.map((v) => pill(v, true))) : null;
-  const name = nameOf(f);
-  return h("div", { class: "frow" + (why ? " dim" : ""), "aria-current": String(mine), "data-k": "fam-" + f.idx, onpointermove: hoverFam(f, wide) },
-    h("button", { type: "button", class: "fhit", "aria-label": t("pick.choose_name", { name }), "aria-describedby": [sub && sub.length ? id + "-sub" : "", caps ? id + "-caps" : "", id + "-pr"].filter(Boolean).join(" "),
-      onclick: (e) => choose(pick, e.currentTarget.parentNode), onfocus: focusFam(f) }),
+  const name = top?.name || nameOf(f), hover = hoverFam(f, wide, top?.v.id);
+  // The card is of the model whose place the row shows, except over the versions, which show their own.
+  return h("div", { class: "frow" + (why ? " dim" : "") + (top ? " placed" : ""), "aria-current": String(mine), "data-k": "fam-" + f.idx, onpointermove: (e) => { if (!top || !e.target.closest(".fvars")) hover(e); } },
+    h("button", { type: "button", class: "fhit", "aria-label": t("pick.choose_name", { name }), "aria-describedby": [top ? id + "-pl" : "", sub && sub.length ? id + "-sub" : "", caps ? id + "-caps" : "", id + "-pr"].filter(Boolean).join(" "),
+      onclick: (e) => choose(pick, e.currentTarget.parentNode), onfocus: focusFam(f, top?.v.id) }),
     lg(famLogo(f), f.maker), h("span", { class: "fbody" }, h("span", { class: "nm" }, name), sub && sub.length ? h("span", { class: "fsub" + (why ? " why" : ""), id: id + "-sub" }, sub) : null, caps),
-    famPrice(f, id + "-pr"), vars, prices.length ? h("span", { hidden: true }, prices) : null);
+    famPrice(f, id + "-pr", top ? bestItems(top.v.m) : undefined),
+    top ? h("span", { class: "fplace", id: id + "-pl" }, h("b", { "aria-hidden": "true" }, placeShort(top.p)), h("span", { class: "sr" }, placeText(top.p))) : null, vars, prices.length ? h("span", { hidden: true }, prices) : null);
 }
 
 let detFam = null;
@@ -330,7 +367,7 @@ function vlist(f, sel, pickIt) {
 const versions = (f) => shown(f).filter((v) => !v.base);
 function detail(f) {
   const want = S.detVar[f.idx], cur = focusId();
-  const vs = versions(f), sel0 = (want && C.famOf[want] === f && homeOf(want)) || (C.famOf[cur] === f && homeOf(cur)) || f.def;
+  const vs = versions(f), sel0 = (want && C.famOf[want] === f && homeOf(want)) || (C.famOf[cur] === f && homeOf(cur)) || (order() === "best" && topOf(f)?.v) || f.def;
   const sel = ok(sel0) || !vs.length ? sel0 : vs[0], m = sel.m;
   const pickIt = (v) => { S.detVar[f.idx] = v.id; if (S.info == null) S.hover = f.idx; renderDetail(); rise($("#pkd .dl")?.children || [], { y: 4, step: 18, dur: DUR.s }); };
   const rows = [], dep = deprecation(m);
@@ -342,6 +379,8 @@ function detail(f) {
   if (more.length) rows.push([t("det.also"), more.map((x) => h("span", { class: "fact" }, x))]);
   if (m.traits?.faces) rows.push([t("det.people"), t(m.traits.faces === "adults" ? "det.people_adults" : "det.people_no")]);
   rows.push([t("det.keys"), m.offers.map((o) => h("span", { class: "prov" }, provMark(o.provider), PNAME[o.provider] || o.provider))]);
+  const place = rankyFact(m);
+  if (place) rows.push(place);
   const isCur = cur === asRun(m).id, why = fit(m), many = f.vars.length > 1;
   const sub = [f.maker, f.vers.length > 1 ? t("pick.versions", { n: vs.filter((v) => !v.tool).length || vs.length }) : ""].filter(Boolean).join(" · ");
   return h("div", { class: "det" },

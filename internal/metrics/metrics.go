@@ -198,6 +198,9 @@ var (
 	FXFallbacks    = registerCounter("framy_fx_fallbacks_total", "Rate syncs that took currency-api because the NBU failed.")
 	FXSyncFailures = registerCounter("framy_fx_sync_failures_total", "Rate syncs that saved nothing; the last saved rates stay.")
 
+	RankyReads        = registerCounter("framy_ranky_reads_total", "Reads of the models' places on ranky that gave them or said they hold.")
+	RankyReadFailures = registerCounter("framy_ranky_read_failures_total", "Reads of the models' places on ranky that failed; the last good ones stay for a week.")
+
 	KeyDecryptFailures = registerCounter("framy_key_decrypt_failures_total", "Stored keys that could not be decrypted: a lost or wrong KEK, or a row that was tampered with.")
 	KeysInChat         = registerCounter("framy_keys_in_chat_total", "Messages to framy that looked like a key: direct messages, commands and guest messages. None of them is kept or sent to a model.")
 

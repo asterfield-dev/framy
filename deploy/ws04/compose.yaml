@@ -124,6 +124,8 @@ services:
       TELEGRAM_LOGIN_CLIENT_ID_FILE: ${TELEGRAM_LOGIN_CLIENT_ID_FILE:-}
       TELEGRAM_LOGIN_CLIENT_SECRET_FILE: ${TELEGRAM_LOGIN_CLIENT_SECRET_FILE:-}
       OPERATOR_CHAT_ID: ${OPERATOR_CHAT_ID:-}
+      # Where models stand on ranky, for the picker; an empty value in .env turns it off.
+      RANKY_PLACES_URL: ${RANKY_PLACES_URL-https://ranky.ws04.cc/api/places}
       WORK_DIR: /var/lib/framy/work
       ANIM_CACHE_DIR: /var/lib/framy/anim
     volumes:

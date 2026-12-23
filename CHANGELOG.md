@@ -11,6 +11,38 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.41 - 2026-12-23
+
+### Added
+
+- **A link opens framy on a model**: `/?model=<id of the catalog>`, such as
+  `/?model=bytedance%2Fseedance-2.6`, for images, videos and voices, signed in
+  or not. What was in the composer stays, and nothing runs by a link.
+- **The picker sorts models by strength**: "Best", beside By maker and By
+  price, puts them by their places on [ranky](https://ranky.ws04.cc), our
+  board of AI benchmarks. The places are those for the job at hand: with a
+  photo attached, of editing photos or of making videos from them; with a clip,
+  of editing videos. Each row shows its place and its price, a family goes by
+  its best version, and the models ranky has no place for come after the rest.
+- **A model's card says its place on ranky**: "2nd of 24 in Photo editing", its
+  best one or two, with a link to the model's page there. On a phone the line
+  is in the run settings. framy's server reads the places once an hour
+  (`RANKY_PLACES_URL`; set it empty to turn this off), and without them the
+  card has no such line and the picker no such order.
+- The settings end with a line on whose site framy is, with links to
+  Asterfield, ranky and [maply](https://maply.ws04.cc).
+
+### Changed
+
+- The site's motion comes from the family's motion kit,
+  [`asterfield-dev/kit`](https://github.com/asterfield-dev/kit), shared with
+  ranky, and no longer from a copy of framy's own. The site moves as it did.
+
+### Fixed
+
+- Signing in keeps the voice model and the takes that were in the composer, as
+  it kept those of images and videos.
+
 ## v0.1.0-alpha.40 - 2026-12-22
 
 ### Added

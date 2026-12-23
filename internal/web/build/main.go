@@ -30,6 +30,7 @@ import (
 
 	"github.com/asterfield-dev/framy/internal/fx"
 	"github.com/asterfield-dev/framy/internal/i18n"
+	kit "github.com/asterfield-dev/kit/bundle"
 )
 
 const (
@@ -314,9 +315,12 @@ func mustJSON(v any) string {
 	return strings.TrimSpace(b.String())
 }
 
-// bundle runs esbuild over one entry with the options every asset shares.
+// bundle runs esbuild over one entry with the options every asset shares. The
+// motion kit's files (kit:motion.js, kit:dom.js, kit:tokens.css) come from the
+// family's module.
 func bundle(opt api.BuildOptions) ([]byte, error) {
 	opt.Bundle = true
+	opt.Plugins = append(opt.Plugins, kit.Plugin())
 	opt.Write = false
 	opt.MinifyWhitespace = true
 	opt.MinifyIdentifiers = true

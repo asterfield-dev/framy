@@ -322,7 +322,7 @@ stays in `.env` while a rollback to it may be wanted.
 | Test bot | `framy-test` (`deploy/ws04-test/compose.yaml`) on the same schema with `FRAMY_STACK=test`, the same KEK, the same R2 bucket and the same local `telegram-bot-api` (its own token and directory, as production's; below); it applies the migrations of `dev` before production does, so they are additive (docs/design.md, Stacks) |
 | Ports | `8080` for the tunnel, never published to the host; `9090` for `/metrics` on `127.0.0.1` inside the container, never on a network |
 | Proxies | `TRUSTED_PROXIES` in `.env`: the address of `cloudflared-ws04-management` on `management`, fixed in the tunnel's own stack (`ipv4_address`; Docker 29.0.4 and newer give one on a network whose subnet was never set, as `management`'s was not), the same in both stacks' `.env`. Not the network's range: every site of the host is on it, and any of them could name a visitor's address. Without it the rate limits see cloudflared's address instead of the visitor, and the log says so once |
-| Outbound | HTTPS to `openrouter.ai` for the hourly catalog sync, which needs no key |
+| Outbound | HTTPS to `openrouter.ai` for the hourly catalog sync, which needs no key, and to `ranky.ws04.cc` for the places of the models, once an hour as well (`RANKY_PLACES_URL`; empty turns it off) |
 
 framy talks to the family's own `telegram-bot-api` in `--local` mode. The cloud
 Bot API downloads files only up to 20 MB and uploads up to 50 MB; photos sent

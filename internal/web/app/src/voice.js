@@ -3,7 +3,7 @@
 // the player of a voice framy made. A sample plays from framy's own address,
 // which sends the browser on to the file in R2; one plays at a time.
 import { $, h, ic, keepFocus, isPhone } from "./dom.js";
-import { anim, rise, motion, opt, placeSegs, DUR, WAVE, EASE, SPRING } from "./motion.js";
+import { anim, rise, motion, opt, placeSegs, DUR, WAVE, EASE, SPRING } from "kit:motion.js";
 import { t, lang as pageLang, fmtNum, fmtRegion, byName } from "./i18n.js";
 import { api } from "./api.js";
 import { openSheet, closeSheets } from "./ui.js";

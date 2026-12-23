@@ -1298,6 +1298,13 @@ func miniBrowser(t *testing.T, url string) context.Context {
 
 func miniAt(t *testing.T, url string, w, h int64, version string) context.Context {
 	t.Helper()
+	return miniPage(t, url+"/", w, h, version)
+}
+
+// miniPage opens the Mini App at a whole address, as a button of a message
+// may name one.
+func miniPage(t *testing.T, address string, w, h int64, version string) context.Context {
+	t.Helper()
 	ctx := chrome(t)
 	keepOnFailure(t, ctx)
 	if _, err := chromedp.Call(ctx, fetch.Enable, fetch.EnableParams{Patterns: []*fetch.RequestPattern{{URLPattern: "*telegram-web-app.js*"}}}); err != nil {
@@ -1321,7 +1328,7 @@ func miniAt(t *testing.T, url string, w, h int64, version string) context.Contex
 			_, err := cdp.Call(ctx, tg, page.AddScriptToEvaluateOnNewDocument, page.AddScriptToEvaluateOnNewDocumentParams{Source: watch + telegramBridge})
 			return err
 		}),
-		chromedp.Navigate(url+"/#tgWebAppData="+neturl.QueryEscape(init)+"&tgWebAppVersion="+version+"&tgWebAppPlatform=ios"),
+		chromedp.Navigate(address+"#tgWebAppData="+neturl.QueryEscape(init)+"&tgWebAppVersion="+version+"&tgWebAppPlatform=ios"),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -2487,6 +2494,8 @@ func TestBrowserDraftAcrossSignIn(t *testing.T) {
 	const look = () => ({ kind: document.querySelector("#kind > button[aria-checked=true], #kind > button[aria-pressed=true], #kind > button.on")?.textContent.trim() || "",
 	  head: head(), ratio: ratio(), prompt: document.querySelector("#prompt").value,
 	  thumbs: [...document.querySelectorAll("#files .thumb img")].filter((i) => i.complete && i.naturalWidth > 0).length });
+	// The photo's picture is decoded in its own time, later on a busy machine.
+	const shown = async () => { for (let i = 0; i < 60 && !look().thumbs; i++) await sleep(50); await wait(); };
 	`
 	before := js[map[string]any](t, ctx, pageHelpers+look+`
 	const p = document.querySelector("#prompt");
@@ -2508,13 +2517,13 @@ func TestBrowserDraftAcrossSignIn(t *testing.T) {
 	const png = await new Promise((r) => cv.toBlob(r, "image/png"));
 	const dt = new DataTransfer(); dt.items.add(new File([png], "kite.png", { type: "image/png" }));
 	const inp = document.querySelector("#file"); inp.files = dt.files; inp.dispatchEvent(new Event("change", { bubbles: true }));
-	await wait();
+	await shown();
 	return look();`)
 	js[bool](t, ctx, `document.querySelector("#top .signin").click(); return true;`)
 	time.Sleep(1500 * time.Millisecond)
 	ready(t, ctx)
 	after := js[map[string]any](t, ctx, pageHelpers+look+`
-	await wait();
+	await shown();
 	const out = { ...look(), signed: !!document.querySelector("#meBtn"), toast: document.querySelector(".toast")?.textContent || "" };
 	document.querySelectorAll("#kind > button")[0].click();
 	await wait();

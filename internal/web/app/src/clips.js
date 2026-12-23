@@ -7,7 +7,7 @@ import { $, h, ic } from "./dom.js";
 import { t, fmtNum } from "./i18n.js";
 import { api, ApiError } from "./api.js";
 import { S, M, clip, cutLimits } from "./state.js";
-import { opt, placeSeg, DUR } from "./motion.js";
+import { opt, placeSeg, DUR } from "kit:motion.js";
 import { openSheet, closeSheets } from "./ui.js";
 import { act, render } from "./composer.js";
 

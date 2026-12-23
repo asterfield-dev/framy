@@ -2,11 +2,11 @@
 // catalog, the person and the lines; this module waits for them, builds the
 // page and hands the skeleton over to it.
 import { $, h, ic, keepFocus } from "./dom.js";
-import { anim, placeSegs, DUR } from "./motion.js";
+import { anim, placeSegs, DUR } from "kit:motion.js";
 import { setTexts, t, lang, warmFormats } from "./i18n.js";
 import { session, setToken, endSession, api, isFinal } from "./api.js";
 import { loadCatalog, PNAME } from "./catalog.js";
-import { S, initModels, useDefaults, autoModel, followLanguage, reopenText, syncFlows } from "./state.js";
+import { S, initModels, useDefaults, autoModel, followLanguage, reopenText, syncFlows, openModel } from "./state.js";
 import { mountComposer, wireComposer, wireTuneSwipe, render, renderBar, tuneClosed } from "./composer.js";
 import { mountPicker, prefetchPicker } from "./picker.js";
 import { mountVoices } from "./voice.js";
@@ -214,6 +214,18 @@ function findMe(wait = 2000) {
   }, wait);
 }
 
+// A link names the model to open on: /?model=<id of the catalog>, as ranky's do. It is read before the composer
+// is drawn, so no other model shows first, and leaves the address, so a reload is the page as usual. An id the
+// page does not offer changes nothing, and nothing runs by a link.
+function takeModel() {
+  const sp = new URLSearchParams(location.search), id = sp.get("model");
+  if (id === null) return;
+  sp.delete("model");
+  const rest = sp.toString();
+  history.replaceState(history.state, "", location.pathname + (rest && "?" + rest) + location.hash);
+  openModel(id);
+}
+
 async function main() {
   session.mini = B.mini;
   session.initData = B.initData;
@@ -245,6 +257,7 @@ async function main() {
   if (S.me) try { localStorage.setItem("framy.language", lang); } catch {}
   // Back from a load the page made itself (signing in, OpenRouter, a language): the composer as it was.
   const lost = await takeDraft();
+  takeModel();
   await B.css;
   mount();
   renderTop();

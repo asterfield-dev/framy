@@ -8,8 +8,8 @@ import { S, connection, autoModel, ownDefault, reopenText } from "./state.js";
 import { C, PNAME, provMark, vname, famLogo, lg } from "./catalog.js";
 import { openPicker } from "./picker.js";
 import { clearPrices, sumOf } from "./price.js";
-import { openSheet, closeSheets, toast, ask } from "./ui.js";
-import { anim, morph, DUR } from "./motion.js";
+import { openSheet, closeSheets, toast, ask, outLink, withLinks } from "./ui.js";
+import { anim, morph, DUR } from "kit:motion.js";
 import { signOut, signOutAll, forget, refreshMe } from "./run.js";
 import { launchGone } from "./errors.js";
 import { keepDraft } from "./draft.js";
@@ -108,17 +108,12 @@ const meChanged = () => window.dispatchEvent(new Event("framy:me"));
 export const prefsOpen = () => !!$("#prefs") && !$("#prefs").hidden;
 
 /* Links and lines. */
-// A link out: a new tab on the site, the browser in the Mini App.
-function outLink(url) {
-  const a = h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, url.replace(/^https:\/\//, ""));
-  if (S.tg?.openLink) a.addEventListener("click", (e) => { e.preventDefault(); S.tg.openLink(url); });
-  return a;
-}
-// A line with an element where its {link} stands.
-function withLink(key, vars, el) {
-  const [a, ...b] = t(key, { ...vars, link: "\u0001" }).split("\u0001");
-  return b.length ? [a, el, b.join("")] : [a];
-}
+// One alone is its {link}.
+const withLink = (key, vars, el) => withLinks(key, vars, { link: el });
+// framy's place among its siblings, once, at the foot of the settings (owner, 23 December 2026).
+const SIBLINGS = { asterfield: ["Asterfield", "https://github.com/asterfield-dev"], ranky: ["ranky", "https://ranky.ws04.cc"], maply: ["maply", "https://maply.ws04.cc"] };
+const siblings = () => h("p", { class: "note foot", "data-k": "n-about" }, withLinks("prefs.about", {},
+  Object.fromEntries(Object.entries(SIBLINGS).map(([k, [name, url]]) => [k, outLink(url, name, { rel: "noopener" })]))));
 const warn = (text) => h("span", { class: "warn" }, ic("warn"), h("span", {}, text));
 function size(bytes) {
   const mb = bytes / 1048576;
@@ -601,6 +596,7 @@ function drawPrefs() {
           h("button", { type: "button", "aria-label": t("agent.button"), "aria-haspopup": "dialog", onclick: () => openAgent(() => openPrefs()) }, ic("chev"))),
         sheetRow("del", ic("trash"), t("prefs.delete"), accSub,
           h("button", { type: "button", class: "danger", disabled: ACC === "busy", onclick: deleteAccount }, ic("trash"),
-            h("span", {}, t(ACC === "busy" ? "prefs.deleting_btn" : ACC === "fail" ? "prefs.delete_again" : "prefs.delete_btn")))))));
+            h("span", {}, t(ACC === "busy" ? "prefs.deleting_btn" : ACC === "fail" ? "prefs.delete_again" : "prefs.delete_btn")))))),
+    siblings());
   if (typing) $(`#prefsBody [data-k="${typing}"] input`)?.focus({ preventScroll: true });
 }

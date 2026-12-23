@@ -5,7 +5,7 @@
 // too: / is the composer, /library the library. The Mini App keeps its
 // address and walks back with Telegram's back button instead.
 import { $, $$, h, ic, isWide, isPhone, keepFocus, markOf, findMark } from "./dom.js";
-import { anim, morph, opt, placeSegs, leadSeg, motion, EASE, OUT, DUR, LOOP } from "./motion.js";
+import { anim, morph, opt, placeSegs, leadSeg, motion, EASE, OUT, DUR, LOOP } from "kit:motion.js";
 import { t, lang, fmtNum, fmtSecs, fmtRel, fmtDay, fmtWhen } from "./i18n.js";
 import { api, isFinal, outsOf } from "./api.js";
 import { C, vname, famLogo, lg, show, SHOWN, VOICES, label, ratioNum, ratioOfSize } from "./catalog.js";

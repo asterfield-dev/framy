@@ -264,6 +264,36 @@ func TestFXSyncCanBeTurnedOff(t *testing.T) {
 	}
 }
 
+func TestRankyPlacesURL(t *testing.T) {
+	setBase(t)
+	// Not set at all is ranky's own address, and Setenv puts back what was there.
+	t.Setenv("RANKY_PLACES_URL", "")
+	if err := os.Unsetenv("RANKY_PLACES_URL"); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := Load(); err != nil || cfg.RankyPlacesURL != "https://ranky.ws04.cc/api/places" {
+		t.Errorf("not set: %q, %v", cfg.RankyPlacesURL, err)
+	}
+	for raw, want := range map[string]string{
+		"": "", "  ": "", "off": "",
+		"https://ranky.example/api/places":     "https://ranky.example/api/places",
+		"https://ranky.example:443/api/places": "https://ranky.example:443/api/places",
+		"http://localhost:8099/api/places":     "http://localhost:8099/api/places",
+		" http://127.0.0.1:8099/api/places ":   "http://127.0.0.1:8099/api/places",
+	} {
+		t.Setenv("RANKY_PLACES_URL", raw)
+		if cfg, err := Load(); err != nil || cfg.RankyPlacesURL != want {
+			t.Errorf("%q: %q, %v; want %q", raw, cfg.RankyPlacesURL, err, want)
+		}
+	}
+	for _, raw := range []string{"http://ranky.ws04.cc/api/places", "ranky.ws04.cc/api/places", "https://", "https://ranky.example:8443/api/places", "https://a:b@ranky.example/api/places", "file:///etc/passwd", "on"} {
+		t.Setenv("RANKY_PLACES_URL", raw)
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "RANKY_PLACES_URL") || strings.Contains(err.Error(), "a:b") {
+			t.Errorf("%q: %v", raw, err)
+		}
+	}
+}
+
 func TestMetricsCanBeTurnedOff(t *testing.T) {
 	setBase(t)
 	t.Setenv("METRICS_ADDR", "off")

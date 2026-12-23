@@ -1,3 +1,5 @@
+github.com/asterfield-dev/kit v0.1.0-alpha.1 h1:CSGQNRoXnULFEAbpkcpJa/4qvLFMtpSLGlDa3KlKPWA=
+github.com/asterfield-dev/kit v0.1.0-alpha.1/go.mod h1:tX13X0HMEMOsLyc8MtWJ1sMo3xl82OIgsbHQvlcs05Y=
 github.com/asterfield-dev/tg v0.4.0-alpha.4 h1:VIE9QUrIxySjJi10XeVo96JcEErMtcR+jClkpA3lwds=
 github.com/asterfield-dev/tg v0.4.0-alpha.4/go.mod h1:UNXsBTbzuQWKuaZ+pG07d001wqQl0mi7P9s3OAsO4eo=
 github.com/chromedp/cdproto v0.162.2 h1:FMOYWI4gmoc77zPHItJmxNZgzc0mYkCZcJ2r+DhuSmE=
