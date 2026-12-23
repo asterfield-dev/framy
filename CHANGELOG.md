@@ -11,6 +11,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.41 - 2026-12-23
+
 ### Added
 
 - **A link opens framy on a model**: `/?model=<id of the catalog>`, such as
