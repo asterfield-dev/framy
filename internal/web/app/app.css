@@ -3,12 +3,11 @@
    paints first; this sheet arrives without blocking it. Motion is transform and
    opacity only, done in JavaScript; here are only colour changes on hover. */
 @import "./fonts.css";
+/* The rhythm of motion, --dur-* and --spring: the tokens of the kit that src/ moves by. */
+@import "kit:tokens.css";
 
 :root {--field: #00606E; --deep: #00454F; --line: #0B7280; --lift: #00535F; --ink: #FFFFFF; --soft: #D9E7E9; --muted: #B8D4D8;
   --gap: 2px; --row: 46px;
-  /* The rhythm of motion: the same values as DUR and SPRING in src/motion.js (a test keeps them together). */
-  --dur-xs: 100ms; --dur-s: 170ms; --dur-m: 220ms; --dur-l: 300ms;
-  --spring: cubic-bezier(.28,1.12,.42,1);
   --display: "Sofia Sans Extra Condensed", "Arial Narrow", sans-serif;
   --text: "Sofia Sans", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;

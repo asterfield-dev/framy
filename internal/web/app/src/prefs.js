@@ -9,7 +9,7 @@ import { C, PNAME, provMark, vname, famLogo, lg } from "./catalog.js";
 import { openPicker } from "./picker.js";
 import { clearPrices, sumOf } from "./price.js";
 import { openSheet, closeSheets, toast, ask, outLink } from "./ui.js";
-import { anim, morph, DUR } from "./motion.js";
+import { anim, morph, DUR } from "kit:motion.js";
 import { signOut, signOutAll, forget, refreshMe } from "./run.js";
 import { launchGone } from "./errors.js";
 import { keepDraft } from "./draft.js";

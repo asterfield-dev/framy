@@ -25,6 +25,12 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - The settings end with a line on whose site framy is, with links to
   Asterfield, ranky and [maply](https://maply.ws04.cc).
 
+### Changed
+
+- The site's motion comes from the family's motion kit,
+  [`asterfield-dev/kit`](https://github.com/asterfield-dev/kit), shared with
+  ranky, and no longer from a copy of framy's own. The site moves as it did.
+
 ### Fixed
 
 - Signing in keeps the voice model and the takes that were in the composer, as

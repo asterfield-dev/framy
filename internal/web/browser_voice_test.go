@@ -20,6 +20,8 @@ import (
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 	"github.com/evanw/esbuild/pkg/api"
+
+	kit "github.com/asterfield-dev/kit/bundle"
 )
 
 // voiceModel is the voice the checks make: Gemini's, which needs a voice and
@@ -418,7 +420,7 @@ func TestBrowserVoiceNamesAndLanguages(t *testing.T) {
 		},
 		Bundle: true,
 		Format: api.FormatIIFE,
-		Plugins: []api.Plugin{{Name: "assets", Setup: func(b api.PluginBuild) {
+		Plugins: []api.Plugin{kit.Plugin(), {Name: "assets", Setup: func(b api.PluginBuild) {
 			b.OnResolve(api.OnResolveOptions{Filter: `^assets:logos$`}, func(a api.OnResolveArgs) (api.OnResolveResult, error) {
 				return api.OnResolveResult{Path: a.Path, Namespace: "assets"}, nil
 			})

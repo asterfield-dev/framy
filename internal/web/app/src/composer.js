@@ -2,7 +2,7 @@
 // and the one button. Every change goes through act(), which lets the blocks
 // glide from where they stood to where they stand now.
 import { $, $$, h, ic, isPhone, inFlow, MAC, keepFocus } from "./dom.js";
-import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll, follow, EASE, SPRING, OUT, motion, DUR } from "./motion.js";
+import { anim, rise, spin, opt, placeSegs, placeSeg, fitSegs, snap, ticker, roll, follow, EASE, SPRING, OUT, motion, DUR } from "kit:motion.js";
 import { t, fmtNum, fmtIn, fmtSecs, fmtList, fmtAny, spaced } from "./i18n.js";
 import { C, PNAME, vname, homeOf, switchesOf, MODES, modesOf, inModes, modeName, toolName, famLogo, lg, provMark, pays, offerOf, badges, deprecation, fieldsOf, SECONDARY, SEARCH, SICON,
   label, show, ordered, ratioNum, ratioOfSize, sizeK as pictureK, resScore, needsVideo, needsImage, OPEN, SEED_MAX, GIF, gifFits, applies, waitsFor, needsOf, stillOf, gifSizes, frameK, VOICES, OPTIONAL, textless, hinted, stepOf, framesOf, makesGif, clipFormat, ownWay, ownValues, upscales } from "./catalog.js";

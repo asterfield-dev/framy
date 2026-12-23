@@ -2,7 +2,7 @@
 // run starts, that run: its files going up, the wait, a retry, the result,
 // or why there is none, with the buttons that fit.
 import { $, $$, h, ic, isPhone, docked, inFlow, keepFocus } from "./dom.js";
-import { anim, rise, snap, EASE, motion, DUR } from "./motion.js";
+import { anim, rise, snap, EASE, motion, DUR } from "kit:motion.js";
 import { t, fmtNum, fmtSecs, fmtList } from "./i18n.js";
 import { C, vname, famLogo, lg, ratioNum, ratioOfSize, PNAME, provMark, show, SICON, offerOf } from "./catalog.js";
 import { S, M, payOf, settings, sourceRatio, connection, keyToConnect, FR, MAXFR, scopeFr, plan, frt, picksVoice, customOf } from "./state.js";

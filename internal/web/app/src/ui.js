@@ -1,6 +1,6 @@
 // Sheets, the toast and the one question dialog.
 import { $, $$, h, isWide, markOf, findMark } from "./dom.js";
-import { anim, EASE, OUT, DUR, motion } from "./motion.js";
+import { anim, EASE, OUT, DUR, motion } from "kit:motion.js";
 import { t } from "./i18n.js";
 import { S } from "./state.js";
 

@@ -2,7 +2,7 @@
 // catalog, the person and the lines; this module waits for them, builds the
 // page and hands the skeleton over to it.
 import { $, h, ic, keepFocus } from "./dom.js";
-import { anim, placeSegs, DUR } from "./motion.js";
+import { anim, placeSegs, DUR } from "kit:motion.js";
 import { setTexts, t, lang, warmFormats } from "./i18n.js";
 import { session, setToken, endSession, api, isFinal } from "./api.js";
 import { loadCatalog, PNAME } from "./catalog.js";

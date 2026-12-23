@@ -2,7 +2,7 @@
 // or by price, with a search. On a wide screen the family under the pointer
 // shows its card on the right.
 import { $, $$, h, ic, isWide, keepFocus } from "./dom.js";
-import { anim, rise, opt, placeSegs, placeSeg, fly, ticker, DUR } from "./motion.js";
+import { anim, rise, opt, placeSegs, placeSeg, fly, ticker, DUR } from "kit:motion.js";
 import { t, fmtNum, fmtList, byName, lang, spaced } from "./i18n.js";
 import { C, PNAME, vname, homeOf, toolName, famText, famLogo, lg, provMark, deprecation, textless, abilities, extras, purpose, badges, said } from "./catalog.js";
 import { S, M, asRun, images, payOf, keyOk, settings, altItem, misfit, famMisfit, refuses, going } from "./state.js";

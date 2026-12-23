@@ -3,7 +3,7 @@
 // until it plays again. With reduced motion it opens stopped and waits for
 // Play, as a video does. The thumbnail stands in while the GIF loads.
 import { h, ic } from "./dom.js";
-import { motion } from "./motion.js";
+import { motion } from "kit:motion.js";
 import { t } from "./i18n.js";
 
 export const isGif = (res) => res?.content_type === "image/gif";

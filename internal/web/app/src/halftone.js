@@ -7,7 +7,7 @@
 // One canvas serves every render of a frame, so the motion never restarts;
 // several frames of one press have one each (o.id names it).
 import { h } from "./dom.js";
-import { motion, anim, DUR } from "./motion.js";
+import { motion, anim, DUR } from "kit:motion.js";
 import { underSheet } from "./ui.js";
 
 const BG = [0, 69, 79];

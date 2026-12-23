@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/evanw/esbuild/pkg/api"
+
+	kit "github.com/asterfield-dev/kit/bundle"
 )
 
 // priceBundle is price.js on its own, built the way the page is, as a script
@@ -22,9 +24,10 @@ func priceBundle(t *testing.T) string {
 			ResolveDir: "app/src",
 			Loader:     api.LoaderJS,
 		},
-		Bundle: true,
-		Format: api.FormatIIFE,
-		Write:  false,
+		Bundle:  true,
+		Format:  api.FormatIIFE,
+		Plugins: []api.Plugin{kit.Plugin()},
+		Write:   false,
 	})
 	if len(res.Errors) > 0 {
 		t.Fatalf("bundling price.js: %v", res.Errors[0].Text)

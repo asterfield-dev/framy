@@ -4,7 +4,7 @@
 // seconds), and the part playing stands taller than the others.
 import { h, ic } from "./dom.js";
 import { t, fmtNum } from "./i18n.js";
-import { anim, motion, DUR } from "./motion.js";
+import { anim, motion, DUR } from "kit:motion.js";
 
 export const fmtClock = (s) => {
   const n = Math.max(0, Math.floor(+s || 0));
