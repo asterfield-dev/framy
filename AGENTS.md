@@ -181,9 +181,9 @@ screen, a command or a table, check how the siblings do it.
   the person while the skeleton paints. The site's lines are the `web.*` keys
   of `internal/i18n/translations.json`. Motion is transform and opacity only,
   with the Web Animations API, in four durations (`DUR`) and four curves (`EASE`,
-  `OUT`, `SPRING`, `SNAP`) written once in `motion.js` and mirrored as `--dur-*`
-  tokens in `app.css` (a test refuses any other number), and
-  `go test -tags=browser ./internal/web/` checks the layout at 390 and 1440 px and that no task holds the main thread
+  `OUT`, `SPRING`, `SNAP`) of the motion kit below (`motion_test.go` refuses
+  any other number), and `go test -tags=browser ./internal/web/` checks
+  the layout at 390 and 1440 px and that no task holds the main thread
   over 50 ms on a CPU four times slower than an M-series laptop: the test
   measures the machine on DOM work like the steps', slows it to that speed,
   and brings a machine already slower than that down to the laptop's times
@@ -194,6 +194,16 @@ screen, a command or a table, check how the siblings do it.
   of a place or a size, no smooth scroll. Fonts and libraries are served by
   the service itself; only `telegram-web-app.js` comes from outside, and only
   the Mini App loads it.
+- How a thing moves is not in this repository **(owner, 23 December 2026)**: it
+  is `github.com/asterfield-dev/kit`, which framy shares with ranky. The sources
+  import `kit:motion.js` and `kit:dom.js` (`$`, `$$` and `h`, passed on by
+  `src/dom.js`), and `app.css` imports `kit:tokens.css` (`--dur-*`, `--spring`);
+  the plugin of its package `bundle` brings them into every bundle made here,
+  those of the tests too. What moves on which change of the page stays in
+  `src/`. A change of the rhythm, or of how a thing moves, is a change of the
+  kit: it is made there, looked at on both sites, released, and taken here by
+  its version in `go.mod`, never patched around in `src/`. As with `tg`, a
+  release of the kit needs separate permission.
 
 ## Data And Security
 
