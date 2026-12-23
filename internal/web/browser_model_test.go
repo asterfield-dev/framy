@@ -28,9 +28,10 @@ const photo = async (name) => {
   const png = await new Promise((r) => cv.toBlob(r, "image/png"));
   const dt = new DataTransfer(); dt.items.add(new File([png], name, { type: "image/png" }));
   const inp = document.querySelector("#file"); inp.files = dt.files; inp.dispatchEvent(new Event("change", { bubbles: true }));
-  for (let i = 0; i < 40 && !look().thumbs; i++) await sleep(50);
-  await wait();
+  await shown();
 };
+// A photo's picture is decoded in its own time, later on a busy machine.
+const shown = async () => { for (let i = 0; i < 60 && !look().thumbs; i++) await sleep(50); await wait(); };
 const say = async (words) => { const p = document.querySelector("#prompt"); p.value = words; p.dispatchEvent(new Event("input")); await wait(); };
 `
 
@@ -140,7 +141,7 @@ func TestBrowserModelLinkKeepsDraft(t *testing.T) {
 	openAt(t, ctx, ts.URL+modelLink("google/gemini-nano-banana-3"))
 	before := js[map[string]any](t, ctx, pageHelpers+modelLook+leave+`await photo("kite.png"); const was = look(); document.querySelector("#top .signin").click(); return was;`)
 	reloaded(t, ctx)
-	linked := js[map[string]any](t, ctx, pageHelpers+modelLook+`await wait(); return look();`)
+	linked := js[map[string]any](t, ctx, pageHelpers+modelLook+`await shown(); return look();`)
 	picked := js[map[string]any](t, ctx, pageHelpers+pickerHelpers+modelLook+`
 	await chooseFam("Nano Banana");
 	await openPicker();

@@ -6,9 +6,8 @@ import { S } from "./state.js";
 
 // A link out: a new tab on the site, the browser in the Mini App. It says where it leads unless it is given words.
 export function outLink(url, text = url.replace(/^https:\/\//, ""), attrs) {
-  const a = h("a", { href: url, target: "_blank", rel: "noopener noreferrer", ...attrs }, text);
-  if (S.tg?.openLink) a.addEventListener("click", (e) => { e.preventDefault(); S.tg.openLink(url); });
-  return a;
+  // Asked at the press: the page is drawn before Telegram's script is there.
+  return h("a", { href: url, target: "_blank", rel: "noopener noreferrer", ...attrs, onclick: (e) => { if (S.tg?.openLink) { e.preventDefault(); S.tg.openLink(url); } } }, text);
 }
 
 /* Back. What is open over the page (a sheet, a result on the whole screen,

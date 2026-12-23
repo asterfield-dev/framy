@@ -2494,6 +2494,8 @@ func TestBrowserDraftAcrossSignIn(t *testing.T) {
 	const look = () => ({ kind: document.querySelector("#kind > button[aria-checked=true], #kind > button[aria-pressed=true], #kind > button.on")?.textContent.trim() || "",
 	  head: head(), ratio: ratio(), prompt: document.querySelector("#prompt").value,
 	  thumbs: [...document.querySelectorAll("#files .thumb img")].filter((i) => i.complete && i.naturalWidth > 0).length });
+	// The photo's picture is decoded in its own time, later on a busy machine.
+	const shown = async () => { for (let i = 0; i < 60 && !look().thumbs; i++) await sleep(50); await wait(); };
 	`
 	before := js[map[string]any](t, ctx, pageHelpers+look+`
 	const p = document.querySelector("#prompt");
@@ -2515,13 +2517,13 @@ func TestBrowserDraftAcrossSignIn(t *testing.T) {
 	const png = await new Promise((r) => cv.toBlob(r, "image/png"));
 	const dt = new DataTransfer(); dt.items.add(new File([png], "kite.png", { type: "image/png" }));
 	const inp = document.querySelector("#file"); inp.files = dt.files; inp.dispatchEvent(new Event("change", { bubbles: true }));
-	await wait();
+	await shown();
 	return look();`)
 	js[bool](t, ctx, `document.querySelector("#top .signin").click(); return true;`)
 	time.Sleep(1500 * time.Millisecond)
 	ready(t, ctx)
 	after := js[map[string]any](t, ctx, pageHelpers+look+`
-	await wait();
+	await shown();
 	const out = { ...look(), signed: !!document.querySelector("#meBtn"), toast: document.querySelector(".toast")?.textContent || "" };
 	document.querySelectorAll("#kind > button")[0].click();
 	await wait();
