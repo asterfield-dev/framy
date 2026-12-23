@@ -22,6 +22,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   settings. framy's server reads the places once an hour
   (`RANKY_PLACES_URL`; set it empty to turn this off), and without them the
   card has no such line.
+- The settings end with a line on whose site framy is, with links to
+  Asterfield, ranky and [maply](https://maply.ws04.cc).
 
 ### Fixed
 

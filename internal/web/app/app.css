@@ -870,6 +870,8 @@ input.search:focus-visible {outline-offset: -2px;}
 .kform .kerr {display: flex; gap: 6px; color: var(--soft);}
 #prefs .note {margin: 0; padding: 6px 2px 0; font-size: 14px; color: var(--muted);}
 #prefs .note.said {display: flex; gap: 6px; color: var(--soft);}
+/* Whose site framy is, after everything there is to set. */
+#prefs .note.foot {margin-top: 14px;}
 #prefs .note a, .kform .khint a {color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; overflow-wrap: anywhere;}
 /* The sessions of the settings: the one the page runs on wears a tag. */
 .srow .l .here {display: inline-block; margin-inline-start: 8px; padding: 0 7px; background: var(--ink); color: var(--field); font-size: 12px; font-weight: 700; line-height: 18px; vertical-align: 2px;}

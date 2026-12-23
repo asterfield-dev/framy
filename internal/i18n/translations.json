@@ -11051,6 +11051,24 @@
     "ja": "音声をオン",
     "ar": "تشغيل الصوت"
   },
+  "web.prefs.about": {
+    "en": "framy is a site of {asterfield}, beside {ranky} (which AI model is best at what) and {maply} (a place on the map to guess, every day).",
+    "ru": "framy делает {asterfield}. Там же делают {ranky} (какая ИИ-модель в чём лучшая) и {maply} (каждый день место на карте, которое нужно угадать).",
+    "uk": "framy робить {asterfield}. Там само роблять {ranky} (яка ШІ-модель у чому найкраща) і {maply} (щодня місце на карті, яке треба вгадати).",
+    "es": "framy es un sitio de {asterfield}, junto a {ranky} (qué modelo de IA es el mejor en qué) y {maply} (cada día, un lugar del mapa que adivinar).",
+    "fr": "framy est un site d’{asterfield}, à côté de {ranky} (quel modèle d’IA est le meilleur en quoi) et de {maply} (chaque jour, un lieu à deviner sur la carte).",
+    "de": "framy ist eine Website von {asterfield}, neben {ranky} (welches KI-Modell worin am besten ist) und {maply} (jeden Tag ein Ort auf der Karte zum Erraten).",
+    "it": "framy è un sito di {asterfield}, accanto a {ranky} (quale modello di IA è il migliore in cosa) e {maply} (ogni giorno un luogo da indovinare sulla mappa).",
+    "pl": "framy to strona {asterfield}, obok {ranky} (który model AI jest w czym najlepszy) i {maply} (codziennie miejsce na mapie do odgadnięcia).",
+    "cs": "framy je web od {asterfield}, vedle {ranky} (který model AI je v čem nejlepší) a {maply} (každý den místo na mapě k uhodnutí).",
+    "tr": "framy bir {asterfield} sitesidir. Yanında {ranky} (hangi yapay zekâ modeli hangi işte en iyi) ve {maply} (her gün haritada tahmin edilecek bir yer) var.",
+    "sv": "framy är en webbplats från {asterfield}, bredvid {ranky} (vilken AI-modell som är bäst på vad) och {maply} (varje dag en plats på kartan att gissa).",
+    "be": "framy робіць {asterfield}. Там жа робяць {ranky} (якая ШІ-мадэль у чым найлепшая) і {maply} (штодня месца на карце, якое трэба адгадаць).",
+    "ca": "framy és un lloc web d’{asterfield}, al costat de {ranky} (quin model d’IA és el millor en què) i {maply} (cada dia, un lloc del mapa per endevinar).",
+    "zh": "framy 是 {asterfield} 的网站，另有 {ranky}（哪个 AI 模型最擅长什么）和 {maply}（每天猜一个地图上的地点）。",
+    "ja": "framy は {asterfield} のサイトです。ほかに {ranky}（どの AI モデルが何に最も強いか）と {maply}（毎日、地図上の場所を当てるゲーム）があります。",
+    "ar": "framy موقع من {asterfield}، إلى جانب {ranky} (أي نموذج ذكاء اصطناعي هو الأفضل في ماذا) و{maply} (مكان على الخريطة تخمّنه كل يوم)."
+  },
   "web.prefs.account": {
     "en": "Account",
     "ru": "Аккаунт",

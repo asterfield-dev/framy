@@ -108,11 +108,16 @@ const meChanged = () => window.dispatchEvent(new Event("framy:me"));
 export const prefsOpen = () => !!$("#prefs") && !$("#prefs").hidden;
 
 /* Links and lines. */
-// A line with an element where its {link} stands.
-function withLink(key, vars, el) {
-  const [a, ...b] = t(key, { ...vars, link: "\u0001" }).split("\u0001");
-  return b.length ? [a, el, b.join("")] : [a];
+// A line with elements where the placeholders of their names stand; one alone is its {link}.
+function withLinks(key, vars, els) {
+  const names = Object.keys(els);
+  return t(key, { ...vars, ...Object.fromEntries(names.map((k, i) => [k, "\u0001" + i + "\u0001"])) }).split("\u0001").map((s, i) => (i % 2 ? els[names[s]] : s));
 }
+const withLink = (key, vars, el) => withLinks(key, vars, { link: el });
+// framy's place among its siblings, once, at the foot of the settings (owner, 23 December 2026).
+const SIBLINGS = { asterfield: ["Asterfield", "https://github.com/asterfield-dev"], ranky: ["ranky", "https://ranky.ws04.cc"], maply: ["maply", "https://maply.ws04.cc"] };
+const siblings = () => h("p", { class: "note foot", "data-k": "n-about" }, withLinks("prefs.about", {},
+  Object.fromEntries(Object.entries(SIBLINGS).map(([k, [name, url]]) => [k, outLink(url, name, { rel: "noopener" })]))));
 const warn = (text) => h("span", { class: "warn" }, ic("warn"), h("span", {}, text));
 function size(bytes) {
   const mb = bytes / 1048576;
@@ -595,6 +600,7 @@ function drawPrefs() {
           h("button", { type: "button", "aria-label": t("agent.button"), "aria-haspopup": "dialog", onclick: () => openAgent(() => openPrefs()) }, ic("chev"))),
         sheetRow("del", ic("trash"), t("prefs.delete"), accSub,
           h("button", { type: "button", class: "danger", disabled: ACC === "busy", onclick: deleteAccount }, ic("trash"),
-            h("span", {}, t(ACC === "busy" ? "prefs.deleting_btn" : ACC === "fail" ? "prefs.delete_again" : "prefs.delete_btn")))))));
+            h("span", {}, t(ACC === "busy" ? "prefs.deleting_btn" : ACC === "fail" ? "prefs.delete_again" : "prefs.delete_btn")))))),
+    siblings());
   if (typing) $(`#prefsBody [data-k="${typing}"] input`)?.focus({ preventScroll: true });
 }
