@@ -245,7 +245,7 @@ func TestForgettingAnAccount(t *testing.T) {
 	_, pool := pg(t)
 	ctx := context.Background()
 	d := pgData{pool: pool}
-	for _, table := range []string{"connection", "oauth_state", "album_item", "voice"} {
+	for _, table := range []string{"connection", "oauth_state", "album_item", "voice", "asterfield_person"} {
 		exec(t, pool, `DELETE FROM `+table+` WHERE user_id IN (1001, 1002)`)
 	}
 	for _, user := range []int64{alice, bob} {
@@ -254,6 +254,7 @@ func TestForgettingAnAccount(t *testing.T) {
 		exec(t, pool, `INSERT INTO voice (user_id, provider, provider_voice_id, name, consent_by, consent_at, consent_version)
 			VALUES ($1, 'xai', 'abcdefgh', 'Mine', $1, now(), 'v')`, user)
 		exec(t, pool, `INSERT INTO profile (user_id, currency) VALUES ($1, 'UAH')`, user)
+		exec(t, pool, `INSERT INTO asterfield_person (sub, user_id) VALUES (gen_random_uuid(), $1)`, user)
 		exec(t, pool, `INSERT INTO album_item (chat_id, media_group_id, message_id, user_id, kind, file_id, file_unique_id, sent_at)
 			VALUES (-100, 'g', $1, $1, 'photo', 'f', 'u', now())`, user)
 	}
@@ -301,7 +302,7 @@ func TestForgettingAnAccount(t *testing.T) {
 	if err := d.Forget(ctx, alice); err != nil {
 		t.Fatal(err)
 	}
-	for table, want := range map[string]int{"connection": 0, "oauth_state": 0, "profile": 0, "album_item": 0, "voice": 0} {
+	for table, want := range map[string]int{"connection": 0, "oauth_state": 0, "profile": 0, "album_item": 0, "voice": 0, "asterfield_person": 0} {
 		if n := count(`SELECT count(*) FROM ` + table + ` WHERE user_id = 1001`); n != want {
 			t.Errorf("%s: %d rows of alice left", table, n)
 		}

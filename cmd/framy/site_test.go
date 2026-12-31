@@ -54,9 +54,11 @@ func testSite(t *testing.T, passed int) *web.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sessions := auth.NewPGSessions(pool, "")
 	signIn, err := auth.New(auth.Config{
 		ClientID: "1", ClientSecret: "secret", SiteURL: "https://framy.test", BotToken: "1:token",
-		Sessions: auth.NewPGSessions(pool, ""), People: nopPeople{}, Log: log,
+		Asterfield: config.Asterfield{Issuer: "https://asterfield.test", ClientID: "framy", ClientSecret: "secret"},
+		Sessions:   sessions, Accounts: sessions, People: nopPeople{}, Log: log,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -147,6 +149,7 @@ func TestEveryRouteKeepsACLITokenOut(t *testing.T) {
 	for _, want := range []string{
 		"/healthz", "GET " + oauth.StartPath, "GET " + oauth.CallbackPath, "POST " + oauth.TicketPath,
 		"GET " + chat.SharePath + "{token}", openrouter.HookPattern,
+		"GET /auth/asterfield/callback", "POST /auth/asterfield/events",
 		"POST /auth/device", "POST /auth/device/token", "GET /api/sessions", "GET /api/me", "GET /assets/", "GET /link",
 	} {
 		if !slices.Contains(patterns, want) {

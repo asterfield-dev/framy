@@ -278,15 +278,19 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		flow.SetAlbums(b)
 	}
 
-	// Sign-in (#18): the site through Telegram Login, the Mini App through its
+	// Sign-in (#18): the site through Telegram Login, or through the
+	// Asterfield account when it is configured, the Mini App through its
 	// initData. Without the Login client the site's routes answer 503 and the
 	// rest runs.
+	sessions := auth.NewPGSessions(store.Pool(), cfg.Stack)
 	signIn, err := auth.New(auth.Config{
 		ClientID:     cfg.TelegramLogin.ClientID,
 		ClientSecret: cfg.TelegramLogin.ClientSecret,
 		SiteURL:      cfg.SiteURL,
 		BotToken:     cfg.TelegramBotToken,
-		Sessions:     auth.NewPGSessions(store.Pool(), cfg.Stack),
+		Asterfield:   cfg.Asterfield,
+		Sessions:     sessions,
+		Accounts:     sessions,
 		People:       store,
 		Log:          log.With("component", "auth"),
 	})

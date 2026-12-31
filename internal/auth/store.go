@@ -37,6 +37,9 @@ type Session struct {
 	ID     string
 	UserID int64
 	Kind   Kind
+	// Sub is the Asterfield account the session came of (asterfield.go),
+	// "" for none. List leaves it out.
+	Sub string
 	// Label and Client are what the device said of itself, or the system
 	// and the browser of a site session; either may be empty.
 	Label, Client string
@@ -123,13 +126,15 @@ type Sessions interface {
 	// not expired at now.
 	FindDevice(ctx context.Context, userHash [32]byte, now time.Time) (DeviceLogin, bool, error)
 	// AnswerDevice approves or denies the pending device sign-in with this
-	// user code hash for the person, and reports whether there was one: a
-	// sign-in is answered once.
-	AnswerDevice(ctx context.Context, userHash [32]byte, userID int64, approve bool, now time.Time) (bool, error)
+	// user code hash for the person of the session by, and reports whether
+	// there was one: a sign-in is answered once. What a session of the
+	// Asterfield account approves belongs to that account as well, and a
+	// session of it that has just ended approves nothing.
+	AnswerDevice(ctx context.Context, userHash [32]byte, by Session, approve bool, now time.Time) (bool, error)
 	// PollDevice is one poll of the CLI, in one transaction. A pending
 	// sign-in answers DevicePending and is left as it is; a denied one is
 	// deleted and answers DeviceDenied; an approved one stores s as the
-	// approver's session, with the sign-in's label and client, is deleted
+	// approver's session, with the sign-in's label, client and account, is deleted
 	// and answers DeviceApproved. So a device code gives at most one token.
 	PollDevice(ctx context.Context, deviceHash [32]byte, now time.Time, s Session) (Poll, error)
 }
@@ -165,7 +170,10 @@ func NewPGSessions(pool *pgxpool.Pool, stack string) *PGSessions {
 
 // Create implements Sessions.
 func (p *PGSessions) Create(ctx context.Context, s Session) error {
-	return p.create(ctx, p.pool, s)
+	if s.Sub == "" {
+		return p.create(ctx, p.pool, s)
+	}
+	return pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error { return p.create(ctx, tx, s) })
 }
 
 type execer interface {
@@ -177,18 +185,23 @@ func (p *PGSessions) create(ctx context.Context, db execer, s Session) error {
 		`INSERT INTO session (token_hash, user_id, kind, label, client, created_at, expires_at, stack)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
 		s.Hash[:], s.UserID, string(s.Kind), s.Label, s.Client, s.Created, s.Expires, p.stack)
+	if err != nil || s.Sub == "" {
+		return err
+	}
+	_, err = db.Exec(ctx, `INSERT INTO asterfield_session (token_hash, sub) VALUES ($1, $2::uuid)`, s.Hash[:], s.Sub)
 	return err
 }
 
-// Lookup implements Sessions with one query on the primary key. A session
+// Lookup implements Sessions with one query on the primary keys. A session
 // of another stack is not found.
 func (p *PGSessions) Lookup(ctx context.Context, hash [32]byte, kind Kind, now time.Time) (Session, bool, error) {
 	s := Session{Hash: hash, Kind: kind}
 	var lastUsed *time.Time
 	err := p.pool.QueryRow(ctx,
-		`SELECT user_id, created_at, expires_at, last_used_at FROM session
+		`SELECT user_id, created_at, expires_at, last_used_at, COALESCE(sub::text, '')
+		 FROM session LEFT JOIN asterfield_session USING (token_hash)
 		 WHERE token_hash = $1 AND kind = $2 AND expires_at > $3 AND stack = $4`,
-		hash[:], string(kind), now, p.stack).Scan(&s.UserID, &s.Created, &s.Expires, &lastUsed)
+		hash[:], string(kind), now, p.stack).Scan(&s.UserID, &s.Created, &s.Expires, &lastUsed, &s.Sub)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return Session{}, false, nil
@@ -336,6 +349,10 @@ func (p *PGSessions) DeleteExpired(ctx context.Context, before time.Time) (int64
 		return 0, err
 	}
 	devices, err := p.pool.Exec(ctx, `DELETE FROM device_login WHERE expires_at < $1`, before)
+	if err != nil {
+		return tag.RowsAffected(), err
+	}
+	_, err = p.pool.Exec(ctx, `DELETE FROM asterfield_event WHERE seen_at < $1`, before.Add(-eventLife))
 	return tag.RowsAffected() + devices.RowsAffected(), err
 }
 
@@ -386,16 +403,46 @@ func (p *PGSessions) FindDevice(ctx context.Context, userHash [32]byte, now time
 }
 
 // AnswerDevice implements Sessions.
-func (p *PGSessions) AnswerDevice(ctx context.Context, userHash [32]byte, userID int64, approve bool, now time.Time) (bool, error) {
+func (p *PGSessions) AnswerDevice(ctx context.Context, userHash [32]byte, by Session, approve bool, now time.Time) (bool, error) {
 	state := DeviceDenied
 	if approve {
 		state = DeviceApproved
 	}
-	tag, err := p.pool.Exec(ctx,
-		`UPDATE device_login SET state = $3, user_id = $4, answered_at = $5
-		 WHERE user_hash = $1 AND stack = $2 AND state = 'pending' AND expires_at > $5`,
-		userHash[:], p.stack, string(state), userID, now)
-	return tag.RowsAffected() == 1, err
+	answer := func(db execer) (bool, error) {
+		tag, err := db.Exec(ctx,
+			`UPDATE device_login SET state = $3, user_id = $4, answered_at = $5
+			 WHERE user_hash = $1 AND stack = $2 AND state = 'pending' AND expires_at > $5`,
+			userHash[:], p.stack, string(state), by.UserID, now)
+		return tag.RowsAffected() == 1, err
+	}
+	if by.Sub == "" || !approve {
+		return answer(p.pool)
+	}
+	var answered bool
+	err := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
+		// The session's row is held until the approval has its account, so
+		// "sign out everywhere" in the account either finds the approval or
+		// makes this find no session (endAccount). The account is read here
+		// and not taken from by: a merge may have changed it.
+		var sub string
+		err := tx.QueryRow(ctx,
+			`SELECT l.sub::text FROM session s JOIN asterfield_session l USING (token_hash)
+			 WHERE token_hash = $1 FOR SHARE OF s`, by.Hash[:]).Scan(&sub)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if answered, err = answer(tx); err != nil || !answered {
+			return err
+		}
+		_, err = tx.Exec(ctx,
+			`INSERT INTO asterfield_device (device_hash, sub)
+			 SELECT device_hash, $2::uuid FROM device_login WHERE user_hash = $1`, userHash[:], sub)
+		return err
+	})
+	return answered && err == nil, err
 }
 
 // PollDevice implements Sessions. The row is locked for the transaction, so
@@ -421,6 +468,13 @@ func (p *PGSessions) PollDevice(ctx context.Context, deviceHash [32]byte, now ti
 			return nil
 		case DeviceApproved:
 			s.UserID, s.Kind, s.Label, s.Client = d.UserID, KindCLI, d.Label, d.Client
+			// A statement of its own, after the row's lock: the one above
+			// may have waited for the approval, and would not see the
+			// account written with it.
+			err := tx.QueryRow(ctx, `SELECT sub::text FROM asterfield_device WHERE device_hash = $1`, deviceHash[:]).Scan(&s.Sub)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
 			if err := p.create(ctx, tx, s); err != nil {
 				return err
 			}

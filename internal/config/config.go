@@ -123,6 +123,9 @@ type Config struct {
 	SiteURL string
 	// TelegramLogin is the client of sign-in on the site (internal/auth).
 	TelegramLogin TelegramLogin
+	// Asterfield is the client of the Asterfield account; off without
+	// ASTERFIELD_ISSUER.
+	Asterfield Asterfield
 	// Hooks is the address and the secrets of the providers' webhooks (hooks.go).
 	Hooks Hooks
 	// CLIDir holds the builds of the framy CLI the site serves under /cli/
@@ -267,6 +270,9 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("FRAMY_KEK_ALLOW_LOOSE must be a boolean: %w", err)
 	}
 	if cfg.SiteURL, cfg.TelegramLogin, err = loadSite(); err != nil {
+		return Config{}, err
+	}
+	if cfg.Asterfield, err = loadAsterfield(cfg.TelegramLogin); err != nil {
 		return Config{}, err
 	}
 	if cfg.Hooks, err = loadHooks(cfg.SiteURL); err != nil {

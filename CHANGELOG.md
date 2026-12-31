@@ -11,6 +11,23 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+### Added
+
+- **Sign-in through the Asterfield account**, for whoever runs framy beside
+  one: set `ASTERFIELD_ISSUER`, `ASTERFIELD_CLIENT_ID` and
+  `ASTERFIELD_CLIENT_SECRET` (or `ASTERFIELD_CLIENT_SECRET_FILE`), and Sign in
+  leads to the account in place of Telegram Login. A person stays their
+  Telegram number: the same works, keys and settings as before, and nobody is
+  signed out. "Sign out everywhere" in the account ends the sessions that came
+  of it, those of `framy login` too. Without `ASTERFIELD_ISSUER` nothing
+  changes, and taking it away brings Telegram Login back. The Telegram Login
+  client has to stay in both cases.
+
+### Migrations
+
+- Migration 059 (`059_asterfield.sql`) adds four tables for the account and
+  changes no old one.
+
 ## v0.1.0-alpha.41 - 2026-12-23
 
 ### Added

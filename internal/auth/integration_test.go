@@ -60,8 +60,9 @@ func testStore(t *testing.T) *db.Store {
 	}
 	reset := func() {
 		for _, stmt := range []string{
-			`TRUNCATE framy.session`,
-			`TRUNCATE framy.device_login`,
+			`TRUNCATE framy.session, framy.asterfield_session`,
+			`TRUNCATE framy.device_login, framy.asterfield_device`,
+			`TRUNCATE framy.asterfield_event`,
 			`DELETE FROM core.presence WHERE telegram_user_id BETWEEN 8000 AND 8999`,
 			`DELETE FROM core.person WHERE telegram_user_id BETWEEN 8000 AND 8999`,
 		} {

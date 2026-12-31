@@ -11,7 +11,8 @@ import (
 func setSite(t *testing.T) {
 	t.Helper()
 	setBase(t)
-	for _, k := range []string{"SITE_URL", "TELEGRAM_LOGIN_CLIENT_ID", "TELEGRAM_LOGIN_CLIENT_SECRET", "TELEGRAM_LOGIN_CLIENT_ID_FILE", "TELEGRAM_LOGIN_CLIENT_SECRET_FILE"} {
+	for _, k := range []string{"SITE_URL", "TELEGRAM_LOGIN_CLIENT_ID", "TELEGRAM_LOGIN_CLIENT_SECRET", "TELEGRAM_LOGIN_CLIENT_ID_FILE", "TELEGRAM_LOGIN_CLIENT_SECRET_FILE",
+		"ASTERFIELD_ISSUER", "ASTERFIELD_CLIENT_ID", "ASTERFIELD_CLIENT_SECRET", "ASTERFIELD_CLIENT_SECRET_FILE"} {
 		t.Setenv(k, "")
 	}
 }
@@ -65,6 +66,67 @@ func TestLoadTelegramLoginRefusals(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			setSite(t)
+			for k, v := range env {
+				t.Setenv(k, v)
+			}
+			_, err := Load()
+			if err == nil {
+				t.Fatal("Load accepted it")
+			}
+			if strings.Contains(err.Error(), "s3cret-value") {
+				t.Fatalf("the error holds the secret: %v", err)
+			}
+		})
+	}
+}
+
+func TestLoadAsterfield(t *testing.T) {
+	setSite(t)
+	t.Setenv("SITE_URL", "https://framy.ws04.cc")
+	t.Setenv("TELEGRAM_LOGIN_CLIENT_ID", "1234567890")
+	t.Setenv("TELEGRAM_LOGIN_CLIENT_SECRET", "telegram-secret")
+	secretFile := filepath.Join(t.TempDir(), "asterfield-secret")
+
+	// Everything but the address is set, and the file is not there yet: the
+	// account is off, and nothing of it is read.
+	t.Setenv("ASTERFIELD_CLIENT_ID", "framy")
+	t.Setenv("ASTERFIELD_CLIENT_SECRET_FILE", secretFile)
+	cfg, err := Load()
+	if err != nil || cfg.Asterfield != (Asterfield{}) || cfg.Asterfield.Enabled() {
+		t.Fatalf("without ASTERFIELD_ISSUER: %+v, %v", cfg.Asterfield, err)
+	}
+
+	if err := os.WriteFile(secretFile, []byte("account-secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ASTERFIELD_ISSUER", "https://account.example/")
+	cfg, err = Load()
+	want := Asterfield{Issuer: "https://account.example", ClientID: "framy", ClientSecret: "account-secret"}
+	if err != nil || cfg.Asterfield != want || !cfg.Asterfield.Enabled() || !cfg.TelegramLogin.Enabled() {
+		t.Fatalf("with it: %+v, %v", cfg.Asterfield, err)
+	}
+}
+
+func TestLoadAsterfieldRefusals(t *testing.T) {
+	for name, env := range map[string]map[string]string{
+		"no client id":        {"ASTERFIELD_CLIENT_ID": ""},
+		"no secret":           {"ASTERFIELD_CLIENT_SECRET": ""},
+		"over http":           {"ASTERFIELD_ISSUER": "http://account.example"},
+		"with a path":         {"ASTERFIELD_ISSUER": "https://account.example/oauth"},
+		"no Telegram client":  {"TELEGRAM_LOGIN_CLIENT_ID": "", "TELEGRAM_LOGIN_CLIENT_SECRET": ""},
+		"the secret two ways": {"ASTERFIELD_CLIENT_SECRET_FILE": "/nonexistent"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setSite(t)
+			for k, v := range map[string]string{
+				"SITE_URL": "https://framy.ws04.cc", "TELEGRAM_LOGIN_CLIENT_ID": "1", "TELEGRAM_LOGIN_CLIENT_SECRET": "t",
+				"ASTERFIELD_ISSUER": "https://account.example", "ASTERFIELD_CLIENT_ID": "framy", "ASTERFIELD_CLIENT_SECRET": "s3cret-value",
+			} {
+				t.Setenv(k, v)
+			}
+			if _, err := Load(); err != nil {
+				t.Fatalf("before the change: %v", err)
+			}
 			for k, v := range env {
 				t.Setenv(k, v)
 			}

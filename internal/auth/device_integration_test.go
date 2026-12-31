@@ -115,10 +115,10 @@ func TestPGADeviceCodeGivesOneToken(t *testing.T) {
 	if err := sessions.StartDevice(ctx, d); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := sessions.AnswerDevice(ctx, d.UserHash, pgAnn, true, now); err != nil || !ok {
+	if ok, err := sessions.AnswerDevice(ctx, d.UserHash, Session{UserID: pgAnn}, true, now); err != nil || !ok {
 		t.Fatalf("AnswerDevice = %v, %v", ok, err)
 	}
-	if ok, _ := sessions.AnswerDevice(ctx, d.UserHash, pgBob, true, now); ok {
+	if ok, _ := sessions.AnswerDevice(ctx, d.UserHash, Session{UserID: pgBob}, true, now); ok {
 		t.Error("an answered sign-in was answered again")
 	}
 	var wg sync.WaitGroup
@@ -175,7 +175,7 @@ func TestPGDeviceStore(t *testing.T) {
 	if _, ok, err := prod.FindDevice(ctx, d.UserHash, now); ok || err != nil {
 		t.Errorf("production found the test bot's: %v, %v", ok, err)
 	}
-	if ok, err := prod.AnswerDevice(ctx, d.UserHash, pgAnn, true, now); ok || err != nil {
+	if ok, err := prod.AnswerDevice(ctx, d.UserHash, Session{UserID: pgAnn}, true, now); ok || err != nil {
 		t.Errorf("production answered the test bot's: %v, %v", ok, err)
 	}
 	if p, err := prod.PollDevice(ctx, d.DeviceHash, now, Session{}); p.State != "" || err != nil {
@@ -200,7 +200,7 @@ func TestPGDeviceStore(t *testing.T) {
 	if _, ok, _ := test.FindDevice(ctx, d.UserHash, end); ok {
 		t.Error("found at its expiry")
 	}
-	if ok, _ := test.AnswerDevice(ctx, d.UserHash, pgAnn, true, end); ok {
+	if ok, _ := test.AnswerDevice(ctx, d.UserHash, Session{UserID: pgAnn}, true, end); ok {
 		t.Error("answered at its expiry")
 	}
 	if p, _ := test.PollDevice(ctx, d.DeviceHash, end, Session{}); p.State != "" {
@@ -271,7 +271,7 @@ func TestPGApprovalsGoWithThePerson(t *testing.T) {
 		d    DeviceLogin
 		user int64
 	}{{annApproved, pgAnn}, {bobApproved, pgBob}} {
-		if ok, err := sessions.AnswerDevice(ctx, c.d.UserHash, c.user, true, now); !ok || err != nil {
+		if ok, err := sessions.AnswerDevice(ctx, c.d.UserHash, Session{UserID: c.user}, true, now); !ok || err != nil {
 			t.Fatalf("approve: %v, %v", ok, err)
 		}
 	}

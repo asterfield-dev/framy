@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -63,12 +64,16 @@ const (
 	maxLoginCookie = 3600
 )
 
-// scopes of the sign-in: `profile` gives the `id` claim, which is the
+// telegramScopes of the sign-in: `profile` gives the `id` claim, which is the
 // account, and `telegram:bot_access` lets the bot write to the person's DM,
 // so a result made on the site can arrive in Telegram.
-var scopes = []string{oidc.ScopeOpenID, "profile", "telegram:bot_access"}
+var telegramScopes = []string{oidc.ScopeOpenID, "profile", "telegram:bot_access"}
 
 type loginState struct {
+	// Way is the upstream the sign-in was started at, "" for Telegram: a
+	// callback finishes only a sign-in of its own, so an answer of one
+	// provider is never taken for the other's.
+	Way      string `json:"p,omitempty"`
 	State    string `json:"s"`
 	Nonce    string `json:"n"`
 	Verifier string `json:"v"`
@@ -76,51 +81,125 @@ type loginState struct {
 	At       int64  `json:"t"`
 }
 
-// provider is what the first sign-in reads from the discovery document.
+// upstream is an OpenID Connect provider the site signs people in with:
+// Telegram Login, or the Asterfield account (asterfield.go).
+type upstream struct {
+	// name is what loginState calls it; result starts its results in the
+	// metrics and the log.
+	name, result                                string
+	issuer, clientID, clientSecret, redirectURL string
+	scopes                                      []string
+	http                                        *http.Client
+	now                                         func() time.Time
+	// recheck: a sign-in is not sent to a provider last heard of longer ago
+	// than this without asking it again (reach). Zero asks once for good.
+	recheck time.Duration
+
+	mu   sync.Mutex
+	prov *provider
+	// heard is when prov was read; failed and err are the last try that
+	// did not get an answer.
+	heard, failed time.Time
+	err           error
+}
+
+// provider is what a sign-in reads from the discovery document.
 type provider struct {
 	oauth    *oauth2.Config
 	verifier *oidc.IDTokenVerifier
 }
 
-// provider reads Telegram's discovery document once, on the first sign-in,
-// and keeps the result. A failure is not kept: the next attempt asks again.
+// provider reads the discovery document once, on the first sign-in, and
+// keeps the result. A failure is not kept: the next attempt asks again.
 // Starting without the network is not an error of this package's.
-func (a *Auth) provider(ctx context.Context) (*provider, error) {
-	a.provMu.Lock()
-	defer a.provMu.Unlock()
-	if a.prov != nil {
-		return a.prov, nil
+func (u *upstream) provider(ctx context.Context) (*provider, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.prov != nil {
+		return u.prov, nil
 	}
-	p, err := oidc.NewProvider(oidc.ClientContext(ctx, a.http), a.issuer)
+	return u.discover(ctx)
+}
+
+const (
+	// reachTimeout bounds the question whether a provider answers, which a
+	// person waits for after pressing Sign in.
+	reachTimeout = 5 * time.Second
+	// failedFor is how long one failure answers for the sign-ins that were
+	// waiting behind it, so they do not each wait reachTimeout in turn.
+	failedFor = 3 * time.Second
+)
+
+// reach is provider for a browser about to be sent there: with recheck set
+// it makes sure the provider answers now. A provider that is down would
+// show the person its tunnel's error page, in English and with no way back;
+// framy says it in their language instead.
+func (u *upstream) reach(ctx context.Context) (*provider, error) {
+	if u.recheck == 0 {
+		return u.provider(ctx)
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	now := u.now()
+	switch {
+	case u.prov != nil && now.Sub(u.heard) < u.recheck:
+		return u.prov, nil
+	case u.err != nil && now.Sub(u.failed) < failedFor:
+		return nil, u.err
+	}
+	ctx, cancel := context.WithTimeout(ctx, reachTimeout)
+	defer cancel()
+	p, err := u.discover(ctx)
+	if err != nil && context.Cause(ctx) != context.Canceled {
+		u.failed, u.err = u.now(), err
+	}
+	return p, err
+}
+
+// discover asks the provider and keeps its answer. u.mu is held.
+func (u *upstream) discover(ctx context.Context) (*provider, error) {
+	p, err := oidc.NewProvider(oidc.ClientContext(ctx, u.http), u.issuer)
 	if err != nil {
-		return nil, fmt.Errorf("discover %s: %w", a.issuer, err)
+		return nil, fmt.Errorf("discover %s: %w", u.issuer, err)
 	}
 	ep := p.Endpoint()
 	// Said outright: auto-detection would try the body first and, on a
 	// refusal, the header, which is a second request carrying the secret.
 	ep.AuthStyle = oauth2.AuthStyleInHeader
-	a.prov = &provider{
+	u.prov = &provider{
 		oauth: &oauth2.Config{
-			ClientID:     a.clientID,
-			ClientSecret: a.clientSecret,
+			ClientID:     u.clientID,
+			ClientSecret: u.clientSecret,
 			Endpoint:     ep,
-			RedirectURL:  a.redirectURL,
-			Scopes:       scopes,
+			RedirectURL:  u.redirectURL,
+			Scopes:       u.scopes,
 		},
-		// The discovery document also lists ES256K, which this verifier
-		// would not take anyway; the list is cut to what Telegram signs
-		// with. The context only carries the HTTP client for the key set.
-		verifier: p.VerifierContext(oidc.ClientContext(context.Background(), a.http), &oidc.Config{
-			ClientID:             a.clientID,
+		// Telegram's discovery document also lists ES256K, which this
+		// verifier would not take anyway; the list is cut to what both
+		// providers sign with. The context only carries the HTTP client for
+		// the key set.
+		verifier: p.VerifierContext(oidc.ClientContext(context.Background(), u.http), &oidc.Config{
+			ClientID:             u.clientID,
 			SupportedSigningAlgs: []string{oidc.RS256},
-			Now:                  a.now,
+			Now:                  u.now,
 		}),
 	}
-	return a.prov, nil
+	u.heard, u.err = u.now(), nil
+	return u.prov, nil
 }
 
-// Login starts Telegram Login: it makes a state, a nonce and a PKCE verifier,
-// keeps them in a short-lived cookie and redirects to Telegram. `return_to`
+// way is where Sign in leads: the Asterfield account when there is one,
+// else Telegram.
+func (a *Auth) way() *upstream {
+	if a.account != nil {
+		return a.account
+	}
+	return a.telegram
+}
+
+// Login starts the sign-in: it makes a state, a nonce and a PKCE verifier,
+// keeps them in a short-lived cookie and redirects to Telegram, or to the
+// Asterfield account when it is configured. `return_to`
 // is where the person lands afterwards; only a path on this site is believed.
 // When sign-in cannot start, it sends the browser to `/?sign_in=unavailable`.
 func (a *Auth) Login() http.Handler {
@@ -129,10 +208,11 @@ func (a *Auth) Login() http.Handler {
 			signInUnavailable(w)
 			return
 		}
-		p, err := a.provider(r.Context())
+		up := a.way()
+		p, err := up.reach(r.Context())
 		if err != nil {
 			a.log.Warn("sign-in provider unavailable", "error", err)
-			metrics.AuthResults.Inc("site_unavailable")
+			metrics.AuthResults.Inc(up.result + "_unavailable")
 			signInUnavailable(w)
 			return
 		}
@@ -144,6 +224,7 @@ func (a *Auth) Login() http.Handler {
 			return
 		}
 		st := loginState{
+			Way:      up.name,
 			State:    state,
 			Nonce:    nonce,
 			Verifier: oauth2.GenerateVerifier(),
@@ -152,15 +233,16 @@ func (a *Auth) Login() http.Handler {
 		}
 		pending, _ := a.readLogins(r)
 		a.setLogins(w, append(a.live(pending), st))
-		target := p.oauth.AuthCodeURL(st.State,
-			oauth2.S256ChallengeOption(st.Verifier),
-			oidc.Nonce(st.Nonce))
-		redirect(w, target)
+		opts := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(st.Verifier), oidc.Nonce(st.Nonce)}
+		if up == a.account && left(r) {
+			opts = append(opts, oauth2.SetAuthURLParam("prompt", "login"))
+		}
+		redirect(w, p.oauth.AuthCodeURL(st.State, opts...))
 	})
 }
 
 // failure is a refused sign-in: reason is what the person's browser is told,
-// result is the metric and the log line.
+// result is the metric and the log line, after the upstream's own prefix.
 type failure struct {
 	reason, result string
 	err            error
@@ -173,7 +255,23 @@ type failure struct {
 // and starts a session in place of the browser's earlier one. A failure
 // redirects to `/?sign_in=<reason>` with reason one of `cancelled`,
 // `expired`, `failed` and `unavailable`, and sets no session.
-func (a *Auth) Callback() http.Handler {
+//
+// It stays beside the account's callback (AsterfieldCallback): a sign-in
+// started at Telegram before the account was turned on ends here.
+func (a *Auth) Callback() http.Handler { return a.callback(a.telegram) }
+
+// signedIn is who a sign-in was for.
+type signedIn struct {
+	user int64
+	// sub is the person's number in the Asterfield account, "" for a
+	// sign-in with Telegram.
+	sub string
+	// other: the account's last sign-in here was for another Telegram
+	// number, so framy opens as another person than the last time.
+	other bool
+}
+
+func (a *Auth) callback(up *upstream) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !a.SiteEnabled() {
 			signInUnavailable(w)
@@ -183,51 +281,58 @@ func (a *Auth) Callback() http.Handler {
 		pending, found := a.readLogins(r)
 		// The sign-in this callback answers is used once, whatever happens;
 		// the browser's others stay for their own callbacks.
-		st, matched, rest := takeLogin(pending, q.Get("state"))
+		st, matched, rest := takeLogin(pending, up.name, q.Get("state"))
 		rest = a.live(rest)
 		a.setLogins(w, rest)
 		var (
-			userID int64
-			f      *failure
+			who signedIn
+			f   *failure
 		)
 		switch {
 		case found == loginForged:
-			f = &failure{reason: "expired", result: "site_cookie", err: errors.New("the login cookie is not signed by this server")}
+			f = &failure{reason: "expired", result: "cookie", err: errors.New("the login cookie is not signed by this server")}
 		case q.Get("error") != "" && (matched || len(rest) > 0):
 			// An answer with an error grants nothing, so it is told as it
 			// is, whichever of the browser's sign-ins it ends.
-			f = providerError(q.Get("error"))
+			f = up.answered(q.Get("error"))
 		case matched && !a.fresh(st):
-			f = &failure{reason: "expired", result: "site_no_state"}
+			f = &failure{reason: "expired", result: "no_state"}
 		case matched:
-			userID, f = a.finishLogin(r, st)
+			who, f = a.finishLogin(r, up, st)
 		case len(rest) == 0:
-			f = &failure{reason: "expired", result: "site_no_state"}
+			f = &failure{reason: "expired", result: "no_state"}
 		default:
-			f = &failure{reason: "failed", result: "site_state", err: errors.New("state does not match")}
+			f = &failure{reason: "failed", result: "state", err: errors.New("state does not match")}
 		}
 		if f != nil {
-			metrics.AuthResults.Inc(f.result)
+			metrics.AuthResults.Inc(up.result + "_" + f.result)
 			level := slog.LevelWarn
-			if f.result == "site_no_state" || f.result == "site_denied" {
+			if f.result == "no_state" || f.result == "denied" {
 				level = slog.LevelInfo
 			}
-			a.log.Log(r.Context(), level, "sign-in refused", "result", f.result, "error", f.err)
+			a.log.Log(r.Context(), level, "sign-in refused", "result", up.result+"_"+f.result, "error", f.err)
 			redirect(w, "/?sign_in="+f.reason)
 			return
 		}
 		expires := a.now().Add(SessionLife)
-		secret, _, err := a.newSession(r, userID, KindSite, expires)
+		secret, _, err := a.newSession(r, who, KindSite, expires)
 		if err != nil {
 			a.log.Error("start a session", "error", err)
-			metrics.AuthResults.Inc("site_error")
+			metrics.AuthResults.Inc(up.result + "_error")
 			redirect(w, "/?sign_in=failed")
 			return
 		}
 		a.endReplaced(r)
 		a.setSessionCookie(w, secret, expires)
-		metrics.AuthResults.Inc("site_ok")
-		redirect(w, safeReturnTo(st.ReturnTo))
+		metrics.AuthResults.Inc(up.result + "_ok")
+		to := safeReturnTo(st.ReturnTo)
+		if up == a.account {
+			clearCookie(w, leftCookie)
+			if who.other {
+				to = otherPerson(to)
+			}
+		}
+		redirect(w, to)
 	})
 }
 
@@ -251,62 +356,86 @@ func (a *Auth) endReplaced(r *http.Request) {
 	}
 }
 
-// providerError is an answer of Telegram's that carries an error.
-func providerError(e string) *failure {
-	if e == "access_denied" {
-		return &failure{reason: "cancelled", result: "site_denied"}
+// answered is an answer of the provider's that carries an error.
+func (u *upstream) answered(e string) *failure {
+	switch {
+	case e == "access_denied":
+		return &failure{reason: "cancelled", result: "denied"}
+	case u.name == asterfieldWay && (e == "temporarily_unavailable" || e == "server_error"):
+		return &failure{reason: "unavailable", result: "unavailable", err: fmt.Errorf("the provider answered error=%q", e)}
 	}
-	return &failure{reason: "failed", result: "site_provider", err: fmt.Errorf("the provider answered error=%q", e)}
+	return &failure{reason: "failed", result: "provider", err: fmt.Errorf("the provider answered error=%q", e)}
 }
 
 // finishLogin is the callback after its sign-in was found in the cookie by
 // the state: every other check the design lists, in the order that spends
 // the least before refusing.
-func (a *Auth) finishLogin(r *http.Request, st loginState) (int64, *failure) {
-	code := r.URL.Query().Get("code")
+func (a *Auth) finishLogin(r *http.Request, up *upstream, st loginState) (signedIn, *failure) {
+	q := r.URL.Query()
+	if up == a.account && q.Get("iss") != up.issuer {
+		// RFC 9207: the answer says who gives it, so a code of one provider
+		// is not taken to the other.
+		return signedIn{}, &failure{reason: "failed", result: "issuer", err: errors.New("the answer is not the account's")}
+	}
+	code := q.Get("code")
 	if code == "" {
-		return 0, &failure{reason: "failed", result: "site_state", err: errors.New("no code")}
+		return signedIn{}, &failure{reason: "failed", result: "state", err: errors.New("no code")}
 	}
-	p, err := a.provider(r.Context())
+	p, err := up.provider(r.Context())
 	if err != nil {
-		return 0, &failure{reason: "unavailable", result: "site_unavailable", err: err}
+		return signedIn{}, &failure{reason: "unavailable", result: "unavailable", err: err}
 	}
-	ctx := oidc.ClientContext(r.Context(), a.http)
+	ctx := oidc.ClientContext(r.Context(), up.http)
 	tok, err := p.oauth.Exchange(ctx, code, oauth2.VerifierOption(st.Verifier))
 	if err != nil {
 		// An oauth2.RetrieveError carries the provider's body; its error
 		// code is all that is kept.
 		var re *oauth2.RetrieveError
-		if errors.As(err, &re) {
+		refused := errors.As(err, &re)
+		if refused {
 			err = fmt.Errorf("the token endpoint refused the code: %s %s", re.Response.Status, re.ErrorCode)
 		}
-		return 0, &failure{reason: "failed", result: "site_exchange", err: err}
+		if up.name == asterfieldWay && (!refused || re.Response.StatusCode >= 500) {
+			// The account went down while the person was on their way back:
+			// the same press again is no help for a few minutes.
+			return signedIn{}, &failure{reason: "unavailable", result: "unavailable", err: err}
+		}
+		return signedIn{}, &failure{reason: "failed", result: "exchange", err: err}
 	}
 	rawID, _ := tok.Extra("id_token").(string)
 	if rawID == "" {
-		return 0, &failure{reason: "failed", result: "site_token", err: errors.New("no id_token in the token response")}
+		return signedIn{}, &failure{reason: "failed", result: "token", err: errors.New("no id_token in the token response")}
 	}
 	idToken, err := p.verifier.Verify(ctx, rawID)
 	if err != nil {
-		return 0, &failure{reason: "failed", result: "site_token", err: err}
+		return signedIn{}, &failure{reason: "failed", result: "token", err: err}
 	}
 	// Verify does not check the nonce; this does.
 	if st.Nonce == "" || !equal(idToken.Nonce, st.Nonce) {
-		return 0, &failure{reason: "failed", result: "site_nonce", err: errors.New("nonce does not match")}
+		return signedIn{}, &failure{reason: "failed", result: "nonce", err: errors.New("nonce does not match")}
 	}
+	if up == a.account {
+		return a.asterfieldPerson(r.Context(), idToken)
+	}
+	return a.telegramPerson(r.Context(), idToken)
+}
+
+// telegramPerson takes the person from Telegram's id_token, records them in
+// core and keeps their name and photo for the site.
+func (a *Auth) telegramPerson(ctx context.Context, idToken *oidc.IDToken) (signedIn, *failure) {
 	var c claims
 	if err := idToken.Claims(&c); err != nil {
-		return 0, &failure{reason: "failed", result: "site_claims", err: err}
+		return signedIn{}, &failure{reason: "failed", result: "claims", err: err}
 	}
 	user, err := c.user()
 	if err != nil {
-		return 0, &failure{reason: "failed", result: "site_claims", err: err}
+		return signedIn{}, &failure{reason: "failed", result: "claims", err: err}
 	}
-	if err := a.people.Touch(r.Context(), user, nil); err != nil {
-		return 0, &failure{reason: "failed", result: "site_error", err: fmt.Errorf("record the person in core: %w", err)}
+	if err := a.people.Touch(ctx, user, nil); err != nil {
+		return signedIn{}, &failure{reason: "failed", result: "error", err: fmt.Errorf("record the person in core: %w", err)}
 	}
-	a.setCard(r.Context(), user.ID, c.displayName(), c.Picture)
-	return user.ID, nil
+	a.setCard(ctx, user.ID, c.displayName(), c.Picture)
+	return signedIn{user: user.ID}, nil
 }
 
 // claims are the parts of Telegram's id_token this package reads. `sub` is
@@ -338,12 +467,8 @@ func (c claims) displayName() string {
 // Telegram's tokens; a string of digits is read as well, and anything else
 // (a fraction, zero, a negative, nothing) is no account.
 func (c claims) user() (tg.User, error) {
-	idText := strings.TrimSpace(string(c.ID))
-	if s, err := strconv.Unquote(idText); err == nil {
-		idText = s
-	}
-	id, err := strconv.ParseInt(idText, 10, 64)
-	if err != nil || id <= 0 {
+	id, ok := telegramID(c.ID)
+	if !ok {
 		return tg.User{}, errors.New("the id_token has no usable id claim")
 	}
 	u := tg.User{ID: id, Username: c.PreferredUsername, LanguageCode: language(c.Locale)}
@@ -358,6 +483,16 @@ func (c claims) user() (tg.User, error) {
 		u.FirstName = c.Name
 	}
 	return u, nil
+}
+
+// telegramID reads a Telegram user id of a token's claim.
+func telegramID(raw json.RawMessage) (int64, bool) {
+	text := strings.TrimSpace(string(raw))
+	if s, err := strconv.Unquote(text); err == nil {
+		text = s
+	}
+	id, err := strconv.ParseInt(text, 10, 64)
+	return id, err == nil && id > 0
 }
 
 // language reduces a locale such as "en-US" or "ru_RU" to the two or three
@@ -446,11 +581,11 @@ func (a *Auth) live(pending []loginState) []loginState {
 	return out
 }
 
-// takeLogin finds the sign-in of the state and returns it apart from the
-// others.
-func takeLogin(pending []loginState, state string) (st loginState, ok bool, rest []loginState) {
+// takeLogin finds the sign-in of the state that was started at way and
+// returns it apart from the others.
+func takeLogin(pending []loginState, way, state string) (st loginState, ok bool, rest []loginState) {
 	for _, p := range pending {
-		if !ok && state != "" && equal(p.State, state) {
+		if !ok && state != "" && p.Way == way && equal(p.State, state) {
 			st, ok = p, true
 			continue
 		}
@@ -483,7 +618,7 @@ func (a *Auth) setLogins(w http.ResponseWriter, pending []loginState) {
 		MaxAge:   max(1, int(newest.Add(loginLife).Sub(a.now()).Seconds())),
 		HttpOnly: true,
 		Secure:   true,
-		// The callback is a top-level GET from Telegram's site, which Lax
+		// The callback is a top-level GET from the provider's site, which Lax
 		// sends and Strict would not.
 		SameSite: http.SameSiteLaxMode,
 	})
@@ -534,7 +669,7 @@ func redirect(w http.ResponseWriter, location string) {
 // few minutes helps.
 const unavailablePath = "/?sign_in=unavailable"
 
-// signInUnavailable answers a navigation that cannot go on: Telegram's
+// signInUnavailable answers a navigation that cannot go on: the provider's
 // discovery document cannot be read, the Login client is not configured,
 // or the server has no randomness. A bare 503 page in English, with no way
 // back, is what the person saw before.

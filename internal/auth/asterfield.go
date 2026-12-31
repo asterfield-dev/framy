@@ -1,0 +1,337 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package auth
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+
+	"github.com/asterfield-dev/tg"
+
+	"github.com/asterfield-dev/framy/internal/metrics"
+)
+
+// The Asterfield account (docs/design.md, Accounts): one sign-in for every
+// service of the family, an OpenID Connect provider framy is a client of.
+// It takes the place of Telegram Login on the site while it is configured,
+// and changes nothing of who a person is: the account sends the Telegram
+// number of its main Telegram (`telegram_id`), and that number is the person
+// here, the same one the bot and the Mini App know. Whose works and keys a
+// session opens is decided by the number in the fresh token alone.
+//
+// Beside the number framy keeps `sub`, the account's own number for the
+// person in framy (asterfield_person), and which sessions came of it. It
+// serves two things: the account's events, which name only the sub, and
+// telling a person who made another Telegram their main one that framy now
+// opens as that one. The works stay with the Telegram they were made as, and
+// come back with it.
+const (
+	asterfieldWay = "asterfield"
+	// AsterfieldCallbackPath and AsterfieldEventsPath are registered with
+	// the account, letter by letter.
+	AsterfieldCallbackPath = "/auth/asterfield/callback"
+	AsterfieldEventsPath   = "/auth/asterfield/events"
+	// asterfieldRecheck is how long an answer of the account's server is
+	// taken as a sign that it is up.
+	asterfieldRecheck = 30 * time.Second
+	// leftCookie marks a browser that signed out of framy. The account may
+	// still be signed in there, and would let the next press of Sign in
+	// through without a page: on a shared computer the person who signed
+	// out would be back in with one press of somebody else's. So the next
+	// sign-in asks the account to sign in anew.
+	leftCookie = "__Host-framy_left"
+	// maxEvent bounds an event's body. A token is about a kilobyte.
+	maxEvent = 16 << 10
+)
+
+var asterfieldScopes = []string{oidc.ScopeOpenID, "telegram"}
+
+// Accounts is what framy keeps of the Asterfield account. *PGSessions is
+// one: what it does ends sessions.
+type Accounts interface {
+	// SignIn writes that the account sub signed in as the person, who
+	// exists in core already, and ends the sessions and device sign-ins of
+	// the sub that belong to anyone else. other reports that the sub's last
+	// sign-in was for another person.
+	SignIn(ctx context.Context, sub string, userID int64, now time.Time) (other bool, err error)
+	// Apply does what an event asks, once: an event with a jti seen before
+	// changes nothing and is not an error. It says how many sessions ended.
+	Apply(ctx context.Context, e AccountEvent, now time.Time) (ended int64, err error)
+}
+
+// EventKind is what happened to an account.
+type EventKind string
+
+const (
+	// EventLogout is "sign out everywhere" in the account, or framy
+	// disconnected there: the sessions that came of it end.
+	EventLogout EventKind = "logout"
+	// EventIdentities is a change of the account's Telegrams: the sessions
+	// for a number that is not its main one any more end, and the next
+	// sign-in is for the new one.
+	EventIdentities EventKind = "identities"
+	// EventMerged is two accounts made one: From's sessions are the
+	// account's now. The works of the two Telegram numbers stay apart.
+	EventMerged EventKind = "merged"
+	// EventDeleted is the account gone: its sessions end and its number is
+	// forgotten. The person's works stay theirs, with their Telegram.
+	EventDeleted EventKind = "deleted"
+)
+
+// eventKinds are the names of the events as the account sends them. They are
+// names, not addresses, and stay when the domain changes.
+var eventKinds = map[string]EventKind{
+	"http://schemas.openid.net/event/backchannel-logout": EventLogout,
+	"https://asterfield.dev/events/identities-changed":   EventIdentities,
+	"https://asterfield.dev/events/account-merged":       EventMerged,
+	"https://asterfield.dev/events/account-deleted":      EventDeleted,
+}
+
+// AccountEvent is an event of the account whose token was verified.
+type AccountEvent struct {
+	Kind EventKind
+	// ID is the token's jti.
+	ID, Sub string
+	// UserID is the main Telegram of EventIdentities; 0 for none.
+	UserID int64
+	// From is the other sub of EventMerged.
+	From string
+}
+
+// AsterfieldCallback is the account's redirect back, with the same checks as
+// Callback. The person is the token's `telegram_id`; an account without a
+// Telegram is sent back with `/?sign_in=telegram`.
+func (a *Auth) AsterfieldCallback() http.Handler { return a.callback(a.account) }
+
+// accountClaims are the parts of the account's id_token this package reads.
+type accountClaims struct {
+	TelegramID       json.RawMessage `json:"telegram_id"`
+	TelegramName     string          `json:"telegram_name"`
+	TelegramUsername string          `json:"telegram_username"`
+}
+
+// asterfieldPerson takes the person from the account's id_token. core hears
+// the number alone: the names and the language in the token came from there.
+func (a *Auth) asterfieldPerson(ctx context.Context, idToken *oidc.IDToken) (signedIn, *failure) {
+	var c accountClaims
+	if err := idToken.Claims(&c); err != nil {
+		return signedIn{}, &failure{reason: "failed", result: "claims", err: err}
+	}
+	sub, ok := parseSub(idToken.Subject)
+	if !ok {
+		return signedIn{}, &failure{reason: "failed", result: "claims", err: errors.New("the id_token's sub is not a UUID")}
+	}
+	if raw := string(c.TelegramID); raw == "" || raw == "null" {
+		// Whoever this sub was before: without the number there is nobody
+		// to open framy as.
+		return signedIn{}, &failure{reason: "telegram", result: "no_telegram"}
+	}
+	id, ok := telegramID(c.TelegramID)
+	if !ok {
+		return signedIn{}, &failure{reason: "failed", result: "claims", err: errors.New("the id_token's telegram_id is not a Telegram number")}
+	}
+	if err := a.people.Touch(ctx, tg.User{ID: id}, nil); err != nil {
+		return signedIn{}, &failure{reason: "failed", result: "error", err: fmt.Errorf("record the person in core: %w", err)}
+	}
+	other, err := a.accounts.SignIn(ctx, sub, id, a.now())
+	if err != nil {
+		return signedIn{}, &failure{reason: "failed", result: "error", err: fmt.Errorf("record the account: %w", err)}
+	}
+	if other {
+		a.ForgetAll()
+	}
+	name := strings.TrimSpace(c.TelegramName)
+	if name == "" {
+		name = c.TelegramUsername
+	}
+	if name != "" {
+		if err := a.people.SetName(ctx, id, name); err != nil {
+			a.log.Warn("keep the name of a sign-in", "error", err)
+		}
+	}
+	return signedIn{user: id, sub: sub, other: other}, nil
+}
+
+// subForm is a UUID as the account writes it.
+var subForm = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+
+// parseSub reads the account's number for a person, in the one form it is
+// kept in.
+func parseSub(s string) (string, bool) {
+	s = strings.ToLower(s)
+	return s, subForm.MatchString(s)
+}
+
+// otherPerson is where a sign-in as another Telegram than the last time
+// lands: the page the person came from, which says so. A path that is no
+// page, such as the start of connecting OpenRouter, is not gone on with: the
+// key would go to a person the browser has not been told about.
+func otherPerson(to string) string {
+	u, err := url.Parse(to)
+	if err != nil || (u.Path != "/" && u.Path != linkPath) {
+		return "/?sign_in=other"
+	}
+	q := u.Query()
+	q.Set("sign_in", "other")
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
+// signedOut clears the session's cookie and, with the account, remembers
+// that this browser signed out (leftCookie).
+func (a *Auth) signedOut(w http.ResponseWriter) {
+	clearCookie(w, SessionCookie)
+	if a.account == nil {
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     leftCookie,
+		Value:    "1",
+		Path:     "/",
+		MaxAge:   int(SessionLife.Seconds()),
+		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// left reports whether this browser signed out of framy and has not signed
+// in since.
+func left(r *http.Request) bool {
+	_, err := r.Cookie(leftCookie)
+	return err == nil
+}
+
+// AsterfieldEvents is POST /auth/asterfield/events: the account's server
+// says what happened to an account, as OpenID Connect Back-Channel Logout
+// does, in a signed token. The answer is 204 once it is done, also for one
+// done before; 400 to a token that is not the account's, not for framy or
+// not an event; 503 when framy cannot tell or cannot write, and the account
+// sends it again.
+func (a *Auth) AsterfieldEvents() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		p, err := a.account.provider(r.Context())
+		if err != nil {
+			a.log.Warn("the account cannot be reached to check an event", "error", err)
+			metrics.AccountEvents.Inc("unavailable")
+			writeError(w, http.StatusServiceUnavailable, "unavailable")
+			return
+		}
+		e, err := a.readEvent(r, p)
+		if err != nil {
+			a.log.Warn("an event of the account refused", "error", err)
+			metrics.AccountEvents.Inc("refused")
+			writeError(w, http.StatusBadRequest, "invalid_request")
+			return
+		}
+		ended, err := a.accounts.Apply(r.Context(), e, a.now())
+		if err != nil {
+			a.log.Error("apply an event of the account", "event", e.Kind, "error", err)
+			metrics.AccountEvents.Inc("error")
+			writeError(w, http.StatusServiceUnavailable, "unavailable")
+			return
+		}
+		// Also when none ended: a merge gives sessions another account.
+		a.ForgetAll()
+		metrics.AccountEvents.Inc(string(e.Kind))
+		a.log.Info("an event of the account", "event", e.Kind, "ended", ended)
+		w.WriteHeader(http.StatusNoContent)
+	})
+}
+
+// readEvent verifies the `logout_token` of the request: the signature, the
+// issuer, the audience and the end by the id_token's verifier, and the rest
+// here. An id_token is no event and an event no id_token: the one has a
+// nonce and no `events`, the other the reverse and its own `typ`.
+func (a *Auth) readEvent(r *http.Request, p *provider) (AccountEvent, error) {
+	raw := r.PostFormValue("logout_token")
+	if raw == "" {
+		return AccountEvent{}, errors.New("no logout_token")
+	}
+	ctx := oidc.ClientContext(r.Context(), a.account.http)
+	tok, err := p.verifier.Verify(ctx, raw)
+	if err != nil {
+		return AccountEvent{}, err
+	}
+	if typ := tokenType(raw); typ != "logout+jwt" {
+		return AccountEvent{}, fmt.Errorf("the token's typ is %.40q", typ)
+	}
+	var c struct {
+		IssuedAt *json.Number               `json:"iat"`
+		ID       string                     `json:"jti"`
+		Nonce    json.RawMessage            `json:"nonce"`
+		Events   map[string]json.RawMessage `json:"events"`
+	}
+	if err := tok.Claims(&c); err != nil {
+		return AccountEvent{}, fmt.Errorf("read the claims: %w", err)
+	}
+	e := AccountEvent{ID: c.ID}
+	var ok bool
+	e.Sub, ok = parseSub(tok.Subject)
+	switch {
+	case !ok:
+		return AccountEvent{}, errors.New("the sub is not a UUID")
+	case c.IssuedAt == nil || tok.IssuedAt.After(a.now().Add(time.Minute)):
+		return AccountEvent{}, errors.New("no iat, or one in the future")
+	case c.ID == "" || len(c.ID) > 128:
+		return AccountEvent{}, errors.New("no jti, or one too long")
+	case c.Nonce != nil:
+		return AccountEvent{}, errors.New("an event has no nonce")
+	case len(c.Events) != 1:
+		return AccountEvent{}, fmt.Errorf("%d events in one token", len(c.Events))
+	}
+	for name, body := range c.Events {
+		if e.Kind, ok = eventKinds[name]; !ok {
+			return AccountEvent{}, fmt.Errorf("an event framy does not know: %.100q", name)
+		}
+		var b struct {
+			TelegramID json.RawMessage `json:"telegram_id"`
+			From       string          `json:"from"`
+		}
+		if err := json.Unmarshal(body, &b); err != nil {
+			return AccountEvent{}, fmt.Errorf("read the event %s: %w", e.Kind, err)
+		}
+		switch e.Kind {
+		case EventIdentities:
+			if s := string(b.TelegramID); s == "" || s == "null" {
+				break
+			}
+			if e.UserID, ok = telegramID(b.TelegramID); !ok {
+				return AccountEvent{}, errors.New("telegram_id is not a Telegram number")
+			}
+		case EventMerged:
+			if e.From, ok = parseSub(b.From); !ok || e.From == e.Sub {
+				return AccountEvent{}, errors.New("from is not another account")
+			}
+		}
+	}
+	return e, nil
+}
+
+// tokenType is the `typ` of a JWT's header, in lower case and without the
+// "application/" a media type may be written with (RFC 7515, 4.1.9).
+func tokenType(raw string) string {
+	head, _, _ := strings.Cut(raw, ".")
+	b, err := base64.RawURLEncoding.DecodeString(head)
+	if err != nil {
+		return ""
+	}
+	var h struct {
+		Type string `json:"typ"`
+	}
+	if json.Unmarshal(b, &h) != nil {
+		return ""
+	}
+	return strings.TrimPrefix(strings.ToLower(h.Type), "application/")
+}

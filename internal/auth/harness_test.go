@@ -19,6 +19,7 @@ import (
 
 	"github.com/asterfield-dev/tg"
 
+	"github.com/asterfield-dev/framy/internal/config"
 	"github.com/asterfield-dev/framy/internal/web"
 )
 
@@ -49,18 +50,89 @@ type memSessions struct {
 	mu      sync.Mutex
 	rows    map[[32]byte]Session
 	devices map[[32]byte]DeviceLogin
-	lookups int
-	extends int
-	used    int
-	ids     int
-	err     error
+	// deviceSubs is the account of an approved device sign-in, accounts who
+	// each account last signed in as, events the events taken.
+	deviceSubs map[[32]byte]string
+	accounts   map[string]int64
+	events     map[string]bool
+	lookups    int
+	extends    int
+	used       int
+	ids        int
+	err        error
 	// inLookup, when set, is called after a lookup read its row and before it
 	// answers.
 	inLookup func()
 }
 
 func newMemSessions() *memSessions {
-	return &memSessions{rows: map[[32]byte]Session{}, devices: map[[32]byte]DeviceLogin{}}
+	return &memSessions{
+		rows: map[[32]byte]Session{}, devices: map[[32]byte]DeviceLogin{},
+		deviceSubs: map[[32]byte]string{}, accounts: map[string]int64{}, events: map[string]bool{},
+	}
+}
+
+func (m *memSessions) SignIn(_ context.Context, sub string, userID int64, _ time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return false, m.err
+	}
+	was, known := m.accounts[sub]
+	m.accounts[sub] = userID
+	m.endAccount(sub, userID)
+	return known && was != userID, nil
+}
+
+func (m *memSessions) Apply(_ context.Context, e AccountEvent, _ time.Time) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return 0, m.err
+	}
+	if m.events[e.ID] {
+		return 0, nil
+	}
+	m.events[e.ID] = true
+	switch e.Kind {
+	case EventIdentities:
+		return m.endAccount(e.Sub, e.UserID), nil
+	case EventDeleted:
+		delete(m.accounts, e.Sub)
+	case EventMerged:
+		for h, s := range m.rows {
+			if s.Sub == e.From {
+				s.Sub = e.Sub
+				m.rows[h] = s
+			}
+		}
+		for h, sub := range m.deviceSubs {
+			if sub == e.From {
+				m.deviceSubs[h] = e.Sub
+			}
+		}
+		if user, ok := m.accounts[e.From]; ok {
+			m.accounts[e.Sub] = user
+			delete(m.accounts, e.From)
+		}
+		return 0, nil
+	}
+	return m.endAccount(e.Sub, 0), nil
+}
+
+func (m *memSessions) endAccount(sub string, keep int64) (n int64) {
+	for h, s := range m.rows {
+		if s.Sub == sub && s.UserID != keep {
+			delete(m.rows, h)
+			n++
+		}
+	}
+	for h, d := range m.devices {
+		if m.deviceSubs[h] == sub && d.UserID != keep {
+			delete(m.devices, h)
+		}
+	}
+	return n
 }
 
 func (m *memSessions) Create(_ context.Context, s Session) error {
@@ -165,7 +237,7 @@ func (m *memSessions) FindDevice(_ context.Context, userHash [32]byte, now time.
 	return DeviceLogin{}, false, nil
 }
 
-func (m *memSessions) AnswerDevice(_ context.Context, userHash [32]byte, userID int64, approve bool, now time.Time) (bool, error) {
+func (m *memSessions) AnswerDevice(_ context.Context, userHash [32]byte, by Session, approve bool, now time.Time) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.err != nil {
@@ -173,9 +245,16 @@ func (m *memSessions) AnswerDevice(_ context.Context, userHash [32]byte, userID 
 	}
 	for k, d := range m.devices {
 		if d.UserHash == userHash && d.State == DevicePending && d.Expires.After(now) {
-			d.State, d.UserID = DeviceDenied, userID
+			d.State, d.UserID = DeviceDenied, by.UserID
 			if approve {
 				d.State = DeviceApproved
+				if by.Sub != "" {
+					s, ok := m.rows[by.Hash]
+					if !ok {
+						return false, nil
+					}
+					m.deviceSubs[k] = s.Sub
+				}
 			}
 			m.devices[k] = d
 			return true, nil
@@ -199,7 +278,7 @@ func (m *memSessions) PollDevice(_ context.Context, deviceHash [32]byte, now tim
 	case DevicePending:
 		return out, nil
 	case DeviceApproved:
-		s.UserID, s.Kind, s.Label, s.Client = d.UserID, KindCLI, d.Label, d.Client
+		s.UserID, s.Kind, s.Label, s.Client, s.Sub = d.UserID, KindCLI, d.Label, d.Client, m.deviceSubs[deviceHash]
 		m.store(s)
 	}
 	delete(m.devices, deviceHash)
@@ -331,6 +410,13 @@ func (p *memPeople) SetCard(_ context.Context, userID int64, name, photoURL stri
 	return nil
 }
 
+func (p *memPeople) SetName(_ context.Context, userID int64, name string) error {
+	p.mu.Lock()
+	photo := p.cards[userID][1]
+	p.mu.Unlock()
+	return p.SetCard(context.Background(), userID, name, photo)
+}
+
 func (p *memPeople) card(userID int64) [2]string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -359,9 +445,11 @@ func (p *memPeople) users() []tg.User {
 // harness is the whole thing on one page: the public server with the sign-in
 // routes mounted as main.go mounts them, a fake Telegram, and a browser.
 type harness struct {
-	t        *testing.T
-	clock    *testClock
-	idp      *fakeIDP
+	t     *testing.T
+	clock *testClock
+	idp   *fakeIDP
+	// account is the made-up Asterfield account, nil without withAccount.
+	account  *fakeIDP
 	auth     *Auth
 	srv      *web.Server
 	sessions Sessions
@@ -373,7 +461,9 @@ type harnessOpts struct {
 	sessions Sessions
 	people   People
 	noClient bool
-	limits   web.Limits
+	// withAccount configures the Asterfield account.
+	withAccount bool
+	limits      web.Limits
 	// withLimits keeps the real rate limits; otherwise the auth class is
 	// unlimited, since a test makes many sign-ins from one address.
 	withLimits bool
@@ -407,6 +497,11 @@ func newHarness(t *testing.T, opts ...func(*harnessOpts)) *harness {
 	}
 	if !o.noClient {
 		cfg.ClientID, cfg.ClientSecret, cfg.SiteURL = testClientID, testClientSecret, testSiteURL
+	}
+	if o.withAccount {
+		h.account = newFakeAccount(t, clock)
+		cfg.Asterfield = config.Asterfield{Issuer: h.account.URL, ClientID: accountClientID, ClientSecret: accountClientSecret}
+		cfg.Accounts = o.sessions.(Accounts)
 	}
 	a, err := New(cfg)
 	if err != nil {
@@ -452,6 +547,7 @@ func newHarness(t *testing.T, opts ...func(*harnessOpts)) *harness {
 func withSessions(s Sessions) func(*harnessOpts) { return func(o *harnessOpts) { o.sessions = s } }
 func withPeople(p People) func(*harnessOpts)     { return func(o *harnessOpts) { o.people = p } }
 func withoutClient() func(*harnessOpts)          { return func(o *harnessOpts) { o.noClient = true } }
+func withAccount() func(*harnessOpts)            { return func(o *harnessOpts) { o.withAccount = true } }
 func withRealLimits() func(*harnessOpts)         { return func(o *harnessOpts) { o.withLimits = true } }
 func withTrustedProxy() func(*harnessOpts) {
 	return func(o *harnessOpts) { o.proxies = []netip.Prefix{netip.MustParsePrefix("192.0.2.1/32")} }
@@ -519,7 +615,7 @@ func (b *browser) do(method, target string, body string, headers ...string) resp
 	if strings.HasPrefix(target, "/") {
 		target = testSiteURL + target
 	}
-	if strings.HasPrefix(target, b.h.idp.URL) {
+	if strings.HasPrefix(target, b.h.idp.URL) || (b.h.account != nil && strings.HasPrefix(target, b.h.account.URL)) {
 		req, err := http.NewRequest(method, target, strings.NewReader(body))
 		if err != nil {
 			b.h.t.Fatal(err)
@@ -568,7 +664,15 @@ func (b *browser) do(method, target string, body string, headers ...string) resp
 
 func (b *browser) get(target string) resp { return b.do(http.MethodGet, target, "") }
 
-// startLogin opens /auth/login and returns the Telegram URL it sent the
+// provider is where Sign in leads: the account when it is configured.
+func (h *harness) provider() *fakeIDP {
+	if h.account != nil {
+		return h.account
+	}
+	return h.idp
+}
+
+// startLogin opens /auth/login and returns the provider's URL it sent the
 // browser to.
 func (b *browser) startLogin(returnTo string) string {
 	b.h.t.Helper()
@@ -577,7 +681,7 @@ func (b *browser) startLogin(returnTo string) string {
 		target += "?return_to=" + url.QueryEscape(returnTo)
 	}
 	r := b.get(target)
-	if r.code != http.StatusSeeOther || !strings.HasPrefix(r.location(), b.h.idp.URL+"/auth?") {
+	if r.code != http.StatusSeeOther || !strings.HasPrefix(r.location(), b.h.provider().URL+"/auth?") {
 		b.h.t.Fatalf("login: status %d, Location %q, body %q", r.code, r.location(), r.body)
 	}
 	return r.location()

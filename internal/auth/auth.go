@@ -10,6 +10,10 @@
 //     only its SHA-256. Telegram issues no refresh token, so framy keeps the
 //     session going itself: it lasts SessionLife from the last time the site
 //     loaded the person (Renew), and then the person signs in again.
+//   - With the Asterfield account configured (asterfield.go), GET /auth/login
+//     leads there instead, GET /auth/asterfield/callback ends the sign-in and
+//     POST /auth/asterfield/events hears of its end. The session is the same
+//     cookie; framy also keeps which account it came of.
 //   - The Mini App posts its initData to POST /auth/miniapp, which checks the
 //     HMAC and answers a bearer token that ends with the initData, at most
 //     MiniAppTokenLife from now. One launch gets one token: it is kept while
@@ -110,6 +114,9 @@ type People interface {
 	Touch(ctx context.Context, user tg.User, chat *tg.Chat) error
 	// SetCard writes over the name and photo of the person's last sign-in.
 	SetCard(ctx context.Context, userID int64, name, photoURL string) error
+	// SetName writes over the name alone, for a sign-in that brings no
+	// photo: the one framy has stays.
+	SetName(ctx context.Context, userID int64, name string) error
 }
 
 // Config is what Auth needs. The Telegram Login client is optional; the
@@ -125,11 +132,16 @@ type Config struct {
 	// Issuer is the OpenID Connect issuer; DefaultIssuer when empty. Tests
 	// point it at a local provider.
 	Issuer string
+	// Asterfield is framy's client at the Asterfield account; without an
+	// issuer the site signs in with Telegram, as if there were no account.
+	Asterfield config.Asterfield
 	// BotToken derives the key that signs a Mini App's initData.
 	BotToken string
 
 	Sessions Sessions
 	People   People
+	// Accounts is required with Asterfield.
+	Accounts Accounts
 
 	// HTTP makes the calls to the provider (discovery, keys, the token
 	// endpoint). A client with a 10 s timeout when nil. It is copied and
@@ -143,25 +155,24 @@ type Config struct {
 // Auth is the sign-in of the site and the Mini App. Its methods are safe for
 // concurrent use.
 type Auth struct {
-	clientID, clientSecret string
+	clientID string
 	// origin is the site's, where the person answers a device code.
-	origin      string
-	redirectURL string
-	issuer      string
-	http        *http.Client
-	sessions    Sessions
-	people      People
-	initData    *Verifier
-	log         *slog.Logger
-	now         func() time.Time
+	origin   string
+	sessions Sessions
+	people   People
+	accounts Accounts
+	initData *Verifier
+	log      *slog.Logger
+	now      func() time.Time
 	// loginKey signs the login cookie, and deviceKey keys the codes of a
 	// device sign-in (codeHash). Both are derived from the client secret,
 	// so they outlive a restart and stay the stack's own.
 	loginKey  []byte
 	deviceKey []byte
 
-	provMu sync.Mutex
-	prov   *provider
+	// telegram and account are the ways in, nil when not configured; way
+	// says which one Sign in takes.
+	telegram, account *upstream
 
 	// cache holds sessions found lately, by token hash. gen counts the
 	// revocations: a lookup that began before one is not cached.
@@ -190,6 +201,8 @@ type mintedToken struct {
 type cached struct {
 	user int64
 	kind Kind
+	// sub is the Asterfield account the session came of, "" for none.
+	sub string
 	// until is when the entry stops being believed; expires is when the
 	// session itself ends.
 	until, expires time.Time
@@ -207,18 +220,14 @@ func New(cfg Config) (*Auth, error) {
 		return nil, errors.New("auth: the Telegram Login client id and secret go together")
 	}
 	a := &Auth{
-		clientID:     cfg.ClientID,
-		clientSecret: cfg.ClientSecret,
-		issuer:       cfg.Issuer,
-		sessions:     cfg.Sessions,
-		people:       cfg.People,
-		log:          cfg.Log,
-		now:          cfg.Now,
-		cache:        map[[32]byte]cached{},
-		minted:       map[[32]byte]mintedToken{},
-	}
-	if a.issuer == "" {
-		a.issuer = DefaultIssuer
+		clientID: cfg.ClientID,
+		sessions: cfg.Sessions,
+		people:   cfg.People,
+		accounts: cfg.Accounts,
+		log:      cfg.Log,
+		now:      cfg.Now,
+		cache:    map[[32]byte]cached{},
+		minted:   map[[32]byte]mintedToken{},
 	}
 	if a.log == nil {
 		a.log = slog.New(slog.DiscardHandler)
@@ -232,7 +241,6 @@ func New(cfg Config) (*Auth, error) {
 		hc = &c
 	}
 	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	a.http = hc
 	a.initData = NewVerifier(cfg.BotToken, a.now)
 	if a.clientID != "" {
 		origin, err := config.ParseSiteURL(cfg.SiteURL)
@@ -240,12 +248,32 @@ func New(cfg Config) (*Auth, error) {
 			return nil, fmt.Errorf("auth: SiteURL %w", err)
 		}
 		a.origin = origin
-		a.redirectURL = origin + "/auth/callback"
+		issuer := cfg.Issuer
+		if issuer == "" {
+			issuer = DefaultIssuer
+		}
+		a.telegram = &upstream{
+			result: "site", issuer: issuer, clientID: cfg.ClientID, clientSecret: cfg.ClientSecret,
+			redirectURL: origin + "/auth/callback", scopes: telegramScopes, http: hc, now: a.now,
+		}
 		if a.loginKey, err = hkdf.Key(sha256.New, []byte(cfg.ClientSecret), nil, loginKeyInfo, sha256.Size); err != nil {
 			return nil, fmt.Errorf("auth: the key of the login cookie: %w", err)
 		}
 		if a.deviceKey, err = hkdf.Key(sha256.New, []byte(cfg.ClientSecret), nil, deviceKeyInfo, sha256.Size); err != nil {
 			return nil, fmt.Errorf("auth: the key of device codes: %w", err)
+		}
+	}
+	if c := cfg.Asterfield; c.Enabled() {
+		switch {
+		case a.telegram == nil:
+			// Its secret gives the keys above.
+			return nil, errors.New("auth: the Asterfield account needs the Telegram Login client to stay")
+		case c.ClientID == "" || c.ClientSecret == "" || cfg.Accounts == nil:
+			return nil, errors.New("auth: the Asterfield account needs a client id, a client secret and a place to keep its people")
+		}
+		a.account = &upstream{
+			name: asterfieldWay, result: "asterfield", issuer: c.Issuer, clientID: c.ClientID, clientSecret: c.ClientSecret,
+			redirectURL: a.origin + AsterfieldCallbackPath, scopes: asterfieldScopes, http: hc, now: a.now, recheck: asterfieldRecheck,
 		}
 	}
 	return a, nil
@@ -257,7 +285,7 @@ func (a *Auth) SiteEnabled() bool { return a.clientID != "" }
 
 // Mount registers the sign-in routes on the public server:
 //
-//	GET  /auth/login        starts Telegram Login (?return_to=/path, optional)
+//	GET  /auth/login        starts the sign-in (?return_to=/path, optional)
 //	GET  /auth/callback     Telegram's redirect back
 //	POST /auth/logout       ends the session or token of the request
 //	POST /auth/logout/all   ends every session and token of the person
@@ -267,10 +295,16 @@ func (a *Auth) SiteEnabled() bool { return a.clientID != "" }
 // settings (sessions.go). The two a browser navigates to send it back to the
 // site with ?sign_in=unavailable when they are over their rate limit, as
 // when Telegram cannot be reached, so the person reads why on the page they
-// came from.
+// came from. The routes of the Asterfield account are there only with it.
 func (a *Auth) Mount(site *web.Server) {
 	site.Handle("GET /auth/login", a.Login(), web.OnLimit(unavailablePath))
 	site.Handle("GET /auth/callback", a.Callback(), web.OnLimit(unavailablePath))
+	if a.account != nil {
+		site.Handle("GET "+AsterfieldCallbackPath, a.AsterfieldCallback(), web.OnLimit(unavailablePath))
+		// The account's server calls it, and every event comes from its one
+		// address: the class of the providers' webhooks, not of sign-in.
+		site.Handle("POST "+AsterfieldEventsPath, a.AsterfieldEvents(), web.Limit(web.ClassHook), web.Body(maxEvent))
+	}
 	site.Handle("POST /auth/logout", a.Logout())
 	site.Handle("POST /auth/logout/all", a.Require(a.LogoutAll()))
 	// initData is a kilobyte or two.
@@ -343,6 +377,7 @@ type caller struct {
 	user int64
 	kind Kind
 	hash [32]byte
+	sub  string
 }
 
 // Require answers 401 `{"error":"sign_in"}` to a request from nobody, and 503
@@ -390,11 +425,11 @@ func (a *Auth) callerOf(r *http.Request) (caller, bool, error) {
 	if !ok || (kind == KindCLI && !agentRoute(r)) {
 		return caller{}, false, nil
 	}
-	user, ok, err := a.lookup(r.Context(), kind, hash)
+	e, ok, err := a.find(r.Context(), kind, hash)
 	if err != nil || !ok {
 		return caller{}, false, err
 	}
-	return caller{user: user, kind: kind, hash: hash}, true, nil
+	return caller{user: e.user, kind: kind, hash: hash, sub: e.sub}, true, nil
 }
 
 // credential reads what the request signs in with. A bearer token is looked
@@ -434,12 +469,8 @@ func bearer(r *http.Request) (token string, present bool) {
 	return strings.TrimSpace(rest), true
 }
 
-func (a *Auth) lookup(ctx context.Context, kind Kind, hash [32]byte) (int64, bool, error) {
-	e, ok, err := a.find(ctx, kind, hash)
-	return e.user, ok, err
-}
-
-// find is lookup with the session's end.
+// find is the live session of the hash and kind, from the cache or from the
+// database.
 func (a *Auth) find(ctx context.Context, kind Kind, hash [32]byte) (cached, bool, error) {
 	now := a.now()
 	a.cacheMu.Lock()
@@ -458,7 +489,7 @@ func (a *Auth) find(ctx context.Context, kind Kind, hash [32]byte) (cached, bool
 		return cached{}, false, err
 	}
 	s = a.markUsed(ctx, hash, s, now)
-	e := cached{user: s.UserID, kind: kind, until: minTime(s.Expires, now.Add(cacheTTL)), expires: s.Expires}
+	e := cached{user: s.UserID, kind: kind, sub: s.Sub, until: minTime(s.Expires, now.Add(cacheTTL)), expires: s.Expires}
 	a.cacheMu.Lock()
 	if a.gen == gen {
 		if len(a.cache) >= maxCached {
@@ -645,12 +676,12 @@ func (a *Auth) unmint(match func(mintedToken) bool) {
 // only in the cookie; a Mini App's is also kept for its launch while it
 // lasts (mint). Its label and client are the system and the browser the
 // request's User-Agent names, for the list in the settings.
-func (a *Auth) newSession(r *http.Request, userID int64, kind Kind, expires time.Time) (secret string, hash [32]byte, err error) {
+func (a *Auth) newSession(r *http.Request, who signedIn, kind Kind, expires time.Time) (secret string, hash [32]byte, err error) {
 	secret, hash, err = newToken()
 	if err != nil {
 		return "", hash, err
 	}
-	s := Session{Hash: hash, UserID: userID, Kind: kind, Created: a.now(), Expires: expires}
+	s := Session{Hash: hash, UserID: who.user, Sub: who.sub, Kind: kind, Created: a.now(), Expires: expires}
 	s.Client, s.Label = describeAgent(r.UserAgent())
 	if err := a.sessions.Create(r.Context(), s); err != nil {
 		return "", hash, err
@@ -745,7 +776,7 @@ func (a *Auth) Logout() http.Handler {
 				return
 			}
 		}
-		clearCookie(w, SessionCookie)
+		a.signedOut(w)
 		w.WriteHeader(http.StatusNoContent)
 	})
 }
@@ -764,7 +795,7 @@ func (a *Auth) LogoutAll() http.Handler {
 			writeError(w, http.StatusServiceUnavailable, "unavailable")
 			return
 		}
-		clearCookie(w, SessionCookie)
+		a.signedOut(w)
 		w.WriteHeader(http.StatusNoContent)
 	})
 }

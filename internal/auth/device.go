@@ -422,8 +422,8 @@ func (a *Auth) DeviceAnswer(approve bool) http.Handler {
 		want, result = DeviceApproved, "approved"
 	}
 	return a.Require(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		userID, _ := a.Person(r)
-		hash, d, ok := a.deviceOf(w, r, userID)
+		c, _ := r.Context().Value(personKey{}).(caller)
+		hash, d, ok := a.deviceOf(w, r, c.user)
 		if !ok {
 			return
 		}
@@ -435,7 +435,7 @@ func (a *Auth) DeviceAnswer(approve bool) http.Handler {
 			writeError(w, http.StatusNotFound, "not_found")
 			return
 		}
-		answered, err := a.sessions.AnswerDevice(r.Context(), hash, userID, approve, a.now())
+		answered, err := a.sessions.AnswerDevice(r.Context(), hash, Session{Hash: c.hash, UserID: c.user, Sub: c.sub}, approve, a.now())
 		switch {
 		case err != nil:
 			a.log.Error("answer a device sign-in", "error", err)
