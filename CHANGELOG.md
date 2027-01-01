@@ -11,6 +11,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.42 - 2027-01-01
+
 ### Added
 
 - **Sign-in through the Asterfield account**, for whoever runs framy beside
