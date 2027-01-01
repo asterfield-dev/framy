@@ -308,10 +308,10 @@ func (a *Auth) SiteEnabled() bool { return a.clientID != "" }
 // when Telegram cannot be reached, so the person reads why on the page they
 // came from. The routes of the Asterfield account are there only with it.
 func (a *Auth) Mount(site *web.Server) {
-	site.Handle("GET /auth/login", a.Login(), web.OnLimit(unavailablePath))
+	site.Handle("GET /auth/login", a.Login(), web.OnLimitWith(a.loginLimited()))
 	site.Handle("GET /auth/callback", a.Callback(), web.OnLimit(unavailablePath))
 	if a.account != nil {
-		site.Handle("GET "+AsterfieldCallbackPath, a.AsterfieldCallback(), web.OnLimit(unavailablePath))
+		site.Handle("GET "+AsterfieldCallbackPath, a.AsterfieldCallback(), web.OnLimitWith(a.callbackLimited(asterfieldWay)))
 		// The account's server calls it, and every event comes from its one
 		// address, hundreds at once when many people signed out. Each is
 		// signed, so only one that is not good counts.

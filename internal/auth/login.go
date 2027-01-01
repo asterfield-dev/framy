@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -78,7 +79,10 @@ type loginState struct {
 	Nonce    string `json:"n"`
 	Verifier string `json:"v"`
 	ReturnTo string `json:"r,omitempty"`
-	At       int64  `json:"t"`
+	// Silent: the page began it by itself (silent.go), and nothing is said
+	// of how it ends.
+	Silent bool  `json:"q,omitempty"`
+	At     int64 `json:"t"`
 }
 
 // upstream is an OpenID Connect provider the site signs people in with:
@@ -99,12 +103,16 @@ type upstream struct {
 	// than this without asking it again (reach). Zero asks once for good.
 	recheck time.Duration
 
+	// prov is read without mu, and stored by who holds it or by askHealth,
+	// the first time.
+	prov atomic.Pointer[provider]
 	mu   sync.Mutex
-	prov *provider
 	// heard is when prov was read; failed and err are the last try that
 	// did not get an answer.
 	heard, failed time.Time
 	err           error
+
+	health health
 }
 
 // provider is what a sign-in reads from the discovery document.
@@ -122,8 +130,8 @@ type provider struct {
 func (u *upstream) provider(ctx context.Context) (*provider, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.prov != nil {
-		return u.prov, nil
+	if p := u.prov.Load(); p != nil {
+		return p, nil
 	}
 	return u.discover(ctx)
 }
@@ -180,9 +188,9 @@ func (u *upstream) ask(ctx context.Context, within time.Duration) (*provider, er
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	now := u.now()
-	switch {
-	case u.prov != nil && now.Sub(u.heard) < within:
-		return u.prov, nil
+	switch p := u.prov.Load(); {
+	case p != nil && now.Sub(u.heard) < within:
+		return p, nil
 	case u.err != nil && now.Sub(u.failed) < failedFor:
 		return nil, u.err
 	}
@@ -197,6 +205,17 @@ func (u *upstream) ask(ctx context.Context, within time.Duration) (*provider, er
 
 // discover asks the provider and keeps its answer. u.mu is held.
 func (u *upstream) discover(ctx context.Context) (*provider, error) {
+	p, err := u.read(ctx)
+	if err != nil {
+		return nil, err
+	}
+	u.prov.Store(p)
+	u.heard, u.err = u.now(), nil
+	return p, nil
+}
+
+// read asks the provider for its discovery document.
+func (u *upstream) read(ctx context.Context) (*provider, error) {
 	p, err := oidc.NewProvider(oidc.ClientContext(ctx, u.http), u.issuer)
 	if err != nil {
 		return nil, fmt.Errorf("discover %s: %w", u.issuer, err)
@@ -211,7 +230,7 @@ func (u *upstream) discover(ctx context.Context) (*provider, error) {
 	// Said outright: auto-detection would try the body first and, on a
 	// refusal, the header, which is a second request carrying the secret.
 	ep.AuthStyle = oauth2.AuthStyleInHeader
-	u.prov = &provider{
+	return &provider{
 		endSession: more.EndSession,
 		oauth: &oauth2.Config{
 			ClientID:     u.clientID,
@@ -229,9 +248,7 @@ func (u *upstream) discover(ctx context.Context) (*provider, error) {
 			SupportedSigningAlgs: []string{oidc.RS256},
 			Now:                  u.now,
 		}),
-	}
-	u.heard, u.err = u.now(), nil
-	return u.prov, nil
+	}, nil
 }
 
 // way is where Sign in leads: the Asterfield account when there is one,
@@ -248,19 +265,37 @@ func (a *Auth) way() *upstream {
 // Asterfield account when it is configured. `return_to`
 // is where the person lands afterwards; only a path on this site is believed.
 // When sign-in cannot start, it sends the browser to `/?sign_in=unavailable`.
+// With `silent=1`, which the page asks for and no person, the account shows
+// no page (`prompt=none`), and a browser that is not to go stays at
+// `return_to` (silent.go).
 func (a *Auth) Login() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		to, silent := safeReturnTo(r.URL.Query().Get("return_to")), isSilent(r)
+		if silent {
+			if why := a.staysHome(r); why != "" {
+				stay(w, why, to)
+				return
+			}
+		}
 		if !a.SiteEnabled() {
 			signInUnavailable(w)
 			return
 		}
 		up := a.way()
-		p, err := up.reach(r.Context())
-		if err != nil {
-			a.log.Warn("sign-in provider unavailable", "error", err)
-			metrics.AuthResults.Inc(up.result + "_unavailable")
-			signInUnavailable(w)
-			return
+		var p *provider
+		if silent {
+			if p = up.alive(r.Context()); p == nil {
+				stay(w, "down", to)
+				return
+			}
+		} else {
+			var err error
+			if p, err = up.reach(r.Context()); err != nil {
+				a.log.Warn("sign-in provider unavailable", "error", err)
+				metrics.AuthResults.Inc(up.result + "_unavailable")
+				signInUnavailable(w)
+				return
+			}
 		}
 		state, err1 := randomString()
 		nonce, err2 := randomString()
@@ -274,13 +309,17 @@ func (a *Auth) Login() http.Handler {
 			State:    state,
 			Nonce:    nonce,
 			Verifier: oauth2.GenerateVerifier(),
-			ReturnTo: safeReturnTo(r.URL.Query().Get("return_to")),
+			ReturnTo: to,
+			Silent:   silent,
 			At:       a.now().Unix(),
 		}
 		pending, _ := a.readLogins(r)
 		a.setLogins(w, append(a.live(pending), st))
 		opts := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(st.Verifier), oidc.Nonce(st.Nonce)}
-		if up == a.account && left(r) {
+		switch {
+		case silent:
+			opts = append(opts, oauth2.SetAuthURLParam("prompt", "none"))
+		case up == a.account && left(r):
 			opts = append(opts, oauth2.SetAuthURLParam("prompt", "login"))
 		}
 		redirect(w, p.oauth.AuthCodeURL(st.State, opts...))
@@ -300,7 +339,8 @@ type failure struct {
 // nonce, takes the account from the `id` claim, records the person in core
 // and starts a session in place of the browser's earlier one. A failure
 // redirects to `/?sign_in=<reason>` with reason one of `cancelled`,
-// `expired`, `failed` and `unavailable`, and sets no session.
+// `expired`, `failed` and `unavailable`, and sets no session. One the page
+// began by itself goes back to where it was and says nothing.
 //
 // It stays beside the account's callback (AsterfieldCallback): a sign-in
 // started at Telegram before the account was turned on ends here.
@@ -355,18 +395,22 @@ func (a *Auth) callback(up *upstream) http.Handler {
 			f = &failure{reason: "failed", result: "state", err: errors.New("state does not match")}
 		}
 		if f != nil {
-			a.refuse(w, r, up, f)
+			a.refuse(w, r, up, st, f)
 			return
 		}
 		expires := a.now().Add(SessionLife)
 		secret, _, err := a.newSession(r, who, KindSite, expires)
 		if errors.Is(err, ErrSignedOut) {
 			// The event came after the account was written down.
-			a.refuse(w, r, up, signedOutSince())
+			a.refuse(w, r, up, st, signedOutSince())
 			return
 		}
 		if err != nil {
 			a.log.Error("start a session", "error", err)
+			if st.Silent {
+				stay(w, "error", safeReturnTo(st.ReturnTo))
+				return
+			}
 			metrics.AuthResults.Inc(up.result + "_error")
 			redirect(w, "/?sign_in=failed")
 			return
@@ -392,8 +436,16 @@ func (a *Auth) callback(up *upstream) http.Handler {
 	})
 }
 
-// refuse counts and logs a refused sign-in and tells the person's browser.
-func (a *Auth) refuse(w http.ResponseWriter, r *http.Request, up *upstream, f *failure) {
+// refuse counts and logs the refused sign-in st, the zero one when it is not
+// known which it was, and tells the person's browser.
+func (a *Auth) refuse(w http.ResponseWriter, r *http.Request, up *upstream, st loginState, f *failure) {
+	if st.Silent {
+		// That nobody is signed in at the account, or did not say yes to
+		// framy there, is an answer as good as any.
+		a.log.Info("a silent sign-in let nobody in", "result", f.result, "error", f.err)
+		stay(w, f.result, safeReturnTo(st.ReturnTo))
+		return
+	}
 	metrics.AuthResults.Inc(up.result + "_" + f.result)
 	level := slog.LevelWarn
 	if f.result == "no_state" || f.result == "denied" || f.result == "signed_out" {

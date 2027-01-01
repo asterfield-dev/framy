@@ -120,12 +120,16 @@ type Sessions interface {
 	Delete(ctx context.Context, hash [32]byte) error
 	// DeleteID ends the person's session with this public id (a UUID in
 	// its text form) and gives its hash; found is false when the person has
-	// none by that id.
+	// none by that id. Of a site's session PutOut says so from then on.
 	DeleteID(ctx context.Context, userID int64, id string) (hash [32]byte, found bool, err error)
 	// DeleteUser ends every session of a person, and every device sign-in
 	// they approved that has not given its token yet, and says how many
-	// sessions there were.
+	// sessions there were. PutOut says so of those of the site.
 	DeleteUser(ctx context.Context, userID int64) (int64, error)
+	// PutOut reports whether the site's session with this hash was ended by
+	// DeleteID or DeleteUser: its browser still has the cookie, and the
+	// person wanted it out (silent.go).
+	PutOut(ctx context.Context, hash [32]byte) (bool, error)
 	// DeleteExpired removes the sessions and device sign-ins that expired
 	// before the given time.
 	DeleteExpired(ctx context.Context, before time.Time) (int64, error)
@@ -314,8 +318,7 @@ func (p *PGSessions) DeleteID(ctx context.Context, userID int64, id string) ([32
 	var found bool
 	err := p.end(ctx, func(tx pgx.Tx) (int64, error) {
 		var raw []byte
-		err := tx.QueryRow(ctx,
-			`DELETE FROM session WHERE user_id = $1 AND public_id = $2::uuid AND stack = $3 RETURNING token_hash`,
+		err := tx.QueryRow(ctx, putOut(`user_id = $1 AND public_id = $2::uuid AND stack = $3`)+` SELECT token_hash FROM gone`,
 			userID, id, p.stack).Scan(&raw)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
@@ -346,14 +349,29 @@ func (p *PGSessions) DeleteUser(ctx context.Context, userID int64) (int64, error
 		if _, err := tx.Exec(ctx, `DELETE FROM device_login WHERE user_id = $1`, userID); err != nil {
 			return 0, err
 		}
-		tag, err := tx.Exec(ctx, `DELETE FROM session WHERE user_id = $1`, userID)
-		n = tag.RowsAffected()
+		err := tx.QueryRow(ctx, putOut(`user_id = $1`)+` SELECT count(*) FROM gone`, userID).Scan(&n)
 		return n, err
 	})
 	if err != nil {
 		return 0, err
 	}
 	return n, nil
+}
+
+// putOut ends the sessions that fit where, which are `gone` for the statement
+// that follows, and writes down those of the site for PutOut, for as long as
+// their browsers keep the cookie.
+func putOut(where string) string {
+	return `WITH gone AS (DELETE FROM session WHERE ` + where + ` RETURNING token_hash, kind, expires_at),
+		kept AS (INSERT INTO session_put_out (token_hash, until)
+		  SELECT token_hash, expires_at FROM gone WHERE kind = 'site' ON CONFLICT DO NOTHING)`
+}
+
+// PutOut implements Sessions.
+func (p *PGSessions) PutOut(ctx context.Context, hash [32]byte) (bool, error) {
+	var out bool
+	err := p.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM session_put_out WHERE token_hash = $1)`, hash[:]).Scan(&out)
+	return out, err
 }
 
 // end runs a delete of sessions and, when it ended any, notifies
@@ -385,6 +403,7 @@ func (p *PGSessions) DeleteExpired(ctx context.Context, before time.Time) (int64
 		`DELETE FROM asterfield_event WHERE seen_at < $1`: before.Add(-eventLife),
 		`DELETE FROM asterfield_out WHERE at < $1`:        before,
 		`DELETE FROM asterfield_out_person WHERE at < $1`: before,
+		`DELETE FROM session_put_out WHERE until < $1`:    before,
 	} {
 		if _, err := p.pool.Exec(ctx, q, at); err != nil {
 			return tag.RowsAffected() + devices.RowsAffected(), err

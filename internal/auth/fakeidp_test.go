@@ -104,6 +104,13 @@ type fakeIDP struct {
 	// deny makes the authorization endpoint refuse, as a person who pressed
 	// Cancel would.
 	deny bool
+	// refusal is another error the authorization endpoint answers with, such
+	// as login_required to a `prompt=none`.
+	refusal string
+	// health answers /healthz, and healthAsked counts the questions; nil is
+	// a 200.
+	health      http.HandlerFunc
+	healthAsked int
 	// discovery is the status of the discovery document; 0 is 200.
 	discovery int
 	// rejectTokens makes the next token requests answer 401 invalid_client,
@@ -167,6 +174,15 @@ func newFakeIDP(t *testing.T, clock *testClock) *fakeIDP {
 	mux.HandleFunc("GET /.well-known/jwks.json", f.serveKeys)
 	mux.HandleFunc("GET /auth", f.serveAuthorize)
 	mux.HandleFunc("POST /token", f.serveToken)
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.healthAsked++
+		answer := f.health
+		f.mu.Unlock()
+		if answer != nil {
+			answer(w, r)
+		}
+	})
 	f.Server = httptest.NewServer(mux)
 	t.Cleanup(f.Server.Close)
 	return f
@@ -234,8 +250,11 @@ func (f *fakeIDP) serveAuthorize(w http.ResponseWriter, r *http.Request) {
 	if f.saysIssuer {
 		out.Set("iss", f.URL)
 	}
-	if f.deny {
-		out.Set("error", "access_denied")
+	if refusal := f.refusal; refusal != "" || f.deny {
+		if f.deny {
+			refusal = "access_denied"
+		}
+		out.Set("error", refusal)
 	} else {
 		code := randHex()
 		f.codes[code] = &issuedCode{challenge: q.Get("code_challenge"), nonce: q.Get("nonce"), redirect: redirect}

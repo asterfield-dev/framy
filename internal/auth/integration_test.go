@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -60,7 +61,7 @@ func testStore(t *testing.T) *db.Store {
 	}
 	reset := func() {
 		for _, stmt := range []string{
-			`TRUNCATE framy.session, framy.asterfield_session`,
+			`TRUNCATE framy.session, framy.asterfield_session, framy.session_put_out`,
 			`TRUNCATE framy.device_login, framy.asterfield_device`,
 			`TRUNCATE framy.asterfield_event, framy.asterfield_out, framy.asterfield_out_person`,
 			`DELETE FROM core.presence WHERE telegram_user_id BETWEEN 8000 AND 8999`,
@@ -222,6 +223,74 @@ func TestPGSessionsStayOnTheirStack(t *testing.T) {
 	if n, err := prod.DeleteUser(ctx, pgAnn); err != nil || n != 2 {
 		t.Errorf("DeleteUser = %d, %v", n, err)
 	}
+}
+
+// A browser put out of framy from another one is known by its cookie until
+// the cookie is gone. One that signed out itself is not, nor is a token.
+func TestPGPutOut(t *testing.T) {
+	ctx := context.Background()
+	store := testStore(t)
+	sessions := NewPGSessions(store.Pool(), "")
+	for _, id := range []int64{pgAnn, pgBob} {
+		if err := store.Touch(ctx, tg.User{ID: id, FirstName: "P"}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().Truncate(time.Second)
+	made := map[string]Session{}
+	for _, s := range []struct {
+		name string
+		user int64
+		kind Kind
+	}{
+		{"one", pgAnn, KindSite}, {"another", pgAnn, KindSite}, {"itself", pgAnn, KindSite}, {"the Mini App", pgAnn, KindMiniApp}, {"Bob's", pgBob, KindSite},
+	} {
+		made[s.name] = Session{Hash: sha256.Sum256([]byte(s.name)), UserID: s.user, Kind: s.kind, Created: now, Expires: now.Add(time.Hour)}
+		if err := sessions.Create(ctx, made[s.name]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	is := func(when string, want ...string) {
+		t.Helper()
+		for name, s := range made {
+			if out, err := sessions.PutOut(ctx, s.Hash); err != nil || out != slices.Contains(want, name) {
+				t.Errorf("%s: %s is put out: %v, %v", when, name, out, err)
+			}
+		}
+	}
+	is("at first")
+	if err := sessions.Delete(ctx, made["itself"].Hash); err != nil {
+		t.Fatal(err)
+	}
+	is("after a sign-out")
+
+	var id string
+	one := made["one"].Hash
+	if err := store.Pool().QueryRow(ctx, `SELECT public_id::text FROM framy.session WHERE token_hash = $1`, one[:]).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := sessions.DeleteID(ctx, pgBob, id); err != nil || found {
+		t.Errorf("DeleteID of another person = %v, %v", found, err)
+	}
+	is("after another person tried")
+	if hash, found, err := sessions.DeleteID(ctx, pgAnn, id); err != nil || !found || hash != one {
+		t.Errorf("DeleteID = %x, %v, %v", hash, found, err)
+	}
+	is("after an end from the settings", "one")
+	if n, err := sessions.DeleteUser(ctx, pgAnn); err != nil || n != 2 {
+		t.Errorf("DeleteUser = %d, %v", n, err)
+	}
+	is("after out everywhere", "one", "another")
+
+	// The row goes when the cookie would have.
+	if _, err := sessions.DeleteExpired(ctx, now.Add(59*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	is("while the cookies are there", "one", "another")
+	if _, err := sessions.DeleteExpired(ctx, now.Add(61*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	is("after the cookies")
 }
 
 // Ending sessions tells every process of framy, with a notice that names

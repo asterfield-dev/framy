@@ -59,6 +59,8 @@ type memSessions struct {
 	events    map[string]bool
 	outs      []memOut
 	outPeople map[int64]time.Time
+	// putOut are the site's sessions ended by DeleteID and DeleteUser.
+	putOut map[[32]byte]bool
 	// works are the people who made something here.
 	works   map[int64]bool
 	lookups int
@@ -75,6 +77,7 @@ func newMemSessions() *memSessions {
 	return &memSessions{
 		rows: map[[32]byte]Session{}, devices: map[[32]byte]DeviceLogin{},
 		approved: map[[32]byte]Session{}, accounts: map[string]memAccount{}, events: map[string]bool{}, outPeople: map[int64]time.Time{},
+		putOut: map[[32]byte]bool{},
 	}
 }
 
@@ -294,6 +297,7 @@ func (m *memSessions) DeleteID(_ context.Context, userID int64, id string) ([32]
 	for h, s := range m.rows {
 		if s.UserID == userID && s.ID == id {
 			delete(m.rows, h)
+			m.putOut[h] = s.Kind == KindSite
 			return h, true, nil
 		}
 	}
@@ -448,6 +452,7 @@ func (m *memSessions) DeleteUser(_ context.Context, userID int64) (int64, error)
 	for h, s := range m.rows {
 		if s.UserID == userID {
 			delete(m.rows, h)
+			m.putOut[h] = s.Kind == KindSite
 			n++
 		}
 	}
@@ -457,6 +462,12 @@ func (m *memSessions) DeleteUser(_ context.Context, userID int64) (int64, error)
 		}
 	}
 	return n, nil
+}
+
+func (m *memSessions) PutOut(_ context.Context, hash [32]byte) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.putOut[hash], m.err
 }
 
 func (m *memSessions) DeleteExpired(_ context.Context, before time.Time) (int64, error) {
