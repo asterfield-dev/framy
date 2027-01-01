@@ -131,12 +131,13 @@ func (p *PGSessions) Apply(ctx context.Context, e AccountEvent, now time.Time) (
 
 // signOut is "sign out everywhere": every session of every Telegram of the
 // account that began by then ends, whatever it came of. With e.SID it is one
-// session of the account that ended, and only what came of it here.
+// session of the account that ended, and only what came of it here; with
+// e.Own its browser alone.
 func signOut(ctx context.Context, tx pgx.Tx, e AccountEvent) (int64, error) {
 	if err := shut(ctx, tx, e.Sub, e.SID, 0, e.At); err != nil {
 		return 0, err
 	}
-	what := ending{sub: e.Sub, sid: e.SID}
+	what := ending{sub: e.Sub, sid: e.SID, browser: e.Own}
 	if e.SID == "" {
 		err := tx.QueryRow(ctx, `SELECT telegram_ids FROM asterfield_person WHERE sub = $1::uuid`, e.Sub).Scan(&what.people)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -180,20 +181,21 @@ func shut(ctx context.Context, tx pgx.Tx, sub, sid string, main int64, at time.T
 
 // ending says which sessions end: those of people, and those that came of the
 // account sub, of its one session sid when that is set, but for the sessions
-// of the person keep.
+// of the person keep. With browser the programs let in from them stay.
 type ending struct {
 	people   []int64
 	sub, sid string
 	keep     int64
+	browser  bool
 }
 
 // endSessions ends the sessions that began by at, in its whole second, or
 // with a sid whenever they began, and the device sign-ins they approved that
 // no CLI has collected. It says how many sessions there were.
 func endSessions(ctx context.Context, tx pgx.Tx, e ending, at time.Time) (int64, error) {
-	args := []any{e.people, e.sub, e.sid, e.keep, at.Truncate(time.Second).Add(time.Second)}
+	args := []any{e.people, e.sub, e.sid, e.keep, at.Truncate(time.Second).Add(time.Second), e.browser}
 	if _, err := tx.Exec(ctx,
-		`DELETE FROM device_login WHERE ($3 <> '' OR COALESCE(began_at, answered_at) < $5) AND device_hash IN (
+		`DELETE FROM device_login WHERE NOT $6 AND ($3 <> '' OR COALESCE(began_at, answered_at) < $5) AND device_hash IN (
 		   SELECT device_hash FROM device_login WHERE user_id = ANY($1::bigint[])
 		   UNION ALL
 		   SELECT device_hash FROM asterfield_device JOIN device_login USING (device_hash)
@@ -201,7 +203,7 @@ func endSessions(ctx context.Context, tx pgx.Tx, e ending, at time.Time) (int64,
 		return 0, err
 	}
 	tag, err := tx.Exec(ctx,
-		`DELETE FROM session WHERE ($3 <> '' OR COALESCE(began_at, created_at) < $5) AND token_hash IN (
+		`DELETE FROM session WHERE (NOT $6 OR kind = 'site') AND ($3 <> '' OR COALESCE(began_at, created_at) < $5) AND token_hash IN (
 		   SELECT token_hash FROM session WHERE user_id = ANY($1::bigint[])
 		   UNION ALL
 		   SELECT token_hash FROM asterfield_session JOIN session USING (token_hash)

@@ -349,6 +349,29 @@ says nothing of it to the person. What to do:
 - **Somebody asks now.** Sign out everywhere in framy's own settings works
   without the account and ends every session and CLI of the person.
 
+**When the account's signing key was stolen.** Whoever has it signs in to framy
+as anybody, and can let a CLI in for months. The whole order, with the new key,
+is in the account's `docs/run.md` (Keys); framy's part is this:
+
+1. Stop `framy` and `framy-test` before the account gets its new key. A running
+   framy takes the stolen one until it is stopped, and both stacks have one
+   database.
+2. While they are stopped, end everything that came through the account: the
+   sessions of the site, the CLIs let in from them, and those let in that have
+   not collected their token. Telegram Login from before the account, the Mini
+   App and the CLIs let in from there did not need the key and stay.
+
+   ```sql
+   -- everything that came through the account
+   DELETE FROM framy.session WHERE token_hash IN (SELECT token_hash FROM framy.asterfield_session);
+   DELETE FROM framy.device_login WHERE device_hash IN (SELECT device_hash FROM framy.asterfield_device);
+   ```
+
+3. Start them when the account runs with the new key. framy reads it at the
+   first sign-in, and everybody signs in once more. Works, settings and
+   connected keys are where they were. Runs made meanwhile, and a model key
+   connected meanwhile, may be the thief's: framy cannot tell.
+
 framy talks to the family's own `telegram-bot-api` in `--local` mode. The cloud
 Bot API downloads files only up to 20 MB and uploads up to 50 MB; photos sent
 as files and finished videos go past that.

@@ -133,8 +133,10 @@ type AccountEvent struct {
 	// later.
 	At time.Time
 	// SID is the one session of the account EventLogout is about, "" for
-	// all.
+	// all. Own says that the person signed out in that browser themselves:
+	// what they let in from it goes on.
 	SID string
+	Own bool
 	// UserID is the main Telegram of EventIdentities, 0 for none, and
 	// Telegrams all of them.
 	UserID    int64
@@ -449,13 +451,14 @@ func (a *Auth) readEvent(r *http.Request, p *provider) (AccountEvent, error) {
 			TelegramID  json.RawMessage `json:"telegram_id"`
 			TelegramIDs json.RawMessage `json:"telegram_ids"`
 			From        string          `json:"from"`
+			Own         bool            `json:"own"`
 		}
 		if err := json.Unmarshal(body, &b); err != nil {
 			return AccountEvent{}, fmt.Errorf("read the event %s: %w", e.Kind, err)
 		}
 		switch e.Kind {
 		case EventLogout:
-			e.SID = c.SID
+			e.SID, e.Own = c.SID, b.Own && c.SID != ""
 		case EventIdentities:
 			e.Telegrams = otherTelegrams(b.TelegramIDs, 0)
 			if s := string(b.TelegramID); s == "" || s == "null" {

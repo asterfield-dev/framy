@@ -341,6 +341,13 @@ func TestTheAccountIsDown(t *testing.T) {
 	}
 	expectRefused(t, h, underway, underway.get(cb), "unavailable", "asterfield_unavailable")
 
+	// Up, with too much to do.
+	h.account.mu.Lock()
+	h.account.discovery, h.account.tokenStatus = 0, http.StatusTooManyRequests
+	h.account.mu.Unlock()
+	h.clock.Advance(failedFor + time.Second)
+	expectRefused(t, h, b, b.get(b.approve(b.startLogin(""))), "unavailable", "asterfield_unavailable")
+
 	// Its own word that it cannot now.
 	h.account.mu.Lock()
 	h.account.discovery = 0

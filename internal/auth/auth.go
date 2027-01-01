@@ -286,7 +286,7 @@ func New(cfg Config) (*Auth, error) {
 		a.account = &upstream{
 			name: asterfieldWay, result: "asterfield", issuer: c.Issuer, clientID: c.ClientID, clientSecret: c.ClientSecret,
 			redirectURL: a.origin + AsterfieldCallbackPath, scopes: asterfieldScopes, http: hc, now: a.now, recheck: asterfieldRecheck,
-			exchanges: rate.NewLimiter(exchangeRate, exchangeBurst),
+			places: make(chan struct{}, asterfieldPlaces), wait: asterfieldWait,
 		}
 	}
 	return a, nil
@@ -315,8 +315,9 @@ func (a *Auth) Mount(site *web.Server) {
 	if a.account != nil {
 		site.Handle("GET "+AsterfieldCallbackPath, a.AsterfieldCallback(), web.OnLimit(unavailablePath))
 		// The account's server calls it, and every event comes from its one
-		// address: the class of the providers' webhooks, not of sign-in.
-		site.Handle("POST "+AsterfieldEventsPath, a.AsterfieldEvents(), web.Limit(web.ClassHook), web.Body(maxEvent))
+		// address, hundreds at once when many people signed out. Each is
+		// signed, so only one that is not good counts.
+		site.Handle("POST "+AsterfieldEventsPath, a.AsterfieldEvents(), web.CountRefused(web.ClassEvent), web.Body(maxEvent))
 	}
 	site.Handle("POST /auth/logout", a.Logout())
 	site.Handle("POST /auth/logout/all", a.Require(a.LogoutAll()))

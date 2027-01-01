@@ -273,6 +273,50 @@ func TestTheDefaultClassAnswersWithTheRoutesRefusal(t *testing.T) {
 	}
 }
 
+func TestCountRefusedCountsWhatTheRouteRefused(t *testing.T) {
+	clk := newClock()
+	s := newSite(t, Config{Now: clk.Now, Limits: Limits{ClassDefault: {IP: perSecond(1, 2)}, ClassEvent: {IP: perSecond(1, 3)}}})
+	looked := 0
+	s.HandleFunc("POST /told", func(w http.ResponseWriter, r *http.Request) {
+		looked++
+		code, _ := strconv.Atoi(r.Header.Get("X-Answer"))
+		w.WriteHeader(code)
+	}, CountRefused(ClassEvent))
+	tell := func(addr, answer string) int {
+		return s.do(t, req{method: "POST", target: "/told", remote: addr + ":4000", header: map[string]string{"X-Answer": answer}}).Code
+	}
+	for range 50 {
+		if code := tell("198.51.100.1", "204"); code != 204 {
+			t.Fatalf("a good one: %d", code)
+		}
+	}
+	if code := tell("198.51.100.1", "503"); code != 503 {
+		t.Fatalf("one the route could not do: %d", code)
+	}
+	// The default class is as it was.
+	for range 2 {
+		if rr := s.do(t, req{target: "/page", remote: "198.51.100.1:4000"}); rr.Code != 200 {
+			t.Fatalf("a page after that: %d", rr.Code)
+		}
+	}
+	for range 3 {
+		if code := tell("198.51.100.1", "400"); code != 400 {
+			t.Fatalf("a bad one: %d", code)
+		}
+	}
+	before := looked
+	if code := tell("198.51.100.1", "204"); code != http.StatusTooManyRequests || looked != before {
+		t.Errorf("after too many bad ones: %d, and the route was asked %d times", code, looked-before)
+	}
+	if code := tell("198.51.100.2", "204"); code != 204 {
+		t.Errorf("another address: %d", code)
+	}
+	clk.Advance(time.Second)
+	if code := tell("198.51.100.1", "204"); code != 204 {
+		t.Errorf("a second later: %d", code)
+	}
+}
+
 func TestPersonLimitFollowsThePersonAcrossAddresses(t *testing.T) {
 	wide := ClassLimit{IP: perSecond(1000, 1000)}
 	s := newSite(t, Config{

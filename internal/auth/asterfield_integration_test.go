@@ -8,6 +8,8 @@ import (
 	"crypto/sha256"
 	"errors"
 	"net/http"
+	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -15,6 +17,8 @@ import (
 
 	"github.com/asterfield-dev/tg"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/asterfield-dev/framy/internal/db"
 )
 
 func count(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) int {
@@ -372,17 +376,71 @@ func TestPGTheFirstSignInAsAnotherTelegram(t *testing.T) {
 	}
 }
 
+// pgOutPlace is an outPlace on the real tables.
+func pgOutPlace(t *testing.T, store *db.Store) *outPlace {
+	sessions := NewPGSessions(store.Pool(), "")
+	return &outPlace{
+		now:    newHarness(t, withSessions(sessions), withPeople(store), withAccount()),
+		before: newHarness(t, withSessions(sessions), withPeople(store)),
+		ann:    pgAnn, bob: pgBob,
+	}
+}
+
 // Every scenario of a sign-out in the account, on the real tables.
 func TestPGSigningOutInTheAccount(t *testing.T) {
 	for _, s := range outScenarios {
 		t.Run(s.name, func(t *testing.T) {
-			store := testStore(t)
-			sessions := NewPGSessions(store.Pool(), "")
-			s.run(t, &outPlace{
-				now:    newHarness(t, withSessions(sessions), withPeople(store), withAccount()),
-				before: newHarness(t, withSessions(sessions), withPeople(store)),
-				ann:    pgAnn, bob: pgBob,
-			})
+			s.run(t, pgOutPlace(t, testStore(t)))
 		})
+	}
+}
+
+// What docs/releases.md says to run by hand has to fit the tables as they are.
+func TestPGStatementsOfTheReleaseNotes(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/releases.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var statements []string
+	for part := range strings.SplitSeq(string(raw), "```sql\n") {
+		if sql, _, ok := strings.Cut(part, "```"); ok && strings.Contains(sql, "framy.asterfield_") {
+			statements = append(statements, sql)
+		}
+	}
+	if len(statements) != 2 {
+		t.Fatalf("%d statements about the account, want the one of going back and the one of a stolen key", len(statements))
+	}
+	for i, sql := range statements {
+		store := testStore(t)
+		p := pgOutPlace(t, store)
+		h := p.now
+		p.as(p.ann, accountSub, accountSID)
+		early, other := p.old(t, p.ann), p.old(t, p.bob)
+		b := h.browser()
+		b.signIn("")
+		agent, earlyAgent := h.cli(), h.cli()
+		agent.login(b, "through the account")
+		earlyAgent.login(early, "from before it")
+		waiting := h.cli()
+		code := waiting.start("framy-cli/0.1.0", "server")
+		if r := b.do(http.MethodPost, "/api/device/"+code.UserCode+"/approve", ""); r.code != http.StatusNoContent {
+			t.Fatalf("approve: %d", r.code)
+		}
+		if _, err := store.Pool().Exec(t.Context(), sql); err != nil {
+			t.Fatalf("statement %d: %v", i+1, err)
+		}
+		// framy is not running while they are run.
+		h.auth.ForgetAll()
+		wantOut(t, b, "what came through the account")
+		p.wantCLI(t, agent, false, "a CLI let in through the account")
+		wantIn(t, other, p.bob, "somebody with no account")
+		stolen := strings.Contains(sql, "asterfield_session")
+		if stolen {
+			wantIn(t, early, p.ann, "a session from before the account")
+			waiting.wantPoll(code.DeviceCode, "expired_token")
+		} else {
+			wantOut(t, early, "a session from before the account")
+		}
+		p.wantCLI(t, earlyAgent, stolen, "a CLI from before the account")
 	}
 }

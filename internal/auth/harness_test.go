@@ -162,6 +162,14 @@ func (m *memSessions) Apply(_ context.Context, e AccountEvent, _ time.Time) (int
 	if e.SID != "" {
 		at = time.Unix(1<<40, 0)
 	}
+	if e.Own {
+		for h, s := range m.rows {
+			if s.Sub == e.Sub && s.SID == e.SID && s.Kind == KindSite {
+				delete(m.rows, h)
+			}
+		}
+		return 0, nil
+	}
 	return m.end(at, func(s Session) bool {
 		return slices.Contains(people, s.UserID) || s.Sub == e.Sub && (e.SID == "" || s.SID == e.SID)
 	}), nil

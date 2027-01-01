@@ -24,11 +24,11 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - **Signing out in the account signs out of framy.** "Sign out everywhere"
   there, or taking a way to sign in off the account, ends every session of the
   person here: on the site, in the Mini App and of every `framy login`, also
-  those from before the account. Signing one browser out there ends what was
-  signed in from it. And Sign out here goes through the account, so that the
-  next person at a shared computer is in neither; it also signs out the agents
-  (`framy login`) connected from that browser, and the question before says so.
-  When the account does not answer, the page says that it is still open.
+  those from before the account. Signing another browser out there ends what
+  was signed in from it, a `framy login` too. And Sign out here goes through
+  the account, so that the next person at a shared computer is in neither; the
+  agents connected from that browser go on. When the account does not answer,
+  the page says that it is still open.
 - With the account, the site says when the bot may not write to a person yet
   and opens it with one press. The results of the last hour then come to the
   chat.

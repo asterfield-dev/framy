@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -189,6 +190,58 @@ var outScenarios = []struct {
 		wantIn(t, there, p.ann, "another browser")
 		p.wantCLI(t, thereAgent, true, "its CLI")
 		wantIn(t, early, p.ann, "a session from before the account")
+	}},
+	// Who signs out of a browser is done with the browser, and not with the
+	// agents they let in from it.
+	{"signed out by the person in this browser", func(t *testing.T, p *outPlace) {
+		h := p.now
+		p.as(p.ann, accountSub, accountSID)
+		here, window := h.browser(), h.browser()
+		here.signIn("")
+		window.signIn("")
+		agent := h.cli()
+		agent.login(here, "let in from here")
+		// Approved, and not collected before the browser is out.
+		waiting := h.cli()
+		code := waiting.start("framy-cli/0.1.0", "server")
+		if r := here.do(http.MethodPost, "/api/device/"+code.UserCode+"/approve", ""); r.code != http.StatusNoContent {
+			t.Fatalf("approve: %d", r.code)
+		}
+		late := h.browser()
+		begun := late.approve(late.startLogin(""))
+		p.as(p.ann, accountSub, secondSID)
+		there := h.browser()
+		there.signIn("")
+		early := p.old(t, p.ann)
+
+		sid := func(c map[string]any) { c["sid"] = accountSID }
+		own := map[string]any{"own": true}
+		h.told(h.account.event(accountSub, eventLogout, own, sid))
+		wantOut(t, here, "the browser")
+		wantOut(t, window, "what else came of its session")
+		p.wantCLI(t, agent, true, "a CLI let in from it")
+		// It had not collected its token.
+		waiting.b.bearer = waiting.wantPoll(code.DeviceCode, "").Token
+		p.wantCLI(t, waiting, true, "the other CLI let in from it")
+		wantIn(t, there, p.ann, "another browser")
+		wantIn(t, early, p.ann, "a session from before the account")
+		p.as(p.ann, accountSub, accountSID)
+		if r := late.get(begun); r.location() != "/?sign_in=expired" {
+			t.Errorf("a sign-in of the session that ended lands at %q", r.location())
+		}
+
+		// Ended by somebody else, from the list, it takes its programs along;
+		// and everywhere is everywhere, whatever the event says besides.
+		p.later(time.Second)
+		second := func(c map[string]any) { c["sid"] = secondSID }
+		thereAgent := h.cli()
+		thereAgent.login(there, "let in from there")
+		h.told(h.account.event(accountSub, eventLogout, map[string]any{"own": false}, second))
+		p.wantCLI(t, thereAgent, false, "a CLI of a browser signed out from the list")
+		p.wantCLI(t, agent, true, "the CLI of the first browser")
+		h.told(h.account.event(accountSub, eventLogout, own))
+		p.wantCLI(t, agent, false, "the CLI of the first browser, out everywhere")
+		wantOut(t, early, "a session from before the account, out everywhere")
 	}},
 	// The account has made the token and framy has not made the session: an
 	// event between the two finds nothing to end, and must not be lost.
@@ -517,29 +570,137 @@ func TestASignInComesBackOnce(t *testing.T) {
 	}
 }
 
-// Many addresses together get no more out of framy than its limit, and a
-// sign-in over it is told to come back in a few minutes.
-func TestTradedCodesAreBoundedInAll(t *testing.T) {
-	h := newHarness(t, withAccount())
-	h.auth.account.exchanges = rate.NewLimiter(1, 3)
-	rubbish := func() resp {
+// rubbish is a stranger's return to framy from an address of their own, with a
+// code nobody gave them: as far as the limits let it come.
+func (h *harness) rubbish(from string) resp {
+	b := h.browser()
+	to, err := url.Parse(b.do(http.MethodGet, "/auth/login", "", "CF-Connecting-IP", from).location())
+	if err != nil || to.Query().Get("state") == "" {
+		return resp{}
+	}
+	q := url.Values{"code": {"rubbish"}, "state": {to.Query().Get("state")}, "iss": {h.provider().URL}}
+	path := AsterfieldCallbackPath
+	if h.account == nil {
+		path = "/auth/callback"
+	}
+	return b.do(http.MethodGet, path+"?"+q.Encode(), "", "CF-Connecting-IP", from)
+}
+
+// The reviewer's flood: 90 networks, each within its own limit, bring codes
+// nobody gave them for half a minute. It refused 28 sign-ins of 42.
+func TestRubbishCodesShutNobodyOut(t *testing.T) {
+	h := newHarness(t, withAccount(), withRealLimits(), withTrustedProxy())
+	refused, people := 0, 0
+	signIn := func() {
+		people++
+		from := fmt.Sprintf("2001:db8:aaaa:%x::1", people)
 		b := h.browser()
-		b.startLogin("")
-		return b.get(AsterfieldCallbackPath + "?" + url.Values{"code": {"rubbish"}, "state": {loginStateOf(t, b).State}, "iss": {h.account.URL}}.Encode())
+		login := b.do(http.MethodGet, "/auth/login?return_to=/library", "", "CF-Connecting-IP", from)
+		if r := b.do(http.MethodGet, b.approve(login.location()), "", "CF-Connecting-IP", from); r.location() != "/library" {
+			refused++
+			t.Logf("sign-in %d lands at %q", people, r.location())
+		}
 	}
+	for second := range 30 {
+		for network := range 90 {
+			// What its limit lets it: five at once, and one in six seconds.
+			from := fmt.Sprintf("2001:db8:bbbb:%x::1", network)
+			for n := 0; second == 0 && n < 5 || second > 0 && n < 1 && second%6 == network%6; n++ {
+				h.rubbish(from)
+			}
+			if people < 42 && (network == 30 || network == 60 && second%2 == 0) {
+				signIn()
+			}
+		}
+		h.clock.Advance(time.Second)
+	}
+	if n := h.account.tokenRequestCount() - people; n < 600 {
+		t.Errorf("no flood: %d made-up codes traded", n)
+	}
+	if people != 42 || refused != 0 {
+		t.Errorf("%d of %d sign-ins refused", refused, people)
+	}
+}
+
+// Codes at the account are traded side by side, so many at once. Whoever comes
+// then waits for a place, and not for long.
+func TestTradedCodesWaitForAPlace(t *testing.T) {
+	h := newHarness(t, withAccount())
+	up := h.auth.account
+	up.places, up.wait = make(chan struct{}, 2), 20*time.Millisecond
+	up.places <- struct{}{}
+	up.places <- struct{}{}
+	if r := h.browser().signIn("/library"); r.location() != "/?sign_in=unavailable" || h.account.tokenRequestCount() != 0 {
+		t.Errorf("no place: %q, %d codes traded", r.location(), h.account.tokenRequestCount())
+	}
+	up.wait = time.Minute
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		<-up.places
+	}()
+	if r := h.browser().signIn("/library"); r.location() != "/library" {
+		t.Errorf("a place came free: %q", r.location())
+	}
+	// A refused code gives its place back as well.
+	for range 5 {
+		h.rubbish("")
+	}
+	if n := len(up.places); n != 1 {
+		t.Errorf("%d places taken, want the one of this test", n)
+	}
+}
+
+// Telegram does not tell a made-up code from a good one before it is asked:
+// there many addresses together get no more out of framy than its limit, and a
+// sign-in over it is told to come back in a few minutes.
+func TestCodesTradedAtTelegramAreBoundedInAll(t *testing.T) {
+	h := newHarness(t)
+	h.auth.telegram.exchanges = rate.NewLimiter(1, 3)
 	for range 10 {
-		rubbish()
+		h.rubbish("")
 	}
-	if n := h.account.tokenRequestCount(); n != 3 {
+	if n := h.idp.tokenRequestCount(); n != 3 {
 		t.Errorf("%d codes traded, want 3", n)
 	}
-	if r := rubbish(); r.location() != "/?sign_in=unavailable" {
+	if r := h.rubbish(""); r.location() != "/?sign_in=unavailable" {
 		t.Errorf("over the limit: %q", r.location())
 	}
 	h.clock.Advance(time.Second)
 	if r := h.browser().signIn("/library"); r.location() != "/library" {
 		t.Errorf("a second later: %q", r.location())
 	}
+}
+
+// Every event comes from the account's one address, and many people may sign
+// out at once: only a token that is not the account's counts.
+func TestManyEventsDoNotDelayTheNext(t *testing.T) {
+	h := newHarness(t, withAccount(), withRealLimits(), withTrustedProxy())
+	b := h.browser()
+	b.signIn("")
+	for i := range 600 {
+		sid := func(c map[string]any) { c["sid"] = randHex() }
+		if r := h.event(h.account.event(otherSub, eventLogout, nil, sid)); r.code != http.StatusNoContent {
+			t.Fatalf("event %d: %d %s", i+1, r.code, r.body)
+		}
+	}
+	h.told(h.account.event(accountSub, eventLogout, nil))
+	wantOut(t, b, "signed out after 600 others")
+
+	// Each of these may cost a request for the account's keys.
+	bad := func(from string) int {
+		return h.browser().do(http.MethodPost, AsterfieldEventsPath, url.Values{"logout_token": {"made.up.token"}}.Encode(),
+			"Content-Type", "application/x-www-form-urlencoded", "CF-Connecting-IP", from).code
+	}
+	refused := 0
+	for range 300 {
+		if bad("198.51.100.7") == http.StatusBadRequest {
+			refused++
+		}
+	}
+	if refused != 60 || bad("198.51.100.7") != http.StatusTooManyRequests {
+		t.Errorf("%d events that are not the account's were looked at, want 60", refused)
+	}
+	h.told(h.account.event(accountSub, eventLogout, nil))
 }
 
 // The sign-ins that came back are forgotten when their cookie is too old, and

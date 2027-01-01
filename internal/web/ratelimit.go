@@ -25,7 +25,8 @@ import (
 //
 // Every request is counted in the default class by address. A route in
 // another class is counted in that class as well, so a burst of job
-// creations also uses the visitor's general allowance.
+// creations also uses the visitor's general allowance. A route with
+// CountRefused is in neither until it refuses a request.
 
 // Class is a kind of route with its own limits.
 type Class string
@@ -62,6 +63,10 @@ const (
 	ClassJob Class = "job"
 	// ClassHook is /hooks, the providers' webhooks.
 	ClassHook Class = "hook"
+	// ClassEvent is the Asterfield account's events, counted when refused
+	// (CountRefused): a token with a key framy does not know makes it ask
+	// for the account's keys again.
+	ClassEvent Class = "event"
 	// ClassHealth is /healthz, which pings the database.
 	ClassHealth Class = "health"
 	// ClassCLI is the builds of the framy CLI, /cli/<version>/<name>: about
@@ -135,6 +140,7 @@ func DefaultLimits() Limits {
 		ClassUpload: {IP: perMinute(80, 110), Person: perMinute(40, 100)},
 		ClassJob:    {IP: perMinute(20, 20), Person: perMinute(10, 10)},
 		ClassHook:   {IP: perSecond(20, 100)},
+		ClassEvent:  {IP: perMinute(60, 60)},
 		ClassHealth: {IP: perSecond(1, 10)},
 		ClassCLI:    {IP: perMinute(30, 20)},
 		ClassSample: {IP: perMinute(120, 60)},
@@ -189,6 +195,20 @@ func (s *Server) limited(w http.ResponseWriter, r *http.Request, class Class, o 
 		}
 	}
 	return false
+}
+
+// spent is limited for a route that counts what it refused (CountRefused): it
+// counts nothing, and answers when the address has used its allowance up.
+func (s *Server) spent(w http.ResponseWriter, r *http.Request, o *routeOptions) bool {
+	cl := s.limits[o.class]
+	if cl.ip == nil {
+		return false
+	}
+	ok, wait := cl.ip.peek(bucketKey(ClientIP(r)), s.now())
+	if !ok {
+		s.tooMany(w, r, o.class, wait, o)
+	}
+	return !ok
 }
 
 func (s *Server) tooMany(w http.ResponseWriter, r *http.Request, class Class, wait time.Duration, o *routeOptions) {
@@ -279,6 +299,20 @@ func (s *bucketSet) take(key string, now time.Time) (bool, time.Duration) {
 	if wait := res.DelayFrom(now); wait > 0 {
 		res.CancelAt(now)
 		return false, wait
+	}
+	return true, 0
+}
+
+// peek is take that spends nothing.
+func (s *bucketSet) peek(key string, now time.Time) (bool, time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	l := s.m[key]
+	if l == nil {
+		return true, 0
+	}
+	if t := l.TokensAt(now); t < 1 {
+		return false, time.Duration((1 - t) / float64(s.b.Rate) * float64(time.Second))
 	}
 	return true, 0
 }

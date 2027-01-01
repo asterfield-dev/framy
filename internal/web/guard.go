@@ -14,6 +14,8 @@ type guard struct {
 	r     *http.Request
 	srv   *Server
 	wrote bool
+	// status is what was written, 0 before.
+	status int
 	// public is set by a route registered with PublicCache.
 	public bool
 }
@@ -26,7 +28,7 @@ func (g *guard) WriteHeader(status int) {
 		return
 	}
 	if !g.wrote {
-		g.wrote = true
+		g.wrote, g.status = true, status
 		g.finalize(status)
 	}
 	g.ResponseWriter.WriteHeader(status)

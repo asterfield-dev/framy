@@ -120,6 +120,8 @@ type Server struct {
 	// before the server starts.
 	refusals map[string]http.Handler
 	patterns []string
+	// uncounted are the routes with CountRefused, as "POST /path".
+	uncounted map[string]bool
 
 	proxyWarned sync.Once
 }
@@ -151,6 +153,8 @@ func New(cfg Config) (*Server, error) {
 		limits:   limits,
 		now:      cfg.Now,
 		refusals: map[string]http.Handler{},
+
+		uncounted: map[string]bool{},
 	}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
@@ -205,6 +209,7 @@ type routeOptions struct {
 	limitedTo   string
 	limitedWith http.Handler
 	key         func(*http.Request) string
+	refusedOnly bool
 }
 
 // RouteOption changes how one route is served.
@@ -261,6 +266,16 @@ func KeyedBy(key func(*http.Request) string) RouteOption {
 	return func(o *routeOptions) { o.key = key }
 }
 
+// CountRefused puts the route in a rate class where a request counts only
+// when the handler answered it with 400, by address, and takes it out of the
+// default class. It is for a route one server calls for everybody with signed
+// messages: the good ones may come as fast as they like, and an address that
+// sent too many bad ones is refused before the next is looked at. The pattern
+// has to be a method and a path with no wildcard.
+func CountRefused(c Class) RouteOption {
+	return func(o *routeOptions) { o.class, o.refusedOnly = c, true }
+}
+
 // PublicCache lets the route's handler say `public`. Without it a response
 // that says `public` is rewritten to `private, no-store`: Cloudflare caches
 // by URL and never looks at a cookie, so `public` on anything a person owns
@@ -288,6 +303,9 @@ func (s *Server) Handle(pattern string, h http.Handler, opts ...RouteOption) {
 	if o.limitedWith != nil {
 		s.refusals[pattern] = o.limitedWith
 	}
+	if o.refusedOnly {
+		s.uncounted[pattern] = true
+	}
 }
 
 // Patterns are the patterns registered so far, in the order they were,
@@ -308,7 +326,17 @@ func (s *Server) route(h http.Handler, o routeOptions) http.Handler {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
-		if o.class != ClassDefault && s.limited(w, r, o.class, &o) {
+		switch {
+		case o.refusedOnly:
+			if s.spent(w, r, &o) {
+				return
+			}
+			defer func() {
+				if g, ok := w.(*guard); ok && g.status == http.StatusBadRequest && s.limits[o.class].ip != nil {
+					s.limits[o.class].ip.take(bucketKey(ClientIP(r)), s.now())
+				}
+			}()
+		case o.class != ClassDefault && s.limited(w, r, o.class, &o):
 			return
 		}
 		if g, ok := w.(*guard); ok && o.public {
@@ -338,7 +366,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(context.WithValue(r.Context(), clientKey{}, c))
 	g := &guard{ResponseWriter: w, r: r, srv: s}
 	setStaticHeaders(g.Header())
-	if s.limited(g, r, ClassDefault, nil) {
+	if !s.uncounted[r.Method+" "+r.URL.Path] && s.limited(g, r, ClassDefault, nil) {
 		return
 	}
 	s.chain.ServeHTTP(g, r)
