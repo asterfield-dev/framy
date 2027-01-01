@@ -48,7 +48,7 @@ const (
 
 // Config makes a Client.
 type Config struct {
-	// BaseURL is the server, https://framy.ws04.cc.
+	// BaseURL is the server, https://framy.asterfield.dev.
 	BaseURL string
 	// Token is the bearer token, empty for nobody.
 	Token string
@@ -115,7 +115,7 @@ func NewHTTPClient() *http.Client {
 func ParseBaseURL(s string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimSpace(s))
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
-		return nil, fmt.Errorf("%q is not a server address such as https://framy.ws04.cc", s)
+		return nil, fmt.Errorf("%q is not a server address such as https://framy.asterfield.dev", s)
 	}
 	if u.Scheme == "http" && !isLoopback(u.Hostname()) {
 		return nil, fmt.Errorf("%q is plain http; the token goes only over https, except to this machine", s)

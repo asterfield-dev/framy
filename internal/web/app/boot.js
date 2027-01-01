@@ -14,6 +14,12 @@
   // and the CSP (frame-ancestors) lets nobody else frame the site. localhost
   // is a developer's own machine, where the fragment alone emulates it.
   const inTelegram = !!window.TelegramWebviewProxy || !!(window.external && "notify" in window.external) || window.parent !== window || location.hostname === "localhost";
+  // framy answers under the address it had before for a while (docs/releases.md,
+  // Moving to asterfield.dev), and a browser goes on from there to the site's
+  // own. A Mini App stays: Telegram takes its methods only from the origin the
+  // Mini App was opened at, so one that moved would have no buttons.
+  const site = document.querySelector('meta[name="framy-site"]').content;
+  if (site && site !== location.origin && !inTelegram) location.replace(site + location.href.slice(location.origin.length));
   const frag = new URLSearchParams(location.hash.slice(1));
   let initData = inTelegram ? frag.get("tgWebAppData") || "" : "";
   try {

@@ -36,33 +36,33 @@ func TestLoadTelegramLogin(t *testing.T) {
 	}
 	t.Setenv("TELEGRAM_LOGIN_CLIENT_ID", "1234567890")
 	t.Setenv("TELEGRAM_LOGIN_CLIENT_SECRET_FILE", secretFile)
-	t.Setenv("SITE_URL", "https://framy.ws04.cc/")
+	t.Setenv("SITE_URL", "https://framy.asterfield.dev/")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.SiteURL != "https://framy.ws04.cc" || cfg.TelegramLogin != (TelegramLogin{ClientID: "1234567890", ClientSecret: "the-client-secret"}) || !cfg.TelegramLogin.Enabled() {
+	if cfg.SiteURL != "https://framy.asterfield.dev" || cfg.TelegramLogin != (TelegramLogin{ClientID: "1234567890", ClientSecret: "the-client-secret"}) || !cfg.TelegramLogin.Enabled() {
 		t.Fatalf("site %q, login %+v", cfg.SiteURL, cfg.TelegramLogin)
 	}
 
 	// The site alone is fine: other features use it.
 	t.Setenv("TELEGRAM_LOGIN_CLIENT_ID", "")
 	t.Setenv("TELEGRAM_LOGIN_CLIENT_SECRET_FILE", "")
-	if cfg, err = Load(); err != nil || cfg.SiteURL != "https://framy.ws04.cc" || cfg.TelegramLogin.Enabled() {
+	if cfg, err = Load(); err != nil || cfg.SiteURL != "https://framy.asterfield.dev" || cfg.TelegramLogin.Enabled() {
 		t.Fatalf("site alone: %q %+v %v", cfg.SiteURL, cfg.TelegramLogin, err)
 	}
 }
 
 func TestLoadTelegramLoginRefusals(t *testing.T) {
 	for name, env := range map[string]map[string]string{
-		"an id without a secret":     {"TELEGRAM_LOGIN_CLIENT_ID": "1", "SITE_URL": "https://framy.ws04.cc"},
-		"a secret without an id":     {"TELEGRAM_LOGIN_CLIENT_SECRET": "s3cret-value", "SITE_URL": "https://framy.ws04.cc"},
+		"an id without a secret":     {"TELEGRAM_LOGIN_CLIENT_ID": "1", "SITE_URL": "https://framy.asterfield.dev"},
+		"a secret without an id":     {"TELEGRAM_LOGIN_CLIENT_SECRET": "s3cret-value", "SITE_URL": "https://framy.asterfield.dev"},
 		"a client without a site":    {"TELEGRAM_LOGIN_CLIENT_ID": "1", "TELEGRAM_LOGIN_CLIENT_SECRET": "s3cret-value"},
-		"a site over http":           {"SITE_URL": "http://framy.ws04.cc"},
-		"a site with a path":         {"SITE_URL": "https://framy.ws04.cc/app"},
-		"a site that is not a URL":   {"SITE_URL": "framy.ws04.cc"},
-		"the secret twice":           {"TELEGRAM_LOGIN_CLIENT_SECRET": "s3cret-value", "TELEGRAM_LOGIN_CLIENT_SECRET_FILE": "/nonexistent", "TELEGRAM_LOGIN_CLIENT_ID": "1", "SITE_URL": "https://framy.ws04.cc"},
-		"a secret file that is gone": {"TELEGRAM_LOGIN_CLIENT_SECRET_FILE": "/nonexistent/secret", "TELEGRAM_LOGIN_CLIENT_ID": "1", "SITE_URL": "https://framy.ws04.cc"},
+		"a site over http":           {"SITE_URL": "http://framy.asterfield.dev"},
+		"a site with a path":         {"SITE_URL": "https://framy.asterfield.dev/app"},
+		"a site that is not a URL":   {"SITE_URL": "framy.asterfield.dev"},
+		"the secret twice":           {"TELEGRAM_LOGIN_CLIENT_SECRET": "s3cret-value", "TELEGRAM_LOGIN_CLIENT_SECRET_FILE": "/nonexistent", "TELEGRAM_LOGIN_CLIENT_ID": "1", "SITE_URL": "https://framy.asterfield.dev"},
+		"a secret file that is gone": {"TELEGRAM_LOGIN_CLIENT_SECRET_FILE": "/nonexistent/secret", "TELEGRAM_LOGIN_CLIENT_ID": "1", "SITE_URL": "https://framy.asterfield.dev"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			setSite(t)
@@ -82,7 +82,7 @@ func TestLoadTelegramLoginRefusals(t *testing.T) {
 
 func TestLoadAsterfield(t *testing.T) {
 	setSite(t)
-	t.Setenv("SITE_URL", "https://framy.ws04.cc")
+	t.Setenv("SITE_URL", "https://framy.asterfield.dev")
 	t.Setenv("TELEGRAM_LOGIN_CLIENT_ID", "1234567890")
 	t.Setenv("TELEGRAM_LOGIN_CLIENT_SECRET", "telegram-secret")
 	secretFile := filepath.Join(t.TempDir(), "asterfield-secret")
@@ -119,7 +119,7 @@ func TestLoadAsterfieldRefusals(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			setSite(t)
 			for k, v := range map[string]string{
-				"SITE_URL": "https://framy.ws04.cc", "TELEGRAM_LOGIN_CLIENT_ID": "1", "TELEGRAM_LOGIN_CLIENT_SECRET": "t",
+				"SITE_URL": "https://framy.asterfield.dev", "TELEGRAM_LOGIN_CLIENT_ID": "1", "TELEGRAM_LOGIN_CLIENT_SECRET": "t",
 				"ASTERFIELD_ISSUER": "https://account.example", "ASTERFIELD_CLIENT_ID": "framy", "ASTERFIELD_CLIENT_SECRET": "s3cret-value",
 			} {
 				t.Setenv(k, v)
@@ -143,20 +143,20 @@ func TestLoadAsterfieldRefusals(t *testing.T) {
 
 func TestParseSiteURL(t *testing.T) {
 	for in, want := range map[string]string{
-		"https://framy.ws04.cc":      "https://framy.ws04.cc",
-		" https://framy.ws04.cc/ ":   "https://framy.ws04.cc",
-		"https://framy.ws04.cc:8443": "https://framy.ws04.cc:8443",
-		"http://localhost:8080":      "http://localhost:8080",
-		"http://127.0.0.1:8080/":     "http://127.0.0.1:8080",
-		"http://[::1]:8080":          "http://[::1]:8080",
+		"https://framy.asterfield.dev":      "https://framy.asterfield.dev",
+		" https://framy.asterfield.dev/ ":   "https://framy.asterfield.dev",
+		"https://framy.asterfield.dev:8443": "https://framy.asterfield.dev:8443",
+		"http://localhost:8080":             "http://localhost:8080",
+		"http://127.0.0.1:8080/":            "http://127.0.0.1:8080",
+		"http://[::1]:8080":                 "http://[::1]:8080",
 	} {
 		if got, err := ParseSiteURL(in); err != nil || got != want {
 			t.Errorf("ParseSiteURL(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
 	for _, in := range []string{
-		"", "framy.ws04.cc", "ftp://framy.ws04.cc", "http://framy.ws04.cc", "https://framy.ws04.cc/app",
-		"https://framy.ws04.cc?x=1", "https://framy.ws04.cc#x", "https://user:pass@framy.ws04.cc", "https://", "//framy.ws04.cc",
+		"", "framy.asterfield.dev", "ftp://framy.asterfield.dev", "http://framy.asterfield.dev", "https://framy.asterfield.dev/app",
+		"https://framy.asterfield.dev?x=1", "https://framy.asterfield.dev#x", "https://user:pass@framy.asterfield.dev", "https://", "//framy.asterfield.dev",
 	} {
 		if got, err := ParseSiteURL(in); err == nil {
 			t.Errorf("ParseSiteURL(%q) = %q, want an error", in, got)

@@ -125,7 +125,7 @@ type Config struct {
 	// ClientID and ClientSecret are the Telegram Login client from BotFather.
 	// Both or neither.
 	ClientID, ClientSecret string
-	// SiteURL is the site's public origin, https://framy.ws04.cc, with no path.
+	// SiteURL is the site's public origin, https://framy.asterfield.dev, with no path.
 	// The redirect URI is SiteURL + "/auth/callback", and it has to be
 	// registered with the client. http is accepted for localhost only.
 	SiteURL string

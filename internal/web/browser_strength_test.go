@@ -38,11 +38,11 @@ func byStrength(without ...string) func(cat map[string]any) {
 			id, places := m["id"].(string), []any{}
 			for _, f := range []string{"image", "edit", "video", "i2v", "vedit", "voice"} {
 				if n := strengthPlaces[f][id]; n > 0 && !slices.Contains(without, f) {
-					places = append(places, map[string]any{"field": f, "name": names[f], "place": n, "of": 24, "url": "https://ranky.ws04.cc/b/" + f + "-arena"})
+					places = append(places, map[string]any{"field": f, "name": names[f], "place": n, "of": 24, "url": "https://ranky.asterfield.dev/b/" + f + "-arena"})
 				}
 			}
 			if len(places) > 0 {
-				m["ranky"] = map[string]any{"url": "https://ranky.ws04.cc/m/" + id[strings.Index(id, "/")+1:], "places": places}
+				m["ranky"] = map[string]any{"url": "https://ranky.asterfield.dev/m/" + id[strings.Index(id, "/")+1:], "places": places}
 			}
 		}
 	}
@@ -98,7 +98,7 @@ func TestBrowserStrengthRules(t *testing.T) {
 	got := js[map[string]any](t, ctx, `const R = window.__ranky;
 	const fields = (k, d) => R.fieldsOf(k, d).join(" ");
 	const rows = (...xs) => R.byPlace(xs.map(([name, place, usd]) => ({ name, p: { place }, usd }))).map((x) => x.name).join(" ");
-	const m = { ranky: { url: "https://ranky.ws04.cc/m/x", places: [{ field: "edit", place: 2 }, { field: "image", place: 9 }] } };
+	const m = { ranky: { url: "https://ranky.asterfield.dev/m/x", places: [{ field: "edit", place: 2 }, { field: "image", place: 9 }] } };
 	return {
 	  image: fields("image"), "image, photo": fields("image", { photo: true }), "image, clip": fields("image", { clip: true }),
 	  video: fields("video", {}), "video, photo": fields("video", { photo: true }), "video, clip": fields("video", { clip: true }), "video, both": fields("video", { photo: true, clip: true }),
@@ -167,7 +167,7 @@ func TestBrowserStrength(t *testing.T) {
 				if got["offered"] != "maker price best" || got["first"] != "maker" || got["on"] != "best" {
 					t.Errorf("the orders: %v, %v first, then %v", got["offered"], got["first"], got["on"])
 				}
-				if got["title"] != c.title || got["of"] != "of 24" || got["href"] != "https://ranky.ws04.cc/b/"+c.field+"-arena" || got["target"] != "_blank" || got["rel"] != "noopener" {
+				if got["title"] != c.title || got["of"] != "of 24" || got["href"] != "https://ranky.asterfield.dev/b/"+c.field+"-arena" || got["target"] != "_blank" || got["rel"] != "noopener" {
 					t.Errorf("the heading: %v", got)
 				}
 				// Two on one place stand by their prices, known here since the makers' list asked them.

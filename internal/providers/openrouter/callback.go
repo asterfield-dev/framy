@@ -23,7 +23,7 @@ const hookPrefix = "/hooks/or/"
 // the 30 s poll finishes the run on its own.
 type Callbacks struct {
 	// PublicURL is the origin OpenRouter reaches framy at, such as
-	// https://framy.ws04.cc. OpenRouter takes a callback_url over HTTPS only.
+	// https://framy.asterfield.dev. OpenRouter takes a callback_url over HTTPS only.
 	PublicURL string
 	// Secret keys the MAC. Rotating it ends the callbacks of runs in flight,
 	// which fall back to polling.

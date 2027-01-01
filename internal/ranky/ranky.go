@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package ranky reads where framy's models stand on ranky, Asterfield's
-// board of AI benchmarks (https://ranky.ws04.cc): GET /api/places there, once
+// board of AI benchmarks (https://ranky.asterfield.dev): GET /api/places there, once
 // an hour, for the model's card in the picker and its order by strength. The
 // places are ranky's word, not framy's, so framy says them with a link and
 // never without an answer of ranky's. Nothing waits for it: with ranky down, slow or answering nonsense

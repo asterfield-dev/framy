@@ -271,7 +271,7 @@ func TestRankyPlacesURL(t *testing.T) {
 	if err := os.Unsetenv("RANKY_PLACES_URL"); err != nil {
 		t.Fatal(err)
 	}
-	if cfg, err := Load(); err != nil || cfg.RankyPlacesURL != "https://ranky.ws04.cc/api/places" {
+	if cfg, err := Load(); err != nil || cfg.RankyPlacesURL != "https://ranky.asterfield.dev/api/places" {
 		t.Errorf("not set: %q, %v", cfg.RankyPlacesURL, err)
 	}
 	for raw, want := range map[string]string{
@@ -286,7 +286,7 @@ func TestRankyPlacesURL(t *testing.T) {
 			t.Errorf("%q: %q, %v; want %q", raw, cfg.RankyPlacesURL, err, want)
 		}
 	}
-	for _, raw := range []string{"http://ranky.ws04.cc/api/places", "ranky.ws04.cc/api/places", "https://", "https://ranky.example:8443/api/places", "https://a:b@ranky.example/api/places", "file:///etc/passwd", "on"} {
+	for _, raw := range []string{"http://ranky.asterfield.dev/api/places", "ranky.asterfield.dev/api/places", "https://", "https://ranky.example:8443/api/places", "https://a:b@ranky.example/api/places", "file:///etc/passwd", "on"} {
 		t.Setenv("RANKY_PLACES_URL", raw)
 		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "RANKY_PLACES_URL") || strings.Contains(err.Error(), "a:b") {
 			t.Errorf("%q: %v", raw, err)

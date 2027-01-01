@@ -329,10 +329,10 @@ func TestCatalogSaysThePlacesOnRanky(t *testing.T) {
 		t.Errorf("before ranky answered: %v", got)
 	}
 	places = map[string]ranky.Model{
-		"heygen/heygen-video-1": {URL: "https://ranky.ws04.cc/m/heygen-video-1", Places: []ranky.Place{{Field: "video", Name: "Video", Place: 3, Of: 31}}},
-		"nobody/nothing-1":      {URL: "https://ranky.ws04.cc/m/nothing", Places: []ranky.Place{{Field: "image", Name: "Images", Place: 1, Of: 24}}},
+		"heygen/heygen-video-1": {URL: "https://ranky.asterfield.dev/m/heygen-video-1", Places: []ranky.Place{{Field: "video", Name: "Video", Place: 3, Of: 31}}},
+		"nobody/nothing-1":      {URL: "https://ranky.asterfield.dev/m/nothing", Places: []ranky.Place{{Field: "image", Name: "Images", Place: 1, Of: 24}}},
 	}
-	want := map[string]string{"heygen/heygen-video-1": `{"places":[{"field":"video","name":"Video","of":31,"place":3}],"url":"https://ranky.ws04.cc/m/heygen-video-1"}`}
+	want := map[string]string{"heygen/heygen-video-1": `{"places":[{"field":"video","name":"Video","of":31,"place":3}],"url":"https://ranky.asterfield.dev/m/heygen-video-1"}`}
 	if got := said(); !maps.Equal(got, want) {
 		t.Errorf("places = %v, want %v", got, want)
 	}

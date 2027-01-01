@@ -51,7 +51,7 @@ careful with people's keys, and production-minded.
   the HTTP server (site, Mini App, API, SSE, OAuth callbacks, provider
   webhooks), the bot, the job workers, the hourly catalog sync and the
   renderer of loops and cards, all from one process behind a Cloudflare Tunnel
-  at `framy.ws04.cc`.
+  at `framy.asterfield.dev`.
 - PostgreSQL holds all state. Domain tables live in a `framy` schema on the
   shared `core-postgres`, reached as `framy_core`. Telegram identity, presence
   and language are delegated to `core` through `core.touch` and

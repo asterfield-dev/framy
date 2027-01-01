@@ -96,7 +96,7 @@ func TestStatusNeedsAToken(t *testing.T) {
 	}
 
 	// A token of another server is not sent here.
-	h.saveToken("https://framy.ws04.cc", tok("p"), 0o600)
+	h.saveToken("https://framy.asterfield.dev", tok("p"), 0o600)
 	h.run("status").failed(t, agentapi.ExitPerson, "sign_in")
 
 	// FRAMY_TOKEN stands for the file; the server refuses this one.
@@ -188,7 +188,7 @@ func TestLogoutDeletesTheTokenWhenTheServerFails(t *testing.T) {
 
 func TestLogoutKeepsOtherServersTokens(t *testing.T) {
 	h := newHarness(t)
-	h.saveToken("https://framy.ws04.cc", tok("p"), 0o600)
+	h.saveToken("https://framy.asterfield.dev", tok("p"), 0o600)
 	r := h.run("logout")
 	var out logoutOut
 	r.data(t, &out)

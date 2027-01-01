@@ -93,7 +93,7 @@ func loadSite() (string, TelegramLogin, error) {
 func ParseSiteURL(raw string) (string, error) {
 	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(raw), "/"))
 	if err != nil || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.User != nil || u.Opaque != "" {
-		return "", errors.New("must be an origin such as https://framy.ws04.cc, with no path")
+		return "", errors.New("must be an origin such as https://framy.asterfield.dev, with no path")
 	}
 	switch u.Scheme {
 	case "https":

@@ -42,7 +42,7 @@ func TestBrowserSiblings(t *testing.T) {
 				want := i18n.T(code, "web.prefs.about", "asterfield", "Asterfield", "ranky", "ranky", "maply", "maply")
 				if got["seen"] != true || got["text"] != want || got["lang"] != code || got["under"] != true || got["out"] != false || got["times"] != 1.0 ||
 					got["way"] != "_blank noopener" ||
-					fmt.Sprint(got["links"]) != "[Asterfield https://github.com/asterfield-dev ranky https://ranky.ws04.cc/ maply https://maply.ws04.cc/]" {
+					fmt.Sprint(got["links"]) != "[Asterfield https://asterfield.dev/ ranky https://ranky.asterfield.dev/ maply https://maply.asterfield.dev/]" {
 					t.Errorf("%d px: %v, want %q", s.w, got, want)
 				}
 				noErrors(t, ctx)
@@ -64,7 +64,7 @@ func TestBrowserMiniSiblings(t *testing.T) {
 	for (const a of document.querySelectorAll("#prefsBody > :last-child a")) a.click();
 	await wait();
 	return window.__tg.links;`)
-	if fmt.Sprint(got) != "[https://github.com/asterfield-dev https://ranky.ws04.cc https://maply.ws04.cc]" {
+	if fmt.Sprint(got) != "[https://asterfield.dev https://ranky.asterfield.dev https://maply.asterfield.dev]" {
 		t.Errorf("links = %v", got)
 	}
 	noErrors(t, ctx)

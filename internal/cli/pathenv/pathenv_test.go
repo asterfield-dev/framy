@@ -19,9 +19,9 @@ func TestHint(t *testing.T) {
 		{"linux", "/usr/bin/fish", "/home/ada", "/home/ada/.local/bin",
 			`fish_add_path '/home/ada/.local/bin'`},
 		{"windows", "", `C:\Users\ada`, `C:\Users\ada\AppData\Local\Programs\framy`,
-			`[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm https://framy.ws04.cc/install.ps1 | iex`},
+			`[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm https://framy.asterfield.dev/install.ps1 | iex`},
 	} {
-		if got := Hint(tc.goos, tc.shell, tc.home, tc.dir, "https://framy.ws04.cc"); got != tc.want {
+		if got := Hint(tc.goos, tc.shell, tc.home, tc.dir, "https://framy.asterfield.dev"); got != tc.want {
 			t.Errorf("%s %s %s:\n got %s\nwant %s", tc.goos, tc.shell, tc.dir, got, tc.want)
 		}
 	}
@@ -31,9 +31,9 @@ func TestHint(t *testing.T) {
 // server, never a rewrite of the Path that would freeze its %VAR% entries.
 func TestWindowsHint(t *testing.T) {
 	for server, want := range map[string]string{
-		"https://framy.ws04.cc":   "irm https://framy.ws04.cc/install.ps1 | iex",
-		"http://localhost:8080/":  "irm http://localhost:8080/install.ps1 | iex",
-		"https://staging.example": "irm https://staging.example/install.ps1 | iex",
+		"https://framy.asterfield.dev": "irm https://framy.asterfield.dev/install.ps1 | iex",
+		"http://localhost:8080/":       "irm http://localhost:8080/install.ps1 | iex",
+		"https://staging.example":      "irm https://staging.example/install.ps1 | iex",
 	} {
 		got := Hint("windows", "", `C:\Users\ada`, `D:\tools\framy`, server)
 		if !strings.HasPrefix(got, "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; ") ||

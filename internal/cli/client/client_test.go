@@ -352,17 +352,17 @@ func TestHeadersAndTheTokenGoOnlyToTheServer(t *testing.T) {
 
 func TestParseBaseURL(t *testing.T) {
 	for in, want := range map[string]string{
-		"https://framy.ws04.cc":       "https://framy.ws04.cc",
-		"https://Framy.WS04.cc/":      "https://framy.ws04.cc",
-		"http://localhost:8080":       "http://localhost:8080",
-		"http://127.0.0.1:8080/base/": "http://127.0.0.1:8080/base",
+		"https://framy.asterfield.dev":  "https://framy.asterfield.dev",
+		"https://Framy.Asterfield.dev/": "https://framy.asterfield.dev",
+		"http://localhost:8080":         "http://localhost:8080",
+		"http://127.0.0.1:8080/base/":   "http://127.0.0.1:8080/base",
 	} {
 		u, err := ParseBaseURL(in)
 		if err != nil || u.String() != want {
 			t.Errorf("%q: %v, %v", in, u, err)
 		}
 	}
-	for _, in := range []string{"framy.ws04.cc", "http://framy.ws04.cc", "ftp://x", "https://x/?a=1", "https://u:p@x"} {
+	for _, in := range []string{"framy.asterfield.dev", "http://framy.asterfield.dev", "ftp://x", "https://x/?a=1", "https://u:p@x"} {
 		if _, err := ParseBaseURL(in); err == nil {
 			t.Errorf("%q was taken", in)
 		}

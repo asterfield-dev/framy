@@ -303,7 +303,7 @@ func TestRankyIsFetchedAsAnyAddress(t *testing.T) {
 		t.Fatalf("a stand-in on this machine: %v", err)
 	}
 	resp.Body.Close()
-	_, err = rankyClient("https://ranky.ws04.cc/api/places").Get("https://127.0.0.1/api/places")
+	_, err = rankyClient("https://ranky.asterfield.dev/api/places").Get("https://127.0.0.1/api/places")
 	if !errors.Is(err, safehttp.ErrNotPublic) {
 		t.Errorf("a private address: %v", err)
 	}

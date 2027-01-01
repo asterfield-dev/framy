@@ -112,7 +112,7 @@ export const prefsOpen = () => !!$("#prefs") && !$("#prefs").hidden;
 // One alone is its {link}.
 const withLink = (key, vars, el) => withLinks(key, vars, { link: el });
 // framy's place among its siblings, once, at the foot of the settings (owner, 23 December 2026).
-const SIBLINGS = { asterfield: ["Asterfield", "https://github.com/asterfield-dev"], ranky: ["ranky", "https://ranky.ws04.cc"], maply: ["maply", "https://maply.ws04.cc"] };
+const SIBLINGS = { asterfield: ["Asterfield", "https://asterfield.dev"], ranky: ["ranky", "https://ranky.asterfield.dev"], maply: ["maply", "https://maply.asterfield.dev"] };
 const siblings = () => h("p", { class: "note foot", "data-k": "n-about" }, withLinks("prefs.about", {},
   Object.fromEntries(Object.entries(SIBLINGS).map(([k, [name, url]]) => [k, outLink(url, name, { rel: "noopener" })]))));
 const warn = (text) => h("span", { class: "warn" }, ic("warn"), h("span", {}, text));

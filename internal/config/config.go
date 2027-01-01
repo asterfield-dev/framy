@@ -36,7 +36,7 @@ const (
 
 // DefaultRankyPlacesURL is ranky's, framy's sibling: where its board puts
 // the models framy runs.
-const DefaultRankyPlacesURL = "https://ranky.ws04.cc/api/places"
+const DefaultRankyPlacesURL = "https://ranky.asterfield.dev/api/places"
 
 type Config struct {
 	// Stack names the bot this process is when two share the framy schema
@@ -115,7 +115,7 @@ type Config struct {
 	// home server leave it unset, and a file with a wider mode than 0400
 	// there stops the start.
 	KEKAllowLoose bool
-	// SiteURL is the site's public origin, https://framy.ws04.cc (SITE_URL).
+	// SiteURL is the site's public origin, https://framy.asterfield.dev (SITE_URL).
 	// The redirect URI of sign-in and the OAuth callback URL given to
 	// OpenRouter are built from it, and so is every other absolute link the
 	// service makes. Empty: sign-in on the site and the OpenRouter connect
