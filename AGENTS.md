@@ -382,6 +382,19 @@ FRAMY_TEST_DATABASE_URL=postgres://framy:framy@localhost:5432/framy_test?sslmode
   .github/scripts/cli-smoke.sh framy:ci 0.0.0-ci.1
 ```
 
+After a change of how framy signs in or out through the Asterfield account,
+run both together (`.github/scripts/account-e2e.py`): framy, and `account dev`
+built from a clone of `asterfield-dev/account`. CI cannot, as it does not see
+that repository. It needs PostgreSQL 17 with `psql` and no Docker, and takes
+about three minutes:
+
+```sh
+go build -o /tmp/framy ./cmd/framy
+(cd ../account && go build -o /tmp/account ./cmd/account)
+FRAMY_TEST_DATABASE_URL=postgres://framy:framy@localhost:5432/framy_test?sslmode=disable \
+  .github/scripts/account-e2e.py /tmp/framy /tmp/account
+```
+
 Set `CHROME_PATH` to Chrome if it is not on PATH. On Apple silicon the script
 also finds Chrome for Testing unpacked under `~/Library/Caches/framy/chrome-mac-arm64/`.
 After changing the site
