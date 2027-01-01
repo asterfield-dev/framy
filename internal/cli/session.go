@@ -27,7 +27,7 @@ func (x *Exec) Paths() (config.Paths, error) {
 	return p, nil
 }
 
-// Server is the server's address: FRAMY_URL, or framy.ws04.cc.
+// Server is the server's address: FRAMY_URL, or framy.asterfield.dev.
 func (x *Exec) Server() (string, error) {
 	if x.server != "" {
 		return x.server, nil
@@ -44,6 +44,21 @@ func (x *Exec) Server() (string, error) {
 	return x.server, nil
 }
 
+// formerURL is the address DefaultURL's server had before it moved to
+// asterfield.dev.
+const formerURL = "https://framy.ws04.cc"
+
+// tokenAddresses are the addresses whose saved tokens are srv's: its own,
+// and for DefaultURL the one that server had before. It is the same server
+// with the same sessions, so a framy that was updated stays signed in. No
+// other server gets a token saved for another address.
+func tokenAddresses(srv string) []string {
+	if srv == DefaultURL {
+		return []string{srv, formerURL}
+	}
+	return []string{srv}
+}
+
 // authState is where the token came from.
 type authState struct {
 	token string
@@ -55,8 +70,8 @@ type authState struct {
 
 // authState finds the token for the server: FRAMY_TOKEN first, for a
 // machine with no home such as CI, then the token file's entry for this
-// server. A token not of framy's form is sign_in at once, never a request
-// that fails as the network.
+// server (tokenAddresses). A token not of framy's form is sign_in at once,
+// never a request that fails as the network.
 func (x *Exec) authState() *authState {
 	if x.auth != nil {
 		return x.auth
@@ -86,11 +101,16 @@ func (x *Exec) authState() *authState {
 		a.err = err
 		return a
 	}
-	if l, ok := creds.Servers[srv]; ok && l.Token != "" {
+	for _, addr := range tokenAddresses(srv) {
+		l := creds.Servers[addr]
+		if l.Token == "" {
+			continue
+		}
 		a.token, a.source, a.login = l.Token, p.Credentials(), l
 		if !validToken(l.Token) {
-			a.err = fail(agentapi.ErrSignIn, "the token saved in %s for %s is not a framy token; sign in again", p.Credentials(), srv)
+			a.err = fail(agentapi.ErrSignIn, "the token saved in %s for %s is not a framy token; sign in again", p.Credentials(), addr)
 		}
+		break
 	}
 	return a
 }

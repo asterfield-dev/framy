@@ -80,15 +80,21 @@ func logout(ctx context.Context, x *Exec) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if l, ok := creds.Servers[srv]; ok {
+	for _, addr := range tokenAddresses(srv) {
+		l, ok := creds.Servers[addr]
+		if !ok {
+			continue
+		}
 		if validToken(l.Token) {
 			tokens = append(tokens, l.Token)
 		}
-		delete(creds.Servers, srv)
+		delete(creds.Servers, addr)
+		out.Removed = p.Credentials()
+	}
+	if out.Removed != "" {
 		if err := creds.Save(p.Credentials()); err != nil {
 			return nil, fmt.Errorf("delete the token from %s: %w", p.Credentials(), err)
 		}
-		out.Removed = p.Credentials()
 	}
 	if pend, _ := config.LoadPending(p.PendingLogin()); pend != nil && pend.Server == srv {
 		_ = config.RemovePending(p.PendingLogin())

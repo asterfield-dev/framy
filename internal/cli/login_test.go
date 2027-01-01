@@ -3,6 +3,8 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -361,5 +363,94 @@ func TestLoginLabel(t *testing.T) {
 	both := map[string]string{"CLAUDECODE": "1", "CURSOR_TRACE_ID": "x", "AI_AGENT": "claude-code_2-1-333_agent"}
 	if got := loginLabel(func(k string) string { return both[k] }, host); got != "Claude Code on MacBook-Pro" {
 		t.Errorf("Claude Code in Cursor: %q", got)
+	}
+}
+
+// moved points the harness at DefaultURL, whose server is the fake, and
+// records the hosts the CLI asked.
+func (h *harness) moved() *[]string {
+	hosts := &[]string{}
+	delete(h.env, "FRAMY_URL")
+	to := strings.TrimPrefix(h.f.srv.URL, "http://")
+	next := http.DefaultTransport
+	h.f.srv.Client().Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		*hosts = append(*hosts, r.URL.Scheme+"://"+r.URL.Host)
+		r = r.Clone(r.Context())
+		r.URL.Scheme, r.URL.Host = "http", to
+		return next.RoundTrip(r)
+	})
+	return hosts
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// A framy updated from a version with the former address finds its token
+// under that address, and is signed in at the new one.
+func TestTheTokenOfTheFormerAddress(t *testing.T) {
+	h := newHarness(t)
+	hosts := h.moved()
+	h.saveToken(formerURL, h.f.token, 0o600)
+	if r := h.run("status"); r.code != 0 {
+		t.Fatalf("status: exit %d %s", r.code, r.stdout)
+	}
+	for _, at := range *hosts {
+		if at != DefaultURL {
+			t.Errorf("asked %s", at)
+		}
+	}
+
+	// A new sign-in takes its place and ends its session.
+	old := h.f.token
+	h.f.set(func() { h.f.token = tok("n"); h.f.tokens[h.f.token] = true })
+	h.run("login", "--no-browser")
+	h.clock.advance(time.Minute)
+	if r := h.run("login", "--no-browser"); r.code != 0 {
+		t.Fatalf("login: exit %d %s", r.code, r.stdout)
+	}
+	creds, err := config.LoadCredentials(h.paths.Credentials())
+	if err != nil || len(creds.Servers) != 1 || creds.Servers[DefaultURL].Token != tok("n") {
+		t.Errorf("saved %+v, %v", creds, err)
+	}
+	if fmt.Sprint(h.f.loggedOut) != fmt.Sprint([]string{old}) {
+		t.Errorf("ended %v, want the token of the former address", h.f.loggedOut)
+	}
+
+	// An older framy on this machine may sign in again at the former
+	// address: signing out leaves neither token.
+	creds.Servers[formerURL] = config.Login{Token: tok("o"), UserID: 42}
+	if err := creds.Save(h.paths.Credentials()); err != nil {
+		t.Fatal(err)
+	}
+	h.f.loggedOut = nil
+	if r := h.run("logout"); r.code != 0 {
+		t.Fatalf("logout: exit %d %s", r.code, r.stdout)
+	}
+	if fmt.Sprint(h.f.loggedOut) != fmt.Sprint([]string{tok("n"), tok("o")}) {
+		t.Errorf("ended %v, want both", h.f.loggedOut)
+	}
+	if _, err := os.Stat(h.paths.Credentials()); !os.IsNotExist(err) {
+		t.Errorf("the token file is left: %v", err)
+	}
+}
+
+// The former address is one of DefaultURL's alone: its token goes to no
+// other server, and DefaultURL's never goes back to it.
+func TestTheFormerAddressIsNoOtherServers(t *testing.T) {
+	for _, c := range []struct{ saved, asked string }{
+		{formerURL, "https://framy-test.asterfield.dev"},
+		{formerURL, "https://framy.asterfield.dev.example"},
+		{formerURL, "https://framy.asterfield.dev:8443"},
+		{DefaultURL, formerURL},
+	} {
+		h := newHarness(t)
+		hosts := h.moved()
+		h.env["FRAMY_URL"] = c.asked
+		h.saveToken(c.saved, h.f.token, 0o600)
+		h.run("status").failed(t, agentapi.ExitPerson, agentapi.ErrSignIn)
+		if len(*hosts) != 0 {
+			t.Errorf("a token of %s: asked %v", c.saved, *hosts)
+		}
 	}
 }
