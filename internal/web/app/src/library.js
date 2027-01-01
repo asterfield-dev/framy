@@ -21,6 +21,7 @@ import { view, B, actRow, ticking, renderStage, refit } from "./stage.js";
 import { voicePlayer, voiceWait, voiceFlat, voiceTrack, TRACK, voiceEl, resultBtn, stopSamples } from "./voice.js";
 import { showLink } from "./link.js";
 import { runOfJob, runOfBatch, frameRun, again, removeJob, signIn, closeMini, shownOf, onLeave, copyPrompt, refreshMe } from "./run.js";
+import { account, signinMark, signinText } from "./account.js";
 
 /* Views and addresses. */
 
@@ -552,8 +553,8 @@ const slim = (text, icon, label, fn) => h("div", { class: "lempty slim", "data-k
 function signedOut() {
   // The Mini App whose session ended signs in only by being opened again.
   const gone = S.mini && S.expired;
-  return h("div", { class: "lempty", "data-k": "lempty" }, frame(), h("div", { class: "t" }, h("h2", {}, t("lib.signin_title")), h("p", {}, gone ? reopenText() : t("lib.signin_text")),
-    gone ? h("button", { type: "button", class: "go", onclick: closeMini }, t("go.close")) : h("div", { class: "two" }, h("button", { type: "button", class: "go", onclick: signIn }, ic("send"), t("auth.signin")),
+  return h("div", { class: "lempty", "data-k": "lempty" }, frame(), h("div", { class: "t" }, h("h2", {}, t("lib.signin_title")), h("p", {}, gone ? reopenText() : t(account() ? "lib.signin_account" : "lib.signin_text")),
+    gone ? h("button", { type: "button", class: "go", onclick: closeMini }, t("go.close")) : h("div", { class: "two" }, h("button", { type: "button", class: "go", onclick: signIn }, signinMark(), signinText()),
       h("a", { class: "x", href: "/", onclick: (e) => { if (S.mini || !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) { e.preventDefault(); go("create"); } } }, ic("spark"), t("tab.create")))));
 }
 function empty() {

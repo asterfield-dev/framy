@@ -14,6 +14,7 @@ import { signOut, signOutAll, forget, refreshMe } from "./run.js";
 import { launchGone } from "./errors.js";
 import { keepDraft } from "./draft.js";
 import { openAgent } from "./agent.js";
+import { account, botClosed, botLink } from "./account.js";
 import { LANGS, CURRENCIES } from "assets:lists";
 
 const PROVIDERS = ["openrouter", "openai", "gemini", "xai", "alibaba", "elevenlabs", "fal"];
@@ -374,9 +375,10 @@ async function setDefault(kind, id) {
 }
 function deliverRow() {
   const on = S.me.deliver_to_telegram !== false;
-  return sheetRow("tg", ic("send"), t("prefs.deliver"), t(on ? "prefs.deliver_on" : "prefs.deliver_off"),
+  return [sheetRow("tg", ic("send"), t("prefs.deliver"), t(on ? "prefs.deliver_on" : "prefs.deliver_off"),
     h("button", { type: "button", class: "tog", role: "switch", "aria-checked": String(on), "aria-label": t("prefs.deliver"), onclick: () => setDeliver(!on) },
-      h("span", { class: "knob" })));
+      h("span", { class: "knob" }))),
+    botClosed() ? sheetRow("bot", ic("warn"), t("prefs.bot_closed"), t("prefs.bot_closed_sub"), botLink("act.open_bot")) : null];
 }
 async function setDeliver(on) {
   if (!S.me) return;
@@ -505,7 +507,7 @@ function whoRow() {
   const me = S.me, name = (me.name || "").trim();
   const av = me.photo_url ? h("img", { class: "av", src: me.photo_url, alt: "", referrerpolicy: "no-referrer" }) : h("span", { class: "av", "aria-hidden": "true" }, (name || "?").slice(0, 1).toUpperCase());
   if (S.mini) return sheetRow("out", av, name || t("prefs.signed_tg"), name ? t("prefs.signed_tg") : "");
-  return sheetRow("out", av, name || t("prefs.signed_tg"), t("prefs.signed_sub"),
+  return sheetRow("out", av, name || t(account() ? "prefs.asterfield" : "prefs.signed_tg"), t("prefs.signed_sub"),
     h("button", { type: "button", onclick: async () => { await signOutAll(); if (!S.signed) closeSheets(); } }, t("auth.signout_all")));
 }
 
@@ -591,6 +593,9 @@ function drawPrefs() {
         group("g-dev", t("prefs.devices")),
         sessionRows(),
         group("g-acc", t("prefs.account")),
+        // Connecting another Telegram and signing out of every service at once are there.
+        account() ? sheetRow("af", ic("user"), t("prefs.asterfield"), t("prefs.asterfield_sub"),
+          h("a", { href: account() + "/account", target: "_blank", rel: "noopener", "aria-label": t("prefs.asterfield") }, ic("chev"))) : null,
         // Where Give to your agent stands when the header has no room for its button (fitTop in main.js).
         sheetRow("agent", ic("agent"), t("agent.button"), "",
           h("button", { type: "button", "aria-label": t("agent.button"), "aria-haspopup": "dialog", onclick: () => openAgent(() => openPrefs()) }, ic("chev"))),

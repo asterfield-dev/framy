@@ -28,6 +28,28 @@ func appSite(t *testing.T) (*site, *App) {
 	return &site{Server: srv}, app
 }
 
+// TestAppSaysTheAccount checks that the page carries the address of the
+// Asterfield account when the site signs in there, and an empty one when it
+// does not: the same page either way.
+func TestAppSaysTheAccount(t *testing.T) {
+	for _, c := range []struct {
+		opts []AppOption
+		want string
+	}{
+		{nil, `<meta name="framy-account" content="">`},
+		{[]AppOption{WithAccount("")}, `<meta name="framy-account" content="">`},
+		{[]AppOption{WithAccount("https://account.test")}, `<meta name="framy-account" content="https://account.test">`},
+	} {
+		app, err := NewApp(c.opts...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(string(app.page), c.want); n != 1 || strings.Contains(string(app.page), "{{") {
+			t.Errorf("%s is in the page %d times", c.want, n)
+		}
+	}
+}
+
 func TestAppPage(t *testing.T) {
 	s, app := appSite(t)
 	rr := s.get(t, "/")

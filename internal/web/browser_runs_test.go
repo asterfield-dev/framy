@@ -91,6 +91,7 @@ type fakeRuns struct {
 	batches []map[string]any // the bodies of POST /api/batches, in order
 	lang    string           // the person's language, English when empty
 	offDM   bool             // the site's results stay off the chat (Settings)
+	openBot string           // the link that lets the bot write to the person, when it may not
 	// out is closed when the person signs out elsewhere: the open streams
 	// end, as the server ends them, and every route answers 401 after.
 	out     chan struct{}
@@ -157,7 +158,7 @@ func (f *fakeRuns) mount(srv *Server) {
 			conns = append(conns, map[string]any{"id": "c-" + p, "provider": p, "last4": "ijkl", "status": "ok"})
 		}
 		writeTestJSON(w, http.StatusOK, map[string]any{
-			"user_id": 1, "name": "Ada", "language": lang, "currency": "USD", "deliver_to_telegram": !f.offDM, "connections": conns,
+			"user_id": 1, "name": "Ada", "language": lang, "currency": "USD", "deliver_to_telegram": !f.offDM, "open_bot": f.openBot, "connections": conns,
 		})
 	})
 	srv.HandleFunc("POST /api/jobs", f.create)

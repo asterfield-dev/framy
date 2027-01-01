@@ -49,10 +49,11 @@ func fakeSite(t *testing.T, signed func(*Server)) *httptest.Server {
 	return fakeSiteWith(t, signed, nil)
 }
 
-// fakeSiteWith is fakeSite with the catalog changed by edit first.
-func fakeSiteWith(t *testing.T, signed func(*Server), edit func(cat map[string]any)) *httptest.Server {
+// fakeSiteWith is fakeSite with the catalog changed by edit first and the
+// page built with opts.
+func fakeSiteWith(t *testing.T, signed func(*Server), edit func(cat map[string]any), opts ...AppOption) *httptest.Server {
 	t.Helper()
-	app, err := NewApp()
+	app, err := NewApp(opts...)
 	if err != nil {
 		t.Fatal(err)
 	}

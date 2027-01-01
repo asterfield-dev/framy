@@ -38,6 +38,9 @@ type App struct {
 	// site is SITE_URL, the address the page, /agents and /llms.txt give for
 	// the site itself; empty when none is configured.
 	site string
+	// account is the address of the Asterfield account; empty while the site
+	// signs in with Telegram Login.
+	account string
 	// agents is the page /agents (agents.go), a template filled in per
 	// request.
 	agents *template.Template
@@ -51,6 +54,13 @@ type AppOption func(*App)
 // agent, and /agents and /llms.txt write it into the commands they show.
 func WithSite(origin string) AppOption {
 	return func(a *App) { a.site = strings.TrimRight(origin, "/") }
+}
+
+// WithAccount says the site signs people in through the Asterfield account
+// at this address (config.Asterfield.Issuer): the page then names no Telegram
+// on its sign-in button and links to the account from the settings.
+func WithAccount(issuer string) AppOption {
+	return func(a *App) { a.account = issuer }
 }
 
 type asset struct {
@@ -85,6 +95,8 @@ func NewApp(opts ...AppOption) (*App, error) {
 	}
 	// The page tells the script the site's address (src/agent.js reads it).
 	page = bytes.Replace(page, []byte("{{site}}"), []byte(html.EscapeString(a.site)), 1)
+	// And where people sign in, when it is not Telegram Login (src/account.js).
+	page = bytes.Replace(page, []byte("{{account}}"), []byte(html.EscapeString(a.account)), 1)
 	a.page = page
 	agents, err := dist.ReadFile("dist/agents.html")
 	if err != nil {

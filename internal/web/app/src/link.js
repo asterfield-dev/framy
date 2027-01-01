@@ -8,6 +8,7 @@ import { api } from "./api.js";
 import { S } from "./state.js";
 import { toast } from "./ui.js";
 import { signIn, forget } from "./run.js";
+import { signinMark, signinText } from "./account.js";
 
 // The letters of a user code, agentapi.UserCodeAlphabet: consonants only, so a code spells no word
 // (a test keeps the two together).
@@ -151,7 +152,7 @@ function draw() {
     // Not known to be signed out when framy cannot be reached: it is asked again meanwhile (main.js).
     if (S.unsure) body.push(h("p", { class: "lerr", role: "alert" }, ic("warn"), h("span", {}, t("err.network"))));
     else body.push(h("p", { class: "lsay" }, t("link.signin")),
-      h("div", { class: "lact" }, h("button", { type: "button", class: "primary", onclick: signIn }, ic("send"), h("span", {}, t("auth.signin")))));
+      h("div", { class: "lact" }, h("button", { type: "button", class: "primary", onclick: signIn }, signinMark(), h("span", {}, signinText()))));
   } else {
     switch (L.phase) {
       case "ask": body.push(h("p", { class: "lsay" }, t("link.ask")), codeForm()); break;

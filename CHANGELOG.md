@@ -25,6 +25,9 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - With the account, the site says when the bot may not write to a person yet
   and opens it with one press. The results of the last hour then come to the
   chat.
+- With the account, the settings link to it, and a sign-in says so when the
+  account's main Telegram is another one than before: works, keys and settings
+  belong to a Telegram, and the earlier ones come back with it.
 
 ### Migrations
 

@@ -57,6 +57,9 @@ type fakePrefs struct {
 	allOut             bool
 	// photo is the person's photo_url, none when empty.
 	photo string
+	// openBot is the link that lets the bot write to the person, when it may
+	// not; empty once they started it.
+	openBot string
 	// launchOld: the Mini App's launch data is past its hour. Its token is
 	// refused, and POST /auth/miniapp answers init_data_expired.
 	launchOld bool
@@ -119,7 +122,7 @@ func (f *fakePrefs) me() map[string]any {
 		"currency": cur, "currency_chosen": f.currency != "", "currency_auto": "UAH", "connections": list,
 		"default_models": maps.Clone(f.defaults), "deliver_to_telegram": f.deliver,
 		"storage":   map[string]any{"files": 12, "bytes": 31457280},
-		"photo_url": f.photo,
+		"photo_url": f.photo, "open_bot": f.openBot,
 	}
 }
 
