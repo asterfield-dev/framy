@@ -27,7 +27,10 @@
 # site, telegram-login-client-id and telegram-login-client-secret: the OpenID
 # Connect client of @framyin_bot in BotFather with the redirect URI
 # https://framy.ws04.cc/auth/callback. Without those two the site has no
-# sign-in and the Mini App still works. With R2_INCOMING_BUCKET come
+# sign-in and the Mini App still works. ASTERFIELD_ISSUER in .env moves the
+# sign-in to the Asterfield account and needs asterfield-client-secret beside
+# them, the secret of the client framy there (docs/releases.md); the two
+# files of Telegram Login stay. With R2_INCOMING_BUCKET come
 # r2-incoming-access-key-id and r2-incoming-secret-access-key, the halves of
 # a token that has Object Read & Write on that bucket and nothing else; they
 # are read only when it is set. kek must stay out of the host's backup of
@@ -123,6 +126,11 @@ services:
       HOOK_PATH_SECRET_FILE: /run/secrets/hook-path-secret
       TELEGRAM_LOGIN_CLIENT_ID_FILE: ${TELEGRAM_LOGIN_CLIENT_ID_FILE:-}
       TELEGRAM_LOGIN_CLIENT_SECRET_FILE: ${TELEGRAM_LOGIN_CLIENT_SECRET_FILE:-}
+      # Sign-in through the Asterfield account once .env names its address; the
+      # client is read only then, and without the address it is Telegram Login.
+      ASTERFIELD_ISSUER: ${ASTERFIELD_ISSUER:-}
+      ASTERFIELD_CLIENT_ID: ${ASTERFIELD_CLIENT_ID:-framy}
+      ASTERFIELD_CLIENT_SECRET_FILE: /run/secrets/asterfield-client-secret
       OPERATOR_CHAT_ID: ${OPERATOR_CHAT_ID:-}
       # Where models stand on ranky, for the picker; an empty value in .env turns it off.
       RANKY_PLACES_URL: ${RANKY_PLACES_URL-https://ranky.ws04.cc/api/places}
