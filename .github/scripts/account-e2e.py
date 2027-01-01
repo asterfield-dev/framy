@@ -556,6 +556,7 @@ def walk_crowd(stand):
                 sent.append(network)
             stop.wait(3)
 
+    next_second()  # the walk before signed her out everywhere
     crowd = [threading.Thread(target=stranger, args=(n,), daemon=True) for n in range(90)]
     for t in crowd:
         t.start()
