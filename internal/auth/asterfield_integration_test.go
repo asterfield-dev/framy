@@ -124,7 +124,7 @@ func TestPGAccountsMerge(t *testing.T) {
 	if r := bob.do(http.MethodPost, "/api/device/"+code.UserCode+"/approve", ""); r.code != http.StatusNoContent {
 		t.Fatalf("approve: %d", r.code)
 	}
-	h.told(h.account.event(accountSub, eventMerged, map[string]any{"from": otherSub}))
+	h.told(h.account.event(accountSub, eventMerged, map[string]any{"from": otherSub, "telegram_id": pgAnn, "telegram_ids": []int64{pgAnn, pgBob}}))
 	wantIn(t, ann, pgAnn, "the account that stays")
 	wantIn(t, bob, pgBob, "the account that was joined")
 	waiting.b.bearer = waiting.wantPoll(code.DeviceCode, "").Token

@@ -54,8 +54,6 @@ const (
 	leftCookie = "__Host-framy_left"
 	// maxEvent bounds an event's body. A token is about a kilobyte.
 	maxEvent = 16 << 10
-	// maxTelegrams bounds the Telegrams of one account framy looks up.
-	maxTelegrams = 32
 	// maxSID bounds the name of a session of the account.
 	maxSID = 200
 )
@@ -70,13 +68,15 @@ type Accounts interface {
 	// that belong to anyone else. other reports that its last sign-in was for
 	// another person, or, at its first one, that one of its other Telegrams
 	// has works or keys here: either way these are not the ones the person
-	// may expect to see. A sign-in from before the person signed out of it is
-	// ErrSignedOut and writes nothing.
+	// may expect to see. A sign-in from before the person signed out of it, or
+	// before the last change of their Telegrams framy knows of, is ErrSignedOut
+	// and writes nothing.
 	SignIn(ctx context.Context, in AccountSignIn, now time.Time) (other bool, err error)
 	// Apply does what an event asks, once: an event with a jti seen before
 	// changes nothing and is not an error. It says how many sessions ended.
 	// Only what began by the event's At ends, and no sign-in from before it
 	// makes a session afterwards: both SignIn and Sessions.Create refuse it.
+	// What the account said before it said the last does nothing.
 	Apply(ctx context.Context, e AccountEvent, now time.Time) (ended int64, err error)
 	// Account is the id_token the live session with this hash was made with;
 	// ok is false for a session that did not come of the account.
@@ -139,9 +139,12 @@ type AccountEvent struct {
 	// what they let in from it goes on.
 	SID string
 	Own bool
-	// UserID is the main Telegram of EventIdentities, 0 for none, and
-	// Telegrams all of them. Of EventLogout for all sessions Telegrams are
-	// those there were.
+	// Disconnected says of EventLogout that the person disconnected framy
+	// there. Should they come back, it is with another sub.
+	Disconnected bool
+	// UserID is the main Telegram of EventIdentities and EventMerged, 0 for
+	// none, and Telegrams all of them. Of EventLogout for all sessions
+	// Telegrams are those there were.
 	UserID    int64
 	Telegrams []int64
 	// Version is the account's count of its changes, 0 when it says none.
@@ -233,7 +236,7 @@ func otherTelegrams(raw json.RawMessage, main int64) []int64 {
 	}
 	var out []int64
 	for _, one := range all {
-		if id, ok := telegramID(one); ok && id != main && len(out) < maxTelegrams {
+		if id, ok := telegramID(one); ok && id != main {
 			out = append(out, id)
 		}
 	}
@@ -454,11 +457,12 @@ func (a *Auth) readEvent(r *http.Request, p *provider) (AccountEvent, error) {
 			return e, nil
 		}
 		var b struct {
-			TelegramID  json.RawMessage `json:"telegram_id"`
-			TelegramIDs json.RawMessage `json:"telegram_ids"`
-			Version     int64           `json:"identities_version"`
-			From        string          `json:"from"`
-			Own         bool            `json:"own"`
+			TelegramID   json.RawMessage `json:"telegram_id"`
+			TelegramIDs  json.RawMessage `json:"telegram_ids"`
+			Version      int64           `json:"identities_version"`
+			From         string          `json:"from"`
+			Own          bool            `json:"own"`
+			Disconnected bool            `json:"disconnected"`
 		}
 		if err := json.Unmarshal(body, &b); err != nil {
 			return AccountEvent{}, fmt.Errorf("read the event %s: %w", e.Kind, err)
@@ -467,9 +471,14 @@ func (a *Auth) readEvent(r *http.Request, p *provider) (AccountEvent, error) {
 		case EventLogout:
 			e.SID, e.Own = c.SID, b.Own && c.SID != ""
 			if c.SID == "" {
-				e.Telegrams = otherTelegrams(b.TelegramIDs, 0)
+				e.Telegrams, e.Disconnected = otherTelegrams(b.TelegramIDs, 0), b.Disconnected
 			}
-		case EventIdentities:
+		case EventIdentities, EventMerged:
+			if e.Kind == EventMerged {
+				if e.From, ok = parseSub(b.From); !ok || e.From == e.Sub {
+					return AccountEvent{}, errors.New("from is not another account")
+				}
+			}
 			e.Telegrams, e.Version = otherTelegrams(b.TelegramIDs, 0), b.Version
 			if s := string(b.TelegramID); s == "" || s == "null" {
 				break
@@ -479,10 +488,6 @@ func (a *Auth) readEvent(r *http.Request, p *provider) (AccountEvent, error) {
 			}
 			if !slices.Contains(e.Telegrams, e.UserID) {
 				e.Telegrams = append(e.Telegrams, e.UserID)
-			}
-		case EventMerged:
-			if e.From, ok = parseSub(b.From); !ok || e.From == e.Sub {
-				return AccountEvent{}, errors.New("from is not another account")
 			}
 		}
 	}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -247,7 +248,7 @@ var outScenarios = []struct {
 		h := p.now
 		var sid string
 		merged := func(f *fakeIDP) map[string]any {
-			return f.event(otherSub, eventMerged, map[string]any{"from": accountSub})
+			return f.event(otherSub, eventMerged, map[string]any{"from": accountSub, "telegram_id": p.bob, "telegram_ids": []int64{p.bob, p.ann}})
 		}
 		for name, c := range map[string]struct {
 			event  func(f *fakeIDP) map[string]any
@@ -399,13 +400,88 @@ var outScenarios = []struct {
 		joined.signIn("")
 		early, earlier := p.old(t, p.ann), p.old(t, p.bob)
 		p.later(time.Second)
-		h.told(h.account.event(accountSub, eventMerged, map[string]any{"from": otherSub}))
+		h.told(h.account.event(accountSub, eventMerged, map[string]any{"from": otherSub, "telegram_id": p.ann, "telegram_ids": []int64{p.ann, p.bob}}))
 		wantIn(t, joined, p.bob, "the account that was joined")
 		p.later(time.Second)
 		h.told(h.account.event(accountSub, eventLogout, nil))
 		wantOut(t, joined, "the account that was joined")
 		wantOut(t, early, "the main Telegram from before the account")
 		wantOut(t, earlier, "the other Telegram from before the account")
+	}},
+	{"joined accounts, and a Telegram that is gone since", func(t *testing.T, p *outPlace) {
+		h := p.now
+		p.as(p.ann, accountSub, accountSID)
+		h.browser().signIn("")
+		p.as(p.bob, otherSub, secondSID)
+		h.browser().signIn("")
+		second := p.old(t, p.bob)
+		ids := func(version int, more map[string]any, ids ...int64) map[string]any {
+			body := map[string]any{"telegram_id": p.ann, "telegram_ids": ids, "identities_version": version}
+			maps.Copy(body, more)
+			return body
+		}
+		h.told(h.account.event(accountSub, eventIdentities, ids(9, nil, p.ann)))
+		h.told(h.account.event(accountSub, eventMerged, ids(8, map[string]any{"from": otherSub}, p.ann, p.bob)))
+		h.told(h.account.event(accountSub, eventLogout, nil))
+		wantIn(t, second, p.bob, "a Telegram that was removed before framy heard of the merge")
+	}},
+	// Another main Telegram, and two sign-ins at once: one is from before it.
+	{"an older sign-in comes last", func(t *testing.T, p *outPlace) {
+		h := p.now
+		version := 5
+		h.account.claims = func(c map[string]any) { c["identities_version"] = version }
+		defer func() { h.account.claims = nil }()
+		p.as(p.bob, accountSub, accountSID)
+		b := h.browser()
+		b.signIn("")
+		version = 4
+		p.as(p.ann, accountSub, secondSID)
+		late := h.browser()
+		if r := late.signIn(""); r.location() != "/?sign_in=expired" {
+			t.Errorf("lands at %q", r.location())
+		}
+		wantOut(t, late, "the main Telegram from before")
+		wantIn(t, b, p.bob, "the main Telegram of now")
+		// The news of the older one shuts nobody out either, in that second.
+		h.told(h.account.event(accountSub, eventIdentities, map[string]any{"telegram_id": p.ann, "telegram_ids": []int64{p.ann, p.bob}, "identities_version": 4}))
+		version = 5
+		p.as(p.bob, accountSub, secondSID)
+		late.signIn("")
+		wantIn(t, late, p.bob, "the next sign-in")
+		wantIn(t, b, p.bob, "the main Telegram of now, after older news")
+	}},
+	{"as another Telegram, as the session is made", func(t *testing.T, p *outPlace) {
+		h := p.now
+		p.as(p.ann, accountSub, accountSID)
+		b, other := h.browser(), h.browser()
+		cb := b.approve(b.startLogin(""))
+		people := h.auth.people
+		h.auth.people = namedLate{people, func() {
+			h.auth.people = people
+			p.as(p.bob, accountSub, secondSID)
+			other.signIn("")
+		}}
+		r := b.get(cb)
+		wantOut(t, b, "the Telegram from before")
+		wantIn(t, other, p.bob, "the other Telegram")
+		if r.location() != "/?sign_in=expired" {
+			t.Errorf("lands at %q", r.location())
+		}
+	}},
+	{"framy is disconnected", func(t *testing.T, p *outPlace) {
+		h := p.now
+		p.as(p.ann, accountSub, accountSID)
+		b, early := h.browser(), p.old(t, p.ann)
+		b.signIn("")
+		h.told(h.account.event(accountSub, eventLogout, map[string]any{"disconnected": true, "telegram_ids": []int64{p.ann}}))
+		wantOut(t, b, "what came of the account")
+		wantOut(t, early, "a session from before the account")
+		// Nobody is known by the number any more, so nobody is another one.
+		p.later(time.Second)
+		p.as(p.bob, accountSub, secondSID)
+		if r := b.signIn(""); r.location() != "/" {
+			t.Errorf("lands at %q", r.location())
+		}
 	}},
 	// The person may not want the account, and still use framy.
 	{"the account is deleted", func(t *testing.T, p *outPlace) {

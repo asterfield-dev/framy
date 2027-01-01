@@ -107,6 +107,9 @@ func (m *memSessions) SignIn(_ context.Context, in AccountSignIn, _ time.Time) (
 		return false, ErrSignedOut
 	}
 	was, known := m.accounts[in.Sub]
+	if was.version > in.Version {
+		return false, ErrSignedOut
+	}
 	is := memAccount{user: in.UserID, telegrams: append([]int64{in.UserID}, in.Also...), version: in.Version, told: in.At}
 	if was.newer(in.Version, in.At) {
 		is.telegrams, is.version, is.told = was.telegrams, was.version, was.told
@@ -129,8 +132,11 @@ func (m *memSessions) Apply(_ context.Context, e AccountEvent, _ time.Time) (int
 	who, known := m.accounts[e.Sub]
 	switch e.Kind {
 	case EventIdentities:
+		if who.newer(e.Version, e.At) {
+			return 0, nil
+		}
 		m.outs = append(m.outs, memOut{sub: e.Sub, main: e.UserID, at: e.At})
-		if !known || who.newer(e.Version, e.At) {
+		if !known {
 			return 0, nil
 		}
 		who.telegrams, who.version, who.told = e.Telegrams, e.Version, e.At
@@ -147,8 +153,11 @@ func (m *memSessions) Apply(_ context.Context, e AccountEvent, _ time.Time) (int
 			}
 		}
 		if from, ok := m.accounts[e.From]; ok {
-			from.telegrams, from.version = append(from.telegrams, who.telegrams...), max(from.version, who.version)
-			m.accounts[e.Sub] = from
+			is := memAccount{user: from.user, telegrams: e.Telegrams, version: e.Version, told: e.At}
+			if who.newer(e.Version, e.At) {
+				is.telegrams, is.version, is.told = who.telegrams, who.version, who.told
+			}
+			m.accounts[e.Sub] = is
 			delete(m.accounts, e.From)
 		}
 		return 0, nil
@@ -161,7 +170,7 @@ func (m *memSessions) Apply(_ context.Context, e AccountEvent, _ time.Time) (int
 			m.outPeople[id] = e.At
 		}
 	}
-	if e.Kind == EventDeleted {
+	if e.Kind == EventDeleted || e.Disconnected {
 		delete(m.accounts, e.Sub)
 	}
 	at := e.At
@@ -225,6 +234,9 @@ func (m *memSessions) Create(_ context.Context, s Session) error {
 		return m.err
 	}
 	if m.signedOut(s.Sub, s.SID, s.UserID, s.began()) {
+		return ErrSignedOut
+	}
+	if last, ok := m.accounts[s.Sub]; ok && last.user != s.UserID {
 		return ErrSignedOut
 	}
 	m.store(s)

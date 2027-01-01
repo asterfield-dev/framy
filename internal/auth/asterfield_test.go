@@ -548,7 +548,7 @@ func TestEventsAboutTheAccount(t *testing.T) {
 		h.account.sub, h.account.userID = otherSub, otherTelegram
 		other := h.browser()
 		other.signIn("")
-		h.told(h.account.event(accountSub, eventMerged, map[string]any{"from": otherSub}))
+		h.told(h.account.event(accountSub, eventMerged, map[string]any{"from": otherSub, "telegram_id": testUserID, "telegram_ids": []int64{testUserID, otherTelegram}}))
 		// Nobody is signed out, and neither sees the other's.
 		wantIn(t, mine, testUserID, "the account that stays")
 		wantIn(t, other, otherTelegram, "the account that was joined")

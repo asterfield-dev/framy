@@ -191,6 +191,9 @@ func (p *PGSessions) Create(ctx context.Context, s Session) error {
 		if err := notSignedOut(ctx, tx, s.Sub, s.SID, s.UserID, s.began()); err != nil {
 			return err
 		}
+		if err := stillThem(ctx, tx, s.Sub, s.UserID); err != nil {
+			return err
+		}
 		return p.insert(ctx, tx, s)
 	})
 }
