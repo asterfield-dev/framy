@@ -36,6 +36,25 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   account's main Telegram is another one than before: works, keys and settings
   belong to a Telegram, and the earlier ones come back with it.
 
+### Changed
+
+- **framy lives at [framy.asterfield.dev](https://framy.asterfield.dev).** The
+  old address, framy.ws04.cc, goes on for a while: a page opened there leads to
+  the same page at the new one, and the buttons under messages already sent
+  open the Mini App as before. You sign in on the site once more. Works, keys
+  and settings are where they were.
+- **The command line stays signed in.** An installed `framy` works as it is.
+  After `framy update` it asks the new address and uses the token saved for the
+  old one, for this pair of addresses and no other. A `framy login` begun before
+  the update starts again.
+- The family menu leads to asterfield.dev and to the new addresses of ranky and
+  maply.
+- **For whoever runs framy:** a browser that opens a page under another address
+  than `SITE_URL` goes on to `SITE_URL`. localhost and a Mini App stay. The
+  default of `RANKY_PLACES_URL` is `https://ranky.asterfield.dev/api/places`.
+  What our own move takes outside the code, in order and with the way back, is
+  in `docs/releases.md`, Moving to asterfield.dev.
+
 ### Migrations
 
 - Migration 059 (`059_asterfield.sql`) adds four tables for the account and
