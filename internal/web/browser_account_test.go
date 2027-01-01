@@ -275,7 +275,7 @@ func TestBrowserAccountSignOut(t *testing.T) {
 	  setTimeout(() => document.querySelector("#ask .yes").click(), 50);
 	  return q;
 	};`
-	const also = "If you signed in with your Asterfield account, this browser signs out of it too, and so do the sites and agents connected from here."
+	const also = "If you signed in with your Asterfield account, this browser signs out of it too, and so do the sites connected from here."
 	for _, everywhere := range []bool{false, true} {
 		for _, w := range []int64{1440, 390} {
 			name := fmt.Sprintf("everywhere %v at %d", everywhere, w)
