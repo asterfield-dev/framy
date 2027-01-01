@@ -23,6 +23,10 @@ func count(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) int {
 	return n
 }
 
+// ourAccounts are the accounts of these tests' people: another package's
+// tests leave theirs in the same database.
+const ourAccounts = `framy.asterfield_person WHERE user_id BETWEEN 8000 AND 8999`
+
 // The account on the real tables: who it is is written beside the number,
 // "sign out everywhere" takes the site's session, the CLI's and an approval
 // nobody collected, and what did not come of the account stays.
@@ -116,7 +120,7 @@ func TestPGAccountsMerge(t *testing.T) {
 	if n := count(t, pool, `framy.asterfield_session WHERE sub = $1::uuid`, accountSub); n != 3 {
 		t.Errorf("%d sessions of the account after the merge, want 3", n)
 	}
-	if n := count(t, pool, `framy.asterfield_person`); n != 1 {
+	if n := count(t, pool, ourAccounts); n != 1 {
 		t.Errorf("%d accounts after the merge", n)
 	}
 	h.account.sub, h.account.userID = accountSub, pgAnn
@@ -262,7 +266,7 @@ func TestPGAccountEventsAndTheirIDs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if n := count(t, pool, `framy.asterfield_person`) + count(t, pool, `framy.asterfield_session`); n != 0 {
+	if n := count(t, pool, ourAccounts) + count(t, pool, `framy.asterfield_session`); n != 0 {
 		t.Errorf("%d rows of the account outlived the person", n)
 	}
 }

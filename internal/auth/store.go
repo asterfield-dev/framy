@@ -18,7 +18,7 @@ import (
 type Kind string
 
 const (
-	// KindSite is the cookie the site keeps after Telegram Login.
+	// KindSite is the cookie the site keeps after a sign-in.
 	KindSite Kind = "site"
 	// KindMiniApp is the bearer token a Mini App exchanges its initData for.
 	KindMiniApp Kind = "miniapp"

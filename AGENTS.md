@@ -30,9 +30,9 @@ careful with people's keys, and production-minded.
   storage in R2 with the ffmpeg photo pipeline, the renderer of the album
   preview, the generating loop and the error card (`internal/anim`), the
   public HTTP server's foundation (`internal/web`: security headers, CSRF,
-  cache rules, rate limits), sign-in (`internal/auth`: Telegram Login on the
-  site, `initData` in the Mini App, sessions of which the database keeps
-  only a hash), the job API with progress over SSE (`internal/api`), the
+  cache rules, rate limits), sign-in (`internal/auth`: Telegram Login or the
+  Asterfield account on the site, `initData` in the Mini App, sessions of
+  which the database keeps only a hash), the job API with progress over SSE (`internal/api`), the
   watch that tells the operator chat about the disk and jobs nothing takes
   (`internal/watch`), a clean stop on SIGTERM, and the first three stages
   of the site and the Mini App (`internal/web/app`): sign-in, the API
@@ -144,8 +144,9 @@ screen, a command or a table, check how the siblings do it.
 ## Product Boundaries
 
 - One account per Telegram user id: `from.id` in an update,
-  `initData.user.id` in the Mini App, the `id` claim of Telegram Login on the
-  site.
+  `initData.user.id` in the Mini App, the `id` claim of Telegram Login or the
+  `telegram_id` of the Asterfield account on the site. Nothing of a person
+  moves to another number by itself.
 - `/img` in a group: without a reply it makes an image from scratch; in reply
   to a photo it edits that photo; in reply to a photo of an album it takes
   every photo of the album with one instruction. `/edit` does the same for a
