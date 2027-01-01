@@ -163,10 +163,11 @@ class Browser:
 
     def send(self, method, url, body=None, headers=None, origin=None):
         # The limits for one address are not what is looked at here: framy
-        # sees another address each time, and the account is asked again.
+        # sees another address each time, and the account is asked again. It
+        # sends a sign-in that is one too many back to framy.
         for _ in range(20):
             answer = self.once(method, url, body, headers, origin)
-            if answer[0] != 429:
+            if answer[0] != 429 and "error=temporarily_unavailable" not in answer[1].get("location", ""):
                 break
             time.sleep(1.5)
         return answer
