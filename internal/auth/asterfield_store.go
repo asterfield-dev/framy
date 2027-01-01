@@ -16,7 +16,7 @@ import (
 const eventLife = 8 * 24 * time.Hour
 
 // SignIn implements Accounts.
-func (p *PGSessions) SignIn(ctx context.Context, sub string, userID int64, now time.Time) (bool, error) {
+func (p *PGSessions) SignIn(ctx context.Context, sub string, userID int64, also []int64, now time.Time) (bool, error) {
 	var other bool
 	err := p.end(ctx, func(tx pgx.Tx) (int64, error) {
 		var was int64
@@ -25,6 +25,13 @@ func (p *PGSessions) SignIn(ctx context.Context, sub string, userID int64, now t
 			return 0, err
 		}
 		other = was != 0 && was != userID
+		if was == 0 && len(also) > 0 {
+			if err := tx.QueryRow(ctx, `SELECT
+				EXISTS (SELECT 1 FROM job WHERE user_id = ANY($1) AND deleted_at IS NULL AND queued_at IS NOT NULL) OR
+				EXISTS (SELECT 1 FROM connection WHERE user_id = ANY($1))`, also).Scan(&other); err != nil {
+				return 0, err
+			}
+		}
 		if _, err := tx.Exec(ctx,
 			`INSERT INTO asterfield_person (sub, user_id, first_at, last_at) VALUES ($1::uuid, $2, $3, $3)
 			 ON CONFLICT (sub) DO UPDATE SET user_id = EXCLUDED.user_id, last_at = EXCLUDED.last_at`,

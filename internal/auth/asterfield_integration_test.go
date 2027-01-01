@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/asterfield-dev/tg"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -255,7 +256,7 @@ func TestPGAccountEventsAndTheirIDs(t *testing.T) {
 	}
 
 	mk("four")
-	if other, err := sessions.SignIn(ctx, accountSub, pgAnn, now); other || err != nil {
+	if other, err := sessions.SignIn(ctx, accountSub, pgAnn, nil, now); other || err != nil {
 		t.Fatalf("SignIn = %v, %v", other, err)
 	}
 	for _, stmt := range []string{
@@ -268,5 +269,76 @@ func TestPGAccountEventsAndTheirIDs(t *testing.T) {
 	}
 	if n := count(t, pool, ourAccounts) + count(t, pool, `framy.asterfield_session`); n != 0 {
 		t.Errorf("%d rows of the account outlived the person", n)
+	}
+}
+
+// The first sign-in of an account says so when another of its Telegrams has
+// works or a key here, and only then.
+func TestPGTheFirstSignInAsAnotherTelegram(t *testing.T) {
+	ctx := context.Background()
+	store := testStore(t)
+	pool := store.Pool()
+	sessions := NewPGSessions(pool, "")
+	for _, id := range []int64{pgAnn, pgBob} {
+		if err := store.Touch(ctx, tg.User{ID: id, FirstName: "P"}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, stmt := range []string{
+		`INSERT INTO framy.catalog_model (id, kind, name, maker) VALUES ('test/auth', 'image', 'Auth', 'test') ON CONFLICT (id) DO NOTHING`,
+		`INSERT INTO framy.catalog_offer (id, model_id, provider, provider_model_id, name, routes, fetched_at)
+		 VALUES ('openrouter:test/auth', 'test/auth', 'openrouter', 'test/auth', 'Test: Auth', '[]', now()) ON CONFLICT (id) DO NOTHING`,
+	} {
+		if _, err := pool.Exec(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		for _, stmt := range []string{
+			`DELETE FROM framy.job WHERE offer_id = 'openrouter:test/auth'`,
+			`DELETE FROM framy.catalog_offer WHERE id = 'openrouter:test/auth'`,
+			`DELETE FROM framy.catalog_model WHERE id = 'test/auth'`,
+		} {
+			if _, err := pool.Exec(ctx, stmt); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	first := func() bool {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `DELETE FROM framy.asterfield_person WHERE sub = $1::uuid`, accountSub); err != nil {
+			t.Fatal(err)
+		}
+		other, err := sessions.SignIn(ctx, accountSub, pgAnn, []int64{pgNew, pgBob}, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return other
+	}
+	if first() {
+		t.Error("nobody has anything here, and another library is spoken of")
+	}
+	for name, stmts := range map[string][2]string{
+		"a run": {
+			`INSERT INTO framy.job (user_id, surface, kind, offer_id, provider, model_id, prompt, status, queued_at, finished_at)
+			 VALUES ($1, 'site', 'image', 'openrouter:test/auth', 'openrouter', 'test/auth', 'a fox', 'done', now(), now())`,
+			`DELETE FROM framy.job WHERE user_id = $1`},
+		"a key": {
+			`INSERT INTO framy.connection (id, user_id, provider, ciphertext, wrapped_dek, kek_version, last4, status)
+			 VALUES (gen_random_uuid(), $1, 'openai', 'c', 'd', 1, 'WXYZ', 'valid')`,
+			`DELETE FROM framy.connection WHERE user_id = $1`},
+	} {
+		if _, err := pool.Exec(ctx, stmts[0], pgBob); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !first() {
+			t.Errorf("%s of another Telegram is not spoken of", name)
+		}
+		if other, err := sessions.SignIn(ctx, accountSub, pgAnn, []int64{pgBob}, time.Now()); other || err != nil {
+			t.Errorf("%s: said twice, %v", name, err)
+		}
+		if _, err := pool.Exec(ctx, stmts[1], pgBob); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

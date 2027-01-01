@@ -52,6 +52,8 @@ const (
 	leftCookie = "__Host-framy_left"
 	// maxEvent bounds an event's body. A token is about a kilobyte.
 	maxEvent = 16 << 10
+	// maxTelegrams bounds the Telegrams of one account framy looks up.
+	maxTelegrams = 32
 )
 
 var asterfieldScopes = []string{oidc.ScopeOpenID, "telegram"}
@@ -62,8 +64,10 @@ type Accounts interface {
 	// SignIn writes that the account sub signed in as the person, who
 	// exists in core already, and ends the sessions and device sign-ins of
 	// the sub that belong to anyone else. other reports that the sub's last
-	// sign-in was for another person.
-	SignIn(ctx context.Context, sub string, userID int64, now time.Time) (other bool, err error)
+	// sign-in was for another person, or, at its first one, that somebody of
+	// also, the account's other Telegrams, has works or keys here: either
+	// way these are not the ones the person may expect to see.
+	SignIn(ctx context.Context, sub string, userID int64, also []int64, now time.Time) (other bool, err error)
 	// Apply does what an event asks, once: an event with a jti seen before
 	// changes nothing and is not an error. It says how many sessions ended.
 	Apply(ctx context.Context, e AccountEvent, now time.Time) (ended int64, err error)
@@ -116,6 +120,7 @@ func (a *Auth) AsterfieldCallback() http.Handler { return a.callback(a.account) 
 // accountClaims are the parts of the account's id_token this package reads.
 type accountClaims struct {
 	TelegramID       json.RawMessage `json:"telegram_id"`
+	TelegramIDs      json.RawMessage `json:"telegram_ids"`
 	TelegramName     string          `json:"telegram_name"`
 	TelegramUsername string          `json:"telegram_username"`
 }
@@ -143,7 +148,7 @@ func (a *Auth) asterfieldPerson(ctx context.Context, idToken *oidc.IDToken) (sig
 	if err := a.people.Touch(ctx, tg.User{ID: id}, nil); err != nil {
 		return signedIn{}, &failure{reason: "failed", result: "error", err: fmt.Errorf("record the person in core: %w", err)}
 	}
-	other, err := a.accounts.SignIn(ctx, sub, id, a.now())
+	other, err := a.accounts.SignIn(ctx, sub, id, otherTelegrams(c.TelegramIDs, id), a.now())
 	if err != nil {
 		return signedIn{}, &failure{reason: "failed", result: "error", err: fmt.Errorf("record the account: %w", err)}
 	}
@@ -160,6 +165,23 @@ func (a *Auth) asterfieldPerson(ctx context.Context, idToken *oidc.IDToken) (sig
 		}
 	}
 	return signedIn{user: id, sub: sub, other: other}, nil
+}
+
+// otherTelegrams are the account's Telegrams beside the main one. They open
+// nothing here; framy only looks whether one of them has been here. So a list
+// that cannot be read is an empty one and refuses nobody.
+func otherTelegrams(raw json.RawMessage, main int64) []int64 {
+	var all []json.RawMessage
+	if json.Unmarshal(raw, &all) != nil {
+		return nil
+	}
+	var out []int64
+	for _, one := range all {
+		if id, ok := telegramID(one); ok && id != main && len(out) < maxTelegrams {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // subForm is a UUID as the account writes it.

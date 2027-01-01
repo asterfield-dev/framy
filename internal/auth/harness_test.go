@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -55,11 +56,13 @@ type memSessions struct {
 	deviceSubs map[[32]byte]string
 	accounts   map[string]int64
 	events     map[string]bool
-	lookups    int
-	extends    int
-	used       int
-	ids        int
-	err        error
+	// works are the people who made something here.
+	works   map[int64]bool
+	lookups int
+	extends int
+	used    int
+	ids     int
+	err     error
 	// inLookup, when set, is called after a lookup read its row and before it
 	// answers.
 	inLookup func()
@@ -72,7 +75,7 @@ func newMemSessions() *memSessions {
 	}
 }
 
-func (m *memSessions) SignIn(_ context.Context, sub string, userID int64, _ time.Time) (bool, error) {
+func (m *memSessions) SignIn(_ context.Context, sub string, userID int64, also []int64, _ time.Time) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.err != nil {
@@ -81,7 +84,7 @@ func (m *memSessions) SignIn(_ context.Context, sub string, userID int64, _ time
 	was, known := m.accounts[sub]
 	m.accounts[sub] = userID
 	m.endAccount(sub, userID)
-	return known && was != userID, nil
+	return known && was != userID || !known && slices.ContainsFunc(also, func(id int64) bool { return m.works[id] }), nil
 }
 
 func (m *memSessions) Apply(_ context.Context, e AccountEvent, _ time.Time) (int64, error) {

@@ -7,6 +7,7 @@ import (
 	"crypto"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -396,6 +397,46 @@ func TestAnotherMainTelegram(t *testing.T) {
 	}
 	if r := h.browser().signIn("/oauth/openrouter/start"); r.location() != "/oauth/openrouter/start" {
 		t.Errorf("the same person on the way to OpenRouter: %q", r.location())
+	}
+}
+
+// Somebody who made things here as one Telegram comes for the first time with
+// an account whose main Telegram is another: an empty library with no word
+// would look like a lost one.
+func TestTheFirstSignInAsAnotherTelegram(t *testing.T) {
+	for name, c := range map[string]struct {
+		works map[int64]bool
+		ids   any
+		want  string
+	}{
+		"the other one has works":    {map[int64]bool{otherTelegram: true}, []any{testUserID, otherTelegram}, "/?sign_in=other"},
+		"written as text":            {map[int64]bool{otherTelegram: true}, []any{fmt.Sprint(testUserID), fmt.Sprint(otherTelegram)}, "/?sign_in=other"},
+		"the other one is new here":  {nil, []any{testUserID, otherTelegram}, "/"},
+		"only the main one has":      {map[int64]bool{testUserID: true}, []any{testUserID, otherTelegram}, "/"},
+		"one Telegram":               {map[int64]bool{otherTelegram: true}, []any{testUserID}, "/"},
+		"no list":                    {map[int64]bool{otherTelegram: true}, nil, "/"},
+		"a list nobody can read":     {map[int64]bool{otherTelegram: true}, "x", "/"},
+		"something else in the list": {map[int64]bool{otherTelegram: true}, []any{nil, "x", -1, 1.5, otherTelegram}, "/?sign_in=other"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, withAccount())
+			h.sessions.(*memSessions).works = c.works
+			h.account.claims = func(claims map[string]any) {
+				claims["telegram_ids"] = c.ids
+				if c.ids == nil {
+					delete(claims, "telegram_ids")
+				}
+			}
+			b := h.browser()
+			if r := b.signIn("/"); r.location() != c.want {
+				t.Errorf("lands at %q, want %q\n%s", r.location(), c.want, h.logText())
+			}
+			wantIn(t, b, testUserID, "the main Telegram")
+			// Said once.
+			if r := h.browser().signIn("/"); r.location() != "/" {
+				t.Errorf("the second sign-in: %q", r.location())
+			}
+		})
 	}
 }
 
