@@ -51,6 +51,9 @@ type fakePrefs struct {
 	// meDown: GET /api/me answers this many times 503 unavailable first, as
 	// when the sessions cannot be read for a moment.
 	meDown int
+	// outSays is what a sign-out that went well answers, as auth.SignedOut;
+	// nil is the 204 of a session the account has no part in.
+	outSays map[string]any
 	// outAll counts POST /auth/logout/all, which answers 503 the first
 	// outAllDown times; after one that went, nobody is signed in.
 	outAll, outAllDown int
@@ -331,7 +334,7 @@ func (f *fakePrefs) mount(srv *Server) {
 			return
 		}
 		f.allOut = true
-		w.WriteHeader(http.StatusNoContent)
+		f.sayOut(w)
 	})
 	// As internal/auth: the session store failing keeps the session and its cookie.
 	srv.HandleFunc("POST /auth/logout", func(w http.ResponseWriter, _ *http.Request) {
@@ -343,7 +346,7 @@ func (f *fakePrefs) mount(srv *Server) {
 			return
 		}
 		f.out = true
-		w.WriteHeader(http.StatusNoContent)
+		f.sayOut(w)
 	})
 	srv.HandleFunc("GET /api/sessions", func(w http.ResponseWriter, _ *http.Request) {
 		f.mu.Lock()
@@ -394,6 +397,15 @@ func (f *fakePrefs) mount(srv *Server) {
 		}
 		writeTestJSON(w, http.StatusOK, map[string]any{"token": "test-token", "expires_in": 3600})
 	})
+}
+
+// sayOut answers a sign-out that went well.
+func (f *fakePrefs) sayOut(w http.ResponseWriter) {
+	if f.outSays == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	writeTestJSON(w, http.StatusOK, f.outSays)
 }
 
 func (f *fakePrefs) with(fn func()) { f.mu.Lock(); defer f.mu.Unlock(); fn() }

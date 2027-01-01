@@ -6,6 +6,7 @@ package web
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -246,5 +247,89 @@ func TestBrowserAccountToTelegram(t *testing.T) {
 			}
 			noErrors(t, ctx)
 		}
+	}
+}
+
+// TestBrowserAccountSignOut checks Sign out and Sign out everywhere of a
+// session that came of the account: the question says what else ends, the
+// browser goes through the account and comes back to a page that says it is
+// out, and an account that did not answer is named as still open.
+func TestBrowserAccountSignOut(t *testing.T) {
+	functional(t)
+	through := 0
+	f := &fakePrefs{}
+	ts := fakeSiteWith(t, func(srv *Server) {
+		f.mount(srv)
+		// The account's page, on the site's own origin here.
+		srv.HandleFunc("GET /account/end_session", func(w http.ResponseWriter, r *http.Request) {
+			f.with(func() { through++ })
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+		})
+	}, nil, WithAccount(testAccount))
+	const press = `
+	const out = async (everywhere) => {
+	  document.querySelector("#meBtn").click();
+	  const btn = () => everywhere ? document.querySelector('#prefsBody [data-k="p-out"] button') : document.querySelector('#prefsBody [data-k^="p-sess-"] .here')?.closest("[data-k]").querySelector("button");
+	  (await until(btn)).click();
+	  const q = await until(asked);
+	  setTimeout(() => document.querySelector("#ask .yes").click(), 50);
+	  return q;
+	};`
+	const also = "If you signed in with your Asterfield account, this browser signs out of it too, and so do the sites and agents connected from here."
+	for _, everywhere := range []bool{false, true} {
+		for _, w := range []int64{1440, 390} {
+			name := fmt.Sprintf("everywhere %v at %d", everywhere, w)
+			f.with(func() {
+				f.out, f.allOut, through, f.outSays = false, false, 0, map[string]any{"account": "/account/end_session?id_token_hint=x"}
+			})
+			ctx := browser(t, ts.URL, w, 844, w < 960)
+			q := js[map[string]any](t, ctx, leave+pageHelpers+accountHelpers+press+fmt.Sprintf(`return await out(%v);`, everywhere))
+			if q["text"] != also {
+				t.Errorf("%s: the question says %q", name, q["text"])
+			}
+			reloaded(t, ctx)
+			got := js[map[string]any](t, ctx, pageHelpers+`
+			const say = await until(() => document.querySelector(".toast")?.textContent);
+			return { say, url: location.pathname + location.search, signin: vis(document.querySelector("#top .signin")), left: sessionStorage.getItem("framy.out") };`)
+			f.with(func() {
+				if got["say"] != "You signed out." || got["url"] != "/" || got["signin"] != true || got["left"] != nil || through != 1 {
+					t.Errorf("%s: back from the account %d times: %v", name, through, got)
+				}
+			})
+			noErrors(t, ctx)
+
+			// The account does not answer.
+			f.with(func() { f.out, f.allOut, f.outSays = false, false, map[string]any{"account_open": true} })
+			ctx = browser(t, ts.URL, w, 844, w < 960)
+			got = js[map[string]any](t, ctx, pageHelpers+accountHelpers+press+fmt.Sprintf(`
+			await out(%v);
+			const open = await until(() => asked()?.btns === "Got it" && asked());
+			await wait();
+			const at = document.querySelector("#ask .box").getBoundingClientRect(), fits = at.left >= 0 && at.right <= innerWidth && at.top >= 0 && at.bottom <= innerHeight;
+			const signin = vis(document.querySelector("#top .signin")), sheet = !!document.querySelector(".sheet:not([hidden])");
+			document.querySelector("#ask .yes").click();
+			await wait();
+			return { ...open, fits, signin, sheet, gone: !asked(), toast: document.querySelector(".toast")?.textContent || "" };`, everywhere))
+			if got["title"] != "Your Asterfield account is still open" || !strings.Contains(got["text"].(string), "You are out of framy.") || !strings.Contains(got["text"].(string), "sign out at account.test as well") ||
+				got["fits"] != true || got["signin"] != true || got["sheet"] != false || got["gone"] != true || got["toast"] != "" {
+				t.Errorf("%s, with the account down: %v", name, got)
+			}
+			noErrors(t, ctx)
+		}
+	}
+
+	// A session from before the account: nothing more to do.
+	f.with(func() { f.out, f.allOut, through, f.outSays = false, false, 0, nil })
+	ctx := browser(t, ts.URL, 1440, 900, false)
+	got := js[map[string]any](t, ctx, pageHelpers+accountHelpers+press+`await out(false); return { say: await until(() => document.querySelector(".toast")?.textContent), asked: !!asked() };`)
+	if got["say"] != "You signed out." || got["asked"] != false || through != 0 {
+		t.Errorf("a session from before the account: %v", got)
+	}
+
+	// The site that signs in with Telegram says nothing of an account.
+	plain := &fakePrefs{}
+	ctx = browser(t, fakeSite(t, plain.mount).URL, 1440, 900, false)
+	if q := js[map[string]any](t, ctx, pageHelpers+accountHelpers+press+`return await out(false);`); q["text"] != "" {
+		t.Errorf("with Telegram Login the question says %q", q["text"])
 	}
 }

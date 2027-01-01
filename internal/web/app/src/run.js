@@ -14,6 +14,7 @@ import { takeClip, openCut } from "./clips.js";
 import { openPicker } from "./picker.js";
 import { refusal, failure, providerOf, launchGone } from "./errors.js";
 import { toast, ask } from "./ui.js";
+import { outQuestion, leaveAccount } from "./account.js";
 import { keepDraft, dropDraft } from "./draft.js";
 import { newWording, forgetMine } from "./mine.js";
 
@@ -52,29 +53,31 @@ export function keepPrompt() {
 }
 
 export async function signOut() {
-  const yes = await ask({ title: t("auth.signout_q"), yes: t("auth.signout") });
+  const yes = await ask({ title: t("auth.signout_q"), text: outQuestion(), yes: t("auth.signout") });
   if (!yes) return;
+  let left;
   // Only the server's yes ends the session. On a refusal, or with no
   // connection, the cookie still opens the account: the person is told so,
   // and does not walk away from a shared computer thinking they are out.
-  try { await api("/auth/logout", { method: "POST" }); }
+  try { left = await api("/auth/logout", { method: "POST" }); }
   catch (e) { toast(t(e.code === "network" ? "err.network" : "auth.not_signed_out")); return; }
   forget();
-  toast(t("auth.signed_out"));
+  leaveAccount(left);
 }
 // Every session of the person's ends, on the site and in the Mini App, on every device and
 // this one: what a cookie or a token that got out opens. It is no sign-out until the server
 // says so, since one kept elsewhere would go on working.
 export async function signOutAll() {
-  const yes = await ask({ title: t("auth.signout_all_q"), yes: t("auth.signout_all") });
+  const yes = await ask({ title: t("auth.signout_all_q"), text: outQuestion(), yes: t("auth.signout_all") });
   if (!yes) return;
-  try { await api("/auth/logout/all", { method: "POST" }); }
+  let left;
+  try { left = await api("/auth/logout/all", { method: "POST" }); }
   catch (e) {
     // Signed out already, here at least: the page says so.
     if (e.status !== 401) { toast(t(e.code === "network" ? "err.network" : "err.busy")); return; }
   }
   forget();
-  toast(t("auth.signed_out"));
+  leaveAccount(left);
 }
 // Nobody is signed in any more: signed out, the account deleted, or the session gone.
 // A press still sending its files stops there: they would go up for nobody

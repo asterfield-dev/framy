@@ -19,7 +19,7 @@ import { agentButton, mountAgent } from "./agent.js";
 import { mountPrefs, openPrefs, renderPrefs, prefsOpen, oauthResult, oauthBack } from "./prefs.js";
 import { mountLibrary, mountViewer, mountFull, tabs, go, route, libMe } from "./library.js";
 import { mountLink, linkMe } from "./link.js";
-import { signinMark, signinText } from "./account.js";
+import { signinMark, signinText, backFromAccount } from "./account.js";
 import { takeDraft, keepDraft } from "./draft.js";
 import { MARK, FATAL, LANGS } from "assets:lists";
 
@@ -289,6 +289,7 @@ async function main() {
   if (lost > 0) toast(t("files.again"), { ms: 8000 });
   const si = takeParam("sign_in"), sp = new URLSearchParams(location.search);
   if (si) signInSays(si);
+  backFromAccount();
   // Back from OpenRouter: the address says how the connect ended.
   if (sp.get("connect") === "openrouter") { history.replaceState(null, "", location.pathname + location.hash); oauthResult(sp.get("result") || "", sp.get("from") === "telegram"); }
   // From a refusal or an error card in Telegram: the settings open at the key that fixes it.
