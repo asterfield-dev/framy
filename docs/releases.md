@@ -323,7 +323,31 @@ stays in `.env` while a rollback to it may be wanted.
 | Ports | `8080` for the tunnel, never published to the host; `9090` for `/metrics` on `127.0.0.1` inside the container, never on a network |
 | Proxies | `TRUSTED_PROXIES` in `.env`: the address of `cloudflared-ws04-management` on `management`, fixed in the tunnel's own stack (`ipv4_address`; Docker 29.0.4 and newer give one on a network whose subnet was never set, as `management`'s was not), the same in both stacks' `.env`. Not the network's range: every site of the host is on it, and any of them could name a visitor's address. Without it the rate limits see cloudflared's address instead of the visitor, and the log says so once |
 | Outbound | HTTPS to `openrouter.ai` for the hourly catalog sync, which needs no key, and to `ranky.ws04.cc` for the places of the models, once an hour as well (`RANKY_PLACES_URL`; empty turns it off). With `ASTERFIELD_ISSUER`, HTTPS to the Asterfield account, for a sign-in and for the keys its events are checked with |
-| Asterfield account | Only with `ASTERFIELD_ISSUER` in `.env`: a client of the account for each stack (`framy`, `framy-test`), with `<SITE_URL>/auth/asterfield/callback` and `<SITE_URL>/auth/asterfield/events`, and its secret in `secrets/asterfield-client-secret`. The Telegram Login client stays. Taking the variable out of `.env` and starting the stack again brings Telegram Login back and signs nobody out (docs/design.md, Accounts) |
+| Asterfield account | Only with `ASTERFIELD_ISSUER` in `.env`: a client of the account for each stack (`framy`, `framy-test`), with `<SITE_URL>/auth/asterfield/callback` and `<SITE_URL>/auth/asterfield/events`, and its secret in `secrets/asterfield-client-secret`. The Telegram Login client stays. Taking the variable out of `.env` and starting the stack again brings Telegram Login back and signs nobody out (docs/design.md, Accounts), also not whoever signs out in the account from then on: below |
+
+**Going back from the Asterfield account.** Without `ASTERFIELD_ISSUER` framy
+has no `/auth/asterfield/events`, and the account's events get a 404. So
+whoever presses "Sign out everywhere" in the account meanwhile, or takes a way
+to sign in off it because somebody else has it, stays signed in to framy on
+every device, and so does that somebody, with every `framy login`. The account
+says nothing of it to the person. What to do:
+
+- **It is for hours or days.** Put the variable back within 7 days. The account
+  repeats an event for that long, every 6 hours at the end, and framy then ends
+  what began before the moment it happened, and not who signed in since.
+- **It is for longer, or for good.** After 7 days the account gives an event up,
+  and nothing ends those sessions but their 30 days without a visit (90 for a
+  CLI). Right after going back, end every session that could be one of them, and
+  the people sign in again with Telegram:
+
+  ```sql
+  -- whoever has an account, all of their sessions and CLIs
+  DELETE FROM framy.session s USING framy.asterfield_person p
+   WHERE s.user_id = p.user_id OR s.user_id = ANY (p.telegram_ids);
+  ```
+
+- **Somebody asks now.** Sign out everywhere in framy's own settings works
+  without the account and ends every session and CLI of the person.
 
 framy talks to the family's own `telegram-bot-api` in `--local` mode. The cloud
 Bot API downloads files only up to 20 MB and uploads up to 50 MB; photos sent
