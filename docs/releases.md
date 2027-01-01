@@ -433,16 +433,20 @@ uses them: programs, webhooks and the command lines already installed call
 them and follow no redirect. Take the steps in this order, each for the test
 site first.
 
-1. **The new names.** Give the tunnel `ws04-management` the public hostnames
+1. **The new names.** The tunnel `ws04-management` has the public hostnames
    `framy.asterfield.dev` (`http://framy-bot:8080`) and
-   `framy-test.asterfield.dev` (`http://framy-test-bot:8080`), and leave the
-   old two. `TRUSTED_PROXIES` stays, since the tunnel's container is the same.
-   In the new zone Bot Fight Mode is off (docs/design.md, Rate limits), IP
-   geolocation is on and nothing adds a script to a page.
-   *Check:* `curl -s https://framy.asterfield.dev/healthz` answers as the old
-   name does, before the deploy too. A price asked without a sign-in comes in
-   the currency of your country.
-   *Back:* nothing uses the new names yet, take them away.
+   `framy-test.asterfield.dev` (`http://framy-test-bot:8080`) since 1 January
+   2027, beside the old two, which stay. `TRUSTED_PROXIES` stays, since the
+   tunnel's container is the same. Until the deploy a temporary redirect rule
+   (302) in the zone `asterfield.dev` leads `framy.asterfield.dev` to
+   `framy.ws04.cc`; `framy-test` is not in it. In the new zone Bot Fight Mode
+   is off (docs/design.md, Rate limits), IP geolocation is on and nothing adds
+   a script to a page.
+   *Check:* `curl -s https://framy-test.asterfield.dev/healthz` answers as the
+   old name does, before the deploy too. A price asked there without a sign-in
+   comes in the currency of your country. `curl -sI https://framy.asterfield.dev/`
+   is a 302 to the old name.
+   *Back:* nothing uses the new names yet, they can stay.
 2. **The buckets.** Add `https://framy.asterfield.dev` and
    `https://framy-test.asterfield.dev` to the CORS rule of `framy`, and of
    the clips' bucket when `R2_INCOMING_BUCKET` is set. Keep the old origins:
@@ -466,7 +470,18 @@ site first.
    *Check:* after the deploy, sign in, then sign out everywhere in the
    account: framy is signed out too.
    *Back:* above, Going back from the Asterfield account.
-5. **The deploy.** Copy the manifest of the release to the host with the new
+5. **The temporary rule.** For `framy` only, right before its deploy: take
+   `framy.asterfield.dev` out of the temporary rule in the zone
+   `asterfield.dev`. **Never deploy the new `SITE_URL` while it is in there**:
+   the page at the old name sends a browser to the new one (`boot.js`), the
+   rule sends it back, and it goes round without end. Until the deploy the new
+   name then shows the old release, where a sign-in does not end, so leave no
+   time between the two.
+   *Check:* `curl -sI https://framy.asterfield.dev/healthz` is a 200 and not a
+   302.
+   *Back:* put the name back into the rule, but only while the old `SITE_URL`
+   runs.
+6. **The deploy.** Copy the manifest of the release to the host with the new
    image, since `SITE_URL` is in it. ranky's new name has to answer by then
    (`RANKY_PLACES_URL`, also if `.env` sets it), or the picker shows no places
    until it does.
@@ -476,9 +491,11 @@ site first.
    in `/metrics` is one more. After `framy update` from the release before,
    `framy status` says who is signed in.
    *Back:* the previous digest with its own manifest (Rolling back). People
-   are then on the old name again, with the cookies they had. A command line
-   already updated asks the new name, which the tunnel still leads to framy.
-6. **The redirect**, in the zone `ws04.cc` (Rules, Redirect Rules), one rule
+   are then on the old name again, with the cookies they had. The temporary
+   rule comes back after the old `SITE_URL`, not before, and for pages alone:
+   a command line already updated asks `/api/` and `/auth/` at the new name and
+   follows no redirect.
+7. **The redirect**, in the zone `ws04.cc` (Rules, Redirect Rules), one rule
    for each site. Custom filter expression:
 
    ```
@@ -497,7 +514,7 @@ site first.
    *Back:* switch the rule off, **before the old `SITE_URL` comes back**. Left
    on, it starts each sign-in at the new name and the old `SITE_URL` ends it at
    the old one, so every try says that it ran out.
-7. **The Cache Rule** for `/cli/` (above) in the new zone. The one in
+8. **The Cache Rule** for `/cli/` (above) in the new zone. The one in
    `ws04.cc`, if it is there, stays as long as the old name.
    *Check:* the `curl` above, twice.
    *Back:* switch it off, the builds then come from the server.
