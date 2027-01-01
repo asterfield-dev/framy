@@ -3,8 +3,8 @@
 # Walks framy and the Asterfield account together, as people do: the real
 # framy and the real `account dev` with its made-up people, on ports of this
 # machine, over HTTP as a browser and the framy CLI speak it (docs/design.md,
-# Accounts). Who is in after what: signing in, another main Telegram, one
-# browser signed out in the account, a way to sign in taken off, out
+# Accounts). Who is in after what: signing in, by a press and by itself,
+# another main Telegram, one browser signed out in the account, a way to sign in taken off, out
 # everywhere, framy's own Sign out, made-up codes from many networks, an
 # account joined, disconnected or deleted, an account that is down, and
 # ASTERFIELD_ISSUER taken away and put back while events wait.
@@ -256,6 +256,12 @@ class Browser:
         url, _ = self.go(url)
         assert url.startswith(FRAMY), url.split("?")[0]
         return url[len(FRAMY):]
+
+    def by_itself(self, to="/"):
+        """What the page does by itself when the account has somebody in this
+        browser and framy nobody: where the browser lands in framy. A page of
+        the account on the way is a mistake."""
+        return self.land(FRAMY + "/auth/login?" + urllib.parse.urlencode({"silent": "1", "return_to": to}))
 
     def sign_out(self):
         """framy's own Sign out: what it answers."""
@@ -622,6 +628,43 @@ def walk_disconnect(stand):
     check("  connected again, she is who she was", (m.sign_in(), m.me()), lambda v: home(v[0]) and v[1] == MIRA)
 
 
+def walk_by_itself(stand):
+    """In the account and not in framy: the page goes round by itself, and
+    lands where it was whatever comes of it."""
+    at = "/library?kind=image"
+    m, b = Browser(), Browser()
+    m.sign_in(AS_MIRA)
+    check("with nobody in the account the page stays where it was", (b.by_itself(at), b.me()), (at, 401))
+    b.account("telegram", AS_MIRA)
+    check("signed in in the account alone: the browser has the mark", (b.jar.get("asterfield"), b.me()), ("1", 401))
+    check("  and is in framy with no press", (b.by_itself(at), b.me()), (at, MIRA))
+    check("  once more changes nothing", (b.by_itself(at), b.me()), (at, MIRA))
+    b.sign_out()  # and the page is closed before it goes through the account
+    check("Sign out in framy lasts, though the account is open", (b.by_itself(at), b.me(), b.in_account()), (at, 401, True))
+    check("  a press lets them in", (b.sign_in(AS_MIRA), b.me()), lambda v: home(v[0]) and v[1] == MIRA)
+
+    check("out everywhere in framy, from another browser", m.api("POST", "/auth/logout/all", site=FRAMY)[0], 200)
+    check("  lasts in this one too, though the account is open",
+          (out(b.me), b.by_itself(at), b.me(), b.in_account()), (401, at, 401, True))
+    next_second()
+    check("  a press lets them in", (b.sign_in(AS_MIRA), b.me()), lambda v: home(v[0]) and v[1] == MIRA)
+    check("    and the other one", (m.sign_in(AS_MIRA), m.me()), lambda v: home(v[0]) and v[1] == MIRA)
+
+    next_second()
+    check("out everywhere in the account", m.api("POST", "/api/sessions/end")[0], 204)
+    check("  the browser it ended stays out and loses the mark",
+          (out(b.me), b.by_itself(at), b.me(), b.jar.get("asterfield")), (401, at, 401, None))
+    check("  the one that stayed in the account is out of framy", out(m.me), 401)
+    next_second()
+    check("    and back by itself", (m.by_itself(at), m.me()), (at, MIRA))
+
+    next_second()
+    check("framy disconnected in the account", m.api("DELETE", "/api/services/framy")[0], 204)
+    check("  lasts, though the account is open", (out(m.me), m.by_itself(at), m.me(), m.in_account()), (401, at, 401, True))
+    next_second()
+    check("  a press asks and lets them in", (m.sign_in(), m.me()), lambda v: home(v[0]) and v[1] == MIRA)
+
+
 def walk_rollback(stand):
     """ASTERFIELD_ISSUER taken away for a while (docs/releases.md)."""
     old = stand.db.old_session(MIRA)
@@ -680,11 +723,15 @@ def walk_deleted(stand):
 
 
 def walk_down(stand):
-    m, b = Browser(), Browser()
+    m, b, c = Browser(), Browser(), Browser()
     m.sign_in(AS_MIRA)
     b.sign_in(AS_MIRA)
+    c.account("telegram", AS_MIRA)
     stand.stop("account")
     check("the account is down: whoever is in works on", (m.me(), b.me()), (MIRA, MIRA))
+    began = time.time()
+    check("  whoever is in the account alone finds framy open, with nobody in", (c.by_itself("/library"), c.me()), ("/library", 401))
+    check("    within three seconds", time.time() - began < 3, True)
     check("  Sign out is out of framy and says that the account is open", m.sign_out(), (200, {"account_open": True}))
     check("  out", (m.me(), b.me()), (401, MIRA))
     time.sleep(31)  # framy asks an account it has just spoken to after 30 s
@@ -696,7 +743,7 @@ def walk_down(stand):
 # In this order: another main Telegram needs the library that the first walk
 # leaves, and the last one ends the account.
 WALKS = [walk_sign_in, walk_main_telegram, walk_one_browser, walk_framys_sign_out, walk_crowd, walk_way_in,
-         walk_everywhere, walk_disconnect, walk_rollback, walk_merge, walk_deleted, walk_down]
+         walk_everywhere, walk_disconnect, walk_by_itself, walk_rollback, walk_merge, walk_deleted, walk_down]
 
 
 def main():

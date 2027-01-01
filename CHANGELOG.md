@@ -29,6 +29,11 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   the account, so that the next person at a shared computer is in neither; the
   agents connected from that browser go on. When the account does not answer,
   the page says that it is still open.
+- **With the account, whoever is signed in on one Asterfield site is signed in
+  here too** when they open framy, without a press. After Sign out here, "Sign
+  out everywhere", an end from the list of devices or Disconnect in the account
+  it takes a press of Sign in again. `framy login` is still confirmed by a
+  press. When the account does not answer, the site opens as for a guest.
 - With the account, the site says when the bot may not write to a person yet
   and opens it with one press. The results of the last hour then come to the
   chat.
@@ -64,6 +69,8 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 - Migration 061 (`061_asterfield_out.sql`) adds two tables with the moments a
   person signed out in the account, and columns that may stay empty to
   `session`, `device_login` and the tables of 059.
+- Migration 062 (`062_session_put_out.sql`) adds the table `session_put_out`:
+  the hashes of the cookies of browsers a person put out from another one.
 
 ## v0.1.0-alpha.41 - 2026-12-23
 
