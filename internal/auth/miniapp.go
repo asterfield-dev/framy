@@ -78,7 +78,14 @@ func (a *Auth) MiniApp() http.Handler {
 			name = data.User.Username
 		}
 		a.setCard(r.Context(), data.User.ID, name, data.PhotoURL)
-		token, hash, err := a.newSession(r, signedIn{user: data.User.ID}, KindMiniApp, expires)
+		token, hash, err := a.newSession(r, signedIn{user: data.User.ID, began: data.AuthDate}, KindMiniApp, expires)
+		if errors.Is(err, ErrSignedOut) {
+			// The person signed out everywhere in the Asterfield account after
+			// this Mini App was opened: it has to be opened again.
+			metrics.AuthResults.Inc("miniapp_stale")
+			writeError(w, http.StatusUnauthorized, "init_data_expired")
+			return
+		}
 		if err != nil {
 			a.log.Error("start a Mini App session", "error", err)
 			metrics.AuthResults.Inc("miniapp_error")

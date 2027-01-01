@@ -18,10 +18,16 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   `ASTERFIELD_CLIENT_SECRET` (or `ASTERFIELD_CLIENT_SECRET_FILE`), and Sign in
   leads to the account in place of Telegram Login. A person stays their
   Telegram number: the same works, keys and settings as before, and nobody is
-  signed out. "Sign out everywhere" in the account ends the sessions that came
-  of it, those of `framy login` too. Without `ASTERFIELD_ISSUER` nothing
-  changes, and taking it away brings Telegram Login back. The Telegram Login
-  client has to stay in both cases.
+  signed out. Without `ASTERFIELD_ISSUER` nothing changes, and taking it away
+  brings Telegram Login back. The Telegram Login client has to stay in both
+  cases.
+- **Signing out in the account signs out of framy.** "Sign out everywhere"
+  there, or taking a way to sign in off the account, ends every session of the
+  person here: on the site, in the Mini App and of every `framy login`, also
+  those from before the account. Signing one browser out there ends what was
+  signed in from it. And Sign out here goes through the account, so that the
+  next person at a shared computer is in neither; when the account does not
+  answer, the page says that it is still open.
 - With the account, the site says when the bot may not write to a person yet
   and opens it with one press. The results of the last hour then come to the
   chat.
@@ -35,6 +41,9 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   changes no old one.
 - Migration 060 (`060_dm_closed.sql`) adds the table `dm_closed`: the people a
   stack's bot may not write to.
+- Migration 061 (`061_asterfield_out.sql`) adds two tables with the moments a
+  person signed out in the account, and columns that may stay empty to
+  `session`, `device_login` and the tables of 059.
 
 ## v0.1.0-alpha.41 - 2026-12-23
 

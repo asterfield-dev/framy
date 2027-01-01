@@ -62,7 +62,7 @@ func testStore(t *testing.T) *db.Store {
 		for _, stmt := range []string{
 			`TRUNCATE framy.session, framy.asterfield_session`,
 			`TRUNCATE framy.device_login, framy.asterfield_device`,
-			`TRUNCATE framy.asterfield_event`,
+			`TRUNCATE framy.asterfield_event, framy.asterfield_out, framy.asterfield_out_person`,
 			`DELETE FROM core.presence WHERE telegram_user_id BETWEEN 8000 AND 8999`,
 			`DELETE FROM core.person WHERE telegram_user_id BETWEEN 8000 AND 8999`,
 		} {
@@ -354,8 +354,9 @@ func TestPGSignInEndToEnd(t *testing.T) {
 	rows.Close()
 	// stack names the bot that made the session (migration 032); the public
 	// id, the label, the client and the last use are for the list in the
-	// settings (migration 037).
-	want := []string{"token_hash", "user_id", "kind", "created_at", "expires_at", "stack", "public_id", "label", "client", "last_used_at"}
+	// settings (migration 037), and when it began for what the Asterfield
+	// account says to have ended by then (migration 061).
+	want := []string{"token_hash", "user_id", "kind", "created_at", "expires_at", "stack", "public_id", "label", "client", "last_used_at", "began_at"}
 	for _, want := range want {
 		if !cols[want] {
 			t.Errorf("column %s is missing from %v", want, cols)

@@ -108,7 +108,7 @@ func TestSignInThroughTheAccount(t *testing.T) {
 		t.Error("Telegram Login was asked as well")
 	}
 	s := h.sessions.(*memSessions)
-	if s.accounts[accountSub] != testUserID {
+	if s.accounts[accountSub].user != testUserID {
 		t.Errorf("the account is not beside the number: %v", s.accounts)
 	}
 }
@@ -144,8 +144,8 @@ func TestWithoutTheAccountTheSignInIsTheOldOne(t *testing.T) {
 }
 
 // Turning the account on signs nobody out, and neither does an event about
-// the person's account: a session made before it did not come of it. A
-// sign-in that was at Telegram meanwhile ends there.
+// its Telegrams: a session made before it did not come of it. Only signing
+// out everywhere ends it. A sign-in that was at Telegram meanwhile ends there.
 func TestSessionsFromBeforeTheAccountGoOn(t *testing.T) {
 	sessions := newMemSessions()
 	before := newHarness(t, withSessions(sessions))
@@ -169,14 +169,13 @@ func TestSessionsFromBeforeTheAccountGoOn(t *testing.T) {
 
 	fresh := after.browser()
 	fresh.signIn("")
-	for _, name := range []string{eventLogout, eventIdentities, eventDeleted} {
-		after.told(after.account.event(accountSub, name, nil))
-	}
+	after.told(after.account.event(accountSub, eventIdentities, map[string]any{"telegram_id": otherTelegram, "telegram_ids": []int64{otherTelegram, testUserID}}))
 	wantOut(t, fresh, "the session of the account")
-	wantIn(t, old, testUserID, "an old session after the events")
+	wantIn(t, old, testUserID, "an old session after the event")
 	if r := agent.b.status(); r.code != http.StatusOK {
-		t.Errorf("an old CLI after the events: %d", r.code)
+		t.Errorf("an old CLI after the event: %d", r.code)
 	}
+	after.clock.Advance(time.Second)
 
 	// Taking the variable away: Telegram again, and a session made through
 	// the account goes on.
@@ -231,12 +230,14 @@ func TestRefusedAccountTokens(t *testing.T) {
 		{name: "a Telegram of words", claims: set("telegram_id", "olesya"), result: "claims"},
 		{name: "a sub that is no UUID", claims: set("sub", "1234"), result: "claims"},
 		{name: "no sub", claims: set("sub", nil), result: "claims"},
+		{name: "no iat", claims: set("iat", nil), result: "claims"},
+		{name: "a long sid", claims: set("sid", strings.Repeat("s", maxSID+1)), result: "claims"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			h := newHarness(t, withAccount())
 			// The sub is known from before: that lets nobody in either.
-			h.sessions.(*memSessions).accounts[accountSub] = testUserID
+			h.sessions.(*memSessions).accounts[accountSub] = memAccount{user: testUserID, telegrams: []int64{testUserID}}
 			if c.claims != nil {
 				h.account.claims = func(m map[string]any) { c.claims(h, m) }
 			}
@@ -441,7 +442,8 @@ func TestTheFirstSignInAsAnotherTelegram(t *testing.T) {
 }
 
 // Two accounts on one Telegram, one after the other (it was moved between
-// them), are one person of framy, and an event of one is not of the other.
+// them), are one person of framy. Once the first has said that it is not its
+// Telegram any more, its events are not about that person.
 func TestTwoAccountsOfOneTelegram(t *testing.T) {
 	h := newHarness(t, withAccount())
 	a, b := h.browser(), h.browser()
@@ -450,6 +452,7 @@ func TestTwoAccountsOfOneTelegram(t *testing.T) {
 	if r := b.signIn("/"); r.location() != "/" {
 		t.Errorf("the second account: %q", r.location())
 	}
+	h.told(h.account.event(accountSub, eventIdentities, map[string]any{"telegram_ids": []int64{}}))
 	h.told(h.account.event(accountSub, eventLogout, nil))
 	wantOut(t, a, "the first account")
 	wantIn(t, b, testUserID, "the second account")
@@ -467,12 +470,9 @@ func TestSignOutEverywhereInTheAccount(t *testing.T) {
 	if r := person.do(http.MethodPost, "/api/device/"+code.UserCode+"/approve", ""); r.code != http.StatusNoContent {
 		t.Fatalf("approve: %d", r.code)
 	}
-	// Another account, and the same person's Mini App.
 	h.account.sub, h.account.userID = otherSub, otherTelegram
 	stranger := h.browser()
 	stranger.signIn("")
-	mini := h.browser()
-	mini.bearer = h.mini(mini, signInitData(testBotToken, miniAppFields(h.clock.Now(), testUserID)), http.StatusOK)
 
 	e := h.account.event(accountSub, eventLogout, nil)
 	h.told(e)
@@ -482,9 +482,9 @@ func TestSignOutEverywhereInTheAccount(t *testing.T) {
 	}
 	waiting.wantPoll(code.DeviceCode, "expired_token")
 	wantIn(t, stranger, otherTelegram, "another account")
-	wantIn(t, mini, testUserID, "the Mini App, which did not come of the account")
 
 	// The same event again, after a new sign-in: it was done.
+	h.clock.Advance(time.Second)
 	h.account.sub, h.account.userID = accountSub, testUserID
 	person.signIn("")
 	h.told(e)
@@ -502,6 +502,7 @@ func TestEventsAboutTheAccount(t *testing.T) {
 		// One more Telegram, the main one as before: nobody is signed out.
 		h.told(h.account.event(accountSub, eventIdentities, map[string]any{"telegram_id": testUserID, "telegram_ids": []int64{testUserID, otherTelegram}}))
 		wantIn(t, b, testUserID, "the same main Telegram")
+		h.clock.Advance(time.Second)
 		h.told(h.account.event(accountSub, eventIdentities, map[string]any{"telegram_id": otherTelegram, "telegram_ids": []int64{otherTelegram, testUserID}}))
 		wantOut(t, b, "another main Telegram")
 		h.account.userID = otherTelegram
@@ -526,6 +527,7 @@ func TestEventsAboutTheAccount(t *testing.T) {
 			t.Errorf("%d accounts kept", n)
 		}
 		// A new account with the same Telegram is the same person.
+		h.clock.Advance(time.Second)
 		h.account.sub = otherSub
 		if r := b.signIn("/"); r.location() != "/" {
 			t.Errorf("a new account: %q", r.location())
@@ -574,30 +576,31 @@ func TestRefusedEvents(t *testing.T) {
 	b := h.browser()
 	b.signIn("")
 	for name, token := range map[string]func(*harness) string{
-		"empty":             func(*harness) string { return "" },
-		"no JWT":            func(*harness) string { return "a.b.c" },
-		"a foreign key":     func(h *harness) string { return signWithOtherKey(h.t, h.account.event(accountSub, good, nil)) },
-		"no signature":      func(h *harness) string { return signNone(h.account.event(accountSub, good, nil)) },
-		"HS256":             func(h *harness) string { return signHS256WithPublicKey(h.t, h.account.event(accountSub, good, nil)) },
-		"another audience":  edit(func(c map[string]any) { c["aud"] = "maply" }),
-		"another issuer":    edit(func(c map[string]any) { c["iss"] = "https://evil.example" }),
-		"expired":           edit(func(c map[string]any) { c["exp"] = h.clock.Now().Add(-time.Second).Unix() }),
-		"no end":            edit(func(c map[string]any) { delete(c, "exp") }),
-		"no iat":            edit(func(c map[string]any) { delete(c, "iat") }),
-		"iat in the future": edit(func(c map[string]any) { c["iat"] = h.clock.Now().Add(5 * time.Minute).Unix() }),
-		"no jti":            edit(func(c map[string]any) { delete(c, "jti") }),
-		"a long jti":        edit(func(c map[string]any) { c["jti"] = strings.Repeat("j", 129) }),
-		"a nonce":           edit(func(c map[string]any) { c["nonce"] = "n" }),
-		"no sub":            edit(func(c map[string]any) { delete(c, "sub") }),
-		"no events":         edit(func(c map[string]any) { delete(c, "events") }),
-		"two events":        edit(func(c map[string]any) { c["events"].(map[string]any)[eventDeleted] = map[string]any{} }),
-		"an unknown event": edit(func(c map[string]any) {
-			c["events"] = map[string]any{"https://asterfield.dev/events/new": map[string]any{}}
-		}),
-		"no typ":             header(nil),
-		"the typ of a JWT":   header("JWT"),
-		"an id_token":        func(h *harness) string { return h.account.lastIDToken() },
-		"merged with nobody": func(h *harness) string { return signEvent(h.t, h.account.event(accountSub, eventMerged, nil)) },
+		"empty":               func(*harness) string { return "" },
+		"no JWT":              func(*harness) string { return "a.b.c" },
+		"a foreign key":       func(h *harness) string { return signWithOtherKey(h.t, h.account.event(accountSub, good, nil)) },
+		"no signature":        func(h *harness) string { return signNone(h.account.event(accountSub, good, nil)) },
+		"HS256":               func(h *harness) string { return signHS256WithPublicKey(h.t, h.account.event(accountSub, good, nil)) },
+		"another audience":    edit(func(c map[string]any) { c["aud"] = "maply" }),
+		"another issuer":      edit(func(c map[string]any) { c["iss"] = "https://evil.example" }),
+		"expired":             edit(func(c map[string]any) { c["exp"] = h.clock.Now().Add(-time.Second).Unix() }),
+		"no end":              edit(func(c map[string]any) { delete(c, "exp") }),
+		"no iat":              edit(func(c map[string]any) { delete(c, "iat") }),
+		"iat in the future":   edit(func(c map[string]any) { c["iat"] = h.clock.Now().Add(5 * time.Minute).Unix() }),
+		"no jti":              edit(func(c map[string]any) { delete(c, "jti") }),
+		"a long jti":          edit(func(c map[string]any) { c["jti"] = strings.Repeat("j", 129) }),
+		"a nonce":             edit(func(c map[string]any) { c["nonce"] = "n" }),
+		"no sub":              edit(func(c map[string]any) { delete(c, "sub") }),
+		"no events":           edit(func(c map[string]any) { delete(c, "events") }),
+		"two events":          edit(func(c map[string]any) { c["events"].(map[string]any)[eventDeleted] = map[string]any{} }),
+		"a toe in the future": edit(func(c map[string]any) { c["toe"] = h.clock.Now().Add(5 * time.Minute).Unix() }),
+		"a toe of nothing":    edit(func(c map[string]any) { c["toe"] = -1 }),
+		"a toe of words":      edit(func(c map[string]any) { c["toe"] = "yesterday" }),
+		"a long sid":          edit(func(c map[string]any) { c["sid"] = strings.Repeat("s", maxSID+1) }),
+		"no typ":              header(nil),
+		"the typ of a JWT":    header("JWT"),
+		"an id_token":         func(h *harness) string { return h.account.lastIDToken() },
+		"merged with nobody":  func(h *harness) string { return signEvent(h.t, h.account.event(accountSub, eventMerged, nil)) },
 		"merged with itself": func(h *harness) string {
 			return signEvent(h.t, h.account.event(accountSub, eventMerged, map[string]any{"from": accountSub}))
 		},
@@ -654,7 +657,7 @@ func TestSigningOutAsksTheAccountAnew(t *testing.T) {
 		h := newHarness(t, withAccount())
 		b := h.browser()
 		b.signIn("")
-		if r := b.do(http.MethodPost, target, ""); r.code != http.StatusNoContent {
+		if r := b.do(http.MethodPost, target, ""); r.code != http.StatusOK {
 			t.Fatalf("%s: %d", target, r.code)
 		}
 		b.signIn("")

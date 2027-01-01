@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,11 +31,11 @@ import (
 // session opens is decided by the number in the fresh token alone.
 //
 // Beside the number framy keeps `sub`, the account's own number for the
-// person in framy (asterfield_person), and which sessions came of it. It
-// serves two things: the account's events, which name only the sub, and
-// telling a person who made another Telegram their main one that framy now
-// opens as that one. The works stay with the Telegram they were made as, and
-// come back with it.
+// person in framy, with the Telegrams of the account (asterfield_person), and
+// which sessions came of it. It serves two things: the account's events,
+// which name only the sub, and telling a person who made another Telegram
+// their main one that framy now opens as that one. The works stay with the
+// Telegram they were made as, and come back with it.
 const (
 	asterfieldWay = "asterfield"
 	// AsterfieldCallbackPath and AsterfieldEventsPath are registered with
@@ -45,15 +46,18 @@ const (
 	// taken as a sign that it is up.
 	asterfieldRecheck = 30 * time.Second
 	// leftCookie marks a browser that signed out of framy. The account may
-	// still be signed in there, and would let the next press of Sign in
-	// through without a page: on a shared computer the person who signed
-	// out would be back in with one press of somebody else's. So the next
-	// sign-in asks the account to sign in anew.
+	// still be signed in there, when it could not be reached or the page was
+	// closed on the way, and would let the next press of Sign in through
+	// without a page: on a shared computer the person who signed out would be
+	// back in with one press of somebody else's. So the next sign-in asks the
+	// account to sign in anew.
 	leftCookie = "__Host-framy_left"
 	// maxEvent bounds an event's body. A token is about a kilobyte.
 	maxEvent = 16 << 10
 	// maxTelegrams bounds the Telegrams of one account framy looks up.
 	maxTelegrams = 32
+	// maxSID bounds the name of a session of the account.
+	maxSID = 200
 )
 
 var asterfieldScopes = []string{oidc.ScopeOpenID, "telegram"}
@@ -61,24 +65,43 @@ var asterfieldScopes = []string{oidc.ScopeOpenID, "telegram"}
 // Accounts is what framy keeps of the Asterfield account. *PGSessions is
 // one: what it does ends sessions.
 type Accounts interface {
-	// SignIn writes that the account sub signed in as the person, who
-	// exists in core already, and ends the sessions and device sign-ins of
-	// the sub that belong to anyone else. other reports that the sub's last
-	// sign-in was for another person, or, at its first one, that somebody of
-	// also, the account's other Telegrams, has works or keys here: either
-	// way these are not the ones the person may expect to see.
-	SignIn(ctx context.Context, sub string, userID int64, also []int64, now time.Time) (other bool, err error)
+	// SignIn writes that the account signed in as the person, who exists in
+	// core already, and ends the sessions and device sign-ins of the account
+	// that belong to anyone else. other reports that its last sign-in was for
+	// another person, or, at its first one, that one of its other Telegrams
+	// has works or keys here: either way these are not the ones the person
+	// may expect to see. A sign-in from before the person signed out of it is
+	// ErrSignedOut and writes nothing.
+	SignIn(ctx context.Context, in AccountSignIn, now time.Time) (other bool, err error)
 	// Apply does what an event asks, once: an event with a jti seen before
 	// changes nothing and is not an error. It says how many sessions ended.
+	// Only what began by the event's At ends, and no sign-in from before it
+	// makes a session afterwards: both SignIn and Sessions.Create refuse it.
 	Apply(ctx context.Context, e AccountEvent, now time.Time) (ended int64, err error)
+	// Account is the id_token the live session with this hash was made with;
+	// ok is false for a session that did not come of the account.
+	Account(ctx context.Context, hash [32]byte) (idToken string, ok bool, err error)
+}
+
+// AccountSignIn is a sign-in whose id_token was verified.
+type AccountSignIn struct {
+	// Sub is the account and SID its session.
+	Sub, SID string
+	// UserID is the main Telegram, and Also the account's others.
+	UserID int64
+	Also   []int64
+	// At is the token's iat.
+	At time.Time
 }
 
 // EventKind is what happened to an account.
 type EventKind string
 
 const (
-	// EventLogout is "sign out everywhere" in the account, or framy
-	// disconnected there: the sessions that came of it end.
+	// EventLogout is "sign out everywhere" in the account, a way to sign in
+	// taken off it, or framy disconnected there: every session of the person
+	// ends. With a SID one session of the account ended, and only what came
+	// of it does here.
 	EventLogout EventKind = "logout"
 	// EventIdentities is a change of the account's Telegrams: the sessions
 	// for a number that is not its main one any more end, and the next
@@ -106,8 +129,16 @@ type AccountEvent struct {
 	Kind EventKind
 	// ID is the token's jti.
 	ID, Sub string
-	// UserID is the main Telegram of EventIdentities; 0 for none.
-	UserID int64
+	// At is when it happened (`toe`), in whole seconds. It may come days
+	// later.
+	At time.Time
+	// SID is the one session of the account EventLogout is about, "" for
+	// all.
+	SID string
+	// UserID is the main Telegram of EventIdentities, 0 for none, and
+	// Telegrams all of them.
+	UserID    int64
+	Telegrams []int64
 	// From is the other sub of EventMerged.
 	From string
 }
@@ -119,6 +150,7 @@ func (a *Auth) AsterfieldCallback() http.Handler { return a.callback(a.account) 
 
 // accountClaims are the parts of the account's id_token this package reads.
 type accountClaims struct {
+	SID              string          `json:"sid"`
 	TelegramID       json.RawMessage `json:"telegram_id"`
 	TelegramIDs      json.RawMessage `json:"telegram_ids"`
 	TelegramName     string          `json:"telegram_name"`
@@ -127,14 +159,19 @@ type accountClaims struct {
 
 // asterfieldPerson takes the person from the account's id_token. core hears
 // the number alone: the names and the language in the token came from there.
-func (a *Auth) asterfieldPerson(ctx context.Context, idToken *oidc.IDToken) (signedIn, *failure) {
+func (a *Auth) asterfieldPerson(ctx context.Context, idToken *oidc.IDToken, rawID string) (signedIn, *failure) {
 	var c accountClaims
 	if err := idToken.Claims(&c); err != nil {
 		return signedIn{}, &failure{reason: "failed", result: "claims", err: err}
 	}
 	sub, ok := parseSub(idToken.Subject)
-	if !ok {
+	switch {
+	case !ok:
 		return signedIn{}, &failure{reason: "failed", result: "claims", err: errors.New("the id_token's sub is not a UUID")}
+	case idToken.IssuedAt.IsZero():
+		return signedIn{}, &failure{reason: "failed", result: "claims", err: errors.New("the id_token has no iat")}
+	case len(c.SID) > maxSID:
+		return signedIn{}, &failure{reason: "failed", result: "claims", err: errors.New("the id_token's sid is too long")}
 	}
 	if raw := string(c.TelegramID); raw == "" || raw == "null" {
 		// Whoever this sub was before: without the number there is nobody
@@ -148,7 +185,11 @@ func (a *Auth) asterfieldPerson(ctx context.Context, idToken *oidc.IDToken) (sig
 	if err := a.people.Touch(ctx, tg.User{ID: id}, nil); err != nil {
 		return signedIn{}, &failure{reason: "failed", result: "error", err: fmt.Errorf("record the person in core: %w", err)}
 	}
-	other, err := a.accounts.SignIn(ctx, sub, id, otherTelegrams(c.TelegramIDs, id), a.now())
+	in := AccountSignIn{Sub: sub, SID: c.SID, UserID: id, Also: otherTelegrams(c.TelegramIDs, id), At: idToken.IssuedAt}
+	other, err := a.accounts.SignIn(ctx, in, a.now())
+	if errors.Is(err, ErrSignedOut) {
+		return signedIn{}, signedOutSince()
+	}
 	if err != nil {
 		return signedIn{}, &failure{reason: "failed", result: "error", err: fmt.Errorf("record the account: %w", err)}
 	}
@@ -164,12 +205,19 @@ func (a *Auth) asterfieldPerson(ctx context.Context, idToken *oidc.IDToken) (sig
 			a.log.Warn("keep the name of a sign-in", "error", err)
 		}
 	}
-	return signedIn{user: id, sub: sub, other: other}, nil
+	return signedIn{user: id, began: in.At, sub: sub, sid: c.SID, idToken: rawID, other: other}, nil
+}
+
+// signedOutSince refuses a sign-in from before the person signed out: the
+// page says that it expired, and another one works.
+func signedOutSince() *failure {
+	return &failure{reason: "expired", result: "signed_out", err: ErrSignedOut}
 }
 
 // otherTelegrams are the account's Telegrams beside the main one. They open
-// nothing here; framy only looks whether one of them has been here. So a list
-// that cannot be read is an empty one and refuses nobody.
+// nothing here: framy looks whether one of them has been here, and ends their
+// sessions when the person signs out everywhere. So a list that cannot be
+// read is an empty one and refuses nobody.
 func otherTelegrams(raw json.RawMessage, main int64) []int64 {
 	var all []json.RawMessage
 	if json.Unmarshal(raw, &all) != nil {
@@ -211,7 +259,8 @@ func otherPerson(to string) string {
 }
 
 // signedOut clears the session's cookie and, with the account, remembers
-// that this browser signed out (leftCookie).
+// that this browser signed out (leftCookie): the way through the account
+// (signOutOfAccount) may not have been gone to its end.
 func (a *Auth) signedOut(w http.ResponseWriter) {
 	clearCookie(w, SessionCookie)
 	if a.account == nil {
@@ -228,6 +277,63 @@ func (a *Auth) signedOut(w http.ResponseWriter) {
 	})
 }
 
+// accountSession is what signing out needs of the site session it ends.
+type accountSession struct {
+	// ours: it came of the account, whose idToken says which session there.
+	ours    bool
+	idToken string
+}
+
+// cameOfAccount reads, before it ends, whether the site session of the
+// request came of the account. A token of the Mini App or of a CLI did not
+// come of a session of this browser, and signs nobody out of it.
+func (a *Auth) cameOfAccount(r *http.Request) (accountSession, error) {
+	if a.account == nil {
+		return accountSession{}, nil
+	}
+	kind, hash, ok := credential(r)
+	if !ok || kind != KindSite {
+		return accountSession{}, nil
+	}
+	tok, ours, err := a.accounts.Account(r.Context(), hash)
+	return accountSession{ours: ours, idToken: tok}, err
+}
+
+// SignedOut is the answer to a sign-out of framy whose session came of the
+// Asterfield account. The account may be open in this browser still, and on a
+// shared computer the next person would be in it with one press, here and in
+// every other service.
+type SignedOut struct {
+	// Account is where the browser goes next: it signs out of the account
+	// there and comes back to framy.
+	Account string `json:"account,omitempty"`
+	// AccountOpen: the account did not answer, so the person has to sign out
+	// of it themselves. They are out of framy.
+	AccountOpen bool `json:"account_open,omitempty"`
+}
+
+// signOutOfAccount answers a sign-out that is done: 204 when the account has
+// no part in it, else SignedOut. The account is asked at this moment whether
+// it is there, since its tunnel's error page would be the last thing the
+// person sees and would not say that they are out of framy.
+func (a *Auth) signOutOfAccount(w http.ResponseWriter, r *http.Request, s accountSession) {
+	w.Header().Set("Cache-Control", "no-store")
+	if !s.ours {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	out := SignedOut{AccountOpen: true}
+	p, err := a.account.ask(r.Context(), 0)
+	if err != nil {
+		a.log.Warn("the account cannot be reached to sign out of it", "error", err)
+	} else if p.endSession != "" && s.idToken != "" {
+		out = SignedOut{Account: p.endSession + "?" + url.Values{
+			"id_token_hint": {s.idToken}, "post_logout_redirect_uri": {a.origin},
+		}.Encode()}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // left reports whether this browser signed out of framy and has not signed
 // in since.
 func left(r *http.Request) bool {
@@ -238,9 +344,10 @@ func left(r *http.Request) bool {
 // AsterfieldEvents is POST /auth/asterfield/events: the account's server
 // says what happened to an account, as OpenID Connect Back-Channel Logout
 // does, in a signed token. The answer is 204 once it is done, also for one
-// done before; 400 to a token that is not the account's, not for framy or
-// not an event; 503 when framy cannot tell or cannot write, and the account
-// sends it again.
+// done before, and for a kind of event framy does not know, which a newer
+// account may send; 400 to a token that is not the account's, not for framy
+// or not an event; 503 when framy cannot tell or cannot write, and the
+// account sends it again.
 func (a *Auth) AsterfieldEvents() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -258,6 +365,11 @@ func (a *Auth) AsterfieldEvents() http.Handler {
 			writeError(w, http.StatusBadRequest, "invalid_request")
 			return
 		}
+		if e.Kind == "" {
+			metrics.AccountEvents.Inc("unknown")
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		ended, err := a.accounts.Apply(r.Context(), e, a.now())
 		if err != nil {
 			a.log.Error("apply an event of the account", "event", e.Kind, "error", err)
@@ -265,7 +377,6 @@ func (a *Auth) AsterfieldEvents() http.Handler {
 			writeError(w, http.StatusServiceUnavailable, "unavailable")
 			return
 		}
-		// Also when none ended: a merge gives sessions another account.
 		a.ForgetAll()
 		metrics.AccountEvents.Inc(string(e.Kind))
 		a.log.Info("an event of the account", "event", e.Kind, "ended", ended)
@@ -276,7 +387,8 @@ func (a *Auth) AsterfieldEvents() http.Handler {
 // readEvent verifies the `logout_token` of the request: the signature, the
 // issuer, the audience and the end by the id_token's verifier, and the rest
 // here. An id_token is no event and an event no id_token: the one has a
-// nonce and no `events`, the other the reverse and its own `typ`.
+// nonce and no `events`, the other the reverse and its own `typ`. A good
+// token about something framy does not know is an event with no Kind.
 func (a *Auth) readEvent(r *http.Request, p *provider) (AccountEvent, error) {
 	raw := r.PostFormValue("logout_token")
 	if raw == "" {
@@ -292,14 +404,24 @@ func (a *Auth) readEvent(r *http.Request, p *provider) (AccountEvent, error) {
 	}
 	var c struct {
 		IssuedAt *json.Number               `json:"iat"`
+		Happened *json.Number               `json:"toe"`
 		ID       string                     `json:"jti"`
+		SID      string                     `json:"sid"`
 		Nonce    json.RawMessage            `json:"nonce"`
 		Events   map[string]json.RawMessage `json:"events"`
 	}
 	if err := tok.Claims(&c); err != nil {
 		return AccountEvent{}, fmt.Errorf("read the claims: %w", err)
 	}
-	e := AccountEvent{ID: c.ID}
+	// An account that does not say when it happened says when it wrote so.
+	e := AccountEvent{ID: c.ID, At: tok.IssuedAt}
+	if c.Happened != nil {
+		at, err := c.Happened.Float64()
+		if err != nil || at < 1 || at > 1<<40 {
+			return AccountEvent{}, errors.New("toe is not a time")
+		}
+		e.At = time.Unix(int64(at), 0)
+	}
 	var ok bool
 	e.Sub, ok = parseSub(tok.Subject)
 	switch {
@@ -307,6 +429,11 @@ func (a *Auth) readEvent(r *http.Request, p *provider) (AccountEvent, error) {
 		return AccountEvent{}, errors.New("the sub is not a UUID")
 	case c.IssuedAt == nil || tok.IssuedAt.After(a.now().Add(time.Minute)):
 		return AccountEvent{}, errors.New("no iat, or one in the future")
+	case e.At.After(a.now().Add(time.Minute)):
+		// It would end, and refuse, sign-ins that are still to come.
+		return AccountEvent{}, errors.New("a toe in the future")
+	case len(c.SID) > maxSID:
+		return AccountEvent{}, errors.New("a sid too long")
 	case c.ID == "" || len(c.ID) > 128:
 		return AccountEvent{}, errors.New("no jti, or one too long")
 	case c.Nonce != nil:
@@ -316,22 +443,29 @@ func (a *Auth) readEvent(r *http.Request, p *provider) (AccountEvent, error) {
 	}
 	for name, body := range c.Events {
 		if e.Kind, ok = eventKinds[name]; !ok {
-			return AccountEvent{}, fmt.Errorf("an event framy does not know: %.100q", name)
+			return e, nil
 		}
 		var b struct {
-			TelegramID json.RawMessage `json:"telegram_id"`
-			From       string          `json:"from"`
+			TelegramID  json.RawMessage `json:"telegram_id"`
+			TelegramIDs json.RawMessage `json:"telegram_ids"`
+			From        string          `json:"from"`
 		}
 		if err := json.Unmarshal(body, &b); err != nil {
 			return AccountEvent{}, fmt.Errorf("read the event %s: %w", e.Kind, err)
 		}
 		switch e.Kind {
+		case EventLogout:
+			e.SID = c.SID
 		case EventIdentities:
+			e.Telegrams = otherTelegrams(b.TelegramIDs, 0)
 			if s := string(b.TelegramID); s == "" || s == "null" {
 				break
 			}
 			if e.UserID, ok = telegramID(b.TelegramID); !ok {
 				return AccountEvent{}, errors.New("telegram_id is not a Telegram number")
+			}
+			if !slices.Contains(e.Telegrams, e.UserID) {
+				e.Telegrams = append(e.Telegrams, e.UserID)
 			}
 		case EventMerged:
 			if e.From, ok = parseSub(b.From); !ok || e.From == e.Sub {

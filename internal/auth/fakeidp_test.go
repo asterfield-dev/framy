@@ -62,6 +62,7 @@ const (
 	accountClientID     = "framy"
 	accountClientSecret = "account-secret-DO-NOT-LOG-91bd"
 	accountSub          = "5b0e8c1e-2f5c-4b0a-9a55-6a1f0c9d7e21"
+	accountSID          = "Zk3vD1n0aXJkLXNlc3Npb24tb2YtYS1icm93c2Vy"
 )
 
 type issuedCode struct {
@@ -93,6 +94,7 @@ type fakeIDP struct {
 	// What the next sign-ins get. A test changes these before it signs in.
 	userID   any    // the id claim: an int64 by default
 	sub      string // never the account
+	sid      string // the account's session of the browser
 	name     string
 	username string
 	// claims edits the claims before they are signed.
@@ -110,6 +112,12 @@ type fakeIDP struct {
 	// laxPKCE trades a code whatever verifier comes with it, as a provider
 	// would that does not hold the client to the challenge it sent.
 	laxPKCE bool
+	// endSession, when set, is what the discovery document calls the page to
+	// sign out on.
+	endSession *string
+	// beforeToken runs as the token is on its way back: it has been made and
+	// framy does not have it yet.
+	beforeToken func()
 	// tokenStatus answers the token endpoint with that status and nothing
 	// else, as a server going down does; 0 is the answer.
 	tokenStatus int
@@ -120,7 +128,7 @@ type fakeIDP struct {
 func newFakeAccount(t *testing.T, clock *testClock) *fakeIDP {
 	f := newFakeIDP(t, clock)
 	f.clientID, f.clientSecret, f.redirectURI = accountClientID, accountClientSecret, testSiteURL+AsterfieldCallbackPath
-	f.saysIssuer, f.sub = true, accountSub
+	f.saysIssuer, f.sub, f.sid = true, accountSub, accountSID
 	return f
 }
 
@@ -132,7 +140,7 @@ func (f *fakeIDP) event(sub, name string, body map[string]any, edit ...func(clai
 	}
 	c := map[string]any{
 		"iss": f.URL, "aud": f.clientID, "sub": sub, "jti": randHex(),
-		"iat": now.Unix(), "exp": now.Add(2 * time.Minute).Unix(),
+		"iat": now.Unix(), "exp": now.Add(2 * time.Minute).Unix(), "toe": now.Unix(),
 		"events": map[string]any{name: body},
 	}
 	for _, e := range edit {
@@ -173,7 +181,7 @@ func (f *fakeIDP) serveDiscovery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{
+	doc := map[string]any{
 		"issuer":                   f.URL,
 		"authorization_endpoint":   f.URL + "/auth",
 		"token_endpoint":           f.URL + "/token",
@@ -187,7 +195,14 @@ func (f *fakeIDP) serveDiscovery(w http.ResponseWriter, r *http.Request) {
 		"token_endpoint_auth_methods_supported": []string{"client_secret_basic", "client_secret_post"},
 		"code_challenge_methods_supported":      []string{"S256", "plain"},
 		"scopes_supported":                      []string{"openid", "profile", "phone", "telegram:bot_access"},
-	})
+	}
+	if f.saysIssuer {
+		doc["end_session_endpoint"] = f.URL + "/oauth/end_session"
+		if f.endSession != nil {
+			doc["end_session_endpoint"] = *f.endSession
+		}
+	}
+	_ = json.NewEncoder(w).Encode(doc)
 }
 
 func (f *fakeIDP) serveKeys(w http.ResponseWriter, r *http.Request) {
@@ -293,7 +308,7 @@ func (f *fakeIDP) serveToken(w http.ResponseWriter, r *http.Request) {
 			delete(claims, name)
 		}
 		claims["exp"] = now.Add(10 * time.Minute).Unix()
-		claims["auth_time"], claims["sid"] = now.Unix(), "0e9c1a55-6a1f-4b0a-8c1e-2f5c5b0e8c1e"
+		claims["auth_time"], claims["sid"] = now.Unix(), f.sid
 		claims["telegram_id"], claims["telegram_ids"] = f.userID, []any{f.userID}
 		claims["telegram_name"], claims["telegram_username"], claims["telegram_language"] = f.name, f.username, "ru"
 	}
@@ -307,6 +322,9 @@ func (f *fakeIDP) serveToken(w http.ResponseWriter, r *http.Request) {
 		token = signRS256(f.t, claims)
 	}
 	f.idTokens = append(f.idTokens, token)
+	if f.beforeToken != nil {
+		f.beforeToken()
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"access_token": "access-token-DO-NOT-LOG", "token_type": "Bearer", "expires_in": 3600, "id_token": token,

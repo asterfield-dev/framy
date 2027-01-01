@@ -6,8 +6,10 @@ package auth
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,9 +30,9 @@ func count(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) int {
 // tests leave theirs in the same database.
 const ourAccounts = `framy.asterfield_person WHERE user_id BETWEEN 8000 AND 8999`
 
-// The account on the real tables: who it is is written beside the number,
-// "sign out everywhere" takes the site's session, the CLI's and an approval
-// nobody collected, and what did not come of the account stays.
+// The account on the real tables: who it is is written beside the number, and
+// "sign out everywhere" takes the site's session, the CLI's, an approval
+// nobody collected, and what did not come of the account.
 func TestPGSignInThroughTheAccount(t *testing.T) {
 	store := testStore(t)
 	pool := store.Pool()
@@ -72,12 +74,13 @@ func TestPGSignInThroughTheAccount(t *testing.T) {
 		t.Errorf("the CLI: %d", r.code)
 	}
 	waiting.wantPoll(code.DeviceCode, "expired_token")
-	wantIn(t, before, pgAnn, "a session from before the account")
-	if r := oldAgent.b.status(); r.code != http.StatusOK {
+	wantOut(t, before, "a session from before the account")
+	if r := oldAgent.b.status(); r.code != http.StatusUnauthorized {
 		t.Errorf("a CLI from before the account: %d", r.code)
 	}
 
 	// The same token again after a new sign-in changes nothing.
+	h.clock.Advance(time.Second)
 	person.signIn("")
 	h.told(e)
 	wantIn(t, person, pgAnn, "after the event again")
@@ -92,12 +95,15 @@ func TestPGSignInThroughTheAccount(t *testing.T) {
 	wantOut(t, person, "the old one")
 	h.told(h.account.event(accountSub, eventIdentities, map[string]any{"telegram_id": pgAnn, "telegram_ids": []int64{pgAnn, pgBob}}))
 	wantOut(t, b, "after the main Telegram went back")
+	var ids []int64
+	if err := pool.QueryRow(context.Background(), `SELECT telegram_ids FROM framy.asterfield_person WHERE sub = $1::uuid`, accountSub).Scan(&ids); err != nil || len(ids) != 2 {
+		t.Errorf("the Telegrams of the account: %v, %v", ids, err)
+	}
 
 	h.told(h.account.event(accountSub, eventDeleted, nil))
 	if n := count(t, pool, `framy.asterfield_person WHERE sub = $1::uuid`, accountSub); n != 0 {
 		t.Errorf("a deleted account is still known")
 	}
-	wantIn(t, before, pgAnn, "a session from before the account, at the end")
 }
 
 func TestPGAccountsMerge(t *testing.T) {
@@ -142,19 +148,26 @@ func TestPGAccountsMerge(t *testing.T) {
 }
 
 // "Sign out everywhere" at the moment a session of the account approves a
-// CLI and the CLI collects its token: whichever is first, no session of the
-// account is left.
+// CLI, the CLI collects its token, and two more sign-ins from before it are
+// written, one of the account and one of the Mini App: whichever is first, no
+// session of the person is left.
 func TestPGNothingSlipsPastSignOutEverywhere(t *testing.T) {
 	ctx := context.Background()
 	store := testStore(t)
 	pool := store.Pool()
 	sessions := NewPGSessions(pool, "")
 	touch(t, store, pgAnn)
-	now := time.Now().Truncate(time.Second)
+	start := time.Now().Truncate(time.Second)
 	issued := 0
+	var refused atomic.Int32
 	for i := range 60 {
+		now := start.Add(time.Duration(2*i) * time.Second)
 		key := func(s string) [32]byte { return sha256.Sum256([]byte{byte(i), s[0]}) }
 		by := Session{Hash: key("s"), UserID: pgAnn, Sub: accountSub, Kind: KindSite, Created: now, Expires: now.Add(time.Hour)}
+		in := AccountSignIn{Sub: accountSub, UserID: pgAnn, At: now}
+		if _, err := sessions.SignIn(ctx, in, now); err != nil {
+			t.Fatal(err)
+		}
 		if err := sessions.Create(ctx, by); err != nil {
 			t.Fatal(err)
 		}
@@ -182,9 +195,20 @@ func TestPGNothingSlipsPastSignOutEverywhere(t *testing.T) {
 				}
 			}
 		})
+		for name, sub := range map[string]string{"n": accountSub, "m": ""} {
+			wg.Go(func() {
+				time.Sleep(time.Duration(i%7) * 300 * time.Microsecond)
+				s := Session{Hash: key(name), UserID: pgAnn, Sub: sub, Kind: KindSite, Began: now, Created: now.Add(time.Second), Expires: now.Add(time.Hour)}
+				if err := sessions.Create(ctx, s); errors.Is(err, ErrSignedOut) {
+					refused.Add(1)
+				} else if err != nil {
+					t.Error("sign in:", err)
+				}
+			})
+		}
 		wg.Go(func() {
 			time.Sleep(time.Duration(i%12) * 200 * time.Microsecond)
-			if _, err := sessions.Apply(ctx, AccountEvent{Kind: EventLogout, ID: randHex(), Sub: accountSub}, now); err != nil {
+			if _, err := sessions.Apply(ctx, AccountEvent{Kind: EventLogout, ID: randHex(), Sub: accountSub, At: now}, now); err != nil {
 				t.Error("sign out everywhere:", err)
 			}
 		})
@@ -199,7 +223,7 @@ func TestPGNothingSlipsPastSignOutEverywhere(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	t.Logf("the CLI got its token before the sign-out in %d of 60 rounds", issued)
+	t.Logf("the CLI got its token before the sign-out in %d of 60 rounds, and %d of 120 sign-ins came after it", issued, refused.Load())
 }
 
 // One event sent several times at once is done once, its id goes after
@@ -219,7 +243,7 @@ func TestPGAccountEventsAndTheirIDs(t *testing.T) {
 	}
 	mk("one")
 	mk("two")
-	e := AccountEvent{Kind: EventLogout, ID: "the-id", Sub: accountSub}
+	e := AccountEvent{Kind: EventLogout, ID: "the-id", Sub: accountSub, At: now}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	var ended int64
@@ -238,25 +262,30 @@ func TestPGAccountEventsAndTheirIDs(t *testing.T) {
 	if ended != 2 {
 		t.Errorf("%d sessions ended, want 2", ended)
 	}
+	seen := now
+	now = now.Add(time.Second)
 	mk("three")
 	if n, err := sessions.Apply(ctx, e, now); n != 0 || err != nil {
 		t.Errorf("the event again: %d, %v", n, err)
 	}
-	if _, err := sessions.DeleteExpired(ctx, now.Add(eventLife)); err != nil {
+	if _, err := sessions.DeleteExpired(ctx, seen.Add(eventLife)); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, pool, `framy.asterfield_event`); n != 1 {
 		t.Errorf("%d ids after exactly eight days", n)
 	}
-	if _, err := sessions.DeleteExpired(ctx, now.Add(eventLife+time.Second)); err != nil {
+	if _, err := sessions.DeleteExpired(ctx, seen.Add(eventLife+time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, pool, `framy.asterfield_event`); n != 0 {
 		t.Errorf("%d ids after eight days", n)
 	}
+	if n := count(t, pool, `framy.asterfield_out`) + count(t, pool, `framy.asterfield_out_person`); n != 0 {
+		t.Errorf("%d sign-outs kept after every sign-in from before them is too old", n)
+	}
 
 	mk("four")
-	if other, err := sessions.SignIn(ctx, accountSub, pgAnn, nil, now); other || err != nil {
+	if other, err := sessions.SignIn(ctx, AccountSignIn{Sub: accountSub, UserID: pgAnn, At: now}, now); other || err != nil {
 		t.Fatalf("SignIn = %v, %v", other, err)
 	}
 	for _, stmt := range []string{
@@ -309,7 +338,7 @@ func TestPGTheFirstSignInAsAnotherTelegram(t *testing.T) {
 		if _, err := pool.Exec(ctx, `DELETE FROM framy.asterfield_person WHERE sub = $1::uuid`, accountSub); err != nil {
 			t.Fatal(err)
 		}
-		other, err := sessions.SignIn(ctx, accountSub, pgAnn, []int64{pgNew, pgBob}, time.Now())
+		other, err := sessions.SignIn(ctx, AccountSignIn{Sub: accountSub, UserID: pgAnn, Also: []int64{pgNew, pgBob}, At: time.Now()}, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -334,11 +363,26 @@ func TestPGTheFirstSignInAsAnotherTelegram(t *testing.T) {
 		if !first() {
 			t.Errorf("%s of another Telegram is not spoken of", name)
 		}
-		if other, err := sessions.SignIn(ctx, accountSub, pgAnn, []int64{pgBob}, time.Now()); other || err != nil {
+		if other, err := sessions.SignIn(ctx, AccountSignIn{Sub: accountSub, UserID: pgAnn, Also: []int64{pgBob}, At: time.Now()}, time.Now()); other || err != nil {
 			t.Errorf("%s: said twice, %v", name, err)
 		}
 		if _, err := pool.Exec(ctx, stmts[1], pgBob); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// Every scenario of a sign-out in the account, on the real tables.
+func TestPGSigningOutInTheAccount(t *testing.T) {
+	for _, s := range outScenarios {
+		t.Run(s.name, func(t *testing.T) {
+			store := testStore(t)
+			sessions := NewPGSessions(store.Pool(), "")
+			s.run(t, &outPlace{
+				now:    newHarness(t, withSessions(sessions), withPeople(store), withAccount()),
+				before: newHarness(t, withSessions(sessions), withPeople(store)),
+				ann:    pgAnn, bob: pgBob,
+			})
+		})
 	}
 }

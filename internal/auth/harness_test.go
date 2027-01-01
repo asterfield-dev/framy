@@ -51,11 +51,14 @@ type memSessions struct {
 	mu      sync.Mutex
 	rows    map[[32]byte]Session
 	devices map[[32]byte]DeviceLogin
-	// deviceSubs is the account of an approved device sign-in, accounts who
-	// each account last signed in as, events the events taken.
-	deviceSubs map[[32]byte]string
-	accounts   map[string]int64
-	events     map[string]bool
+	// approved has, for an approved device sign-in, the session that let it
+	// in, accounts who each account last signed in as, events the events
+	// taken, and outs and outPeople up to when a sign-in opens nothing.
+	approved  map[[32]byte]Session
+	accounts  map[string]memAccount
+	events    map[string]bool
+	outs      []memOut
+	outPeople map[int64]time.Time
 	// works are the people who made something here.
 	works   map[int64]bool
 	lookups int
@@ -71,20 +74,40 @@ type memSessions struct {
 func newMemSessions() *memSessions {
 	return &memSessions{
 		rows: map[[32]byte]Session{}, devices: map[[32]byte]DeviceLogin{},
-		deviceSubs: map[[32]byte]string{}, accounts: map[string]int64{}, events: map[string]bool{},
+		approved: map[[32]byte]Session{}, accounts: map[string]memAccount{}, events: map[string]bool{}, outPeople: map[int64]time.Time{},
 	}
 }
 
-func (m *memSessions) SignIn(_ context.Context, sub string, userID int64, also []int64, _ time.Time) (bool, error) {
+// memAccount is a row of asterfield_person, memOut one of asterfield_out.
+type memAccount struct {
+	user      int64
+	telegrams []int64
+	told      time.Time
+}
+
+type memOut struct {
+	sub, sid string
+	main     int64
+	at       time.Time
+}
+
+func (m *memSessions) SignIn(_ context.Context, in AccountSignIn, _ time.Time) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.err != nil {
 		return false, m.err
 	}
-	was, known := m.accounts[sub]
-	m.accounts[sub] = userID
-	m.endAccount(sub, userID)
-	return known && was != userID || !known && slices.ContainsFunc(also, func(id int64) bool { return m.works[id] }), nil
+	if m.signedOut(in.Sub, in.SID, in.UserID, in.At) {
+		return false, ErrSignedOut
+	}
+	was, known := m.accounts[in.Sub]
+	is := memAccount{user: in.UserID, telegrams: append([]int64{in.UserID}, in.Also...), told: in.At}
+	if was.told.After(in.At) {
+		is.telegrams, is.told = was.telegrams, was.told
+	}
+	m.accounts[in.Sub] = is
+	m.end(in.At, func(s Session) bool { return s.Sub == in.Sub && s.UserID != in.UserID })
+	return known && was.user != in.UserID || !known && slices.ContainsFunc(in.Also, func(id int64) bool { return m.works[id] }), nil
 }
 
 func (m *memSessions) Apply(_ context.Context, e AccountEvent, _ time.Time) (int64, error) {
@@ -97,45 +120,88 @@ func (m *memSessions) Apply(_ context.Context, e AccountEvent, _ time.Time) (int
 		return 0, nil
 	}
 	m.events[e.ID] = true
+	who, known := m.accounts[e.Sub]
 	switch e.Kind {
 	case EventIdentities:
-		return m.endAccount(e.Sub, e.UserID), nil
-	case EventDeleted:
-		delete(m.accounts, e.Sub)
+		m.outs = append(m.outs, memOut{sub: e.Sub, main: e.UserID, at: e.At})
+		if !known || who.told.After(e.At) {
+			return 0, nil
+		}
+		who.telegrams, who.told = e.Telegrams, e.At
+		m.accounts[e.Sub] = who
+		return m.end(e.At, func(s Session) bool { return s.Sub == e.Sub && s.UserID != e.UserID }), nil
 	case EventMerged:
-		for h, s := range m.rows {
-			if s.Sub == e.From {
-				s.Sub = e.Sub
-				m.rows[h] = s
+		m.outs = append(m.outs, memOut{sub: e.From, at: e.At})
+		for _, rows := range []map[[32]byte]Session{m.rows, m.approved} {
+			for h, s := range rows {
+				if s.Sub == e.From {
+					s.Sub = e.Sub
+					rows[h] = s
+				}
 			}
 		}
-		for h, sub := range m.deviceSubs {
-			if sub == e.From {
-				m.deviceSubs[h] = e.Sub
-			}
-		}
-		if user, ok := m.accounts[e.From]; ok {
-			m.accounts[e.Sub] = user
+		if from, ok := m.accounts[e.From]; ok {
+			from.telegrams = append(from.telegrams, who.telegrams...)
+			m.accounts[e.Sub] = from
 			delete(m.accounts, e.From)
 		}
 		return 0, nil
 	}
-	return m.endAccount(e.Sub, 0), nil
+	m.outs = append(m.outs, memOut{sub: e.Sub, sid: e.SID, at: e.At})
+	var people []int64
+	if e.Kind == EventLogout && e.SID == "" {
+		people = who.telegrams
+		for _, id := range people {
+			m.outPeople[id] = e.At
+		}
+	}
+	if e.Kind == EventDeleted {
+		delete(m.accounts, e.Sub)
+	}
+	at := e.At
+	if e.SID != "" {
+		at = time.Unix(1<<40, 0)
+	}
+	return m.end(at, func(s Session) bool {
+		return slices.Contains(people, s.UserID) || s.Sub == e.Sub && (e.SID == "" || s.SID == e.SID)
+	}), nil
 }
 
-func (m *memSessions) endAccount(sub string, keep int64) (n int64) {
+// signedOut is notSignedOut.
+func (m *memSessions) signedOut(sub, sid string, user int64, began time.Time) bool {
+	before := func(at time.Time) bool { return !began.Truncate(time.Second).After(at) }
+	if at, ok := m.outPeople[user]; ok && before(at) {
+		return true
+	}
+	return sub != "" && slices.ContainsFunc(m.outs, func(o memOut) bool {
+		return o.sub == sub && (o.sid == "" && o.main != user && before(o.at) || o.sid != "" && o.sid == sid)
+	})
+}
+
+func (m *memSessions) end(at time.Time, which func(Session) bool) (n int64) {
 	for h, s := range m.rows {
-		if s.Sub == sub && s.UserID != keep {
+		if which(s) && s.began().Truncate(time.Second).Compare(at) <= 0 {
 			delete(m.rows, h)
 			n++
 		}
 	}
-	for h, d := range m.devices {
-		if m.deviceSubs[h] == sub && d.UserID != keep {
+	for h, s := range m.approved {
+		if which(s) && s.began().Truncate(time.Second).Compare(at) <= 0 {
 			delete(m.devices, h)
+			delete(m.approved, h)
 		}
 	}
 	return n
+}
+
+func (m *memSessions) Account(_ context.Context, hash [32]byte) (string, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return "", false, m.err
+	}
+	s := m.rows[hash]
+	return s.IDToken, s.Sub != "", nil
 }
 
 func (m *memSessions) Create(_ context.Context, s Session) error {
@@ -143,6 +209,9 @@ func (m *memSessions) Create(_ context.Context, s Session) error {
 	defer m.mu.Unlock()
 	if m.err != nil {
 		return m.err
+	}
+	if m.signedOut(s.Sub, s.SID, s.UserID, s.began()) {
+		return ErrSignedOut
 	}
 	m.store(s)
 	return nil
@@ -248,16 +317,13 @@ func (m *memSessions) AnswerDevice(_ context.Context, userHash [32]byte, by Sess
 	}
 	for k, d := range m.devices {
 		if d.UserHash == userHash && d.State == DevicePending && d.Expires.After(now) {
+			s, ok := m.rows[by.Hash]
+			if !ok {
+				return false, nil
+			}
 			d.State, d.UserID = DeviceDenied, by.UserID
 			if approve {
-				d.State = DeviceApproved
-				if by.Sub != "" {
-					s, ok := m.rows[by.Hash]
-					if !ok {
-						return false, nil
-					}
-					m.deviceSubs[k] = s.Sub
-				}
+				d.State, m.approved[k] = DeviceApproved, s
 			}
 			m.devices[k] = d
 			return true, nil
@@ -281,7 +347,8 @@ func (m *memSessions) PollDevice(_ context.Context, deviceHash [32]byte, now tim
 	case DevicePending:
 		return out, nil
 	case DeviceApproved:
-		s.UserID, s.Kind, s.Label, s.Client, s.Sub = d.UserID, KindCLI, d.Label, d.Client, m.deviceSubs[deviceHash]
+		by := m.approved[deviceHash]
+		s.UserID, s.Kind, s.Label, s.Client, s.Began, s.Sub, s.SID = d.UserID, KindCLI, d.Label, d.Client, by.began(), by.Sub, by.SID
 		m.store(s)
 	}
 	delete(m.devices, deviceHash)

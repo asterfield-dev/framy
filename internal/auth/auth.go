@@ -56,6 +56,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/time/rate"
+
 	"github.com/asterfield-dev/tg"
 
 	"github.com/asterfield-dev/framy/internal/config"
@@ -192,6 +194,11 @@ type Auth struct {
 	mintMu    sync.Mutex
 	minted    map[[32]byte]mintedToken
 	mintLocks [64]sync.Mutex
+
+	// spent are the sign-ins whose callback came, by their state, until the
+	// cookie that holds them is too old (spend).
+	spentMu sync.Mutex
+	spent   map[string]time.Time
 }
 
 // mintedToken is a Mini App token kept for the launch it was made for.
@@ -205,8 +212,6 @@ type mintedToken struct {
 type cached struct {
 	user int64
 	kind Kind
-	// sub is the Asterfield account the session came of, "" for none.
-	sub string
 	// until is when the entry stops being believed; expires is when the
 	// session itself ends.
 	until, expires time.Time
@@ -233,6 +238,7 @@ func New(cfg Config) (*Auth, error) {
 		now:      cfg.Now,
 		cache:    map[[32]byte]cached{},
 		minted:   map[[32]byte]mintedToken{},
+		spent:    map[string]time.Time{},
 	}
 	if a.log == nil {
 		a.log = slog.New(slog.DiscardHandler)
@@ -260,6 +266,7 @@ func New(cfg Config) (*Auth, error) {
 		a.telegram = &upstream{
 			result: "site", issuer: issuer, clientID: cfg.ClientID, clientSecret: cfg.ClientSecret,
 			redirectURL: origin + "/auth/callback", scopes: telegramScopes, http: hc, now: a.now,
+			exchanges: rate.NewLimiter(exchangeRate, exchangeBurst),
 		}
 		if a.loginKey, err = hkdf.Key(sha256.New, []byte(cfg.ClientSecret), nil, loginKeyInfo, sha256.Size); err != nil {
 			return nil, fmt.Errorf("auth: the key of the login cookie: %w", err)
@@ -279,6 +286,7 @@ func New(cfg Config) (*Auth, error) {
 		a.account = &upstream{
 			name: asterfieldWay, result: "asterfield", issuer: c.Issuer, clientID: c.ClientID, clientSecret: c.ClientSecret,
 			redirectURL: a.origin + AsterfieldCallbackPath, scopes: asterfieldScopes, http: hc, now: a.now, recheck: asterfieldRecheck,
+			exchanges: rate.NewLimiter(exchangeRate, exchangeBurst),
 		}
 	}
 	return a, nil
@@ -382,7 +390,6 @@ type caller struct {
 	user int64
 	kind Kind
 	hash [32]byte
-	sub  string
 }
 
 // Require answers 401 `{"error":"sign_in"}` to a request from nobody, and 503
@@ -434,7 +441,7 @@ func (a *Auth) callerOf(r *http.Request) (caller, bool, error) {
 	if err != nil || !ok {
 		return caller{}, false, err
 	}
-	return caller{user: e.user, kind: kind, hash: hash, sub: e.sub}, true, nil
+	return caller{user: e.user, kind: kind, hash: hash}, true, nil
 }
 
 // credential reads what the request signs in with. A bearer token is looked
@@ -494,7 +501,7 @@ func (a *Auth) find(ctx context.Context, kind Kind, hash [32]byte) (cached, bool
 		return cached{}, false, err
 	}
 	s = a.markUsed(ctx, hash, s, now)
-	e := cached{user: s.UserID, kind: kind, sub: s.Sub, until: minTime(s.Expires, now.Add(cacheTTL)), expires: s.Expires}
+	e := cached{user: s.UserID, kind: kind, until: minTime(s.Expires, now.Add(cacheTTL)), expires: s.Expires}
 	a.cacheMu.Lock()
 	if a.gen == gen {
 		if len(a.cache) >= maxCached {
@@ -686,7 +693,10 @@ func (a *Auth) newSession(r *http.Request, who signedIn, kind Kind, expires time
 	if err != nil {
 		return "", hash, err
 	}
-	s := Session{Hash: hash, UserID: who.user, Sub: who.sub, Kind: kind, Created: a.now(), Expires: expires}
+	s := Session{
+		Hash: hash, UserID: who.user, Kind: kind, Began: who.began, Created: a.now(), Expires: expires,
+		Sub: who.sub, SID: who.sid, IDToken: who.idToken,
+	}
 	s.Client, s.Label = describeAgent(r.UserAgent())
 	if err := a.sessions.Create(r.Context(), s); err != nil {
 		return "", hash, err
@@ -755,11 +765,18 @@ func clearCookie(w http.ResponseWriter, name string) {
 }
 
 // Logout ends the session of the cookie and the token of the Authorization
-// header (a Mini App's or a CLI's), whichever the request has, clears the cookie and answers 204. A
-// request with neither is answered 204 too: the person is signed out either
-// way.
+// header (a Mini App's or a CLI's), whichever the request has, clears the
+// cookie and answers 204, or 200 with what is left to do about the Asterfield
+// account (signOutOfAccount). A request with neither is answered 204 too: the
+// person is signed out either way.
 func (a *Auth) Logout() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		came, err := a.cameOfAccount(r)
+		if err != nil {
+			a.log.Error("read the account of a session", "error", err)
+			writeError(w, http.StatusServiceUnavailable, "unavailable")
+			return
+		}
 		var hashes [][32]byte
 		if tok, present := bearer(r); present {
 			if _, h, ok := bearerToken(tok); ok {
@@ -782,12 +799,12 @@ func (a *Auth) Logout() http.Handler {
 			}
 		}
 		a.signedOut(w)
-		w.WriteHeader(http.StatusNoContent)
+		a.signOutOfAccount(w, r, came)
 	})
 }
 
-// LogoutAll ends every session and token of the signed-in person. Wrap it in
-// Require, as Mount does.
+// LogoutAll ends every session and token of the signed-in person, and answers
+// as Logout does. Wrap it in Require, as Mount does.
 func (a *Auth) LogoutAll() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, ok := a.Person(r)
@@ -795,13 +812,17 @@ func (a *Auth) LogoutAll() http.Handler {
 			writeError(w, http.StatusUnauthorized, "sign_in")
 			return
 		}
-		if _, err := a.RevokeAll(r.Context(), id); err != nil {
+		came, err := a.cameOfAccount(r)
+		if err == nil {
+			_, err = a.RevokeAll(r.Context(), id)
+		}
+		if err != nil {
 			a.log.Error("end every session of a person", "error", err)
 			writeError(w, http.StatusServiceUnavailable, "unavailable")
 			return
 		}
 		a.signedOut(w)
-		w.WriteHeader(http.StatusNoContent)
+		a.signOutOfAccount(w, r, came)
 	})
 }
 

@@ -634,10 +634,14 @@ func TestStateAndCookieChecks(t *testing.T) {
 		}
 		// The cookie is spent, so a replay from the same browser has none...
 		expectNoSecondSession(t, h, b.get(cb), "expired", "site_no_state")
-		// ... and a replay with a copy of it meets a code the provider has used.
+		// ... and a replay with a copy of it is a sign-in that came back, whose
+		// code framy does not take to the provider again.
 		replay := h.browser()
 		sealLoginState(replay, st)
-		expectRefused(t, h, replay, replay.get(cb), "failed", "site_exchange")
+		expectRefused(t, h, replay, replay.get(cb), "expired", "site_no_state")
+		if n := h.idp.tokenRequestCount(); n != 1 {
+			t.Errorf("%d codes traded", n)
+		}
 		if n := h.sessions.(*memSessions).count(); n != 1 {
 			t.Errorf("%d sessions after a replay", n)
 		}

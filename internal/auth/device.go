@@ -435,7 +435,7 @@ func (a *Auth) DeviceAnswer(approve bool) http.Handler {
 			writeError(w, http.StatusNotFound, "not_found")
 			return
 		}
-		answered, err := a.sessions.AnswerDevice(r.Context(), hash, Session{Hash: c.hash, UserID: c.user, Sub: c.sub}, approve, a.now())
+		answered, err := a.sessions.AnswerDevice(r.Context(), hash, Session{Hash: c.hash, UserID: c.user}, approve, a.now())
 		switch {
 		case err != nil:
 			a.log.Error("answer a device sign-in", "error", err)

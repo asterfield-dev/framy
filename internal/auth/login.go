@@ -22,6 +22,7 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
+	"golang.org/x/time/rate"
 
 	"github.com/asterfield-dev/tg"
 
@@ -91,6 +92,8 @@ type upstream struct {
 	scopes                                      []string
 	http                                        *http.Client
 	now                                         func() time.Time
+	// exchanges is how many codes are traded in all (exchangeRate).
+	exchanges *rate.Limiter
 	// recheck: a sign-in is not sent to a provider last heard of longer ago
 	// than this without asking it again (reach). Zero asks once for good.
 	recheck time.Duration
@@ -107,6 +110,9 @@ type upstream struct {
 type provider struct {
 	oauth    *oauth2.Config
 	verifier *oidc.IDTokenVerifier
+	// endSession is where a browser signs out of the provider, "" when it
+	// names no such page of its own.
+	endSession string
 }
 
 // provider reads the discovery document once, on the first sign-in, and
@@ -120,6 +126,18 @@ func (u *upstream) provider(ctx context.Context) (*provider, error) {
 	}
 	return u.discover(ctx)
 }
+
+// exchangeRate and exchangeBurst bound the codes framy trades at a provider,
+// whoever brings them. A code has to come with a sign-in this server began
+// and has not seen back (spend), so each costs its sender two requests of
+// web.ClassAuth; but from enough addresses that is still a stream of requests
+// from framy, all from its one address, and the provider would answer it by
+// refusing framy, and the services beside it, altogether. A burst of people
+// signing in at once is far below it.
+const (
+	exchangeRate  = 10
+	exchangeBurst = 100
+)
 
 const (
 	// reachTimeout bounds the question whether a provider answers, which a
@@ -138,11 +156,17 @@ func (u *upstream) reach(ctx context.Context) (*provider, error) {
 	if u.recheck == 0 {
 		return u.provider(ctx)
 	}
+	return u.ask(ctx, u.recheck)
+}
+
+// ask is the provider when it answered less than within ago, and else its
+// answer now.
+func (u *upstream) ask(ctx context.Context, within time.Duration) (*provider, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	now := u.now()
 	switch {
-	case u.prov != nil && now.Sub(u.heard) < u.recheck:
+	case u.prov != nil && now.Sub(u.heard) < within:
 		return u.prov, nil
 	case u.err != nil && now.Sub(u.failed) < failedFor:
 		return nil, u.err
@@ -162,11 +186,18 @@ func (u *upstream) discover(ctx context.Context) (*provider, error) {
 	if err != nil {
 		return nil, fmt.Errorf("discover %s: %w", u.issuer, err)
 	}
+	var more struct {
+		EndSession string `json:"end_session_endpoint"`
+	}
+	if err := p.Claims(&more); err != nil || !strings.HasPrefix(more.EndSession, u.issuer+"/") {
+		more.EndSession = ""
+	}
 	ep := p.Endpoint()
 	// Said outright: auto-detection would try the body first and, on a
 	// refusal, the header, which is a second request carrying the secret.
 	ep.AuthStyle = oauth2.AuthStyleInHeader
 	u.prov = &provider{
+		endSession: more.EndSession,
 		oauth: &oauth2.Config{
 			ClientID:     u.clientID,
 			ClientSecret: u.clientSecret,
@@ -263,9 +294,11 @@ func (a *Auth) Callback() http.Handler { return a.callback(a.telegram) }
 // signedIn is who a sign-in was for.
 type signedIn struct {
 	user int64
-	// sub is the person's number in the Asterfield account, "" for a
-	// sign-in with Telegram.
-	sub string
+	// began is when the proof of it was signed (Session.Began).
+	began time.Time
+	// sub is the person's number in the Asterfield account, sid the session
+	// of the account and idToken its token, "" for a sign-in with Telegram.
+	sub, sid, idToken string
 	// other: the account's last sign-in here was for another Telegram
 	// number, so framy opens as another person than the last time.
 	other bool
@@ -280,9 +313,11 @@ func (a *Auth) callback(up *upstream) http.Handler {
 		q := r.URL.Query()
 		pending, found := a.readLogins(r)
 		// The sign-in this callback answers is used once, whatever happens;
-		// the browser's others stay for their own callbacks.
+		// the browser's others stay for their own callbacks. Taking it out of
+		// the cookie is not enough: the cookie is the client's to send again.
 		st, matched, rest := takeLogin(pending, up.name, q.Get("state"))
 		rest = a.live(rest)
+		again := matched && !a.spend(st)
 		a.setLogins(w, rest)
 		var (
 			who signedIn
@@ -295,7 +330,7 @@ func (a *Auth) callback(up *upstream) http.Handler {
 			// An answer with an error grants nothing, so it is told as it
 			// is, whichever of the browser's sign-ins it ends.
 			f = up.answered(q.Get("error"))
-		case matched && !a.fresh(st):
+		case again || matched && !a.fresh(st):
 			f = &failure{reason: "expired", result: "no_state"}
 		case matched:
 			who, f = a.finishLogin(r, up, st)
@@ -305,17 +340,16 @@ func (a *Auth) callback(up *upstream) http.Handler {
 			f = &failure{reason: "failed", result: "state", err: errors.New("state does not match")}
 		}
 		if f != nil {
-			metrics.AuthResults.Inc(up.result + "_" + f.result)
-			level := slog.LevelWarn
-			if f.result == "no_state" || f.result == "denied" {
-				level = slog.LevelInfo
-			}
-			a.log.Log(r.Context(), level, "sign-in refused", "result", up.result+"_"+f.result, "error", f.err)
-			redirect(w, "/?sign_in="+f.reason)
+			a.refuse(w, r, up, f)
 			return
 		}
 		expires := a.now().Add(SessionLife)
 		secret, _, err := a.newSession(r, who, KindSite, expires)
+		if errors.Is(err, ErrSignedOut) {
+			// The event came after the account was written down.
+			a.refuse(w, r, up, signedOutSince())
+			return
+		}
 		if err != nil {
 			a.log.Error("start a session", "error", err)
 			metrics.AuthResults.Inc(up.result + "_error")
@@ -341,6 +375,42 @@ func (a *Auth) callback(up *upstream) http.Handler {
 		}
 		redirect(w, to)
 	})
+}
+
+// refuse counts and logs a refused sign-in and tells the person's browser.
+func (a *Auth) refuse(w http.ResponseWriter, r *http.Request, up *upstream, f *failure) {
+	metrics.AuthResults.Inc(up.result + "_" + f.result)
+	level := slog.LevelWarn
+	if f.result == "no_state" || f.result == "denied" || f.result == "signed_out" {
+		level = slog.LevelInfo
+	}
+	a.log.Log(r.Context(), level, "sign-in refused", "result", up.result+"_"+f.result, "error", f.err)
+	redirect(w, "/?sign_in="+f.reason)
+}
+
+// spend takes a sign-in whose callback came, and reports whether it was the
+// first. The sign-in is remembered in this process for as long as its cookie
+// is good; a restart meanwhile lets it come back once more, to a code the
+// provider has taken already.
+func (a *Auth) spend(st loginState) bool {
+	now := a.now()
+	a.spentMu.Lock()
+	defer a.spentMu.Unlock()
+	if _, ok := a.spent[st.State]; ok {
+		return false
+	}
+	if len(a.spent) >= maxCached {
+		for state, until := range a.spent {
+			if now.After(until) {
+				delete(a.spent, state)
+			}
+		}
+		if len(a.spent) >= maxCached {
+			clear(a.spent)
+		}
+	}
+	a.spent[st.State] = time.Unix(st.At, 0).Add(loginLife + time.Minute)
+	return true
 }
 
 // endReplaced ends the session of the cookie a new sign-in is about to
@@ -392,6 +462,9 @@ func (a *Auth) finishLogin(r *http.Request, up *upstream, st loginState) (signed
 	if err != nil {
 		return signedIn{}, &failure{reason: "unavailable", result: "unavailable", err: err}
 	}
+	if !up.exchanges.AllowN(a.now(), 1) {
+		return signedIn{}, &failure{reason: "unavailable", result: "busy", err: errors.New("too many sign-ins at once")}
+	}
 	ctx := oidc.ClientContext(r.Context(), up.http)
 	tok, err := p.oauth.Exchange(ctx, code, oauth2.VerifierOption(st.Verifier))
 	if err != nil {
@@ -422,7 +495,7 @@ func (a *Auth) finishLogin(r *http.Request, up *upstream, st loginState) (signed
 		return signedIn{}, &failure{reason: "failed", result: "nonce", err: errors.New("nonce does not match")}
 	}
 	if up == a.account {
-		return a.asterfieldPerson(r.Context(), idToken)
+		return a.asterfieldPerson(r.Context(), idToken, rawID)
 	}
 	return a.telegramPerson(r.Context(), idToken)
 }
@@ -442,7 +515,7 @@ func (a *Auth) telegramPerson(ctx context.Context, idToken *oidc.IDToken) (signe
 		return signedIn{}, &failure{reason: "failed", result: "error", err: fmt.Errorf("record the person in core: %w", err)}
 	}
 	a.setCard(ctx, user.ID, c.displayName(), c.Picture)
-	return signedIn{user: user.ID}, nil
+	return signedIn{user: user.ID, began: idToken.IssuedAt}, nil
 }
 
 // claims are the parts of Telegram's id_token this package reads. `sub` is
