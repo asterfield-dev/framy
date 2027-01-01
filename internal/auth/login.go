@@ -224,7 +224,7 @@ func (u *upstream) discover(ctx context.Context) (*provider, error) {
 		// verifier would not take anyway; the list is cut to what both
 		// providers sign with. The context only carries the HTTP client for
 		// the key set.
-		verifier: p.VerifierContext(oidc.ClientContext(context.Background(), u.http), &oidc.Config{
+		verifier: p.VerifierContext(oidc.ClientContext(context.Background(), keysClient(u.http, u.now)), &oidc.Config{
 			ClientID:             u.clientID,
 			SupportedSigningAlgs: []string{oidc.RS256},
 			Now:                  u.now,

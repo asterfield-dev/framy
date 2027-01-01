@@ -269,9 +269,10 @@ func KeyedBy(key func(*http.Request) string) RouteOption {
 // CountRefused puts the route in a rate class where a request counts only
 // when the handler answered it with 400, by address, and takes it out of the
 // default class. It is for a route one server calls for everybody with signed
-// messages: the good ones may come as fast as they like, and an address that
-// sent too many bad ones is refused before the next is looked at. The pattern
-// has to be a method and a path with no wildcard.
+// messages: the good ones may come as fast as they like, whatever else came
+// from that address, and one bad one too many is answered with 429. So the
+// route looks at each, and looking has to be cheap. The pattern has to be a
+// method and a path with no wildcard.
 func CountRefused(c Class) RouteOption {
 	return func(o *routeOptions) { o.class, o.refusedOnly = c, true }
 }
@@ -328,14 +329,9 @@ func (s *Server) route(h http.Handler, o routeOptions) http.Handler {
 		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 		switch {
 		case o.refusedOnly:
-			if s.spent(w, r, &o) {
-				return
+			if g, ok := w.(*guard); ok && s.limits[o.class].ip != nil {
+				g.refused = func() time.Duration { return s.refused(r, o.class) }
 			}
-			defer func() {
-				if g, ok := w.(*guard); ok && g.status == http.StatusBadRequest && s.limits[o.class].ip != nil {
-					s.limits[o.class].ip.take(bucketKey(ClientIP(r)), s.now())
-				}
-			}()
 		case o.class != ClassDefault && s.limited(w, r, o.class, &o):
 			return
 		}

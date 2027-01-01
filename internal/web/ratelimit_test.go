@@ -276,9 +276,7 @@ func TestTheDefaultClassAnswersWithTheRoutesRefusal(t *testing.T) {
 func TestCountRefusedCountsWhatTheRouteRefused(t *testing.T) {
 	clk := newClock()
 	s := newSite(t, Config{Now: clk.Now, Limits: Limits{ClassDefault: {IP: perSecond(1, 2)}, ClassEvent: {IP: perSecond(1, 3)}}})
-	looked := 0
 	s.HandleFunc("POST /told", func(w http.ResponseWriter, r *http.Request) {
-		looked++
 		code, _ := strconv.Atoi(r.Header.Get("X-Answer"))
 		w.WriteHeader(code)
 	}, CountRefused(ClassEvent))
@@ -304,15 +302,18 @@ func TestCountRefusedCountsWhatTheRouteRefused(t *testing.T) {
 			t.Fatalf("a bad one: %d", code)
 		}
 	}
-	before := looked
-	if code := tell("198.51.100.1", "204"); code != http.StatusTooManyRequests || looked != before {
-		t.Errorf("after too many bad ones: %d, and the route was asked %d times", code, looked-before)
+	if code := tell("198.51.100.1", "400"); code != http.StatusTooManyRequests {
+		t.Errorf("one bad one too many: %d", code)
+	}
+	// Whatever else came from there, a good one is heard.
+	if code := tell("198.51.100.1", "204"); code != 204 {
+		t.Errorf("a good one after too many bad ones: %d", code)
 	}
 	if code := tell("198.51.100.2", "204"); code != 204 {
 		t.Errorf("another address: %d", code)
 	}
 	clk.Advance(time.Second)
-	if code := tell("198.51.100.1", "204"); code != 204 {
+	if code := tell("198.51.100.1", "400"); code != 400 {
 		t.Errorf("a second later: %d", code)
 	}
 }

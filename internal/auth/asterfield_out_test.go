@@ -675,7 +675,6 @@ func TestManyEventsDoNotDelayTheNext(t *testing.T) {
 	h.told(h.account.event(accountSub, eventLogout, nil))
 	wantOut(t, b, "signed out after 600 others")
 
-	// Each of these may cost a request for the account's keys.
 	bad := func(from string) int {
 		return h.browser().do(http.MethodPost, AsterfieldEventsPath, url.Values{"logout_token": {"made.up.token"}}.Encode(),
 			"Content-Type", "application/x-www-form-urlencoded", "CF-Connecting-IP", from).code
@@ -687,9 +686,15 @@ func TestManyEventsDoNotDelayTheNext(t *testing.T) {
 		}
 	}
 	if refused != 60 || bad("198.51.100.7") != http.StatusTooManyRequests {
-		t.Errorf("%d events that are not the account's were looked at, want 60", refused)
+		t.Errorf("%d events that are not the account's were refused before it was too much, want 60", refused)
 	}
-	h.told(h.account.event(accountSub, eventLogout, nil))
+	// Also from there a good one is heard: it can be somebody in the same
+	// network as the account who sends the others.
+	good := url.Values{"logout_token": {signEvent(t, h.account.event(accountSub, eventLogout, nil))}}.Encode()
+	if r := h.browser().do(http.MethodPost, AsterfieldEventsPath, good,
+		"Content-Type", "application/x-www-form-urlencoded", "CF-Connecting-IP", "198.51.100.7"); r.code != http.StatusNoContent {
+		t.Errorf("a sign-out after them: %d", r.code)
+	}
 }
 
 // The sign-ins that came back are forgotten when their cookie is too old, and

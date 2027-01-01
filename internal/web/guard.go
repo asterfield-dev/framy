@@ -2,7 +2,10 @@
 
 package web
 
-import "net/http"
+import (
+	"net/http"
+	"time"
+)
 
 // guard is the ResponseWriter every handler gets. The headers that depend on
 // the response (the CSP on HTML, the cache rules, the missing
@@ -18,6 +21,9 @@ type guard struct {
 	status int
 	// public is set by a route registered with PublicCache.
 	public bool
+	// refused counts a 400 of a route with CountRefused, and is how long the
+	// address has to wait when that was one too many.
+	refused func() time.Duration
 }
 
 func (g *guard) WriteHeader(status int) {
@@ -28,6 +34,12 @@ func (g *guard) WriteHeader(status int) {
 		return
 	}
 	if !g.wrote {
+		if status == http.StatusBadRequest && g.refused != nil {
+			if wait := g.refused(); wait > 0 {
+				status = http.StatusTooManyRequests
+				g.Header().Set("Retry-After", retryAfter(wait))
+			}
+		}
 		g.wrote, g.status = true, status
 		g.finalize(status)
 	}

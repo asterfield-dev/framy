@@ -64,8 +64,8 @@ const (
 	// ClassHook is /hooks, the providers' webhooks.
 	ClassHook Class = "hook"
 	// ClassEvent is the Asterfield account's events, counted when refused
-	// (CountRefused): a token with a key framy does not know makes it ask
-	// for the account's keys again.
+	// (CountRefused): a good one is never turned away, and somebody's loop
+	// hears that it is too much.
 	ClassEvent Class = "event"
 	// ClassHealth is /healthz, which pings the database.
 	ClassHealth Class = "health"
@@ -197,18 +197,19 @@ func (s *Server) limited(w http.ResponseWriter, r *http.Request, class Class, o 
 	return false
 }
 
-// spent is limited for a route that counts what it refused (CountRefused): it
-// counts nothing, and answers when the address has used its allowance up.
-func (s *Server) spent(w http.ResponseWriter, r *http.Request, o *routeOptions) bool {
-	cl := s.limits[o.class]
-	if cl.ip == nil {
-		return false
+// refused counts a request a route with CountRefused answered with 400, and is
+// how long its address has to wait when that was one too many.
+func (s *Server) refused(r *http.Request, class Class) time.Duration {
+	ok, wait := s.limits[class].ip.take(bucketKey(ClientIP(r)), s.now())
+	if ok {
+		return 0
 	}
-	ok, wait := cl.ip.peek(bucketKey(ClientIP(r)), s.now())
-	if !ok {
-		s.tooMany(w, r, o.class, wait, o)
-	}
-	return !ok
+	metrics.HTTPRateLimited.Inc(string(class))
+	return max(wait, time.Second)
+}
+
+func retryAfter(wait time.Duration) string {
+	return strconv.Itoa(max(1, int(math.Ceil(wait.Seconds()))))
 }
 
 func (s *Server) tooMany(w http.ResponseWriter, r *http.Request, class Class, wait time.Duration, o *routeOptions) {
@@ -225,7 +226,7 @@ func (s *Server) tooMany(w http.ResponseWriter, r *http.Request, class Class, wa
 		w.WriteHeader(http.StatusSeeOther)
 		return
 	}
-	w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(wait.Seconds())))))
+	w.Header().Set("Retry-After", retryAfter(wait))
 	http.Error(w, "too many requests", http.StatusTooManyRequests)
 }
 
@@ -299,20 +300,6 @@ func (s *bucketSet) take(key string, now time.Time) (bool, time.Duration) {
 	if wait := res.DelayFrom(now); wait > 0 {
 		res.CancelAt(now)
 		return false, wait
-	}
-	return true, 0
-}
-
-// peek is take that spends nothing.
-func (s *bucketSet) peek(key string, now time.Time) (bool, time.Duration) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	l := s.m[key]
-	if l == nil {
-		return true, 0
-	}
-	if t := l.TokensAt(now); t < 1 {
-		return false, time.Duration((1 - t) / float64(s.b.Rate) * float64(time.Second))
 	}
 	return true, 0
 }
