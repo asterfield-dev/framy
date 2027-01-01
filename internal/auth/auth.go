@@ -56,8 +56,6 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/time/rate"
-
 	"github.com/asterfield-dev/tg"
 
 	"github.com/asterfield-dev/framy/internal/config"
@@ -266,7 +264,7 @@ func New(cfg Config) (*Auth, error) {
 		a.telegram = &upstream{
 			result: "site", issuer: issuer, clientID: cfg.ClientID, clientSecret: cfg.ClientSecret,
 			redirectURL: origin + "/auth/callback", scopes: telegramScopes, http: hc, now: a.now,
-			exchanges: rate.NewLimiter(exchangeRate, exchangeBurst),
+			places: make(chan struct{}, tradePlaces), wait: tradeWait,
 		}
 		if a.loginKey, err = hkdf.Key(sha256.New, []byte(cfg.ClientSecret), nil, loginKeyInfo, sha256.Size); err != nil {
 			return nil, fmt.Errorf("auth: the key of the login cookie: %w", err)
@@ -286,7 +284,7 @@ func New(cfg Config) (*Auth, error) {
 		a.account = &upstream{
 			name: asterfieldWay, result: "asterfield", issuer: c.Issuer, clientID: c.ClientID, clientSecret: c.ClientSecret,
 			redirectURL: a.origin + AsterfieldCallbackPath, scopes: asterfieldScopes, http: hc, now: a.now, recheck: asterfieldRecheck,
-			places: make(chan struct{}, asterfieldPlaces), wait: asterfieldWait,
+			places: make(chan struct{}, tradePlaces), wait: tradeWait,
 		}
 	}
 	return a, nil

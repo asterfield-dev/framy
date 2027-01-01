@@ -12,8 +12,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"golang.org/x/time/rate"
 )
 
 // outPlace is where the scenarios of a sign-out in the account run: over the
@@ -586,89 +584,80 @@ func (h *harness) rubbish(from string) resp {
 	return b.do(http.MethodGet, path+"?"+q.Encode(), "", "CF-Connecting-IP", from)
 }
 
+// both runs a test of the sign-in at the account and at Telegram.
+func both(t *testing.T, test func(t *testing.T, with ...func(*harnessOpts))) {
+	t.Run("the account", func(t *testing.T) { test(t, withAccount()) })
+	t.Run("Telegram", func(t *testing.T) { test(t) })
+}
+
 // The reviewer's flood: 90 networks, each within its own limit, bring codes
 // nobody gave them for half a minute. It refused 28 sign-ins of 42.
 func TestRubbishCodesShutNobodyOut(t *testing.T) {
-	h := newHarness(t, withAccount(), withRealLimits(), withTrustedProxy())
-	refused, people := 0, 0
-	signIn := func() {
-		people++
-		from := fmt.Sprintf("2001:db8:aaaa:%x::1", people)
-		b := h.browser()
-		login := b.do(http.MethodGet, "/auth/login?return_to=/library", "", "CF-Connecting-IP", from)
-		if r := b.do(http.MethodGet, b.approve(login.location()), "", "CF-Connecting-IP", from); r.location() != "/library" {
-			refused++
-			t.Logf("sign-in %d lands at %q", people, r.location())
-		}
-	}
-	for second := range 30 {
-		for network := range 90 {
-			// What its limit lets it: five at once, and one in six seconds.
-			from := fmt.Sprintf("2001:db8:bbbb:%x::1", network)
-			for n := 0; second == 0 && n < 5 || second > 0 && n < 1 && second%6 == network%6; n++ {
-				h.rubbish(from)
-			}
-			if people < 42 && (network == 30 || network == 60 && second%2 == 0) {
-				signIn()
+	both(t, func(t *testing.T, with ...func(*harnessOpts)) {
+		h := newHarness(t, append(with, withRealLimits(), withTrustedProxy())...)
+		refused, people := 0, 0
+		signIn := func() {
+			people++
+			from := fmt.Sprintf("2001:db8:aaaa:%x::1", people)
+			b := h.browser()
+			login := b.do(http.MethodGet, "/auth/login?return_to=/library", "", "CF-Connecting-IP", from)
+			if r := b.do(http.MethodGet, b.approve(login.location()), "", "CF-Connecting-IP", from); r.location() != "/library" {
+				refused++
 			}
 		}
-		h.clock.Advance(time.Second)
-	}
-	if n := h.account.tokenRequestCount() - people; n < 600 {
-		t.Errorf("no flood: %d made-up codes traded", n)
-	}
-	if people != 42 || refused != 0 {
-		t.Errorf("%d of %d sign-ins refused", refused, people)
-	}
+		for second := range 30 {
+			for network := range 90 {
+				// What its limit lets it: five at once, and one in six seconds.
+				from := fmt.Sprintf("2001:db8:bbbb:%x::1", network)
+				for n := 0; second == 0 && n < 5 || second > 0 && n < 1 && second%6 == network%6; n++ {
+					h.rubbish(from)
+				}
+				if people < 42 && (network == 30 || network == 60 && second%2 == 0) {
+					signIn()
+				}
+			}
+			h.clock.Advance(time.Second)
+		}
+		if n := h.provider().tokenRequestCount() - people; n < 600 {
+			t.Errorf("no flood: %d made-up codes traded", n)
+		}
+		if people != 42 || refused != 0 {
+			t.Errorf("%d of %d sign-ins refused", refused, people)
+		}
+	})
 }
 
-// Codes at the account are traded side by side, so many at once. Whoever comes
-// then waits for a place, and not for long.
+// Codes are traded side by side, so many at once. Whoever comes then waits for
+// a place, and not for long.
 func TestTradedCodesWaitForAPlace(t *testing.T) {
-	h := newHarness(t, withAccount())
-	up := h.auth.account
-	up.places, up.wait = make(chan struct{}, 2), 20*time.Millisecond
-	up.places <- struct{}{}
-	up.places <- struct{}{}
-	if r := h.browser().signIn("/library"); r.location() != "/?sign_in=unavailable" || h.account.tokenRequestCount() != 0 {
-		t.Errorf("no place: %q, %d codes traded", r.location(), h.account.tokenRequestCount())
-	}
-	up.wait = time.Minute
-	go func() {
-		time.Sleep(20 * time.Millisecond)
-		<-up.places
-	}()
-	if r := h.browser().signIn("/library"); r.location() != "/library" {
-		t.Errorf("a place came free: %q", r.location())
-	}
-	// A refused code gives its place back as well.
-	for range 5 {
-		h.rubbish("")
-	}
-	if n := len(up.places); n != 1 {
-		t.Errorf("%d places taken, want the one of this test", n)
-	}
-}
-
-// Telegram does not tell a made-up code from a good one before it is asked:
-// there many addresses together get no more out of framy than its limit, and a
-// sign-in over it is told to come back in a few minutes.
-func TestCodesTradedAtTelegramAreBoundedInAll(t *testing.T) {
-	h := newHarness(t)
-	h.auth.telegram.exchanges = rate.NewLimiter(1, 3)
-	for range 10 {
-		h.rubbish("")
-	}
-	if n := h.idp.tokenRequestCount(); n != 3 {
-		t.Errorf("%d codes traded, want 3", n)
-	}
-	if r := h.rubbish(""); r.location() != "/?sign_in=unavailable" {
-		t.Errorf("over the limit: %q", r.location())
-	}
-	h.clock.Advance(time.Second)
-	if r := h.browser().signIn("/library"); r.location() != "/library" {
-		t.Errorf("a second later: %q", r.location())
-	}
+	both(t, func(t *testing.T, with ...func(*harnessOpts)) {
+		h := newHarness(t, with...)
+		up := h.auth.telegram
+		if h.auth.account != nil {
+			up = h.auth.account
+		}
+		up.places, up.wait = make(chan struct{}, 2), 20*time.Millisecond
+		up.places <- struct{}{}
+		up.places <- struct{}{}
+		if r := h.browser().signIn("/library"); r.location() != "/?sign_in=unavailable" || h.provider().tokenRequestCount() != 0 {
+			t.Errorf("no place: %q, %d codes traded", r.location(), h.provider().tokenRequestCount())
+		}
+		up.wait = time.Minute
+		go func() {
+			time.Sleep(20 * time.Millisecond)
+			<-up.places
+		}()
+		if r := h.browser().signIn("/library"); r.location() != "/library" {
+			t.Errorf("a place came free: %q", r.location())
+		}
+		// A refused code gives its place back as well.
+		for range 5 {
+			h.rubbish("")
+		}
+		if n := len(up.places); n != 1 {
+			t.Errorf("%d places taken, want the one of this test", n)
+		}
+	})
 }
 
 // Every event comes from the account's one address, and many people may sign

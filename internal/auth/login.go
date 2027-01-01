@@ -22,7 +22,6 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
-	"golang.org/x/time/rate"
 
 	"github.com/asterfield-dev/tg"
 
@@ -92,12 +91,10 @@ type upstream struct {
 	scopes                                      []string
 	http                                        *http.Client
 	now                                         func() time.Time
-	// exchanges is how many codes are traded in all (exchangeRate), nil for
-	// any number. places holds one for each being traded now, nil for no
-	// limit, and wait is how long a sign-in waits for one.
-	exchanges *rate.Limiter
-	places    chan struct{}
-	wait      time.Duration
+	// places holds one for each code being traded now, and wait is how long
+	// a sign-in waits for one (tradePlaces).
+	places chan struct{}
+	wait   time.Duration
 	// recheck: a sign-in is not sent to a provider last heard of longer ago
 	// than this without asking it again (reach). Zero asks once for good.
 	recheck time.Duration
@@ -131,41 +128,22 @@ func (u *upstream) provider(ctx context.Context) (*provider, error) {
 	return u.discover(ctx)
 }
 
-// exchangeRate and exchangeBurst bound the codes framy trades at Telegram,
-// whoever brings them. A code has to come with a sign-in this server began
-// and has not seen back (spend), so each costs its sender two requests of
-// web.ClassAuth; but from enough addresses that is still a stream of requests
-// from framy, all from its one address, and Telegram would answer it by
-// refusing framy altogether. A burst of people signing in at once is far
-// below it.
+// tradePlaces is how many codes are traded at a provider side by side, and
+// tradeWait how long a sign-in waits for its turn. One takes some tens of
+// milliseconds, so this is hundreds a second; a wait that long means that the
+// provider hardly answers, and the page then says so within the server's ten
+// seconds for an answer.
 //
-// The account has no such limit: with one, ninety networks with made-up codes
-// shut the sign-in for everybody. It tells its own codes from made-up ones
-// before it looks anything up, and counts the latter apart, so there is
-// nothing to protect it from but very many at once.
+// There is no limit on how many are traded in a time: with one, ninety
+// networks with made-up codes, each within its own web.ClassAuth, shut the
+// sign-in for everybody.
 const (
-	exchangeRate  = 10
-	exchangeBurst = 100
-)
-
-// asterfieldPlaces is how many codes are traded at the account side by side,
-// and asterfieldWait how long a sign-in waits for its turn. One takes some
-// tens of milliseconds, so this is hundreds a second; a wait that long means
-// that the account hardly answers, and the page then says so within the
-// server's ten seconds for an answer.
-const (
-	asterfieldPlaces = 32
-	asterfieldWait   = 3 * time.Second
+	tradePlaces = 32
+	tradeWait   = 3 * time.Second
 )
 
 // trade waits until a code may be traded. done gives the place back.
-func (u *upstream) trade(ctx context.Context, now time.Time) (done func(), ok bool) {
-	if u.exchanges != nil && !u.exchanges.AllowN(now, 1) {
-		return nil, false
-	}
-	if u.places == nil {
-		return func() {}, true
-	}
+func (u *upstream) trade(ctx context.Context) (done func(), ok bool) {
 	ctx, cancel := context.WithTimeout(ctx, u.wait)
 	defer cancel()
 	select {
@@ -499,7 +477,7 @@ func (a *Auth) finishLogin(r *http.Request, up *upstream, st loginState) (signed
 	if err != nil {
 		return signedIn{}, &failure{reason: "unavailable", result: "unavailable", err: err}
 	}
-	done, ok := up.trade(r.Context(), a.now())
+	done, ok := up.trade(r.Context())
 	if !ok {
 		return signedIn{}, &failure{reason: "unavailable", result: "busy", err: errors.New("too many sign-ins at once")}
 	}
