@@ -166,11 +166,18 @@ func (a *Auth) loginLimited() http.Handler {
 
 func (a *Auth) callbackLimited(way string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		pending, _ := a.readLogins(r)
-		if st, ok, _ := takeLogin(pending, way, r.URL.Query().Get("state")); ok && st.Silent {
-			stay(w, "limited", safeReturnTo(st.ReturnTo))
+		if to, silent := a.silentBack(r, way); silent {
+			stay(w, "limited", to)
 			return
 		}
 		signInUnavailable(w)
 	})
+}
+
+// silentBack says where the page was that began the sign-in this callback
+// belongs to, when it began it by itself.
+func (a *Auth) silentBack(r *http.Request, way string) (to string, silent bool) {
+	pending, _ := a.readLogins(r)
+	st, ok, _ := takeLogin(pending, way, r.URL.Query().Get("state"))
+	return safeReturnTo(st.ReturnTo), ok && st.Silent
 }

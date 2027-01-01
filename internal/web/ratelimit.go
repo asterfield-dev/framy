@@ -36,6 +36,11 @@ const (
 	ClassDefault Class = "default"
 	// ClassAuth is sign-in and the OAuth callbacks: /auth and /oauth.
 	ClassAuth Class = "auth"
+	// ClassSilent is a sign-in the page began by itself (`silent=1`) and its
+	// way back. Everybody signed in to the Asterfield account makes one as
+	// they open the site, so behind a carrier's address they would else use up
+	// the tries of whoever presses Sign in there.
+	ClassSilent Class = "silent"
 	// ClassMiniApp is the Mini App's sign-in, POST /auth/miniapp. It checks
 	// an HMAC, so there is nothing to guess, and everyone who opens the Mini
 	// App calls it, many of them from behind one carrier address.
@@ -131,6 +136,7 @@ func DefaultLimits() Limits {
 	return Limits{
 		ClassDefault:     {IP: perSecond(30, 120)},
 		ClassAuth:        {IP: perMinute(20, 10)},
+		ClassSilent:      {IP: perMinute(60, 60)},
 		ClassMiniApp:     {IP: perMinute(120, 60)},
 		ClassDeviceStart: {IP: perMinute(6, 3)},
 		ClassDevicePoll:  {Key: every(DevicePollEvery, 2)},

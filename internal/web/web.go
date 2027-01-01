@@ -39,6 +39,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -210,6 +211,8 @@ type routeOptions struct {
 	limitedWith http.Handler
 	key         func(*http.Request) string
 	refusedOnly bool
+	other       Class
+	when        func(*http.Request) bool
 }
 
 // RouteOption changes how one route is served.
@@ -218,6 +221,12 @@ type RouteOption func(*routeOptions)
 // Limit puts the route in a rate class, with that class's limits per address
 // and per person on top of the default class every request is counted in.
 func Limit(c Class) RouteOption { return func(o *routeOptions) { o.class = c } }
+
+// LimitWhen counts the requests of a route that when is true of in c instead
+// of in the route's own class.
+func LimitWhen(c Class, when func(*http.Request) bool) RouteOption {
+	return func(o *routeOptions) { o.other, o.when = c, when }
+}
 
 // Body raises the number of bytes the handler may read from the request body
 // (1 MiB otherwise). Reading past it fails with *http.MaxBytesError.
@@ -296,8 +305,8 @@ func (s *Server) Handle(pattern string, h http.Handler, opts ...RouteOption) {
 	if o.class == "" {
 		o.class = classOfPath(patternPath(pattern))
 	}
-	if s.limits[o.class] == nil {
-		panic(fmt.Sprintf("web: %q is in an unknown rate class %q", pattern, o.class))
+	if s.limits[o.class] == nil || o.when != nil && s.limits[o.other] == nil {
+		panic(fmt.Sprintf("web: %q is in an unknown rate class %q", pattern, cmp.Or(o.other, o.class)))
 	}
 	s.mux.Handle(pattern, s.route(h, o))
 	s.patterns = append(s.patterns, pattern)
@@ -327,12 +336,16 @@ func (s *Server) route(h http.Handler, o routeOptions) http.Handler {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+		class := o.class
+		if o.when != nil && o.when(r) {
+			class = o.other
+		}
 		switch {
 		case o.refusedOnly:
 			if g, ok := w.(*guard); ok && s.limits[o.class].ip != nil {
 				g.refused = func() time.Duration { return s.refused(r, o.class) }
 			}
-		case o.class != ClassDefault && s.limited(w, r, o.class, &o):
+		case class != ClassDefault && s.limited(w, r, class, &o):
 			return
 		}
 		if g, ok := w.(*guard); ok && o.public {

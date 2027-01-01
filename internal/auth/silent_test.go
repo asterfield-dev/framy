@@ -308,17 +308,24 @@ func TestASilentSignInWithoutMu(t *testing.T) {
 	}
 }
 
-// Over the limit nothing is said either, at the start and at the end.
+// Over the limit nothing is said either, at the start and at the end. And the
+// pages that open in one network leave its people their tries at the button.
 func TestASilentSignInOverTheLimit(t *testing.T) {
 	h := newHarness(t, withAccount(), func(o *harnessOpts) {
-		o.limits = web.Limits{web.ClassAuth: web.ClassLimit{IP: web.Bucket{Rate: 0.001, Burst: 2}}}
+		two := web.ClassLimit{IP: web.Bucket{Rate: 0.001, Burst: 2}}
+		o.limits = web.Limits{web.ClassAuth: two, web.ClassSilent: two}
 	})
 	b := h.browser()
 	first, second := b.silently("/library"), b.silently("/library")
 	isHome(t, "the third", b.silently("/library"), "/library")
 	isHome(t, "the way back", b.get(b.approve(first.location())), "/library")
+	for range 2 {
+		if r := b.get("/auth/login"); !strings.HasPrefix(r.location(), h.account.URL) {
+			t.Errorf("a press lands at %q", r.location())
+		}
+	}
 	if r := b.get("/auth/login"); r.location() != unavailablePath {
-		t.Errorf("a press lands at %q", r.location())
+		t.Errorf("the third press lands at %q", r.location())
 	}
 	if r := b.get(strings.Replace(b.approve(second.location()), "state=", "state=x", 1)); r.location() != unavailablePath {
 		t.Errorf("a callback of no known sign-in lands at %q", r.location())

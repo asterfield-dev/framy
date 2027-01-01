@@ -467,8 +467,14 @@ site first.
    `<SITE_URL>/auth/asterfield/callback` and `<SITE_URL>/auth/asterfield/events`
    with the new names, and `ASTERFIELD_ISSUER` in `.env` is
    `https://account.asterfield.dev`.
-   *Check:* after the deploy, sign in, then sign out everywhere in the
-   account: framy is signed out too.
+   *Check:* before the deploy,
+   `curl 'https://account.asterfield.dev/oauth/authorize?client_id=framy'` says
+   "This is not an address of the service." when the account has framy's
+   secret. "No service of ours is called this." means that it does not, and
+   Sign in would lead to that line. The same with `framy-test`. After the
+   deploy, sign in, then sign out everywhere in the account: framy is signed
+   out too. On the test site do that last: both stacks have one database, so it
+   signs you out of production and of `framy login` as well.
    *Back:* above, Going back from the Asterfield account.
 5. **The temporary rule.** For `framy` only, right before its deploy: take
    `framy.asterfield.dev` out of the temporary rule in the zone
@@ -490,11 +496,14 @@ site first.
    made with an OpenRouter key `framy_openrouter_hooks_total{result="woken"}`
    in `/metrics` is one more. After `framy update` from the release before,
    `framy status` says who is signed in.
+   A `framy login` of v0.1.0-alpha.41 or older prints the link and does not
+   open the browser any more, since it opens only the address it knows.
    *Back:* the previous digest with its own manifest (Rolling back). People
    are then on the old name again, with the cookies they had. The temporary
    rule comes back after the old `SITE_URL`, not before, and for pages alone:
    a command line already updated asks `/api/` and `/auth/` at the new name and
-   follows no redirect.
+   follows no redirect. Once the redirect of step 7 was a 301 it never comes
+   back: a browser that kept the 301 would go round without end.
 7. **The redirect**, in the zone `ws04.cc` (Rules, Redirect Rules), one rule
    for each site. Custom filter expression:
 
