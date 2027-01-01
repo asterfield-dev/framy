@@ -386,7 +386,7 @@ After a change of how framy signs in or out through the Asterfield account,
 run both together (`.github/scripts/account-e2e.py`): framy, and `account dev`
 built from a clone of `asterfield-dev/account`. CI cannot, as it does not see
 that repository. It needs PostgreSQL 17 with `psql` and no Docker, and takes
-about three minutes:
+about four minutes:
 
 ```sh
 go build -o /tmp/framy ./cmd/framy

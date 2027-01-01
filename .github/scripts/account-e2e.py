@@ -5,9 +5,9 @@
 # machine, over HTTP as a browser and the framy CLI speak it (docs/design.md,
 # Accounts). Who is in after what: signing in, another main Telegram, one
 # browser signed out in the account, a way to sign in taken off, out
-# everywhere, framy's own Sign out, an account joined, disconnected or
-# deleted, an account that is down, and ASTERFIELD_ISSUER taken away and put
-# back while events wait.
+# everywhere, framy's own Sign out, made-up codes from many networks, an
+# account joined, disconnected or deleted, an account that is down, and
+# ASTERFIELD_ISSUER taken away and put back while events wait.
 #
 #   .github/scripts/account-e2e.py <framy> <account> [<word of a walk>...]
 #
@@ -18,7 +18,7 @@
 # Needs FRAMY_TEST_DATABASE_URL, a PostgreSQL 17 where it makes a database of
 # its own, psql, and the PostgreSQL that `account dev` starts for itself. Needs
 # no Docker, no secret and no network; ports are free ones, and the database,
-# the processes and the files are gone on any exit. Takes about three minutes:
+# the processes and the files are gone on any exit. Takes about four minutes:
 # the account repeats an event after one. CI does not run it, as it cannot
 # read the account's repository: run it before a release that changes
 # internal/auth, and when the account changes what it says to services. Run
@@ -157,8 +157,9 @@ class Browser:
     """Cookies and redirects. The ports of localhost share their cookies, as
     in a real browser, so those of framy and of the account lie in one jar."""
 
-    def __init__(self):
+    def __init__(self, address=None):
         self.jar = {}
+        self.address = address
 
     def send(self, method, url, body=None, headers=None, origin=None):
         # The limits for one address are not what is looked at here: framy
@@ -178,7 +179,7 @@ class Browser:
         if origin:
             h["Origin"] = origin
         if site == FRAMY:
-            h["CF-Connecting-IP"] = "198.51.100.%d" % secrets.randbelow(250)
+            h["CF-Connecting-IP"] = self.address or "198.51.100.%d" % secrets.randbelow(250)
         if self.jar:
             h["Cookie"] = "; ".join(f"{k}={v}" for k, v in self.jar.items())
         if body is not None:
@@ -508,9 +509,10 @@ def walk_one_browser(stand):
     check("  and no other", (m.me(), cli(token)), (MIRA, 200))
     b = Browser()
     b.sign_in(AS_MIRA)
+    b_token = connect_cli(b)
     check("signed out in the account in the browser itself", b.api("POST", "/auth/logout")[0], 204)
     check("  ends it in framy", out(b.me), 401)
-    check("  and no other", (m.me(), cli(token)), (MIRA, 200))
+    check("  not the CLI it let in, nor another browser", (cli(b_token), m.me(), cli(token)), (200, MIRA, 200))
 
 
 def walk_framys_sign_out(stand):
@@ -525,10 +527,49 @@ def walk_framys_sign_out(stand):
     check("  the account is still open until the browser goes there", m.in_account(), True)
     check("  it comes back to framy", m.go(answer["account"])[0].rstrip("/"), FRAMY)
     check("  and is out of the account", m.in_account(), False)
-    check("  the CLI let in from there is out", out(lambda: cli(token)), 401)
+    time.sleep(2)  # for the event
+    check("  the CLI let in from there works on", cli(token), 200)
     check("  the other browser is in, in both", (b.me(), cli(b_token), b.in_account()), (MIRA, 200, True))
     check("  whoever is next at this computer is asked who it is", (m.sign_in(AS_JONAS), m.me()),
           lambda v: home(v[0]) and v[1] == JONAS)
+    check("  out everywhere ends the CLI as well", b.api("POST", "/api/sessions/end")[0], 204)
+    check("    whose browser is long gone", out(lambda: cli(token)), 401)
+
+
+def walk_crowd(stand):
+    """Strangers in 90 networks bring codes nobody gave them, each within its
+    own limit, while people sign in."""
+    stop, sent = threading.Event(), []
+
+    def stranger(network):
+        # An address may make ten of these requests at once and one more every
+        # three seconds: a code in three seconds for half a minute. All of
+        # them together are thirty a second.
+        b = Browser(address=f"2001:db8:bbbb:{network:x}::1")
+        stop.wait(3 * network / 90)
+        while not stop.is_set():
+            _, headers, _ = b.once("GET", FRAMY + "/auth/login", None, None, None)
+            state = urllib.parse.parse_qs(urllib.parse.urlsplit(headers["location"]).query).get("state")
+            if state:
+                b.once("GET", FRAMY + "/auth/asterfield/callback?" + urllib.parse.urlencode(
+                    {"code": secrets.token_urlsafe(32), "state": state[0], "iss": ACCOUNT}), None, None, None)
+                sent.append(network)
+            stop.wait(3)
+
+    crowd = [threading.Thread(target=stranger, args=(n,), daemon=True) for n in range(90)]
+    for t in crowd:
+        t.start()
+    landed, end = [], time.time() + 25
+    while time.time() < end and len(landed) < 45:  # an account has 50 sessions at most
+        b = Browser()
+        landed.append((b.sign_in(AS_MIRA), b.me()))
+        time.sleep(0.5)
+    stop.set()
+    for t in crowd:
+        t.join()
+    print(f"      {len(landed)} sign-ins among {len(sent)} made-up codes")
+    check("made-up codes come in from 90 networks", len(sent), lambda n: n > 500)
+    check("  and everybody else signs in", [v for v in landed if not home(v[0]) or v[1] != MIRA], [])
 
 
 def walk_way_in(stand):
@@ -617,8 +658,10 @@ def walk_merge(stand):
     ticket = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("merge", [""])[0]
     check("  the account knows that both were in framy", x.api("GET", "/api/merge/" + ticket)[1].get("both"), ["framy"])
     check("  joined into one", x.api("POST", "/api/merge/" + ticket)[0], 204)
-    check("  nobody is in with the account that is gone", (out(j.me), out(lambda: cli(token))), (401, 401))
+    check("  every session of both is out", (out(j.me), out(x.me), out(lambda: cli(token))), (401, 401, 401))
     next_second()
+    check("  who joined them comes back with no question, and hears once that there are two Telegrams",
+          (x.sign_in(), x.me(), x.sign_in()), ("/?sign_in=other", MIRA, "/"))
     check("  his next sign-in is as the main Telegram", (j.sign_in(AS_JONAS), j.me()),
           lambda v: home(v[0]) and v[1] == MIRA)
 
@@ -651,8 +694,8 @@ def walk_down(stand):
 
 # In this order: another main Telegram needs the library that the first walk
 # leaves, and the last one ends the account.
-WALKS = [walk_sign_in, walk_main_telegram, walk_one_browser, walk_framys_sign_out, walk_way_in, walk_everywhere,
-         walk_disconnect, walk_rollback, walk_merge, walk_deleted, walk_down]
+WALKS = [walk_sign_in, walk_main_telegram, walk_one_browser, walk_framys_sign_out, walk_crowd, walk_way_in,
+         walk_everywhere, walk_disconnect, walk_rollback, walk_merge, walk_deleted, walk_down]
 
 
 def main():
