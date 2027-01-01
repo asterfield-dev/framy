@@ -3,6 +3,7 @@
 package auth
 
 import (
+	"context"
 	"crypto"
 	"encoding/base64"
 	"errors"
@@ -685,5 +686,35 @@ func TestNoSecretsOfTheAccountInLogs(t *testing.T) {
 		if s == "" || strings.Contains(logs, s) {
 			t.Errorf("the log holds %s", name)
 		}
+	}
+}
+
+// A sign-in through the account tells main who it was for, who then finds
+// out whether the bot may write to them; one with Telegram, which asked for
+// that itself, does not.
+func TestASignInThroughTheAccountIsTold(t *testing.T) {
+	h := newHarness(t, withAccount())
+	told := make(chan int64, 4)
+	h.auth.signedIn = func(ctx context.Context, userID int64) {
+		if _, ok := ctx.Deadline(); !ok || ctx.Err() != nil {
+			t.Errorf("no time to ask in: %v", ctx.Err())
+		}
+		told <- userID
+	}
+	h.browser().signIn("")
+	select {
+	case id := <-told:
+		if id != testUserID {
+			t.Errorf("told of %d", id)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("not told")
+	}
+	h.account.claims = func(c map[string]any) { c["nonce"] = "wrong" }
+	h.browser().signIn("")
+	select {
+	case id := <-told:
+		t.Errorf("told of %d, whose sign-in was refused", id)
+	case <-time.After(50 * time.Millisecond):
 	}
 }

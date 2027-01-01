@@ -328,6 +328,13 @@ func (a *Auth) callback(up *upstream) http.Handler {
 		to := safeReturnTo(st.ReturnTo)
 		if up == a.account {
 			clearCookie(w, leftCookie)
+			if a.signedIn != nil {
+				ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
+				go func() {
+					defer cancel()
+					a.signedIn(ctx, who.user)
+				}()
+			}
 			if who.other {
 				to = otherPerson(to)
 			}

@@ -173,12 +173,13 @@ func parseSub(s string) (string, bool) {
 }
 
 // otherPerson is where a sign-in as another Telegram than the last time
-// lands: the page the person came from, which says so. A path that is no
-// page, such as the start of connecting OpenRouter, is not gone on with: the
-// key would go to a person the browser has not been told about.
+// lands: the page the person came from, which says so. Any other path is not
+// gone on with: a run of the library is the other person's, and the start of
+// connecting OpenRouter would give the key to somebody the browser has not
+// been told about.
 func otherPerson(to string) string {
 	u, err := url.Parse(to)
-	if err != nil || (u.Path != "/" && u.Path != linkPath) {
+	if err != nil || (u.Path != "/" && u.Path != "/library" && u.Path != linkPath) {
 		return "/?sign_in=other"
 	}
 	q := u.Query()

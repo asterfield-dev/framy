@@ -549,6 +549,8 @@ type fakeStore struct {
 	site      []db.SiteResult
 	delivered map[int64]string
 	siteSince time.Time
+	// dm is what CloseDM and OpenDM were told, in order.
+	dm []string
 	// results are what each finished run recorded of its result message.
 	results map[int64]db.ChatResult
 	// inline are the person's results InlineResults lists, newest first,
@@ -660,6 +662,20 @@ func (s *fakeStore) EndSiteResult(_ context.Context, jobID int64, state string) 
 	if s.delivered[jobID] == db.DeliverySending {
 		s.delivered[jobID] = state
 	}
+	return nil
+}
+
+func (s *fakeStore) CloseDM(_ context.Context, userID int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dm = append(s.dm, fmt.Sprintf("%d closed", userID))
+	return nil
+}
+
+func (s *fakeStore) OpenDM(_ context.Context, userID int64, again time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dm = append(s.dm, fmt.Sprintf("%d open, again %v", userID, !again.IsZero()))
 	return nil
 }
 

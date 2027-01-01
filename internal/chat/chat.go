@@ -101,6 +101,8 @@ type Store interface {
 	ReleaseSiteResult(ctx context.Context, jobID int64) error
 	EndSiteResult(ctx context.Context, jobID int64, state string) error
 	SentSiteResult(ctx context.Context, run db.ChatRun, res db.ChatResult) error
+	CloseDM(ctx context.Context, userID int64) error
+	OpenDM(ctx context.Context, userID int64, again time.Time) error
 	InlineResults(ctx context.Context, user int64, search string, before int64, limit int) ([]db.InlineResult, error)
 	ShareSource(ctx context.Context, userID, assetID int64) (db.ShareSource, error)
 }

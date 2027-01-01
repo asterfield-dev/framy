@@ -357,3 +357,31 @@ func TestRunSendsTheSiteResults(t *testing.T) {
 	cancel()
 	<-done
 }
+
+// After a sign-in that did not ask for the right to write, Telegram is asked
+// whether framy has it, and the answer kept; a failure is no answer.
+func TestCheckDMKeepsWhatTelegramSays(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		want []string
+	}{
+		{nil, []string{"7 open, again false"}},
+		{telegramError(403, "Forbidden: bot can't initiate conversation with a user"), []string{"7 closed"}},
+		{telegramError(400, "Bad Request: chat not found"), []string{"7 closed"}},
+		{telegramError(429, "Too Many Requests"), nil},
+		{syscall.ECONNRESET, nil},
+	} {
+		h := newHarness(t)
+		if c.err != nil {
+			h.tg.fail["sendChatAction"] = c.err
+		}
+		h.flow.CheckDM(context.Background(), 7)
+		if !reflect.DeepEqual(h.store.dm, c.want) {
+			t.Errorf("Telegram says %v: kept %q, want %q", c.err, h.store.dm, c.want)
+		}
+		// The fake keeps the calls that went through.
+		if a := h.tg.methods("sendChatAction"); c.err == nil && (len(a) != 1 || a[0].chatID != 7 || a[0].action != "typing") {
+			t.Errorf("asked with %+v", a)
+		}
+	}
+}

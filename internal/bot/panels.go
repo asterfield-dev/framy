@@ -110,6 +110,9 @@ func (b *Bot) onMessage(ctx context.Context, m *tg.Message) error {
 		if !private && m.EphemeralMessageID == 0 {
 			return nil
 		}
+		if private {
+			b.openDM(ctx, m.From.ID, rest)
+		}
 		return b.sendScreen(ctx, m, actHome, rest)
 	case "help", "about", "language":
 		// Tabs of the direct chat's panel. They answer for anyone who types
@@ -124,6 +127,20 @@ func (b *Bot) onMessage(ctx context.Context, m *tg.Message) error {
 		return b.sendScreen(ctx, m, action, "")
 	}
 	return nil
+}
+
+// openDM records that the person let the bot write to them. When they came
+// by the site's link, which it shows where a result could not come (StartDM),
+// the results of the last hour that did not are sent now. A failure only
+// costs those: the panel answers all the same.
+func (b *Bot) openDM(ctx context.Context, userID int64, payload string) {
+	var again time.Time
+	if payload == StartDM {
+		again = b.now().Add(-time.Hour)
+	}
+	if err := b.store.OpenDM(ctx, userID, again); err != nil {
+		b.log.Warn("the start of the bot not recorded", "error", err)
+	}
 }
 
 // repliesToSelf tells whether m answers one of framy's own messages.

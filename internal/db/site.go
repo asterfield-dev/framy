@@ -113,15 +113,51 @@ func (s *Store) ReleaseSiteResult(ctx context.Context, jobID int64) error {
 }
 
 // EndSiteResult records that the claimed result will not be sent: state is
-// DeliveryClosed, DeliveryFailed or DeliveryOff.
+// DeliveryClosed, DeliveryFailed or DeliveryOff. DeliveryClosed also says it
+// of the person (CloseDM).
 func (s *Store) EndSiteResult(ctx context.Context, jobID int64, state string) error {
 	if state != DeliveryClosed && state != DeliveryFailed && state != DeliveryOff {
 		return fmt.Errorf("end the site result of job %d: %q is not an end", jobID, state)
 	}
 	_, err := s.pool.Exec(ctx, `
-		UPDATE site_delivery SET state = $2, updated_at = now() WHERE job_id = $1 AND state = 'sending'`, jobID, state)
+		WITH ended AS (
+			UPDATE site_delivery SET state = $2, updated_at = now() WHERE job_id = $1 AND state = 'sending' RETURNING job_id
+		)
+		INSERT INTO dm_closed (user_id, stack)
+		SELECT j.user_id, $3 FROM ended e JOIN job j ON j.id = e.job_id WHERE $2 = 'closed' AND j.user_id IS NOT NULL
+		ON CONFLICT (user_id, stack) DO UPDATE SET closed_at = now()`, jobID, state, s.stack)
 	if err != nil {
 		return fmt.Errorf("end the site result of job %d: %w", jobID, err)
+	}
+	return nil
+}
+
+// CloseDM records that this stack's bot may not write to the person.
+func (s *Store) CloseDM(ctx context.Context, userID int64) error {
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO dm_closed (user_id, stack) VALUES ($1, $2)
+		ON CONFLICT (user_id, stack) DO UPDATE SET closed_at = now()`, userID, s.stack)
+	if err != nil {
+		return fmt.Errorf("close the DM of %d: %w", userID, err)
+	}
+	return nil
+}
+
+// OpenDM records that it may. With again not zero, the results that did not
+// come since then because it could not are taken as never tried, so the next
+// round of the sender (SiteResults) sends those that are still news.
+func (s *Store) OpenDM(ctx context.Context, userID int64, again time.Time) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM dm_closed WHERE user_id = $1 AND stack = $2`, userID, s.stack); err != nil || again.IsZero() {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			DELETE FROM site_delivery d USING job j
+			WHERE j.id = d.job_id AND j.user_id = $1 AND j.stack = $2 AND d.state = 'closed' AND d.updated_at > $3`, userID, s.stack, again)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("open the DM of %d: %w", userID, err)
 	}
 	return nil
 }
@@ -137,6 +173,10 @@ func (s *Store) EndSiteResult(ctx context.Context, jobID int64, state string) er
 // here, or waits and then clears what is written here.
 func (s *Store) SentSiteResult(ctx context.Context, run ChatRun, res ChatResult) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// It got through, so the bot may write to the person.
+		if _, err := tx.Exec(ctx, `DELETE FROM dm_closed WHERE user_id = $1 AND stack = $2`, run.ChatID, s.stack); err != nil {
+			return err
+		}
 		var deleted bool
 		if err := tx.QueryRow(ctx, `SELECT deleted_at IS NOT NULL FROM job WHERE id = $1 FOR SHARE`, run.JobID).Scan(&deleted); err != nil {
 			return err

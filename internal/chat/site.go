@@ -217,8 +217,8 @@ func jobIDs(rs []db.SiteResult) []int64 {
 
 // mayWrite sends the chat action that says framy is sending, which tells,
 // before any upload, whether the bot may write to the person at all. It
-// may when the person allowed it at sign-in (telegram:bot_access) or
-// pressed /start. When it may not, or the action failed, the results are
+// may when the person allowed it at a sign-in with Telegram Login
+// (telegram:bot_access) or pressed /start. When it may not, or the action failed, the results are
 // ended or given back, and mayWrite is false.
 func (f *Flow) mayWrite(ctx context.Context, video bool, rs ...db.SiteResult) bool {
 	action := "upload_photo"
@@ -236,6 +236,25 @@ func (f *Flow) mayWrite(ctx context.Context, video bool, rs ...db.SiteResult) bo
 		f.releaseSite(ctx, "site result held back", err, rs...)
 	}
 	return false
+}
+
+// CheckDM asks Telegram whether the bot may write to the person and keeps
+// the answer for the site (GET /api/me, open_bot). framy calls it after a
+// sign-in through the Asterfield account, which does not ask the person for
+// that right as Telegram Login did: so the page knows before the first
+// result that it will not come to the chat. All the person may see of it is
+// "typing" in the chat for a moment.
+func (f *Flow) CheckDM(ctx context.Context, userID int64) {
+	err := f.cfg.Telegram.SendChatAction(ctx, userID, 0, "typing")
+	switch {
+	case err == nil:
+		err = f.cfg.Store.OpenDM(ctx, userID, time.Time{})
+	case refused(err):
+		err = f.cfg.Store.CloseDM(ctx, userID)
+	}
+	if err != nil {
+		f.log.Warn("whether the bot may write to a person is not known", "error", err)
+	}
 }
 
 // siteLang is the person's language in core, the default when it is unread.

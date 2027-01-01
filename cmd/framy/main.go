@@ -283,6 +283,10 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	// initData. Without the Login client the site's routes answer 503 and the
 	// rest runs.
 	sessions := auth.NewPGSessions(store.Pool(), cfg.Stack)
+	var checkDM func(context.Context, int64)
+	if flow != nil {
+		checkDM = flow.CheckDM
+	}
 	signIn, err := auth.New(auth.Config{
 		ClientID:     cfg.TelegramLogin.ClientID,
 		ClientSecret: cfg.TelegramLogin.ClientSecret,
@@ -291,8 +295,10 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		Asterfield:   cfg.Asterfield,
 		Sessions:     sessions,
 		Accounts:     sessions,
-		People:       store,
-		Log:          log.With("component", "auth"),
+
+		AccountSignIn: checkDM,
+		People:        store,
+		Log:           log.With("component", "auth"),
 	})
 	if err != nil {
 		return err
@@ -370,6 +376,12 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		board = &ranky.Reader{URL: cfg.RankyPlacesURL, HTTP: rankyClient(cfg.RankyPlacesURL), UserAgent: userAgent, Log: log.With("component", "ranky")}
 		places = board.Models
 	}
+	// Telegram Login asks for the right of the bot to write to the person;
+	// the Asterfield account does not, so the site links to the bot itself.
+	var openBot string
+	if cfg.Asterfield.Enabled() && me.Username != "" {
+		openBot = "https://t.me/" + me.Username + "?start=" + bot.StartDM
+	}
 	jobAPI, err := api.New(api.Config{
 		Pool: store.Pool(), Queue: queue, Store: store, Uploads: uploads, Links: links, Files: kept, Videos: clips, Sheets: sheets, Keys: people,
 		Voices: voiceKeeper,
@@ -380,6 +392,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 		},
 		SessionsEnded: signIn.ForgetAll,
 		Renew:         signIn.Renew,
+		OpenBot:       openBot,
 		// The operator chat hears once a day when photos or clips had to
 		// wait for room everyone shares.
 		Notify: operator,

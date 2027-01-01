@@ -22,11 +22,16 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
   of it, those of `framy login` too. Without `ASTERFIELD_ISSUER` nothing
   changes, and taking it away brings Telegram Login back. The Telegram Login
   client has to stay in both cases.
+- With the account, the site says when the bot may not write to a person yet
+  and opens it with one press. The results of the last hour then come to the
+  chat.
 
 ### Migrations
 
 - Migration 059 (`059_asterfield.sql`) adds four tables for the account and
   changes no old one.
+- Migration 060 (`060_dm_closed.sql`) adds the table `dm_closed`: the people a
+  stack's bot may not write to.
 
 ## v0.1.0-alpha.41 - 2026-12-23
 

@@ -142,6 +142,9 @@ type Config struct {
 	People   People
 	// Accounts is required with Asterfield.
 	Accounts Accounts
+	// AccountSignIn, when set, runs beside the answer of a sign-in through
+	// the Asterfield account: chat.Flow's CheckDM.
+	AccountSignIn func(ctx context.Context, userID int64)
 
 	// HTTP makes the calls to the provider (discovery, keys, the token
 	// endpoint). A client with a 10 s timeout when nil. It is copied and
@@ -161,6 +164,7 @@ type Auth struct {
 	sessions Sessions
 	people   People
 	accounts Accounts
+	signedIn func(ctx context.Context, userID int64)
 	initData *Verifier
 	log      *slog.Logger
 	now      func() time.Time
@@ -224,6 +228,7 @@ func New(cfg Config) (*Auth, error) {
 		sessions: cfg.Sessions,
 		people:   cfg.People,
 		accounts: cfg.Accounts,
+		signedIn: cfg.AccountSignIn,
 		log:      cfg.Log,
 		now:      cfg.Now,
 		cache:    map[[32]byte]cached{},

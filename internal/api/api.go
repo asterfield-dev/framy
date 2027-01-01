@@ -215,6 +215,9 @@ type Config struct {
 	// Renew, which may set the cookie again. GET /api/me calls it, since
 	// the site loads the person at every visit. Nil renews nothing.
 	Renew func(http.ResponseWriter, *http.Request)
+	// OpenBot is the link GET /api/me gives a person the bot may not write
+	// to; "" gives none.
+	OpenBot string
 	// Notify tells the operator chat, once a day, that something everyone
 	// shares was full (busy.go). Nil only logs it.
 	Notify func(ctx context.Context, text string) error
