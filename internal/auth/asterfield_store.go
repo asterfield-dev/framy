@@ -72,15 +72,14 @@ func (p *PGSessions) SignIn(ctx context.Context, in AccountSignIn, now time.Time
 				return 0, err
 			}
 		}
-		// An event about a later moment may have told of the Telegrams
-		// already.
+		// An event may have told of newer Telegrams already.
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO asterfield_person AS a (sub, user_id, telegram_ids, told_at, first_at, last_at)
-			 VALUES ($1::uuid, $2, $3, $4, $5, $5)
+			`INSERT INTO asterfield_person AS a (sub, user_id, telegram_ids, version, told_at, first_at, last_at)
+			 VALUES ($1::uuid, $2, $3, $6, $4, $5, $5)
 			 ON CONFLICT (sub) DO UPDATE SET user_id = EXCLUDED.user_id, last_at = EXCLUDED.last_at,
-			   telegram_ids = CASE WHEN a.told_at > EXCLUDED.told_at THEN a.telegram_ids ELSE EXCLUDED.telegram_ids END,
-			   told_at = GREATEST(a.told_at, EXCLUDED.told_at)`,
-			in.Sub, in.UserID, append([]int64{in.UserID}, in.Also...), in.At, now); err != nil {
+			   telegram_ids = CASE WHEN (a.version, a.told_at) > (EXCLUDED.version, EXCLUDED.told_at) THEN a.telegram_ids ELSE EXCLUDED.telegram_ids END,
+			   version = GREATEST(a.version, EXCLUDED.version), told_at = GREATEST(a.told_at, EXCLUDED.told_at)`,
+			in.Sub, in.UserID, append([]int64{in.UserID}, in.Also...), in.At, now, in.Version); err != nil {
 			return 0, err
 		}
 		return endSessions(ctx, tx, ending{sub: in.Sub, keep: in.UserID}, in.At)
@@ -130,7 +129,9 @@ func (p *PGSessions) Apply(ctx context.Context, e AccountEvent, now time.Time) (
 }
 
 // signOut is "sign out everywhere": every session of every Telegram of the
-// account that began by then ends, whatever it came of. With e.SID it is one
+// account that began by then ends, whatever it came of: of those the event
+// names, which may be gone from the account since, and of those framy knows of,
+// which may be there since. With e.SID it is one
 // session of the account that ended, and only what came of it here; with
 // e.Own its browser alone.
 func signOut(ctx context.Context, tx pgx.Tx, e AccountEvent) (int64, error) {
@@ -143,6 +144,7 @@ func signOut(ctx context.Context, tx pgx.Tx, e AccountEvent) (int64, error) {
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return 0, err
 		}
+		what.people = append(what.people, e.Telegrams...)
 		if _, err := tx.Exec(ctx,
 			`INSERT INTO asterfield_out_person AS o (user_id, at) SELECT DISTINCT unnest($1::bigint[]), $2::timestamptz
 			 ON CONFLICT (user_id) DO UPDATE SET at = GREATEST(o.at, EXCLUDED.at)`, what.people, e.At); err != nil {
@@ -153,8 +155,8 @@ func signOut(ctx context.Context, tx pgx.Tx, e AccountEvent) (int64, error) {
 }
 
 // changeIdentities ends the account's sessions for a number that is not its
-// main Telegram any more, and keeps which Telegrams it has. An event about an
-// earlier moment than the last one framy knows of changes nothing. Whom framy
+// main Telegram any more, and keeps which Telegrams it has. An event that is
+// older than what framy knows already changes nothing. Whom framy
 // opened as last stays as it was: the next sign-in tells the person when that
 // is another.
 func changeIdentities(ctx context.Context, tx pgx.Tx, e AccountEvent) (int64, error) {
@@ -162,8 +164,8 @@ func changeIdentities(ctx context.Context, tx pgx.Tx, e AccountEvent) (int64, er
 		return 0, err
 	}
 	tag, err := tx.Exec(ctx,
-		`UPDATE asterfield_person SET telegram_ids = $2, told_at = $3 WHERE sub = $1::uuid AND told_at <= $3`,
-		e.Sub, append([]int64{}, e.Telegrams...), e.At)
+		`UPDATE asterfield_person SET telegram_ids = $2, version = $4, told_at = $3 WHERE sub = $1::uuid AND (version, told_at) <= ($4, $3)`,
+		e.Sub, append([]int64{}, e.Telegrams...), e.At, e.Version)
 	if err != nil || tag.RowsAffected() == 0 {
 		return 0, err
 	}
@@ -225,11 +227,11 @@ func mergeAccounts(ctx context.Context, tx pgx.Tx, e AccountEvent) error {
 	for _, q := range []string{
 		`UPDATE asterfield_device SET sub = $1::uuid WHERE sub = $2::uuid`,
 		`UPDATE asterfield_session SET sub = $1::uuid WHERE sub = $2::uuid`,
-		`INSERT INTO asterfield_person AS a (sub, user_id, telegram_ids, told_at, first_at, last_at)
-		 SELECT $1::uuid, user_id, telegram_ids, told_at, first_at, last_at FROM asterfield_person WHERE sub = $2::uuid
+		`INSERT INTO asterfield_person AS a (sub, user_id, telegram_ids, version, told_at, first_at, last_at)
+		 SELECT $1::uuid, user_id, telegram_ids, version, told_at, first_at, last_at FROM asterfield_person WHERE sub = $2::uuid
 		 ON CONFLICT (sub) DO UPDATE SET user_id = EXCLUDED.user_id,
 		   telegram_ids = a.telegram_ids || EXCLUDED.telegram_ids,
-		   told_at = GREATEST(a.told_at, EXCLUDED.told_at), first_at = LEAST(a.first_at, EXCLUDED.first_at)`,
+		   version = GREATEST(a.version, EXCLUDED.version), told_at = GREATEST(a.told_at, EXCLUDED.told_at), first_at = LEAST(a.first_at, EXCLUDED.first_at)`,
 	} {
 		if _, err := tx.Exec(ctx, q, e.Sub, e.From); err != nil {
 			return err

@@ -90,6 +90,8 @@ type AccountSignIn struct {
 	// UserID is the main Telegram, and Also the account's others.
 	UserID int64
 	Also   []int64
+	// Version is as in AccountEvent.
+	Version int64
 	// At is the token's iat.
 	At time.Time
 }
@@ -138,9 +140,12 @@ type AccountEvent struct {
 	SID string
 	Own bool
 	// UserID is the main Telegram of EventIdentities, 0 for none, and
-	// Telegrams all of them.
+	// Telegrams all of them. Of EventLogout for all sessions Telegrams are
+	// those there were.
 	UserID    int64
 	Telegrams []int64
+	// Version is the account's count of its changes, 0 when it says none.
+	Version int64
 	// From is the other sub of EventMerged.
 	From string
 }
@@ -155,6 +160,7 @@ type accountClaims struct {
 	SID              string          `json:"sid"`
 	TelegramID       json.RawMessage `json:"telegram_id"`
 	TelegramIDs      json.RawMessage `json:"telegram_ids"`
+	Version          int64           `json:"identities_version"`
 	TelegramName     string          `json:"telegram_name"`
 	TelegramUsername string          `json:"telegram_username"`
 }
@@ -187,7 +193,7 @@ func (a *Auth) asterfieldPerson(ctx context.Context, idToken *oidc.IDToken, rawI
 	if err := a.people.Touch(ctx, tg.User{ID: id}, nil); err != nil {
 		return signedIn{}, &failure{reason: "failed", result: "error", err: fmt.Errorf("record the person in core: %w", err)}
 	}
-	in := AccountSignIn{Sub: sub, SID: c.SID, UserID: id, Also: otherTelegrams(c.TelegramIDs, id), At: idToken.IssuedAt}
+	in := AccountSignIn{Sub: sub, SID: c.SID, UserID: id, Also: otherTelegrams(c.TelegramIDs, id), Version: c.Version, At: idToken.IssuedAt}
 	other, err := a.accounts.SignIn(ctx, in, a.now())
 	if errors.Is(err, ErrSignedOut) {
 		return signedIn{}, signedOutSince()
@@ -450,6 +456,7 @@ func (a *Auth) readEvent(r *http.Request, p *provider) (AccountEvent, error) {
 		var b struct {
 			TelegramID  json.RawMessage `json:"telegram_id"`
 			TelegramIDs json.RawMessage `json:"telegram_ids"`
+			Version     int64           `json:"identities_version"`
 			From        string          `json:"from"`
 			Own         bool            `json:"own"`
 		}
@@ -459,8 +466,11 @@ func (a *Auth) readEvent(r *http.Request, p *provider) (AccountEvent, error) {
 		switch e.Kind {
 		case EventLogout:
 			e.SID, e.Own = c.SID, b.Own && c.SID != ""
+			if c.SID == "" {
+				e.Telegrams = otherTelegrams(b.TelegramIDs, 0)
+			}
 		case EventIdentities:
-			e.Telegrams = otherTelegrams(b.TelegramIDs, 0)
+			e.Telegrams, e.Version = otherTelegrams(b.TelegramIDs, 0), b.Version
 			if s := string(b.TelegramID); s == "" || s == "null" {
 				break
 			}

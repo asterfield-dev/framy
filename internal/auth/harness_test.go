@@ -82,7 +82,13 @@ func newMemSessions() *memSessions {
 type memAccount struct {
 	user      int64
 	telegrams []int64
+	version   int64
 	told      time.Time
+}
+
+// newer is whether the row is newer than what was said as version at a time.
+func (a memAccount) newer(version int64, at time.Time) bool {
+	return a.version > version || a.version == version && a.told.After(at)
 }
 
 type memOut struct {
@@ -101,9 +107,9 @@ func (m *memSessions) SignIn(_ context.Context, in AccountSignIn, _ time.Time) (
 		return false, ErrSignedOut
 	}
 	was, known := m.accounts[in.Sub]
-	is := memAccount{user: in.UserID, telegrams: append([]int64{in.UserID}, in.Also...), told: in.At}
-	if was.told.After(in.At) {
-		is.telegrams, is.told = was.telegrams, was.told
+	is := memAccount{user: in.UserID, telegrams: append([]int64{in.UserID}, in.Also...), version: in.Version, told: in.At}
+	if was.newer(in.Version, in.At) {
+		is.telegrams, is.version, is.told = was.telegrams, was.version, was.told
 	}
 	m.accounts[in.Sub] = is
 	m.end(in.At, func(s Session) bool { return s.Sub == in.Sub && s.UserID != in.UserID })
@@ -124,10 +130,10 @@ func (m *memSessions) Apply(_ context.Context, e AccountEvent, _ time.Time) (int
 	switch e.Kind {
 	case EventIdentities:
 		m.outs = append(m.outs, memOut{sub: e.Sub, main: e.UserID, at: e.At})
-		if !known || who.told.After(e.At) {
+		if !known || who.newer(e.Version, e.At) {
 			return 0, nil
 		}
-		who.telegrams, who.told = e.Telegrams, e.At
+		who.telegrams, who.version, who.told = e.Telegrams, e.Version, e.At
 		m.accounts[e.Sub] = who
 		return m.end(e.At, func(s Session) bool { return s.Sub == e.Sub && s.UserID != e.UserID }), nil
 	case EventMerged:
@@ -141,7 +147,7 @@ func (m *memSessions) Apply(_ context.Context, e AccountEvent, _ time.Time) (int
 			}
 		}
 		if from, ok := m.accounts[e.From]; ok {
-			from.telegrams = append(from.telegrams, who.telegrams...)
+			from.telegrams, from.version = append(from.telegrams, who.telegrams...), max(from.version, who.version)
 			m.accounts[e.Sub] = from
 			delete(m.accounts, e.From)
 		}
@@ -150,7 +156,7 @@ func (m *memSessions) Apply(_ context.Context, e AccountEvent, _ time.Time) (int
 	m.outs = append(m.outs, memOut{sub: e.Sub, sid: e.SID, at: e.At})
 	var people []int64
 	if e.Kind == EventLogout && e.SID == "" {
-		people = who.telegrams
+		people = slices.Concat(who.telegrams, e.Telegrams)
 		for _, id := range people {
 			m.outPeople[id] = e.At
 		}

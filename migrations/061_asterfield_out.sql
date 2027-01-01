@@ -28,8 +28,11 @@ ALTER TABLE asterfield_device ADD COLUMN sid TEXT NOT NULL DEFAULT '';
 
 -- Every Telegram of the account, the main one too, and when the account said
 -- so: the sessions from before the account are known by these numbers alone.
+-- version is the account's own count of its changes: of two things it said it
+-- tells which is the newer, also within one second and in the wrong order.
 ALTER TABLE asterfield_person
   ADD COLUMN telegram_ids BIGINT[] NOT NULL DEFAULT '{}',
+  ADD COLUMN version BIGINT NOT NULL DEFAULT 0,
   ADD COLUMN told_at TIMESTAMPTZ NOT NULL DEFAULT 'epoch';
 
 -- The moments up to which a sign-in of the account opens nothing any more. An

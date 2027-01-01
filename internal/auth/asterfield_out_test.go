@@ -356,6 +356,40 @@ var outScenarios = []struct {
 		h.told(h.account.event(accountSub, eventLogout, nil))
 		wantIn(t, second, p.bob, "a Telegram that is not the account's any more")
 	}},
+	// Then framy knows of it no more, and its sessions from before the account
+	// name nothing else: the sign-out says itself whose it is.
+	{"a Telegram is gone before the sign-out it came with", func(t *testing.T, p *outPlace) {
+		h := p.now
+		p.as(p.ann, accountSub, accountSID)
+		b := h.browser()
+		b.signIn("")
+		second := p.old(t, p.bob)
+		out := h.account.event(accountSub, eventLogout, map[string]any{"telegram_ids": []int64{p.ann, p.bob}})
+		h.told(h.account.event(accountSub, eventIdentities, map[string]any{"telegram_id": p.ann, "telegram_ids": []int64{p.ann}, "identities_version": 3}))
+		p.later(time.Minute)
+		after := p.old(t, p.bob)
+		h.told(out)
+		wantOut(t, b, "the account")
+		wantOut(t, second, "the Telegram that is gone")
+		wantIn(t, after, p.bob, "who came in with it after that")
+	}},
+	{"older news in the same second", func(t *testing.T, p *outPlace) {
+		h := p.now
+		p.as(p.ann, accountSub, accountSID)
+		h.browser().signIn("")
+		news := func(version int, ids ...int64) map[string]any {
+			return h.account.event(accountSub, eventIdentities, map[string]any{"telegram_id": p.ann, "telegram_ids": ids, "identities_version": version})
+		}
+		second := p.old(t, p.bob)
+		h.told(news(7, p.ann))
+		h.told(news(6, p.ann, p.bob))
+		h.told(h.account.event(accountSub, eventLogout, nil))
+		wantIn(t, second, p.bob, "a Telegram that was removed, and the news from before that came last")
+		h.told(news(8, p.ann, p.bob))
+		p.later(time.Minute)
+		h.told(h.account.event(accountSub, eventLogout, nil))
+		wantOut(t, second, "a Telegram that is there again")
+	}},
 	{"joined accounts are one person", func(t *testing.T, p *outPlace) {
 		h := p.now
 		p.as(p.ann, accountSub, accountSID)
