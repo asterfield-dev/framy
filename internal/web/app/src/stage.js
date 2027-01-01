@@ -18,6 +18,7 @@ import { isGif, gifView, gifButton } from "./gif.js";
 import { voicePlayer, voiceWait, voiceFlat, voiceTrack, TRACK, nameOf, voiceEl } from "./voice.js";
 import { openPrefs } from "./prefs.js";
 import { again, quiet, instead, editPrompt, otherModel, cancel, takePrice, drop, pickPart, copyPrompt, continueFrom, fromLastFrame, changePicture, animate, canShare, share, jobsOf, frameRun } from "./run.js";
+import { botClosed, toTelegram } from "./account.js";
 
 // The shape of a run: its ratio, or the photo's for "auto", else square.
 // A voice has no picture: its frame is a strip for the line of its player.
@@ -320,7 +321,7 @@ function busyEl(run, j) {
   let k = run.kind === "video" ? "cancel.running_video" : "cancel.running";
   if (run.kind === "video") {
     const s = j?.surface;
-    if (s === "dm" || (s === "site" && S.me?.deliver_to_telegram !== false)) k = "cancel.running_video_chat";
+    if (s === "dm" || (s === "site" && S.me?.deliver_to_telegram !== false && !botClosed())) k = "cancel.running_video_chat";
     else if (s === "site" || s === "mini_app") k = "cancel.running_video_library";
   }
   return h("span", { class: "busy" }, ic("info"), t(k));
@@ -352,7 +353,7 @@ export function view(run, o = {}) {
     return { ...spin(t("stage.queued"), tookEl(run), { fig: "queue" }), acts: [stop] };
   }
   if (st === "running") {
-    return { ...spin(t("stage.running"), tookEl(run), { fig: "loop" }), acts: [busyEl(run, j)] };
+    return { ...spin(t("stage.running"), tookEl(run), { fig: "loop" }), acts: [busyEl(run, j), run.kind === "video" ? toTelegram(j) : null] };
   }
   const res = outsOf(j)[o.res || 0];
   if (st === "done" && res) return { done: true, res, acts: doneActs(run, j, res, o) };
@@ -461,6 +462,7 @@ function doneActs(run, j, res, o = {}) {
   // The joined clip shows; the part this run made saves on its own too.
   const part = res === j.joined ? j.results?.[0] : null;
   return [res.url ? download(j, res, o.res || 0) : null,
+    toTelegram(j),
     part?.url ? download(j, part, 0, { label: t("act.part"), cls: "sq" }) : null,
     againBtn(run, o, t("act.again"), "sq2"),
     B("edit", t("act.edit"), () => editPrompt(run), "sq"),
@@ -575,8 +577,8 @@ function renderPress(st, run) {
   const why = failed.length ? h("div", { class: "jwhy", "data-k": "j-why" }, failed.map((c) => h("p", {}, frt("failed", { n: c.i + 1, why: c.v.status?.querySelector("b")?.textContent || "" }, run.kind)))) : null;
   const queued = run.phase === "prep" ? !run.sending : js.some((j) => j.status === "queued");
   const acts = going
-    ? [queued ? B("stop", t("act.cancel"), () => cancel(run)) : busyEl(run, run.job)]
-    : [items.length ? allDown(items) : null, B("again", t("act.again"), () => again(run), "sq2"), B("edit", t("act.edit"), () => editPrompt(run), "sq"),
+    ? queued ? [B("stop", t("act.cancel"), () => cancel(run))] : [busyEl(run, run.job), run.kind === "video" ? toTelegram(run.job) : null]
+    : [items.length ? allDown(items) : null, items.length ? toTelegram(js.find((j) => j.status === "done")) : null, B("again", t("act.again"), () => again(run), "sq2"), B("edit", t("act.edit"), () => editPrompt(run), "sq"),
       h("button", { type: "button", class: "sq", "aria-label": t("stage.next"), title: t("stage.next"), onclick: () => drop() }, ic("plus"), h("span", { class: "t" }, t("stage.next")))];
   const prompt = run.prompt ? h("p", { class: "jprompt", "data-k": "j-prompt", hidden: samePrompt(run) }, h("span", { class: "tx" }, run.prompt),
     h("button", { type: "button", class: "cp", "aria-label": t("act.copy"), title: t("act.copy"), onclick: () => copyPrompt(run.prompt) }, ic("copy"))) : null;

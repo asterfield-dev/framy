@@ -51,12 +51,18 @@ type fakePrefs struct {
 	// meDown: GET /api/me answers this many times 503 unavailable first, as
 	// when the sessions cannot be read for a moment.
 	meDown int
+	// outSays is what a sign-out that went well answers, as auth.SignedOut;
+	// nil is the 204 of a session the account has no part in.
+	outSays map[string]any
 	// outAll counts POST /auth/logout/all, which answers 503 the first
 	// outAllDown times; after one that went, nobody is signed in.
 	outAll, outAllDown int
 	allOut             bool
 	// photo is the person's photo_url, none when empty.
 	photo string
+	// openBot is the link that lets the bot write to the person, when it may
+	// not; empty once they started it.
+	openBot string
 	// launchOld: the Mini App's launch data is past its hour. Its token is
 	// refused, and POST /auth/miniapp answers init_data_expired.
 	launchOld bool
@@ -119,7 +125,7 @@ func (f *fakePrefs) me() map[string]any {
 		"currency": cur, "currency_chosen": f.currency != "", "currency_auto": "UAH", "connections": list,
 		"default_models": maps.Clone(f.defaults), "deliver_to_telegram": f.deliver,
 		"storage":   map[string]any{"files": 12, "bytes": 31457280},
-		"photo_url": f.photo,
+		"photo_url": f.photo, "open_bot": f.openBot,
 	}
 }
 
@@ -328,7 +334,7 @@ func (f *fakePrefs) mount(srv *Server) {
 			return
 		}
 		f.allOut = true
-		w.WriteHeader(http.StatusNoContent)
+		f.sayOut(w)
 	})
 	// As internal/auth: the session store failing keeps the session and its cookie.
 	srv.HandleFunc("POST /auth/logout", func(w http.ResponseWriter, _ *http.Request) {
@@ -340,7 +346,7 @@ func (f *fakePrefs) mount(srv *Server) {
 			return
 		}
 		f.out = true
-		w.WriteHeader(http.StatusNoContent)
+		f.sayOut(w)
 	})
 	srv.HandleFunc("GET /api/sessions", func(w http.ResponseWriter, _ *http.Request) {
 		f.mu.Lock()
@@ -391,6 +397,15 @@ func (f *fakePrefs) mount(srv *Server) {
 		}
 		writeTestJSON(w, http.StatusOK, map[string]any{"token": "test-token", "expires_in": 3600})
 	})
+}
+
+// sayOut answers a sign-out that went well.
+func (f *fakePrefs) sayOut(w http.ResponseWriter) {
+	if f.outSays == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	writeTestJSON(w, http.StatusOK, f.outSays)
 }
 
 func (f *fakePrefs) with(fn func()) { f.mu.Lock(); defer f.mu.Unlock(); fn() }

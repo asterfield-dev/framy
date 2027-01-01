@@ -172,7 +172,7 @@ gh release upload v1.2.3 cli/* --clobber
 
 ### Cloudflare in front of /cli/
 
-framy.ws04.cc is behind Cloudflare, which caches by file extension unless a
+framy.asterfield.dev is behind Cloudflare, which caches by file extension unless a
 Cache Rule says otherwise. Of the builds only `framy-windows-amd64.exe` has an
 extension it caches; `framy-linux-amd64`, `framy-darwin-*` and `SHA256SUMS`
 reach the server every time, about 7 MB from the home uplink per install, with
@@ -181,7 +181,7 @@ headers already say what may be kept, so a rule that follows them is enough.
 The owner adds it in the zone (Caching, Cache Rules, Create rule):
 
 - **When incoming requests match** (custom filter expression):
-  `(http.host eq "framy.ws04.cc" and starts_with(http.request.uri.path, "/cli/") and http.request.uri.path ne "/cli/latest.json")`,
+  `(http.host eq "framy.asterfield.dev" and starts_with(http.request.uri.path, "/cli/") and http.request.uri.path ne "/cli/latest.json")`,
   with the test site's host added the same way.
 - **Cache eligibility:** Eligible for cache.
 - **Edge TTL:** Use cache-control header if present, bypass cache if not.
@@ -194,7 +194,7 @@ asked again each time (`no-cache`, with the checksum as ETag), and
 second of two requests for the same build then shows `cf-cache-status: HIT`:
 
 ```sh
-curl -sI https://framy.ws04.cc/cli/1.2.3/framy-linux-amd64 | grep -i cf-cache-status
+curl -sI https://framy.asterfield.dev/cli/1.2.3/framy-linux-amd64 | grep -i cf-cache-status
 ```
 
 ## Rolling back
@@ -315,14 +315,62 @@ stays in `.env` while a rollback to it may be wanted.
 | Stack | `framy` — `/opt/stacks/framy` |
 | Manifest | `deploy/ws04/compose.yaml` in this repository, copied to the host; its header lists the `.env` variables and the files in `secrets/` |
 | Env file | `.env` on the host, never in git; file secrets beside it, owned by uid 101 |
-| Networks | `core_net` (core-postgres), `management` (the Cloudflare Tunnel for `framy.ws04.cc`), `telegram_bot_api_net` (the self-hosted `telegram-bot-api`) |
+| Networks | `core_net` (core-postgres), `management` (the Cloudflare Tunnel for `framy.asterfield.dev`), `telegram_bot_api_net` (the self-hosted `telegram-bot-api`) |
 | Storage | R2 buckets `framy` (inputs and results), and the clips' own bucket when `R2_INCOMING_BUCKET` names one (docs/design.md, Storage); `work/` and `anim/` beside the manifest; the bot's own media directory of `telegram-bot-api`, as the volume `framy_bot-api` |
 | Backups | The host's daily `ws04-backup`: `pg_dumpall` of `core-postgres`, which holds the `framy` schema, and a copy of `/opt/stacks`, both in restic on Google Drive. The KEK must stay out of it: the copy of `/opt/stacks` has to leave out `secrets/kek` of `framy` and `framy-test` and any copy of it beside them, and the KEK's own copy is kept apart (docs/design.md, Backups). Since 6 November `/opt/ws04-backup/backup.py` leaves out `opt/stacks/framy*/secrets/kek*` and `opt/stacks/framy*/kek*`, and the KEK's copy is age-encrypted in the operator's `ws04-stacks` (`framy/secrets/kek.age`, with the stack's other secrets; `refresh.sh` there takes them). A restore was tried on 2 December: a `pg_dump` of the schemas `core` and `framy` together went into an empty database with every row (#28). The `framy` schema alone does not restore into an empty database, since its tables refer to `core.person`; `pg_dumpall` has both |
 | Database | core migration `019_framy.sql` applied; `secrets/database-url` holds framy_core's URL, with the password `FRAMY_CORE_PASSWORD` of core's `.env`. It is a file, not a variable, so `docker inspect` does not show it |
 | Test bot | `framy-test` (`deploy/ws04-test/compose.yaml`) on the same schema with `FRAMY_STACK=test`, the same KEK, the same R2 bucket and the same local `telegram-bot-api` (its own token and directory, as production's; below); it applies the migrations of `dev` before production does, so they are additive (docs/design.md, Stacks) |
 | Ports | `8080` for the tunnel, never published to the host; `9090` for `/metrics` on `127.0.0.1` inside the container, never on a network |
 | Proxies | `TRUSTED_PROXIES` in `.env`: the address of `cloudflared-ws04-management` on `management`, fixed in the tunnel's own stack (`ipv4_address`; Docker 29.0.4 and newer give one on a network whose subnet was never set, as `management`'s was not), the same in both stacks' `.env`. Not the network's range: every site of the host is on it, and any of them could name a visitor's address. Without it the rate limits see cloudflared's address instead of the visitor, and the log says so once |
-| Outbound | HTTPS to `openrouter.ai` for the hourly catalog sync, which needs no key, and to `ranky.ws04.cc` for the places of the models, once an hour as well (`RANKY_PLACES_URL`; empty turns it off) |
+| Outbound | HTTPS to `openrouter.ai` for the hourly catalog sync, which needs no key, and to `ranky.asterfield.dev` for the places of the models, once an hour as well (`RANKY_PLACES_URL`; empty turns it off). With `ASTERFIELD_ISSUER`, HTTPS to the Asterfield account, for a sign-in and for the keys its events are checked with |
+| Asterfield account | Only with `ASTERFIELD_ISSUER` in `.env`: a client of the account for each stack (`framy`, `framy-test`), with `<SITE_URL>/auth/asterfield/callback` and `<SITE_URL>/auth/asterfield/events`, and its secret in `secrets/asterfield-client-secret`. The Telegram Login client stays. Taking the variable out of `.env` and starting the stack again brings Telegram Login back and signs nobody out (docs/design.md, Accounts), also not whoever signs out in the account from then on: below |
+
+**Going back from the Asterfield account.** Without `ASTERFIELD_ISSUER` framy
+has no `/auth/asterfield/events`, and the account's events get a 404. So
+whoever presses "Sign out everywhere" in the account meanwhile, or takes a way
+to sign in off it because somebody else has it, stays signed in to framy on
+every device, and so does that somebody, with every `framy login`. The account
+says nothing of it to the person. What to do:
+
+- **It is for hours or days.** Put the variable back within 7 days. The account
+  repeats an event for that long, every 6 hours at the end, and framy then ends
+  what began before the moment it happened, and not who signed in since.
+- **It is for longer, or for good.** After 7 days the account gives an event up,
+  and nothing ends those sessions but their 30 days without a visit (90 for a
+  CLI). Right after going back, end every session that could be one of them, and
+  the people sign in again with Telegram:
+
+  ```sql
+  -- whoever has an account, all of their sessions and CLIs
+  DELETE FROM framy.session s USING framy.asterfield_person p
+   WHERE s.user_id = p.user_id OR s.user_id = ANY (p.telegram_ids);
+  ```
+
+- **Somebody asks now.** Sign out everywhere in framy's own settings works
+  without the account and ends every session and CLI of the person.
+
+**When the account's signing key was stolen.** Whoever has it signs in to framy
+as anybody, and can let a CLI in for months. The whole order, with the new key,
+is in the account's `docs/run.md` (Keys); framy's part is this:
+
+1. Stop `framy` and `framy-test` before the account gets its new key. A running
+   framy takes the stolen one until it is stopped, and both stacks have one
+   database.
+2. While they are stopped, end everything that came through the account: the
+   sessions of the site, the CLIs let in from them, and those let in that have
+   not collected their token. Telegram Login from before the account, the Mini
+   App and the CLIs let in from there did not need the key and stay.
+
+   ```sql
+   -- everything that came through the account
+   DELETE FROM framy.session WHERE token_hash IN (SELECT token_hash FROM framy.asterfield_session);
+   DELETE FROM framy.device_login WHERE device_hash IN (SELECT device_hash FROM framy.asterfield_device);
+   ```
+
+3. Start them when the account runs with the new key. framy reads it at the
+   first sign-in, and everybody signs in once more. Works, settings and
+   connected keys are where they were. Runs made meanwhile, and a model key
+   connected meanwhile, may be the thief's: framy cannot tell.
 
 framy talks to the family's own `telegram-bot-api` in `--local` mode. The cloud
 Bot API downloads files only up to 20 MB and uploads up to 50 MB; photos sent
@@ -374,6 +422,146 @@ off the home server. The database is in core-postgres, which the home server's
 daily backup dumps to Google Drive; that backup must not hold the KEK too
 (docs/design.md, Backups).
 
+### Moving to asterfield.dev
+
+The site leaves `framy.ws04.cc` for `framy.asterfield.dev`, and the test site
+`framy-test.ws04.cc` for `framy-test.asterfield.dev`, in the release that
+brings the sign-in with the Asterfield account: a cookie belongs to one
+address, so people sign in again, once for both. The code knows its address
+from `SITE_URL` alone. The old names stay on the same container until nobody
+uses them: programs, webhooks and the command lines already installed call
+them and follow no redirect. Take the steps in this order, each for the test
+site first.
+
+1. **The new names.** The tunnel `ws04-management` has the public hostnames
+   `framy.asterfield.dev` (`http://framy-bot:8080`) and
+   `framy-test.asterfield.dev` (`http://framy-test-bot:8080`) since 1 January
+   2027, beside the old two, which stay. `TRUSTED_PROXIES` stays, since the
+   tunnel's container is the same. Until the deploy a temporary redirect rule
+   (302) in the zone `asterfield.dev` leads `framy.asterfield.dev` to
+   `framy.ws04.cc`; `framy-test` is not in it. In the new zone Bot Fight Mode
+   is off (docs/design.md, Rate limits), IP geolocation is on and nothing adds
+   a script to a page.
+   *Check:* `curl -s https://framy-test.asterfield.dev/healthz` answers as the
+   old name does, before the deploy too. A price asked there without a sign-in
+   comes in the currency of your country. `curl -sI https://framy.asterfield.dev/`
+   is a 302 to the old name.
+   *Back:* nothing uses the new names yet, they can stay.
+2. **The buckets.** Add `https://framy.asterfield.dev` and
+   `https://framy-test.asterfield.dev` to the CORS rule of `framy`, and of
+   the clips' bucket when `R2_INCOMING_BUCKET` is set. Keep the old origins:
+   a Mini App opened by an old button still sends clips from there.
+   *Check:* `go test -tags r2live -run 'LivePresigned|LiveIncoming' ./internal/r2`,
+   which asks with the new origin.
+   *Back:* nothing to undo, an origin more does no harm.
+3. **BotFather**, for @framytest_bot and @framyin_bot. In the Login Widget's
+   Allowed URLs add the new site and its `/auth/callback` beside the old ones.
+   With the Asterfield account on it is needed only for going back to Telegram
+   Login. If the bot has a Main Mini App, its URL becomes the new one. The
+   menu button and the buttons of `/start` are framy's own work: it sets them
+   from `SITE_URL`.
+   *Check:* without `ASTERFIELD_ISSUER`, Sign in comes back to the new name
+   signed in. `getMe` says `has_main_web_app`.
+   *Back:* the old URLs are still there.
+4. **The Asterfield account.** The clients `framy` and `framy-test` have
+   `<SITE_URL>/auth/asterfield/callback` and `<SITE_URL>/auth/asterfield/events`
+   with the new names, and `ASTERFIELD_ISSUER` in `.env` is
+   `https://account.asterfield.dev`.
+   *Check:* before the deploy,
+   `curl 'https://account.asterfield.dev/oauth/authorize?client_id=framy'` says
+   "This is not an address of the service." when the account has framy's
+   secret. "No service of ours is called this." means that it does not, and
+   Sign in would lead to that line. The same with `framy-test`. After the
+   deploy, sign in, then sign out everywhere in the account: framy is signed
+   out too. On the test site do that last: both stacks have one database, so it
+   signs you out of production and of `framy login` as well.
+   *Back:* above, Going back from the Asterfield account.
+5. **The temporary rule.** For `framy` only, right before its deploy: take
+   `framy.asterfield.dev` out of the temporary rule in the zone
+   `asterfield.dev`. **Never deploy the new `SITE_URL` while it is in there**:
+   the page at the old name sends a browser to the new one (`boot.js`), the
+   rule sends it back, and it goes round without end. Until the deploy the new
+   name then shows the old release, where a sign-in does not end, so leave no
+   time between the two.
+   *Check:* `curl -sI https://framy.asterfield.dev/healthz` is a 200 and not a
+   302.
+   *Back:* put the name back into the rule, but only while the old `SITE_URL`
+   runs.
+6. **The deploy.** Copy the manifest of the release to the host with the new
+   image, since `SITE_URL` is in it. ranky's new name has to answer by then
+   (`RANKY_PLACES_URL`, also if `.env` sets it), or the picker shows no places
+   until it does.
+   *Check:* `curl -s https://framy.asterfield.dev/install.sh | grep asterfield.dev`
+   names the new site, and so does the same under the old name. After a video
+   made with an OpenRouter key `framy_openrouter_hooks_total{result="woken"}`
+   in `/metrics` is one more. After `framy update` from the release before,
+   `framy status` says who is signed in.
+   A `framy login` of v0.1.0-alpha.41 or older prints the link and does not
+   open the browser any more, since it opens only the address it knows.
+   *Back:* the previous digest with its own manifest (Rolling back). People
+   are then on the old name again, with the cookies they had. The temporary
+   rule comes back after the old `SITE_URL`, not before, and for pages alone:
+   a command line already updated asks `/api/` and `/auth/` at the new name and
+   follows no redirect. Once the redirect of step 7 was a 301 it never comes
+   back: a browser that kept the 301 would go round without end.
+7. **The redirect**, in the zone `ws04.cc` (Rules, Redirect Rules), one rule
+   for each site. Custom filter expression:
+
+   ```
+   (http.host eq "framy.ws04.cc" and http.request.uri.path in {"/agents" "/auth/login" "/oauth/openrouter/start"})
+   ```
+
+   Then: Dynamic,
+   `concat("https://framy.asterfield.dev", http.request.uri.path)`, 302,
+   Preserve query string on. Make it 301 once nobody means to go back: a
+   browser keeps a 301 after the rule is gone.
+   *Check:* `curl -sI 'https://framy.ws04.cc/auth/login?return_to=/library'` names
+   the new site with the query, and `/`, `/healthz`, `/cli/latest.json` and
+   `/api/catalog` answer 200 under the old name. In Telegram, open framy by a
+   button of a message from before the deploy, on a phone: the button under
+   the page is there, and a run starts.
+   *Back:* switch the rule off, **before the old `SITE_URL` comes back**. Left
+   on, it starts each sign-in at the new name and the old `SITE_URL` ends it at
+   the old one, so every try says that it ran out.
+8. **The Cache Rule** for `/cli/` (above) in the new zone. The one in
+   `ws04.cc`, if it is there, stays as long as the old name.
+   *Check:* the `curl` above, twice.
+   *Back:* switch it off, the builds then come from the server.
+
+**Why the rule names three paths and not every page.** Since 20 July 2026
+Telegram takes the methods of a Mini App only from the origin it was opened at
+(Bot API 10.2, read on 1 January 2027). A Mini App that a redirect moved would
+have no main button, no back button and no link out. The edge cannot tell it
+from a browser: what makes it one is in the fragment, which is never sent. So
+the page decides (`boot.js`): a browser goes on to the new name with its path,
+query and fragment, and a Mini App stays and works where it is.
+
+What framy answers under the old name, by `TestEveryRouteAnswersUnderAnotherHost`,
+`TestBrowserMoved` and `TestBrowserMovedMini`, and for the sign-ins under way by
+a trial with a made-up provider on 1 January 2027:
+
+| Path | Under the old name |
+|:--|:--|
+| `/`, `/library`, `/link`, `/r/<id>` | The page, which takes a browser to the new name and leaves a Mini App. Not for the rule |
+| `/auth/login`, `/oauth/openrouter/start` | The rule. Without it the cookie is the old name's and the answer comes to the new one, so the first try says that it ran out |
+| `/agents` | The rule. Without it the page shows, with the new address in its text |
+| `/oauth/openrouter/callback` | A connection begun before the deploy ends. Not for the rule: its cookie is the old name's |
+| `/auth/callback` | A sign-in begun before the deploy fails, and the next press works. 10 minutes at most |
+| `/hooks/or/*`, `/hooks/fal/*` | The same. A run started before the deploy names the old address for as long as it lasts |
+| `/api/*`, `/auth/device`, `/auth/device/token`, `/auth/miniapp`, `/auth/logout` | The same, with a token or a cookie of the old name |
+| `/cli/*`, `/install.sh`, `/install.ps1`, `/llms.txt` | The same. An installed `framy update` asks for `/cli/` here |
+| `/healthz`, `/assets/*`, `/share/*`, `/csp-report` | The same |
+
+Nothing to change: OpenRouter's sign-in has no list of addresses, OpenRouter
+and fal get the webhook's address with each run, the GitHub repository links
+to the bot, and the watch from outside asks `ws04.cc/healthz`.
+
+**When the old names go**, the hostnames, the redirect rules, the Cache Rule in
+`ws04.cc` and the old origins of the buckets go together, and `formerURL` in
+`internal/cli/session.go` and the line in `boot.js` after them. Buttons under
+messages from before the move and command lines never updated stop working
+that day.
+
 ### Keeping the host clean
 
 The host's disk is shared by every service on it, and the nightly backup
@@ -415,7 +603,7 @@ commit, and nothing else: a whole `inspect` prints the environment and the
 mounts too, which is more than a terminal or a transcript should hold.
 
 The metrics and the service's own account of its health answer inside the
-container only. The public `https://framy.ws04.cc/healthz` says just
+container only. The public `https://framy.asterfield.dev/healthz` says just
 `{"ok":true}` or `{"ok":false}`; the one beside the metrics gives each part,
 the version and the commit, which should agree with the labels above. If they
 do not, something was deployed by hand.

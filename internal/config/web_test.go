@@ -61,9 +61,9 @@ func TestSiteURL(t *testing.T) {
 	setBase(t)
 	for _, tc := range []struct{ in, want string }{
 		{"", ""},
-		{"https://framy.ws04.cc", "https://framy.ws04.cc"},
-		{" https://framy.ws04.cc/ ", "https://framy.ws04.cc"},
-		{"HTTPS://Framy.WS04.cc:8443", "https://framy.ws04.cc:8443"},
+		{"https://framy.asterfield.dev", "https://framy.asterfield.dev"},
+		{" https://framy.asterfield.dev/ ", "https://framy.asterfield.dev"},
+		{"HTTPS://Framy.Asterfield.dev:8443", "https://framy.asterfield.dev:8443"},
 		{"http://localhost:8080", "http://localhost:8080"},
 		{"http://127.0.0.1:8080/", "http://127.0.0.1:8080"},
 		{"http://[::1]:8080", "http://[::1]:8080"},
@@ -77,16 +77,16 @@ func TestSiteURL(t *testing.T) {
 		})
 	}
 	for _, bad := range []string{
-		"framy.ws04.cc",                  // no scheme
-		"http://framy.ws04.cc",           // OpenRouter takes https or localhost only
-		"ftp://framy.ws04.cc",            // not a web origin
-		"https://framy.ws04.cc/app",      // links are built by adding to it
-		"https://framy.ws04.cc?x=1",      // a query
-		"https://framy.ws04.cc/?",        // an empty query is still one
-		"https://framy.ws04.cc#top",      // a fragment
-		"https://user:pw@framy.ws04.cc",  // a login in it
-		"https://",                       // no host
-		"http://localhost.evil.example/", // looks like localhost
+		"framy.asterfield.dev",                 // no scheme
+		"http://framy.asterfield.dev",          // OpenRouter takes https or localhost only
+		"ftp://framy.asterfield.dev",           // not a web origin
+		"https://framy.asterfield.dev/app",     // links are built by adding to it
+		"https://framy.asterfield.dev?x=1",     // a query
+		"https://framy.asterfield.dev/?",       // an empty query is still one
+		"https://framy.asterfield.dev#top",     // a fragment
+		"https://user:pw@framy.asterfield.dev", // a login in it
+		"https://",                             // no host
+		"http://localhost.evil.example/",       // looks like localhost
 	} {
 		t.Run("rejects "+bad, func(t *testing.T) {
 			t.Setenv("SITE_URL", bad)

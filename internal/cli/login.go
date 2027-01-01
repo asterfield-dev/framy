@@ -346,13 +346,19 @@ func finishLogin(ctx context.Context, x *Exec, c *client.Client, pend *config.Pe
 	if err != nil {
 		return nil, err
 	}
-	old := creds.Servers[pend.Server].Token
+	var replaced []string
+	for _, addr := range tokenAddresses(pend.Server) {
+		if t := creds.Servers[addr].Token; t != "" && t != tok.Token {
+			replaced = append(replaced, t)
+		}
+		delete(creds.Servers, addr)
+	}
 	creds.Servers[pend.Server] = config.Login{Token: tok.Token, UserID: tok.UserID, Label: pend.Label, SavedAt: x.Env.Now().UTC()}
 	if err := creds.Save(p.Credentials()); err != nil {
 		return nil, fail(agentapi.ErrLocal, "the sign-in succeeded, but the token could not be saved in %s: %v; end the session on the site under Devices and agents", p.Credentials(), err)
 	}
 	_ = config.RemovePending(p.PendingLogin())
-	if old != "" && old != tok.Token {
+	for _, old := range replaced {
 		// The replaced token is gone from this machine; end its session
 		// too, so the list on the site holds no session nobody can use.
 		_ = c.Do(ctx, client.Request{Method: http.MethodPost, Path: "/auth/logout", Auth: client.Bearer, Token: old, Idempotent: true,

@@ -1521,6 +1521,8 @@ html.tgfull .full .fbot {padding-bottom: calc(12px + var(--tg-safe-area-inset-bo
 .stage > .jfoot > .ground {margin-top: 6px;}
 .stage > .jfoot > .jacts > .busy {flex: 1; min-height: 46px; padding: 8px 14px; background: var(--deep); color: var(--soft); line-height: 1.35;}
 .stage .jacts > .busy .ic {flex: none;}
+/* On a phone it keeps the line to itself: a button beside it would press it into a column. */
+@media (max-width: 959px) { .stage > .jfoot > .jacts > .busy:not(:last-child) {flex: 1 0 100%;} }
 @media (min-width: 960px) {
   .stage :is(.jacts, .sqs) > :is(button, a) {flex: 1 1 auto; height: auto; min-height: 46px; justify-content: center;}
   .stage .jacts.two :is(button, a) {flex-basis: calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols)); padding-inline: 8px;}

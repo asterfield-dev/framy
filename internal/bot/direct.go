@@ -150,6 +150,10 @@ func (v view) directButton() tg.InlineKeyboardButton {
 // for good: as the plain home panel.
 const startGroup = "group"
 
+// StartDM is the /start parameter of the site's link that opens the bot for
+// a person it may not write to yet (openDM). It opens the plain home panel.
+const StartDM = "dm"
+
 // directURL is the link a group's panel opens framy by: framy's direct
 // chat with /start group, whose panel opens the Mini App, where the
 // person's history and settings are. It is empty when framy has no name to

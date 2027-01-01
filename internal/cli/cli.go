@@ -33,7 +33,7 @@ import (
 )
 
 // DefaultURL is the server a CLI talks to unless FRAMY_URL names another.
-const DefaultURL = "https://framy.ws04.cc"
+const DefaultURL = "https://framy.asterfield.dev"
 
 const (
 	// commandBudget bounds a command that does not wait: every request,

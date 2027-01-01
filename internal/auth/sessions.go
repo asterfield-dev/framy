@@ -75,7 +75,7 @@ func (a *Auth) EndSession() http.Handler {
 		}
 		a.forget(hash)
 		if hash == c.hash && c.kind == KindSite {
-			clearCookie(w, SessionCookie)
+			a.signedOut(w)
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))

@@ -321,3 +321,97 @@ func TestARunOfTheAgentAPIGoesToTheDMWhenItAsks(t *testing.T) {
 		}
 	}
 }
+
+// Whether the bot may write to a person is known per stack: refused once it
+// is closed, and open again once a result gets through or the person starts
+// the bot, who can have what did not come of the last hour sent again.
+func TestAClosedDMIsKnownAndOpensAgain(t *testing.T) {
+	store := testStore(t)
+	ctx := context.Background()
+	const user = 4431
+	job := siteJobOf(t, store, user, "site", time.Minute, false)
+	closed := func(s *Store) bool {
+		t.Helper()
+		st, err := s.Settings(ctx, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !st.Deliver {
+			t.Error("the DM reads as turned off by the person")
+		}
+		return st.DMClosed
+	}
+	end := func(id int64, state string) {
+		t.Helper()
+		if ok, err := store.ClaimSiteResult(ctx, id); err != nil || !ok {
+			t.Fatalf("claim: %v %v", ok, err)
+		}
+		if err := store.EndSiteResult(ctx, id, state); err != nil {
+			t.Fatal(err)
+		}
+	}
+	listed := func() int {
+		t.Helper()
+		got, err := store.SiteResults(ctx, time.Now().Add(-time.Hour), 20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(got)
+	}
+	if closed(store) {
+		t.Error("closed before anything was sent")
+	}
+	failed := siteJobOf(t, store, user, "site", time.Minute, false)
+	end(failed, DeliveryFailed)
+	if closed(store) {
+		t.Error("a refused file closed the DM")
+	}
+	end(job, DeliveryClosed)
+	test := *store
+	test.stack = "test"
+	if !closed(store) || closed(&test) {
+		t.Errorf("after a refusal: production %v, the test bot %v", closed(store), closed(&test))
+	}
+
+	// An ordinary start: known to be open, nothing comes on its own.
+	if err := store.OpenDM(ctx, user, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if closed(store) || listed() != 0 {
+		t.Errorf("after a start: closed %v, %d to send", closed(store), listed())
+	}
+	if err := store.CloseDM(ctx, user); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CloseDM(ctx, user); err != nil {
+		t.Fatal(err)
+	}
+	// By the site's link: what could not come is to be sent, what Telegram
+	// refused for itself is not, nor what is no news any more.
+	if err := store.OpenDM(ctx, user, time.Now().Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if n := listed(); n != 0 {
+		t.Errorf("%d from before the hour to send again", n)
+	}
+	if err := store.OpenDM(ctx, user, time.Now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if n := listed(); n != 1 || closed(store) {
+		t.Errorf("after the site's link: %d to send, closed %v", n, closed(store))
+	}
+
+	// One that gets through opens it as well.
+	if err := store.CloseDM(ctx, user); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := store.ClaimSiteResult(ctx, job); err != nil || !ok {
+		t.Fatalf("claim: %v %v", ok, err)
+	}
+	if err := store.SentSiteResult(ctx, ChatRun{JobID: job, ChatID: user, Lang: "en"}, ChatResult{MessageID: 7}); err != nil {
+		t.Fatal(err)
+	}
+	if closed(store) {
+		t.Error("closed after a result got through")
+	}
+}

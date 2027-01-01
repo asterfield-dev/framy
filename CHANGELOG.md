@@ -11,6 +11,69 @@ See [`docs/versioning.md`](docs/versioning.md) for what the numbers mean and
 
 ## Unreleased
 
+## v0.1.0-alpha.42 - 2027-01-01
+
+### Added
+
+- **Sign-in through the Asterfield account**, for whoever runs framy beside
+  one: set `ASTERFIELD_ISSUER`, `ASTERFIELD_CLIENT_ID` and
+  `ASTERFIELD_CLIENT_SECRET` (or `ASTERFIELD_CLIENT_SECRET_FILE`), and Sign in
+  leads to the account in place of Telegram Login. A person stays their
+  Telegram number: the same works, keys and settings as before, and nobody is
+  signed out. Without `ASTERFIELD_ISSUER` nothing changes, and taking it away
+  brings Telegram Login back. The Telegram Login client has to stay in both
+  cases.
+- **Signing out in the account signs out of framy.** "Sign out everywhere"
+  there, or taking a way to sign in off the account, ends every session of the
+  person here: on the site, in the Mini App and of every `framy login`, also
+  those from before the account. Signing another browser out there ends what
+  was signed in from it, a `framy login` too. And Sign out here goes through
+  the account, so that the next person at a shared computer is in neither; the
+  agents connected from that browser go on. When the account does not answer,
+  the page says that it is still open.
+- **With the account, whoever is signed in on one Asterfield site is signed in
+  here too** when they open framy, without a press. After Sign out here, "Sign
+  out everywhere", an end from the list of devices or Disconnect in the account
+  it takes a press of Sign in again. `framy login` is still confirmed by a
+  press. When the account does not answer, the site opens as for a guest.
+- With the account, the site says when the bot may not write to a person yet
+  and opens it with one press. The results of the last hour then come to the
+  chat.
+- With the account, the settings link to it, and a sign-in says so when the
+  account's main Telegram is another one than before: works, keys and settings
+  belong to a Telegram, and the earlier ones come back with it.
+
+### Changed
+
+- **framy lives at [framy.asterfield.dev](https://framy.asterfield.dev).** The
+  old address, framy.ws04.cc, goes on for a while: a page opened there leads to
+  the same page at the new one, and the buttons under messages already sent
+  open the Mini App as before. You sign in on the site once more. Works, keys
+  and settings are where they were.
+- **The command line stays signed in.** An installed `framy` works as it is.
+  After `framy update` it asks the new address and uses the token saved for the
+  old one, for this pair of addresses and no other. A `framy login` begun before
+  the update starts again.
+- The family menu leads to asterfield.dev and to the new addresses of ranky and
+  maply.
+- **For whoever runs framy:** a browser that opens a page under another address
+  than `SITE_URL` goes on to `SITE_URL`. localhost and a Mini App stay. The
+  default of `RANKY_PLACES_URL` is `https://ranky.asterfield.dev/api/places`.
+  What our own move takes outside the code, in order and with the way back, is
+  in `docs/releases.md`, Moving to asterfield.dev.
+
+### Migrations
+
+- Migration 059 (`059_asterfield.sql`) adds four tables for the account and
+  changes no old one.
+- Migration 060 (`060_dm_closed.sql`) adds the table `dm_closed`: the people a
+  stack's bot may not write to.
+- Migration 061 (`061_asterfield_out.sql`) adds two tables with the moments a
+  person signed out in the account, and columns that may stay empty to
+  `session`, `device_login` and the tables of 059.
+- Migration 062 (`062_session_put_out.sql`) adds the table `session_put_out`:
+  the hashes of the cookies of browsers a person put out from another one.
+
 ## v0.1.0-alpha.41 - 2026-12-23
 
 ### Added

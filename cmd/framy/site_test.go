@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -40,7 +41,8 @@ type (
 
 // testSite builds the public listener as run does, every optional part on,
 // with nothing behind the parts. passed is what the test's own refusal hook
-// answers to a request the gate let by, in place of the route.
+// answers to a request the gate let by, in place of the route; 0 leaves the
+// answer to the route.
 func testSite(t *testing.T, passed int) *web.Server {
 	t.Helper()
 	log := slog.New(slog.DiscardHandler)
@@ -50,13 +52,15 @@ func testSite(t *testing.T, passed int) *web.Server {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	app, err := web.NewApp()
+	app, err := web.NewApp(web.WithSite("https://framy.test"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	sessions := auth.NewPGSessions(pool, "")
 	signIn, err := auth.New(auth.Config{
 		ClientID: "1", ClientSecret: "secret", SiteURL: "https://framy.test", BotToken: "1:token",
-		Sessions: auth.NewPGSessions(pool, ""), People: nopPeople{}, Log: log,
+		Asterfield: config.Asterfield{Issuer: "https://asterfield.test", ClientID: "framy", ClientSecret: "secret"},
+		Sessions:   sessions, Accounts: sessions, People: nopPeople{}, Log: log,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -83,10 +87,13 @@ func testSite(t *testing.T, passed int) *web.Server {
 	// The real gate answers first; what it lets by is answered here, since
 	// the routes have nothing behind them in this test.
 	cfg.Refuse = func(w http.ResponseWriter, r *http.Request) bool {
-		if !gate(w, r) {
+		if gate(w, r) {
+			return true
+		}
+		if passed != 0 {
 			w.WriteHeader(passed)
 		}
-		return true
+		return passed != 0
 	}
 	// Many requests from one address: the default class must not refuse
 	// them before the gate.
@@ -147,6 +154,7 @@ func TestEveryRouteKeepsACLITokenOut(t *testing.T) {
 	for _, want := range []string{
 		"/healthz", "GET " + oauth.StartPath, "GET " + oauth.CallbackPath, "POST " + oauth.TicketPath,
 		"GET " + chat.SharePath + "{token}", openrouter.HookPattern,
+		"GET /auth/asterfield/callback", "POST /auth/asterfield/events",
 		"POST /auth/device", "POST /auth/device/token", "GET /api/sessions", "GET /api/me", "GET /assets/", "GET /link",
 	} {
 		if !slices.Contains(patterns, want) {
@@ -196,5 +204,43 @@ func TestEveryRouteKeepsACLITokenOut(t *testing.T) {
 	}
 	if refused < 20 {
 		t.Errorf("a CLI's token was kept out of %d routes of %d", refused, len(patterns))
+	}
+}
+
+// TestEveryRouteAnswersUnderAnotherHost asks every route of a site whose
+// SITE_URL is one name under another one, as after a move the address from
+// before is asked by programs, webhooks and open pages: the answer is the
+// same, and what it links to is SITE_URL. Only what a browser keeps for one
+// host, a cookie, does not go along (docs/releases.md, Moving to
+// asterfield.dev).
+func TestEveryRouteAnswersUnderAnotherHost(t *testing.T) {
+	site := testSite(t, 0)
+	// What is made anew for each answer.
+	made := regexp.MustCompile(`[A-Za-z0-9_-]{43,}|[0-9T:.-]{19,}Z`)
+	visitors := 0
+	answer := func(pattern, host string) (out string) {
+		defer func() {
+			// A route with nothing behind it in this test.
+			if e := recover(); e != nil {
+				out = fmt.Sprint("panic: ", e)
+			}
+		}()
+		r := requestOf(pattern)
+		r.Host = host
+		// Each from an address of its own, so that none meets a rate limit.
+		visitors++
+		r.RemoteAddr = fmt.Sprintf("198.51.100.%d:1000", visitors)
+		w := httptest.NewRecorder()
+		site.ServeHTTP(w, r)
+		return made.ReplaceAllString(fmt.Sprint(w.Code, w.Header(), w.Body.String()), "*")
+	}
+	for _, p := range site.Patterns() {
+		own, other := answer(p, "framy.test"), answer(p, "framy.before.test")
+		if own != other {
+			t.Errorf("%s answers %.300s under its own name and %.300s under another", p, own, other)
+		}
+		if strings.Contains(other, "before.test") {
+			t.Errorf("%s: an answer names the host it was asked under: %.300s", p, other)
+		}
 	}
 }

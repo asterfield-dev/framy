@@ -29,6 +29,9 @@ type Store interface {
 	NoteAlbumItem(context.Context, db.AlbumItem) error
 	AlbumItems(ctx context.Context, chatID int64, mediaGroupID string) ([]db.AlbumItem, error)
 	DeleteAlbumItemsBefore(context.Context, time.Time) (int64, error)
+	// OpenDM records that the person started the bot, and from again on, if
+	// it is not zero, sends the site's results that could not come.
+	OpenDM(ctx context.Context, userID int64, again time.Time) error
 	// Currency is the one the person chose, empty while they chose none.
 	Currency(context.Context, int64) (string, error)
 }

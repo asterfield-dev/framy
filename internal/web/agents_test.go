@@ -122,7 +122,7 @@ func TestAgentsAndLLMsUseTheConfiguredSite(t *testing.T) {
 			if rr.Code != 200 || !strings.Contains(body, c.want+"/install.sh") || !strings.Contains(body, c.want+"/install.ps1") {
 				t.Errorf("site %q, %s: status %d, does not name %s", c.site, p, rr.Code, c.want)
 			}
-			if strings.Contains(body, "ws04.cc") {
+			if strings.Contains(body, "asterfield.dev") || strings.Contains(body, "ws04.cc") {
 				t.Errorf("site %q, %s: a host of the code", c.site, p)
 			}
 		}

@@ -1,6 +1,6 @@
 <h1 align="center">framy</h1>
 
-<p align="center"><strong>Images, videos and speech from OpenRouter, OpenAI, Google, SpaceXSI, Alibaba, ElevenLabs and fal.ai models, at the provider's price.</strong><br/>A website, a Telegram bot and a Mini App, built as one Go service.<br/><a href="https://framy.ws04.cc">framy.ws04.cc</a></p>
+<p align="center"><strong>Images, videos and speech from OpenRouter, OpenAI, Google, SpaceXSI, Alibaba, ElevenLabs and fal.ai models, at the provider's price.</strong><br/>A website, a Telegram bot and a Mini App, built as one Go service.<br/><a href="https://framy.asterfield.dev">framy.asterfield.dev</a></p>
 
 <p align="center">
   <a href="https://github.com/asterfield-dev/framy/releases"><img src="https://img.shields.io/github/v/release/asterfield-dev/framy?include_prereleases&sort=semver&label=release&color=00606E&style=for-the-badge&labelColor=0f172a" alt="release"></a>
@@ -44,7 +44,7 @@ framy is deliberately narrow:
 ## Status
 
 framy is in alpha and in use: the site at
-[framy.ws04.cc](https://framy.ws04.cc) and
+[framy.asterfield.dev](https://framy.asterfield.dev) and
 [@framyin_bot](https://t.me/framyin_bot) run the newest pre-release, the one
 on the badge above and on
 [Releases](https://github.com/asterfield-dev/framy/releases). There is no stable
@@ -138,7 +138,7 @@ the database, media and browser checks.
 
 | Document | Purpose |
 |:--|:--|
-| [framy.ws04.cc](https://framy.ws04.cc) | The site itself |
+| [framy.asterfield.dev](https://framy.asterfield.dev) | The site itself |
 | [Design](docs/design.md) | The product: surfaces, accounts, keys, catalog, prices, jobs, `/img` and `/edit`, storage, security |
 | [Research](docs/research/README.md) | Models, providers, Telegram and the build, with sources (in Russian) |
 | [Versioning](docs/versioning.md) | Pre-release and stable version line |

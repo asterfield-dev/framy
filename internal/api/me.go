@@ -43,6 +43,11 @@ type meJSON struct {
 	// DeliverToTelegram: the site's results go to the person's DM, where
 	// the bot may write.
 	DeliverToTelegram bool `json:"deliver_to_telegram"`
+	// OpenBot is a link that opens the bot, while the bot may not write to
+	// the person and their results do not come: pressing Start there lets it.
+	// Only with the Asterfield account: Telegram Login asks for that right
+	// itself.
+	OpenBot string `json:"open_bot,omitempty"`
 	// Storage is how many files framy keeps for the person and their bytes,
 	// for the settings; absent when framy keeps no files.
 	Storage *storageJSON `json:"storage,omitempty"`
@@ -119,6 +124,9 @@ func (a *API) me(w http.ResponseWriter, r *http.Request) {
 		Connections:       make([]connectionJSON, 0, len(conns)),
 		DefaultModels:     defaultModelsJSON{Image: settings.DefaultImage, Video: settings.DefaultVideo},
 		DeliverToTelegram: settings.Deliver,
+	}
+	if settings.DMClosed {
+		out.OpenBot = a.cfg.OpenBot
 	}
 	for _, c := range conns {
 		sp := spent[c.Provider]

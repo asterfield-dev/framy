@@ -48,7 +48,7 @@ func TestCredentialsArePrivate(t *testing.T) {
 	if err != nil || len(c.Servers) != 0 {
 		t.Fatalf("missing file: %+v, %v", c, err)
 	}
-	c.Servers["https://framy.ws04.cc"] = Login{Token: "fy_a", UserID: 1}
+	c.Servers["https://framy.asterfield.dev"] = Login{Token: "fy_a", UserID: 1}
 	if err := c.Save(path); err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestCredentialsArePrivate(t *testing.T) {
 		}
 	}
 	c, err = LoadCredentials(path)
-	if err != nil || c.Servers["https://framy.ws04.cc"].Token != "fy_a" {
+	if err != nil || c.Servers["https://framy.asterfield.dev"].Token != "fy_a" {
 		t.Fatalf("read back %+v, %v", c, err)
 	}
 
@@ -71,12 +71,12 @@ func TestCredentialsArePrivate(t *testing.T) {
 	if !errors.As(err, &loose) || loose.Path != path || !strings.Contains(loose.Error(), "0640") || loose.Fix() != "chmod 600 "+shellarg.Quote(runtime.GOOS, path) {
 		t.Fatalf("a file the group can read: %v", err)
 	}
-	if c, err := LoadCredentialsAnyway(path); err != nil || c.Servers["https://framy.ws04.cc"].Token != "fy_a" {
+	if c, err := LoadCredentialsAnyway(path); err != nil || c.Servers["https://framy.asterfield.dev"].Token != "fy_a" {
 		t.Errorf("LoadCredentialsAnyway: %+v, %v", c, err)
 	}
 
 	// Saving makes it private again, and the last token removes the file.
-	delete(c.Servers, "https://framy.ws04.cc")
+	delete(c.Servers, "https://framy.asterfield.dev")
 	if err := c.Save(path); err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestPendingIsPrivate(t *testing.T) {
 	if p, err := LoadPending(path); p != nil || err != nil {
 		t.Fatalf("missing file: %+v, %v", p, err)
 	}
-	if err := SavePending(path, &Pending{Server: "https://framy.ws04.cc", DeviceCode: "dc"}); err != nil {
+	if err := SavePending(path, &Pending{Server: "https://framy.asterfield.dev", DeviceCode: "dc"}); err != nil {
 		t.Fatal(err)
 	}
 	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {

@@ -44,6 +44,13 @@ func TestCardIsTheLastSignIn(t *testing.T) {
 	if c, _ := store.Card(ctx, id); c.PhotoURL != "https://cdn4.telesco.pe/file/taras.jpg" {
 		t.Errorf("a photo on Telegram's CDN was kept as %q", c.PhotoURL)
 	}
+	// A sign-in with no photo of its own leaves the one there is.
+	if err := store.SetName(ctx, id, " T. Shevchenko "); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := store.Card(ctx, id); c.Name != "T. Shevchenko" || c.PhotoURL != "https://cdn4.telesco.pe/file/taras.jpg" {
+		t.Errorf("after a new name: %+v", c)
+	}
 	for _, bad := range []string{
 		"http://t.me/i/userpic/320/t.jpg", "https://evil.example/t.jpg", "https://t.me.evil.example/t.jpg",
 		"https://telesco.pe.evil.example/t.jpg", "https://t.me:8443/t.jpg", "https://telegram.org/t.jpg", "javascript:alert(1)",
@@ -60,6 +67,16 @@ func TestCardIsTheLastSignIn(t *testing.T) {
 	}
 	if c, _ := store.Card(ctx, id); len([]rune(c.Name)) != 256 {
 		t.Errorf("a long name is %d letters", len([]rune(c.Name)))
+	}
+	const fresh = 4202
+	if err := store.Touch(ctx, tg.User{ID: fresh}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetName(ctx, fresh, "Lesia"); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := store.Card(ctx, fresh); c.Name != "Lesia" || c.PhotoURL != "" || c.At.IsZero() {
+		t.Errorf("a name for a person with no card: %+v", c)
 	}
 	if err := store.SetCard(ctx, 4299, "Nobody", ""); err == nil {
 		t.Fatal("a card was saved for a person core does not know")

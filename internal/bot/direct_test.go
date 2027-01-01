@@ -447,3 +447,41 @@ func TestTheMenuButtonOpensTheSiteWhenThereIsOne(t *testing.T) {
 		}
 	})
 }
+
+// Any /start in the DM lets the bot write to the person. The one of the
+// site's link also asks for the results of the last hour that could not
+// come. A record that fails does not take the panel with it.
+func TestStartOpensTheDM(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		text  string
+		again time.Time
+	}{
+		{"/start", time.Time{}},
+		{"/start settings_openai", time.Time{}},
+		{"/start " + StartDM, now.Add(-time.Hour)},
+	} {
+		b, store, client := newBot()
+		b.now = func() time.Time { return now }
+		store.openErr = errors.New("the database is down")
+		if err := b.onMessage(context.Background(), message(dmChat, 7, c.text)); err != nil {
+			t.Fatal(err)
+		}
+		if len(store.opened) != 1 || store.opened[0].user != 7 || !store.opened[0].again.Equal(c.again) {
+			t.Errorf("%s: opened %+v", c.text, store.opened)
+		}
+		if got := client.last(); got.method != "sendMessage" || got.chatID != 7 {
+			t.Errorf("%s: answered with %s to %d", c.text, got.method, got.chatID)
+		}
+	}
+	// In a group nobody's DM is opened by it.
+	b, store, _ := newBot()
+	m := message(groupChat, 7, "/start")
+	m.EphemeralMessageID = 5
+	if err := b.onMessage(context.Background(), m); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.opened) != 0 {
+		t.Errorf("a /start in a group opened %+v", store.opened)
+	}
+}

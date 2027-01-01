@@ -565,7 +565,8 @@ func (d pgData) Active(ctx context.Context, userID int64) (bool, error) {
 // refused or comes after, from a person who came back: drafts are cancelled,
 // every job that ended is cleared as Remove clears one, the ids of the DM
 // messages framy sent the site's results in are dropped, and the keys, the
-// pending connections to OpenRouter, the profile (currency, name and photo)
+// pending connections to OpenRouter, the profile (currency, name and photo),
+// which Asterfield account the person is
 // and the photos of albums framy saw the person send in a chat are deleted.
 // Every job of the person's is given its forget_at: the moment its row stops
 // saying whose it was (forgetAt). The jobs are cleared first: their rows are what a result being sent to the
@@ -597,6 +598,7 @@ func (d pgData) Forget(ctx context.Context, userID int64) error {
 			`DELETE FROM connection WHERE user_id = $1`,
 			`DELETE FROM oauth_state WHERE user_id = $1`,
 			`DELETE FROM profile WHERE user_id = $1`,
+			`DELETE FROM asterfield_person WHERE user_id = $1`,
 			`DELETE FROM album_item WHERE user_id = $1`,
 		} {
 			if _, err := tx.Exec(ctx, stmt, userID); err != nil {

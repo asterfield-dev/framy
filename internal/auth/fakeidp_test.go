@@ -57,6 +57,14 @@ const (
 	testUserID       = int64(4242)
 )
 
+// framy as a client of the made-up Asterfield account.
+const (
+	accountClientID     = "framy"
+	accountClientSecret = "account-secret-DO-NOT-LOG-91bd"
+	accountSub          = "5b0e8c1e-2f5c-4b0a-9a55-6a1f0c9d7e21"
+	accountSID          = "Zk3vD1n0aXJkLXNlc3Npb24tb2YtYS1icm93c2Vy"
+)
+
 type issuedCode struct {
 	challenge, nonce, redirect string
 	used                       bool
@@ -72,6 +80,10 @@ type fakeIDP struct {
 	*httptest.Server
 	t     *testing.T
 	clock *testClock
+	// The client it knows, and whether it says in its answers who it is
+	// (RFC 9207), as the account does.
+	clientID, clientSecret, redirectURI string
+	saysIssuer                          bool
 
 	mu            sync.Mutex
 	codes         map[string]*issuedCode
@@ -82,6 +94,7 @@ type fakeIDP struct {
 	// What the next sign-ins get. A test changes these before it signs in.
 	userID   any    // the id claim: an int64 by default
 	sub      string // never the account
+	sid      string // the account's session of the browser
 	name     string
 	username string
 	// claims edits the claims before they are signed.
@@ -91,6 +104,13 @@ type fakeIDP struct {
 	// deny makes the authorization endpoint refuse, as a person who pressed
 	// Cancel would.
 	deny bool
+	// refusal is another error the authorization endpoint answers with, such
+	// as login_required to a `prompt=none`.
+	refusal string
+	// health answers /healthz, and healthAsked counts the questions; nil is
+	// a 200.
+	health      http.HandlerFunc
+	healthAsked int
 	// discovery is the status of the discovery document; 0 is 200.
 	discovery int
 	// rejectTokens makes the next token requests answer 401 invalid_client,
@@ -99,12 +119,54 @@ type fakeIDP struct {
 	// laxPKCE trades a code whatever verifier comes with it, as a provider
 	// would that does not hold the client to the challenge it sent.
 	laxPKCE bool
+	// endSession, when set, is what the discovery document calls the page to
+	// sign out on.
+	endSession *string
+	// beforeToken runs as the token is on its way back: it has been made and
+	// framy does not have it yet.
+	beforeToken func()
+	// tokenStatus answers the token endpoint with that status and nothing
+	// else, as a server going down does; 0 is the answer.
+	tokenStatus int
+}
+
+// newFakeAccount is the Asterfield account: the same provider with framy's
+// client there, a UUID for the sub and the claims of the scope `telegram`.
+func newFakeAccount(t *testing.T, clock *testClock) *fakeIDP {
+	f := newFakeIDP(t, clock)
+	f.clientID, f.clientSecret, f.redirectURI = accountClientID, accountClientSecret, testSiteURL+AsterfieldCallbackPath
+	f.saysIssuer, f.sub, f.sid = true, accountSub, accountSID
+	return f
+}
+
+// event is a token of the account's about something that happened.
+func (f *fakeIDP) event(sub, name string, body map[string]any, edit ...func(claims map[string]any)) map[string]any {
+	now := f.clock.Now()
+	if body == nil {
+		body = map[string]any{}
+	}
+	c := map[string]any{
+		"iss": f.URL, "aud": f.clientID, "sub": sub, "jti": randHex(),
+		"iat": now.Unix(), "exp": now.Add(2 * time.Minute).Unix(), "toe": now.Unix(),
+		"events": map[string]any{name: body},
+	}
+	for _, e := range edit {
+		e(c)
+	}
+	return c
+}
+
+// signEvent signs the claims as the account signs an event.
+func signEvent(t *testing.T, claims map[string]any) string {
+	k, _ := keys(t)
+	return jwt(map[string]any{"alg": "RS256", "typ": "logout+jwt", "kid": "test-key"}, claims, rsaSigner(k, crypto.SHA256))
 }
 
 func newFakeIDP(t *testing.T, clock *testClock) *fakeIDP {
 	t.Helper()
 	f := &fakeIDP{
 		t: t, clock: clock, codes: map[string]*issuedCode{},
+		clientID: testClientID, clientSecret: testClientSecret, redirectURI: testSiteURL + "/auth/callback",
 		userID: testUserID, sub: "sub-opaque-0e9c1a", name: "Olesya", username: "olesya_u",
 	}
 	mux := http.NewServeMux()
@@ -112,6 +174,15 @@ func newFakeIDP(t *testing.T, clock *testClock) *fakeIDP {
 	mux.HandleFunc("GET /.well-known/jwks.json", f.serveKeys)
 	mux.HandleFunc("GET /auth", f.serveAuthorize)
 	mux.HandleFunc("POST /token", f.serveToken)
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.healthAsked++
+		answer := f.health
+		f.mu.Unlock()
+		if answer != nil {
+			answer(w, r)
+		}
+	})
 	f.Server = httptest.NewServer(mux)
 	t.Cleanup(f.Server.Close)
 	return f
@@ -126,7 +197,7 @@ func (f *fakeIDP) serveDiscovery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{
+	doc := map[string]any{
 		"issuer":                   f.URL,
 		"authorization_endpoint":   f.URL + "/auth",
 		"token_endpoint":           f.URL + "/token",
@@ -140,7 +211,14 @@ func (f *fakeIDP) serveDiscovery(w http.ResponseWriter, r *http.Request) {
 		"token_endpoint_auth_methods_supported": []string{"client_secret_basic", "client_secret_post"},
 		"code_challenge_methods_supported":      []string{"S256", "plain"},
 		"scopes_supported":                      []string{"openid", "profile", "phone", "telegram:bot_access"},
-	})
+	}
+	if f.saysIssuer {
+		doc["end_session_endpoint"] = f.URL + "/oauth/end_session"
+		if f.endSession != nil {
+			doc["end_session_endpoint"] = *f.endSession
+		}
+	}
+	_ = json.NewEncoder(w).Encode(doc)
 }
 
 func (f *fakeIDP) serveKeys(w http.ResponseWriter, r *http.Request) {
@@ -159,9 +237,9 @@ func (f *fakeIDP) serveAuthorize(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	f.authRequests = append(f.authRequests, q)
 	redirect := q.Get("redirect_uri")
-	if q.Get("client_id") != testClientID || q.Get("response_type") != "code" ||
+	if q.Get("client_id") != f.clientID || q.Get("response_type") != "code" ||
 		q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" ||
-		redirect != testSiteURL+"/auth/callback" ||
+		redirect != f.redirectURI ||
 		!strings.Contains(" "+q.Get("scope")+" ", " openid ") {
 		http.Error(w, "invalid_request", http.StatusBadRequest)
 		return
@@ -169,8 +247,14 @@ func (f *fakeIDP) serveAuthorize(w http.ResponseWriter, r *http.Request) {
 	back, _ := url.Parse(redirect)
 	out := back.Query()
 	out.Set("state", q.Get("state"))
-	if f.deny {
-		out.Set("error", "access_denied")
+	if f.saysIssuer {
+		out.Set("iss", f.URL)
+	}
+	if refusal := f.refusal; refusal != "" || f.deny {
+		if f.deny {
+			refusal = "access_denied"
+		}
+		out.Set("error", refusal)
 	} else {
 		code := randHex()
 		f.codes[code] = &issuedCode{challenge: q.Get("code_challenge"), nonce: q.Get("nonce"), redirect: redirect}
@@ -190,7 +274,7 @@ func (f *fakeIDP) serveToken(w http.ResponseWriter, r *http.Request) {
 	unid, _ := url.QueryUnescape(id)
 	unsecret, _ := url.QueryUnescape(secret)
 	req := tokenRequest{
-		basicOK:       hasBasic && unid == testClientID && unsecret == testClientSecret,
+		basicOK:       hasBasic && unid == f.clientID && unsecret == f.clientSecret,
 		bodyHasSecret: r.PostForm.Has("client_secret"),
 		form:          r.PostForm,
 	}
@@ -201,6 +285,10 @@ func (f *fakeIDP) serveToken(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = fmt.Fprintf(w, `{"error":"invalid_grant","error_description":%q}`, why)
+	}
+	if f.tokenStatus != 0 {
+		w.WriteHeader(f.tokenStatus)
+		return
 	}
 	if f.rejectTokens > 0 {
 		f.rejectTokens--
@@ -230,9 +318,18 @@ func (f *fakeIDP) serveToken(w http.ResponseWriter, r *http.Request) {
 
 	now := f.clock.Now()
 	claims := map[string]any{
-		"iss": f.URL, "aud": testClientID, "sub": f.sub, "id": f.userID,
+		"iss": f.URL, "aud": f.clientID, "sub": f.sub, "id": f.userID,
 		"name": f.name, "preferred_username": f.username,
 		"iat": now.Unix(), "exp": now.Add(time.Hour).Unix(), "nonce": c.nonce,
+	}
+	if f.saysIssuer {
+		for _, name := range []string{"id", "name", "preferred_username"} {
+			delete(claims, name)
+		}
+		claims["exp"] = now.Add(10 * time.Minute).Unix()
+		claims["auth_time"], claims["sid"] = now.Unix(), f.sid
+		claims["telegram_id"], claims["telegram_ids"] = f.userID, []any{f.userID}
+		claims["telegram_name"], claims["telegram_username"], claims["telegram_language"] = f.name, f.username, "ru"
 	}
 	if f.claims != nil {
 		f.claims(claims)
@@ -244,6 +341,9 @@ func (f *fakeIDP) serveToken(w http.ResponseWriter, r *http.Request) {
 		token = signRS256(f.t, claims)
 	}
 	f.idTokens = append(f.idTokens, token)
+	if f.beforeToken != nil {
+		f.beforeToken()
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"access_token": "access-token-DO-NOT-LOG", "token_type": "Bearer", "expires_in": 3600, "id_token": token,

@@ -21,7 +21,7 @@ const hookPrefix = "/hooks/fal/"
 // 30 s poll finishes the run on its own.
 type Callbacks struct {
 	// PublicURL is the origin fal reaches framy at, such as
-	// https://framy.ws04.cc.
+	// https://framy.asterfield.dev.
 	PublicURL string
 	// Secret keys the MAC. Rotating it ends the callbacks of runs in flight,
 	// which fall back to polling.

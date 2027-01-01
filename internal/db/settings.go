@@ -3,7 +3,6 @@ package db
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -30,6 +29,10 @@ type Settings struct {
 	DefaultImage, DefaultVideo string
 	// Deliver: the site's results go to the person's DM.
 	Deliver bool
+	// DMClosed: this stack's bot may not write to the person, as far as
+	// framy knows (CloseDM). It is not a setting, and ChangeSettings has
+	// none of it.
+	DMClosed bool
 }
 
 // Settings reads the person's settings.
@@ -37,12 +40,11 @@ func (s *Store) Settings(ctx context.Context, userID int64) (Settings, error) {
 	var st Settings
 	var image, video *string
 	err := s.pool.QueryRow(ctx, `
-		SELECT language_picked, default_image_model, default_video_model, deliver_to_telegram
-		FROM profile WHERE user_id = $1`, userID).Scan(&st.LanguagePicked, &image, &video, &st.Deliver)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return Settings{Deliver: true}, nil
-	case err != nil:
+		SELECT COALESCE(p.language_picked, false), p.default_image_model, p.default_video_model, COALESCE(p.deliver_to_telegram, true),
+		       EXISTS (SELECT 1 FROM dm_closed d WHERE d.user_id = q.id AND d.stack = $2)
+		FROM (SELECT $1::bigint AS id) q LEFT JOIN profile p ON p.user_id = q.id`,
+		userID, s.stack).Scan(&st.LanguagePicked, &image, &video, &st.Deliver, &st.DMClosed)
+	if err != nil {
 		return Settings{}, fmt.Errorf("settings of %d: %w", userID, err)
 	}
 	if image != nil {

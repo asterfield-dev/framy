@@ -26,10 +26,7 @@ type Card struct {
 // the site's CSP lets images come from (t.me and Telegram's CDN, *.telesco.pe)
 // is left out. The person must be in core already (Touch).
 func (s *Store) SetCard(ctx context.Context, userID int64, name, photoURL string) error {
-	name = strings.TrimSpace(name)
-	if utf8.RuneCountInString(name) > 256 {
-		name = string([]rune(name)[:256])
-	}
+	name = cardName(name)
 	if !telegramPhoto(photoURL) {
 		photoURL = ""
 	}
@@ -42,6 +39,31 @@ func (s *Store) SetCard(ctx context.Context, userID int64, name, photoURL string
 		userID, name, photoURL)
 	if err != nil {
 		return fmt.Errorf("set the card of %d: %w", userID, err)
+	}
+	return nil
+}
+
+// cardName is a name as the card keeps it.
+func cardName(name string) string {
+	name = strings.TrimSpace(name)
+	if utf8.RuneCountInString(name) > 256 {
+		name = string([]rune(name)[:256])
+	}
+	return name
+}
+
+// SetName writes the person's name over what was there and leaves the photo:
+// a sign-in through the Asterfield account brings none, and the last one is
+// better than nothing. The person must be in core already (Touch).
+func (s *Store) SetName(ctx context.Context, userID int64, name string) error {
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO profile (user_id, display_name, card_at)
+		VALUES ($1, NULLIF($2, ''), now())
+		ON CONFLICT (user_id) DO UPDATE SET
+		  display_name = EXCLUDED.display_name, card_at = EXCLUDED.card_at, updated_at = now()`,
+		userID, cardName(name))
+	if err != nil {
+		return fmt.Errorf("set the name of %d: %w", userID, err)
 	}
 	return nil
 }

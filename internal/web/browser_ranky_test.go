@@ -33,7 +33,7 @@ func onRanky(cat map[string]any) {
 			for _, x := range ps {
 				places = append(places, map[string]any{"field": x.field, "name": x.name, "place": x.place, "of": x.of})
 			}
-			m["ranky"] = map[string]any{"url": "https://ranky.ws04.cc/m/" + id[strings.Index(id, "/")+1:], "places": places}
+			m["ranky"] = map[string]any{"url": "https://ranky.asterfield.dev/m/" + id[strings.Index(id, "/")+1:], "places": places}
 		}
 	}
 }
@@ -77,7 +77,7 @@ func TestBrowserPlaceOnRanky(t *testing.T) {
 		if got == nil {
 			return "no line"
 		}
-		if got["name"] != "ranky" || got["href"] != "https://ranky.ws04.cc/m/"+href || got["target"] != "_blank" || got["rel"] != "noopener" ||
+		if got["name"] != "ranky" || got["href"] != "https://ranky.asterfield.dev/m/"+href || got["target"] != "_blank" || got["rel"] != "noopener" ||
 			got["title"] != "Which AI model is best at what" || got["out"] != false || got["last"] != true || got["start"] != true || fmt.Sprint(got["says"]) != fmt.Sprint(says) {
 			return fmt.Sprint(got)
 		}
@@ -187,7 +187,7 @@ func TestBrowserMiniPlaceOnRanky(t *testing.T) {
 	[...document.querySelectorAll("#how .dl a")].find(vis).click();
 	await wait();
 	return { links: window.__tg.links, path: location.pathname };`)
-	if fmt.Sprint(got["links"]) != "[https://ranky.ws04.cc/m/gemini-nano-banana-3]" || got["path"] != "/" {
+	if fmt.Sprint(got["links"]) != "[https://ranky.asterfield.dev/m/gemini-nano-banana-3]" || got["path"] != "/" {
 		t.Errorf("the link in the Mini App: %v", got)
 	}
 	noErrors(t, ctx)

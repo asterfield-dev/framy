@@ -12,13 +12,14 @@ import { mountPicker, prefetchPicker } from "./picker.js";
 import { mountVoices } from "./voice.js";
 import { mountMine } from "./mine.js";
 import { renderStage } from "./stage.js";
-import { closeSheets, onSheets, toast, overOpen, closeTop, useHistory } from "./ui.js";
+import { closeSheets, onSheets, toast, ask, overOpen, closeTop, useHistory } from "./ui.js";
 import { signIn, refreshMe, generate, netState, closeMini, keepPrompt, jobsOf } from "./run.js";
 import { mountCutter, openCut } from "./clips.js";
 import { agentButton, mountAgent } from "./agent.js";
 import { mountPrefs, openPrefs, renderPrefs, prefsOpen, oauthResult, oauthBack } from "./prefs.js";
 import { mountLibrary, mountViewer, mountFull, tabs, go, route, libMe } from "./library.js";
 import { mountLink, linkMe } from "./link.js";
+import { signinMark, signinText, backFromAccount } from "./account.js";
 import { takeDraft, keepDraft } from "./draft.js";
 import { MARK, FATAL, LANGS } from "assets:lists";
 
@@ -44,8 +45,8 @@ function account() {
     return h("button", { type: "button", class: "me", id: "meBtn", onclick: () => openPrefs(), "aria-label": t("prefs.title"), "aria-haspopup": "dialog" }, av, h("span", { class: "t" }, t("prefs.title")));
   }
   // A phone shows the short line; the whole one stays the button's name.
-  return S.mini || S.unsure ? null : [guestLang(), h("button", { type: "button", class: "signin", onclick: signIn, "aria-label": t("auth.signin") },
-    ic("send"), h("span", { class: "t" }, t("auth.signin")), h("span", { class: "ts" }, t("auth.signin_short")))];
+  return S.mini || S.unsure ? null : [guestLang(), h("button", { type: "button", class: "signin", onclick: signIn, "aria-label": signinText() },
+    signinMark(), h("span", { class: "t" }, signinText()), h("span", { class: "ts" }, t("auth.signin_short")))];
 }
 // Before signing in the page speaks the browser's language. A visitor picks another here: the code
 // of the language shows, the list names them in their own words. The pick is kept for the next
@@ -214,16 +215,28 @@ function findMe(wait = 2000) {
   }, wait);
 }
 
-// A link names the model to open on: /?model=<id of the catalog>, as ranky's do. It is read before the composer
-// is drawn, so no other model shows first, and leaves the address, so a reload is the page as usual. An id the
-// page does not offer changes nothing, and nothing runs by a link.
-function takeModel() {
-  const sp = new URLSearchParams(location.search), id = sp.get("model");
-  if (id === null) return;
-  sp.delete("model");
+// What the address says under name, once: it leaves the address, so a reload is the page as usual, and the
+// rest of it stays.
+function takeParam(name) {
+  const sp = new URLSearchParams(location.search), v = sp.get(name);
+  if (v === null) return null;
+  sp.delete(name);
   const rest = sp.toString();
   history.replaceState(history.state, "", location.pathname + (rest && "?" + rest) + location.hash);
-  openModel(id);
+  return v;
+}
+// A link names the model to open on: /?model=<id of the catalog>, as ranky's do. It is read before the composer
+// is drawn, so no other model shows first. An id the page does not offer changes nothing, and nothing runs by a link.
+function takeModel() {
+  const id = takeParam("model");
+  if (id !== null) openModel(id);
+}
+// How a sign-in ended, when it is worth a word. "other" is one that went well, as another Telegram than the last
+// time: the library and the keys are that one's, and the person is told where their earlier ones are.
+const SIGN_IN = ["cancelled", "expired", "failed", "unavailable", "telegram"];
+function signInSays(how) {
+  if (how === "other") { if (S.signed) ask({ title: t("auth.other_title"), text: t("auth.other_text"), yes: t("prefs.got_it"), one: true }); return; }
+  toast(t("auth." + (SIGN_IN.includes(how) ? how : "failed")), how === "telegram" ? { ms: 8000 } : undefined);
 }
 
 async function main() {
@@ -274,8 +287,9 @@ async function main() {
   route();
 
   if (lost > 0) toast(t("files.again"), { ms: 8000 });
-  const sp = new URLSearchParams(location.search), si = sp.get("sign_in");
-  if (si) { toast(t("auth." + (["cancelled", "expired", "failed", "unavailable"].includes(si) ? si : "failed"))); history.replaceState(null, "", location.pathname + location.hash); }
+  const si = takeParam("sign_in"), sp = new URLSearchParams(location.search);
+  if (si) signInSays(si);
+  backFromAccount();
   // Back from OpenRouter: the address says how the connect ended.
   if (sp.get("connect") === "openrouter") { history.replaceState(null, "", location.pathname + location.hash); oauthResult(sp.get("result") || "", sp.get("from") === "telegram"); }
   // From a refusal or an error card in Telegram: the settings open at the key that fixes it.
@@ -305,7 +319,8 @@ async function main() {
     if (document.visibilityState === "hidden") { hidAt = Date.now(); return; }
     // Back in Telegram from OpenRouter in the browser: the key is looked for at once.
     if (oauthBack()) return;
-    if (S.signed && hidAt && Date.now() - hidAt > 30000) refreshMe();
+    // Back from starting the bot, at once: its link has done its work (account.js).
+    if (S.signed && hidAt && (S.me?.open_bot || Date.now() - hidAt > 30000)) refreshMe();
   });
   addEventListener("online", () => { S.online = true; netState("live"); renderBar(); if (S.unsure) refreshMe(); });
   addEventListener("offline", () => { S.online = false; netState("lost"); renderBar(); });

@@ -44,6 +44,14 @@ type fakeStore struct {
 	// currency is what a person chose; currencyErr fails the read.
 	currency    map[int64]string
 	currencyErr error
+	// opened are the people who started the bot; openErr fails the record.
+	opened  []opened
+	openErr error
+}
+
+type opened struct {
+	user  int64
+	again time.Time
 }
 
 type albumID struct{ chat, message int64 }
@@ -97,6 +105,13 @@ func (f *fakeStore) DeleteAlbumItemsBefore(_ context.Context, t time.Time) (int6
 		}
 	}
 	return n, nil
+}
+
+func (f *fakeStore) OpenDM(_ context.Context, userID int64, again time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.opened = append(f.opened, opened{userID, again})
+	return f.openErr
 }
 
 func (f *fakeStore) Currency(_ context.Context, id int64) (string, error) {

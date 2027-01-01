@@ -34,8 +34,8 @@ import (
 )
 
 const (
-	siteOrigin     = "https://framy.ws04.cc"
-	testSiteOrigin = "https://framy-test.ws04.cc"
+	siteOrigin     = "https://framy.asterfield.dev"
+	testSiteOrigin = "https://framy-test.asterfield.dev"
 	telegramOrigin = "https://web.telegram.org"
 )
 

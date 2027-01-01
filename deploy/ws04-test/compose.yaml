@@ -46,9 +46,12 @@
 # (head -c 32 /dev/urandom | base64), and telegram-login-client-id and
 # telegram-login-client-secret: the OpenID Connect client of @framytest_bot
 # in BotFather (Login Widget, with the redirect URI
-# https://framy-test.ws04.cc/auth/callback and RS256).
+# https://framy-test.asterfield.dev/auth/callback and RS256). ASTERFIELD_ISSUER in
+# .env moves the sign-in to the Asterfield account and needs
+# asterfield-client-secret, of the account's client framy-test; the two files
+# of Telegram Login stay.
 #
-# The site is https://framy-test.ws04.cc: the ws04-management tunnel routes
+# The site is https://framy-test.asterfield.dev: the ws04-management tunnel routes
 # it to framy-test-bot:8080 over the external network management, and
 # TRUSTED_PROXIES is the address of cloudflared alone, as production's.
 # /metrics answers on 127.0.0.1:9090 inside the container only.
@@ -102,13 +105,18 @@ services:
       R2_INCOMING_BUCKET: ${R2_INCOMING_BUCKET:-}
       R2_INCOMING_ACCESS_KEY_ID_FILE: /run/secrets/r2-incoming-access-key-id
       R2_INCOMING_SECRET_ACCESS_KEY_FILE: /run/secrets/r2-incoming-secret-access-key
-      SITE_URL: https://framy-test.ws04.cc
+      SITE_URL: https://framy-test.asterfield.dev
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:?TRUSTED_PROXIES must be the address of cloudflared on management}
       HOOK_PATH_SECRET_FILE: /run/secrets/hook-path-secret
       TELEGRAM_LOGIN_CLIENT_ID_FILE: /run/secrets/telegram-login-client-id
       TELEGRAM_LOGIN_CLIENT_SECRET_FILE: /run/secrets/telegram-login-client-secret
+      # Sign-in through the Asterfield account once .env names its address; the
+      # client is read only then. It is the test bot's own, not production's.
+      ASTERFIELD_ISSUER: ${ASTERFIELD_ISSUER:-}
+      ASTERFIELD_CLIENT_ID: ${ASTERFIELD_CLIENT_ID:-framy-test}
+      ASTERFIELD_CLIENT_SECRET_FILE: /run/secrets/asterfield-client-secret
       # Where models stand on ranky, for the picker; an empty value in .env turns it off.
-      RANKY_PLACES_URL: ${RANKY_PLACES_URL-https://ranky.ws04.cc/api/places}
+      RANKY_PLACES_URL: ${RANKY_PLACES_URL-https://ranky.asterfield.dev/api/places}
       WORK_DIR: /var/lib/framy/work
       ANIM_CACHE_DIR: /var/lib/framy/anim
     volumes:

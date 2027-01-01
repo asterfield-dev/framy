@@ -49,10 +49,11 @@ func fakeSite(t *testing.T, signed func(*Server)) *httptest.Server {
 	return fakeSiteWith(t, signed, nil)
 }
 
-// fakeSiteWith is fakeSite with the catalog changed by edit first.
-func fakeSiteWith(t *testing.T, signed func(*Server), edit func(cat map[string]any)) *httptest.Server {
+// fakeSiteWith is fakeSite with the catalog changed by edit first and the
+// page built with opts.
+func fakeSiteWith(t *testing.T, signed func(*Server), edit func(cat map[string]any), opts ...AppOption) *httptest.Server {
 	t.Helper()
-	app, err := NewApp()
+	app, err := NewApp(opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -561,11 +562,19 @@ func ready(t *testing.T, ctx context.Context) {
 	t.Helper()
 	c, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	_, err := chromedp.Run(c, chromedp.Poll[bool](`!document.querySelector("#app").hidden && document.querySelector("#skel").hidden &&
-		!!document.querySelector("#go").textContent && !document.querySelector("#composer .q.wait:not(.sr *)") && /\S/.test(document.querySelector("#pnum").textContent)`,
-		chromedp.WithPollingInterval(50*time.Millisecond)))
-	if err != nil {
-		t.Fatalf("the app did not come up: %v", err)
+	for {
+		_, err := chromedp.Run(c, chromedp.Poll[bool](`!document.querySelector("#app").hidden && document.querySelector("#skel").hidden &&
+			!!document.querySelector("#go").textContent && !document.querySelector("#composer .q.wait:not(.sr *)") && /\S/.test(document.querySelector("#pnum").textContent)`,
+			chromedp.WithPollingInterval(50*time.Millisecond)))
+		if err == nil {
+			return
+		}
+		// A page that goes on by itself takes the document of the question
+		// with it: the next one is asked.
+		gone := strings.Contains(err.Error(), "context with specified id") || strings.Contains(err.Error(), "target navigated")
+		if c.Err() != nil || !gone {
+			t.Fatalf("the app did not come up: %v", err)
+		}
 	}
 }
 

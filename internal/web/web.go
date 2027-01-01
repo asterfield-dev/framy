@@ -39,6 +39,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -120,6 +121,8 @@ type Server struct {
 	// before the server starts.
 	refusals map[string]http.Handler
 	patterns []string
+	// uncounted are the routes with CountRefused, as "POST /path".
+	uncounted map[string]bool
 
 	proxyWarned sync.Once
 }
@@ -151,6 +154,8 @@ func New(cfg Config) (*Server, error) {
 		limits:   limits,
 		now:      cfg.Now,
 		refusals: map[string]http.Handler{},
+
+		uncounted: map[string]bool{},
 	}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
@@ -205,6 +210,9 @@ type routeOptions struct {
 	limitedTo   string
 	limitedWith http.Handler
 	key         func(*http.Request) string
+	refusedOnly bool
+	other       Class
+	when        func(*http.Request) bool
 }
 
 // RouteOption changes how one route is served.
@@ -213,6 +221,12 @@ type RouteOption func(*routeOptions)
 // Limit puts the route in a rate class, with that class's limits per address
 // and per person on top of the default class every request is counted in.
 func Limit(c Class) RouteOption { return func(o *routeOptions) { o.class = c } }
+
+// LimitWhen counts the requests of a route that when is true of in c instead
+// of in the route's own class.
+func LimitWhen(c Class, when func(*http.Request) bool) RouteOption {
+	return func(o *routeOptions) { o.other, o.when = c, when }
+}
 
 // Body raises the number of bytes the handler may read from the request body
 // (1 MiB otherwise). Reading past it fails with *http.MaxBytesError.
@@ -261,6 +275,17 @@ func KeyedBy(key func(*http.Request) string) RouteOption {
 	return func(o *routeOptions) { o.key = key }
 }
 
+// CountRefused puts the route in a rate class where a request counts only
+// when the handler answered it with 400, by address, and takes it out of the
+// default class. It is for a route one server calls for everybody with signed
+// messages: the good ones may come as fast as they like, whatever else came
+// from that address, and one bad one too many is answered with 429. So the
+// route looks at each, and looking has to be cheap. The pattern has to be a
+// method and a path with no wildcard.
+func CountRefused(c Class) RouteOption {
+	return func(o *routeOptions) { o.class, o.refusedOnly = c, true }
+}
+
 // PublicCache lets the route's handler say `public`. Without it a response
 // that says `public` is rewritten to `private, no-store`: Cloudflare caches
 // by URL and never looks at a cookie, so `public` on anything a person owns
@@ -280,13 +305,16 @@ func (s *Server) Handle(pattern string, h http.Handler, opts ...RouteOption) {
 	if o.class == "" {
 		o.class = classOfPath(patternPath(pattern))
 	}
-	if s.limits[o.class] == nil {
-		panic(fmt.Sprintf("web: %q is in an unknown rate class %q", pattern, o.class))
+	if s.limits[o.class] == nil || o.when != nil && s.limits[o.other] == nil {
+		panic(fmt.Sprintf("web: %q is in an unknown rate class %q", pattern, cmp.Or(o.other, o.class)))
 	}
 	s.mux.Handle(pattern, s.route(h, o))
 	s.patterns = append(s.patterns, pattern)
 	if o.limitedWith != nil {
 		s.refusals[pattern] = o.limitedWith
+	}
+	if o.refusedOnly {
+		s.uncounted[pattern] = true
 	}
 }
 
@@ -308,7 +336,16 @@ func (s *Server) route(h http.Handler, o routeOptions) http.Handler {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
-		if o.class != ClassDefault && s.limited(w, r, o.class, &o) {
+		class := o.class
+		if o.when != nil && o.when(r) {
+			class = o.other
+		}
+		switch {
+		case o.refusedOnly:
+			if g, ok := w.(*guard); ok && s.limits[o.class].ip != nil {
+				g.refused = func() time.Duration { return s.refused(r, o.class) }
+			}
+		case class != ClassDefault && s.limited(w, r, class, &o):
 			return
 		}
 		if g, ok := w.(*guard); ok && o.public {
@@ -338,7 +375,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(context.WithValue(r.Context(), clientKey{}, c))
 	g := &guard{ResponseWriter: w, r: r, srv: s}
 	setStaticHeaders(g.Header())
-	if s.limited(g, r, ClassDefault, nil) {
+	if !s.uncounted[r.Method+" "+r.URL.Path] && s.limited(g, r, ClassDefault, nil) {
 		return
 	}
 	s.chain.ServeHTTP(g, r)

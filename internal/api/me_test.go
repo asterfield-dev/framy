@@ -177,3 +177,23 @@ func TestASessionThatCannotBeReadIsNoSignOut(t *testing.T) {
 		t.Errorf("the catalog: %d", resp.StatusCode)
 	}
 }
+
+// The link that opens the bot is there only for a person the bot may not
+// write to, and only where framy gives one (the Asterfield account).
+func TestMeLinksToTheBotWhileItMayNotWrite(t *testing.T) {
+	const link = "https://t.me/framy_bot?start=dm"
+	with := newRig(t, func(o *rigOptions) { o.cfg = func(c *Config) { c.OpenBot = link } })
+	for _, r := range []*rig{with, newRig(t)} {
+		r.store.settings[bob] = db.Settings{Deliver: true, DMClosed: true}
+		if m := jsonOf(t, r.do(alice, "GET", "/api/me", nil)); m["open_bot"] != nil {
+			t.Errorf("open_bot for a person the bot writes to: %v", m["open_bot"])
+		}
+		want := any(nil)
+		if r == with {
+			want = link
+		}
+		if m := jsonOf(t, r.do(bob, "GET", "/api/me", nil)); m["open_bot"] != want {
+			t.Errorf("open_bot %v, want %v", m["open_bot"], want)
+		}
+	}
+}

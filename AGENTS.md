@@ -30,9 +30,9 @@ careful with people's keys, and production-minded.
   storage in R2 with the ffmpeg photo pipeline, the renderer of the album
   preview, the generating loop and the error card (`internal/anim`), the
   public HTTP server's foundation (`internal/web`: security headers, CSRF,
-  cache rules, rate limits), sign-in (`internal/auth`: Telegram Login on the
-  site, `initData` in the Mini App, sessions of which the database keeps
-  only a hash), the job API with progress over SSE (`internal/api`), the
+  cache rules, rate limits), sign-in (`internal/auth`: Telegram Login or the
+  Asterfield account on the site, `initData` in the Mini App, sessions of
+  which the database keeps only a hash), the job API with progress over SSE (`internal/api`), the
   watch that tells the operator chat about the disk and jobs nothing takes
   (`internal/watch`), a clean stop on SIGTERM, and the first three stages
   of the site and the Mini App (`internal/web/app`): sign-in, the API
@@ -51,7 +51,7 @@ careful with people's keys, and production-minded.
   the HTTP server (site, Mini App, API, SSE, OAuth callbacks, provider
   webhooks), the bot, the job workers, the hourly catalog sync and the
   renderer of loops and cards, all from one process behind a Cloudflare Tunnel
-  at `framy.ws04.cc`.
+  at `framy.asterfield.dev`.
 - PostgreSQL holds all state. Domain tables live in a `framy` schema on the
   shared `core-postgres`, reached as `framy_core`. Telegram identity, presence
   and language are delegated to `core` through `core.touch` and
@@ -144,8 +144,9 @@ screen, a command or a table, check how the siblings do it.
 ## Product Boundaries
 
 - One account per Telegram user id: `from.id` in an update,
-  `initData.user.id` in the Mini App, the `id` claim of Telegram Login on the
-  site.
+  `initData.user.id` in the Mini App, the `id` claim of Telegram Login or the
+  `telegram_id` of the Asterfield account on the site. Nothing of a person
+  moves to another number by itself.
 - `/img` in a group: without a reply it makes an image from scratch; in reply
   to a photo it edits that photo; in reply to a photo of an album it takes
   every photo of the album with one instruction. `/edit` does the same for a
@@ -379,6 +380,19 @@ On a Mac, push and let CI run it. On a Linux machine:
 docker build --build-arg VERSION=v0.0.0-ci.1 -t framy:ci .
 FRAMY_TEST_DATABASE_URL=postgres://framy:framy@localhost:5432/framy_test?sslmode=disable \
   .github/scripts/cli-smoke.sh framy:ci 0.0.0-ci.1
+```
+
+After a change of how framy signs in or out through the Asterfield account,
+run both together (`.github/scripts/account-e2e.py`): framy, and `account dev`
+built from a clone of `asterfield-dev/account`. CI cannot, as it does not see
+that repository. It needs PostgreSQL 17 with `psql` and no Docker, and takes
+about four minutes:
+
+```sh
+go build -o /tmp/framy ./cmd/framy
+(cd ../account && go build -o /tmp/account ./cmd/account)
+FRAMY_TEST_DATABASE_URL=postgres://framy:framy@localhost:5432/framy_test?sslmode=disable \
+  .github/scripts/account-e2e.py /tmp/framy /tmp/account
 ```
 
 Set `CHROME_PATH` to Chrome if it is not on PATH. On Apple silicon the script
